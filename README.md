@@ -29,6 +29,10 @@ Run the app locally (two terminals): `npm run dev:web` (rebuilds the front end o
 Workspaces: `packages/ui-tokens`, `apps/worker`, `apps/web`, `docs` (the VitePress docs site: `npm run docs:build`,
 then `npm run docs:a11y` for the axe check; `npm run dev -w @home-budget/docs` to preview). After changing `apps/worker/wrangler.jsonc`, run `npm run cf-typegen -w @home-budget/worker`.
 
+Secret scanning on commit: `npm install` / `npm ci` points Git at `.githooks/`, whose pre-commit hook runs gitleaks
+(pinned 8.30.0, the Fedora 44 package: `sudo dnf install gitleaks`) on the staged changes, then the privacy plugin's hook if
+installed. A finding blocks the commit; never use `--no-verify`. gitleaks also runs in CI.
+
 ## Claude Code
 
 The repo uses the [benweese plugins](https://github.com/benweese/claude-plugins): docs, workflow,
