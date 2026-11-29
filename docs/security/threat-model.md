@@ -7,10 +7,10 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 ## Account takeover
 
-- **Risk:** someone signs in as one of the two users and reads or changes household money data.
+- **Risk:** someone signs in as a household user and reads or changes household money data.
 - **Current control:** none at runtime yet (no deployed app).
 - **Gap:** sign-in through Cloudflare Access with MFA, the Access token checked on every request, server-side
-  role checks per endpoint, rate limits on sign-in and the spend check, recovery codes for both users.
+  role checks per endpoint, rate limits on sign-in and money endpoints, recovery codes for each user.
 
 ## Leaked deploy token
 
@@ -23,9 +23,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Bad npm package
 
 - **Risk:** a compromised or malicious dependency runs code in CI, on a laptop or in the Worker.
-- **Current control:** lockfile + `npm ci`, few dependencies, Dependabot, actions pinned to SHAs behind an allow
-  list (ADR 0009), CodeQL and ESLint security rules.
-- **Gap:** a written rule for vetting new dependencies, and a check on install scripts.
+- **Current control:** lockfile + `npm ci`, Dependabot, actions pinned to SHAs behind an allow list (ADR 0009),
+  CodeQL and ESLint security rules.
+- **Gap:** a written rule for vetting new dependencies (keep them few), and a check on install scripts.
 
 ## Lost phone
 
@@ -37,7 +37,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** a bug in the Worker leaks data across roles, corrupts money values or exposes errors with data in them.
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
-  and security headers proven in CI (ADR 0011), Claude review on every PR.
+  and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
 - **Gap:** authorization tests per endpoint and role, error responses that never carry data, encrypted
   backups with a tested restore.
 
@@ -45,8 +45,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** a compromised parent domain sets cookies for the app's subdomain and fixes or hijacks a session.
 - **Current control:** none yet (no deployed app).
-- **Gap:** the app on its own domain, not a subdomain of a site running third-party plugins; `__Host-` cookies
-  only, and the app ignores every other cookie.
+- **Gap:** the app on its own domain, not under a shared parent domain; `__Host-` cookies only, and the app
+  ignores every other cookie.
 
 ## Demo account abuse
 
