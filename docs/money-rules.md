@@ -1,0 +1,162 @@
+# Money rules
+
+The rules the app's money math follows, each with an id (MR-###) and a worked example. Tests will cite the ids, and
+golden fixtures will run the examples against `packages/core`.
+
+Every example uses the fictional **Addams** household from `packages/mocks`:
+
+- **People:** Gomez is the admin, Morticia the member.
+- **Cushion:** $500.
+- **Weekly envelopes:** Groceries $225, Shopping $90, Eating out $75.
+- **Paychecks:** Gomez's mortgage paycheck every other Friday. Morticia's paycheck on the 15th, moved to the business day before when it lands on a closed day.
+
+All amounts are made up. Dates are in 2026 unless shown. Some examples add made-up numbers that aren't in the mock
+data; those marked "illustrative" describe a case the mock data doesn't have.
+
+## Money
+
+- **MR-001: Integer cents.** Every amount is stored and computed as whole cents, and nothing else is accepted.
+  - Example: $12.50 is 1250. 12.5 cents is refused.
+
+## Dates, weeks and the bank calendar
+
+- **MR-010: Household dates.** A moment becomes a date only in the household time zone. Day math works on calendar dates, so a daylight-saving change never shifts a day.
+  - Example: the Addamses' clocks go forward on Sun Mar 8; two days after Sat Mar 7 is still Mon Mar 9. 03:30 UTC on Dec 4 is still Dec 3 in their time zone (UTC−5).
+- **MR-011: Envelope weeks.** Weeks run Tue–Mon from Tue Nov 24, and Mon–Sun before that. The week of Mon Nov 16 runs eight days, through the bridge Monday, Nov 23.
+  - Example: Sun Nov 29 is in the week of Nov 24–30. Nov 23 is in the week of Nov 16–23. Nov 15 is in the week of Nov 9–15.
+- **MR-012: Bank holidays.** Federal Reserve holidays. A Sunday holiday is also off on the Monday after; a Saturday holiday isn't moved.
+  - Example: Sat Jul 4 2026: the bank is open Fri Jul 3. Sun Dec 25 2022: Mon Dec 26 is off too.
+- **MR-013: Business days and the clearing weekend.** A business day is Mon–Fri and not a holiday. The clearing weekend is Sat, Sun, Mon and holidays.
+  - Example: the day after Fri Jan 16, the next business day is Tue Jan 20 (Mon Jan 19 is a holiday). Mon Nov 30 is a business day but part of the clearing weekend.
+
+## Schedules
+
+- **MR-020: Schedules.** A unit (week / month / year), every N, a start, an optional end (both inclusive), and a weekday or a day of the month or "last". A day past the month's end lands on the last day.
+  - Example: Crypt insurance on the "last" lands on Feb 28 2027 and Feb 29 2028. A bill on the 31st lands on Nov 30.
+- **MR-021: Shift.** A date on a closed bank day moves to the business day before or after, or stays put. Paychecks usually move before.
+  - Example: Gomez's Friday paycheck due Fri Jan 1 2027 (a holiday) lands Thu Dec 31. A bill due Mon Sep 7 (a holiday) with shift after lands Tue Sep 8.
+- **MR-022: Rule changes.** A change ends the old rule the day before and starts the new one. There's no gap or overlap, and history keeps the old rule.
+  - Example (illustrative): if the electric bill moved from the 20th to the 25th from Jan 1 2027, it would fall Dec 20, then Jan 25.
+
+## Entries
+
+- **MR-030: Status.** An entry is Planned, Charged, Pending or Posted.
+  - Planned → Charged only by hand.
+  - Charged → Pending and Pending/Charged → Posted by the bank or by hand.
+  - Pending → Charged only when the bank item vanishes.
+  - A new entry today or earlier starts Charged; a future-dated one starts Planned.
+  - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile will enforce this; it isn't built yet.
+  - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
+- **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
+  - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
+
+## Owners
+
+- **MR-040: Precedence.** The first rule that applies wins:
+  1. set by hand
+  2. the alias's default owner
+  3. matched to a recurring item → household
+  4. the card rules
+  5. household
+
+  The reason is computed with the owner and never stored.
+  - Example: Model Rail Emporium tagged by hand for Gomez stays Gomez's, even when paid on Morticia's card.
+
+- **MR-041: Card rules.**
+  - A virtual-card charge goes to the admin.
+  - A credit-card payment from checking goes to the household.
+  - A debit purchase goes by the Cards registry on that date.
+  - A card that isn't registered gives no card owner (household) and a "whose card is this?" flag.
+  - Example: card 0666 is Morticia's through Sep 30; card 1031 is hers from Oct 1. Card 0666 on Oct 1 → household, flagged.
+- **MR-042: Creator owns.** An entry made in the app starts with its creator as the hand-set owner, and can be changed.
+  - Example: Morticia adds a charge: owner Morticia.
+
+## Envelopes
+
+- **MR-050: Spent.** A weekly envelope's spent is its share of charges dated in the week, up to today. Pending charges count; refunds and money in don't. The amount is the one in force on the period's first day, and nothing rolls over.
+  - Example: the week of Dec 1: grocer $87.40 + $30.00 of a split = $117.40 spent of $225.
+- **MR-051: Moves.** Money moves between weekly envelopes only within the week it's made in. A move of $0 or less, or into the same envelope, is a problem and doesn't count.
+  - Example: Gomez moves $20 from Shopping to Groceries on Wed Dec 2: Groceries $225 + $20 − $117.40 = $127.60 left.
+- **MR-052: Splits and tags.**
+  - A lone tag puts the whole charge in that envelope.
+  - `#a:62 #b` splits it, with one part taking the rest.
+  - `#none` takes the charge, or a part of it, out of the envelopes.
+  - The parts must add up to the cent.
+  - Tags win over the alias's default envelope. A bad split blocks a save in the app. In the history import it goes on the review list, and until it's fixed the alias decides.
+  - Example: Hemlock & Co. $42.00 `#groceries:30 #shopping` → Groceries $30, Shopping $12.
+- **MR-053: Look-alike tags.** A tag within one letter of a known tag (two for tags of 8+ letters) gets a "did you mean" warning. It never blocks a save.
+  - Example: `#grocreies` → "did you mean `#groceries`?"
+- **MR-054: Envelope reserve.** The forecast holds back, on the period's first day:
+  - the full amount before the period starts.
+  - what's left (0 when over) while it's open.
+  - 0 once it's closed.
+
+  A weekly period stays open through the first Wednesday after it ends.
+  - Example: Groceries for the week of Dec 1, with $127.60 left on Thu Dec 3, holds back $127.60. On Thu Dec 10 it holds back $0.
+
+- **MR-055: Custom and fund envelopes.**
+  - A custom envelope runs from a start to an end date, for one total.
+  - It counts charges minus refunds from its start, including late ones after it ends or closes.
+  - It closes by itself at 0 left, and can be closed or reopened by hand.
+  - Example: Halloween 2026, $666 from Oct 1–31, closed Nov 2. A late $20 refund on Nov 5 still shows in its history.
+- **MR-056: Private envelopes.** Only the creator sees the name. Everyone sees that it exists and its amounts.
+  - Example: Morticia sees "Gomez created a private envelope: $400, $129 spent".
+
+## Spend check
+
+- **MR-060: Horizon.** A purchase on the 1st–14th is checked through that month's 15th; on the 15th or later, through next month's 15th. A purchase dated in the past is checked from today.
+  - Example: Dec 3 → Dec 15. Dec 15 → Jan 15.
+- **MR-061: Cash flow.** The purchase comes off the forecast balances through the horizon.
+  - Yes: no day goes under the cushion (exactly the cushion is fine).
+  - No: a dip falls in the lock window, or that day's pot can't cover it.
+  - Ask: every dip is outside the lock window and that day's pot covers it.
+  - Unknown: the forecast doesn't reach the horizon.
+  - Example (illustrative balances): a $100 purchase on Dec 3 that drops only Dec 12 to $300, every other day staying at or above $500. The $200 shortfall falls outside the lock window, and the pot is $725 (Dec 4's set-aside) → Ask.
+- **MR-062: With an envelope.** Cash flow comes first: anything but Yes is the answer, and no pull is offered. Only the part beyond what's left (plus an accepted pull) goes through cash flow.
+  - Over this week: offer a pull from an envelope that covers the shortfall alone. "No thanks" or no pull gives Yes, since cash flow took the extra.
+  - A future week: no pull.
+  - A past week: no check, just logged.
+  - Add it re-checks the pull, and Check never moves money.
+  - Example: on Dec 3 Groceries has $127.60 left. A $150 grocery run is $22.40 short; Shopping ($58 left) and Eating out ($48.50 left) can each cover it, so both are offered, most left first.
+- **MR-063: Stale data.** When the numbers are stale, the check answers Ask.
+  - Example: no good reconcile in 36 hours (a timing rule the job-health code will own; not built yet) → Ask.
+
+## Mortgage pot and lock
+
+- **MR-070: Pot.** Set-asides − borrows + paybacks, from the 1st of the month through the day. Each month starts at 0, and it's never the raw trust balance.
+  - Example: set-asides of $725 on Dec 4 and Dec 18, a $150 borrow on Dec 16 and a $150 payback on Dec 23 → $1,450 on Dec 31.
+- **MR-071: Shifted paydays.** A set-aside on a mortgage payday shifted into another month counts toward its scheduled month, from its scheduled date.
+  - Example: the Fri Jan 1 2027 payday paid Thu Dec 31: its $725 counts toward January, not December.
+- **MR-072: Lock window.** From the month's last mortgage payday to the day before next month's first, counting each payday on the day it's actually paid. A shifted payday opens the window on its paid date, even though its set-aside counts toward its scheduled month (MR-071). A month with no mortgage payday is locked throughout.
+  - Example: paydays Dec 4, Dec 18 and Dec 31 (shifted): locked Dec 1–3 and from Dec 31, unlocked Dec 4–30.
+
+## Pending lifecycle and reconcile
+
+These rules aren't in the code yet.
+
+- **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
+  - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.
+- **MR-081: Reposted.** A pending charge reposted under a new id is matched by amount, merchant and date, and never added twice.
+  - Example: Graveside Grocer's pending $87.40 vanishes and reposts the next day under a new id, same amount and merchant. The existing entry matches it; no second entry is added.
+- **MR-082: Vanished.** A vanished pending charge goes back to Charged and keeps rolling forward. It's never deleted by itself; after 7 days it asks "Drop this?", which archives it and never deletes it.
+  - Example: a $12 Hemlock & Co. pending vanishes on Dec 2 and never posts. It's Charged again, and on Dec 9 Gomez is asked "Drop this?".
+- **MR-083: Roll forward.** Unposted entries move to the next day when matched to a pending charge, or the next business day when nothing matches, for up to `roll_cap_days` business days (default 3). After that they stay put and are listed as "Didn't post". Paychecks don't use the roll cap: a missing paycheck waits one business day, then is listed for the admin.
+  - Example: a $35 manicure on Sat Dec 5 with no bank item rolls, as the bank posts later days, to Mon Dec 7, Tue Dec 8 and Wed Dec 9 (three business days). If it still hasn't posted after that, it stays on Dec 9 and is listed as "Didn't post".
+- **MR-084: Matching.** Four passes within ±3 days, one-to-one, closest dates first: amount + merchant, amount only, a 2–3 part split from one source adding up to the cent, then the same merchant with a different amount.
+  - Example: a $3,100 dividends entry matches two bank deposits from the same source of $2,000 and $1,100 (a split). A $42 Hemlock & Co. entry matches a $42 Hemlock & Co. line two days later.
+- **MR-085: Weekend placement.** Posts on a day that covers closed days are spread by count over those days, in the bank's order. Paychecks and splits stay on the posted date.
+  - Example: 7 charges posting Mon → 3 / 2 / 2 over Sat / Sun / Mon.
+
+## Money movement
+
+These rules aren't in the code yet either.
+
+- **MR-090: Canonical names.** The rules are built in and sign-aware. They name money movements: mortgage borrow and payback, hobby transfer, trust return, family loan in and payback, savings in and out, and the overdraft cases. A money movement has no envelope. The rules live in code; the words they match (people, banks, accounts) come from settings.
+  - Example: a +$150 transfer whose memo says "borrow mortgage" is a mortgage borrow; −$150 back is a mortgage payback. Neither touches an envelope.
+- **MR-091: Allowance.** A kid's allowance is money out only.
+  - Example: Pugsley's $10 every Sunday.
+- **MR-092: Aliases.** Whole words; the longest match wins; case and punctuation are ignored ("&" = "and"). An alias row gives the canonical merchant, a default envelope and a default owner.
+  - Example: aliases "Graveside" (→ Graveside Grocer, Groceries) and "Graveside Fuel" (no envelope): the line "GRAVESIDE FUEL 0012" matches the longer alias, so it has no envelope.
+- **MR-093: Cash.** An ATM withdrawal is "Cash", with no envelope.
+  - Example: a $60 ATM withdrawal is "Cash", in no envelope.
