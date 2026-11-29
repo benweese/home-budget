@@ -57,6 +57,14 @@ describe("accountRowProblems", () => {
 		const rows: AccountRow[] = [{ role: "trust", last4: "9903", bankAccountId: "acct-trust", words: [" "] }];
 		expect(accountRowProblems(rows).get(0)).toEqual(["a word can't be blank"]);
 	});
+
+	it("flags a word another row already uses", () => {
+		const rows: AccountRow[] = [
+			{ role: "savings", last4: "7702", bankAccountId: "acct-savings", words: ["savings"] },
+			{ role: "trust", last4: "9903", bankAccountId: "acct-trust", words: ["trust", "Savings"] },
+		];
+		expect(accountRowProblems(rows).get(1)).toEqual(["same word as row 1"]);
+	});
 });
 
 describe("readTransferLine", () => {
@@ -91,6 +99,13 @@ describe("readTransferLine", () => {
 			movement: "trust return",
 		});
 		expect(read("Online transfer to savings", -2_000)).toMatchObject({ movement: "savings out" });
+	});
+
+	it("counts the words even next to digits that aren't an account's", () => {
+		expect(read("Online transfer to Vault Savings xxxxxx5555", -2_000)).toMatchObject({
+			account: { role: "savings" },
+			movement: "savings out",
+		});
 	});
 
 	it("puts the trust first: its words win, its digits lose to the savings digits", () => {

@@ -28,7 +28,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   month's first. Which entries are pot entries comes from the money-movement rules.
 - **Accounts and transfers:** the Accounts list (`accountRowProblems`) names checking, savings and the trust
   by last 4. `readTransferLine` reads a checking transfer line (trust first; the last 4 decide, the account's words
-  stand in; the memo's mortgage words decide set-aside / borrow vs hobby / return); run it before `matchLine`.
+  count on any transfer line; the memo's mortgage words decide set-aside / borrow vs hobby / return); run it before `matchLine`.
   `transferPotKind` and `mortgageNoteKind` give pot kinds; `savingsTransferCheck` pairs savings transfers with
   the savings account's lines (opposite amount, within 3 days, nearest date, one each).
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`

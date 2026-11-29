@@ -160,7 +160,7 @@ In `packages/core`: `matching.ts` (notes and card lines) and `accounts.ts` (acco
   - Example: aliases "Graveside" (→ Graveside Grocer, Groceries) and "Graveside Fuel" (no envelope): the line "GRAVESIDE FUEL 0012" matches the longer alias, so it has no envelope.
 - **MR-093: Cash.** An ATM withdrawal is "Cash", with no envelope.
   - Example: a $60 ATM withdrawal is "Cash", in no envelope.
-- **MR-094: Accounts.** The Accounts list names checking, savings and the trust at most once each, by last 4 digits. The bank may give savings and the trust the same name, so on a checking transfer line the last 4 decide; the account's own words stand in when the digits are missing. The trust is checked first.
+- **MR-094: Accounts.** The Accounts list names checking, savings and the trust at most once each, by last 4 digits. The bank may give savings and the trust the same name, so on a checking transfer line the last 4 decide; the account's own words count on any transfer line, even one with other digits. The trust is checked first; its digits lose only to the savings digits. A transfer misread as savings has no savings-account line, so the savings transfer check reports it (MR-097).
   - Example: "Online transfer to Vault Savings xxxxxx9903" for −$50 is a hobby transfer to the trust; with xxxxxx7702 it's savings out. "Online transfer from trust" for +$20 is a trust return.
 - **MR-095: Trust memos.** On a trust transfer, a mortgage word in the memo makes money out a mortgage set-aside and money in a mortgage borrow. Without one, it's a hobby transfer or a trust return.
   - Example: Dec 4, −$725, "…9903 Mortgage" is the set-aside; Dec 16, +$150, "…9903 borrow mortgage" is a mortgage borrow.

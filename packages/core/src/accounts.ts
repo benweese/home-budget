@@ -2,7 +2,7 @@
  * The household's bank accounts and the transfers between them. The **Accounts** settings list (admin only) says
  * which connected bank account is checking, savings or the trust, by its last 4 digits. Card digits stay in the
  * Cards registry. The bank may give savings and the trust the same product name, so on a transfer line the last 4
- * decide; the account's own words stand in when the bank leaves the digits off.
+ * decide; the account's own words count on any transfer line, digits or not.
  */
 
 import { daysBetween, type IsoDate } from "./dates.ts";
@@ -51,6 +51,12 @@ export function accountRowProblems(rows: readonly AccountRow[]): Map<number, str
 		if (!/^\d{4}$/.test(row.last4)) add(i, "account must be the last 4 digits");
 		if (row.bankAccountId.trim() === "") add(i, "needs the bank account it maps to");
 		if (row.words?.some((w) => matchWords(w).length === 0)) add(i, "a word can't be blank");
+		const key = (w: string): string => matchWords(w).join(" ");
+		const dupWord = rows.findIndex(
+			(o, j) =>
+				j < i && row.words?.some((w) => key(w) !== "" && (o.words ?? []).some((x) => key(x) === key(w))),
+		);
+		if (dupWord !== -1) add(i, `same word as row ${String(dupWord + 1)}`);
 		const earlier = rows.slice(0, i);
 		const dupLast4 = earlier.findIndex((o) => o.last4 === row.last4);
 		if (dupLast4 !== -1) add(i, `same last 4 as row ${String(dupLast4 + 1)}`);
@@ -72,7 +78,8 @@ const hasWord = (line: readonly string[], phrases: readonly string[]): boolean =
  * savings last 4 aren't also there. Then savings: its words or its last 4. Savings → savings in / out by sign.
  * The trust → the memo decides: with a mortgage word, money out is a set-aside and money in a mortgage borrow;
  * without, a hobby transfer or a trust return. Read bank lines with this before {@link matchLine}. Rows with
- * problems should be left out by the caller ({@link accountRowProblems}).
+ * problems should be left out by the caller ({@link accountRowProblems}); with the trust row left out, trust lines
+ * that name savings read as savings, and {@link savingsTransferCheck} reports them.
  */
 export function readTransferLine(
 	line: string,
@@ -140,7 +147,7 @@ export const TRANSFER_DATE_TOLERANCE_DAYS = 3;
  * Checks checking ↔ savings transfers against the savings account: each posted checking line read as savings in
  * or out needs a savings line of the opposite amount within {@link TRANSFER_DATE_TOLERANCE_DAYS}. Each savings
  * line confirms one transfer: transfers are taken in date order, each pairing with the nearest-dated free line
- * (the earlier line on a tie), so input order doesn't change the result. Pending checking lines are skipped; a
+ * (the earlier line on a tie), so how many are confirmed doesn't depend on input order. Pending checking lines are skipped; a
  * pending savings line still confirms (the money is on its way). Unconfirmed transfers come back in input order.
  *
  * @param transfers The checking lines read as savings in / out ({@link readTransferLine}).
