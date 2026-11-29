@@ -143,7 +143,7 @@ describe("checkCashFlow", () => {
 	});
 
 	it("starts at a future purchase date", () => {
-		const b = balances("2026-12-10", "2026-12-15", 60_000, { "2026-12-05": 0 });
+		const b = balances("2026-12-03", "2026-12-15", 60_000, { "2026-12-05": 0 });
 		expect(check(10_000, d("2026-12-10"), b).status).toBe("yes");
 	});
 
