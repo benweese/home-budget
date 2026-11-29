@@ -101,3 +101,18 @@ export {
 	type NoteTags,
 	type TagVocabulary,
 } from "./tags.ts";
+export {
+	checkCashFlow,
+	checkEnvelope,
+	envelopeCovers,
+	pullStillCovers,
+	spendAnswer,
+	spendHorizon,
+	type CashFlowResult,
+	type DailyBalance,
+	type EnvelopeCheck,
+	type EnvelopeWhen,
+	type LowPoint,
+	type MortgageFacts,
+	type SpendAnswer,
+} from "./spend.ts";
