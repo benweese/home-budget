@@ -18,4 +18,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   makes them), source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
   locked = Posted + confirmed by reconcile; unlocking clears the confirmation. Who may unlock is the Worker's
   check, not core's.
+- **Owners:** `resolveOwner` — set by hand > alias owner > recurring → household > card rules (virtual card →
+  the settings' owner, card payment → household, debit card → Cards registry on that date) > household. The
+  reason comes back with the owner and is never stored. People are ids from settings; reading the bank line
+  (virtual card? card payment? which card?) happens before these rules.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
