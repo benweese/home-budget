@@ -138,6 +138,7 @@ describe("Dates, weeks and the bank calendar", () => {
 
 	rule("MR-012", "a Saturday holiday isn't moved; a Sunday one is also off Monday", () => {
 		expect(bankHolidayName(d("2026-07-04"))).toBeDefined();
+		expect(isBankClosed(d("2026-07-04"))).toBe(true);
 		expect(isBankClosed(d("2026-07-03"))).toBe(false);
 		expect(isBankClosed(d("2022-12-26"))).toBe(true);
 	});
@@ -370,6 +371,11 @@ describe("Mortgage pot and lock", () => {
 	rule("MR-070", "set-asides Dec 4 + Dec 18, a $150 borrow and payback → $1,450 on Dec 31", () => {
 		const listed = mortgageEntries.filter((e) => e.date !== "2026-12-31");
 		expect(mortgagePot(listed, d("2026-12-31"))).toBe(145_000);
+		// Between the borrow and the payback: $725 − $150, then + $725 on Dec 18.
+		expect(mortgagePot(listed, d("2026-12-17"))).toBe(57_500);
+		expect(mortgagePot(listed, d("2026-12-18"))).toBe(130_000);
+		expect(mortgagePot(listed, d("2026-12-23"))).toBe(145_000);
+		expect(mortgagePot(listed, d("2026-11-30"))).toBe(0);
 	});
 
 	rule("MR-071", "the Jan 1 2027 payday paid Thu Dec 31 counts toward January", () => {
