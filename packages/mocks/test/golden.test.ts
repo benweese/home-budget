@@ -74,6 +74,8 @@ const d = parseIsoDate;
 /** Rules with no golden fixture, and why. */
 const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-022": "its example is illustrative (not in the mock data); schedule changes are unit-tested in core",
+	"MR-042":
+		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
 	"MR-080": "pending lifecycle: not built yet",
 	"MR-081": "pending lifecycle: not built yet",
@@ -86,6 +88,7 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 const covered = new Set<string>();
 /** A fixture for one rule: registers its id for the guard. */
 const rule = (id: string, title: string, fn: () => void): void => {
+	if (covered.has(id)) throw new Error(`two fixtures for ${id}`);
 	covered.add(id);
 	it(`${id}: ${title}`, fn);
 };
@@ -115,7 +118,7 @@ const actualDates = (schedule: Schedule, from: string, to: string): string[] =>
 	scheduledDates(schedule, d(from), d(to)).map((o) => o.actual);
 
 describe("Money", () => {
-	rule("MR-001", "whole cents only: $12.50 is 1250, 12.5 cents is refused", () => {
+	rule("MR-001", "whole cents only: 12.5 cents is refused (dollars-to-cents is the app's job)", () => {
 		expect(newTypedEntry(d("2026-12-01"), -1_250, demoToday).amountCents).toBe(-1_250);
 		expect(() => newTypedEntry(d("2026-12-01"), -12.5, demoToday)).toThrow(RangeError);
 	});
@@ -197,7 +200,7 @@ describe("Entries", () => {
 
 	rule(
 		"MR-032",
-		"a confirmed Posted entry is locked; an unlock lets it change and it relocks on the next match",
+		"a confirmed Posted entry is locked; an unlock lets it change and it relocks on the next match (who may unlock is the Worker's check)",
 		() => {
 			const grocer = posted("2026-12-01", -8_740);
 			const confirmed = confirmByReconcile(grocer);
@@ -238,16 +241,6 @@ describe("Owners", () => {
 		const old = on({ ...morticiasCard, last4: "0666" }, "2026-10-01");
 		expect(old).toMatchObject({ owner: HOUSEHOLD, reason: { rule: "default", unknownCard: "0666" } });
 	});
-
-	rule("MR-042", "an app entry's creator is its hand-set owner", () => {
-		const result = resolveOwner(
-			{ manual: { owner: "morticia", imported: false } },
-			demoToday,
-			cards,
-			ownerSettings,
-		);
-		expect(result.owner).toBe("morticia");
-	});
 });
 
 describe("Envelopes", () => {
@@ -264,6 +257,9 @@ describe("Envelopes", () => {
 			if (!move) throw new Error("no move");
 			expect(moveProblems({ ...move, cents: 0 }, envelopes)).not.toEqual([]);
 			expect(moveProblems({ ...move, to: move.from }, envelopes)).not.toEqual([]);
+			const bad = [...moves, { ...move, cents: 0 }, { ...move, to: move.from }];
+			const summary = envelopeSummary(envelope("groceries"), demoToday, demoToday, entries, bad, envelopes);
+			expect(summary).toMatchObject({ moved: 2_000, left: 12_760 });
 		},
 	);
 
@@ -426,10 +422,18 @@ describe("Money movement", () => {
 			const on = (date: string) => {
 				const line = checkingTransferLines.find((l) => l.date === date);
 				if (!line) throw new Error(`no line on ${date}`);
-				return transfer(line.text, line.amountCents);
+				return line;
 			};
-			expect(on("2026-12-04")).toMatchObject({ kind: "set-aside" });
-			expect(on("2026-12-16")).toMatchObject({ kind: "movement", movement: "mortgage borrow" });
+			const setAside = on("2026-12-04");
+			const borrow = on("2026-12-16");
+			expect([setAside.amountCents, borrow.amountCents]).toEqual([-72_500, 15_000]);
+			expect(setAside.text).toMatch(/9903 Mortgage$/);
+			expect(borrow.text).toMatch(/9903 borrow mortgage$/);
+			expect(transfer(setAside.text, setAside.amountCents)).toMatchObject({ kind: "set-aside" });
+			expect(transfer(borrow.text, borrow.amountCents)).toMatchObject({
+				kind: "movement",
+				movement: "mortgage borrow",
+			});
 		},
 	);
 
@@ -457,6 +461,7 @@ describe("money rules guard", () => {
 		expect(ids.length).toBeGreaterThan(40);
 		expect(ids.filter((id) => !covered.has(id) && !(id in NOT_COVERED))).toEqual([]);
 		expect(Object.keys(NOT_COVERED).filter((id) => covered.has(id))).toEqual([]);
+		expect([...covered, ...Object.keys(NOT_COVERED)].filter((id) => !ids.includes(id))).toEqual([]);
 	});
 
 	for (const [id, why] of Object.entries(NOT_COVERED)) it.todo(`${id}: ${why}`);
