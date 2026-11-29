@@ -5,6 +5,9 @@
 
 import {
 	HOUSEHOLD,
+	type AliasRow,
+	type BankLineWords,
+	type MovementRow,
 	parseIsoDate,
 	type CardRow,
 	type Envelope,
@@ -262,4 +265,34 @@ export const mortgageEntries: readonly MortgageEntry[] = [
 	{ date: d("2026-12-18"), amountCents: -72_500, kind: "set-aside" },
 	{ date: d("2026-12-23"), amountCents: -15_000, kind: "payback" },
 	{ date: d("2026-12-31"), amountCents: -72_500, kind: "set-aside" },
+];
+
+/** The household's bank-line words: how its bank writes virtual-card charges and debit-card lines. */
+export const bankLineWords: BankLineWords = {
+	virtualCard: { start: "VCX", marker: "VCARDCO" },
+	debitLeads: ["Purchase authorized on", "Recurring payment authorized on"],
+	cardWord: "Card",
+	placeCodes: ["NJ", "NY", "PA"],
+};
+
+/** The Aliases table. */
+export const aliases: readonly AliasRow[] = [
+	{ match: "Graveside", merchant: "Graveside Grocer", envelopeId: "groceries" },
+	{ match: "Graveside Fuel", merchant: "Graveside Fuel" },
+	{ match: "Hemlock & Co", merchant: "Hemlock & Co.", envelopeId: "shopping" },
+	{ match: "Ravens Roost", merchant: "The Raven's Roost", envelopeId: "eatingout" },
+	{ match: "Model Rail", merchant: "Model Rail Emporium", owner: "gomez" },
+	{ match: "Crypt Card", merchant: "Crypt Card", owner: HOUSEHOLD, cardPayment: true },
+	{ match: "ATM", merchant: "Cash" },
+];
+
+/** The Money movements table. */
+export const movementRows: readonly MovementRow[] = [
+	{ match: "borrow mortgage", moneyIn: "mortgage borrow" },
+	{ match: "to mortgage", moneyOut: "mortgage payback" },
+	{ match: "to trust", moneyOut: "hobby transfer" },
+	{ match: "from trust", moneyIn: "trust return" },
+	{ match: "overdraft protection", moneyIn: "savings in", moneyOut: "savings out" },
+	{ match: "Fester loan", moneyIn: "family loan in", moneyOut: "family loan payback" },
+	{ match: "Coffin Cash", moneyOut: "allowance", personId: "pugsley" },
 ];

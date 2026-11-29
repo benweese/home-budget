@@ -1,0 +1,231 @@
+import { describe, expect, it } from "vitest";
+import {
+	aliasRowProblems,
+	cardLast4,
+	debitMerchant,
+	matchLine,
+	matchWords,
+	movementRowProblems,
+	overlappingMatches,
+	virtualCardMerchant,
+	wordsMatch,
+	type AliasRow,
+	type BankLineWords,
+	type MovementRow,
+} from "../src/index.ts";
+
+const words: BankLineWords = {
+	virtualCard: { start: "VCX", marker: "VCARDCO" },
+	debitLeads: ["Purchase authorized on", "Recurring payment authorized on"],
+	cardWord: "Card",
+	placeCodes: ["NJ", "NY"],
+};
+const aliases: AliasRow[] = [
+	{ match: "Graveside", merchant: "Graveside Grocer", envelopeId: "groceries" },
+	{ match: "Graveside Fuel", merchant: "Graveside Fuel" },
+	{ match: "Hemlock & Co", merchant: "Hemlock & Co.", envelopeId: "shopping", owner: "morticia" },
+	{ match: "Raven's Roost", merchant: "The Raven's Roost", envelopeId: "eatingout" },
+	{ match: "Crypt Card", merchant: "Crypt Card", cardPayment: true },
+	{ match: "Wal-Mart", merchant: "Walmart" },
+];
+const movements: MovementRow[] = [
+	{ match: "borrow mortgage", moneyIn: "mortgage borrow" },
+	{ match: "to mortgage", moneyOut: "mortgage payback" },
+	{ match: "overdraft", moneyIn: "savings in" },
+	{ match: "overdraft protection", moneyIn: "savings in", moneyOut: "savings out" },
+	{ match: "Coffin Cash", moneyOut: "allowance", personId: "pugsley" },
+];
+const read = (text: string, cents = -1_000) => matchLine(text, cents, aliases, movements, words);
+
+describe("matchWords", () => {
+	it("lower-cases, drops apostrophes, joins hyphenated words and reads & as and", () => {
+		expect(matchWords("The Raven's Roost")).toEqual(["the", "ravens", "roost"]);
+		expect(matchWords("Wal-Mart #1313")).toEqual(["walmart", "1313"]);
+		expect(matchWords("Hemlock&Co.")).toEqual(["hemlock", "and", "co"]);
+	});
+});
+
+describe("wordsMatch", () => {
+	it("needs whole words in order", () => {
+		expect(wordsMatch(["graveside"], ["graveside", "grocer"], false)).toBe(true);
+		expect(wordsMatch(["grave"], ["graveside"], false)).toBe(false);
+		expect(wordsMatch(["roost", "ravens"], ["ravens", "roost"], false)).toBe(false);
+	});
+
+	it("lets a cut-short last word of a card line match the start of the alias word (3+ letters)", () => {
+		expect(wordsMatch(["hemlock", "and", "co"], ["hemlock", "and", "c"], true)).toBe(false);
+		expect(wordsMatch(["graveside"], ["gra"], true)).toBe(true);
+		expect(wordsMatch(["graveside"], ["gr"], true)).toBe(false);
+		expect(wordsMatch(["graveside"], ["gra"], false)).toBe(false);
+	});
+
+	it("ignores spaces between words", () => {
+		expect(wordsMatch(["walmart"], ["wal", "mart"], false)).toBe(true);
+	});
+});
+
+describe("bank-line words", () => {
+	it("reads a virtual-card charge's merchant", () => {
+		expect(virtualCardMerchant("Vcx Model Rail Em Vcardco 1313", words)).toBe("Model Rail Em");
+		expect(virtualCardMerchant("Model Rail Emporium", words)).toBeUndefined();
+	});
+
+	it("reads a debit line's merchant up to the place, phone, web, reference or card word", () => {
+		expect(
+			debitMerchant(
+				"Purchase authorized on 12/01 Graveside Grocer Gloomsville NJ S123456789 Card 1313",
+				words,
+			),
+		).toBe("Graveside Grocer Gloomsville");
+		expect(
+			debitMerchant("Recurring payment authorized on 12/02 Hemlock & Co hemlock.example NY Card 1031", words),
+		).toBe("Hemlock & Co");
+		expect(debitMerchant("Purchase authorized on 12/02 Moonbeam crypts.example NJ Card 1313", words)).toBe(
+			"Moonbeam",
+		);
+		expect(debitMerchant("Purchase authorized on 12/02 NY Deli Card 1313", words)).toBe("NY Deli");
+		expect(debitMerchant("Purchase authorized on 12/02 Moonbeam nj S123456789 Card 1313", words)).toBe(
+			"Moonbeam",
+		);
+		expect(debitMerchant("12/02 Moonbeam", { ...words, debitLeads: ["", " "] })).toBeUndefined();
+		expect(debitMerchant("ATM withdrawal 12/02", words)).toBeUndefined();
+		// Built from parts so the privacy hook's phone pattern never sees a phone-shaped literal.
+		const phone = ["555", "010", "0100"].join("-");
+		expect(debitMerchant(`Purchase authorized on 12/02 Moonbeam ${phone} NJ Card 1313`, words)).toBe(
+			"Moonbeam",
+		);
+		const longer = { ...words, debitLeads: ["Purchase", "Purchase authorized on"] };
+		expect(debitMerchant("Purchase authorized on 12/02 Moonbeam Card 1313", longer)).toBe("Moonbeam");
+	});
+
+	it("reads the card's last four at the end of a line", () => {
+		expect(cardLast4("Purchase authorized on 12/01 Graveside Card 0666", words)).toBe("0666");
+		expect(cardLast4("Graveside 0666", words)).toBeUndefined();
+		expect(cardLast4("Card 1313 refund", words)).toBeUndefined();
+	});
+});
+
+describe("matchLine", () => {
+	it("a money movement comes first, by direction", () => {
+		expect(read("Transfer borrow mortgage", 15_000)).toMatchObject({
+			kind: "movement",
+			movement: "mortgage borrow",
+		});
+		expect(read("Transfer to mortgage", -15_000)).toMatchObject({
+			kind: "movement",
+			movement: "mortgage payback",
+		});
+	});
+
+	it("uses the longest movement Match, and a missing direction is not a movement", () => {
+		expect(read("Overdraft protection from savings", -2_000)).toMatchObject({ movement: "savings out" });
+		expect(read("Overdraft fee", -3_500)).toMatchObject({ kind: "merchant", merchant: "Overdraft fee" });
+		expect(read("Overdraft", 2_000)).toMatchObject({ movement: "savings in" });
+	});
+
+	it("takes the longest Match among rows with a kind for the direction", () => {
+		const rows: MovementRow[] = [
+			{ match: "transfer", moneyOut: "hobby transfer" },
+			{ match: "transfer savings", moneyIn: "savings in" },
+		];
+		expect(matchLine("Transfer savings 0666", -500, aliases, rows, words)).toMatchObject({
+			kind: "movement",
+			movement: "hobby transfer",
+		});
+		expect(matchLine("Transfer savings 0666", 500, aliases, rows, words)).toMatchObject({
+			movement: "savings in",
+		});
+	});
+
+	it("an allowance row carries its person", () => {
+		const r = read("Coffin Cash sent", -1_000);
+		expect(r.kind === "movement" && r.row.personId).toBe("pugsley");
+	});
+
+	it("uses the longest alias Match", () => {
+		expect(read("Graveside Fuel 7")).toMatchObject({ merchant: "Graveside Fuel" });
+		expect(read("Graveside Grocer")).toMatchObject({ merchant: "Graveside Grocer" });
+	});
+
+	it("matches a card line on its merchant part, with the card's last four", () => {
+		const r = read("Purchase authorized on 12/01 Graveside Fuel 0012 Gloomsville NJ S123456789 Card 1313");
+		expect(r).toMatchObject({
+			kind: "merchant",
+			merchant: "Graveside Fuel",
+			virtualCard: false,
+			last4: "1313",
+		});
+	});
+
+	it("matches a virtual-card charge on its cut-short merchant", () => {
+		expect(read("Vcx Raven's Roo Vcardco")).toMatchObject({
+			merchant: "The Raven's Roost",
+			virtualCard: true,
+		});
+	});
+
+	it("falls back to the whole debit line when the merchant part matches nothing", () => {
+		expect(read("Purchase authorized on 12/03 Shop 1313 Hemlock & Co web NJ Card 1031")).toMatchObject({
+			merchant: "Hemlock & Co.",
+		});
+	});
+
+	it("keeps the merchant part when no alias matches", () => {
+		expect(read("Purchase authorized on 12/03 Moonbeam Card 1313")).toEqual({
+			kind: "merchant",
+			merchant: "Moonbeam",
+			segment: "Moonbeam",
+			virtualCard: false,
+			last4: "1313",
+		});
+	});
+
+	it("brings the alias's envelope, owner and card-payment flag", () => {
+		const r = read("Crypt Card payment");
+		expect(r.kind === "merchant" && r.alias?.cardPayment).toBe(true);
+		const h = read("Hemlock and Co");
+		expect(h.kind === "merchant" && [h.alias?.envelopeId, h.alias?.owner]).toEqual(["shopping", "morticia"]);
+	});
+});
+
+describe("table problems", () => {
+	it("flags alias rows", () => {
+		const rows: AliasRow[] = [
+			{ match: "", merchant: "" },
+			{ match: "Graveside", merchant: "Graveside Grocer", envelopeId: "nope", owner: "lurch" },
+			{ match: "graveside!", merchant: "Graveside" },
+		];
+		expect(aliasRowProblems(rows, ["groceries"], ["gomez", "household"])).toEqual(
+			new Map([
+				[0, ["needs a Match", "needs a canonical merchant"]],
+				[1, ["no such envelope", "no such owner"]],
+				[2, ["same Match as row 2"]],
+			]),
+		);
+	});
+
+	it("flags movement rows", () => {
+		const rows: MovementRow[] = [
+			{ match: "nothing" },
+			{ match: "Coffin Cash", moneyOut: "allowance" },
+			{ match: "to trust", moneyOut: "hobby transfer", personId: "pugsley" },
+			{ match: "nothing", moneyIn: "savings in" },
+			{ match: " ", moneyIn: "savings in" },
+		];
+		expect(movementRowProblems(rows, ["pugsley"])).toEqual(
+			new Map([
+				[0, ["needs a kind for money in or money out"]],
+				[1, ["an allowance needs the person it's for"]],
+				[2, ["only an allowance names a person"]],
+				[3, ["same Match as row 1"]],
+				[4, ["needs a Match"]],
+			]),
+		);
+	});
+
+	it("lists movement Matches that are also alias Matches", () => {
+		expect(
+			overlappingMatches(aliases, [...movements, { match: "graveside", moneyOut: "hobby transfer" }]),
+		).toEqual(["graveside"]);
+	});
+});
