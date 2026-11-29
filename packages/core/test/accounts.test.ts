@@ -93,7 +93,7 @@ describe("readTransferLine", () => {
 		expect(read("Online transfer ref 199031 to Vault", -5_000)).toBeUndefined();
 	});
 
-	it("falls back to the account's words when the digits are missing", () => {
+	it("reads the account's words when the digits are missing", () => {
 		expect(read("Online transfer from trust", 2_000)).toMatchObject({
 			account: { role: "trust" },
 			movement: "trust return",

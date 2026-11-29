@@ -16,7 +16,7 @@ import {
 } from "./matching.ts";
 import type { MortgageKind } from "./mortgage.ts";
 
-/** What an account is to the household. Each role is used once. */
+/** What an account is to the household. Each role is used at most once. */
 export type AccountRole = "checking" | "savings" | "trust";
 
 /** One Accounts row. */
@@ -26,7 +26,7 @@ export interface AccountRow {
 	readonly last4: string;
 	/** The connected bank account this row is. */
 	readonly bankAccountId: string;
-	/** Words that name the account on a transfer line without its digits, compared as whole words. */
+	/** Words that name the account on any transfer line, digits or not, compared as whole words. */
 	readonly words?: readonly string[];
 }
 
@@ -40,7 +40,7 @@ export type TransferResult = { readonly account: AccountRow } & (
 
 /**
  * Problems in the Accounts list, by row index: last 4 that aren't 4 digits, no bank account, a blank word, or the
- * same last 4, bank account or role as an earlier row.
+ * same last 4, bank account, role or word as an earlier row.
  */
 export function accountRowProblems(rows: readonly AccountRow[]): Map<number, string[]> {
 	const problems = new Map<number, string[]>();
