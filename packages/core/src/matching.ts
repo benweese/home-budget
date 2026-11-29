@@ -108,6 +108,7 @@ export function debitMerchant(line: string, words: BankLineWords): string | unde
 	const lower = t.map((x) => x.toLowerCase());
 	const lead = words.debitLeads
 		.map((phrase) => tokens(phrase.toLowerCase()))
+		.filter((phrase) => phrase.length > 0)
 		.find((phrase) => phrase.every((word, i) => lower.at(i) === word));
 	if (!lead || !/^\d{1,2}\/\d{1,2}$/.test(t[lead.length] ?? "")) return undefined;
 	const isRef = (x: string | undefined): boolean => x !== undefined && /^[A-Z]?\d{8,}$/.test(x);
@@ -119,7 +120,8 @@ export function debitMerchant(line: string, words: BankLineWords): string | unde
 		const next = rest.at(i + 1);
 		const isPhone = /^\d{3}-\d{3}-\d{4}$/.test(x);
 		const isWeb = x.includes("/") || /\.[a-z]{2,}$/i.test(x);
-		const isPlace = i > 0 && places.has(x) && (next === undefined || isRef(next) || isCardWord(next));
+		const isPlace =
+			i > 0 && places.has(x.toUpperCase()) && (next === undefined || isRef(next) || isCardWord(next));
 		if (isPhone || isWeb || isRef(x) || isCardWord(x) || isPlace) break;
 		out.push(x);
 	}
@@ -207,9 +209,14 @@ export function matchLine(
 	movements: readonly MovementRow[],
 	words: BankLineWords,
 ): MatchResult {
-	const movementRow = longest(movements, text, false);
-	const movement =
-		amountCents > 0 ? movementRow?.moneyIn : amountCents < 0 ? movementRow?.moneyOut : undefined;
+	const kindFor = (row: MovementRow): MovementKind | undefined =>
+		amountCents > 0 ? row.moneyIn : amountCents < 0 ? row.moneyOut : undefined;
+	const movementRow = longest(
+		movements.filter((row) => kindFor(row) !== undefined),
+		text,
+		false,
+	);
+	const movement = movementRow ? kindFor(movementRow) : undefined;
 	if (movementRow && movement) return { kind: "movement", movement, row: movementRow };
 
 	const virtual = virtualCardMerchant(text, words);

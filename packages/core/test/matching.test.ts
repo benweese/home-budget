@@ -84,6 +84,10 @@ describe("bank-line words", () => {
 			"Moonbeam",
 		);
 		expect(debitMerchant("Purchase authorized on 12/02 NY Deli Card 1313", words)).toBe("NY Deli");
+		expect(debitMerchant("Purchase authorized on 12/02 Moonbeam nj S123456789 Card 1313", words)).toBe(
+			"Moonbeam",
+		);
+		expect(debitMerchant("12/02 Moonbeam", { ...words, debitLeads: ["", " "] })).toBeUndefined();
 		expect(debitMerchant("ATM withdrawal 12/02", words)).toBeUndefined();
 	});
 
@@ -110,6 +114,20 @@ describe("matchLine", () => {
 		expect(read("Overdraft protection from savings", -2_000)).toMatchObject({ movement: "savings out" });
 		expect(read("Overdraft fee", -3_500)).toMatchObject({ kind: "merchant", merchant: "Overdraft fee" });
 		expect(read("Overdraft", 2_000)).toMatchObject({ movement: "savings in" });
+	});
+
+	it("takes the longest Match among rows with a kind for the direction", () => {
+		const rows: MovementRow[] = [
+			{ match: "transfer", moneyOut: "hobby transfer" },
+			{ match: "transfer savings", moneyIn: "savings in" },
+		];
+		expect(matchLine("Transfer savings 0666", -500, aliases, rows, words)).toMatchObject({
+			kind: "movement",
+			movement: "hobby transfer",
+		});
+		expect(matchLine("Transfer savings 0666", 500, aliases, rows, words)).toMatchObject({
+			movement: "savings in",
+		});
 	});
 
 	it("an allowance row carries its person", () => {
@@ -185,6 +203,7 @@ describe("table problems", () => {
 			{ match: "Coffin Cash", moneyOut: "allowance" },
 			{ match: "to trust", moneyOut: "hobby transfer", personId: "pugsley" },
 			{ match: "nothing", moneyIn: "savings in" },
+			{ match: " ", moneyIn: "savings in" },
 		];
 		expect(movementRowProblems(rows, ["pugsley"])).toEqual(
 			new Map([
@@ -192,6 +211,7 @@ describe("table problems", () => {
 				[1, ["an allowance needs the person it's for"]],
 				[2, ["only an allowance names a person"]],
 				[3, ["same Match as row 1"]],
+				[4, ["needs a Match"]],
 			]),
 		);
 	});

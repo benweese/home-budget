@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	aliasRowProblems,
+	HOUSEHOLD,
 	matchLine,
 	movementRowProblems,
 	overlappingMatches,
@@ -77,7 +78,7 @@ describe("the Addams household is valid by the core rules", () => {
 	});
 
 	it("has people, cards and owners that the owner rules know", () => {
-		const ids = new Set([...people.map((p) => p.id), "household"]);
+		const ids = new Set([...people.map((p) => p.id), HOUSEHOLD]);
 		for (const card of cards) expect(ids.has(card.owner)).toBe(true);
 		for (const entry of entries) expect(ids.has(entry.owner)).toBe(true);
 		const line = (last4: string) => ({ bankLine: { virtualCard: false, cardPayment: false, last4 } });
@@ -115,7 +116,7 @@ describe("the Addams household is valid by the core rules", () => {
 	});
 
 	it("has Aliases and Money movements tables with no problems or overlaps, matching its own entries", () => {
-		const ids = [...people.map((p) => p.id), "household"];
+		const ids = [...people.map((p) => p.id), HOUSEHOLD];
 		expect(
 			aliasRowProblems(
 				aliases,
