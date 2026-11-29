@@ -36,6 +36,7 @@ import {
 	parseIsoDate,
 	readNoteTags,
 	readTransferLine,
+	reconcileMatch,
 	resolveOwner,
 	savingsTransferCheck,
 	scheduledDates,
@@ -55,6 +56,7 @@ import {
 	aliases,
 	bankLineWords,
 	cards,
+	checkingBankItems,
 	checkingTransferLines,
 	demoToday,
 	entries,
@@ -78,10 +80,8 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
 	"MR-080": "pending lifecycle: not built yet",
-	"MR-081": "pending lifecycle: not built yet",
 	"MR-082": "pending lifecycle: not built yet",
 	"MR-083": "reconcile roll forward: not built yet",
-	"MR-084": "reconcile matching: not built yet",
 	"MR-085": "reconcile weekend placement: not built yet",
 };
 
@@ -397,6 +397,46 @@ describe("Mortgage pot and lock", () => {
 		expect(["2026-12-01", "2026-12-03", "2026-12-31"].map(locked)).toEqual([true, true, true]);
 		expect(["2026-12-04", "2026-12-18", "2026-12-30"].map(locked)).toEqual([false, false, false]);
 	});
+});
+
+describe("Pending lifecycle and reconcile", () => {
+	const record = entries.map((e, i) => ({ ...e, id: `entry-${String(i)}` }));
+	const ctx = {
+		aliases,
+		movements: movementRows,
+		words: bankLineWords,
+		accounts,
+		mortgageWords: settings.mortgageWords,
+	};
+	const run = () =>
+		reconcileMatch(
+			checkingBankItems,
+			record,
+			{ from: d("2026-12-01"), to: d("2026-12-04"), today: d("2026-12-04") },
+			ctx,
+		);
+	const pairFor = (note: string) => run().matched.filter((p) => p.entry.note.startsWith(note));
+
+	rule(
+		"MR-081",
+		"the grocer's charge reposted under a new id matches its entry; nothing is added twice",
+		() => {
+			expect(pairFor("Graveside")).toMatchObject([{ how: "exact", bank: { id: "chk-1001" } }]);
+			expect(run().missing).toEqual([]);
+		},
+	);
+
+	rule(
+		"MR-084",
+		"$3,100 dividends match $2,000 + $1,100 from one source; $42 Hemlock & Co. matches two days later",
+		() => {
+			expect(pairFor("Gomez's dividends")).toMatchObject([
+				{ how: "split", parts: 2, bank: { amountCents: 200_000 } },
+				{ how: "split", parts: 2, bank: { amountCents: 110_000 } },
+			]);
+			expect(pairFor("Hemlock")).toMatchObject([{ how: "exact", gapDays: 2, bank: { amountCents: -4_200 } }]);
+		},
+	);
 });
 
 describe("Money movement", () => {

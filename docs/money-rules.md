@@ -134,7 +134,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 
 ## Pending lifecycle and reconcile
 
-These rules aren't in the code yet.
+Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`. The other rules here aren't in the code yet.
 
 - **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
   - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.
