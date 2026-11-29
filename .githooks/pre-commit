@@ -26,4 +26,6 @@ gitleaks git --pre-commit --staged --redact --no-banner . || exit 1
 legacy="$(git rev-parse --git-common-dir)/hooks/pre-commit"
 if [ -x "$legacy" ]; then
   exec "$legacy" "$@"
+elif [ -f "$legacy" ]; then
+  echo "pre-commit: $legacy exists but isn't executable, so it was skipped (chmod +x it)." >&2
 fi
