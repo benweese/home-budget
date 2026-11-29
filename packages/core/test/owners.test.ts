@@ -57,7 +57,7 @@ describe("resolveOwner: precedence, first match wins", () => {
 	});
 
 	it("4a. a virtual-card charge goes to the settings' owner", () => {
-		expect(owner({ bankLine: { virtualCard: true, cardPayment: false } })).toEqual({
+		expect(owner({ bankLine: { virtualCard: true, cardPayment: true, last4: "3333" } })).toEqual({
 			owner: "pat",
 			reason: { rule: "virtual-card" },
 		});
@@ -78,6 +78,7 @@ describe("resolveOwner: precedence, first match wins", () => {
 			reason: { rule: "card", last4: "3333", from: "2026-07-01" },
 		});
 		expect(owner(line("2222"), d("2026-06-30")).owner).toBe("sam");
+		expect(owner(line("3333"), d("2026-06-30")).reason).toEqual({ rule: "default", unknownCard: "3333" });
 	});
 
 	it("a card not in the registry on that date: household, and named for a flag", () => {
@@ -115,6 +116,11 @@ describe("Cards registry", () => {
 			]),
 		);
 		expect(cardRowOn(rows, "4444", d("2026-05-01"))).toBeUndefined();
+		const line = { bankLine: { virtualCard: false, cardPayment: false, last4: "4444" } };
+		expect(resolveOwner(line, d("2026-05-01"), rows, settings)).toEqual({
+			owner: HOUSEHOLD,
+			reason: { rule: "default", cardRowProblem: "4444" },
+		});
 	});
 
 	it("treats both dates as inclusive: a handover on consecutive days is fine", () => {

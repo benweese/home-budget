@@ -43,7 +43,7 @@ export type OwnerReason =
 	| { readonly rule: "virtual-card" }
 	| { readonly rule: "card-payment" }
 	| { readonly rule: "card"; readonly last4: string; readonly from?: IsoDate }
-	| { readonly rule: "default"; readonly unknownCard?: string };
+	| { readonly rule: "default"; readonly unknownCard?: string; readonly cardRowProblem?: string };
 
 /** What the owner rules know about one entry. Leave out what doesn't apply. */
 export interface OwnerInputs {
@@ -111,7 +111,8 @@ export function cardRowOn(rows: readonly CardRow[], last4: string, date: IsoDate
 
 /**
  * The owner of an entry on `date` and why. A card that isn't in the registry for that date gives no card owner
- * (so the household, by default) and is named in the reason so it can be flagged ("whose card is this?").
+ * (so the household, by default) and is named in the reason so it can be flagged: `unknownCard` when no row
+ * covers it ("whose card is this?"), `cardRowProblem` when its rows have problems (fix the registry).
  */
 export function resolveOwner(
 	inputs: OwnerInputs,
@@ -138,7 +139,12 @@ export function resolveOwner(
 					: { rule: "card", last4: row.last4, from: row.from };
 			return { owner: row.owner, reason };
 		}
-		return { owner: HOUSEHOLD, reason: { rule: "default", unknownCard: line.last4 } };
+		const last4 = line.last4;
+		const blocked = cards.some((r) => r.last4 === last4 && covers(r, date));
+		return {
+			owner: HOUSEHOLD,
+			reason: blocked ? { rule: "default", cardRowProblem: last4 } : { rule: "default", unknownCard: last4 },
+		};
 	}
 	return { owner: HOUSEHOLD, reason: { rule: "default" } };
 }
