@@ -62,3 +62,10 @@ export {
 	type OwnerResult,
 	type OwnerSettings,
 } from "./owners.ts";
+export {
+	isInLockWindow,
+	mortgagePaydayShifts,
+	mortgagePot,
+	type MortgageEntry,
+	type MortgageKind,
+} from "./mortgage.ts";
