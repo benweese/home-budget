@@ -67,6 +67,7 @@ describe("mortgagePaydayShifts", () => {
 	it("counts a set-aside on a shifted payday toward the scheduled month", () => {
 		const shifts = mortgagePaydayShifts(paydays);
 		const setAside = [e("2026-11-02", -70_000, "set-aside")];
+		expect(mortgagePot(setAside, d("2026-10-30"), shifts)).toBe(0); // only from the scheduled date
 		expect(mortgagePot(setAside, d("2026-10-31"), shifts)).toBe(70_000);
 		expect(mortgagePot(setAside, d("2026-11-30"), shifts)).toBe(0);
 		// Without the shift it would fund November.
@@ -76,6 +77,15 @@ describe("mortgagePaydayShifts", () => {
 	it("moves only set-asides: a borrow on that day stays on its own date", () => {
 		const shifts = mortgagePaydayShifts(paydays);
 		expect(mortgagePot([e("2026-11-02", 5_000, "borrow")], d("2026-11-30"), shifts)).toBe(-5_000);
+	});
+
+	it("maps a payday shifted back into the previous month to its scheduled month", () => {
+		// The 1st, shifted before: Sun 2026-11-01 → Fri 2026-10-30; its set-aside funds November.
+		const shifts = mortgagePaydayShifts([{ scheduled: d("2026-11-01"), actual: d("2026-10-30") }]);
+		expect(shifts).toEqual(new Map([["2026-10-30", "2026-11-01"]]));
+		const setAside = [e("2026-10-30", -70_000, "set-aside")];
+		expect(mortgagePot(setAside, d("2026-10-31"), shifts)).toBe(0);
+		expect(mortgagePot(setAside, d("2026-11-01"), shifts)).toBe(70_000);
 	});
 
 	it("ignores a shift that stays in the month", () => {
