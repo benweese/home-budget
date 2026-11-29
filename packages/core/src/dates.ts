@@ -1,0 +1,82 @@
+/**
+ * Calendar dates as `'YYYY-MM-DD'` strings: no time of day and no time zone, so day math can't drift across a
+ * daylight-saving change. A moment in time becomes a date only through {@link dateInZone}.
+ */
+
+declare const isoDateBrand: unique symbol;
+
+/** A valid calendar date written `'YYYY-MM-DD'`. Get one from {@link parseIsoDate} or {@link dateInZone}. */
+export type IsoDate = string & { readonly [isoDateBrand]: true };
+
+/** Day of the week, Sunday = 0 through Saturday = 6. */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+const MS_PER_DAY = 86_400_000;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** True when `value` is a real calendar date written `'YYYY-MM-DD'` (so `'2026-02-30'` is false). */
+export function isIsoDate(value: string): value is IsoDate {
+	const match = ISO_DATE.exec(value);
+	if (!match) return false;
+	const [, y, m, d] = match;
+	const ms = Date.UTC(Number(y), Number(m) - 1, Number(d));
+	return new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+/** Checks and returns `value` as an {@link IsoDate}; throws on anything else. */
+export function parseIsoDate(value: string): IsoDate {
+	if (!isIsoDate(value)) throw new RangeError(`Not a YYYY-MM-DD date: ${JSON.stringify(value)}`);
+	return value;
+}
+
+function toUtcMs(date: IsoDate): number {
+	return Date.parse(`${date}T00:00:00Z`);
+}
+
+function fromUtcMs(ms: number): IsoDate {
+	return parseIsoDate(new Date(ms).toISOString().slice(0, 10));
+}
+
+/** The date `days` days after `date` (negative for before). */
+export function addDays(date: IsoDate, days: number): IsoDate {
+	if (!Number.isInteger(days)) throw new RangeError(`days must be a whole number: ${String(days)}`);
+	return fromUtcMs(toUtcMs(date) + days * MS_PER_DAY);
+}
+
+/** Whole days from `from` to `to`: positive when `to` is later. */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+	return Math.round((toUtcMs(to) - toUtcMs(from)) / MS_PER_DAY);
+}
+
+/** The day of the week of `date`, Sunday = 0. */
+export function weekday(date: IsoDate): Weekday {
+	const day = new Date(toUtcMs(date)).getUTCDay();
+	switch (day) {
+		case 0:
+		case 1:
+		case 2:
+		case 3:
+		case 4:
+		case 5:
+		case 6:
+			return day;
+		default:
+			throw new RangeError(`Unexpected weekday ${String(day)}`);
+	}
+}
+
+/**
+ * The calendar date at `instant` in `timeZone` (an IANA name from settings, e.g. `'Europe/London'`). This is
+ * the only place a moment in time becomes a date. Throws on an unknown time zone.
+ */
+export function dateInZone(instant: Date, timeZone: string): IsoDate {
+	if (Number.isNaN(instant.getTime())) throw new RangeError("Invalid instant");
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).formatToParts(instant);
+	const part = (type: "year" | "month" | "day"): string => parts.find((p) => p.type === type)?.value ?? "";
+	return parseIsoDate(`${part("year")}-${part("month")}-${part("day")}`);
+}
