@@ -33,4 +33,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
   and look-alikes. The vocabulary comes from the envelopes and settings. Split problems block a save; look-alikes
   only warn.
+- **Spend check:** `checkCashFlow` (forecast balances minus the purchase through `spendHorizon`; under the
+  cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
+  pulls this week / log for a past week), `envelopeCovers` (what goes around cash flow), `spendAnswer` (stale →
+  ask; cash flow first). Nothing here moves money.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
