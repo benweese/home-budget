@@ -1,7 +1,8 @@
 # Money rules
 
-The rules the app's money math follows, each with an id (MR-###) and a worked example. Tests will cite the ids, and
-golden fixtures will run the examples against `packages/core`.
+The rules the app's money math follows, each with an id (MR-###) and a worked example. Golden fixtures in
+`packages/mocks/test/golden.test.ts` run each example against `packages/core`. Rules without a fixture (illustrative
+examples, and rules not built yet) are listed there with the reason, and a guard fails when a new rule has neither.
 
 Every example uses the fictional **Addams** household from `packages/mocks`:
 
