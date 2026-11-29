@@ -196,6 +196,7 @@ describe("Entries", () => {
 			const back = setBankAmount(tipped.entry, -2_650);
 			if (!back.ok) throw new Error(back.reason);
 			expect(isAmountChanged(back.entry)).toBe(false);
+			expect(back.entry.amountCents).toBe(-2_650);
 		},
 	);
 
@@ -343,10 +344,15 @@ describe("Spend check", () => {
 		"MR-062",
 		"a $150 grocery run is $22.40 short; Shopping and Eating out are offered, most left first",
 		() => {
-			const summaries = ["groceries", "shopping", "eatingout"].map((id) => summaryOn(id));
-			const groceries = summaries.at(0);
+			// Least left first, so the offer's order has to come from core.
+			const summaries = ["groceries", "eatingout", "shopping"].map((id) => summaryOn(id));
+			const groceries = summaries.find((s) => s.envelopeId === "groceries");
 			if (!groceries) throw new Error("no groceries summary");
-			expect(summaries.map((s) => s.left)).toEqual([12_760, 5_800, 4_850]);
+			expect(summaries.map((s) => [s.envelopeId, s.left])).toEqual([
+				["groceries", 12_760],
+				["eatingout", 4_850],
+				["shopping", 5_800],
+			]);
 			const check = checkEnvelope(groceries, 15_000, demoToday, summaries, envelopes);
 			expect(check).toMatchObject({ status: "over", when: "this", shortfall: 2_240 });
 			expect(check.status === "over" ? check.pulls.map((p) => p.envelopeId) : []).toEqual([
@@ -399,6 +405,7 @@ describe("Money movement", () => {
 	rule("MR-090", "+$150 'borrow mortgage' is a mortgage borrow; −$150 back is a payback; no envelope", () => {
 		expect(read("borrow mortgage", 15_000)).toMatchObject({ kind: "movement", movement: "mortgage borrow" });
 		expect(read("to mortgage", -15_000)).toMatchObject({ kind: "movement", movement: "mortgage payback" });
+		expect(read("borrow mortgage", -15_000).kind).toBe("merchant");
 	});
 
 	rule("MR-091", "Pugsley's allowance is money out only", () => {
