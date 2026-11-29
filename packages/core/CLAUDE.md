@@ -26,6 +26,11 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   the day; each month starts at 0. A set-aside on a payday shifted into another month counts on its scheduled
   date (`mortgagePaydayShifts`). `isInLockWindow`: from the month's last mortgage payday to the day before next
   month's first. Which entries are pot entries comes from the money-movement rules.
+- **Accounts and transfers:** the Accounts list (`accountRowProblems`) names checking, savings and the trust
+  by last 4. `readTransferLine` reads a checking transfer line (trust first; the last 4 decide, the account's words
+  stand in; the memo's mortgage words decide set-aside / borrow vs hobby / return); run it before `matchLine`.
+  `transferPotKind` and `mortgageNoteKind` give pot kinds; `savingsTransferCheck` pairs savings transfers with
+  the savings account's lines (opposite amount, within 3 days, one each).
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

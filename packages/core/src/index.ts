@@ -123,6 +123,7 @@ export {
 	matchLine,
 	matchWords,
 	MOVEMENT_KINDS,
+	movementFor,
 	movementRowProblems,
 	overlappingMatches,
 	virtualCardMerchant,
@@ -133,3 +134,15 @@ export {
 	type MovementKind,
 	type MovementRow,
 } from "./matching.ts";
+export {
+	accountRowProblems,
+	mortgageNoteKind,
+	readTransferLine,
+	savingsTransferCheck,
+	TRANSFER_DATE_TOLERANCE_DAYS,
+	transferPotKind,
+	type AccountRole,
+	type AccountRow,
+	type TransferLine,
+	type TransferResult,
+} from "./accounts.ts";

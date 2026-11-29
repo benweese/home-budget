@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	accountRowProblems,
 	aliasRowProblems,
+	mortgageNoteKind,
+	readTransferLine,
+	savingsTransferCheck,
+	transferPotKind,
 	HOUSEHOLD,
 	matchLine,
 	movementRowProblems,
@@ -20,8 +25,11 @@ import {
 	scheduledDates,
 } from "@home-budget/core";
 import {
+	accounts,
 	aliases,
 	bankLineWords,
+	checkingTransferLines,
+	savingsAccountLines,
 	movementRows,
 	cards,
 	demoToday,
@@ -140,6 +148,33 @@ describe("the Addams household is valid by the core rules", () => {
 			kind: "movement",
 			movement: "allowance",
 		});
+	});
+
+	it("has an Accounts list whose transfer lines read right and agree with the pot", () => {
+		expect(accountRowProblems(accounts).size).toBe(0);
+		for (const a of accounts) expect(cards.map((c) => c.last4)).not.toContain(a.last4);
+		const read = checkingTransferLines.map((line) => ({
+			line,
+			result: readTransferLine(line.text, line.amountCents, accounts, bankLineWords, settings.mortgageWords),
+		}));
+		expect(read.map(({ result }) => (result?.kind === "movement" ? result.movement : result?.kind))).toEqual([
+			"savings out",
+			"set-aside",
+			"savings in",
+			"hobby transfer",
+			"mortgage borrow",
+			"trust return",
+		]);
+		for (const { line, result } of read) {
+			const kind = transferPotKind(result);
+			if (kind)
+				expect(mortgageEntries).toContainEqual({ date: line.date, amountCents: line.amountCents, kind });
+		}
+		const toSavings = read.filter(({ result }) => result?.account.role === "savings").map(({ line }) => line);
+		const check = savingsTransferCheck(toSavings, savingsAccountLines);
+		expect(check.confirmed).toBe(1);
+		expect(check.unconfirmed.map((l) => l.date)).toEqual(["2026-12-09"]);
+		expect(mortgageNoteKind("Mortgage", -72_500, movementRows, settings.mortgageWords)).toBe("set-aside");
 	});
 
 	it("opens the demo week with sensible envelope numbers", () => {

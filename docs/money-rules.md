@@ -150,7 +150,7 @@ These rules aren't in the code yet.
 
 ## Money movement
 
-These rules aren't in the code yet either.
+In `packages/core`: `matching.ts` (notes and card lines) and `accounts.ts` (accounts and transfer lines).
 
 - **MR-090: Canonical names.** The rules are built in and sign-aware. They name money movements: mortgage borrow and payback, hobby transfer, trust return, family loan in and payback, savings in and out, and the overdraft cases. A money movement has no envelope. The rules live in code; the words they match (people, banks, accounts) come from settings.
   - Example: a +$150 transfer whose memo says "borrow mortgage" is a mortgage borrow; −$150 back is a mortgage payback. Neither touches an envelope.
@@ -160,3 +160,11 @@ These rules aren't in the code yet either.
   - Example: aliases "Graveside" (→ Graveside Grocer, Groceries) and "Graveside Fuel" (no envelope): the line "GRAVESIDE FUEL 0012" matches the longer alias, so it has no envelope.
 - **MR-093: Cash.** An ATM withdrawal is "Cash", with no envelope.
   - Example: a $60 ATM withdrawal is "Cash", in no envelope.
+- **MR-094: Accounts.** The Accounts list names checking, savings and the trust once each, by last 4 digits. The bank may give savings and the trust the same name, so on a checking transfer line the last 4 decide; the account's own words stand in when the digits are missing. The trust is checked first.
+  - Example: "Online transfer to Vault Savings xxxxxx9903" for −$50 is a hobby transfer to the trust; with xxxxxx7702 it's savings out. "Online transfer from trust" for +$20 is a trust return.
+- **MR-095: Trust memos.** On a trust transfer, a mortgage word in the memo makes money out a mortgage set-aside and money in a mortgage borrow. Without one, it's a hobby transfer or a trust return.
+  - Example: Dec 4, −$725, "…9903 Mortgage" is the set-aside; Dec 16, +$150, "…9903 borrow mortgage" is a mortgage borrow.
+- **MR-096: Mortgage notes.** A note the Money movements table reads as a mortgage borrow or payback counts as that in the pot. Any other note with a mortgage word (typos are in the word list) is a set-aside. Other money movements don't count.
+  - Example: "Mortage" for −$725 is a set-aside; "to mortgage" for −$150 is a payback.
+- **MR-097: Savings transfer check.** Each posted savings in or out on checking needs a savings-account line of the opposite amount within 3 days. Each savings line confirms one transfer; the rest are reported.
+  - Example: Dec 2, −$100 to savings is confirmed by +$100 in savings on Dec 3. Dec 9, +$200 from savings has no savings line, so it's reported.

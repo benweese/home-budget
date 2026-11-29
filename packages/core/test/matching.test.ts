@@ -19,6 +19,7 @@ const words: BankLineWords = {
 	debitLeads: ["Purchase authorized on", "Recurring payment authorized on"],
 	cardWord: "Card",
 	placeCodes: ["NJ", "NY"],
+	transferWords: ["transfer"],
 };
 const aliases: AliasRow[] = [
 	{ match: "Graveside", merchant: "Graveside Grocer", envelopeId: "groceries" },
