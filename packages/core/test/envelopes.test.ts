@@ -105,20 +105,17 @@ describe("resolveSplit", () => {
 				{ envelopeId: "a", cents: 6_000 },
 				{ envelopeId: "b", cents: 3_000 },
 			],
-			"the parts don't add up to the entry's amount",
+			"the parts add up to $90.00 but the entry is $100.00",
 		],
 		[[{ envelopeId: "a" }, { envelopeId: "b" }], "only one part can leave its amount off and take the rest"],
-		[
-			[{ envelopeId: "a", cents: 0 }, { envelopeId: "b" }],
-			"each part's amount must be more than $0, in whole cents",
-		],
+		[[{ envelopeId: "a", cents: 0 }, { envelopeId: "b" }], "the a part must be more than $0, in whole cents"],
 		[
 			[{ envelopeId: "a", cents: 12.5 }, { envelopeId: "b" }],
-			"each part's amount must be more than $0, in whole cents",
+			"the a part must be more than $0, in whole cents",
 		],
 		[
 			[{ envelopeId: "a", cents: 10_000 }, { envelopeId: "b" }],
-			"the parts leave nothing for the part without an amount",
+			"the parts add up to $100.00, leaving nothing for the b part (the entry is $100.00)",
 		],
 	])("blocks the save: %j", (parts, problem) => {
 		expect(resolveSplit(-10_000, parts)).toEqual({ problems: [problem] });
@@ -173,6 +170,11 @@ describe("envelopeSummary", () => {
 		});
 	});
 
+	it("ignores a move dated after today", () => {
+		const later = move({ madeOn: d("2026-12-06") });
+		expect(envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), [], [later], all)?.moved).toBe(0);
+	});
+
 	it("is over when left drops below 0", () => {
 		const s = envelopeSummary(
 			games,
@@ -188,6 +190,45 @@ describe("envelopeSummary", () => {
 	it("has no budget or left when no amount is in force", () => {
 		const s = envelopeSummary(snacks, d("2026-11-20"), d("2026-11-20"), [], [], all);
 		expect(s).toMatchObject({ budget: undefined, left: undefined, over: false });
+	});
+});
+
+describe("custom envelope history", () => {
+	const entries = [
+		charge("2026-11-30", 1_000, "party"), // before its start: not counted
+		charge("2026-12-05", 12_000, "party"),
+		{ date: d("2026-12-08"), amountCents: 2_500, parts: [{ envelopeId: "party", cents: 2_500 }] }, // a refund
+		charge("2026-12-23", 4_000, "party"), // a late charge after its end
+	];
+
+	it("counts refunds and late charges after its end", () => {
+		const s = envelopeSummary(party, d("2026-12-10"), d("2026-12-28"), entries, [], all);
+		expect(s).toMatchObject({ budget: 30_000, spent: 13_500, left: 16_500 });
+	});
+
+	it("keeps counting after it's closed", () => {
+		const closed = { ...party, closedOn: d("2026-12-21") };
+		expect(envelopeSummary(closed, d("2026-12-10"), d("2026-12-28"), entries, [], all)?.spent).toBe(13_500);
+		expect(
+			shouldAutoClose(closed, {
+				envelopeId: "party",
+				period: { start: d("2026-12-01"), end: d("2026-12-20") },
+				budget: 0,
+				spent: 0,
+				moved: 0,
+				left: 0,
+				over: false,
+			}),
+		).toBe(false);
+	});
+
+	it("weekly envelopes still ignore refunds", () => {
+		const refund = {
+			date: d("2026-12-02"),
+			amountCents: 1_000,
+			parts: [{ envelopeId: "snacks", cents: 1_000 }],
+		};
+		expect(envelopeSummary(snacks, d("2026-12-02"), d("2026-12-02"), [refund], [], all)?.spent).toBe(0);
 	});
 });
 
@@ -303,6 +344,24 @@ describe("closing, pulls, problems and privacy", () => {
 				["Snacks2", ["same tag as snacks"]],
 			]),
 		);
+	});
+
+	it("lets a closed envelope's tag be used again, and flags a custom range that ends before it starts", () => {
+		const old = { ...party, id: "old", closedOn: d("2025-12-31") };
+		const backwards: Envelope = {
+			...party,
+			id: "back",
+			tag: "back",
+			cadence: { kind: "custom", start: d("2026-12-20"), end: d("2026-12-01"), cents: 1_000 },
+		};
+		expect(envelopeProblems([party, old, backwards])).toEqual(
+			new Map([["back", ["end date is before the start date"]]]),
+		);
+	});
+
+	it("offers no pulls for a shortfall of 0 or less", () => {
+		const s = envelopeSummary(games, d("2026-12-03"), d("2026-12-03"), [], [], all);
+		expect(s && pullCandidates("snacks", 0, [s], all, d("2026-12-03"))).toEqual([]);
 	});
 
 	it("shows a private envelope's name only to its creator", () => {

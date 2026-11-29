@@ -85,6 +85,8 @@ export interface EnvelopeSummary {
 /** A weekly period's reserve stays open through the first Wednesday after it ends (late posts), then is 0. */
 const OPEN_THROUGH_WEEKDAY = 3;
 
+const dollars = (cents: number): string => "$" + (cents / 100).toFixed(2);
+
 function assertCents(cents: number, what: string): void {
 	if (!Number.isSafeInteger(cents)) throw new RangeError(`${what} must be whole cents: ${String(cents)}`);
 }
@@ -131,7 +133,7 @@ export function resolveSplit(
 	for (const part of parts) {
 		if (part.cents === undefined) continue;
 		if (!Number.isSafeInteger(part.cents) || part.cents <= 0) {
-			problems.push("each part's amount must be more than $0, in whole cents");
+			problems.push(`the ${part.envelopeId} part must be more than $0, in whole cents`);
 		} else {
 			sum += part.cents;
 		}
@@ -139,7 +141,13 @@ export function resolveSplit(
 	if (problems.length > 0) return { problems };
 	const restPart = rest[0];
 	if (restPart) {
-		if (sum >= total) return { problems: ["the parts leave nothing for the part without an amount"] };
+		if (sum >= total) {
+			return {
+				problems: [
+					`the parts add up to ${dollars(sum)}, leaving nothing for the ${restPart.envelopeId} part (the entry is ${dollars(total)})`,
+				],
+			};
+		}
 		return {
 			parts: [
 				...parts.flatMap((p) =>
@@ -149,7 +157,9 @@ export function resolveSplit(
 			],
 		};
 	}
-	if (sum !== total) return { problems: ["the parts don't add up to the entry's amount"] };
+	if (sum !== total) {
+		return { problems: [`the parts add up to ${dollars(sum)} but the entry is ${dollars(total)}`] };
+	}
 	return {
 		parts: parts.flatMap((p) =>
 			p.cents === undefined ? [] : [{ envelopeId: p.envelopeId, cents: p.cents }],
@@ -185,9 +195,14 @@ export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
 }
 
 /**
- * An envelope's numbers for the period holding `date`. Spent = the envelope's parts of charges (money out) dated
- * in the period and no later than `today` (planned entries count from their day; pending ones count). Refunds and
- * money in are ignored. Moved = net of this period's valid moves. Left = budget − spent + moved.
+ * An envelope's numbers for the period holding `date`. Entries count up to `today` (planned ones from their day;
+ * pending ones count).
+ * - Weekly: spent = the envelope's parts of charges (money out) dated in the week; refunds and money in are
+ *   ignored.
+ * - Custom: spent = its parts of charges minus refunds dated on or after its start, including late ones after its
+ *   end or after it closed (they stay in its history).
+ *
+ * Moved = net of this period's valid moves made by `today`. Left = budget − spent + moved.
  */
 export function envelopeSummary(
 	envelope: Envelope,
@@ -202,15 +217,20 @@ export function envelopeSummary(
 	let spent = 0;
 	for (const entry of entries) {
 		assertCents(entry.amountCents, "amountCents");
-		if (entry.amountCents >= 0 || !within(entry.date, period) || daysBetween(entry.date, today) < 0) continue;
+		if (daysBetween(entry.date, today) < 0 || entry.amountCents === 0) continue;
+		const custom = envelope.cadence.kind === "custom";
+		const inRange = custom ? daysBetween(period.start, entry.date) >= 0 : within(entry.date, period);
+		if (!inRange || (!custom && entry.amountCents > 0)) continue;
+		const sign = entry.amountCents < 0 ? 1 : -1;
 		for (const part of entry.parts) {
 			assertCents(part.cents, "part cents");
-			if (part.envelopeId === envelope.id) spent += part.cents;
+			if (part.envelopeId === envelope.id) spent += sign * part.cents;
 		}
 	}
 	let moved = 0;
 	for (const move of moves) {
-		if (move.periodStart !== period.start || moveProblems(move, envelopes).length > 0) continue;
+		if (move.periodStart !== period.start || daysBetween(move.madeOn, today) < 0) continue;
+		if (moveProblems(move, envelopes).length > 0) continue;
 		if (move.to === envelope.id) moved += move.cents;
 		if (move.from === envelope.id) moved -= move.cents;
 	}
@@ -246,10 +266,17 @@ export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, to
 	return Math.max(summary.left ?? 0, 0);
 }
 
-/** True when a custom envelope should close by itself: nothing left. */
+/**
+ * True when an open custom envelope should close by itself: nothing left. Reopening one at 0 left closes it again
+ * unless its total is raised.
+ */
 export function shouldAutoClose(envelope: Envelope, summary: EnvelopeSummary): boolean {
 	return (
-		envelope.cadence.kind === "custom" && !envelope.builtIn && summary.left !== undefined && summary.left <= 0
+		envelope.cadence.kind === "custom" &&
+		!envelope.builtIn &&
+		envelope.closedOn === undefined &&
+		summary.left !== undefined &&
+		summary.left <= 0
 	);
 }
 
@@ -264,6 +291,7 @@ export function pullCandidates(
 	envelopes: readonly Envelope[],
 	today: IsoDate,
 ): EnvelopeSummary[] {
+	if (shortfallCents <= 0) return [];
 	return summaries
 		.filter((s) => {
 			const envelope = envelopes.find((e) => e.id === s.envelopeId);
@@ -272,13 +300,17 @@ export function pullCandidates(
 				s.envelopeId !== shortOf &&
 				envelope.cadence.kind === "weekly" &&
 				isOpenOn(envelope, today) &&
-				(s.left ?? 0) >= shortfallCents
+				s.left !== undefined &&
+				s.left >= shortfallCents
 			);
 		})
 		.sort((a, b) => (b.left ?? 0) - (a.left ?? 0));
 }
 
-/** Editor checks: a weekly envelope with no amount, and two envelopes with the same tag. */
+/**
+ * Editor checks: a weekly envelope with no amount, a custom range that ends before it starts, and two open
+ * envelopes with the same tag (a closed envelope's tag can be used again).
+ */
 export function envelopeProblems(envelopes: readonly Envelope[]): Map<string, string[]> {
 	const problems = new Map<string, string[]>();
 	const add = (id: string, problem: string): void => {
@@ -290,9 +322,15 @@ export function envelopeProblems(envelopes: readonly Envelope[]): Map<string, st
 		if (envelope.cadence.kind === "custom" && daysBetween(envelope.cadence.start, envelope.cadence.end) < 0) {
 			add(envelope.id, "end date is before the start date");
 		}
-		const twin = envelopes.find(
-			(e) => e.id !== envelope.id && e.tag.toLowerCase() === envelope.tag.toLowerCase(),
-		);
+		const twin =
+			envelope.closedOn === undefined
+				? envelopes.find(
+						(e) =>
+							e.id !== envelope.id &&
+							e.closedOn === undefined &&
+							e.tag.toLowerCase() === envelope.tag.toLowerCase(),
+					)
+				: undefined;
 		if (twin) add(envelope.id, `same tag as ${twin.name}`);
 	}
 	return problems;
