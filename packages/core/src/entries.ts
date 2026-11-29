@@ -23,7 +23,7 @@ export interface Entry {
 	readonly source: EntrySource;
 	/** Set when reconcile changed the amount to the bank's: what the entry was before (shown as "was $X"). */
 	readonly previousAmountCents?: number;
-	/** Reconcile matched this Posted entry to the bank. Cleared when Ben unlocks it. */
+	/** Reconcile matched this Posted entry to the bank. Cleared when an admin unlocks it. */
 	readonly confirmed: boolean;
 }
 
@@ -73,8 +73,10 @@ export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy):
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
 	const allowed = TRANSITIONS.find(([from, next]) => from === entry.status && next === to)?.[2];
 	if (!allowed) return { ok: false, reason: `An entry can't go from ${entry.status} to ${to}` };
-	if (!allowed.includes(by))
-		return { ok: false, reason: `Only the bank moves an entry from ${entry.status} to ${to}` };
+	if (!allowed.includes(by)) {
+		const who = allowed.includes("bank") ? "the bank" : "hand";
+		return { ok: false, reason: `${entry.status} → ${to} happens only by ${who}` };
+	}
 	return { ok: true, entry: { ...entry, status: to } };
 }
 
@@ -86,10 +88,13 @@ export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy):
 export function setBankAmount(entry: Entry, bankCents: number): EntryChange {
 	assertCents(bankCents, "bankCents");
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
+	if (entry.status === "planned") return { ok: false, reason: "A Planned entry has no bank amount" };
 	if (bankCents === entry.amountCents) return { ok: true, entry };
 	if (bankCents === entry.previousAmountCents) {
-		const { date, status, source, confirmed } = entry;
-		return { ok: true, entry: { date, amountCents: bankCents, status, source, confirmed } };
+		// Drop the mark, keep every other field.
+		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
+		const { previousAmountCents, ...rest } = entry;
+		return { ok: true, entry: { ...rest, amountCents: bankCents } };
 	}
 	return {
 		ok: true,
@@ -112,32 +117,36 @@ export function confirmByReconcile(entry: Entry): EntryChange {
 	return { ok: true, entry: { ...entry, confirmed: true } };
 }
 
-/** Ben unlocks an entry: it can be edited again, and relocks the next time reconcile matches it. */
+/** An admin unlocks an entry: it can be edited again, and relocks the next time reconcile matches it. */
 export function unlock(entry: Entry): Entry {
 	return { ...entry, confirmed: false };
 }
 
 /**
- * The bank's balance at the end of `day`: today's posted balance minus the posted bank amounts dated after
- * `day`.
+ * The bank's balance at the end of `day` (today or earlier): today's posted balance minus the posted bank
+ * amounts dated after `day` up to today. Items after today aren't in today's balance, so they're ignored.
  */
 export function bankBalanceOnDay(
 	day: IsoDate,
+	today: IsoDate,
 	todayPostedBalanceCents: number,
 	postedBankItems: readonly { readonly date: IsoDate; readonly amountCents: number }[],
 ): number {
 	assertCents(todayPostedBalanceCents, "todayPostedBalanceCents");
+	if (daysBetween(day, today) < 0)
+		throw new RangeError(`No bank balance yet for ${day}, after today (${today})`);
 	let balance = todayPostedBalanceCents;
 	for (const item of postedBankItems) {
 		assertCents(item.amountCents, "amountCents");
-		if (daysBetween(day, item.date) > 0) balance -= item.amountCents;
+		if (daysBetween(day, item.date) > 0 && daysBetween(item.date, today) >= 0) balance -= item.amountCents;
 	}
 	return balance;
 }
 
 /**
  * A locked day: every entry on it is locked (Posted and confirmed by reconcile), and the day's ending balance
- * matches the bank's. A day with no entries locks on the balance alone. Unlocking a day unlocks its entries.
+ * matches the bank's. A day with no entries never locks (there'd be nothing to unlock). Unlocking a day
+ * unlocks its entries.
  */
 export function isLockedDay(
 	entriesOnDay: readonly Entry[],
@@ -146,5 +155,5 @@ export function isLockedDay(
 ): boolean {
 	assertCents(endingBalanceCents, "endingBalanceCents");
 	assertCents(bankBalanceCents, "bankBalanceCents");
-	return endingBalanceCents === bankBalanceCents && entriesOnDay.every(isLocked);
+	return entriesOnDay.length > 0 && endingBalanceCents === bankBalanceCents && entriesOnDay.every(isLocked);
 }

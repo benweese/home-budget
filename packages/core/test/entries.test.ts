@@ -79,6 +79,21 @@ describe("changeStatus", () => {
 		expect(changeStatus(entry({ status: from }), to, by).ok).toBe(false);
 	});
 
+	it("says who may make the move", () => {
+		expect(changeStatus(entry({ status: "planned" }), "charged", "bank")).toEqual({
+			ok: false,
+			reason: "planned → charged happens only by hand",
+		});
+		expect(changeStatus(entry({ status: "pending" }), "charged", "hand")).toEqual({
+			ok: false,
+			reason: "pending → charged happens only by the bank",
+		});
+		expect(changeStatus(entry({ status: "posted" }), "pending", "bank")).toEqual({
+			ok: false,
+			reason: "An entry can't go from posted to pending",
+		});
+	});
+
 	it("refuses any change to a locked entry", () => {
 		expect(changeStatus(locked, "pending", "bank")).toEqual({ ok: false, reason: "The entry is locked" });
 	});
@@ -109,8 +124,9 @@ describe("setBankAmount (Amount changed)", () => {
 		expect("previousAmountCents" in e).toBe(false);
 	});
 
-	it("refuses a locked entry and amounts that aren't whole cents", () => {
-		expect(setBankAmount(locked, -1).ok).toBe(false);
+	it("refuses a locked or Planned entry and amounts that aren't whole cents", () => {
+		expect(setBankAmount(locked, -1)).toEqual({ ok: false, reason: "The entry is locked" });
+		expect(setBankAmount(entry({ status: "planned" }), -1).ok).toBe(false);
 		expect(() => setBankAmount(entry(), -0.5)).toThrow(RangeError);
 	});
 });
@@ -141,9 +157,15 @@ describe("bankBalanceOnDay", () => {
 	];
 
 	it("takes today's posted balance back past the later posted items", () => {
-		expect(bankBalanceOnDay(d("2026-12-10"), 100_000, items)).toBe(100_000);
-		expect(bankBalanceOnDay(d("2026-12-09"), 100_000, items)).toBe(50_000);
-		expect(bankBalanceOnDay(d("2026-12-07"), 100_000, items)).toBe(53_000);
+		expect(bankBalanceOnDay(d("2026-12-10"), today, 100_000, items)).toBe(100_000);
+		expect(bankBalanceOnDay(d("2026-12-09"), today, 100_000, items)).toBe(50_000);
+		expect(bankBalanceOnDay(d("2026-12-07"), today, 100_000, items)).toBe(53_000);
+	});
+
+	it("ignores items dated after today and refuses a day after today", () => {
+		const later = [...items, { date: d("2026-12-11"), amountCents: -9_999 }];
+		expect(bankBalanceOnDay(d("2026-12-09"), today, 100_000, later)).toBe(50_000);
+		expect(() => bankBalanceOnDay(d("2026-12-11"), today, 100_000, items)).toThrow(RangeError);
 	});
 });
 
@@ -154,7 +176,7 @@ describe("isLockedDay", () => {
 		expect(isLockedDay([locked], 25_000, 24_999)).toBe(false);
 	});
 
-	it("locks a day with no entries on the balance alone", () => {
-		expect(isLockedDay([], 25_000, 25_000)).toBe(true);
+	it("never locks a day with no entries", () => {
+		expect(isLockedDay([], 25_000, 25_000)).toBe(false);
 	});
 });
