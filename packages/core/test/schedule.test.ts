@@ -41,6 +41,7 @@ describe("scheduleProblems", () => {
 			'day must be 1–31 or "last"',
 		]);
 		expect(scheduleProblems(month({ start: d("2026-01-01"), day: 1.5, every: 1.5 }))).toHaveLength(2);
+		expect(scheduleProblems(week({ start: d("2026-01-01"), weekday: 5 }))).toEqual([]);
 	});
 
 	it("an invalid schedule gives no dates and never throws", () => {
@@ -94,6 +95,11 @@ describe("year unit", () => {
 	it("a start after the day: first hit is next year", () => {
 		const s = month({ unit: "year", start: d("2026-11-10"), day: 5 });
 		expect(actual(s, "2026-01-01", "2028-12-31")).toEqual(["2027-11-05", "2028-11-05"]);
+	});
+
+	it("clamps the 29th–31st to February 28 in a common year", () => {
+		const s = month({ unit: "year", start: d("2026-02-01"), day: 31 });
+		expect(actual(s, "2026-01-01", "2028-12-31")).toEqual(["2026-02-28", "2027-02-28", "2028-02-29"]);
 	});
 
 	it("every 2 years", () => {
@@ -192,6 +198,25 @@ describe("changeSchedule", () => {
 			shift: "before",
 		});
 		expect(started).toEqual({ unit: "week", every: 2, weekday: 5, shift: "before", start: "2026-03-01" });
+	});
+
+	it("shortens a rule that already has an end", () => {
+		const old = month({ start: d("2026-01-01"), end: d("2026-12-31"), day: 1 });
+		const next: ScheduleChange = { unit: "month", every: 1, day: 2, shift: "none" };
+		expect(changeSchedule(old, d("2026-08-01"), next).ended.end).toBe("2026-07-31");
+	});
+
+	it("starts the new rule's cycle from the change date", () => {
+		const old = week({ every: 2, start: d("2026-01-02"), weekday: 5 }); // Fridays 01-02, 01-16, 01-30…
+		const next: ScheduleChange = { unit: "week", every: 2, weekday: 5, shift: "none" };
+		const { started } = changeSchedule(old, d("2026-01-20"), next);
+		expect(actual(started, "2026-01-20", "2026-02-28")).toEqual(["2026-01-23", "2026-02-06", "2026-02-20"]);
+	});
+
+	it("refuses an invalid new rule", () => {
+		const old = month({ start: d("2026-01-01"), day: 1 });
+		const bad: ScheduleChange = { unit: "month", every: 0, day: 1, shift: "none" };
+		expect(() => changeSchedule(old, d("2026-02-01"), bad)).toThrow(/invalid/);
 	});
 
 	it("refuses a change on or before the old start, or after the old end", () => {

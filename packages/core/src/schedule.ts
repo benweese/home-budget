@@ -57,6 +57,12 @@ export function scheduleProblems(schedule: Schedule): string[] {
 		problems.push("end date is before the start date");
 	}
 	if (
+		schedule.unit === "week" &&
+		!(Number.isInteger(schedule.weekday) && schedule.weekday >= 0 && schedule.weekday <= 6)
+	) {
+		problems.push("weekday must be 0 (Sunday) to 6 (Saturday)");
+	}
+	if (
 		schedule.unit !== "week" &&
 		schedule.day !== "last" &&
 		!(Number.isInteger(schedule.day) && schedule.day >= 1 && schedule.day <= 31)
@@ -153,7 +159,10 @@ export interface ChangedSchedule {
 
 /**
  * A rule change: `current` ends the day before `from`, and `next` starts on `from`, so the two never overlap
- * and leave no gap. Throws when `from` isn't after `current`'s start or `current` has already ended before it.
+ * and leave no gap. The new rule's cycle starts again from `from` (an every-2-weeks rule anchors on the first
+ * matching weekday on or after it; an every-3-months rule counts from its month), so pick a `from` that keeps
+ * the cycle. Throws when `from` isn't after `current`'s start, `current` has already ended before it, or the
+ * new rule is invalid ({@link scheduleProblems}).
  */
 export function changeSchedule(current: Schedule, from: IsoDate, next: ScheduleChange): ChangedSchedule {
 	if (daysBetween(current.start, from) <= 0) {
@@ -162,5 +171,8 @@ export function changeSchedule(current: Schedule, from: IsoDate, next: ScheduleC
 	if (current.end !== undefined && daysBetween(current.end, from) > 1) {
 		throw new RangeError(`The current rule already ended on ${current.end}`);
 	}
-	return { ended: { ...current, end: addDays(from, -1) }, started: { ...next, start: from } };
+	const started: Schedule = { ...next, start: from };
+	const problems = scheduleProblems(started);
+	if (problems.length > 0) throw new RangeError(`The new rule is invalid: ${problems.join("; ")}`);
+	return { ended: { ...current, end: addDays(from, -1) }, started };
 }
