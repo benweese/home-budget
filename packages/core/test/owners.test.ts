@@ -79,6 +79,7 @@ describe("resolveOwner: precedence, first match wins", () => {
 		});
 		expect(owner(line("2222"), d("2026-06-30")).owner).toBe("sam");
 		expect(owner(line("3333"), d("2026-06-30")).reason).toEqual({ rule: "default", unknownCard: "3333" });
+		expect(owner(line("2222"), d("2026-07-01")).reason).toEqual({ rule: "default", unknownCard: "2222" });
 	});
 
 	it("a card not in the registry on that date: household, and named for a flag", () => {
