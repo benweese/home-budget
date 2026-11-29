@@ -1,0 +1,314 @@
+import { describe, expect, it } from "vitest";
+import {
+	envelopeAmount,
+	envelopeNameFor,
+	envelopePeriod,
+	envelopeProblems,
+	envelopeReserve,
+	envelopeSummary,
+	moveProblems,
+	parseIsoDate,
+	pullCandidates,
+	reserveOpenThrough,
+	resolveSplit,
+	shouldAutoClose,
+	type Envelope,
+	type EnvelopeEntry,
+	type EnvelopeMove,
+	type EnvelopeSummary,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const weekly = (id: string, cents: number, o: Partial<Envelope> = {}): Envelope => ({
+	id,
+	name: id,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "pat",
+	builtIn: true,
+	...o,
+});
+const snacks = weekly("snacks", 15_000);
+const games = weekly("games", 8_000);
+const party: Envelope = {
+	id: "party",
+	name: "Block party",
+	tag: "party",
+	kind: "budget",
+	cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-20"), cents: 30_000 },
+	private: false,
+	createdBy: "sam",
+	builtIn: false,
+};
+const all = [snacks, games, party];
+const charge = (date: string, cents: number, envelopeId: string): EnvelopeEntry => ({
+	date: d(date),
+	amountCents: -cents,
+	parts: [{ envelopeId, cents }],
+});
+const move = (o: Partial<EnvelopeMove> = {}): EnvelopeMove => ({
+	periodStart: d("2026-12-01"),
+	from: "games",
+	to: "snacks",
+	cents: 2_000,
+	by: "pat",
+	madeOn: d("2026-12-03"),
+	...o,
+});
+
+describe("periods and amounts", () => {
+	it("a weekly envelope's period is the Tue–Mon week", () => {
+		expect(envelopePeriod(snacks, d("2026-12-07"))).toEqual({ start: "2026-12-01", end: "2026-12-07" });
+	});
+
+	it("a custom envelope's period is its date range, and nothing outside it", () => {
+		expect(envelopePeriod(party, d("2026-12-20"))).toEqual({ start: "2026-12-01", end: "2026-12-20" });
+		expect(envelopePeriod(party, d("2026-12-21"))).toBeUndefined();
+		expect(envelopePeriod(party, d("2026-11-30"))).toBeUndefined();
+	});
+
+	it("uses the weekly amount in force on the period's first day: a mid-week change starts next week", () => {
+		const changed = weekly("snacks", 15_000, {
+			cadence: {
+				kind: "weekly",
+				amounts: [
+					{ from: d("2026-11-24"), cents: 15_000 },
+					{ from: d("2026-12-08"), cents: 17_500 },
+				],
+			},
+		});
+		expect(envelopeAmount(changed, { start: d("2026-12-01"), end: d("2026-12-07") })).toBe(15_000);
+		expect(envelopeAmount(changed, { start: d("2026-12-08"), end: d("2026-12-14") })).toBe(17_500);
+		expect(envelopeAmount(changed, { start: d("2026-11-17"), end: d("2026-11-23") })).toBeUndefined();
+	});
+});
+
+describe("resolveSplit", () => {
+	it("fills in the part without an amount", () => {
+		expect(resolveSplit(-10_000, [{ envelopeId: "snacks", cents: 6_200 }, { envelopeId: "games" }])).toEqual({
+			parts: [
+				{ envelopeId: "snacks", cents: 6_200 },
+				{ envelopeId: "games", cents: 3_800 },
+			],
+		});
+	});
+
+	it("accepts parts that add up to the cent", () => {
+		expect("parts" in resolveSplit(-10_001, [{ envelopeId: "snacks", cents: 10_001 }])).toBe(true);
+	});
+
+	it.each([
+		[
+			[
+				{ envelopeId: "a", cents: 6_000 },
+				{ envelopeId: "b", cents: 3_000 },
+			],
+			"the parts don't add up to the entry's amount",
+		],
+		[[{ envelopeId: "a" }, { envelopeId: "b" }], "only one part can leave its amount off and take the rest"],
+		[
+			[{ envelopeId: "a", cents: 0 }, { envelopeId: "b" }],
+			"each part's amount must be more than $0, in whole cents",
+		],
+		[
+			[{ envelopeId: "a", cents: 12.5 }, { envelopeId: "b" }],
+			"each part's amount must be more than $0, in whole cents",
+		],
+		[
+			[{ envelopeId: "a", cents: 10_000 }, { envelopeId: "b" }],
+			"the parts leave nothing for the part without an amount",
+		],
+	])("blocks the save: %j", (parts, problem) => {
+		expect(resolveSplit(-10_000, parts)).toEqual({ problems: [problem] });
+	});
+});
+
+describe("envelopeSummary", () => {
+	const entries = [
+		charge("2026-11-30", 1_000, "snacks"), // last week
+		charge("2026-12-01", 4_000, "snacks"),
+		charge("2026-12-05", 3_500, "snacks"),
+		charge("2026-12-06", 9_999, "snacks"), // after today: not spent yet
+		{ date: d("2026-12-02"), amountCents: 2_000, parts: [{ envelopeId: "snacks", cents: 2_000 }] }, // a refund
+		{
+			date: d("2026-12-03"),
+			amountCents: -5_000,
+			parts: [
+				{ envelopeId: "snacks", cents: 3_000 },
+				{ envelopeId: "games", cents: 2_000 },
+			],
+		},
+	];
+
+	it("sums this period's charges up to today, ignoring refunds", () => {
+		const s = envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), entries, [], all);
+		expect(s).toEqual({
+			envelopeId: "snacks",
+			period: { start: "2026-12-01", end: "2026-12-07" },
+			budget: 15_000,
+			spent: 10_500,
+			moved: 0,
+			left: 4_500,
+			over: false,
+		});
+	});
+
+	it("counts each split part in its own envelope", () => {
+		expect(envelopeSummary(games, d("2026-12-05"), d("2026-12-05"), entries, [], all)?.spent).toBe(2_000);
+	});
+
+	it("adds this week's valid moves and ignores others", () => {
+		const moves = [
+			move(),
+			move({ cents: 0 }),
+			move({ periodStart: d("2026-11-24"), madeOn: d("2026-11-26") }),
+		];
+		const s = envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), entries, moves, all);
+		expect(s).toMatchObject({ moved: 2_000, left: 6_500 });
+		expect(envelopeSummary(games, d("2026-12-05"), d("2026-12-05"), entries, moves, all)).toMatchObject({
+			moved: -2_000,
+			left: 4_000,
+		});
+	});
+
+	it("is over when left drops below 0", () => {
+		const s = envelopeSummary(
+			games,
+			d("2026-12-05"),
+			d("2026-12-05"),
+			[charge("2026-12-02", 9_000, "games")],
+			[],
+			all,
+		);
+		expect(s).toMatchObject({ left: -1_000, over: true });
+	});
+
+	it("has no budget or left when no amount is in force", () => {
+		const s = envelopeSummary(snacks, d("2026-11-20"), d("2026-11-20"), [], [], all);
+		expect(s).toMatchObject({ budget: undefined, left: undefined, over: false });
+	});
+});
+
+describe("moveProblems", () => {
+	it("accepts a move within the week it's made in", () => {
+		expect(moveProblems(move(), all)).toEqual([]);
+	});
+
+	it.each<[Partial<EnvelopeMove>, string]>([
+		[{ cents: 0 }, "the amount must be more than $0"],
+		[{ to: "games" }, "from and to are the same envelope"],
+		[{ to: "nope" }, "no envelope nope"],
+		[{ to: "party" }, "Block party isn't a weekly envelope"],
+		[
+			{ periodStart: d("2026-12-08") },
+			"a move can only be for the week it's made in (the week of 2026-12-01)",
+		],
+	])("flags %j", (change, problem) => {
+		expect(moveProblems(move(change), all)).toContain(problem);
+	});
+
+	it("refuses a closed envelope", () => {
+		const closed = weekly("games", 8_000, { closedOn: d("2026-12-02") });
+		expect(moveProblems(move(), [snacks, closed])).toEqual(["games is closed"]);
+	});
+});
+
+describe("envelopeReserve", () => {
+	const summary = (o: Partial<EnvelopeSummary> = {}): EnvelopeSummary => ({
+		envelopeId: "snacks",
+		period: { start: d("2026-12-01"), end: d("2026-12-07") },
+		budget: 15_000,
+		spent: 10_500,
+		moved: 0,
+		left: 4_500,
+		over: false,
+		...o,
+	});
+
+	it("is the full amount before the period starts", () => {
+		expect(envelopeReserve(snacks, summary(), d("2026-11-30"))).toBe(15_000);
+	});
+
+	it("is what's left while open, 0 when over", () => {
+		expect(envelopeReserve(snacks, summary(), d("2026-12-05"))).toBe(4_500);
+		expect(envelopeReserve(snacks, summary({ left: -300, over: true }), d("2026-12-05"))).toBe(0);
+	});
+
+	it("keeps a weekly period open through the first Wednesday after it ends, then 0", () => {
+		expect(reserveOpenThrough({ start: d("2026-12-01"), end: d("2026-12-07") })).toBe("2026-12-09");
+		expect(envelopeReserve(snacks, summary(), d("2026-12-09"))).toBe(4_500);
+		expect(envelopeReserve(snacks, summary(), d("2026-12-10"))).toBe(0);
+	});
+
+	it("is 0 once the envelope is closed, or with no amount", () => {
+		expect(envelopeReserve({ ...party, closedOn: d("2026-12-10") }, summary(), d("2026-12-10"))).toBe(0);
+		expect(envelopeReserve(snacks, summary({ budget: undefined, left: undefined }), d("2026-11-30"))).toBe(0);
+	});
+
+	it("keeps a custom envelope's reserve after its end date until it's closed", () => {
+		const s = summary({ envelopeId: "party", period: { start: d("2026-12-01"), end: d("2026-12-20") } });
+		expect(envelopeReserve(party, s, d("2026-12-28"))).toBe(4_500);
+	});
+});
+
+describe("closing, pulls, problems and privacy", () => {
+	it("auto-closes a custom envelope at 0 left, never a weekly one", () => {
+		const s = envelopeSummary(
+			party,
+			d("2026-12-10"),
+			d("2026-12-10"),
+			[charge("2026-12-05", 30_000, "party")],
+			[],
+			all,
+		);
+		expect(s && shouldAutoClose(party, s)).toBe(true);
+		const w = envelopeSummary(
+			snacks,
+			d("2026-12-05"),
+			d("2026-12-05"),
+			[charge("2026-12-02", 15_000, "snacks")],
+			[],
+			all,
+		);
+		expect(w && shouldAutoClose(snacks, w)).toBe(false);
+	});
+
+	it("offers pulls from other open weekly envelopes that cover the shortfall alone, most left first", () => {
+		const fun = weekly("fun", 5_000);
+		const summaries = [snacks, games, fun, party].flatMap((e) => {
+			const s = envelopeSummary(e, d("2026-12-03"), d("2026-12-03"), [], [], [snacks, games, fun, party]);
+			return s ? [s] : [];
+		});
+		expect(
+			pullCandidates("snacks", 6_000, summaries, [snacks, games, fun, party], d("2026-12-03")).map(
+				(s) => s.envelopeId,
+			),
+		).toEqual(["games"]);
+		expect(
+			pullCandidates("snacks", 4_000, summaries, [snacks, games, fun, party], d("2026-12-03")).map(
+				(s) => s.envelopeId,
+			),
+		).toEqual(["games", "fun"]);
+	});
+
+	it("flags a weekly envelope with no amount and two envelopes with the same tag", () => {
+		const noAmount = weekly("tea", 0, { cadence: { kind: "weekly", amounts: [] } });
+		const twin = weekly("Snacks2", 1_000, { tag: "SNACKS" });
+		expect(envelopeProblems([snacks, noAmount, twin])).toEqual(
+			new Map([
+				["snacks", ["same tag as Snacks2"]],
+				["tea", ["no amount"]],
+				["Snacks2", ["same tag as snacks"]],
+			]),
+		);
+	});
+
+	it("shows a private envelope's name only to its creator", () => {
+		const secret = { ...party, private: true };
+		expect(envelopeNameFor(secret, "sam")).toBe("Block party");
+		expect(envelopeNameFor(secret, "pat")).toBeUndefined();
+		expect(envelopeNameFor(party, "pat")).toBe("Block party");
+	});
+});
