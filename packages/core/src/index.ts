@@ -22,6 +22,22 @@ export {
 } from "./dates.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
+	bankBalanceOnDay,
+	changeStatus,
+	confirmByReconcile,
+	isAmountChanged,
+	isLocked,
+	isLockedDay,
+	newTypedEntry,
+	setBankAmount,
+	unlock,
+	type Entry,
+	type EntryChange,
+	type EntrySource,
+	type EntryStatus,
+	type StatusChangeBy,
+} from "./entries.ts";
+export {
 	changeSchedule,
 	scheduledDates,
 	scheduleProblems,

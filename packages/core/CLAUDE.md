@@ -14,4 +14,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
 - **Schedules:** `scheduledDates(schedule, from, to)` gives each time a schedule falls (scheduled + actual
   date after the shift). A rule change never edits a schedule in place: `changeSchedule` ends it the day before
   and starts the new one, so history keeps the old rule.
+- **Entries:** status Planned → Charged → Pending → Posted (`changeStatus` holds the allowed moves and who
+  makes them), source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
+  locked = Posted + confirmed by reconcile; unlocking clears the confirmation. Who may unlock is the Worker's
+  check, not core's.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
