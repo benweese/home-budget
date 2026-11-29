@@ -22,4 +22,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   the settings' owner, card payment → household, debit card → Cards registry on that date) > household. The
   reason comes back with the owner and is never stored. People are ids from settings; reading the bank line
   (virtual card? card payment? which card?) happens before these rules.
+- **Mortgage pot:** `mortgagePot` = set-asides − borrows + paybacks (= −the sum of their signed entry amounts) from the 1st through
+  the day; each month starts at 0. A set-aside on a payday shifted into another month counts on its scheduled
+  date (`mortgagePaydayShifts`). `isInLockWindow`: from the month's last mortgage payday to the day before next
+  month's first. Which entries are pot entries comes from the money-movement rules.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
