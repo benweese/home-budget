@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/benweese/home-budget/compare/v0.1.0...v0.1.1) (2026-11-29)
+
+
+### Documentation
+
+* threat model skeleton ([#26](https://github.com/benweese/home-budget/issues/26)) ([f45431b](https://github.com/benweese/home-budget/commit/f45431bd4e26f60f6afdcb1b4591ea8947a85482))
+
 ## 0.1.0 (2026-11-27)
 
 
