@@ -255,9 +255,13 @@ describe("Envelopes", () => {
 			expect(summaryOn("groceries")).toMatchObject({ moved: 2_000, left: 12_760 });
 			const move = moves.at(0);
 			if (!move) throw new Error("no move");
-			expect(moveProblems({ ...move, cents: 0 }, envelopes)).not.toEqual([]);
-			expect(moveProblems({ ...move, to: move.from }, envelopes)).not.toEqual([]);
-			const bad = [...moves, { ...move, cents: 0 }, { ...move, to: move.from }];
+			expect(moveProblems({ ...move, cents: 0 }, envelopes)).toContain("the amount must be more than $0");
+			// A same-envelope move nets to 0 in any summary, so it can only be seen as a problem.
+			expect(moveProblems({ ...move, to: move.from }, envelopes)).toContain(
+				"from and to are the same envelope",
+			);
+			// A −$5 move would show as moved $15 if it counted.
+			const bad = [...moves, { ...move, cents: -500 }];
 			const summary = envelopeSummary(envelope("groceries"), demoToday, demoToday, entries, bad, envelopes);
 			expect(summary).toMatchObject({ moved: 2_000, left: 12_760 });
 		},
@@ -306,6 +310,9 @@ describe("Envelopes", () => {
 			const full = envelopeSummary(open, d("2026-10-15"), d("2026-10-31"), spentOut, [], envelopes);
 			if (!full) throw new Error("no summary");
 			expect(shouldAutoClose(open, full)).toBe(true);
+			const partly = envelopeSummary(open, d("2026-10-15"), d("2026-10-31"), [], [], envelopes);
+			if (!partly) throw new Error("no summary");
+			expect(shouldAutoClose(open, partly)).toBe(false);
 		},
 	);
 
@@ -322,10 +329,14 @@ describe("Envelopes", () => {
 });
 
 describe("Spend check", () => {
-	rule("MR-060", "Dec 3 → Dec 15; Dec 15 → Jan 15", () => {
-		expect(spendHorizon(d("2026-12-03"))).toBe("2026-12-15");
-		expect(spendHorizon(d("2026-12-15"))).toBe("2027-01-15");
-	});
+	rule(
+		"MR-060",
+		"Dec 3 → Dec 15; Dec 15 → Jan 15 (checking a past date from today is in the cash-flow check)",
+		() => {
+			expect(spendHorizon(d("2026-12-03"))).toBe("2026-12-15");
+			expect(spendHorizon(d("2026-12-15"))).toBe("2027-01-15");
+		},
+	);
 
 	rule(
 		"MR-062",
@@ -450,6 +461,10 @@ describe("Money movement", () => {
 		);
 		const check = savingsTransferCheck(toSavings, savingsAccountLines);
 		expect(check.confirmed).toBe(1);
+		expect(toSavings.map((l) => [l.date, l.amountCents])).toEqual([
+			["2026-12-02", -10_000],
+			["2026-12-09", 20_000],
+		]);
 		expect(check.unconfirmed.map((l) => [l.date, l.amountCents])).toEqual([["2026-12-09", 20_000]]);
 	});
 });
