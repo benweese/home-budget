@@ -128,7 +128,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Example: set-asides of $725 on Dec 4 and Dec 18, a $150 borrow on Dec 16 and a $150 payback on Dec 23 → $1,450 on Dec 31.
 - **MR-071: Shifted paydays.** A set-aside on a mortgage payday shifted into another month counts toward its scheduled month, from its scheduled date.
   - Example: the Fri Jan 1 2027 payday paid Thu Dec 31: its $725 counts toward January, not December.
-- **MR-072: Lock window.** From the month's last mortgage payday to the day before next month's first. A month with no mortgage payday is locked throughout.
+- **MR-072: Lock window.** From the month's last mortgage payday to the day before next month's first, counting each payday on the day it's actually paid. A shifted payday opens the window on its paid date, even though its set-aside counts toward its scheduled month (MR-071). A month with no mortgage payday is locked throughout.
   - Example: paydays Dec 4, Dec 18 and Dec 31 (shifted): locked Dec 1–3 and from Dec 31, unlocked Dec 4–30.
 
 ## Pending lifecycle and reconcile
