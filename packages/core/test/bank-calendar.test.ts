@@ -47,6 +47,7 @@ describe("bankHolidays", () => {
 	it("has Juneteenth from 2022 only", () => {
 		expect(bankHolidayName(d("2021-06-18"))).toBeUndefined();
 		expect(bankHolidayName(d("2021-06-19"))).toBeUndefined();
+		expect(bankHolidayName(d("2022-06-19"))).toBe("Juneteenth");
 		expect(bankHolidayName(d("2022-06-20"))).toBe("Juneteenth (observed)");
 	});
 
@@ -56,8 +57,9 @@ describe("bankHolidays", () => {
 	});
 
 	it("works at the ends of the supported years", () => {
-		expect(bankHolidays(1000).size).toBeGreaterThan(9);
-		expect(bankHolidays(9999).size).toBeGreaterThan(9);
+		expect(bankHolidayName(d("1000-01-01"))).toBe("New Year's Day");
+		expect(bankHolidayName(d("9999-12-25"))).toBe("Christmas Day"); // a Saturday: not moved
+		expect(() => businessDayOnOrBefore(d("1000-01-01"))).toThrow(RangeError); // would step into year 999
 	});
 
 	it("returns undefined on an ordinary day", () => {
