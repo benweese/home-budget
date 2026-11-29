@@ -68,7 +68,7 @@ export function editDistance(a: string, b: string, max: number): number {
 			const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
 			let best = Math.min((prev.at(j) ?? 0) + 1, (row.at(j - 1) ?? 0) + 1, (prev.at(j - 1) ?? 0) + cost);
 			if (i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) {
-				best = Math.min(best, (prevPrev[j - 2] ?? 0) + 1);
+				best = Math.min(best, (prevPrev.at(j - 2) ?? 0) + 1);
 			}
 			row.push(best);
 		}
