@@ -11,4 +11,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   2026-11-16 runs eight days, through Mon 2026-11-23 (the one-day bridge).
 - **Bank calendar:** Federal Reserve holidays (a Sunday holiday is also observed Monday; a Saturday one isn't
   moved). Closed = Sat, Sun, holidays; business day = the rest; clearing weekend = Sat, Sun, Mon + holidays.
+- **Schedules:** `scheduledDates(schedule, from, to)` gives each time a schedule falls (scheduled + actual
+  date after the shift). A rule change never edits a schedule in place: `changeSchedule` ends it the day before
+  and starts the new one, so history keeps the old rule.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
