@@ -1,0 +1,14 @@
+{
+	"name": "@home-budget/mocks",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@home-budget/core": "*"
+	}
+}
