@@ -20,5 +20,6 @@ test("the stylesheet sets every token family and the Increase Contrast overrides
 
 test("every type and spacing size is in rem, so it follows Dynamic Type and the browser's font size", () => {
 	for (const value of [...Object.values(text), ...Object.values(space)])
+		// eslint-disable-next-line security/detect-unsafe-regex -- anchored, no nested repetition; runs on short token strings
 		expect(value).toMatch(/^\d+(\.\d+)?rem$/);
 });

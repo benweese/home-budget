@@ -177,7 +177,8 @@ docs/.vitepress/cache/
 .vitest/
 apps/*/.vitest/
 
-# Real data never goes in git (docs: Security baseline): spreadsheets and exports.
+# Real data never goes in git: spreadsheets and exports are ignored repo-wide.
+# A fictional fixture in one of these formats needs `git add -f` or a `!path` exception here.
 *.csv
 *.tsv
 *.xlsx

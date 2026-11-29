@@ -26,10 +26,11 @@ export default tseslint.config(
 		files: ["apps/web/**", "**/test/**", "**/*.test.ts"],
 		rules: { "security/detect-object-injection": "off" },
 	},
-	// Build scripts and tests read and write known paths; the regex rule misfires on simple test patterns.
+	// Build scripts (incl. the repo-root scripts/ a11y and CSP checks) and tests read and write paths they build
+	// themselves, not user input.
 	{
 		files: ["**/scripts/**", "**/test/**", "**/*.test.ts"],
-		rules: { "security/detect-non-literal-fs-filename": "off", "security/detect-unsafe-regex": "off" },
+		rules: { "security/detect-non-literal-fs-filename": "off" },
 	},
 	{
 		languageOptions: {
