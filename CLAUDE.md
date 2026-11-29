@@ -31,6 +31,6 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 
 ## Layout
 
-- `packages/core` — pure money rules (dates, weeks, bank days) · `packages/ui-tokens` — tokens + base styles ·
-  `apps/worker` — Worker + API · `apps/web` — Preact front end · `docs` — docs site · `scripts/` — shared
-  accessibility + CSP checks. Each has its own CLAUDE.md where useful.
+- `packages/core` — pure money rules (dates, weeks, bank days, schedules) · `packages/ui-tokens` — tokens +
+  base styles · `apps/worker` — Worker + API · `apps/web` — Preact front end · `docs` — docs site ·
+  `scripts/` — shared accessibility + CSP checks. Each has its own CLAUDE.md where useful.
