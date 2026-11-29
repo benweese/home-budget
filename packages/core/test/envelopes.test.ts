@@ -6,6 +6,7 @@ import {
 	envelopeProblems,
 	envelopeReserve,
 	envelopeSummary,
+	isOpenOn,
 	moveProblems,
 	parseIsoDate,
 	pullCandidates,
@@ -92,6 +93,27 @@ describe("resolveSplit", () => {
 				{ envelopeId: "snacks", cents: 6_200 },
 				{ envelopeId: "games", cents: 3_800 },
 			],
+		});
+	});
+
+	it("adds parts for the same envelope together", () => {
+		expect(
+			resolveSplit(-10_000, [
+				{ envelopeId: "snacks", cents: 2_000 },
+				{ envelopeId: "games", cents: 5_000 },
+				{ envelopeId: "snacks" },
+			]),
+		).toEqual({
+			parts: [
+				{ envelopeId: "snacks", cents: 5_000 },
+				{ envelopeId: "games", cents: 5_000 },
+			],
+		});
+	});
+
+	it("an empty split doesn't add up", () => {
+		expect(resolveSplit(-10_000, [])).toEqual({
+			problems: ["the parts add up to $0.00 but the entry is $100.00"],
 		});
 	});
 
@@ -222,6 +244,15 @@ describe("custom envelope history", () => {
 		).toBe(false);
 	});
 
+	it("counts money in carrying a custom part as a refund", () => {
+		const moneyIn = {
+			date: d("2026-12-04"),
+			amountCents: 5_000,
+			parts: [{ envelopeId: "party", cents: 5_000 }],
+		};
+		expect(envelopeSummary(party, d("2026-12-04"), d("2026-12-04"), [moneyIn], [], all)?.spent).toBe(-5_000);
+	});
+
 	it("weekly envelopes still ignore refunds", () => {
 		const refund = {
 			date: d("2026-12-02"),
@@ -248,6 +279,20 @@ describe("moveProblems", () => {
 		],
 	])("flags %j", (change, problem) => {
 		expect(moveProblems(move(change), all)).toContain(problem);
+	});
+
+	it("reports a same-envelope problem once", () => {
+		const closed = weekly("games", 8_000, { closedOn: d("2026-12-02") });
+		expect(moveProblems(move({ to: "games" }), [closed])).toEqual([
+			"from and to are the same envelope",
+			"games is closed",
+		]);
+	});
+
+	it("counts an envelope as closed from its closedOn day", () => {
+		const closed = weekly("games", 8_000, { closedOn: d("2026-12-02") });
+		expect(isOpenOn(closed, d("2026-12-01"))).toBe(true);
+		expect(isOpenOn(closed, d("2026-12-02"))).toBe(false);
 	});
 
 	it("refuses a closed envelope", () => {

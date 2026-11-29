@@ -30,4 +30,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
   entry draws from comes in as parts.
+- **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
+  and look-alikes. The vocabulary comes from the envelopes and settings. Split problems block a save; look-alikes
+  only warn.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).

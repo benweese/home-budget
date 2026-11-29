@@ -118,7 +118,8 @@ export function envelopeAmount(envelope: Envelope, period: EnvelopePeriod): numb
 /**
  * Problems with a split before it's saved: each part's amount (when given) must be more than 0 in whole cents,
  * one part at most may leave its amount off and take the rest, and the parts must add up to the entry to the
- * cent. Returns the parts with the rest filled in, or the problems (which block the save).
+ * cent. Returns the parts with the rest filled in and parts for the same envelope added together, or the
+ * problems (which block the save).
  */
 export function resolveSplit(
 	amountCents: number,
@@ -149,22 +150,29 @@ export function resolveSplit(
 			};
 		}
 		return {
-			parts: [
+			parts: mergeParts([
 				...parts.flatMap((p) =>
 					p.cents === undefined ? [] : [{ envelopeId: p.envelopeId, cents: p.cents }],
 				),
 				{ envelopeId: restPart.envelopeId, cents: total - sum },
-			],
+			]),
 		};
 	}
 	if (sum !== total) {
 		return { problems: [`the parts add up to ${dollars(sum)} but the entry is ${dollars(total)}`] };
 	}
 	return {
-		parts: parts.flatMap((p) =>
-			p.cents === undefined ? [] : [{ envelopeId: p.envelopeId, cents: p.cents }],
+		parts: mergeParts(
+			parts.flatMap((p) => (p.cents === undefined ? [] : [{ envelopeId: p.envelopeId, cents: p.cents }])),
 		),
 	};
+}
+
+/** Parts for the same envelope added together, in first-seen order. */
+function mergeParts(parts: readonly EnvelopePart[]): EnvelopePart[] {
+	const totals = new Map<string, number>();
+	for (const part of parts) totals.set(part.envelopeId, (totals.get(part.envelopeId) ?? 0) + part.cents);
+	return [...totals].map(([envelopeId, cents]) => ({ envelopeId, cents }));
 }
 
 /**
@@ -175,7 +183,7 @@ export function moveProblems(move: EnvelopeMove, envelopes: readonly Envelope[])
 	const problems: string[] = [];
 	if (!Number.isSafeInteger(move.cents) || move.cents <= 0) problems.push("the amount must be more than $0");
 	if (move.from === move.to) problems.push("from and to are the same envelope");
-	for (const id of [move.from, move.to]) {
+	for (const id of move.from === move.to ? [move.from] : [move.from, move.to]) {
 		const envelope = envelopes.find((e) => e.id === id);
 		if (!envelope) problems.push(`no envelope ${id}`);
 		else if (envelope.cadence.kind !== "weekly") problems.push(`${envelope.name} isn't a weekly envelope`);
@@ -224,6 +232,7 @@ export function envelopeSummary(
 		const sign = entry.amountCents < 0 ? 1 : -1;
 		for (const part of entry.parts) {
 			assertCents(part.cents, "part cents");
+			// Parts are positive spending, as resolveSplit returns them; the entry's sign says charge or refund.
 			if (part.envelopeId === envelope.id) spent += sign * part.cents;
 		}
 	}
