@@ -61,6 +61,8 @@ export interface BankLineWords {
 	readonly cardWord: string;
 	/** Place codes (such as state codes) that end a debit line's merchant part. */
 	readonly placeCodes: readonly string[];
+	/** Words that mark a transfer between the household's own accounts ("transfer"). */
+	readonly transferWords: readonly string[];
 }
 
 /** The bank shortens merchant names; a last word this long may stand for the start of an alias word. */
@@ -183,6 +185,26 @@ function longest<T extends { readonly match: string }>(
 	return best?.row;
 }
 
+/**
+ * The money movement a text is for an entry of `amountCents`: the longest Money movements row whose Match occurs
+ * in the text and that has a kind for the entry's direction; undefined when none does or the amount is 0.
+ */
+export function movementFor(
+	text: string,
+	amountCents: number,
+	movements: readonly MovementRow[],
+): { readonly movement: MovementKind; readonly row: MovementRow } | undefined {
+	const kindFor = (row: MovementRow): MovementKind | undefined =>
+		amountCents > 0 ? row.moneyIn : amountCents < 0 ? row.moneyOut : undefined;
+	const row = longest(
+		movements.filter((r) => kindFor(r) !== undefined),
+		text,
+		false,
+	);
+	const movement = row ? kindFor(row) : undefined;
+	return row && movement ? { movement, row } : undefined;
+}
+
 /** What a note or bank line is. */
 export type MatchResult =
 	| { readonly kind: "movement"; readonly movement: MovementKind; readonly row: MovementRow }
@@ -211,15 +233,8 @@ export function matchLine(
 	movements: readonly MovementRow[],
 	words: BankLineWords,
 ): MatchResult {
-	const kindFor = (row: MovementRow): MovementKind | undefined =>
-		amountCents > 0 ? row.moneyIn : amountCents < 0 ? row.moneyOut : undefined;
-	const movementRow = longest(
-		movements.filter((row) => kindFor(row) !== undefined),
-		text,
-		false,
-	);
-	const movement = movementRow ? kindFor(movementRow) : undefined;
-	if (movementRow && movement) return { kind: "movement", movement, row: movementRow };
+	const found = movementFor(text, amountCents, movements);
+	if (found) return { kind: "movement", ...found };
 
 	const virtual = virtualCardMerchant(text, words);
 	const debit = virtual === undefined ? debitMerchant(text, words) : undefined;

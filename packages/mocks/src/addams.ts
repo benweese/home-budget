@@ -5,6 +5,7 @@
 
 import {
 	HOUSEHOLD,
+	type AccountRow,
 	type AliasRow,
 	type BankLineWords,
 	type MovementRow,
@@ -13,6 +14,7 @@ import {
 	type Envelope,
 	type EnvelopeEntry,
 	type EnvelopeMove,
+	type IsoDate,
 	type MortgageEntry,
 	type OwnerSettings,
 	type Schedule,
@@ -42,12 +44,15 @@ export const settings: {
 	readonly escrowCents: number;
 	readonly setAsideCents: number;
 	readonly familyLoanOwedCents: number;
+	/** Words that make a note or transfer memo mortgage money (typos included). */
+	readonly mortgageWords: readonly string[];
 } = {
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
 	escrowCents: 150_000,
 	setAsideCents: 72_500,
 	familyLoanOwedCents: 1_300_000,
+	mortgageWords: ["mortgage", "mortage"],
 };
 
 export const ownerSettings: OwnerSettings = { virtualCardOwner: "gomez" };
@@ -273,6 +278,7 @@ export const bankLineWords: BankLineWords = {
 	debitLeads: ["Purchase authorized on", "Recurring payment authorized on"],
 	cardWord: "Card",
 	placeCodes: ["NJ", "NY", "PA"],
+	transferWords: ["transfer"],
 };
 
 /** The Aliases table. */
@@ -295,4 +301,48 @@ export const movementRows: readonly MovementRow[] = [
 	{ match: "overdraft protection", moneyIn: "savings in", moneyOut: "savings out" },
 	{ match: "Fester loan", moneyIn: "family loan in", moneyOut: "family loan payback" },
 	{ match: "Coffin Cash", moneyOut: "allowance", personId: "pugsley" },
+];
+
+/** The Accounts list. The bank calls savings and the trust both "Vault Savings"; the last 4 tell them apart. */
+export const accounts: readonly AccountRow[] = [
+	{ role: "checking", last4: "4401", bankAccountId: "acct-checking" },
+	{ role: "savings", last4: "7702", bankAccountId: "acct-savings", words: ["savings"] },
+	{ role: "trust", last4: "9903", bankAccountId: "acct-trust", words: ["trust"] },
+];
+
+/** A line on a bank account (negative = money out of that account). */
+export interface MockBankLine {
+	readonly date: IsoDate;
+	readonly text: string;
+	readonly amountCents: number;
+}
+
+/**
+ * Checking-account transfer lines for December. The trust lines match the mortgage pot's set-aside and borrow;
+ * the last one has no digits. The savings move on Dec 9 never shows up in savings (the check reports it).
+ */
+export const checkingTransferLines: readonly MockBankLine[] = [
+	{ date: d("2026-12-02"), text: "Online transfer to Vault Savings xxxxxx7702", amountCents: -10_000 },
+	{
+		date: d("2026-12-04"),
+		text: "Online transfer to Vault Savings xxxxxx9903 Mortgage",
+		amountCents: -72_500,
+	},
+	{ date: d("2026-12-09"), text: "Online transfer from Vault Savings xxxxxx7702", amountCents: 20_000 },
+	{
+		date: d("2026-12-11"),
+		text: "Online transfer to Vault Savings xxxxxx9903 model rail",
+		amountCents: -5_000,
+	},
+	{
+		date: d("2026-12-16"),
+		text: "Online transfer from Vault Savings xxxxxx9903 borrow mortgage",
+		amountCents: 15_000,
+	},
+	{ date: d("2026-12-21"), text: "Online transfer from trust", amountCents: 2_000 },
+];
+
+/** The savings account's own lines (positive = into savings). */
+export const savingsAccountLines: readonly MockBankLine[] = [
+	{ date: d("2026-12-03"), text: "Online transfer from checking xxxxxx4401", amountCents: 10_000 },
 ];
