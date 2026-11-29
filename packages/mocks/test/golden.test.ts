@@ -1,0 +1,463 @@
+/**
+ * Golden fixtures: each money rule's worked example in docs/money-rules.md, run against `@home-budget/core` with
+ * the Addams household. Every test title starts with its MR id; the guard at the end checks that each id in the doc
+ * has a fixture or is listed in `NOT_COVERED` with the reason.
+ */
+
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+	addDays,
+	bankHolidayName,
+	changeStatus,
+	checkEnvelope,
+	confirmByReconcile,
+	dateInZone,
+	envelopeNameFor,
+	envelopeReserve,
+	envelopeSummary,
+	envelopeWeek,
+	HOUSEHOLD,
+	isAmountChanged,
+	isBankClosed,
+	isBusinessDay,
+	isClearingWeekend,
+	isInLockWindow,
+	isLocked,
+	isLockedDay,
+	isOpenOn,
+	matchLine,
+	mortgageNoteKind,
+	mortgagePaydayShifts,
+	mortgagePot,
+	moveProblems,
+	newTypedEntry,
+	nextBusinessDay,
+	parseIsoDate,
+	readNoteTags,
+	readTransferLine,
+	resolveOwner,
+	savingsTransferCheck,
+	scheduledDates,
+	setBankAmount,
+	shouldAutoClose,
+	spendAnswer,
+	spendHorizon,
+	unlock,
+	type CashFlowResult,
+	type Entry,
+	type Envelope,
+	type EnvelopeSummary,
+	type Schedule,
+} from "@home-budget/core";
+import {
+	accounts,
+	aliases,
+	bankLineWords,
+	cards,
+	checkingTransferLines,
+	demoToday,
+	entries,
+	envelopes,
+	mortgageEntries,
+	moves,
+	movementRows,
+	ownerSettings,
+	recurring,
+	savingsAccountLines,
+	settings,
+	tagVocabulary,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+
+/** Rules with no golden fixture, and why. */
+const NOT_COVERED: Readonly<Record<string, string>> = {
+	"MR-022": "its example is illustrative (not in the mock data); schedule changes are unit-tested in core",
+	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
+	"MR-080": "pending lifecycle: not built yet",
+	"MR-081": "pending lifecycle: not built yet",
+	"MR-082": "pending lifecycle: not built yet",
+	"MR-083": "reconcile roll forward: not built yet",
+	"MR-084": "reconcile matching: not built yet",
+	"MR-085": "reconcile weekend placement: not built yet",
+};
+
+const covered = new Set<string>();
+/** A fixture for one rule: registers its id for the guard. */
+const rule = (id: string, title: string, fn: () => void): void => {
+	covered.add(id);
+	it(`${id}: ${title}`, fn);
+};
+
+const envelope = (id: string): Envelope => {
+	const found = envelopes.find((e) => e.id === id);
+	if (!found) throw new Error(`no ${id} envelope`);
+	return found;
+};
+const summaryOn = (id: string, date = demoToday, today = demoToday): EnvelopeSummary => {
+	const summary = envelopeSummary(envelope(id), date, today, entries, moves, envelopes);
+	if (!summary) throw new Error(`no ${id} summary for ${date}`);
+	return summary;
+};
+const recurringSchedule = (name: string): Schedule => {
+	const item = recurring.find((r) => r.name === name);
+	if (!item) throw new Error(`no ${name}`);
+	return item.schedule;
+};
+/** A typed entry that the bank has posted. */
+const posted = (date: string, cents: number): Entry => {
+	const change = changeStatus(newTypedEntry(d(date), cents, demoToday), "posted", "bank");
+	if (!change.ok) throw new Error(change.reason);
+	return change.entry;
+};
+const actualDates = (schedule: Schedule, from: string, to: string): string[] =>
+	scheduledDates(schedule, d(from), d(to)).map((o) => o.actual);
+
+describe("Money", () => {
+	rule("MR-001", "whole cents only: $12.50 is 1250, 12.5 cents is refused", () => {
+		expect(newTypedEntry(d("2026-12-01"), -1_250, demoToday).amountCents).toBe(-1_250);
+		expect(() => newTypedEntry(d("2026-12-01"), -12.5, demoToday)).toThrow(RangeError);
+	});
+});
+
+describe("Dates, weeks and the bank calendar", () => {
+	rule("MR-010", "day math on calendar dates; a moment becomes a date in the household zone", () => {
+		expect(addDays(d("2026-03-07"), 2)).toBe("2026-03-09");
+		expect(dateInZone(new Date("2026-12-04T03:30:00Z"), settings.timeZone)).toBe("2026-12-03");
+	});
+
+	rule("MR-011", "Tue–Mon weeks from Nov 24; the week of Nov 16 runs through the bridge Monday", () => {
+		expect(envelopeWeek(d("2026-11-29"))).toEqual({ start: "2026-11-24", end: "2026-11-30" });
+		expect(envelopeWeek(d("2026-11-23"))).toEqual({ start: "2026-11-16", end: "2026-11-23" });
+		expect(envelopeWeek(d("2026-11-15"))).toEqual({ start: "2026-11-09", end: "2026-11-15" });
+	});
+
+	rule("MR-012", "a Saturday holiday isn't moved; a Sunday one is also off Monday", () => {
+		expect(bankHolidayName(d("2026-07-04"))).toBeDefined();
+		expect(isBankClosed(d("2026-07-03"))).toBe(false);
+		expect(isBankClosed(d("2022-12-26"))).toBe(true);
+	});
+
+	rule("MR-013", "business days skip holidays; the clearing weekend includes Monday", () => {
+		expect(nextBusinessDay(d("2026-01-16"))).toBe("2026-01-20");
+		expect(isBusinessDay(d("2026-11-30"))).toBe(true);
+		expect(isClearingWeekend(d("2026-11-30"))).toBe(true);
+	});
+});
+
+describe("Schedules", () => {
+	rule("MR-020", "'last' lands on Feb 28 / Feb 29; the 31st lands on the 30th", () => {
+		const insurance = recurringSchedule("Crypt insurance");
+		expect(actualDates(insurance, "2027-02-01", "2027-02-28")).toEqual(["2027-02-28"]);
+		expect(actualDates(insurance, "2028-02-01", "2028-02-29")).toEqual(["2028-02-29"]);
+		const on31st: Schedule = { unit: "month", every: 1, day: 31, start: d("2026-01-01"), shift: "none" };
+		expect(actualDates(on31st, "2026-11-01", "2026-11-30")).toEqual(["2026-11-30"]);
+	});
+
+	rule(
+		"MR-021",
+		"a paycheck on a holiday moves to the business day before; a bill with shift after moves after",
+		() => {
+			const dividends = recurringSchedule("Gomez's dividends");
+			expect(scheduledDates(dividends, d("2026-12-31"), d("2027-01-01"))).toEqual([
+				{ scheduled: "2027-01-01", actual: "2026-12-31" },
+			]);
+			const bill: Schedule = { unit: "month", every: 1, day: 7, start: d("2026-01-01"), shift: "after" };
+			expect(actualDates(bill, "2026-09-01", "2026-09-30")).toEqual(["2026-09-08"]);
+		},
+	);
+});
+
+describe("Entries", () => {
+	rule("MR-030", "new entries start Charged or Planned; who may move each status", () => {
+		const hemlock = newTypedEntry(d("2026-12-01"), -4_200, demoToday);
+		const opera = newTypedEntry(d("2026-12-12"), -6_000, demoToday);
+		expect(hemlock.status).toBe("charged");
+		expect(opera.status).toBe("planned");
+		expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
+		expect(changeStatus(opera, "charged", "hand").ok).toBe(true);
+		expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(false);
+		expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "bank").ok).toBe(true);
+	});
+
+	rule(
+		"MR-031",
+		"the bank's amount is set and the typed one kept as 'was'; back to typed clears it (built part)",
+		() => {
+			const roost = posted("2026-12-02", -2_650);
+			const tipped = setBankAmount(roost, -3_180);
+			if (!tipped.ok) throw new Error(tipped.reason);
+			expect(tipped.entry).toMatchObject({ amountCents: -3_180, previousAmountCents: -2_650 });
+			const back = setBankAmount(tipped.entry, -2_650);
+			if (!back.ok) throw new Error(back.reason);
+			expect(isAmountChanged(back.entry)).toBe(false);
+		},
+	);
+
+	rule(
+		"MR-032",
+		"a confirmed Posted entry is locked; an unlock lets it change and it relocks on the next match",
+		() => {
+			const grocer = posted("2026-12-01", -8_740);
+			const confirmed = confirmByReconcile(grocer);
+			if (!confirmed.ok) throw new Error(confirmed.reason);
+			expect(isLocked(confirmed.entry)).toBe(true);
+			expect(setBankAmount(confirmed.entry, -9_000).ok).toBe(false);
+			expect(isLockedDay([confirmed.entry], 100_000, 100_000)).toBe(true);
+			expect(isLockedDay([confirmed.entry], 100_000, 99_000)).toBe(false);
+			const unlocked = unlock(confirmed.entry);
+			expect(isLocked(unlocked)).toBe(false);
+			const relocked = confirmByReconcile(unlocked);
+			expect(relocked.ok && isLocked(relocked.entry)).toBe(true);
+		},
+	);
+});
+
+describe("Owners", () => {
+	const morticiasCard = { virtualCard: false, cardPayment: false, last4: "1031" };
+
+	rule("MR-040", "set by hand wins, even on another person's card", () => {
+		const result = resolveOwner(
+			{ manual: { owner: "gomez", imported: false }, bankLine: morticiasCard },
+			d("2026-12-02"),
+			cards,
+			ownerSettings,
+		);
+		expect(result.owner).toBe("gomez");
+		expect(result.reason.rule).toBe("manual");
+	});
+
+	rule("MR-041", "card rules: virtual card, card payment, registry by date, unknown card", () => {
+		const on = (bankLine: typeof morticiasCard, date: string) =>
+			resolveOwner({ bankLine }, d(date), cards, ownerSettings);
+		expect(on({ ...morticiasCard, virtualCard: true }, "2026-12-02").owner).toBe("gomez");
+		expect(on({ ...morticiasCard, cardPayment: true }, "2026-12-02").owner).toBe(HOUSEHOLD);
+		expect(on({ ...morticiasCard, last4: "0666" }, "2026-09-30").owner).toBe("morticia");
+		expect(on({ ...morticiasCard, last4: "1031" }, "2026-10-01").owner).toBe("morticia");
+		const old = on({ ...morticiasCard, last4: "0666" }, "2026-10-01");
+		expect(old).toMatchObject({ owner: HOUSEHOLD, reason: { rule: "default", unknownCard: "0666" } });
+	});
+
+	rule("MR-042", "an app entry's creator is its hand-set owner", () => {
+		const result = resolveOwner(
+			{ manual: { owner: "morticia", imported: false } },
+			demoToday,
+			cards,
+			ownerSettings,
+		);
+		expect(result.owner).toBe("morticia");
+	});
+});
+
+describe("Envelopes", () => {
+	rule("MR-050", "the week of Dec 1: $87.40 + $30.00 of a split = $117.40 spent of $225", () => {
+		expect(summaryOn("groceries")).toMatchObject({ budget: 22_500, spent: 11_740 });
+	});
+
+	rule(
+		"MR-051",
+		"a $20 move into Groceries: $225 + $20 − $117.40 = $127.60 left; bad moves don't count",
+		() => {
+			expect(summaryOn("groceries")).toMatchObject({ moved: 2_000, left: 12_760 });
+			const move = moves.at(0);
+			if (!move) throw new Error("no move");
+			expect(moveProblems({ ...move, cents: 0 }, envelopes)).not.toEqual([]);
+			expect(moveProblems({ ...move, to: move.from }, envelopes)).not.toEqual([]);
+		},
+	);
+
+	rule("MR-052", "Hemlock & Co. $42.00 #groceries:30 #shopping → Groceries $30, Shopping $12", () => {
+		const hemlock = entries.find((e) => e.note.startsWith("Hemlock"));
+		if (!hemlock) throw new Error("no Hemlock entry");
+		const tags = readNoteTags(hemlock.note, hemlock.amountCents, tagVocabulary);
+		expect(tags.envelopeParts).toEqual([
+			{ envelopeId: "groceries", cents: 3_000 },
+			{ envelopeId: "shopping", cents: 1_200 },
+		]);
+		expect(tags.envelopeParts).toEqual(hemlock.parts);
+	});
+
+	rule("MR-053", "#grocreies → did you mean #groceries?", () => {
+		const tags = readNoteTags("Graveside #grocreies", -1_000, tagVocabulary);
+		expect(tags.lookAlikes).toEqual([{ text: "#grocreies", suggestion: "#groceries" }]);
+	});
+
+	rule("MR-054", "Groceries holds back $127.60 on Thu Dec 3 and $0 on Thu Dec 10", () => {
+		const groceries = envelope("groceries");
+		expect(envelopeReserve(groceries, summaryOn("groceries"), demoToday)).toBe(12_760);
+		const later = d("2026-12-10");
+		expect(envelopeReserve(groceries, summaryOn("groceries", demoToday, later), later)).toBe(0);
+	});
+
+	rule(
+		"MR-055",
+		"Halloween $666 Oct 1–31, closed Nov 2; a late $20 refund still counts; closes at 0 left",
+		() => {
+			const halloween = envelope("halloween");
+			const late = [
+				{ date: d("2026-11-05"), amountCents: 2_000, parts: [{ envelopeId: "halloween", cents: 2_000 }] },
+			];
+			const summary = envelopeSummary(halloween, d("2026-10-15"), d("2026-11-05"), late, [], envelopes);
+			expect(summary).toMatchObject({ budget: 66_600, spent: -2_000 });
+			expect(isOpenOn(halloween, d("2026-11-01"))).toBe(true);
+			expect(isOpenOn(halloween, d("2026-11-02"))).toBe(false);
+			// eslint-disable-next-line @typescript-eslint/no-unused-vars -- an open copy of the same envelope
+			const { closedOn, ...open } = halloween;
+			const spentOut = [
+				{ date: d("2026-10-30"), amountCents: -66_600, parts: [{ envelopeId: "halloween", cents: 66_600 }] },
+			];
+			const full = envelopeSummary(open, d("2026-10-15"), d("2026-10-31"), spentOut, [], envelopes);
+			if (!full) throw new Error("no summary");
+			expect(shouldAutoClose(open, full)).toBe(true);
+		},
+	);
+
+	rule(
+		"MR-056",
+		"Morticia doesn't see the name of Gomez's private envelope, only its $400 and $129 spent",
+		() => {
+			const trains = envelope("trains");
+			expect(envelopeNameFor(trains, "morticia")).toBeUndefined();
+			expect(envelopeNameFor(trains, "gomez")).toBe(trains.name);
+			expect(summaryOn("trains")).toMatchObject({ budget: 40_000, spent: 12_900 });
+		},
+	);
+});
+
+describe("Spend check", () => {
+	rule("MR-060", "Dec 3 → Dec 15; Dec 15 → Jan 15", () => {
+		expect(spendHorizon(d("2026-12-03"))).toBe("2026-12-15");
+		expect(spendHorizon(d("2026-12-15"))).toBe("2027-01-15");
+	});
+
+	rule(
+		"MR-062",
+		"a $150 grocery run is $22.40 short; Shopping and Eating out are offered, most left first",
+		() => {
+			const summaries = ["groceries", "shopping", "eatingout"].map((id) => summaryOn(id));
+			const groceries = summaries.at(0);
+			if (!groceries) throw new Error("no groceries summary");
+			expect(summaries.map((s) => s.left)).toEqual([12_760, 5_800, 4_850]);
+			const check = checkEnvelope(groceries, 15_000, demoToday, summaries, envelopes);
+			expect(check).toMatchObject({ status: "over", when: "this", shortfall: 2_240 });
+			expect(check.status === "over" ? check.pulls.map((p) => p.envelopeId) : []).toEqual([
+				"shopping",
+				"eatingout",
+			]);
+		},
+	);
+
+	rule("MR-063", "stale numbers → Ask (the 36-hour timing isn't built)", () => {
+		const yes: CashFlowResult = { status: "yes", horizon: d("2026-12-15") };
+		expect(spendAnswer(yes, undefined, true)).toMatchObject({ answer: "ask", reason: "stale data" });
+		expect(spendAnswer(yes, undefined, false).answer).toBe("yes");
+	});
+});
+
+describe("Mortgage pot and lock", () => {
+	const dividends = recurringSchedule("Gomez's dividends");
+	const december = scheduledDates(dividends, d("2026-12-01"), d("2027-01-01"));
+	const paydays = december.map((o) => o.actual);
+
+	rule("MR-070", "set-asides Dec 4 + Dec 18, a $150 borrow and payback → $1,450 on Dec 31", () => {
+		const listed = mortgageEntries.filter((e) => e.date !== "2026-12-31");
+		expect(mortgagePot(listed, d("2026-12-31"))).toBe(145_000);
+	});
+
+	rule("MR-071", "the Jan 1 2027 payday paid Thu Dec 31 counts toward January", () => {
+		const shifts = mortgagePaydayShifts(december);
+		expect(shifts).toEqual(new Map([["2026-12-31", "2027-01-01"]]));
+		expect(mortgagePot(mortgageEntries, d("2026-12-31"), shifts)).toBe(145_000);
+		expect(mortgagePot(mortgageEntries, d("2027-01-01"), shifts)).toBe(72_500);
+	});
+
+	rule("MR-072", "paydays Dec 4, 18, 31: locked Dec 1–3 and from Dec 31, unlocked Dec 4–30", () => {
+		expect(paydays).toEqual(["2026-12-04", "2026-12-18", "2026-12-31"]);
+		const locked = (day: string) => isInLockWindow(d(day), paydays);
+		expect(["2026-12-01", "2026-12-03", "2026-12-31"].map(locked)).toEqual([true, true, true]);
+		expect(["2026-12-04", "2026-12-18", "2026-12-30"].map(locked)).toEqual([false, false, false]);
+	});
+});
+
+describe("Money movement", () => {
+	const read = (text: string, cents: number) => matchLine(text, cents, aliases, movementRows, bankLineWords);
+
+	rule("MR-090", "+$150 'borrow mortgage' is a mortgage borrow; −$150 back is a payback; no envelope", () => {
+		expect(read("borrow mortgage", 15_000)).toMatchObject({ kind: "movement", movement: "mortgage borrow" });
+		expect(read("to mortgage", -15_000)).toMatchObject({ kind: "movement", movement: "mortgage payback" });
+	});
+
+	rule("MR-091", "Pugsley's allowance is money out only", () => {
+		expect(read("Coffin Cash", -1_000)).toMatchObject({ kind: "movement", movement: "allowance" });
+		expect(read("Coffin Cash", 1_000).kind).toBe("merchant");
+	});
+
+	rule("MR-092", "GRAVESIDE FUEL 0012 matches the longer alias, so no envelope", () => {
+		const result = read("GRAVESIDE FUEL 0012", -4_000);
+		expect(result).toMatchObject({ kind: "merchant", merchant: "Graveside Fuel" });
+		expect(result.kind === "merchant" ? result.alias?.envelopeId : "movement").toBeUndefined();
+	});
+
+	rule("MR-093", "a $60 ATM withdrawal is Cash, in no envelope", () => {
+		const result = read("ATM withdrawal", -6_000);
+		expect(result).toMatchObject({ kind: "merchant", merchant: "Cash" });
+		expect(result.kind === "merchant" ? result.alias?.envelopeId : "movement").toBeUndefined();
+	});
+
+	const transfer = (text: string, cents: number) =>
+		readTransferLine(text, cents, accounts, bankLineWords, settings.mortgageWords);
+
+	rule("MR-094", "the last 4 decide trust vs savings; the account's words count without digits", () => {
+		expect(transfer("Online transfer to Vault Savings xxxxxx9903", -5_000)).toMatchObject({
+			account: { role: "trust" },
+			movement: "hobby transfer",
+		});
+		expect(transfer("Online transfer to Vault Savings xxxxxx7702", -5_000)).toMatchObject({
+			movement: "savings out",
+		});
+		expect(transfer("Online transfer from trust", 2_000)).toMatchObject({ movement: "trust return" });
+	});
+
+	rule(
+		"MR-095",
+		"Dec 4 −$725 '…9903 Mortgage' is the set-aside; Dec 16 +$150 '…borrow mortgage' a borrow",
+		() => {
+			const on = (date: string) => {
+				const line = checkingTransferLines.find((l) => l.date === date);
+				if (!line) throw new Error(`no line on ${date}`);
+				return transfer(line.text, line.amountCents);
+			};
+			expect(on("2026-12-04")).toMatchObject({ kind: "set-aside" });
+			expect(on("2026-12-16")).toMatchObject({ kind: "movement", movement: "mortgage borrow" });
+		},
+	);
+
+	rule("MR-096", "'Mortage' −$725 is a set-aside; 'to mortgage' −$150 is a payback", () => {
+		const kind = (note: string, cents: number) =>
+			mortgageNoteKind(note, cents, movementRows, settings.mortgageWords);
+		expect(kind("Mortage", -72_500)).toBe("set-aside");
+		expect(kind("to mortgage", -15_000)).toBe("payback");
+	});
+
+	rule("MR-097", "Dec 2 −$100 is confirmed by +$100 on Dec 3; Dec 9 +$200 is reported", () => {
+		const toSavings = checkingTransferLines.filter(
+			(l) => transfer(l.text, l.amountCents)?.account.role === "savings",
+		);
+		const check = savingsTransferCheck(toSavings, savingsAccountLines);
+		expect(check.confirmed).toBe(1);
+		expect(check.unconfirmed.map((l) => [l.date, l.amountCents])).toEqual([["2026-12-09", 20_000]]);
+	});
+});
+
+describe("money rules guard", () => {
+	it("every rule in docs/money-rules.md has a golden fixture or a reason it has none", () => {
+		const doc = readFileSync(new URL("../../../docs/money-rules.md", import.meta.url), "utf8");
+		const ids = [...doc.matchAll(/\*\*(MR-\d{3}):/g)].flatMap((m) => m.slice(1));
+		expect(ids.length).toBeGreaterThan(40);
+		expect(ids.filter((id) => !covered.has(id) && !(id in NOT_COVERED))).toEqual([]);
+		expect(Object.keys(NOT_COVERED).filter((id) => covered.has(id))).toEqual([]);
+	});
+
+	for (const [id, why] of Object.entries(NOT_COVERED)) it.todo(`${id}: ${why}`);
+});

@@ -7,4 +7,6 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
   registry, envelope, schedule or move problems; whole cents; tags that agree with the parts). Keep it passing
   when the data grows.
 - Add scenarios here rather than inventing new households in tests elsewhere.
+- `test/golden.test.ts` runs each worked example in docs/money-rules.md (one test per MR id). A new rule needs a
+  fixture there, or an entry in `NOT_COVERED` with the reason.
 - No real values ever: invent new names, merchants and amounts in the same spirit.
