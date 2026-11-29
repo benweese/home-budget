@@ -116,3 +116,20 @@ export {
 	type MortgageFacts,
 	type SpendAnswer,
 } from "./spend.ts";
+export {
+	aliasRowProblems,
+	cardLast4,
+	debitMerchant,
+	matchLine,
+	matchWords,
+	MOVEMENT_KINDS,
+	movementRowProblems,
+	overlappingMatches,
+	virtualCardMerchant,
+	wordsMatch,
+	type AliasRow,
+	type BankLineWords,
+	type MatchResult,
+	type MovementKind,
+	type MovementRow,
+} from "./matching.ts";
