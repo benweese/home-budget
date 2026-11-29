@@ -9,13 +9,20 @@ describe("isIsoDate / parseIsoDate", () => {
 		expect(parseIsoDate(value)).toBe(value);
 	});
 
-	it.each(["2026-02-30", "2027-02-29", "2026-13-01", "2026-1-01", "26-01-01", "2026-01-01T00:00", ""])(
-		"rejects %j",
-		(value) => {
-			expect(isIsoDate(value)).toBe(false);
-			expect(() => parseIsoDate(value)).toThrow(RangeError);
-		},
-	);
+	it.each([
+		"2026-02-30",
+		"2027-02-29",
+		"2026-13-01",
+		"2026-1-01",
+		"26-01-01",
+		"2026-01-01T00:00",
+		"",
+		"0999-12-31",
+		"10000-01-01",
+	])("rejects %j", (value) => {
+		expect(isIsoDate(value)).toBe(false);
+		expect(() => parseIsoDate(value)).toThrow(RangeError);
+	});
 });
 
 describe("addDays / daysBetween", () => {
@@ -35,6 +42,12 @@ describe("addDays / daysBetween", () => {
 	it("counts both directions", () => {
 		expect(daysBetween(d("2026-11-24"), d("2026-11-30"))).toBe(6);
 		expect(daysBetween(d("2026-11-30"), d("2026-11-24"))).toBe(-6);
+	});
+
+	it("stays within years 1000–9999", () => {
+		expect(addDays(d("9999-12-30"), 1)).toBe("9999-12-31");
+		expect(() => addDays(d("9999-12-31"), 1)).toThrow(/out of range/);
+		expect(() => addDays(d("1000-01-01"), -1)).toThrow(/out of range/);
 	});
 
 	it("rejects fractional days", () => {

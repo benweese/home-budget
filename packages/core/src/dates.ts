@@ -5,16 +5,19 @@
 
 declare const isoDateBrand: unique symbol;
 
-/** A valid calendar date written `'YYYY-MM-DD'`. Get one from {@link parseIsoDate} or {@link dateInZone}. */
+/**
+ * A valid calendar date written `'YYYY-MM-DD'`, years 1000–9999. Get one from {@link parseIsoDate} or
+ * {@link dateInZone}.
+ */
 export type IsoDate = string & { readonly [isoDateBrand]: true };
 
 /** Day of the week, Sunday = 0 through Saturday = 6. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 const MS_PER_DAY = 86_400_000;
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATE = /^([1-9]\d{3})-(\d{2})-(\d{2})$/;
 
-/** True when `value` is a real calendar date written `'YYYY-MM-DD'` (so `'2026-02-30'` is false). */
+/** True when `value` is a real calendar date written `'YYYY-MM-DD'`, years 1000–9999 (`'2026-02-30'` is false). */
 export function isIsoDate(value: string): value is IsoDate {
 	const match = ISO_DATE.exec(value);
 	if (!match) return false;
@@ -34,7 +37,9 @@ function toUtcMs(date: IsoDate): number {
 }
 
 function fromUtcMs(ms: number): IsoDate {
-	return parseIsoDate(new Date(ms).toISOString().slice(0, 10));
+	const value = new Date(ms).toISOString().slice(0, 10);
+	if (!isIsoDate(value)) throw new RangeError("Date out of range: years 1000–9999 only");
+	return value;
 }
 
 /** The date `days` days after `date` (negative for before). */

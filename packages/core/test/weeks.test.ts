@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addDays, envelopeWeek, parseIsoDate, TUESDAY_WEEKS_FROM, weekday } from "../src/index.ts";
+import {
+	addDays,
+	daysBetween,
+	envelopeWeek,
+	parseIsoDate,
+	TUESDAY_WEEKS_FROM,
+	weekday,
+} from "../src/index.ts";
 
 const d = parseIsoDate;
 const week = (start: string, end: string) => ({ start, end });
@@ -40,7 +47,7 @@ describe("envelopeWeek", () => {
 		let date = d("2026-10-01");
 		let current = envelopeWeek(date);
 		expect(current.start).toBe("2026-09-28");
-		while (date < "2027-02-01") {
+		while (daysBetween(date, d("2027-02-01")) > 0) {
 			const next = envelopeWeek(addDays(date, 1));
 			if (next.start !== current.start) {
 				expect(next.start).toBe(addDays(current.end, 1));
