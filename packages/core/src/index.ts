@@ -92,3 +92,12 @@ export {
 	type EnvelopeSummary,
 	type WeeklyAmount,
 } from "./envelopes.ts";
+export {
+	editDistance,
+	NO_ENVELOPE_TAG,
+	noteTags,
+	readNoteTags,
+	type LookAlikeTag,
+	type NoteTags,
+	type TagVocabulary,
+} from "./tags.ts";
