@@ -46,7 +46,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Pending → Charged only when the bank item vanishes.
   - A new entry today or earlier starts Charged; a future-dated one starts Planned.
   - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
-- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile enforces this; it isn't in the code yet.
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile will enforce this; it isn't built yet.
   - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
 - **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
   - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
@@ -120,7 +120,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Add it re-checks the pull, and Check never moves money.
   - Example: on Dec 3 Groceries has $127.60 left. A $150 grocery run is $22.40 short; Shopping ($58 left) and Eating out ($48.50 left) can each cover it, so both are offered, most left first.
 - **MR-063: Stale data.** When the numbers are stale, the check answers Ask.
-  - Example: no good reconcile in 36 hours → Ask.
+  - Example: no good reconcile in 36 hours (a timing rule the job-health code will own; not built yet) → Ask.
 
 ## Mortgage pot and lock
 
