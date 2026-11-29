@@ -258,8 +258,8 @@ export const moves: readonly EnvelopeMove[] = [
  */
 export const mortgageEntries: readonly MortgageEntry[] = [
 	{ date: d("2026-12-04"), amountCents: -72_500, kind: "set-aside" },
-	{ date: d("2026-12-18"), amountCents: -72_500, kind: "set-aside" },
-	{ date: d("2026-12-31"), amountCents: -72_500, kind: "set-aside" },
 	{ date: d("2026-12-16"), amountCents: 15_000, kind: "borrow" },
+	{ date: d("2026-12-18"), amountCents: -72_500, kind: "set-aside" },
 	{ date: d("2026-12-23"), amountCents: -15_000, kind: "payback" },
+	{ date: d("2026-12-31"), amountCents: -72_500, kind: "set-aside" },
 ];
