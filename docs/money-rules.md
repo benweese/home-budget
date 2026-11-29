@@ -1,7 +1,7 @@
 # Money rules
 
-The rules the app's money math follows, each with an id (MR-###) and a worked example. Tests cite the ids, and
-golden fixtures run the examples against `packages/core`.
+The rules the app's money math follows, each with an id (MR-###) and a worked example. Tests will cite the ids, and
+golden fixtures will run the examples against `packages/core`.
 
 Every example uses the fictional **Addams** household from `packages/mocks`:
 
@@ -10,8 +10,8 @@ Every example uses the fictional **Addams** household from `packages/mocks`:
 - **Weekly envelopes:** Groceries $225, Shopping $90, Eating out $75.
 - **Paychecks:** Gomez's mortgage paycheck every other Friday. Morticia's paycheck on the 15th, moved to the business day before when it lands on a closed day.
 
-All amounts are made up. Dates are in 2026 unless shown. Examples marked "illustrative" use numbers that aren't in
-the mock data.
+All amounts are made up. Dates are in 2026 unless shown. Some examples add made-up numbers that aren't in the mock
+data; those marked "illustrative" describe a case the mock data doesn't have.
 
 ## Money
 
@@ -46,7 +46,7 @@ the mock data.
   - Pending → Charged only when the bank item vanishes.
   - A new entry today or earlier starts Charged; a future-dated one starts Planned.
   - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
-- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount; a pending entry can carry an expected final amount (a tip).
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile enforces this; it isn't in the code yet.
   - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
 - **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
   - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
@@ -83,11 +83,11 @@ the mock data.
   - `#a:62 #b` splits it, with one part taking the rest.
   - `#none` takes the charge, or a part of it, out of the envelopes.
   - The parts must add up to the cent.
-  - Tags win over the alias's default envelope. A bad split is a problem, and until it's fixed the alias decides.
+  - Tags win over the alias's default envelope. A bad split blocks a save in the app. In the history import it goes on the review list, and until it's fixed the alias decides.
   - Example: Hemlock & Co. $42.00 `#groceries:30 #shopping` → Groceries $30, Shopping $12.
 - **MR-053: Look-alike tags.** A tag within one letter of a known tag (two for tags of 8+ letters) gets a "did you mean" warning. It never blocks a save.
   - Example: `#grocreies` → "did you mean `#groceries`?"
-- **MR-054: Envelope reserve** (replaces placeholders). The forecast holds back, on the period's first day:
+- **MR-054: Envelope reserve.** The forecast holds back, on the period's first day:
   - the full amount before the period starts.
   - what's left (0 when over) while it's open.
   - 0 once it's closed.
@@ -118,7 +118,7 @@ the mock data.
   - A future week: no pull.
   - A past week: no check, just logged.
   - Add it re-checks the pull, and Check never moves money.
-  - Example: on Dec 3 Groceries has $127.60 left. A $150 grocery run is $22.40 short; Shopping has $58 left, so a pull of $22.40 from Shopping is offered.
+  - Example: on Dec 3 Groceries has $127.60 left. A $150 grocery run is $22.40 short; Shopping ($58 left) and Eating out ($48.50 left) can each cover it, so both are offered, most left first.
 - **MR-063: Stale data.** When the numbers are stale, the check answers Ask.
   - Example: no good reconcile in 36 hours → Ask.
 
@@ -141,7 +141,7 @@ These rules aren't in the code yet.
   - Example: Graveside Grocer's pending $87.40 vanishes and reposts the next day under a new id, same amount and merchant. The existing entry matches it; no second entry is added.
 - **MR-082: Vanished.** A vanished pending charge goes back to Charged and keeps rolling forward. It's never deleted by itself; after 7 days it asks "Drop this?", which archives it and never deletes it.
   - Example: a $12 Hemlock & Co. pending vanishes on Dec 2 and never posts. It's Charged again, and on Dec 9 Gomez is asked "Drop this?".
-- **MR-083: Roll forward.** Unposted entries move to the next day when matched to a pending charge, or the next business day when nothing matches, for up to `roll_cap_days` business days (default 3). After that they stay put and are listed as "Didn't post". Paychecks don't use the roll cap: a missing paycheck waits one business day, then is listed for the admin (the "missing" rule).
+- **MR-083: Roll forward.** Unposted entries move to the next day when matched to a pending charge, or the next business day when nothing matches, for up to `roll_cap_days` business days (default 3). After that they stay put and are listed as "Didn't post". Paychecks don't use the roll cap: a missing paycheck waits one business day, then is listed for the admin.
   - Example: a $35 manicure on Sat Dec 5 with no bank item rolls, as the bank posts later days, to Mon Dec 7, Tue Dec 8 and Wed Dec 9 (three business days). If it still hasn't posted after that, it stays on Dec 9 and is listed as "Didn't post".
 - **MR-084: Matching.** Four passes within ±3 days, one-to-one, closest dates first: amount + merchant, amount only, a 2–3 part split from one source adding up to the cent, then the same merchant with a different amount.
   - Example: a $3,100 dividends entry matches two bank deposits from the same source of $2,000 and $1,100 (a split). A $42 Hemlock & Co. entry matches a $42 Hemlock & Co. line two days later.
