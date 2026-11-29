@@ -29,7 +29,8 @@ export interface LowPoint {
 }
 
 export type CashFlowResult =
-	| { readonly status: "yes"; readonly horizon: IsoDate; readonly lowest: LowPoint }
+	/** `lowest` is left out when nothing new leaves the forecast (an amount of 0). */
+	| { readonly status: "yes"; readonly horizon: IsoDate; readonly lowest?: LowPoint }
 	| { readonly status: "no"; readonly reason: "locked"; readonly horizon: IsoDate; readonly lowest: LowPoint }
 	| {
 			readonly status: "no";
@@ -89,6 +90,8 @@ export function checkCashFlow(
 	if (amountCents < 0) throw new RangeError("The amount can't be below $0");
 	const start = daysBetween(today, date) > 0 ? date : today;
 	const horizon = spendHorizon(start);
+	// Nothing new leaves the forecast (an envelope covers it all): yes, whatever the forecast already does.
+	if (amountCents === 0) return { status: "yes", horizon };
 	const byDate = new Map(balances.map((b) => [b.date, b.cents]));
 	const window: LowPoint[] = [];
 	for (let day = start; daysBetween(day, horizon) >= 0; day = addDays(day, 1)) {
@@ -99,8 +102,7 @@ export function checkCashFlow(
 	}
 	const lowest = window.reduce((low, p) => (p.cents < low.cents ? p : low));
 	const under = window.filter((p) => p.cents < cushionCents);
-	// Nothing new leaves the forecast (an envelope covers it all): yes, whatever the forecast already does.
-	if (under.length === 0 || amountCents === 0) return { status: "yes", horizon, lowest };
+	if (under.length === 0) return { status: "yes", horizon, lowest };
 	if (under.some((p) => isInLockWindow(p.date, mortgage.paydays))) {
 		return { status: "no", reason: "locked", horizon, lowest };
 	}
@@ -165,6 +167,7 @@ export function checkEnvelope(
 	envelopes: readonly Envelope[],
 ): EnvelopeCheck {
 	assertCents(amountCents, "amountCents");
+	if (amountCents < 0) throw new RangeError("The amount can't be below $0");
 	const envelopeId = summary.envelopeId;
 	const when: EnvelopeWhen =
 		daysBetween(summary.period.end, today) > 0
@@ -182,13 +185,16 @@ export function checkEnvelope(
 }
 
 /**
- * How much of a purchase its envelope already covers: what's left (never below 0) plus an accepted pull. That part
- * is already held back in the forecast; only the rest goes through {@link checkCashFlow}. Past or unset → 0.
+ * How much of a purchase of `amountCents` its envelope already covers: what's left (never below 0) plus an
+ * accepted pull (this week only), never more than the purchase. That part is already held back in the forecast;
+ * `amountCents − covers` goes through {@link checkCashFlow}. Past or unset → 0.
  */
-export function envelopeCovers(check: EnvelopeCheck, pullCents = 0): number {
-	if (check.status !== "ok" && check.status !== "over") return 0;
+export function envelopeCovers(check: EnvelopeCheck, amountCents: number, pullCents = 0): number {
+	assertCents(amountCents, "amountCents");
 	assertCents(pullCents, "pullCents");
-	return Math.max(0, check.left) + Math.max(0, pullCents);
+	if (check.status !== "ok" && check.status !== "over") return 0;
+	const pull = check.when === "this" ? Math.max(0, pullCents) : 0;
+	return Math.min(amountCents, Math.max(0, check.left) + pull);
 }
 
 export type SpendAnswer =
@@ -227,5 +233,6 @@ export function spendAnswer(
  * left. Otherwise nothing is written and the check runs again.
  */
 export function pullStillCovers(source: EnvelopeSummary, shortfallCents: number): boolean {
+	assertCents(shortfallCents, "shortfallCents");
 	return source.left !== undefined && source.left >= shortfallCents;
 }

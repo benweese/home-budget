@@ -111,9 +111,45 @@ describe("checkCashFlow", () => {
 		});
 	});
 
-	it("yes when nothing new leaves the forecast, even if it already dips", () => {
-		const r = check(0, today, balances("2026-12-03", "2026-12-15", 10_000));
-		expect(r.status).toBe("yes");
+	it("yes when nothing new leaves the forecast, even if it already dips or the forecast is short", () => {
+		expect(check(0, today, balances("2026-12-03", "2026-12-15", 10_000))).toEqual({
+			status: "yes",
+			horizon: "2026-12-15",
+		});
+		expect(check(0, today, []).status).toBe("yes");
+	});
+
+	it("checks each dip against that day's pot, not just the lowest day's", () => {
+		// The pot is 70,000 from 12-11 and 140,000 from the second set-aside on 12-18.
+		const twoSetAsides: MortgageFacts = {
+			entries: [
+				{ date: d("2026-12-11"), amountCents: -70_000, kind: "set-aside" },
+				{ date: d("2026-12-18"), amountCents: -70_000, kind: "set-aside" },
+			],
+			shifts: new Map(),
+			paydays: [d("2026-12-11"), d("2026-12-24")],
+		};
+		const day = d("2026-12-15");
+		// 12-16 is short 110,000 with a 70,000 pot; the lowest day, 12-20, is short 130,000 with a 140,000 pot.
+		const b = balances("2026-12-15", "2027-01-15", 60_000, { "2026-12-16": -50_000, "2026-12-20": -70_000 });
+		expect(checkCashFlow(10_000, day, day, cushion, b, twoSetAsides)).toMatchObject({
+			status: "no",
+			reason: "pot too small",
+			shortfall: 110_000,
+			needBy: "2026-12-16",
+			pot: 70_000,
+			lowest: { date: "2026-12-20", cents: -80_000 },
+		});
+	});
+
+	it("starts at a future purchase date", () => {
+		const b = balances("2026-12-10", "2026-12-15", 60_000, { "2026-12-05": 0 });
+		expect(check(10_000, d("2026-12-10"), b).status).toBe("yes");
+	});
+
+	it("takes the horizon from today when the purchase date is in the past", () => {
+		const r = check(10_000, d("2026-11-10"), balances("2026-12-03", "2026-12-15", 60_000));
+		expect(r).toMatchObject({ status: "yes", horizon: "2026-12-15" });
 	});
 
 	it("rejects a negative amount or cents that aren't whole", () => {
@@ -187,9 +223,16 @@ describe("checkEnvelope", () => {
 describe("envelopeCovers", () => {
 	it("is what's left (never below 0) plus an accepted pull", () => {
 		const over = checkEnvelope(summaryOn(snacks, today), 5_000, today, thisWeek, envelopes);
-		expect(envelopeCovers(over)).toBe(3_000);
-		expect(envelopeCovers(over, 2_000)).toBe(5_000);
-		expect(envelopeCovers({ status: "log", when: "past", envelopeId: "snacks" }, 2_000)).toBe(0);
+		expect(envelopeCovers(over, 5_000)).toBe(3_000);
+		expect(envelopeCovers(over, 5_000, 2_000)).toBe(5_000);
+		expect(envelopeCovers({ status: "log", when: "past", envelopeId: "snacks" }, 5_000, 2_000)).toBe(0);
+	});
+
+	it("never covers more than the purchase, and adds a pull only this week", () => {
+		const ok = checkEnvelope(summaryOn(snacks, today), 2_000, today, thisWeek, envelopes);
+		expect(envelopeCovers(ok, 2_000)).toBe(2_000);
+		const future = checkEnvelope(summaryOn(snacks, d("2026-12-10")), 20_000, today, thisWeek, envelopes);
+		expect(envelopeCovers(future, 20_000, 5_000)).toBe(15_000);
 	});
 });
 
@@ -207,7 +250,7 @@ describe("spendAnswer", () => {
 	};
 	const over = checkEnvelope(summaryOn(snacks, today), 5_000, today, thisWeek, envelopes);
 
-	it("stale data asks Ben, whatever the numbers", () => {
+	it("stale data asks the admin, whatever the numbers", () => {
 		expect(spendAnswer(yes, undefined, true)).toEqual({ answer: "ask", reason: "stale data" });
 	});
 
