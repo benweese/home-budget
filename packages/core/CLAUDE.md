@@ -9,4 +9,6 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   never from code.
 - **Envelope weeks:** `envelopeWeek(date)`. Tue–Mon from Tue 2026-11-24, Mon–Sun before; the week of Mon
   2026-11-16 runs eight days, through Mon 2026-11-23 (the one-day bridge).
+- **Bank calendar:** Federal Reserve holidays (a Sunday holiday is also observed Monday; a Saturday one isn't
+  moved). Closed = Sat, Sun, holidays; business day = the rest; clearing weekend = Sat, Sun, Mon + holidays.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
