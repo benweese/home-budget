@@ -176,3 +176,11 @@ docs/.vitepress/cache/
 # Vitest browser-mode failure screenshots
 .vitest/
 apps/*/.vitest/
+
+# Real data never goes in git (docs: Security baseline): spreadsheets and exports.
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.ods
+exports/
