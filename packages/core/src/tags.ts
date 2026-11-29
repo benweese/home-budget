@@ -55,8 +55,8 @@ export function noteTags(note: string): { name: string; part: string; text: stri
 }
 
 /**
- * Edit distance between two words, counting a swapped pair of letters as one change. Stops early once it's
- * above `max` (returns `max + 1`).
+ * Edit distance between two words, counting a swapped pair of letters as one change. Returns `max + 1` at once
+ * when the lengths alone differ by more than `max`; otherwise the full distance.
  */
 export function editDistance(a: string, b: string, max: number): number {
 	if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -66,7 +66,7 @@ export function editDistance(a: string, b: string, max: number): number {
 		const row = [i];
 		for (let j = 1; j <= b.length; j++) {
 			const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
-			let best = Math.min((prev.at(j) ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + cost);
+			let best = Math.min((prev.at(j) ?? 0) + 1, (row.at(j - 1) ?? 0) + 1, (prev.at(j - 1) ?? 0) + cost);
 			if (i > 1 && j > 1 && a.charAt(i - 1) === b.charAt(j - 2) && a.charAt(i - 2) === b.charAt(j - 1)) {
 				best = Math.min(best, (prevPrev[j - 2] ?? 0) + 1);
 			}
@@ -95,48 +95,77 @@ function partCents(part: string): number | undefined {
  * when they don't work out, `envelopeParts` is left out and the problems say why.
  */
 export function readNoteTags(note: string, amountCents: number, vocabulary: TagVocabulary): NoteTags {
-	const envelopeByTag = new Map<string, string>(
-		vocabulary.envelopes.map((e) => [normalize(e.tag), e.envelopeId]),
-	);
-	const ownerByTag = new Map<string, OwnerId>(vocabulary.owners.map((o) => [normalize(o.tag), o.ownerId]));
-	const knownTags = [...envelopeByTag.keys(), NO_ENVELOPE_TAG, ...ownerByTag.keys()];
+	// Envelope tags match ignoring case, _ and -; owner tags only ignore case.
+	const envelopeByTag = new Map<string, { id: string; tag: string }>();
+	for (const e of vocabulary.envelopes) {
+		const key = normalize(e.tag);
+		if (!envelopeByTag.has(key)) envelopeByTag.set(key, { id: e.envelopeId, tag: e.tag });
+	}
+	const ownerByTag = new Map<string, { id: OwnerId; tag: string }>();
+	for (const o of vocabulary.owners) {
+		const key = o.tag.toLowerCase();
+		if (!ownerByTag.has(key)) ownerByTag.set(key, { id: o.ownerId, tag: o.tag });
+	}
+	const known: { key: string; tag: string }[] = [
+		...[...envelopeByTag].map(([key, e]) => ({ key, tag: e.tag })),
+		{ key: NO_ENVELOPE_TAG, tag: NO_ENVELOPE_TAG },
+		...[...ownerByTag].map(([key, o]) => ({ key, tag: o.tag })),
+	];
 
 	const owners: OwnerId[] = [];
 	const ownerProblems: string[] = [];
 	const lookAlikes: LookAlikeTag[] = [];
 	const splitProblems: string[] = [];
-	const split: { envelopeId: string; cents?: number }[] = [];
+	// Split parts are labelled with the tag as typed, so problems name it; `undefined` id = #none.
+	const split: { label: string; cents?: number }[] = [];
+	const idByLabel = new Map<string, string | undefined>();
 
 	for (const tag of noteTags(note)) {
-		const name = normalize(tag.name);
-		const owner = ownerByTag.get(name);
+		const owner = ownerByTag.get(tag.name.toLowerCase());
 		if (owner !== undefined) {
 			if (tag.part) ownerProblems.push(`${tag.text}: an owner tag can't take an amount`);
-			else if (!owners.includes(owner)) owners.push(owner);
+			else if (!owners.includes(owner.id)) owners.push(owner.id);
 			continue;
 		}
-		const envelopeId = name === NO_ENVELOPE_TAG ? NO_ENVELOPE_TAG : envelopeByTag.get(name);
-		if (envelopeId !== undefined) {
+		const name = normalize(tag.name);
+		const isNone = name === NO_ENVELOPE_TAG;
+		const envelope = isNone ? undefined : envelopeByTag.get(name);
+		if (isNone || envelope !== undefined) {
+			const label = `#${tag.name}`;
+			idByLabel.set(label, envelope?.id);
 			if (!tag.part) {
-				split.push({ envelopeId });
+				split.push({ label });
 				continue;
 			}
 			const cents = partCents(tag.part);
 			if (cents === undefined)
 				splitProblems.push(`${tag.text}: the amount after ":" must be like 62 or 12.50`);
-			else split.push({ envelopeId, cents });
+			else split.push({ label, cents });
 			continue;
 		}
-		const near = knownTags.find((known) => editDistance(name, known, 2) <= lookAlikeLimit(known));
-		if (near !== undefined) lookAlikes.push({ text: `#${tag.name}`, suggestion: `#${near}` });
+		const near = known.find((k) => editDistance(name, k.key, 2) <= lookAlikeLimit(k.key));
+		if (near !== undefined) lookAlikes.push({ text: `#${tag.name}`, suggestion: `#${near.tag}` });
 	}
 	if (owners.length > 1) ownerProblems.push("two owners in one note: keep one");
 
 	let envelopeParts: EnvelopePart[] | undefined;
 	if (split.length > 0 && splitProblems.length === 0) {
-		const resolved = resolveSplit(amountCents, split);
-		if ("problems" in resolved) splitProblems.push(...resolved.problems);
-		else envelopeParts = resolved.parts.filter((p) => p.envelopeId !== NO_ENVELOPE_TAG);
+		const resolved = resolveSplit(
+			amountCents,
+			split.map((p) =>
+				p.cents === undefined ? { envelopeId: p.label } : { envelopeId: p.label, cents: p.cents },
+			),
+		);
+		if ("problems" in resolved) {
+			splitProblems.push(...resolved.problems);
+		} else {
+			const totals = new Map<string, number>();
+			for (const part of resolved.parts) {
+				const id = idByLabel.get(part.envelopeId);
+				if (id !== undefined) totals.set(id, (totals.get(id) ?? 0) + part.cents);
+			}
+			envelopeParts = [...totals].map(([envelopeId, cents]) => ({ envelopeId, cents }));
+		}
 	}
 
 	const owner = owners.length === 1 && ownerProblems.length === 0 ? owners[0] : undefined;

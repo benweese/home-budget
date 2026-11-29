@@ -60,6 +60,25 @@ describe("readNoteTags: envelopes", () => {
 		expect(read("#snacks:30 #none").envelopeParts).toEqual([{ envelopeId: "env-snacks", cents: 3_000 }]);
 	});
 
+	it("names the tag as typed in a problem, #none too", () => {
+		expect(read("#snacks:100 #none").splitProblems).toEqual([
+			"the parts add up to $100.00, leaving nothing for the #none part (the entry is $100.00)",
+		]);
+	});
+
+	it("reads money in by its size", () => {
+		expect(read("#snacks:40 #games", 10_000).envelopeParts).toEqual([
+			{ envelopeId: "env-snacks", cents: 4_000 },
+			{ envelopeId: "env-games", cents: 6_000 },
+		]);
+	});
+
+	it("an empty amount after : is a problem", () => {
+		expect(read("#snacks: #games").splitProblems).toEqual([
+			'#snacks:: the amount after ":" must be like 62 or 12.50',
+		]);
+	});
+
 	it("gives no parts without envelope tags", () => {
 		expect(read("Corner Deli").envelopeParts).toBeUndefined();
 	});
@@ -72,7 +91,7 @@ describe("readNoteTags: envelopes", () => {
 		["#snacks:1.234 #games", '#snacks:1.234: the amount after ":" must be like 62 or 12.50'],
 		[
 			"#snacks:100 #games",
-			"the parts add up to $100.00, leaving nothing for the env-games part (the entry is $100.00)",
+			"the parts add up to $100.00, leaving nothing for the #games part (the entry is $100.00)",
 		],
 	])("%s is a split problem, and gives no parts", (note, problem) => {
 		const tags = read(note);
@@ -85,6 +104,11 @@ describe("readNoteTags: owners", () => {
 	it("reads one owner tag", () => {
 		expect(read("Corner Deli #sam").owner).toBe("p2");
 		expect(read("#SAM #sam").owner).toBe("p2");
+	});
+
+	it("matches owner tags on case only, not _ or -", () => {
+		expect(read("#house-hold").owner).toBeUndefined();
+		expect(read("#HouseHold").owner).toBe("household");
 	});
 
 	it("flags an owner tag with an amount, and two owners", () => {
@@ -101,6 +125,18 @@ describe("readNoteTags: look-alikes", () => {
 			{ text: "#snakcs", suggestion: "#snacks" },
 			{ text: "#houshold", suggestion: "#household" },
 			{ text: "#sma", suggestion: "#sam" },
+		]);
+	});
+
+	it("allows two letters off for tags of 8 or more letters, one for shorter", () => {
+		expect(read("#housholt").lookAlikes).toEqual([{ text: "#housholt", suggestion: "#household" }]);
+		expect(read("#snkcs").lookAlikes).toEqual([]);
+	});
+
+	it("suggests the tag as spelled in settings", () => {
+		const v: TagVocabulary = { envelopes: [{ tag: "Eating_Out", envelopeId: "env-out" }], owners: [] };
+		expect(readNoteTags("#eatingot", -100, v).lookAlikes).toEqual([
+			{ text: "#eatingot", suggestion: "#Eating_Out" },
 		]);
 	});
 
