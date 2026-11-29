@@ -25,7 +25,7 @@
 		"app:a11y": "node scripts/app-a11y.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
-		"prepare": "git config core.hooksPath .githooks || true"
+		"prepare": "git config core.hooksPath .githooks || echo \"warning: could not set core.hooksPath; run: git config core.hooksPath .githooks\" >&2"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
