@@ -101,7 +101,8 @@ export function virtualCardMerchant(line: string, words: BankLineWords): string 
 /**
  * The merchant part of a debit-card line ("<lead> MM/DD <merchant> <place / phone / web / ref> … <card word>
  * 1234"), or undefined when the line doesn't open with a debit lead. It ends at the first phone number, web
- * address, reference number, card word, or a place code right before a reference, the card word or the end.
+ * address, reference number, card word, or a place code right before a reference, the card word or the end. When
+ * several lead phrases fit, the longest wins.
  */
 export function debitMerchant(line: string, words: BankLineWords): string | undefined {
 	const t = tokens(line);
@@ -109,7 +110,8 @@ export function debitMerchant(line: string, words: BankLineWords): string | unde
 	const lead = words.debitLeads
 		.map((phrase) => tokens(phrase.toLowerCase()))
 		.filter((phrase) => phrase.length > 0)
-		.find((phrase) => phrase.every((word, i) => lower.at(i) === word));
+		.filter((phrase) => phrase.every((word, i) => lower.at(i) === word))
+		.sort((x, y) => y.length - x.length)[0];
 	if (!lead || !/^\d{1,2}\/\d{1,2}$/.test(t[lead.length] ?? "")) return undefined;
 	const isRef = (x: string | undefined): boolean => x !== undefined && /^[A-Z]?\d{8,}$/.test(x);
 	const isCardWord = (x: string | undefined): boolean => x?.toLowerCase() === words.cardWord.toLowerCase();

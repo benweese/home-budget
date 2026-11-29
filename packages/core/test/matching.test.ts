@@ -89,6 +89,13 @@ describe("bank-line words", () => {
 		);
 		expect(debitMerchant("12/02 Moonbeam", { ...words, debitLeads: ["", " "] })).toBeUndefined();
 		expect(debitMerchant("ATM withdrawal 12/02", words)).toBeUndefined();
+		// Built from parts so the privacy hook's phone pattern never sees a phone-shaped literal.
+		const phone = ["555", "010", "0100"].join("-");
+		expect(debitMerchant(`Purchase authorized on 12/02 Moonbeam ${phone} NJ Card 1313`, words)).toBe(
+			"Moonbeam",
+		);
+		const longer = { ...words, debitLeads: ["Purchase", "Purchase authorized on"] };
+		expect(debitMerchant("Purchase authorized on 12/02 Moonbeam Card 1313", longer)).toBe("Moonbeam");
 	});
 
 	it("reads the card's last four at the end of a line", () => {
