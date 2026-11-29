@@ -74,7 +74,12 @@ function covers(row: CardRow, date: IsoDate): boolean {
 	);
 }
 
+function reversed(row: CardRow): boolean {
+	return row.from !== undefined && row.to !== undefined && daysBetween(row.from, row.to) < 0;
+}
+
 function overlaps(a: CardRow, b: CardRow): boolean {
+	if (reversed(a) || reversed(b)) return false;
 	const startsBeforeBEnds = a.from === undefined || b.to === undefined || daysBetween(a.from, b.to) >= 0;
 	const startsBeforeAEnds = b.from === undefined || a.to === undefined || daysBetween(b.from, a.to) >= 0;
 	return startsBeforeBEnds && startsBeforeAEnds;
@@ -91,9 +96,7 @@ export function cardRowProblems(rows: readonly CardRow[]): Map<number, string[]>
 	};
 	rows.forEach((row, i) => {
 		if (!/^\d{4}$/.test(row.last4)) add(i, "card must be the last 4 digits");
-		if (row.from !== undefined && row.to !== undefined && daysBetween(row.from, row.to) < 0) {
-			add(i, "effective to is before effective from");
-		}
+		if (reversed(row)) add(i, "effective to is before effective from");
 		rows.forEach((other, j) => {
 			if (j !== i && other.last4 === row.last4 && overlaps(row, other)) {
 				add(i, `same card as row ${String(j + 1)} with overlapping dates`);
@@ -112,7 +115,8 @@ export function cardRowOn(rows: readonly CardRow[], last4: string, date: IsoDate
 /**
  * The owner of an entry on `date` and why. A card that isn't in the registry for that date gives no card owner
  * (so the household, by default) and is named in the reason so it can be flagged: `unknownCard` when no row
- * covers it ("whose card is this?"), `cardRowProblem` when its rows have problems (fix the registry).
+ * covers it ("whose card is this?"), `cardRowProblem` when a row with problems would cover it or has its dates
+ * reversed (fix the registry).
  */
 export function resolveOwner(
 	inputs: OwnerInputs,
@@ -140,7 +144,10 @@ export function resolveOwner(
 			return { owner: row.owner, reason };
 		}
 		const last4 = line.last4;
-		const blocked = cards.some((r) => r.last4 === last4 && covers(r, date));
+		const problems = cardRowProblems(cards);
+		const blocked = cards.some(
+			(r, i) => problems.has(i) && r.last4 === last4 && (covers(r, date) || reversed(r)),
+		);
 		return {
 			owner: HOUSEHOLD,
 			reason: blocked ? { rule: "default", cardRowProblem: last4 } : { rule: "default", unknownCard: last4 },

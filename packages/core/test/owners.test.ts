@@ -140,6 +140,20 @@ describe("Cards registry", () => {
 		).toEqual(new Map([[0, ["card must be the last 4 digits", "effective to is before effective from"]]]));
 	});
 
+	it("a reversed row is a registry problem, not an unknown card, and not also an overlap", () => {
+		const rows: CardRow[] = [
+			{ last4: "6666", owner: "pat", from: d("2026-05-01"), to: d("2026-04-30") },
+			{ last4: "6666", owner: "sam", from: d("2026-01-01"), to: d("2026-12-31") },
+		];
+		expect(cardRowProblems(rows)).toEqual(new Map([[0, ["effective to is before effective from"]]]));
+		const line = { bankLine: { virtualCard: false, cardPayment: false, last4: "6666" } };
+		expect(resolveOwner(line, d("2027-02-01"), rows, settings).reason).toEqual({
+			rule: "default",
+			cardRowProblem: "6666",
+		});
+		expect(resolveOwner(line, d("2026-06-01"), rows, settings).owner).toBe("sam");
+	});
+
 	it("keeps a leading zero", () => {
 		expect(cardRowOn([{ last4: "0123", owner: "pat" }], "0123", day)?.owner).toBe("pat");
 	});
