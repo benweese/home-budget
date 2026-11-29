@@ -18,10 +18,14 @@ export default tseslint.config(
 	},
 	js.configs.recommended,
 	tseslint.configs.strictTypeChecked,
-	// Security rules (replaced CodeQL in the private-repo plan; kept now that the repos stay public).
+	// Security rules, alongside CodeQL.
 	security.configs.recommended,
-	// Typed record lookups (e.g. toneIcon[tone]) are checked by TypeScript; this rule only flags them.
-	{ rules: { "security/detect-object-injection": "off" } },
+	// The front end and tests only look up typed records (e.g. toneIcon[tone]), which TypeScript checks. The rule
+	// stays on elsewhere, e.g. for the Worker, where keys can come from request JSON.
+	{
+		files: ["apps/web/**", "**/test/**", "**/*.test.ts"],
+		rules: { "security/detect-object-injection": "off" },
+	},
 	// Build scripts and tests read and write known paths; the regex rule misfires on simple test patterns.
 	{
 		files: ["**/scripts/**", "**/test/**", "**/*.test.ts"],
