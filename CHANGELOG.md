@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/benweese/home-budget/compare/v0.1.1...v0.2.0) (2026-11-29)
+
+
+### Features
+
+* **core:** accounts list, transfer lines and the savings transfer check ([#41](https://github.com/benweese/home-budget/issues/41)) ([cf43d57](https://github.com/benweese/home-budget/commit/cf43d57277ef918a32a37c446385c61d991afe32))
+* **core:** aliases, money movements and bank-line matching ([#40](https://github.com/benweese/home-budget/issues/40)) ([075a7ba](https://github.com/benweese/home-budget/commit/075a7bab1887cff2d202f41195c92787beff11b5))
+* **core:** bank holidays and business days ([#30](https://github.com/benweese/home-budget/issues/30)) ([49bed45](https://github.com/benweese/home-budget/commit/49bed45f9155a3153ae31fd7add2d575a517be99))
+* **core:** entry model ([#32](https://github.com/benweese/home-budget/issues/32)) ([cbca2c5](https://github.com/benweese/home-budget/commit/cbca2c5581b16bb7c47d778841936b9c3d04ced4))
+* **core:** envelopes ([#35](https://github.com/benweese/home-budget/issues/35)) ([9d87826](https://github.com/benweese/home-budget/commit/9d87826ff9a4be4045d229e355b94217f17d9a79))
+* **core:** household-time-zone dates and envelope weeks ([#28](https://github.com/benweese/home-budget/issues/28)) ([106d7fe](https://github.com/benweese/home-budget/commit/106d7fe8a8a5210dbc8bf5c256d199e6482c28a7))
+* **core:** mortgage pot and lock window ([#34](https://github.com/benweese/home-budget/issues/34)) ([3766693](https://github.com/benweese/home-budget/commit/3766693ccfa40d593557abf06f02fae8128af7ce))
+* **core:** note tags and envelope review nits ([#36](https://github.com/benweese/home-budget/issues/36)) ([fd403db](https://github.com/benweese/home-budget/commit/fd403dbf0e10cbf85a76aaf3df8488ec85b0d12c))
+* **core:** owner rules and the Cards registry ([#33](https://github.com/benweese/home-budget/issues/33)) ([a4dccec](https://github.com/benweese/home-budget/commit/a4dcceca896db85bba4f2309cf1804db56758c33))
+* **core:** schedule engine ([#31](https://github.com/benweese/home-budget/issues/31)) ([0949a5e](https://github.com/benweese/home-budget/commit/0949a5e246722052b111c1b57cb52bb815df79e0))
+* **core:** spend check ([#37](https://github.com/benweese/home-budget/issues/37)) ([76c52d5](https://github.com/benweese/home-budget/commit/76c52d5f71e6d43519ce3784aac91c9c152659f7))
+* **mocks:** the Addams household ([#38](https://github.com/benweese/home-budget/issues/38)) ([cef0a19](https://github.com/benweese/home-budget/commit/cef0a1992739e0bdb6165e521d6dd8df905a0d81))
+
+
+### Documentation
+
+* money rules (MR-###) with worked examples ([#39](https://github.com/benweese/home-budget/issues/39)) ([29ea123](https://github.com/benweese/home-budget/commit/29ea1237399353fb75c45c943c63e667d45b3508))
+
 ## [0.1.1](https://github.com/benweese/home-budget/compare/v0.1.0...v0.1.1) (2026-11-29)
 
 
