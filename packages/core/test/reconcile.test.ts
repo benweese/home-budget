@@ -254,6 +254,52 @@ describe("reconcileMatch: what decides the same merchant and a split", () => {
 	});
 });
 
+describe("reconcileMatch: split sizes and the window edges", () => {
+	it("a split can be 3 parts", () => {
+		const parts = ["A1", "B2", "C3"].map((ref, i) =>
+			bank(`b${String(i)}`, 100_000, `NIGHTSHADE DIVIDEND REF ${ref}`, "2026-12-04"),
+		);
+		expect(match(parts, [entry("e1", "2026-12-04", 300_000, "dividends")]).matched).toMatchObject([
+			{ how: "split", parts: 3 },
+			{ how: "split", parts: 3 },
+			{ how: "split", parts: 3 },
+		]);
+	});
+
+	it("a split's parts must each be within 3 days of the entry", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-08"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends")],
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("a pair with one side inside the window is reported", () => {
+		const r = match([bank("b1", -777, "Coffee", "2026-11-30")], [entry("e1", "2026-12-01", -777, "x")]);
+		expect(ids(r.matched)).toEqual([["b1", "e1"]]);
+	});
+
+	it("entries after the window's end aren't extra", () => {
+		expect(match([], [entry("e1", "2026-12-12", -500, "later")]).extra).toEqual([]);
+	});
+
+	it("a bank item counts on its transacted day for missing", () => {
+		const early = { ...bank("b1", -500, "Coffee", "2026-12-02"), transacted: d("2026-11-28") };
+		expect(match([early], []).missing).toEqual([]);
+	});
+
+	it("the bank may cut the note's last word short", () => {
+		const r = match(
+			[bank("b1", -4_200, "Purchase authorized on 12/02 Hemlock & Comp", "2026-12-03")],
+			[entry("e1", "2026-12-02", -4_200, "Hemlock & Company")],
+		);
+		expect(r.matched).toMatchObject([{ how: "exact" }]);
+	});
+});
+
 describe("reconcileCounts", () => {
 	it("counts each list and the pending bank items among them", () => {
 		const r = match(
@@ -261,6 +307,17 @@ describe("reconcileCounts", () => {
 			[entry("e1", "2026-12-09", -300, "Coffee"), entry("e2", "2026-12-09", -999, "Cake")],
 		);
 		expect(reconcileCounts(r)).toEqual({ matched: 1, amountDiffers: 0, missing: 1, extra: 1, pending: 2 });
+		const differs = match(
+			[bank("b1", -300, "Coffee", undefined, true)],
+			[entry("e1", "2026-12-09", -250, "Coffee")],
+		);
+		expect(reconcileCounts(differs)).toEqual({
+			matched: 0,
+			amountDiffers: 1,
+			missing: 0,
+			extra: 0,
+			pending: 1,
+		});
 	});
 });
 
