@@ -28,6 +28,10 @@ export default defineConfig({
 				],
 			},
 			{
+				text: "Security",
+				items: [{ text: "Threat model", link: "/security/threat-model" }],
+			},
+			{
 				text: "Decisions (ADRs)",
 				link: "/adr/",
 				items: [
