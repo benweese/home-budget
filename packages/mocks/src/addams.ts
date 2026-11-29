@@ -1,0 +1,265 @@
+/**
+ * The Addams household: the fictional family for mocks, local seeds, tests and the demo. Every name, date and
+ * amount here is made up. Gomez is the admin, Morticia the member; Wednesday and Pugsley are the kids.
+ */
+
+import {
+	HOUSEHOLD,
+	parseIsoDate,
+	type CardRow,
+	type Envelope,
+	type EnvelopeEntry,
+	type EnvelopeMove,
+	type MortgageEntry,
+	type OwnerSettings,
+	type Schedule,
+	type TagVocabulary,
+} from "@home-budget/core";
+
+const d = parseIsoDate;
+
+/** A person in the household, with their role in the app. */
+export interface MockPerson {
+	readonly id: string;
+	readonly name: string;
+	readonly role: "admin" | "member" | "kid";
+}
+
+export const people: readonly MockPerson[] = [
+	{ id: "gomez", name: "Gomez", role: "admin" },
+	{ id: "morticia", name: "Morticia", role: "member" },
+	{ id: "wednesday", name: "Wednesday", role: "kid" },
+	{ id: "pugsley", name: "Pugsley", role: "kid" },
+];
+
+/** Household settings, in cents where they're money. */
+export const settings: {
+	readonly timeZone: string;
+	readonly cushionCents: number;
+	readonly escrowCents: number;
+	readonly setAsideCents: number;
+	readonly familyLoanOwedCents: number;
+} = {
+	timeZone: "America/New_York",
+	cushionCents: 50_000,
+	escrowCents: 150_000,
+	setAsideCents: 72_500,
+	familyLoanOwedCents: 1_300_000,
+};
+
+export const ownerSettings: OwnerSettings = { virtualCardOwner: "gomez" };
+
+/** The Cards registry: Morticia's card was replaced in the autumn (both rows inclusive). */
+export const cards: readonly CardRow[] = [
+	{ last4: "1313", owner: "gomez" },
+	{ last4: "0666", owner: "morticia", to: d("2026-09-30") },
+	{ last4: "1031", owner: "morticia", from: d("2026-10-01") },
+];
+
+/** A recurring item: a bill, a paycheck or a transfer, on a schedule. */
+export interface MockRecurringItem {
+	readonly name: string;
+	/** Negative = money out. */
+	readonly amountCents: number;
+	readonly kind: "fixed" | "variable bill" | "flex" | "transfer" | "income";
+	/** Paychecks drive the paydays; a mortgage paycheck also moves the lock window. */
+	readonly paycheck?: "paycheck" | "mortgage paycheck";
+	readonly schedule: Schedule;
+}
+
+export const recurring: readonly MockRecurringItem[] = [
+	{
+		name: "Gomez's dividends",
+		amountCents: 310_000,
+		kind: "income",
+		paycheck: "mortgage paycheck",
+		schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
+	},
+	{
+		name: "Morticia's gallery",
+		amountCents: 145_000,
+		kind: "income",
+		paycheck: "paycheck",
+		schedule: { unit: "month", every: 1, day: 15, start: d("2026-01-01"), shift: "before" },
+	},
+	{
+		name: "Mortgage set-aside",
+		amountCents: -72_500,
+		kind: "fixed",
+		schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
+	},
+	{
+		name: "Electric (Fester's light bulbs)",
+		amountCents: -21_350,
+		kind: "variable bill",
+		schedule: { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "none" },
+	},
+	{
+		name: "Crypt insurance",
+		amountCents: -9_800,
+		kind: "fixed",
+		schedule: { unit: "month", every: 1, day: "last", start: d("2026-01-01"), shift: "none" },
+	},
+	{
+		name: "Thing's manicure",
+		amountCents: -3_500,
+		kind: "flex",
+		schedule: { unit: "week", every: 3, weekday: 6, start: d("2026-01-03"), shift: "none" },
+	},
+	{
+		name: "Pugsley's allowance",
+		amountCents: -1_000,
+		kind: "transfer",
+		schedule: { unit: "week", every: 1, weekday: 0, start: d("2026-01-04"), shift: "none" },
+	},
+];
+
+const weekly = (id: string, name: string, cents: number): Envelope => ({
+	id,
+	name,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "gomez",
+	builtIn: true,
+});
+
+/** The three standing weekly envelopes, a custom one, a private one and a fund. */
+export const envelopes: readonly Envelope[] = [
+	weekly("groceries", "Groceries", 22_500),
+	weekly("shopping", "Shopping", 9_000),
+	weekly("eatingout", "Eating out", 7_500),
+	{
+		id: "halloween",
+		name: "Halloween 2026",
+		tag: "halloween",
+		kind: "budget",
+		cadence: { kind: "custom", start: d("2026-10-01"), end: d("2026-10-31"), cents: 66_600 },
+		private: false,
+		createdBy: "morticia",
+		builtIn: false,
+		closedOn: d("2026-11-02"),
+	},
+	{
+		id: "trains",
+		name: "Gomez's train set",
+		tag: "trains",
+		kind: "budget",
+		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 40_000 },
+		private: true,
+		createdBy: "gomez",
+		builtIn: false,
+	},
+	{
+		id: "fester",
+		name: "Uncle Fester's gift",
+		tag: "fester",
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 25_000 },
+		private: false,
+		createdBy: "morticia",
+		builtIn: false,
+	},
+];
+
+/** Tags the household uses, including another spelling of one envelope. */
+export const tagVocabulary: TagVocabulary = {
+	envelopes: [
+		...envelopes.map((e) => ({ tag: e.tag, envelopeId: e.id })),
+		{ tag: "grocery", envelopeId: "groceries" },
+	],
+	owners: [
+		{ tag: "gomez", ownerId: "gomez" },
+		{ tag: "morticia", ownerId: "morticia" },
+		{ tag: "household", ownerId: HOUSEHOLD },
+	],
+};
+
+/** A note, an owner and envelope parts on top of what the envelope rules read. */
+export interface MockEntry extends EnvelopeEntry {
+	readonly note: string;
+	readonly owner: string;
+	readonly status: "planned" | "charged" | "pending" | "posted";
+}
+
+/** The week of Tue 2026-12-01 as of Thu 2026-12-03: what the demo opens on. */
+export const demoToday = d("2026-12-03");
+
+export const entries: readonly MockEntry[] = [
+	{
+		date: d("2026-12-01"),
+		amountCents: -8_740,
+		note: "Graveside Grocer",
+		owner: HOUSEHOLD,
+		status: "posted",
+		parts: [{ envelopeId: "groceries", cents: 8_740 }],
+	},
+	{
+		date: d("2026-12-01"),
+		amountCents: -4_200,
+		note: "Hemlock & Co. #groceries:30 #shopping",
+		owner: "morticia",
+		status: "posted",
+		parts: [
+			{ envelopeId: "groceries", cents: 3_000 },
+			{ envelopeId: "shopping", cents: 1_200 },
+		],
+	},
+	{
+		date: d("2026-12-02"),
+		amountCents: -2_650,
+		note: "The Raven's Roost",
+		owner: HOUSEHOLD,
+		status: "pending",
+		parts: [{ envelopeId: "eatingout", cents: 2_650 }],
+	},
+	{
+		date: d("2026-12-02"),
+		amountCents: -12_900,
+		note: "Model Rail Emporium #trains",
+		owner: "gomez",
+		status: "charged",
+		parts: [{ envelopeId: "trains", cents: 12_900 }],
+	},
+	{
+		date: d("2026-12-04"),
+		amountCents: 310_000,
+		note: "Gomez's dividends",
+		owner: HOUSEHOLD,
+		status: "planned",
+		parts: [],
+	},
+	{
+		date: d("2026-12-05"),
+		amountCents: -3_500,
+		note: "Thing's manicure",
+		owner: HOUSEHOLD,
+		status: "planned",
+		parts: [],
+	},
+];
+
+/** Gomez moved money from Shopping to Groceries on Wednesday. */
+export const moves: readonly EnvelopeMove[] = [
+	{
+		periodStart: d("2026-12-01"),
+		from: "shopping",
+		to: "groceries",
+		cents: 2_000,
+		by: "gomez",
+		madeOn: d("2026-12-02"),
+	},
+];
+
+/**
+ * Set-asides on December's mortgage paydays, and a borrow paid back. The 2027-01-01 payday is a bank holiday, so it
+ * lands on Thu 12-31; its set-aside counts toward January (a shifted payday).
+ */
+export const mortgageEntries: readonly MortgageEntry[] = [
+	{ date: d("2026-12-04"), amountCents: -72_500, kind: "set-aside" },
+	{ date: d("2026-12-16"), amountCents: 15_000, kind: "borrow" },
+	{ date: d("2026-12-18"), amountCents: -72_500, kind: "set-aside" },
+	{ date: d("2026-12-23"), amountCents: -15_000, kind: "payback" },
+	{ date: d("2026-12-31"), amountCents: -72_500, kind: "set-aside" },
+];

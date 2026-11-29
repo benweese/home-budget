@@ -7,7 +7,7 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 
 - **Public code, no personal data:** no real amounts, names, account or card numbers, emails, addresses or
   the app's production domain anywhere (code, tests, mocks, docs, commits). The public docs
-  site address (code.benweese.com/home-budget/) is fine. Mocks use a fictional household.
+  site address (code.benweese.com/home-budget/) is fine. Mocks use the fictional Addams household (`packages/mocks`).
 - **One exception:** the app's name "Budget Ben" (`apps/web/src/app-name.ts`) uses the owner's first name, by
   the owner's choice. It's the brand, allowed in the UI, tests and docs. No other real names, ever.
 - **No references to private trackers** in commits, PRs or code (no issue numbers from elsewhere).
@@ -31,6 +31,6 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 
 ## Layout
 
-- `packages/core` — pure money rules · `packages/ui-tokens` — tokens + base styles · `apps/worker` — Worker +
-  API · `apps/web` — Preact front end · `docs` — docs site · `scripts/` — shared accessibility + CSP checks.
-  Each has its own CLAUDE.md where useful.
+- `packages/core` — pure money rules · `packages/mocks` — the Addams household · `packages/ui-tokens` — tokens +
+  base styles · `apps/worker` — Worker + API · `apps/web` — Preact front end · `docs` — docs site · `scripts/` —
+  shared accessibility + CSP checks. Each has its own CLAUDE.md where useful.
