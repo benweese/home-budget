@@ -30,11 +30,12 @@ export interface AccountRow {
 	readonly words?: readonly string[];
 }
 
-/** A checking-account transfer line read as savings or trust money. */
+/**
+ * A checking-account transfer line read as savings or trust money: a movement kind, or a `set-aside` (money put
+ * aside for the mortgage; not a movement kind, it feeds the mortgage pot).
+ */
 export type TransferResult = { readonly account: AccountRow } & (
-	| { readonly kind: "movement"; readonly movement: MovementKind }
-	/** Money put aside for the mortgage (not a movement kind: it feeds the mortgage pot). */
-	| { readonly kind: "set-aside" }
+	{ readonly kind: "movement"; readonly movement: MovementKind } | { readonly kind: "set-aside" }
 );
 
 /**
@@ -110,7 +111,7 @@ export function transferPotKind(result: TransferResult | undefined): MortgageKin
 
 /**
  * What a note is to the mortgage pot: a mortgage borrow or payback by the Money movements table, else a set-aside
- * when it has a mortgage word and isn't another movement; undefined otherwise.
+ * when it's money out with a mortgage word and isn't another movement; undefined otherwise.
  */
 export function mortgageNoteKind(
 	note: string,
@@ -122,7 +123,7 @@ export function mortgageNoteKind(
 	if (found?.movement === "mortgage borrow") return "borrow";
 	if (found?.movement === "mortgage payback") return "payback";
 	if (found) return undefined;
-	return hasWord(matchWords(note), mortgageWords) ? "set-aside" : undefined;
+	return amountCents < 0 && hasWord(matchWords(note), mortgageWords) ? "set-aside" : undefined;
 }
 
 /** A line on either side of a checking ↔ savings transfer (integer cents, signed for its own account). */
@@ -138,7 +139,9 @@ export const TRANSFER_DATE_TOLERANCE_DAYS = 3;
 /**
  * Checks checking ↔ savings transfers against the savings account: each posted checking line read as savings in
  * or out needs a savings line of the opposite amount within {@link TRANSFER_DATE_TOLERANCE_DAYS}. Each savings
- * line confirms one transfer, first come first served. Pending checking lines are skipped.
+ * line confirms one transfer: transfers are taken in date order, each pairing with the nearest-dated free line
+ * (the earlier line on a tie), so input order doesn't change the result. Pending checking lines are skipped; a
+ * pending savings line still confirms (the money is on its way). Unconfirmed transfers come back in input order.
  *
  * @param transfers The checking lines read as savings in / out ({@link readTransferLine}).
  * @param savingsLines The savings account's transactions.
@@ -148,21 +151,19 @@ export function savingsTransferCheck<T extends TransferLine>(
 	savingsLines: readonly TransferLine[],
 ): { readonly confirmed: number; readonly unconfirmed: T[] } {
 	const used = new Set<number>();
-	const unconfirmed: T[] = [];
-	let confirmed = 0;
-	for (const t of transfers) {
-		if (t.pending) continue;
-		const hit = savingsLines.findIndex(
-			(s, i) =>
-				!used.has(i) &&
-				s.amountCents === -t.amountCents &&
-				Math.abs(daysBetween(t.date, s.date)) <= TRANSFER_DATE_TOLERANCE_DAYS,
-		);
-		if (hit === -1) unconfirmed.push(t);
-		else {
-			used.add(hit);
-			confirmed++;
-		}
+	const missing = new Set<T>();
+	const posted = transfers.filter((t) => !t.pending).sort((a, b) => daysBetween(b.date, a.date));
+	for (const t of posted) {
+		let best: { index: number; gap: number; date: IsoDate } | undefined;
+		savingsLines.forEach((s, index) => {
+			const gap = Math.abs(daysBetween(t.date, s.date));
+			if (used.has(index) || s.amountCents !== -t.amountCents || gap > TRANSFER_DATE_TOLERANCE_DAYS) return;
+			if (!best || gap < best.gap || (gap === best.gap && daysBetween(s.date, best.date) > 0)) {
+				best = { index, gap, date: s.date };
+			}
+		});
+		if (best) used.add(best.index);
+		else missing.add(t);
 	}
-	return { confirmed, unconfirmed };
+	return { confirmed: posted.length - missing.size, unconfirmed: transfers.filter((t) => missing.has(t)) };
 }

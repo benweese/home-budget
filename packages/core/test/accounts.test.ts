@@ -147,6 +147,11 @@ describe("mortgageNoteKind", () => {
 	it("leaves other movements and other notes alone", () => {
 		expect(kind("Mortgage to trust", -5_000)).toBeUndefined();
 		expect(kind("Graveside Grocer", -5_000)).toBeUndefined();
+	});
+
+	it("needs money out for a set-aside", () => {
+		expect(kind("Mortgage", 72_500)).toBeUndefined();
+		expect(kind("Mortgage", 0)).toBeUndefined();
 		expect(kind("Mortgagee fee", -5_000)).toBeUndefined();
 	});
 });
@@ -168,6 +173,22 @@ describe("savingsTransferCheck", () => {
 		const result = savingsTransferCheck(transfers, savings);
 		expect(result.confirmed).toBe(2);
 		expect(result.unconfirmed).toEqual([transfers.at(1), transfers.at(3)]);
+	});
+
+	it("pairs by nearest date in date order, whatever the input order", () => {
+		const early = { date: d("2026-12-01"), amountCents: -1_000 };
+		const late = { date: d("2026-12-05"), amountCents: -1_000 };
+		const savings = [
+			{ date: d("2026-12-04"), amountCents: 1_000 },
+			{ date: d("2026-12-02"), amountCents: 1_000 },
+		];
+		expect(savingsTransferCheck([late, early], savings)).toEqual({ confirmed: 2, unconfirmed: [] });
+		expect(savingsTransferCheck([early, late], savings)).toEqual({ confirmed: 2, unconfirmed: [] });
+	});
+
+	it("lets a pending savings line confirm", () => {
+		const savings = [{ date: d("2026-12-03"), amountCents: 1_000, pending: true }];
+		expect(savingsTransferCheck([{ date: d("2026-12-02"), amountCents: -1_000 }], savings).confirmed).toBe(1);
 	});
 
 	it("allows 3 days either side, not 4, and skips pending lines", () => {
