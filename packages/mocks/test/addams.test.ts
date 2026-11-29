@@ -9,6 +9,10 @@ import {
 	resolveSplit,
 	scheduleProblems,
 	dateInZone,
+	mortgagePaydayShifts,
+	mortgagePot,
+	parseIsoDate,
+	scheduledDates,
 } from "@home-budget/core";
 import {
 	cards,
@@ -59,8 +63,9 @@ describe("the Addams household is valid by the core rules", () => {
 			if (entry.parts.length === 0) continue;
 			expect(resolveSplit(entry.amountCents, entry.parts)).toEqual({ parts: entry.parts });
 			const tags = readNoteTags(entry.note, entry.amountCents, tagVocabulary);
-			if (tags.envelopeParts) expect(tags.envelopeParts).toEqual(entry.parts);
 			expect(tags.splitProblems).toEqual([]);
+			if (entry.note.includes("#")) expect(tags.envelopeParts).toEqual(entry.parts);
+			else expect(tags.envelopeParts).toBeUndefined();
 		}
 	});
 
@@ -68,8 +73,38 @@ describe("the Addams household is valid by the core rules", () => {
 		const ids = new Set([...people.map((p) => p.id), "household"]);
 		for (const card of cards) expect(ids.has(card.owner)).toBe(true);
 		for (const entry of entries) expect(ids.has(entry.owner)).toBe(true);
-		const line = { bankLine: { virtualCard: false, cardPayment: false, last4: "1031" } };
-		expect(resolveOwner(line, demoToday, cards, ownerSettings).owner).toBe("morticia");
+		const line = (last4: string) => ({ bankLine: { virtualCard: false, cardPayment: false, last4 } });
+		expect(resolveOwner(line("1031"), demoToday, cards, ownerSettings).owner).toBe("morticia");
+		expect(resolveOwner(line("0666"), parseIsoDate("2026-09-30"), cards, ownerSettings).owner).toBe(
+			"morticia",
+		);
+		expect(resolveOwner(line("0666"), parseIsoDate("2026-10-01"), cards, ownerSettings).reason).toEqual({
+			rule: "default",
+			unknownCard: "0666",
+		});
+		expect(resolveOwner(line("1031"), parseIsoDate("2026-10-01"), cards, ownerSettings).owner).toBe(
+			"morticia",
+		);
+	});
+
+	it("puts the mortgage set-asides and the dividends on scheduled mortgage paydays", () => {
+		const paycheck = recurring.find((r) => r.paycheck === "mortgage paycheck");
+		if (!paycheck) throw new Error("no mortgage paycheck");
+		const occurrences = scheduledDates(
+			paycheck.schedule,
+			parseIsoDate("2026-12-01"),
+			parseIsoDate("2026-12-31"),
+		);
+		const paydays = occurrences.map((o) => o.actual);
+		expect(paydays).toEqual(["2026-12-04", "2026-12-18", "2026-12-31"]);
+		// The 2027-01-01 holiday payday shifts into December, and its set-aside counts toward January.
+		expect(mortgagePaydayShifts(occurrences)).toEqual(new Map([["2026-12-31", "2027-01-01"]]));
+		expect(mortgagePot(mortgageEntries, parseIsoDate("2026-12-31"), mortgagePaydayShifts(occurrences))).toBe(
+			145_000,
+		);
+		for (const m of mortgageEntries.filter((e) => e.kind === "set-aside")) expect(paydays).toContain(m.date);
+		const dividends = entries.find((e) => e.note === paycheck.name);
+		expect(dividends && paydays.includes(dividends.date)).toBe(true);
 	});
 
 	it("opens the demo week with sensible envelope numbers", () => {

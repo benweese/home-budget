@@ -83,7 +83,7 @@ export const recurring: readonly MockRecurringItem[] = [
 		schedule: { unit: "month", every: 1, day: 15, start: d("2026-01-01"), shift: "before" },
 	},
 	{
-		name: "Mortgage",
+		name: "Mortgage set-aside",
 		amountCents: -72_500,
 		kind: "fixed",
 		schedule: { unit: "week", every: 2, weekday: 5, start: d("2026-01-02"), shift: "before" },
@@ -223,11 +223,11 @@ export const entries: readonly MockEntry[] = [
 		parts: [{ envelopeId: "trains", cents: 12_900 }],
 	},
 	{
-		date: d("2026-12-03"),
+		date: d("2026-12-04"),
 		amountCents: 310_000,
 		note: "Gomez's dividends",
 		owner: HOUSEHOLD,
-		status: "pending",
+		status: "planned",
 		parts: [],
 	},
 	{
@@ -252,10 +252,14 @@ export const moves: readonly EnvelopeMove[] = [
 	},
 ];
 
-/** Set-asides from the two mortgage paychecks this month, and a borrow paid back. */
+/**
+ * Set-asides on December's mortgage paydays, and a borrow paid back. The 2027-01-01 payday is a bank holiday, so it
+ * lands on Thu 12-31; its set-aside counts toward January (a shifted payday).
+ */
 export const mortgageEntries: readonly MortgageEntry[] = [
-	{ date: d("2026-11-27"), amountCents: -72_500, kind: "set-aside" },
-	{ date: d("2026-12-11"), amountCents: -72_500, kind: "set-aside" },
+	{ date: d("2026-12-04"), amountCents: -72_500, kind: "set-aside" },
+	{ date: d("2026-12-18"), amountCents: -72_500, kind: "set-aside" },
+	{ date: d("2026-12-31"), amountCents: -72_500, kind: "set-aside" },
 	{ date: d("2026-12-16"), amountCents: 15_000, kind: "borrow" },
 	{ date: d("2026-12-23"), amountCents: -15_000, kind: "payback" },
 ];
