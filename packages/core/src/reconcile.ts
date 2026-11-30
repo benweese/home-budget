@@ -1,6 +1,6 @@
 /**
- * Reconcile, part one: matching the checking account's bank items to the record's entries. Four passes, closest
- * dates first, each item used once; then what's left over on either side. Pure: the bank items and entries come in
+ * Reconcile, part one: matching the checking account's bank items to the record's entries. Four passes, each item
+ * used once; then what's left over on either side. Pure: the bank items and entries come in
  * as arguments, and nothing is written here.
  */
 
@@ -128,18 +128,27 @@ function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): bo
 	if (note === "") return false;
 	if (bankKey(item, ctx) === textKey(note, entry.amountCents, ctx)) return true;
 	const noteWords = matchWords(note).filter((w) => w.length >= 2);
-	return noteWords.length > 0 && wordsMatch(noteWords, matchWords(item.description), true);
+	return wordsMatch(noteWords, matchWords(item.description), true);
 }
 
 /**
- * A bank item's source, for grouping a deposit made in parts: its alias's merchant or money movement, else its
- * first three words without digits (so reference numbers don't split one payer).
+ * A bank item's source, for grouping a deposit made in parts: a trust or savings transfer by its account and memo,
+ * else its money movement or alias's merchant, else the first three words without digits of its merchant part (the
+ * whole line unless it's a card line), so reference numbers don't split one payer.
  */
 function sourceKey(item: BankItem, ctx: MatchContext): string {
+	const transfer = readTransferLine(
+		item.description,
+		item.amountCents,
+		ctx.accounts,
+		ctx.words,
+		ctx.mortgageWords,
+	);
+	if (transfer) return transfer.kind === "set-aside" ? "set-aside" : transfer.movement;
 	const read = matchLine(item.description, item.amountCents, ctx.aliases, ctx.movements, ctx.words);
 	if (read.kind === "movement") return read.movement;
 	if (read.alias) return matchWords(read.alias.merchant).join("");
-	return matchWords(item.description)
+	return matchWords(read.segment)
 		.filter((w) => !/\d/.test(w))
 		.slice(0, 3)
 		.join(" ");
@@ -166,11 +175,12 @@ function partsAddingUp<T extends { readonly item: BankItem }>(
 }
 
 /**
- * Matches bank items to entries in four passes. Within a pass, pairs are taken closest dates first (then the
- * earlier bank item, then the earlier entry), and each item is used once:
+ * Matches bank items to entries in four passes, each item used once. In passes 1, 2 and 4, pairs are taken closest
+ * dates first (then the earlier bank item, then the earlier entry):
  * 1. same amount and same merchant (`exact`);
  * 2. same amount (`amount`);
- * 3. 2–3 bank items from one source, same sign, adding up to an entry to the cent (`split`);
+ * 3. 2–3 bank items from one source, same sign, adding up to an entry to the cent (`split`). Entries are taken in
+ *    record order, sources in the bank's order, and the first 2–3 items (in order) that add up;
  * 4. same merchant, same sign, another amount (amount differs).
  *
  * Only pairs within {@link RECONCILE_TOLERANCE_DAYS} count. Pairs with neither side inside the window helped the

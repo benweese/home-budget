@@ -318,15 +318,26 @@ describe("reconcileMatch: keys, gaps and sources", () => {
 		expect(match([bank("b1", -300, "Coffee", undefined, true)], []).missing.map((b) => b.id)).toEqual(["b1"]);
 	});
 
-	it("a split's source is the alias's merchant, so two shops never make one split", () => {
+	it("a split's source is the alias's merchant: two lines of one alias make one split, however worded", () => {
 		const r = match(
 			[
 				bank("b1", -3_000, "Purchase authorized on 12/02 Graveside Gloomsville NJ", "2026-12-03"),
-				bank("b2", -2_000, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ", "2026-12-03"),
+				bank(
+					"b2",
+					-2_000,
+					"Purchase authorized on 12/02 Graveside Market Annex Gloomsville NJ",
+					"2026-12-03",
+				),
 			],
 			[entry("e1", "2026-12-03", -5_000, "weekly shop")],
 		);
-		expect(r.matched).toEqual([]);
+		expect(r.matched).toMatchObject([{ how: "split" }, { how: "split" }]);
+	});
+
+	it("an item with both dates is never measured from today", () => {
+		expect(
+			match([bank("b1", -900, "Coffee", "2026-12-02")], [entry("e1", "2026-12-10", -900, "x")]).matched,
+		).toEqual([]);
 	});
 
 	it("a split's source is the first three words without digits", () => {
@@ -348,6 +359,147 @@ describe("reconcileMatch: keys, gaps and sources", () => {
 			[entry("e2", "2026-11-26", -2_650, "Ravens Roost")],
 		);
 		expect(outside.amountDiffers).toEqual([]);
+	});
+});
+
+describe("reconcileMatch: sources and pass order", () => {
+	const withSavings: MatchContext = {
+		...ctx,
+		accounts: [
+			...accounts,
+			{ role: "savings", last4: "4401", bankAccountId: "acct-sav", words: ["savings"] },
+		],
+	};
+
+	it("two shops without aliases never make one split", () => {
+		const r = match(
+			[
+				bank("b1", -3_000, "Purchase authorized on 12/02 Hemlock & Co Gloomsville NJ", "2026-12-03"),
+				bank("b2", -2_000, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ", "2026-12-03"),
+			],
+			[entry("e1", "2026-12-03", -5_000, "weekly shop")],
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("transfers from two accounts never make one split; two from one account do, however worded", () => {
+		const twoAccounts = reconcileMatch(
+			[
+				bank("b1", 20_000, "Online transfer from savings xxxxxx4401", "2026-12-04"),
+				bank("b2", 10_000, "Online transfer from trust xxxxxx9903", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 30_000, "moved in")],
+			window,
+			withSavings,
+		);
+		expect(twoAccounts.matched).toEqual([]);
+		const oneAccount = reconcileMatch(
+			[
+				bank("b1", 20_000, "Online transfer from savings xxxxxx4401", "2026-12-04"),
+				bank("b2", 10_000, "Transfer from savings xxxxxx4401 on hold", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 30_000, "moved in")],
+			window,
+			withSavings,
+		);
+		expect(oneAccount.matched).toMatchObject([{ how: "split" }, { how: "split" }]);
+	});
+
+	it("two lines of one money movement make one split, however worded", () => {
+		const r = match(
+			[
+				bank("b1", 20_000, "XA borrow mortgage", "2026-12-04"),
+				bank("b2", 10_000, "XB borrow mortgage", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 30_000, "loan in")],
+		);
+		expect(r.matched).toMatchObject([{ how: "split" }, { how: "split" }]);
+	});
+
+	it("a third word that differs means another source", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "NIGHTSHADE DIVIDEND ALPHA", "2026-12-04"),
+				bank("b2", 110_000, "NIGHTSHADE DIVIDEND BETA", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 310_000, "dividends")],
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("a split part may sit exactly 3 days off, and keeps its own gap", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends")],
+		);
+		expect(r.matched).toMatchObject([
+			{ how: "split", bank: { id: "b1" }, gapDays: 0 },
+			{ how: "split", bank: { id: "b2" }, gapDays: 3 },
+		]);
+	});
+
+	it("pass 2 runs before pass 3: a same-amount item wins over a split", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b3", 300_000, "GALLERY SALE", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends")],
+		);
+		expect(r.matched).toMatchObject([{ how: "amount", bank: { id: "b3" } }]);
+		expect(r.missing.map((b) => b.id)).toEqual(["b1", "b2"]);
+	});
+
+	it("pass 3 takes entries in record order, not closest first", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+			],
+			[
+				entry("e-far", "2026-12-01", 300_000, "dividends"),
+				entry("e-near", "2026-12-04", 300_000, "dividends"),
+			],
+		);
+		expect(r.matched).toMatchObject([{ entry: { id: "e-far" } }, { entry: { id: "e-far" } }]);
+		expect(r.extra.map((e) => e.id)).toEqual(["e-near"]);
+	});
+
+	it("a note with an alias keys as that merchant, even with a mortgage word", () => {
+		const lender: MatchContext = {
+			...ctx,
+			aliases: [
+				...aliases,
+				{ match: "Crypt Lending", merchant: "Crypt Lending Mortgage", envelopeId: "house" },
+			],
+		};
+		const r = reconcileMatch(
+			[bank("b1", -72_000, "Online transfer to trust xxxxxx9903 Mortgage", "2026-12-04")],
+			[entry("e1", "2026-12-04", -150_000, "Crypt Lending mortgage payment")],
+			window,
+			lender,
+		);
+		expect(r.amountDiffers).toEqual([]);
+	});
+
+	it("an empty note, or one of only one-letter words, is never the same merchant", () => {
+		const r = match(
+			[bank("b1", -500, "***", "2026-12-03"), bank("b2", -600, "Coffee x", "2026-12-03")],
+			[entry("e1", "2026-12-03", -500, "#tea"), entry("e2", "2026-12-03", -600, "x")],
+		);
+		expect(r.matched).toMatchObject([{ how: "amount" }, { how: "amount" }]);
+	});
+
+	it("two-letter note words count", () => {
+		const r = match(
+			[bank("b1", -4_200, "Purchase authorized on 12/02 Hemlock Gloomsville NJ", "2026-12-03")],
+			[entry("e1", "2026-12-02", -4_200, "Hemlock Co")],
+		);
+		expect(r.matched).toMatchObject([{ how: "amount" }]);
 	});
 });
 
