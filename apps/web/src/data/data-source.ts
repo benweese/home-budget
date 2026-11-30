@@ -72,10 +72,21 @@ export interface DataSource {
 	now(): Date;
 }
 
+/** What a failed API call knew: the HTTP status and the API's error code (the mock has neither). */
+export interface DataSourceErrorDetails {
+	readonly status?: number;
+	readonly code?: string;
+}
+
 /** A read or write that couldn't happen (offline, server error): the page shows its words and a retry. */
 export class DataSourceError extends Error {
-	constructor(message: string) {
+	readonly status: number | undefined;
+	readonly code: string | undefined;
+
+	constructor(message: string, details: DataSourceErrorDetails = {}) {
 		super(message);
 		this.name = "DataSourceError";
+		this.status = details.status;
+		this.code = details.code;
 	}
 }

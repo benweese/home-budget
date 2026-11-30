@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseIsoDate, partnerCheck } from "@home-budget/core";
 import { partnerSnapshotSchema } from "@home-budget/core/wire";
 import { persistNote } from "../../src/api/writes.ts";
+import { createDb } from "../../src/db/index.ts";
 import { call, NOW, refused, seedApi, sql, type Who } from "./helpers.ts";
 
 seedApi();
@@ -397,7 +398,7 @@ describe("PATCH /api/entries/:id/note", () => {
 			timeZone: "America/New_York",
 			overridden: true,
 		};
-		const stale = await persistNote(env.DB, {
+		const stale = await persistNote(createDb(env.DB), {
 			entryId: "entry-912",
 			viewer,
 			clock,
@@ -407,7 +408,7 @@ describe("PATCH /api/entries/:id/note", () => {
 		expect(stale).toBe(false);
 		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(0);
 		expect((await all(`SELECT note FROM entries WHERE id = 'entry-912'`)).at(0)?.note).toBe("Zelle");
-		const fresh = await persistNote(env.DB, {
+		const fresh = await persistNote(createDb(env.DB), {
 			entryId: "entry-912",
 			viewer,
 			clock,

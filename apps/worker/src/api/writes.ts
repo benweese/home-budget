@@ -10,7 +10,7 @@
  */
 
 import { HOUSEHOLD, type AddPlan, type EnvelopeMove } from "@home-budget/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import * as t from "../db/schema.ts";
@@ -192,32 +192,20 @@ export interface NoteWrite {
 /**
  * Saves a note: the note column and `updated_at`, nothing else, and only while the entry still holds the note that
  * was read (a person or reconcile may have changed it since). The audit line goes in first and under the same
- * condition, in one batch, so an entry that changed leaves neither. Returns false when it changed. (Plain prepared
- * statements: the audit line is a conditional INSERT ... SELECT, which Drizzle's batch can't express.)
+ * condition, in one batch, so an entry that changed leaves neither. Returns false when it changed.
  */
-export async function persistNote(d1: D1Database, write: NoteWrite): Promise<boolean> {
+export async function persistNote(db: Db, write: NoteWrite): Promise<boolean> {
 	const { entryId, viewer, clock, oldNote, newNote } = write;
 	const at = stamp(clock);
-	const [, updated] = await d1.batch([
-		d1
-			.prepare(
-				`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id, before, after)
-				 SELECT ?1, 'person', ?2, 'update', 'entries', ?3, ?4, ?5
-				 WHERE EXISTS (SELECT 1 FROM entries WHERE id = ?3 AND note = ?6 AND archived_at IS NULL)`,
-			)
-			.bind(
-				at,
-				viewer.id,
-				entryId,
-				JSON.stringify({ note: oldNote }),
-				JSON.stringify({ note: newNote }),
-				oldNote,
-			),
-		d1
-			.prepare(
-				`UPDATE entries SET note = ?1, updated_at = ?2 WHERE id = ?3 AND note = ?4 AND archived_at IS NULL`,
-			)
-			.bind(newNote, at, entryId, oldNote),
+	const still = and(eq(t.entries.id, entryId), eq(t.entries.note, oldNote), isNull(t.entries.archivedAt));
+	const [, updated] = await db.batch([
+		// A conditional INSERT ... SELECT (every column of audit_log, in order; NULL id = the next number).
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'update', 'entries', ${entryId},
+				${JSON.stringify({ note: oldNote })}, ${JSON.stringify({ note: newNote })}, NULL
+				WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND note = ${oldNote} AND archived_at IS NULL)`,
+		),
+		db.update(t.entries).set({ note: newNote, updatedAt: at }).where(still).returning({ id: t.entries.id }),
 	]);
-	return (updated?.meta.changes ?? 0) > 0;
+	return updated.length > 0;
 }

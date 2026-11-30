@@ -114,7 +114,7 @@ export const pageRoutes = new Hono<AppEnv>()
 		if (entry === undefined || real.kind !== "saved") {
 			return c.json({ kind: "problem" as const, problems: NOT_AVAILABLE });
 		}
-		const kept = await persistNote(c.env.DB, {
+		const kept = await persistNote(db, {
 			entryId: id,
 			viewer,
 			clock,

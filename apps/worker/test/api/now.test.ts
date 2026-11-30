@@ -170,3 +170,27 @@ describe("one clock for every route", () => {
 		expect(offenders).toEqual([]);
 	});
 });
+
+describe("X-Server-Now: the moment the server used, on every signed-in answer", () => {
+	test("is the override when one was sent, and the real moment otherwise", async () => {
+		const overridden = await call("/api/me", { as: "morticia" });
+		expect(overridden.headers.get("X-Server-Now")).toBe("2026-12-03T15:00:00.000Z");
+		const before = Date.now();
+		const real = await call("/api/me", { as: "morticia", now: null });
+		const stamp = Date.parse(real.headers.get("X-Server-Now") ?? "");
+		expect(stamp).toBeGreaterThanOrEqual(before);
+		expect(stamp).toBeLessThanOrEqual(Date.now());
+	});
+
+	test("is also on the page routes", async () => {
+		for (const path of ["/api/snapshot/partner", "/api/snapshot/dashboard"]) {
+			expect((await call(path, { as: "gomez" })).headers.get("X-Server-Now")).toBe(
+				"2026-12-03T15:00:00.000Z",
+			);
+		}
+	});
+
+	test("is not on an answer to nobody (401): the clock isn't read before sign-in", async () => {
+		expect((await call("/api/me")).headers.get("X-Server-Now")).toBeNull();
+	});
+});

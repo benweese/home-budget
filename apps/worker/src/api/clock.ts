@@ -22,6 +22,12 @@ import { ApiError } from "./errors.ts";
 /** The request header that sets the server's clock (local development only). */
 export const NOW_HEADER = "X-Now";
 
+/**
+ * The response header that says what moment the server used for the request. The app keeps its own "now" from it
+ * (a device's clock can be wrong), so no page ever asks the device what time it is.
+ */
+export const SERVER_NOW_HEADER = "X-Server-Now";
+
 /** The value of `NOW_OVERRIDE` that allows the header. */
 export const NOW_OVERRIDE_ALLOWED = "allowed";
 
@@ -91,6 +97,8 @@ export function clockAt(
 export const readClock = createMiddleware<AppEnv>(async (c, next) => {
 	const rows = await c.get("db").select().from(settings).where(eq(settings.key, SETTING_KEYS.timeZone));
 	const override = c.get("nowOverride");
-	c.set("clock", clockAt(override ?? new Date(), override !== undefined, rows));
+	const clock = clockAt(override ?? new Date(), override !== undefined, rows);
+	c.set("clock", clock);
+	c.header(SERVER_NOW_HEADER, clock.now.toISOString());
 	await next();
 });

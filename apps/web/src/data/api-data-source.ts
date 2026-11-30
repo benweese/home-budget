@@ -1,0 +1,248 @@
+/**
+ * The API data source: the same {@link DataSource} interface as the mock, backed by the Worker's `/api` routes through
+ * the typed Hono client (`hc<AppType>`, a type-only import: no server code reaches the bundle). Everything that comes
+ * back is parsed with the wire schemas in `@home-budget/core/wire`, so a page never holds a value the server only
+ * promised. Money rules stay in core: a write is re-checked by the Worker with core's own functions and the answer is
+ * core's result type, exactly what the mock returns.
+ *
+ * - `now()` is the server's moment: every answer carries `X-Server-Now`, and the clock runs on from the latest one with
+ *   a monotonic timer (the device's wall clock is never read). With a local `now` override it stays on that moment.
+ * - Who is signed in comes from Cloudflare Access in production (it adds the login header itself; the app sends
+ *   nothing). A local build can hand in a stub login (`token`, see `local-login.ts`); this file never makes one.
+ * - Any failure (no connection, an error answer, an answer that isn't the expected shape) rejects with a
+ *   {@link DataSourceError} in plain words; the page shows them and offers a retry.
+ */
+
+import {
+	addChargeResultSchema,
+	dashboardSnapshotSchema,
+	moveResultSchema,
+	partnerAddResultSchema,
+	partnerSnapshotSchema,
+	saveNoteResultSchema,
+} from "@home-budget/core/wire";
+import type {
+	AddChargeResult,
+	DashboardSnapshot,
+	MoveRequest,
+	MoveResult,
+	SaveNoteRequest,
+	SaveNoteResult,
+} from "@home-budget/core";
+import type { AppType } from "@home-budget/worker";
+import { hc } from "hono/client";
+import { z } from "zod";
+import {
+	DataSourceError,
+	type AddChargeRequest,
+	type AddEntryRequest,
+	type AddEntryResult,
+	type DataSource,
+	type Session,
+	type Snapshot,
+} from "./data-source.ts";
+
+export interface ApiSourceOptions {
+	/** Where the API is. Default: this page's own address (a relative `/api/...`). */
+	readonly base?: string;
+	/** The fetch to use (tests hand in the Worker's own `fetch`). Default: the browser's. */
+	readonly fetch?: typeof fetch;
+	/** A stub login for local development: sent as the Access login header. Never set in a production build. */
+	readonly token?: string;
+	/** Pretend the server's clock is this moment (`X-Now`); the Worker only accepts it locally. */
+	readonly now?: Date;
+}
+
+/** The header Cloudflare Access puts the signed login in; the local stub login uses the same one. */
+const LOGIN_HEADER = "Cf-Access-Jwt-Assertion";
+const SERVER_NOW_HEADER = "X-Server-Now";
+
+const UNREACHABLE = "Can't reach the server right now.";
+const UNEXPECTED = "The server's answer wasn't what this page expects. Reload the page and try again.";
+
+const meSchema = z.object({
+	person: z.object({ id: z.string(), name: z.string() }),
+	role: z.enum(["admin", "member"]),
+});
+const peopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) });
+const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+
+/** The words for a status the API gave no words for. */
+const statusWords = (status: number): string =>
+	status === 401
+		? "You aren't signed in."
+		: status === 403
+			? "This login can't do that."
+			: status >= 500
+				? "Something went wrong on the server. Try again in a moment."
+				: "The server refused that request.";
+
+/** A fresh id for a write that has none of its own (a move): one per press, never reused. */
+const newRequestId = (): string =>
+	typeof crypto.randomUUID === "function"
+		? crypto.randomUUID()
+		: `${String(Date.now())}-${Math.random().toString(36).slice(2)}`;
+
+/** What a typed client answer offers: enough to read it. */
+interface Answer {
+	readonly ok: boolean;
+	readonly status: number;
+	json(): Promise<unknown>;
+}
+
+/** Reads a good answer with `schema`; anything else becomes a {@link DataSourceError}. */
+async function parsed<S extends z.ZodType>(answer: Answer, schema: S): Promise<z.output<S>> {
+	const body = await bodyOf(answer);
+	if (!answer.ok) throw errorFrom(answer.status, body);
+	const result = schema.safeParse(body);
+	// Only the fact that it didn't fit is kept: a schema issue can quote what came back.
+	if (!result.success) throw new DataSourceError(UNEXPECTED, { status: answer.status });
+	return result.data;
+}
+
+async function bodyOf(answer: Answer): Promise<unknown> {
+	try {
+		return await answer.json();
+	} catch {
+		return undefined;
+	}
+}
+
+function errorFrom(status: number, body: unknown): DataSourceError {
+	const known = errorSchema.safeParse(body);
+	return known.success
+		? new DataSourceError(known.data.error.message, { status, code: known.data.error.code })
+		: new DataSourceError(statusWords(status), { status });
+}
+
+/**
+ * Makes the data source for this page load: asks `/api/me` once (who is signed in, and the server's moment), so a
+ * login that doesn't work fails here, in words, before any page tries to draw.
+ */
+export async function createApiDataSource(options: ApiSourceOptions = {}): Promise<DataSource> {
+	const send = options.fetch ?? ((input, init) => fetch(input, init));
+	const base = options.base ?? "";
+	const override = options.now;
+
+	// The server's moment, as of the latest answer, and the monotonic timer reading then.
+	let clock: { readonly instant: number; readonly at: number } | undefined;
+	const note = (stamp: string | null): void => {
+		const instant = stamp === null ? Number.NaN : Date.parse(stamp);
+		if (!Number.isNaN(instant)) clock = { instant, at: performance.now() };
+	};
+
+	const client = hc<AppType>(base, {
+		fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+			const headers = new Headers(init?.headers);
+			if (options.token !== undefined) headers.set(LOGIN_HEADER, options.token);
+			if (override !== undefined) headers.set("X-Now", override.toISOString());
+			let response: Response;
+			try {
+				response = await send(input, { ...init, headers });
+			} catch {
+				throw new DataSourceError(UNREACHABLE);
+			}
+			note(response.headers.get(SERVER_NOW_HEADER));
+			return response;
+		},
+	});
+
+	// Every call goes through here, so a request that never gets an answer is the caller's to time out, and a thrown
+	// error from the client itself (not the network) is still a DataSourceError.
+	const call = async <T>(run: () => Promise<T>): Promise<T> => {
+		try {
+			return await run();
+		} catch (error) {
+			throw error instanceof DataSourceError ? error : new DataSourceError(UNREACHABLE);
+		}
+	};
+
+	const me = await call(async () => parsed(await client.api.me.$get({ query: {} }), meSchema));
+	const people = await call(async () => parsed(await client.api.people.$get({ query: {} }), peopleSchema));
+	const session: Session = {
+		role: me.role,
+		personId: me.person.id,
+		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
+	};
+
+	return {
+		session: () => Promise.resolve(session),
+
+		partnerSnapshot: (): Promise<Snapshot> =>
+			call(async () => parsed(await client.api.snapshot.partner.$get({ query: {} }), partnerSnapshotSchema)),
+
+		dashboardSnapshot: (): Promise<DashboardSnapshot> =>
+			call(async () =>
+				parsed(await client.api.snapshot.dashboard.$get({ query: {} }), dashboardSnapshotSchema),
+			),
+
+		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries.$post({
+						json: {
+							kind: "add",
+							amountCents: request.amountCents,
+							note: request.note,
+							date: request.date,
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+							...(request.pull === undefined ? {} : { pull: request.pull }),
+							requestId: request.requestId,
+						},
+					}),
+					partnerAddResultSchema,
+				),
+			),
+
+		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries.$post({
+						json: {
+							kind: "charge",
+							amountCents: request.amountCents,
+							note: request.note,
+							date: request.date,
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+							requestId: request.requestId,
+						},
+					}),
+					addChargeResultSchema,
+				),
+			),
+
+		saveNote: (request: SaveNoteRequest): Promise<SaveNoteResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].note.$patch({
+						param: { id: request.entryId },
+						json: { amountCents: request.amountCents, text: request.text },
+					}),
+					saveNoteResultSchema,
+				),
+			),
+
+		moveBetweenEnvelopes: (request: MoveRequest): Promise<MoveResult> =>
+			call(async () =>
+				parsed(
+					await client.api["envelope-moves"].$post({
+						json: {
+							fromEnvelopeId: request.fromEnvelopeId,
+							toEnvelopeId: request.toEnvelopeId,
+							cents: request.cents,
+							requestId: newRequestId(),
+						},
+					}),
+					moveResultSchema,
+				),
+			),
+
+		now: (): Date => {
+			if (override !== undefined) return override;
+			// The first `/api/me` answer set the clock; the timer only carries it forward until the next answer.
+			return clock === undefined
+				? new Date(Number.NaN)
+				: new Date(clock.instant + (performance.now() - clock.at));
+		},
+	};
+}
