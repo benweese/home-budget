@@ -21,8 +21,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Pages and routes** (ADR 0014): `src/routes.tsx` is the list of pages (`/` landing by role, `/spend` Partner's page,
   `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
-  only through `src/data/index.ts` (`getDataSource()`): the mock now, the API later. Mock switches on the address:
-  `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`, `?as=member|admin`, `?now=<ISO instant>`.
+  only through `src/data/index.ts` (`getDataSource()`): the mock now, the API later (switches: see Data source).
 - Tests: pure helpers in Node (`test/*.test.ts`); components in a real browser via Vitest browser mode
   (`test/components/`, `vitest.components.config.ts`). Grid tracks use `minmax(0, 1fr)` (large text).
 - Dev: `npm run dev:web` (vite build --watch) + `npm run dev:worker` (wrangler dev) in two terminals.
@@ -30,11 +29,12 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
-- **Data source** (`src/data/`): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
-  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes`, `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
-  in-memory store (writes show on the next read); the API will implement the same interface. Mock switches, dev and
-  tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
+- **Data source** (`src/data/`, ADR 0014, view models: ADR 0016): pages read and write through the one `DataSource`
+  interface (session, `partnerSnapshot`, `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`,
+  `moveBetweenEnvelopes`, `now`). A snapshot is plain JSON that core's view models turn into what a page shows
+  (`partnerHome`, `partnerCheck`; `dashboardHome` when the dashboard page lands): no money maths in a page.
+  `createMockDataSource` backs it with `@home-budget/mocks` and an in-memory store (writes show on the next read, and
+  both pages share the store); the API will implement the same interface (`VITE_DATA_SOURCE=api`). Mock switches
+  work on the mock only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
   `?as=member|admin`, `?now=<instant>`. `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
-  ordinary Thursday is already locked (`locked` names it). Partner's page and the dashboard share one in-memory store.
-  `suggestedCheck` is a request that reaches the scenario's answer. Pages call
-  core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.
+  ordinary Thursday is already locked (`locked` names it). `suggestedCheck` is a request that reaches the scenario's answer.

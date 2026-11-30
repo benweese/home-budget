@@ -4,14 +4,15 @@ A simple family cash-flow app: it forecasts what's safe to spend, keeps weekly e
 bank. It runs on Cloudflare Workers + D1, and it's built to be accessible by default.
 
 ::: warning Early
-The project is being set up. There's no app to use yet; these pages record how it's built and why.
+There's no live data yet. The money rules are built and tested, and Partner's page runs on a made-up household;
+these pages record the rules and why the app is built the way it is.
 :::
 
 ## What's here
 
 - [Supported devices](./devices): where the app has to work and look right.
 - [Accessibility](./accessibility): the WCAG target and the rules every page follows.
-- [Money rules](./money-rules): the rules the money math follows, each with a worked example.
+- [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 

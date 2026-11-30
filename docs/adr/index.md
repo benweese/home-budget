@@ -20,3 +20,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0012](./0012-component-kit)                              | Accessible component kit; Vitest browser mode + gallery checks      | Accepted |
 | [0013](./0013-pwa-manifest-no-service-worker)             | Installable PWA: manifest + icons, no service worker yet            | Accepted |
 | [0014](./0014-pages-routing-and-data-source)              | Pages, a tiny router, and one data-source module                    | Accepted |
+| [0016](./0016-view-models-in-core)                        | Page view models live in core; mock scenarios are switches          | Accepted |

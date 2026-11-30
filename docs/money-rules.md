@@ -2,7 +2,25 @@
 
 The rules the app's money math follows, each with an id (MR-###) and a worked example. Golden fixtures in
 `packages/mocks/test/golden.test.ts` run each example against `packages/core`. Rules without a fixture (illustrative
-examples, and rules not built yet) are listed there with the reason, and a guard fails when a new rule has neither.
+examples) are listed there with the reason, and a guard fails when a new rule has neither.
+
+## What is built
+
+All of these are pure functions in `packages/core`, tested in Node, with no database or network.
+
+- **Built:** dates and weeks, the bank calendar, schedules, entries and locks, owners, envelopes and note tags, the
+  mortgage pot and lock window, the spend check, accounts and money movements, canonical merchants, and reconcile
+  (matching, weekend placement, the write plan, roll forward). On top of them: the rolling 90-day forecast, Partner's
+  page (`partnerHome`, `partnerCheck`, `partnerAdd`), the admin's dashboard (`dashboardHome`) and freshness.
+- **Not built:**
+  - History import (needs real data at run time; it never goes in git).
+  - Expected final amount on a pending entry (MR-031).
+  - The canonical-merchant cleanup wizard (MR-098).
+  - The hobby fallback and flags (Later).
+  - Anything that writes: core only plans writes. The Worker applies them.
+- **Kept from the Sheet on purpose:** the forecast holds an open envelope's reserve on its first day (MR-054), so
+  the balance is conservative inside the week; the verdict counts days below zero, not days under the cushion
+  (MR-101); the bank's "transacted" date is ignored (MR-084).
 
 Every example uses the fictional **Addams** household from `packages/mocks`:
 
@@ -47,7 +65,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Pending → Charged only when the bank item vanishes.
   - A new entry today or earlier starts Charged; a future-dated one starts Planned.
   - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
-- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile's write plan follows this; the expected final amount isn't built yet.
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile's write plan follows this; the expected final amount isn't built.
   - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
 - **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
   - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
@@ -121,7 +139,8 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Add it re-checks the pull, and Check never moves money.
   - Example: on Dec 3 Groceries has $127.60 left. A $150 grocery run is $22.40 short; Shopping ($58 left) and Eating out ($48.50 left) can each cover it, so both are offered, most left first.
 - **MR-063: Stale data.** When the numbers are stale, the check answers Ask.
-  - Example: no good reconcile in 36 hours (a timing rule the job-health code will own; not built yet) → Ask.
+  - Stale is defined in MR-102.
+  - Example: no live reconcile in 36 hours → Ask.
 
 ## Mortgage pot and lock
 
@@ -169,5 +188,20 @@ In `packages/core`: `matching.ts` (notes and card lines) and `accounts.ts` (acco
   - Example: "Mortage" for −$725 is a set-aside; "to mortgage" for −$150 is a payback.
 - **MR-097: Savings transfer check.** Each posted savings in or out on checking needs a savings-account line of the opposite amount within 3 days. Each savings line confirms one transfer, the nearest-dated first; the rest are reported.
   - Example: Dec 2, −$100 to savings is confirmed by +$100 in savings on Dec 3. Dec 9, +$200 from savings has no savings line, so it's reported.
-- **MR-098: Canonical merchants.** Every bank line and every note resolves to one canonical merchant wherever an alias or a money movement says what it is, and reconcile compares those names: when both sides have one, equal is the same merchant and different is not, whatever the words say. The word matching only runs when either side resolved to nothing, and never for a note whose name is useless: a lone "&" or "and", just the bank's own word ("Card"), no letters, or one letter. A note like "H&M" has to match all its words, not just "and". What resolves to nothing, to a useless name, or to aliases for different merchants that tie goes on a cleanup list, one entry per distinct name, so each is mapped once (the cleanup wizard is not built yet).
+- **MR-098: Canonical merchants.** Every bank line and every note resolves to one canonical merchant wherever an alias or a money movement says what it is, and reconcile compares those names: when both sides have one, equal is the same merchant and different is not, whatever the words say. The word matching only runs when either side resolved to nothing, and never for a note whose name is useless: a lone "&" or "and", just the bank's own word ("Card"), no letters, or one letter. A note like "H&M" has to match all its words, not just "and". What resolves to nothing, to a useless name, or to aliases for different merchants that tie goes on a cleanup list, one entry per distinct name, so each is mapped once (the cleanup wizard isn't built).
   - Example: the note "Hemlock & Company" and the line "Purchase authorized on 12/02 Hemlock & Comp Gloomsville NJ Card 1031" both list as unmatched until the aliases "Hemlock & Comp" and "Hemlock & Company" (both → Hemlock & Co.) exist; then they pair by name, so a run doesn't add the charge a second time. A note of just "Card" never pairs with a card line.
+
+## Forecast, verdict and freshness
+
+In `packages/core`: `forecast.ts`, `dashboard.ts` and `freshness.ts`. Partner's page and the dashboard both read the forecast and nothing else for the future.
+
+- **MR-100: Forecast.** A rolling 90 days from today, computed from the entries, recurring items, settings and envelopes and never stored. A day's ending balance is the day before's plus its lines. Today starts from the bank's posted balance less what hasn't posted:
+  - entries not yet posted count on their date, and any dated before today count today;
+  - a recurring item counts on each date it falls, unless an entry already stands for that date;
+  - the set-aside counts at the `set_aside` setting in force;
+  - each envelope's reserve (MR-054) lands on its period's first day (today when that has passed).
+  - Example: the bank says $6,124.00 on Thu Dec 3. Two unposted entries ($26.50 and $129.00) and the reserves (Groceries $127.60, Shopping $58.00, Eating out $48.50, the train set $271.00, the gift fund $250.00) come off, so Dec 3 ends at $5,213.40. The series ends Tue Mar 2.
+- **MR-101: Verdict.** The page's headline follows the days from today the balance ends below zero: none is good, 1–2 is tight, 3 or more is bad. Days under the cushion are shown beside it and don't change it. Words and an icon, never colour alone.
+  - Example: Dec 3 below zero for one day (the "tight" scenario) is "It's tight"; below zero until Dec 17 is "Not okay"; never below zero through Mar 2 is "You're okay".
+- **MR-102: Freshness and job health.** The numbers are stale when any of these hold: reconcile is off, the bank needs a new login, there has been no live reconcile (a dry run doesn't count) or the last one is 36 hours old or more, or checking's bank-updated date is before the previous business day (so a weekend never raises a false alarm). The admin's job-health line warns on any of those, on dry-run, on a failed latest pull, and when the last good pull is 26 hours old or more. Stale numbers show a banner, dim the figures and make the spend check answer Ask (MR-063).
+  - Example: a live run 35 hours ago is fresh; 36 hours is stale. A good pull 25 hours ago is fine; 26 hours warns "No bank pull has worked in 26 hours."
