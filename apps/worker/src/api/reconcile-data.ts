@@ -104,8 +104,6 @@ export async function loadJobHealth(db: Db): Promise<JobHealthRecord> {
 export interface JobHealthView {
 	/** A Member only ever gets ok, late or stale. */
 	readonly status: JobStatus;
-	/** The last pull that worked (ISO moment). */
-	readonly lastGoodPullAt: string | null;
 	/** The last LIVE run that worked: "Updated <day, time>". */
 	readonly lastGoodLiveRunAt: string | null;
 	/** The link to the Reconcile page: on for an Admin, shown but disabled for a Member. */
@@ -113,6 +111,8 @@ export interface JobHealthView {
 	/** Admin only: how reconcile is set and what went wrong. Absent for a Member. */
 	readonly detail?: {
 		readonly mode: ReconcileMode;
+		/** The last pull that worked (ISO moment). */
+		readonly lastGoodPullAt: string | null;
 		readonly needsRelogin: boolean;
 		readonly lastError: string | null;
 		readonly lastErrorAt: string | null;
@@ -135,10 +135,7 @@ export function jobHealthView(
 		now: clock.now,
 		today: clock.today,
 	});
-	const common = {
-		lastGoodPullAt: row?.lastGoodPullAt ?? null,
-		lastGoodLiveRunAt: row?.lastGoodLiveRunAt ?? null,
-	};
+	const common = { lastGoodLiveRunAt: row?.lastGoodLiveRunAt ?? null };
 	if (viewer.role !== "admin") {
 		return {
 			status: memberJobStatus(status),
@@ -152,6 +149,7 @@ export function jobHealthView(
 		reconcileLink: { enabled: true, reason: null },
 		detail: {
 			mode,
+			lastGoodPullAt: row?.lastGoodPullAt ?? null,
 			needsRelogin: row?.needsRelogin ?? false,
 			lastError: row?.lastError ?? null,
 			lastErrorAt: row?.lastErrorAt ?? null,

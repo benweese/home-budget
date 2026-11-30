@@ -12,6 +12,7 @@ import type { HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { memberJobStatus } from "./job-health.ts";
+import { privacyFor } from "./privacy.ts";
 import {
 	balancesResponse,
 	entryViews,
@@ -19,7 +20,6 @@ import {
 	forecastResponse,
 	mortgageResponse,
 	needsNoteEntries,
-	noteMasker,
 	type BalancesResponse,
 	type EntryView,
 	type EnvelopesResponse,
@@ -130,7 +130,7 @@ export function dashboardResponse(layout: Layout, input: DashboardInput): Dashbo
 		forecast,
 		settings,
 		forecast.days.length,
-		noteMasker(household, viewer),
+		privacyFor(household, viewer),
 	);
 	const balances = balancesResponse(household, clock, viewer, settings);
 	const account = (role: "checking" | "savings") => balances.accounts.find((a) => a.role === role) ?? null;

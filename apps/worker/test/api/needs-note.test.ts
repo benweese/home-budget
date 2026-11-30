@@ -1,53 +1,11 @@
-import { parseIsoDate } from "@home-budget/core";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
-import { inNeedsNoteWindow, NEEDS_NOTE_DAYS, needsNote } from "../../src/api/needs-note.ts";
 import { client, ok, seedApi } from "./helpers.ts";
 
 seedApi();
 
-describe("needsNote", () => {
-	test.each([
-		"Venmo",
-		"venmo",
-		"Zelle",
-		"ZELLE",
-		"Venmo ",
-		"  zelle",
-		"Venmo - ",
-		"Venmo #groceries",
-		"Zelle #groceries:20 #shopping",
-		"Venmo Zelle",
-	])("%j needs a note", (note) => {
-		expect(needsNote(note)).toBe(true);
-	});
-
-	test.each([
-		"",
-		"Pizza",
-		"Venmo pizza",
-		"Venmo - pizza night",
-		"Zelle for rent",
-		"pizza via venmo",
-		"Venmos",
-		"#groceries",
-		"Graveside Grocer",
-	])("%j doesn't", (note) => {
-		expect(needsNote(note)).toBe(false);
-	});
-});
-
-describe("the look-back window", () => {
-	const today = parseIsoDate("2026-12-03");
-	test("is the last 45 days through today", () => {
-		expect(NEEDS_NOTE_DAYS).toBe(45);
-		expect(inNeedsNoteWindow(parseIsoDate("2026-10-19"), today)).toBe(true);
-		expect(inNeedsNoteWindow(parseIsoDate("2026-10-18"), today)).toBe(false);
-		expect(inNeedsNoteWindow(parseIsoDate("2026-12-03"), today)).toBe(true);
-		expect(inNeedsNoteWindow(parseIsoDate("2026-12-04"), today)).toBe(false);
-	});
-});
-
+// The rule itself (what counts as a real word, the 45-day look-back) is core's `needsNoteRows` / `needsPaymentNote`;
+// these tests check the API uses it for the flag, the filter and the dashboard list.
 describe("the needs-a-note list", () => {
 	const add = (id: string, date: string, cents: number, note: string, status = "posted") =>
 		env.DB.prepare(
@@ -64,6 +22,11 @@ describe("the needs-a-note list", () => {
 		await add("entry-v4", "2026-10-19", -700, "Venmo");
 		await add("entry-v5", "2026-10-18", -800, "Venmo");
 		await add("entry-v6", "2026-12-05", -900, "Zelle", "planned");
+		// Filler words say nothing about what it was for, so these need a note too (core's rule).
+		await add("entry-v7", "2026-11-25", -1_100, "Zelle payment");
+		await add("entry-v8", "2026-11-26", 2_200, "Venmo cashout");
+		await add("entry-v9", "2026-11-27", -300, "Venmo 1234 #groceries");
+		await add("entry-v10", "2026-11-29", -400, "Zelle payment to the landlord");
 	});
 
 	test("entries flag themselves: Venmo or Zelle and nothing else", async () => {
@@ -76,6 +39,10 @@ describe("the needs-a-note list", () => {
 			"entry-v4": true,
 			"entry-v5": true,
 			"entry-v6": true,
+			"entry-v7": true,
+			"entry-v8": true,
+			"entry-v9": true,
+			"entry-v10": false,
 			"entry-001": false,
 		});
 	});
@@ -88,6 +55,9 @@ describe("the needs-a-note list", () => {
 			"entry-v5",
 			"entry-v4",
 			"entry-v2",
+			"entry-v7",
+			"entry-v8",
+			"entry-v9",
 			"entry-v1",
 			"entry-v6",
 		]);
@@ -102,6 +72,9 @@ describe("the needs-a-note list", () => {
 			expect(widget.data.entries.map((e) => [e.id, e.amountCents])).toEqual([
 				["entry-v4", -700],
 				["entry-v2", 4_000],
+				["entry-v7", -1_100],
+				["entry-v8", 2_200],
+				["entry-v9", -300],
 				["entry-v1", -2_500],
 			]);
 		},
@@ -111,6 +84,13 @@ describe("the needs-a-note list", () => {
 		const res = await client("gomez").api.dashboard.$get({ query: { layout: "admin" } });
 		const widget = ok(res, await res.json()).widgets.find((w) => w.id === "needs-a-note");
 		if (widget?.id !== "needs-a-note") throw new Error("no needs-a-note widget");
-		expect(widget.data.entries.map((e) => e.id)).toEqual(["entry-v4", "entry-v2", "entry-v1"]);
+		expect(widget.data.entries.map((e) => e.id)).toEqual([
+			"entry-v4",
+			"entry-v2",
+			"entry-v7",
+			"entry-v8",
+			"entry-v9",
+			"entry-v1",
+		]);
 	});
 });

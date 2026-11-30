@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import app from "../../src/index.ts";
-import { ADMIN_ACTIONS, API_ROUTES, permissionsFor, type AdminAction } from "../../src/api/access.ts";
+import { ADMIN_ACTION_NAMES, ADMIN_ACTIONS, API_ROUTES, permissionsFor } from "../../src/api/access.ts";
 import { call, client, ok, refused, seedApi } from "./helpers.ts";
 
 seedApi();
@@ -21,8 +21,14 @@ describe("the route table lists every route, and only real ones", () => {
 		expect(registered).toEqual(listed);
 	});
 
+	test("no route hides behind an app.all(): the ALL entries are middleware on wildcards only", () => {
+		const wildcards = app.routes.filter((r) => r.method === "ALL").map((r) => r.path);
+		expect(wildcards.length).toBeGreaterThan(0);
+		for (const path of wildcards) expect(path, path).toMatch(/\*$/);
+	});
+
 	test("every admin action is guarded by at least one read route or write stub", () => {
-		for (const action of Object.keys(ADMIN_ACTIONS) as AdminAction[]) {
+		for (const action of ADMIN_ACTION_NAMES) {
 			expect(
 				adminRoutes.some((r) => r.action === action),
 				action,
@@ -46,7 +52,7 @@ describe("the route table lists every route, and only real ones", () => {
 	});
 
 	test("permissionsFor: an Admin may do everything, a Member nothing on the list", () => {
-		for (const action of Object.keys(ADMIN_ACTIONS) as AdminAction[]) {
+		for (const action of ADMIN_ACTION_NAMES) {
 			expect(permissionsFor("admin")[action]).toBe(true);
 			expect(permissionsFor("member")[action]).toBe(false);
 		}

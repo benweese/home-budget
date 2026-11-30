@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { dateInZone } from "@home-budget/core";
 import { NOW_HEADER, parseNow } from "../../src/api/clock.ts";
-import { client, call, ok, refused, seedApi } from "./helpers.ts";
+import { client, call, NOW, ok, refused, seedApi } from "./helpers.ts";
 
 seedApi();
 
@@ -11,6 +11,9 @@ describe("parseNow", () => {
 		["2026-12-03T15:00:00.5Z", "2026-12-03T15:00:00.500Z"],
 		["2026-12-03T23:30:00-05:00", "2026-12-04T04:30:00.000Z"],
 		["2026-12-03T10:00:00+01:00", "2026-12-03T09:00:00.000Z"],
+		["2000-01-01T00:00:00Z", "2000-01-01T00:00:00.000Z"],
+		["2100-12-31T23:59:59Z", "2100-12-31T23:59:59.000Z"],
+		["2028-02-29T12:00:00Z", "2028-02-29T12:00:00.000Z"],
 	])("reads %s", (text, iso) => {
 		expect(parseNow(text)?.toISOString()).toBe(iso);
 	});
@@ -24,6 +27,17 @@ describe("parseNow", () => {
 		"2026-13-03T15:00:00Z",
 		"2026-12-32T15:00:00Z",
 		"2026-12-03T25:00:00Z",
+		"2026-12-03T24:00:00Z",
+		"2026-12-03T10:00:00+99:99",
+		"2026-12-03T15:60:00Z",
+		"2026-02-30T15:00:00Z",
+		"2026-02-29T15:00:00Z",
+		"2026-04-31T15:00:00Z",
+		"9999-12-31T23:59:59Z",
+		"1999-12-31T23:59:59Z",
+		"0001-01-01T00:00:00Z",
+		"2101-01-01T00:00:00Z",
+		"2100-12-31T23:00:00-05:00",
 		["17647", "74000000"].join(""), // an epoch in milliseconds
 		"yesterday",
 		"2026-12-03T15:00:00Zjunk",
@@ -104,11 +118,21 @@ describe("anything but NOW_OVERRIDE=allowed rejects the header (never ignores it
 		},
 	);
 
-	test("everyone gets the same answer: signed in or not, any route, even /api/health", async () => {
-		for (const path of ["/api/me", "/api/health", "/api/nope"]) {
+	test("everyone gets the same answer: signed in or not, any route", async () => {
+		for (const path of ["/api/me", "/api/nope"]) {
 			for (const as of ["gomez", "morticia", "nobody"] as const) {
 				const res = await call(path, { as, bindings: { NOW_OVERRIDE: undefined } });
 				expect((await refused(res)).code, `${as} ${path}`).toBe("now_override_not_allowed");
+			}
+		}
+	});
+
+	test("/api/health needs no login and ignores the header", async () => {
+		for (const bindings of [{ NOW_OVERRIDE: undefined }, { NOW_OVERRIDE: "allowed" }]) {
+			for (const now of [null, "garbage", NOW]) {
+				const res = await call("/api/health", { now, bindings });
+				expect(res.status).toBe(200);
+				expect(await res.json()).toEqual({ status: "ok" });
 			}
 		}
 	});

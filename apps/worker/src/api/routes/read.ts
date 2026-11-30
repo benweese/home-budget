@@ -12,6 +12,7 @@ import { ApiError } from "../errors.ts";
 import { dashboardResponse } from "../dashboard.ts";
 import { loadHousehold } from "../load.ts";
 import { householdForecast } from "../model.ts";
+import { privacyFor } from "../privacy.ts";
 import { jobHealthView, loadJobHealth } from "../reconcile-data.ts";
 import {
 	MAX_ENTRY_RANGE_DAYS,
@@ -29,7 +30,6 @@ import {
 	filterEntries,
 	forecastResponse,
 	mortgageResponse,
-	noteMasker,
 	settingsOn,
 } from "../views.ts";
 
@@ -119,7 +119,7 @@ export const readRoutes = new Hono<AppEnv>()
 				householdForecast(household, clock.today),
 				settings,
 				days ?? 90,
-				noteMasker(household, c.get("viewer")),
+				privacyFor(household, c.get("viewer")),
 			),
 		);
 	})

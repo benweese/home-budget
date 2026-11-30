@@ -3,7 +3,7 @@
  * gets a 400 in the one error shape, with one issue per field.
  */
 
-import { isIsoDate, parseIsoDate, type IsoDate } from "@home-budget/core";
+import { parseIsoDate, type IsoDate } from "@home-budget/core";
 import { zValidator } from "@hono/zod-validator";
 import type { ValidationTargets } from "hono";
 import { z } from "zod";
@@ -12,11 +12,12 @@ import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "./env.ts";
 import { ApiError, errorBody, type Issue } from "./errors.ts";
 import { LAYOUTS } from "./dashboard.ts";
+import { FIRST_DAY, isDayInRange, LAST_DAY } from "./limits.ts";
 
 /** A calendar day, `YYYY-MM-DD`. */
 export const isoDateSchema = z
 	.string()
-	.refine(isIsoDate, { error: "Use a real day written YYYY-MM-DD." })
+	.refine(isDayInRange, { error: `Use a real day written YYYY-MM-DD, from ${FIRST_DAY} to ${LAST_DAY}.` })
 	.transform((value): IsoDate => parseIsoDate(value));
 
 const flag = z.enum(["true", "false"]).transform((value) => value === "true");

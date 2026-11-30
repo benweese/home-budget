@@ -28,6 +28,12 @@ describe("a request that doesn't fit is a 400 with one issue per field", () => {
 		["/api/entries?owner=", ["owner"]],
 		["/api/entries?from=bad&source=bad", ["from", "source"]],
 		["/api/envelopes?date=2026-12-32", ["date"]],
+		// Days past the ends of what the API answers for are a 400, not an error from date math that runs out.
+		["/api/envelopes?date=9999-12-31", ["date"]],
+		["/api/envelopes?date=1999-12-31", ["date"]],
+		["/api/envelopes?date=0001-01-01", ["date"]],
+		["/api/envelopes?date=2101-01-01", ["date"]],
+		["/api/entries?from=9999-01-01&to=9999-01-02", ["from", "to"]],
 		["/api/envelopes?includeClosed=1", ["includeClosed"]],
 		["/api/forecast?days=0", ["days"]],
 		["/api/forecast?days=91", ["days"]],
@@ -81,5 +87,32 @@ describe("a request that doesn't fit is a 400 with one issue per field", () => {
 			expect(body.error.message.length).toBeGreaterThan(0);
 			expect(res.headers.get("content-type")).toMatch(/^application\/json/);
 		}
+	});
+});
+
+describe("the ends of the allowed days", () => {
+	test.each(["2000-01-01", "2100-12-31"])("%s is accepted", async (date) => {
+		expect((await call(`/api/envelopes?date=${date}`, { as: "gomez" })).status).toBe(200);
+	});
+});
+
+describe("a wrong method on a real path", () => {
+	test("is a 405 in the error shape that names the methods that work", async () => {
+		const res = await call("/api/me", { as: "gomez", method: "DELETE" });
+		expect(res.headers.get("allow")).toBe("GET");
+		expect(await refused(res)).toMatchObject({ status: 405, code: "method_not_allowed" });
+		const several = await call("/api/simplefin", { as: "gomez", method: "PUT" });
+		expect(several.headers.get("allow")).toBe("GET, DELETE");
+		expect((await refused(several)).status).toBe(405);
+	});
+
+	test("works for a path with a parameter in it", async () => {
+		const res = await call("/api/envelopes/groceries/weekly-amounts", { as: "gomez", method: "DELETE" });
+		expect(res.headers.get("allow")).toBe("GET, PUT");
+		expect((await refused(res)).status).toBe(405);
+	});
+
+	test("an unknown path stays a 404", async () => {
+		expect((await refused(await call("/api/me/extra", { as: "gomez", method: "DELETE" }))).status).toBe(404);
 	});
 });

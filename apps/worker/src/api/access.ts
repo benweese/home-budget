@@ -22,6 +22,11 @@ export type AdminAction = keyof typeof ADMIN_ACTIONS;
 
 const LABELS = new Map<string, string>(Object.entries(ADMIN_ACTIONS));
 
+const isAdminAction = (name: string): name is AdminAction => LABELS.has(name);
+
+/** Every admin action, as a typed list. */
+export const ADMIN_ACTION_NAMES: readonly AdminAction[] = Object.keys(ADMIN_ACTIONS).filter(isAdminAction);
+
 /** What the action is, as it reads after "Only an Admin can …". */
 export const adminActionLabel = (action: AdminAction): string => LABELS.get(action) ?? action;
 

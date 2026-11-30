@@ -16,6 +16,7 @@ import { createMiddleware } from "hono/factory";
 import { settings } from "../db/index.ts";
 import { SETTING_KEYS, settingOn } from "../db/settings.ts";
 import type { AppEnv, Clock } from "./env.ts";
+import { isDayInRange } from "./limits.ts";
 import { ApiError } from "./errors.ts";
 
 /** The request header that sets the server's clock (local development only). */
@@ -25,13 +26,16 @@ export const NOW_HEADER = "X-Now";
 export const NOW_OVERRIDE_ALLOWED = "allowed";
 
 // eslint-disable-next-line security/detect-unsafe-regex -- anchored, no nested repetition; runs on one short header value
-const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
+const MOMENT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
 /** The moment an `X-Now` value names, or undefined when it isn't a full ISO 8601 moment with a zone. */
 export function parseNow(value: string): Date | undefined {
-	if (!MOMENT.test(value)) return undefined;
+	const day = MOMENT.exec(value)?.at(1);
+	// A real calendar day (2026-02-30 is not one) inside the days the API answers for, here and in UTC.
+	if (day === undefined || !isDayInRange(day)) return undefined;
 	const instant = new Date(value);
-	return Number.isNaN(instant.getTime()) ? undefined : instant;
+	if (Number.isNaN(instant.getTime()) || !isDayInRange(instant.toISOString().slice(0, 10))) return undefined;
+	return instant;
 }
 
 /**

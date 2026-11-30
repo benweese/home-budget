@@ -13,6 +13,8 @@ import {
 	isOpenOn,
 	lockWindow,
 	mortgagePot,
+	needsNoteRows,
+	needsPaymentNote,
 	nextPayday,
 	scariestDay,
 	type AccountRole,
@@ -26,10 +28,7 @@ import { householdSettings, type HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { lockedDays, mortgagePaydays } from "./model.ts";
-import { inNeedsNoteWindow, needsNote } from "./needs-note.ts";
-
-/** What a private envelope's name reads as to everyone but its creator. */
-export const PRIVATE_NAME = "Private";
+import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Entries
@@ -79,31 +78,6 @@ export interface EntryFilters {
 	readonly owner?: string | undefined;
 }
 
-// The same tag shape as core's note tags: `#name`, optionally `:amount`, not inside a word.
-// eslint-disable-next-line security/detect-unsafe-regex -- no nested repetition; runs on one short note
-const NOTE_TAG = /(^|[^\w#])#([a-z][a-z_-]*)(:[^\s#]*)?(?!\w)/gi;
-const normalizeTag = (name: string): string => name.toLowerCase().replace(/[_-]/g, "");
-
-/** What a hidden envelope's tag reads as in a note. */
-export const PRIVATE_TAG = "#private";
-
-/**
- * A note as the viewer may read it: a private envelope's `#tag` (which spells its name) becomes `#private` for
- * everyone but its creator, with any `:amount` kept. Other tags and words are left alone.
- */
-export function noteMasker(household: Household, viewer: Viewer): (note: string) => string {
-	const hidden = new Set(
-		household.envelopes
-			.filter((e) => envelopeNameFor(e, viewer.id) === undefined)
-			.map((e) => normalizeTag(e.tag)),
-	);
-	if (hidden.size === 0) return (note) => note;
-	return (note) =>
-		note.replace(NOTE_TAG, (whole, before: string, name: string, amount: string | undefined) =>
-			hidden.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
-		);
-}
-
 const envelopeIndex = (household: Household): Map<string, Envelope> =>
 	new Map(household.envelopes.map((e) => [e.id, e]));
 
@@ -118,7 +92,7 @@ export function entryViews(
 	entries: readonly StoredEntry[],
 ): EntryView[] {
 	const envelopes = envelopeIndex(household);
-	const mask = noteMasker(household, viewer);
+	const privacy = privacyFor(household, viewer);
 	const checking = household.accounts.find((a) => a.role === "checking");
 	const locked =
 		checking?.balanceCents == null
@@ -141,8 +115,8 @@ export function entryViews(
 		confirmed: entry.confirmed,
 		locked: isLocked(entry),
 		dayLocked: locked.has(entry.date),
-		note: mask(entry.note),
-		needsNote: needsNote(entry.note),
+		note: privacy.note(entry.note),
+		needsNote: needsPaymentNote(entry.note),
 		owner: entry.owner,
 		merchant: entry.merchant ?? null,
 		movementKind: entry.movementKind ?? null,
@@ -152,8 +126,12 @@ export function entryViews(
 		parts: entry.parts.map((part) => {
 			const envelope = envelopes.get(part.envelopeId);
 			return {
-				envelopeId: part.envelopeId,
-				envelopeName: envelope === undefined ? null : envelopeNameForViewer(envelope, viewer),
+				envelopeId: privacy.id(part.envelopeId),
+				envelopeName: privacy.hides(part.envelopeId)
+					? PRIVATE_NAME
+					: envelope === undefined
+						? null
+						: envelopeNameForViewer(envelope, viewer),
 				cents: part.cents,
 			};
 		}),
@@ -168,14 +146,15 @@ export function filterEntries(household: Household, filters: EntryFilters): Stor
 			e.date <= filters.to &&
 			(filters.status === undefined || filters.status.includes(e.status)) &&
 			(filters.source === undefined || e.source === filters.source) &&
-			(filters.needsNote === undefined || needsNote(e.note) === filters.needsNote) &&
+			(filters.needsNote === undefined || needsPaymentNote(e.note) === filters.needsNote) &&
 			(filters.owner === undefined || e.owner === filters.owner),
 	);
 }
 
-/** Entries that need a note: Venmo / Zelle with nothing else, in the last 45 days. */
+/** Entries that need a note (core's rule: a Venmo / Zelle payment with no real words), last 45 days, oldest first. */
 export function needsNoteEntries(household: Household, today: IsoDate): StoredEntry[] {
-	return household.entries.filter((e) => needsNote(e.note) && inNeedsNoteWindow(e.date, today));
+	const byId = new Map(household.entries.map((e) => [e.id, e]));
+	return needsNoteRows(household.entries, today).flatMap((row) => byId.get(row.entryId) ?? []);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -230,10 +209,11 @@ function envelopeView(
 	summary: EnvelopeSummary,
 	viewer: Viewer,
 	today: IsoDate,
+	privacy: Privacy,
 ): EnvelopeView {
-	const hidden = envelopeNameFor(envelope, viewer.id) === undefined;
+	const hidden = privacy.hides(envelope.id);
 	return {
-		id: envelope.id,
+		id: privacy.id(envelope.id),
 		name: envelopeNameForViewer(envelope, viewer),
 		tag: hidden ? null : envelope.tag,
 		kind: envelope.kind,
@@ -262,6 +242,7 @@ export function envelopesResponse(
 ): EnvelopesResponse {
 	const { today } = clock;
 	const envelopes: EnvelopeView[] = [];
+	const privacy = privacyFor(household, viewer);
 	for (const envelope of household.envelopes) {
 		if (!includeClosed && !isOpenOn(envelope, date)) continue;
 		const summary = envelopeSummary(
@@ -272,12 +253,13 @@ export function envelopesResponse(
 			household.moves.map((m) => m.move),
 			household.envelopes,
 		);
-		if (summary !== undefined) envelopes.push(envelopeView(envelope, summary, viewer, today));
+		if (summary !== undefined) envelopes.push(envelopeView(envelope, summary, viewer, today, privacy));
 	}
 	const starts = new Set(envelopes.map((e) => e.period.start));
 	const byId = envelopeIndex(household);
 	const nameOf = (id: string): string => {
 		const envelope = byId.get(id);
+		if (privacy.hides(id)) return PRIVATE_NAME;
 		return envelope === undefined ? id : envelopeNameForViewer(envelope, viewer);
 	};
 	return {
@@ -289,9 +271,9 @@ export function envelopesResponse(
 			.map(({ id, move }) => ({
 				id,
 				periodStart: move.periodStart,
-				fromEnvelopeId: move.from,
+				fromEnvelopeId: privacy.id(move.from),
 				fromName: nameOf(move.from),
-				toEnvelopeId: move.to,
+				toEnvelopeId: privacy.id(move.to),
 				toName: nameOf(move.to),
 				cents: move.cents,
 				by: move.by,
@@ -407,7 +389,7 @@ export function forecastResponse(
 	forecast: Forecast,
 	settings: HouseholdSettings,
 	days: number,
-	mask: (note: string) => string,
+	privacy: Privacy,
 ): ForecastResponse {
 	const lowest = scariestDay(forecast);
 	const next = nextPayday(forecast);
@@ -432,7 +414,7 @@ export function forecastResponse(
 					return {
 						kind: "entry",
 						refId: line.entryId,
-						label: mask(line.note),
+						label: privacy.note(line.note),
 						amountCents: line.amountCents,
 						status: line.status,
 						pastDue: line.pastDue,
@@ -452,7 +434,7 @@ export function forecastResponse(
 				}
 				return {
 					kind: "reserve",
-					refId: line.envelopeId,
+					refId: privacy.id(line.envelopeId),
 					label: null,
 					amountCents: line.amountCents,
 					status: null,

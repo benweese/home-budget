@@ -159,7 +159,7 @@ describe("a widget's data matches its own route", () => {
 				{ id: "fester", name: "Uncle Fester's gift" },
 				{ id: "groceries", name: "Groceries" },
 				{ id: "shopping", name: "Shopping" },
-				{ id: "trains", name: "Private" },
+				{ id: "private-1", name: "Private" },
 			],
 		});
 		// The Admin's number for Text is a Settings key only an Admin reads: not available to her yet.
@@ -203,7 +203,6 @@ describe("a Member opens the Admin's dashboard", () => {
 		const health = body.widgets.find((w) => w.id === "job-health");
 		expect(health?.data).toEqual({
 			status: "ok",
-			lastGoodPullAt: "2026-12-03T14:00:00.000Z",
 			lastGoodLiveRunAt: "2026-12-03T14:00:08.000Z",
 			reconcileLink: { enabled: false, reason: "Only an Admin can open the Reconcile page." },
 		});

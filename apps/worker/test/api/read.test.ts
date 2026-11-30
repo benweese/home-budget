@@ -238,11 +238,11 @@ describe("GET /api/job-health", () => {
 		const body = ok(res, await res.json());
 		expect(body).toMatchObject({
 			status: "ok",
-			lastGoodPullAt: "2026-12-03T14:00:00.000Z",
 			lastGoodLiveRunAt: "2026-12-03T14:00:08.000Z",
 			reconcileLink: { enabled: true, reason: null },
 			detail: {
 				mode: "dry-run",
+				lastGoodPullAt: "2026-12-03T14:00:00.000Z",
 				needsRelogin: false,
 				lastError: null,
 				lastRun: { id: "run-003", mode: "live" },
@@ -255,7 +255,6 @@ describe("GET /api/job-health", () => {
 		const body = ok(res, await res.json());
 		expect(body).toEqual({
 			status: "ok",
-			lastGoodPullAt: "2026-12-03T14:00:00.000Z",
 			lastGoodLiveRunAt: "2026-12-03T14:00:08.000Z",
 			reconcileLink: { enabled: false, reason: "Only an Admin can open the Reconcile page." },
 		});

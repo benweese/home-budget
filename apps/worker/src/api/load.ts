@@ -43,6 +43,8 @@ export interface Household {
 	readonly settingRows: readonly SettingRow[];
 	readonly recurring: readonly RecurringItem[];
 	readonly envelopes: readonly Envelope[];
+	/** Every envelope, archived ones too: only for deciding what a viewer may not see (see `privacy.ts`). */
+	readonly everyEnvelope: readonly Envelope[];
 	readonly moves: readonly MoveRecord[];
 	readonly entries: readonly StoredEntry[];
 	readonly movementRows: readonly MovementRow[];
@@ -72,7 +74,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select().from(t.settings),
 		db.select().from(t.recurring).where(isNull(t.recurring.archivedAt)).orderBy(asc(t.recurring.id)),
-		db.select().from(t.envelopes).where(isNull(t.envelopes.archivedAt)).orderBy(asc(t.envelopes.id)),
+		db.select().from(t.envelopes).orderBy(asc(t.envelopes.id)),
 		db.select().from(t.envelopeWeeklyAmounts),
 		db
 			.select()
@@ -94,11 +96,16 @@ export async function loadHousehold(db: Db): Promise<Household> {
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
 	const amountsByEnvelope = groupBy(amountRows, (a) => a.envelopeId);
+	const every = envelopeRows.map((row) => ({
+		archived: row.archivedAt !== null,
+		envelope: envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? []),
+	}));
 	return {
 		people,
 		settingRows,
 		recurring: recurringRows.map(recurringFromRow),
-		envelopes: envelopeRows.map((row) => envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? [])),
+		envelopes: every.filter((e) => !e.archived).map((e) => e.envelope),
+		everyEnvelope: every.map((e) => e.envelope),
 		moves: moveRows.map((row) => ({ id: row.id, move: moveFromRow(row) })),
 		entries: entryRows.map((row) => entryFromRows(row, partsByEntry.get(row.id) ?? [])),
 		movementRows: movementRows.map(movementFromRow),

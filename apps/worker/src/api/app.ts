@@ -1,7 +1,7 @@
 /**
  * The `/api` routes, in one chain so Hono RPC can type them (`AppType`): `hc<AppType>(origin)` gives apps/web a
- * typed client. Order matters: the clock-header check and the headers come first, `/api/health` answers without a
- * login, and everything after `authenticate` needs a signed-in person.
+ * typed client. Order matters: the headers come first, `/api/health` answers without a login or a clock, then the
+ * clock-header check, and everything after `authenticate` needs a signed-in person.
  */
 
 import { Hono } from "hono";
@@ -17,9 +17,9 @@ export const api = new Hono<AppEnv>()
 		c.header("Cache-Control", "no-store");
 		await next();
 	})
-	.use("*", readNowHeader)
-	/** Liveness check for the shell and the e2e smoke tests. No login. */
+	/** Liveness check for the shell and the e2e smoke tests. No login, and it ignores `X-Now`. */
 	.get("/health", (c) => c.json({ status: "ok" }))
+	.use("*", readNowHeader)
 	.use("*", authenticate, readClock)
 	.route("/", readRoutes)
 	.route("/", adminRoutes);
