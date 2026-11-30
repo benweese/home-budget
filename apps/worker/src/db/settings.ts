@@ -1,0 +1,152 @@
+/**
+ * Reading Settings, which are effective-dated: a key can have several rows, and the one in force on a day is the
+ * latest whose `effective_from` is on or before it. Nothing here touches the database (pass the rows in), and
+ * nothing guesses: a key with no value in force is an error, never a hidden default.
+ */
+
+import { parseIsoDate, type BankLineWords, type IsoDate } from "@home-budget/core";
+import type { settings } from "./schema.ts";
+
+export type SettingRow = typeof settings.$inferSelect;
+
+/** The row in force for `key` on `day`, or undefined when none has started yet. */
+export function settingOn(rows: readonly SettingRow[], key: string, day: IsoDate): SettingRow | undefined {
+	let found: SettingRow | undefined;
+	for (const row of rows) {
+		if (row.key !== key || row.effectiveFrom > day) continue;
+		if (found === undefined || row.effectiveFrom > found.effectiveFrom) found = row;
+	}
+	return found;
+}
+
+function requireSetting(rows: readonly SettingRow[], key: string, day: IsoDate): SettingRow {
+	const row = settingOn(rows, key, day);
+	if (row === undefined) throw new RangeError(`Setting "${key}" has no value in force on ${day}`);
+	return row;
+}
+
+/** A money setting: whole cents written as digits (a leading minus is allowed). */
+export function settingCents(rows: readonly SettingRow[], key: string, day: IsoDate): number {
+	const { value } = requireSetting(rows, key, day);
+	if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+		throw new RangeError(`Setting "${key}" must be whole cents, got ${JSON.stringify(value)}`);
+	}
+	return Number(value);
+}
+
+/** Every value a money setting has had, with the day each took effect (oldest first): the forecast reads them all. */
+export function settingCentsHistory(
+	rows: readonly SettingRow[],
+	key: string,
+): { readonly from: IsoDate; readonly cents: number }[] {
+	return rows
+		.filter((row) => row.key === key)
+		.sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0))
+		.map((row) => {
+			if (!/^-?\d+$/.test(row.value) || !Number.isSafeInteger(Number(row.value))) {
+				throw new RangeError(`Setting "${key}" must be whole cents, got ${JSON.stringify(row.value)}`);
+			}
+			return { from: parseIsoDate(row.effectiveFrom), cents: Number(row.value) };
+		});
+}
+
+/** A whole-number setting, 0 or more (a count of days). */
+export function settingCount(rows: readonly SettingRow[], key: string, day: IsoDate): number {
+	const { value } = requireSetting(rows, key, day);
+	if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+		throw new RangeError(`Setting "${key}" must be a whole number, got ${JSON.stringify(value)}`);
+	}
+	return Number(value);
+}
+
+/** A list setting: a JSON array of strings. */
+export function settingList(rows: readonly SettingRow[], key: string, day: IsoDate): string[] {
+	const { value } = requireSetting(rows, key, day);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(value);
+	} catch {
+		throw new RangeError(`Setting "${key}" must be a JSON list of words`);
+	}
+	if (!Array.isArray(parsed) || !parsed.every((word): word is string => typeof word === "string")) {
+		throw new RangeError(`Setting "${key}" must be a JSON list of words`);
+	}
+	return parsed;
+}
+
+/** A text setting (a time zone, a person id, a mode). */
+export function settingText(rows: readonly SettingRow[], key: string, day: IsoDate): string {
+	return requireSetting(rows, key, day).value;
+}
+
+/** The setting keys the Worker reads. Ids are stable; labels rename. */
+export const SETTING_KEYS = {
+	timeZone: "time_zone",
+	cushion: "cushion",
+	escrow: "escrow",
+	setAside: "set_aside",
+	familyLoanOwed: "family_loan_owed",
+	mortgageWords: "mortgage_words",
+	paycheckWords: "paycheck_words",
+	virtualCardOwner: "virtual_card_owner",
+	reconcileMode: "reconcile_mode",
+	rollCapDays: "roll_cap_days",
+	bankVirtualCardStart: "bank_virtual_card_start",
+	bankVirtualCardMarker: "bank_virtual_card_marker",
+	bankDebitLeads: "bank_debit_leads",
+	bankCardWord: "bank_card_word",
+	bankPlaceCodes: "bank_place_codes",
+	bankTransferWords: "bank_transfer_words",
+} as const;
+
+/** `reconcile_mode`: live writes, dry-run only reports, off never runs. */
+export const RECONCILE_MODES = ["live", "dry-run", "off"] as const;
+export type ReconcileMode = (typeof RECONCILE_MODES)[number];
+
+/** The household settings as the money rules need them, as of one day. */
+export interface HouseholdSettings {
+	readonly timeZone: string;
+	readonly cushionCents: number;
+	readonly escrowCents: number;
+	readonly setAsideCents: number;
+	readonly familyLoanOwedCents: number;
+	readonly mortgageWords: readonly string[];
+	readonly paycheckWords: readonly string[];
+	readonly virtualCardOwner: string;
+	readonly reconcileMode: ReconcileMode;
+	readonly rollCapDays: number;
+	readonly bankLineWords: BankLineWords;
+}
+
+/** Reads every key the Worker needs as of `day`. Throws (naming the key) when one has no value in force. */
+export function householdSettings(rows: readonly SettingRow[], day: IsoDate): HouseholdSettings {
+	const mode = settingText(rows, SETTING_KEYS.reconcileMode, day);
+	const reconcileMode = RECONCILE_MODES.find((m) => m === mode);
+	if (reconcileMode === undefined) {
+		throw new RangeError(
+			`Setting "${SETTING_KEYS.reconcileMode}" must be live, dry-run or off, got ${JSON.stringify(mode)}`,
+		);
+	}
+	return {
+		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
+		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
+		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
+		setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day),
+		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
+		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
+		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
+		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
+		reconcileMode,
+		rollCapDays: settingCount(rows, SETTING_KEYS.rollCapDays, day),
+		bankLineWords: {
+			virtualCard: {
+				start: settingText(rows, SETTING_KEYS.bankVirtualCardStart, day),
+				marker: settingText(rows, SETTING_KEYS.bankVirtualCardMarker, day),
+			},
+			debitLeads: settingList(rows, SETTING_KEYS.bankDebitLeads, day),
+			cardWord: settingText(rows, SETTING_KEYS.bankCardWord, day),
+			placeCodes: settingList(rows, SETTING_KEYS.bankPlaceCodes, day),
+			transferWords: settingList(rows, SETTING_KEYS.bankTransferWords, day),
+		},
+	};
+}

@@ -31,6 +31,7 @@ export {
 	isLocked,
 	isLockedDay,
 	newTypedEntry,
+	recordBalanceOnDay,
 	setBankAmount,
 	unlock,
 	type Entry,
@@ -66,8 +67,10 @@ export {
 } from "./owners.ts";
 export {
 	isInLockWindow,
+	lockWindow,
 	mortgagePaydayShifts,
 	mortgagePot,
+	type LockWindow,
 	type MortgageEntry,
 	type MortgageKind,
 } from "./mortgage.ts";

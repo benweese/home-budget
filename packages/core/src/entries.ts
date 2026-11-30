@@ -146,6 +146,34 @@ export function bankBalanceOnDay(
 }
 
 /**
+ * The record's balance at the end of `day` (today or earlier), worked back from today's posted bank balance: a
+ * Posted entry dated today or earlier is already in that balance, so each one after `day` comes off; an entry that
+ * hasn't posted isn't in it, so each one on or before `day` goes on (the record counts it from its day). An entry
+ * dated after today isn't in either. So the record matches the bank on a day exactly when nothing unposted sits on
+ * or before it and the Posted entries after it are the bank's own (see {@link bankBalanceOnDay}).
+ */
+export function recordBalanceOnDay(
+	day: IsoDate,
+	today: IsoDate,
+	todayPostedBalanceCents: number,
+	entries: readonly Pick<Entry, "date" | "amountCents" | "status">[],
+): number {
+	assertCents(todayPostedBalanceCents, "todayPostedBalanceCents");
+	if (daysBetween(day, today) < 0) throw new RangeError(`No balance yet for ${day}, after today (${today})`);
+	let balance = todayPostedBalanceCents;
+	for (const entry of entries) {
+		assertCents(entry.amountCents, "amountCents");
+		if (entry.status === "posted") {
+			if (daysBetween(day, entry.date) > 0 && daysBetween(entry.date, today) >= 0)
+				balance -= entry.amountCents;
+		} else if (daysBetween(entry.date, day) >= 0) {
+			balance += entry.amountCents;
+		}
+	}
+	return balance;
+}
+
+/**
  * A locked day: every entry on it is locked (Posted and confirmed by reconcile), and the day's ending balance
  * matches the bank's. A day with no entries never locks (there'd be nothing to unlock). Unlocking a day
  * unlocks its entries.

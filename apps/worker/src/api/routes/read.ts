@@ -1,0 +1,164 @@
+/**
+ * The read routes any signed-in person may call. What a response shows can still depend on the viewer: a private
+ * envelope's name, the trust balance (an Admin sees it; a Member sees only the mortgage pot) and the job-health
+ * detail.
+ */
+
+import { addDays, daysBetween, type IsoDate } from "@home-budget/core";
+import { Hono } from "hono";
+import { permissionsFor } from "../access.ts";
+import type { AppEnv } from "../env.ts";
+import { ApiError } from "../errors.ts";
+import { dashboardResponse } from "../dashboard.ts";
+import { loadHousehold } from "../load.ts";
+import { householdForecast } from "../model.ts";
+import { privacyFor } from "../privacy.ts";
+import { jobHealthView, loadJobHealth } from "../reconcile-data.ts";
+import {
+	MAX_ENTRY_RANGE_DAYS,
+	dashboardQuery,
+	emptyQuery,
+	entriesQuery,
+	envelopesQuery,
+	forecastQuery,
+	validate,
+} from "../schemas.ts";
+import {
+	balancesResponse,
+	entryViews,
+	envelopesResponse,
+	filterEntries,
+	forecastResponse,
+	mortgageResponse,
+	settingsOn,
+} from "../views.ts";
+
+/** The days /api/entries covers when the request names none: a month back to a month ahead. */
+export const DEFAULT_ENTRY_WINDOW_DAYS = 30;
+
+export const readRoutes = new Hono<AppEnv>()
+	.get("/me", validate("query", emptyQuery), (c) => {
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		return c.json({
+			person: { id: viewer.id, name: viewer.name },
+			role: viewer.role,
+			// What the person may open: false means the route answers 403 (the screen should hide it).
+			can: permissionsFor(viewer.role),
+			now: {
+				instant: clock.now.toISOString(),
+				today: clock.today,
+				timeZone: clock.timeZone,
+				overridden: clock.overridden,
+			},
+		});
+	})
+
+	.get("/people", validate("query", emptyQuery), async (c) => {
+		const household = await loadHousehold(c.get("db"));
+		return c.json({
+			people: household.people.map((p) => ({
+				id: p.id,
+				name: p.name,
+				// No role = no login (a child). The login's identity never leaves the database.
+				role: p.role,
+				tag: p.tag,
+			})),
+		});
+	})
+
+	.get("/entries", validate("query", entriesQuery), async (c) => {
+		const query = c.req.valid("query");
+		const clock = c.get("clock");
+		const from: IsoDate = query.from ?? addDays(clock.today, -DEFAULT_ENTRY_WINDOW_DAYS);
+		const to: IsoDate = query.to ?? addDays(clock.today, DEFAULT_ENTRY_WINDOW_DAYS);
+		if (daysBetween(from, to) < 0) {
+			throw new ApiError(400, "invalid_request", "Some of what you sent isn't valid.", [
+				{ path: "to", message: "The last day can't be before the first." },
+			]);
+		}
+		if (daysBetween(from, to) > MAX_ENTRY_RANGE_DAYS) {
+			throw new ApiError(400, "invalid_request", "Some of what you sent isn't valid.", [
+				{ path: "to", message: `Ask for ${String(MAX_ENTRY_RANGE_DAYS)} days or fewer at a time.` },
+			]);
+		}
+		const household = await loadHousehold(c.get("db"));
+		const matching = filterEntries(household, {
+			from,
+			to,
+			status: query.status,
+			source: query.source,
+			needsNote: query.needsNote,
+			owner: query.owner,
+		});
+		return c.json({ from, to, entries: entryViews(household, clock, c.get("viewer"), matching) });
+	})
+
+	.get("/envelopes", validate("query", envelopesQuery), async (c) => {
+		const query = c.req.valid("query");
+		const clock = c.get("clock");
+		const household = await loadHousehold(c.get("db"));
+		return c.json(
+			envelopesResponse(
+				household,
+				clock,
+				c.get("viewer"),
+				query.date ?? clock.today,
+				query.includeClosed ?? false,
+			),
+		);
+	})
+
+	.get("/forecast", validate("query", forecastQuery), async (c) => {
+		const { days } = c.req.valid("query");
+		const clock = c.get("clock");
+		const household = await loadHousehold(c.get("db"));
+		const settings = settingsOn(household, clock);
+		return c.json(
+			forecastResponse(
+				householdForecast(household, clock.today),
+				settings,
+				days ?? 90,
+				privacyFor(household, c.get("viewer")),
+			),
+		);
+	})
+
+	.get("/balances", validate("query", emptyQuery), async (c) => {
+		const clock = c.get("clock");
+		const household = await loadHousehold(c.get("db"));
+		return c.json(balancesResponse(household, clock, c.get("viewer"), settingsOn(household, clock)));
+	})
+
+	.get("/mortgage", validate("query", emptyQuery), async (c) => {
+		const clock = c.get("clock");
+		const household = await loadHousehold(c.get("db"));
+		const forecast = householdForecast(household, clock.today);
+		return c.json(mortgageResponse(household, clock, forecast, settingsOn(household, clock)));
+	})
+
+	.get("/job-health", validate("query", emptyQuery), async (c) => {
+		const clock = c.get("clock");
+		const db = c.get("db");
+		const [household, record] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
+		return c.json(jobHealthView(record, settingsOn(household, clock).reconcileMode, clock, c.get("viewer")));
+	})
+
+	.get("/dashboard", validate("query", dashboardQuery), async (c) => {
+		const { layout } = c.req.valid("query");
+		const clock = c.get("clock");
+		const viewer = c.get("viewer");
+		const db = c.get("db");
+		const [household, record] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
+		const settings = settingsOn(household, clock);
+		return c.json(
+			dashboardResponse(layout ?? viewer.role, {
+				household,
+				clock,
+				viewer,
+				settings,
+				forecast: householdForecast(household, clock.today),
+				jobHealth: jobHealthView(record, settings.reconcileMode, clock, viewer),
+			}),
+		);
+	});

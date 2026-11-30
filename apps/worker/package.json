@@ -5,13 +5,24 @@
 	"scripts": {
 		"dev": "wrangler dev",
 		"cf-typegen": "wrangler types",
-		"typecheck": "tsc --noEmit -p ."
+		"dev:token": "node scripts/stub-token.mjs",
+		"typecheck": "tsc --noEmit -p .",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate:local": "wrangler d1 migrations apply DB --local",
+		"db:seed:local": "node scripts/write-seed-sql.mjs && wrangler d1 execute DB --local --file=.wrangler/seed.sql",
+		"db:reset:local": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate:local && npm run db:seed:local"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "1.9.2",
+		"@home-budget/mocks": "*",
+		"drizzle-kit": "0.31.11",
 		"wrangler": "4.168.0"
 	},
 	"dependencies": {
-		"hono": "4.13.22"
+		"@home-budget/core": "*",
+		"@hono/zod-validator": "0.9.1",
+		"drizzle-orm": "0.45.4",
+		"hono": "4.13.22",
+		"zod": "4.6.6"
 	}
 }
