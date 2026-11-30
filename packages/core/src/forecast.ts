@@ -9,9 +9,12 @@
  *   (Planned, Charged or Pending that never rolled) counts today and is marked past due.
  * - **Recurring items** on their schedule (after the weekend / holiday shift), except an occurrence an entry
  *   already stands for (the entry names the item and the scheduled date, so a rolled entry still counts once).
- *   A set-aside item takes its amount from the `set_aside` setting in force that day, not from the item.
+ *   A set-aside item takes its amount from the `set_aside` setting in force on the day it's paid (after the
+ *   shift), not from the item and not on its scheduled date.
  * - **Envelope reserves** ({@link envelopeReserve}): each period's reserve lands on the period's first day, or
- *   today when that day has passed. Future periods hold their full amount.
+ *   today when that day has passed. It holds what's left as of today (charges dated after today don't reduce
+ *   it), so a planned charge dated later this week or in a future week counts on top of the reserve: the
+ *   forecast leans cautious there, as the Sheet's placeholders did.
  *
  * The result carries the balances in the shape the spend check reads ({@link DailyBalance}) and the mortgage
  * facts it needs, so `checkCashFlow` runs over it unchanged.
@@ -210,10 +213,12 @@ export function buildForecast(input: ForecastInput): Forecast {
 			potEntries.push({ date: entry.date, amountCents: entry.amountCents, kind: entry.mortgage });
 		}
 		const paycheck = entry.recurring ? items.get(entry.recurring.itemId)?.paycheck : undefined;
-		mark(entry.date, paycheck);
+		const postedByToday = entry.status === "posted" && daysBetween(entry.date, today) >= 0;
+		const pastDue = !postedByToday && daysBetween(entry.date, today) > 0;
+		// A past-due paycheck lands today, so today is its payday; one posted before today is no payday here.
+		mark(pastDue ? today : entry.date, paycheck);
 		// Posted by today: the bank's balance already has it.
-		if (entry.status === "posted" && daysBetween(entry.date, today) >= 0) continue;
-		const pastDue = daysBetween(entry.date, today) > 0;
+		if (postedByToday) continue;
 		const line: EntryLine = {
 			kind: "entry",
 			entryId: entry.id,
