@@ -47,6 +47,8 @@ export const settings: {
 	readonly familyLoanOwedCents: number;
 	/** Words that make a note or transfer memo mortgage money (typos included). */
 	readonly mortgageWords: readonly string[];
+	/** Words that make money in a paycheck, which reconcile keeps on its posted day. */
+	readonly paycheckWords: readonly string[];
 } = {
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
@@ -54,6 +56,7 @@ export const settings: {
 	setAsideCents: 72_500,
 	familyLoanOwedCents: 1_300_000,
 	mortgageWords: ["mortgage", "mortage"],
+	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],
 };
 
 export const ownerSettings: OwnerSettings = { virtualCardOwner: "gomez" };
@@ -387,4 +390,35 @@ export const checkingBankItems: readonly BankItem[] = [
 		posted: d("2026-12-04"),
 		pending: false,
 	},
+];
+
+const monday = (id: string, cents: number, description: string): BankItem => ({
+	id,
+	amountCents: cents,
+	description,
+	posted: d("2026-12-07"),
+	pending: false,
+});
+
+/**
+ * Checking-account bank items posted Monday Dec 7 after the weekend, in the bank's order: seven card charges from
+ * Sat Dec 5 to Mon Dec 7, and a dividend.
+ */
+export const mondayBankItems: readonly BankItem[] = [
+	monday(
+		"chk-2001",
+		-3_150,
+		"Purchase authorized on 12/05 Graveside Grocer Gloomsville NJ S100000011 Card 1313",
+	),
+	monday("chk-2002", -1_200, "Purchase authorized on 12/05 Ravens Roost Gloomsville NJ Card 1031"),
+	monday("chk-2003", -4_480, "Purchase authorized on 12/05 Graveside Fuel Gloomsville NJ Card 1313"),
+	monday("chk-2004", -2_600, "Purchase authorized on 12/06 Hemlock & Co Gloomsville NJ S100000012 Card 1031"),
+	monday("chk-2005", 200_000, "NIGHTSHADE HOLDINGS DIVIDEND 120726 REF 0003"),
+	monday("chk-2006", -950, "Purchase authorized on 12/06 Ravens Roost Gloomsville NJ Card 1313"),
+	monday(
+		"chk-2007",
+		-1_875,
+		"Purchase authorized on 12/07 Graveside Grocer Gloomsville NJ S100000013 Card 1031",
+	),
+	monday("chk-2008", -700, "Purchase authorized on 12/07 Ravens Roost Gloomsville NJ Card 1031"),
 ];

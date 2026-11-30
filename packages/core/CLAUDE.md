@@ -35,6 +35,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   amount, a 2–3 part split from one source, then amount differs), one-to-one, closest dates first (the split
   pass goes in record order), within `RECONCILE_TOLERANCE_DAYS`. Entries are any `RecordEntry` (id, date, cents,
   note). `postedThrough`, `balanceCheck` and `reconcileWindowStart` set up a run. Nothing here writes.
+- **Reconcile placement:** `placementDates(bankItems, match, paycheckWords, words)` gives each posted bank item its
+  day: weekend / holiday spread by count in bank order, paychecks and splits kept, card lines moved to their purchase
+  day when it's in another envelope week (`spreadPostings`, `purchaseDate`, `postingCoveredDays`).
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

@@ -34,6 +34,7 @@ import {
 	newTypedEntry,
 	nextBusinessDay,
 	parseIsoDate,
+	placementDates,
 	readNoteTags,
 	readTransferLine,
 	reconcileMatch,
@@ -61,6 +62,7 @@ import {
 	demoToday,
 	entries,
 	envelopes,
+	mondayBankItems,
 	mortgageEntries,
 	moves,
 	movementRows,
@@ -82,7 +84,6 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-080": "pending lifecycle: not built yet",
 	"MR-082": "pending lifecycle: not built yet",
 	"MR-083": "reconcile roll forward: not built yet",
-	"MR-085": "reconcile weekend placement: not built yet",
 };
 
 const covered = new Set<string>();
@@ -435,6 +436,26 @@ describe("Pending lifecycle and reconcile", () => {
 				{ how: "split", parts: 2, bank: { amountCents: 110_000 } },
 			]);
 			expect(pairFor("Hemlock")).toMatchObject([{ how: "exact", gapDays: 2, bank: { amountCents: -4_200 } }]);
+		},
+	);
+
+	rule(
+		"MR-085",
+		"7 charges posting Mon spread 3 / 2 / 2 over Sat / Sun / Mon; the dividend stays on Mon",
+		() => {
+			const window = { from: d("2026-12-01"), to: d("2026-12-07"), today: d("2026-12-07") };
+			const match = reconcileMatch(mondayBankItems, [], window, ctx);
+			const days = placementDates(mondayBankItems, match, settings.paycheckWords, bankLineWords);
+			expect(Object.fromEntries(days)).toEqual({
+				"chk-2001": "2026-12-05",
+				"chk-2002": "2026-12-05",
+				"chk-2003": "2026-12-05",
+				"chk-2004": "2026-12-06",
+				"chk-2005": "2026-12-07",
+				"chk-2006": "2026-12-06",
+				"chk-2007": "2026-12-07",
+				"chk-2008": "2026-12-07",
+			});
 		},
 	);
 });

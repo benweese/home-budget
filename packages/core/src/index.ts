@@ -121,6 +121,7 @@ export {
 	aliasRowProblems,
 	cardLast4,
 	debitMerchant,
+	debitMonthDay,
 	matchLine,
 	matchWords,
 	MOVEMENT_KINDS,
@@ -165,3 +166,11 @@ export {
 	type ReconcileWindow,
 	type RecordEntry,
 } from "./reconcile.ts";
+export {
+	isPaycheck,
+	placementDates,
+	postingCoveredDays,
+	purchaseDate,
+	spreadPostings,
+	type PlacementItem,
+} from "./placement.ts";
