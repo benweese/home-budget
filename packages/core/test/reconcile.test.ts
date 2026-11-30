@@ -654,6 +654,39 @@ describe("reconcileMatch: sources and pass order", () => {
 	});
 });
 
+describe("reconcileMatch: a card line's purchase date", () => {
+	it("counts the gap from the purchase date too, however late the bank posts", () => {
+		const r = match(
+			[
+				bank(
+					"b1",
+					-4_200,
+					"Purchase authorized on 12/02 Hemlock & Co Gloomsville NJ Card 1313",
+					"2026-12-08",
+				),
+			],
+			[entry("e1", "2026-12-02", -4_200, "Hemlock & Co")],
+		);
+		expect(r.matched).toMatchObject([{ how: "exact", gapDays: 0 }]);
+	});
+
+	it("a pending card line with no dates counts from its purchase date as well as today", () => {
+		const r = match(
+			[
+				bank(
+					"b1",
+					-4_200,
+					"Purchase authorized on 12/04 Hemlock & Co Gloomsville NJ Card 1313",
+					undefined,
+					true,
+				),
+			],
+			[entry("e1", "2026-12-04", -4_200, "Hemlock & Co")],
+		);
+		expect(r.matched).toMatchObject([{ how: "exact", gapDays: 0 }]);
+	});
+});
+
 describe("reconcileCounts", () => {
 	it("counts each list and the pending bank items among them", () => {
 		const r = match(

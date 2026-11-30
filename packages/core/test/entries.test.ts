@@ -56,6 +56,8 @@ describe("newTypedEntry", () => {
 describe("changeStatus", () => {
 	it.each<[EntryStatus, EntryStatus, "hand" | "bank"]>([
 		["planned", "charged", "hand"],
+		["planned", "pending", "bank"],
+		["planned", "posted", "bank"],
 		["charged", "pending", "hand"],
 		["charged", "pending", "bank"],
 		["charged", "posted", "hand"],
@@ -70,7 +72,7 @@ describe("changeStatus", () => {
 	it.each<[EntryStatus, EntryStatus, "hand" | "bank"]>([
 		["planned", "charged", "bank"], // only by hand
 		["pending", "charged", "hand"], // only when the bank item vanishes
-		["planned", "pending", "bank"],
+		["planned", "pending", "hand"], // only when the bank matches it
 		["planned", "posted", "hand"],
 		["posted", "pending", "bank"],
 		["posted", "charged", "hand"],

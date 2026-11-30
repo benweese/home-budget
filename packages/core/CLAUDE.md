@@ -38,6 +38,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
 - **Reconcile placement:** `placementDates(bankItems, match, paycheckWords, words)` gives each posted bank item its
   day: weekend / holiday spread by count in bank order, paychecks and splits kept, card lines moved to their purchase
   day when it's in another envelope week (`spreadPostings`, `purchaseDate`, `postingCoveredDays`).
+- **Reconcile write plan:** `reconcilePlan(bankItems, match, window, ctx, paycheckWords)` lists adds, updates and
+  skipped changes (with the entry rules' reason) for a run; `reconcileNote` writes notes the next run reads back.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

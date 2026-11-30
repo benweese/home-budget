@@ -1,0 +1,182 @@
+/**
+ * Reconcile, the write plan: what a run would add and change, from the matcher's result and the placement days.
+ * Every change goes through the entry rules ({@link changeStatus}, {@link setBankAmount},
+ * {@link confirmByReconcile}); what they refuse is listed as skipped with the reason. Pure: nothing is written here.
+ */
+
+import { readTransferLine } from "./accounts.ts";
+import { daysBetween, type IsoDate } from "./dates.ts";
+import {
+	changeStatus,
+	confirmByReconcile,
+	isAmountChanged,
+	isLocked,
+	setBankAmount,
+	type Entry,
+	type EntryStatus,
+} from "./entries.ts";
+import { matchLine } from "./matching.ts";
+import { placementDates } from "./placement.ts";
+import type { BankItem, MatchContext, ReconcileMatch, ReconcileWindow, RecordEntry } from "./reconcile.ts";
+
+/** An entry as reconcile sees it: its id and note, and its status fields. */
+export type ReconcileEntry = RecordEntry & Entry;
+
+/** A bank item missing from the record, to add as a new entry. */
+export interface ReconcileAdd {
+	readonly bank: BankItem;
+	readonly entry: Entry;
+	readonly note: string;
+}
+
+/** An entry the bank changes: its status, amount, day or confirmation. */
+export interface ReconcileUpdate<T extends ReconcileEntry> {
+	/** The bank item (for a split, its first part). */
+	readonly bank: BankItem;
+	readonly before: T;
+	readonly after: Entry;
+}
+
+/** A change the entry rules refused. */
+export interface ReconcileSkip<T extends ReconcileEntry> {
+	readonly bank: BankItem;
+	readonly entry: T;
+	readonly reason: string;
+}
+
+/** What a run would write. */
+export interface ReconcilePlan<T extends ReconcileEntry> {
+	readonly adds: ReconcileAdd[];
+	readonly updates: ReconcileUpdate<T>[];
+	readonly skipped: ReconcileSkip<T>[];
+}
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * The note for an entry reconcile adds, written so the next run reads it as the same merchant: a trust or savings
+ * transfer's movement ("Savings in"; a mortgage set-aside is "Mortgage set-aside"), else the Money movements row's
+ * match, else the alias's merchant, else the merchant part of the line.
+ */
+export function reconcileNote(bank: BankItem, ctx: MatchContext): string {
+	const transfer = readTransferLine(
+		bank.description,
+		bank.amountCents,
+		ctx.accounts,
+		ctx.words,
+		ctx.mortgageWords,
+	);
+	if (transfer) return transfer.kind === "set-aside" ? "Mortgage set-aside" : capitalized(transfer.movement);
+	const read = matchLine(bank.description, bank.amountCents, ctx.aliases, ctx.movements, ctx.words);
+	if (read.kind === "movement") return read.row.match;
+	return read.merchant;
+}
+
+const sameEntry = (a: Entry, b: Entry): boolean =>
+	a.date === b.date &&
+	a.amountCents === b.amountCents &&
+	a.status === b.status &&
+	a.previousAmountCents === b.previousAmountCents &&
+	a.confirmed === b.confirmed;
+
+/** The status fields of a reconcile entry. */
+function entryOf(e: ReconcileEntry): Entry {
+	return {
+		date: e.date,
+		amountCents: e.amountCents,
+		status: e.status,
+		source: e.source,
+		...(e.previousAmountCents === undefined ? {} : { previousAmountCents: e.previousAmountCents }),
+		confirmed: e.confirmed,
+	};
+}
+
+/**
+ * The plan for one run.
+ * - **Adds:** a missing posted item goes on its placement day (its posted day when that's before the window), Posted
+ *   and confirmed; a missing pending item goes on today as Pending.
+ * - **Updates:** a matched entry goes to Pending while its bank item is pending (amount and day untouched), and to
+ *   Posted once it posts, with the bank's amount when it differs. A posted entry moves to its placement day unless
+ *   that's before the window, it's a split, or it was locked or amount-changed before this run. It's confirmed unless
+ *   its amount is changed. A split updates its entry once and stays Pending while any part is pending.
+ * - **Skipped:** changes the entry rules refuse (a locked entry the bank changed or shows pending, a hand-posted entry
+ *   gone pending).
+ *
+ * @param bankItems The run's bank items, in the bank's order.
+ * @param match What {@link reconcileMatch} made of them.
+ * @param window The run's window and today.
+ * @param ctx The household's matching tables and words.
+ * @param paycheckWords Words that make money in a paycheck (kept on its posted day).
+ */
+export function reconcilePlan<T extends ReconcileEntry>(
+	bankItems: readonly BankItem[],
+	match: ReconcileMatch<T>,
+	window: ReconcileWindow,
+	ctx: MatchContext,
+	paycheckWords: readonly string[],
+): ReconcilePlan<T> {
+	const days = placementDates(bankItems, match, paycheckWords, ctx.words);
+	const inWindow = (day: IsoDate | undefined): day is IsoDate =>
+		day !== undefined && daysBetween(window.from, day) >= 0;
+
+	const adds = match.missing.map((bank): ReconcileAdd => {
+		const placed = days.get(bank.id);
+		const date =
+			bank.pending || bank.posted === undefined ? window.today : inWindow(placed) ? placed : bank.posted;
+		const status: EntryStatus = bank.pending ? "pending" : "posted";
+		return {
+			bank,
+			note: reconcileNote(bank, ctx),
+			entry: { date, amountCents: bank.amountCents, status, source: "bank", confirmed: status === "posted" },
+		};
+	});
+
+	const pairs = [
+		...match.matched.map((p) => ({ bank: p.bank, entry: p.entry, split: p.how === "split", differs: false })),
+		...match.amountDiffers.map((p) => ({ bank: p.bank, entry: p.entry, split: false, differs: true })),
+	];
+	const updates: ReconcileUpdate<T>[] = [];
+	const skipped: ReconcileSkip<T>[] = [];
+	const seen = new Set<string>();
+	for (const pair of pairs) {
+		if (seen.has(pair.entry.id)) continue;
+		seen.add(pair.entry.id);
+		const parts = pair.split
+			? pairs.filter((p) => p.entry.id === pair.entry.id).map((p) => p.bank)
+			: [pair.bank];
+		const posted = parts.every((b) => !b.pending);
+		const before = entryOf(pair.entry);
+		const skip = (reason: string): void => {
+			skipped.push({ bank: pair.bank, entry: pair.entry, reason });
+		};
+		if (isLocked(before) && posted && !pair.differs) continue;
+		let after = before;
+		const target: EntryStatus = posted ? "posted" : "pending";
+		if (after.status !== target) {
+			const r = changeStatus(after, target, "bank");
+			if (!r.ok) {
+				skip(r.reason);
+				continue;
+			}
+			after = r.entry;
+		}
+		if (posted) {
+			if (pair.differs) {
+				const r = setBankAmount(after, pair.bank.amountCents);
+				if (!r.ok) {
+					skip(r.reason);
+					continue;
+				}
+				after = r.entry;
+			}
+			const placed = days.get(pair.bank.id);
+			if (!pair.split && !isAmountChanged(before) && inWindow(placed)) after = { ...after, date: placed };
+			if (!isAmountChanged(after)) {
+				const r = confirmByReconcile(after);
+				if (r.ok) after = r.entry;
+			}
+		}
+		if (!sameEntry(before, after)) updates.push({ bank: pair.bank, before: pair.entry, after });
+	}
+	return { adds, updates, skipped };
+}

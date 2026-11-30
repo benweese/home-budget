@@ -42,12 +42,12 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 ## Entries
 
 - **MR-030: Status.** An entry is Planned, Charged, Pending or Posted.
-  - Planned → Charged only by hand.
+  - Planned → Charged only by hand; Planned → Pending or Posted only by the bank, when reconcile matches a Planned entry (a forecast, a recurring item or a future-dated one).
   - Charged → Pending and Pending/Charged → Posted by the bank or by hand.
   - Pending → Charged only when the bank item vanishes.
   - A new entry today or earlier starts Charged; a future-dated one starts Planned.
   - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
-- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile will enforce this; it isn't built yet.
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile's write plan follows this; the expected final amount isn't built yet.
   - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
 - **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
   - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
@@ -134,7 +134,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 
 ## Pending lifecycle and reconcile
 
-Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, and weekend placement (MR-085) in `packages/core/src/placement.ts`. The other rules here aren't in the code yet.
+Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, weekend placement (MR-085) in `packages/core/src/placement.ts`, and the write plan (MR-080: adding missing items, Pending → Posted) in `packages/core/src/writes.ts`. The other rules here aren't in the code yet.
 
 - **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
   - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.
@@ -144,7 +144,7 @@ Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, and weekend pl
   - Example: a $12 Hemlock & Co. pending vanishes on Dec 2 and never posts. It's Charged again, and on Dec 9 Gomez is asked "Drop this?".
 - **MR-083: Roll forward.** Unposted entries move to the next day when matched to a pending charge, or the next business day when nothing matches, for up to `roll_cap_days` business days (default 3). After that they stay put and are listed as "Didn't post". Paychecks don't use the roll cap: a missing paycheck waits one business day, then is listed for the admin.
   - Example: a $35 manicure on Sat Dec 5 with no bank item rolls, as the bank posts later days, to Mon Dec 7, Tue Dec 8 and Wed Dec 9 (three business days). If it still hasn't posted after that, it stays on Dec 9 and is listed as "Didn't post".
-- **MR-084: Matching.** Four passes within ±3 days, one-to-one: amount + merchant, amount only, a 2–3 part split from one source adding up to the cent, then the same merchant with a different amount. Passes 1, 2 and 4 take the closest dates first; the split pass takes entries in record order. A source is a trust or savings transfer's account (for the trust, also whether the memo has a mortgage word), a money movement, an alias's merchant, or else the first three words of a card line's merchant part, or of any other line its first three words without digits. So any other lines that share their first three words, such as transfers from accounts not in the Accounts list, count as one source.
+- **MR-084: Matching.** Four passes within ±3 days of the bank item's transacted or posted date, or a card line's purchase date, one-to-one: amount + merchant, amount only, a 2–3 part split from one source adding up to the cent, then the same merchant with a different amount. Passes 1, 2 and 4 take the closest dates first; the split pass takes entries in record order. A source is a trust or savings transfer's account (for the trust, also whether the memo has a mortgage word), a money movement, an alias's merchant, or else the first three words of a card line's merchant part, or of any other line its first three words without digits. So any other lines that share their first three words, such as transfers from accounts not in the Accounts list, count as one source.
   - Example: a $3,100 dividends entry matches two bank deposits from the same source of $2,000 and $1,100 (a split). A $42 Hemlock & Co. entry matches a $42 Hemlock & Co. line two days later.
 - **MR-085: Weekend placement.** Posts on a day that covers closed days are spread by count over those days, in the bank's order, the earlier days taking the extra ones. Paychecks (money in with a paycheck word from settings in the bank line or the matched note) and splits stay on the posted date. A card line whose purchase date ("authorized on MM/DD") is in another envelope week than its spread day goes on its purchase date.
   - Example: 7 charges posting Mon → 3 / 2 / 2 over Sat / Sun / Mon.

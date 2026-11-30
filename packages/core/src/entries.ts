@@ -58,6 +58,8 @@ export function isLocked(entry: Entry): boolean {
 /** Allowed status changes: from, to, and who may make each. */
 const TRANSITIONS: readonly (readonly [EntryStatus, EntryStatus, readonly StatusChangeBy[]])[] = [
 	["planned", "charged", ["hand"]],
+	["planned", "pending", ["bank"]],
+	["planned", "posted", ["bank"]],
 	["charged", "pending", ["hand", "bank"]],
 	["charged", "posted", ["hand", "bank"]],
 	["pending", "posted", ["hand", "bank"]],
@@ -65,9 +67,9 @@ const TRANSITIONS: readonly (readonly [EntryStatus, EntryStatus, readonly Status
 ];
 
 /**
- * Moves an entry to a new status. Planned → Charged is by hand only; Charged → Pending, Pending → Posted and
- * Charged → Posted by hand or the bank; Pending → Charged only when the bank item vanishes. A locked entry
- * can't change.
+ * Moves an entry to a new status. Planned → Charged is by hand only, and Planned → Pending or Posted by the bank
+ * only (reconcile matched a forecast entry); Charged → Pending, Pending → Posted and Charged → Posted by hand or the
+ * bank; Pending → Charged only when the bank item vanishes. A locked entry can't change.
  */
 export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy): EntryChange {
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
