@@ -61,7 +61,7 @@ describe("nameProblem", () => {
 		expect(nameProblem(last4, words)).toBe("digits only");
 		expect(nameProblem("&", words)).toBe("joining words only");
 		expect(nameProblem("And", words)).toBe("joining words only");
-		expect(nameProblem("the of a an", words)).toBe("joining words only");
+		expect(nameProblem("the of and &", words)).toBe("joining words only");
 		expect(nameProblem("x", words)).toBe("one letter");
 		expect(nameProblem("Card x", words)).toBe("one letter");
 	});
@@ -74,6 +74,12 @@ describe("nameProblem", () => {
 		expect(nameProblem("vcx", words)).toBe("boilerplate only");
 		expect(nameProblem("vcardco", words)).toBe("boilerplate only");
 		expect(nameProblem("Card", { ...words, cardWord: "Plastic" })).toBeUndefined();
+	});
+
+	it('keeps "A&W" and "A&P" as names: a letter beside a lone letter is a name', () => {
+		expect(nameProblem("A&W", words)).toBeUndefined();
+		expect(nameProblem("A&P", words)).toBeUndefined();
+		expect(nameProblem("a", words)).toBe("one letter");
 	});
 
 	it("lets real names through, including ones with a joining word or short parts", () => {
@@ -94,6 +100,10 @@ describe("fallbackNoteWords", () => {
 	it("uses every word when the 2+ character words are only joining or boilerplate words", () => {
 		expect(fallbackNoteWords("H&M", words)).toEqual(["h", "and", "m"]);
 		expect(fallbackNoteWords("Card H&M", words)).toEqual(["card", "h", "and", "m"]);
+	});
+
+	it('reads "A&W" by all its words', () => {
+		expect(fallbackNoteWords("A&W", words)).toEqual(["a", "and", "w"]);
 	});
 
 	it("is undefined for a name that can't name a merchant", () => {
@@ -265,10 +275,34 @@ describe("resolveMerchant", () => {
 	});
 });
 
+describe("resolveMerchant: names with a lone letter", () => {
+	const rows: AliasRow[] = [{ match: "A&W", merchant: "A&W" }];
+	it("resolves an alias for A&W to itself, from a note and from a card line", () => {
+		expect(resolve("A&W", -100, rows)).toMatchObject({ resolved: true, canonical: "A&W", source: "alias" });
+		expect(resolve(line("A&W Gloomsville"), -100, rows)).toMatchObject({ resolved: true, canonical: "A&W" });
+	});
+	it("lists an A&P note as no-match until mapped", () => {
+		expect(resolve("A&P", -100, rows)).toEqual({ resolved: false, reason: "no-match", name: "A&P" });
+	});
+});
+
 describe("canonicalOf", () => {
 	it("is the canonical name of a resolution, or undefined", () => {
 		expect(canonicalOf(resolve("Graveside"))).toBe("Graveside Grocer");
 		expect(canonicalOf(resolve("Ravens Roost"))).toBeUndefined();
+	});
+});
+
+describe("matchLine: tied aliases with spellings of one merchant", () => {
+	const rows: AliasRow[] = [
+		{ match: "Wal Mart", merchant: "Wal Mart" },
+		{ match: "Mart Wal", merchant: "Walmart" },
+	];
+	it('is not tied when the merchants differ only in spaces ("Wal Mart" = "Walmart")', () => {
+		const text = "Wal Mart Mart Wal";
+		expect(matchLine("Wal Mart", -100, rows.slice(0, 1), [], words)).not.toHaveProperty("tied");
+		expect(matchLine(text, -100, rows, [], words)).not.toHaveProperty("tied");
+		expect(resolve(text, -100, rows)).toMatchObject({ resolved: true, canonical: "Wal Mart" });
 	});
 });
 
@@ -367,15 +401,6 @@ describe("canonicalizeAll", () => {
 				entryIds: ["e4"],
 				count: 1,
 			},
-			{
-				key: "",
-				name: "",
-				reason: "suspect-name",
-				problem: "empty",
-				bankLineIds: [],
-				entryIds: ["e5"],
-				count: 1,
-			},
 		]);
 	});
 
@@ -423,6 +448,23 @@ describe("canonicalizeAll", () => {
 		expect(r.cleanupList).toMatchObject([{ entryIds: ["e1"] }]);
 	});
 
+	it("withCanonical drops a canonical name an item had when it no longer resolves", () => {
+		const stale = [
+			{ id: "b2", amountCents: -900, description: "x", canonical: "Old Name" },
+			{ id: "b1", amountCents: -800, description: "y", canonical: "Old Name" },
+			{ id: "b9", amountCents: -800, description: "z", canonical: "Kept" },
+			{ id: "b8", amountCents: -800, description: "w" },
+		];
+		const items = withCanonical(stale, result.bank);
+		expect(items).toEqual([
+			{ id: "b2", amountCents: -900, description: "x" },
+			{ id: "b1", amountCents: -800, description: "y", canonical: "Graveside Grocer" },
+			{ id: "b9", amountCents: -800, description: "z" },
+			{ id: "b8", amountCents: -800, description: "w" },
+		]);
+		expect(items.at(0)).not.toHaveProperty("canonical");
+	});
+
 	it("withCanonical sets the canonical name on resolved items only", () => {
 		const items = withCanonical(bankLines, result.bank);
 		expect(items.map((i) => i.canonical)).toEqual([
@@ -455,11 +497,12 @@ describe("canonicalizeAll: grouping", () => {
 			base,
 		).cleanupList;
 
-	it("keeps a card line's whole merchant part and a note's whole name as the key", () => {
+	it("keys a card line by its first three name words, a note by its whole name", () => {
 		const list = run(
 			[
 				{ id: "b1", amountCents: -100, description: line("Ravens Roost Gloomsville Annex") },
 				{ id: "b2", amountCents: -100, description: line("Ravens Roost Gloomsville Cellar") },
+				{ id: "b3", amountCents: -100, description: line("Ravens Roost Dunwich") },
 			],
 			[
 				["e1", "Ravens Roost Gloomsville Annex"],
@@ -467,10 +510,22 @@ describe("canonicalizeAll: grouping", () => {
 			],
 		);
 		expect(list.map((g) => [g.key, g.bankLineIds, g.entryIds])).toEqual([
-			["ravens roost gloomsville annex", ["b1"], ["e1"]],
-			["ravens roost gloomsville cellar", ["b2"], []],
+			["ravens roost gloomsville", ["b1", "b2"], []],
+			["ravens roost dunwich", ["b3"], []],
+			["ravens roost gloomsville annex", [], ["e1"]],
 			["ravens roost gloomsville crypt", [], ["e2"]],
 		]);
+	});
+
+	it("leaves a blank line and a note that was only tags off the list", () => {
+		const list = run(
+			[{ id: "b1", amountCents: -100, description: "  " }],
+			[
+				["e1", "#shopping"],
+				["e2", ""],
+			],
+		);
+		expect(list).toEqual([]);
 	});
 
 	it("keeps the digits in a note's name", () => {
@@ -535,6 +590,7 @@ describe("canonicalizeAll: grouping", () => {
 });
 
 describe("golden: the three known gaps", () => {
+	const none: AliasRow[] = [];
 	const ctx: MatchContext = { aliases: [], movements, words, accounts, mortgageWords: ["mortgage"] };
 	const window = { from: d("2026-12-01"), to: d("2026-12-10"), today: d("2026-12-10") };
 	const bank = (id: string, cents: number, description: string, posted: string): BankItem => ({
@@ -629,7 +685,7 @@ describe("golden: the three known gaps", () => {
 		const hmLine = line("H&M Gloomsville");
 
 		it('never pairs an "H&M" note with another "&" line, resolved or not', () => {
-			for (const rows of [[], [{ match: "Tom & Jerry", merchant: "Tomb & Jar" }]] as AliasRow[][]) {
+			for (const rows of [none, [{ match: "Tom & Jerry", merchant: "Tomb & Jar" }]]) {
 				const { match } = run(
 					rows,
 					[bank("b1", -2_500, andLine, "2026-12-03")],
@@ -653,7 +709,7 @@ describe("golden: the three known gaps", () => {
 		});
 
 		it("still pairs it with its own line, mapped or not", () => {
-			for (const rows of [[], [{ match: "H&M", merchant: "Haunt & Mirth" }]] as AliasRow[][]) {
+			for (const rows of [none, [{ match: "H&M", merchant: "Haunt & Mirth" }]]) {
 				const { match } = run(
 					rows,
 					[bank("b1", -2_500, hmLine, "2026-12-03")],
@@ -680,7 +736,7 @@ describe("golden: the three known gaps", () => {
 
 	describe('3. a note of just "Card"', () => {
 		it("never pairs with a same-sign card line at another amount", () => {
-			for (const rows of [[], [{ match: "Graveside", merchant: "Graveside Grocer" }]] as AliasRow[][]) {
+			for (const rows of [none, [{ match: "Graveside", merchant: "Graveside Grocer" }]]) {
 				const { match, named } = run(
 					rows,
 					[bank("b1", -3_100, line("Graveside Gloomsville"), "2026-12-03")],
@@ -783,5 +839,46 @@ describe("reconcileMatch with canonical names", () => {
 			ctx,
 		);
 		expect(r.amountDiffers).toHaveLength(1);
+	});
+
+	it('pairs an "A&W" note with its own line by words, and not with another "&" line', () => {
+		const own = reconcileMatch(
+			[item("b1", -1_000, line("A&W Restaurant Gloomsville"))],
+			[note("e1", -900, "A&W")],
+			window,
+			ctx,
+		);
+		expect(own.amountDiffers).toHaveLength(1);
+		const other = reconcileMatch(
+			[item("b1", -1_000, line("Tom & Jerry Gloomsville"))],
+			[note("e1", -900, "A&W")],
+			window,
+			ctx,
+		);
+		expect(other.amountDiffers).toEqual([]);
+	});
+
+	it("a note the tables name still pairs by its name, whatever the bank's own words in it", () => {
+		const table = {
+			...ctx,
+			movements: [...movements, { match: "transfer", moneyOut: "savings out" } as const],
+		};
+		const l = [item("b1", -3_000, "Online transfer to somewhere")];
+		const r = reconcileMatch(l, [note("e1", -2_500, "Transfer")], window, table);
+		expect(r.amountDiffers).toHaveLength(1);
+		const plain = reconcileMatch(l, [note("e1", -2_500, "Transfer")], window, ctx);
+		expect(plain.amountDiffers).toEqual([]);
+		const other = reconcileMatch(
+			[item("b1", -3_000, "Coffee beans")],
+			[note("e1", -2_500, "Transfer")],
+			window,
+			table,
+		);
+		expect(other.amountDiffers).toEqual([]);
+	});
+
+	it("a useless note name never pairs with a line of the same name either", () => {
+		const r = reconcileMatch([item("b1", -3_000, "Card")], [note("e1", -2_500, "Card")], window, ctx);
+		expect(r.amountDiffers).toEqual([]);
 	});
 });

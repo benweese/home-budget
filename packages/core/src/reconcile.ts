@@ -15,7 +15,7 @@ import {
 	type BankLineWords,
 	type MovementRow,
 } from "./matching.ts";
-import { fallbackNoteWords, sameCanonical } from "./merchants.ts";
+import { fallbackNoteWords, resolveMerchant, sameCanonical } from "./merchants.ts";
 import { purchaseDate } from "./placement.ts";
 import { stripNoteTags } from "./tags.ts";
 
@@ -136,6 +136,16 @@ function bankKey(item: BankItem, ctx: MatchContext): string {
 	return textKey(item.description, item.amountCents, ctx);
 }
 
+/** Whether an alias or a money movement says what a note is. */
+function resolvesToTable(note: string, amountCents: number, ctx: MatchContext): boolean {
+	return resolveMerchant(note, ctx.aliases, ctx.movements, {
+		amountCents,
+		words: ctx.words,
+		accounts: ctx.accounts,
+		mortgageWords: ctx.mortgageWords,
+	}).resolved;
+}
+
 /**
  * Same merchant? When both sides carry a canonical merchant, only that decides: equal is the same, different is
  * not. When either is missing (it resolved to nothing), the old way: the names agree as read here; or the note's
@@ -149,9 +159,11 @@ function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): bo
 	if (canonical !== undefined) return canonical;
 	const note = stripNoteTags(entry.note);
 	const noteWords = fallbackNoteWords(note, ctx.words);
-	if (noteWords === undefined) return false;
+	// A useless name (a lone "&", just "Card") never pairs by words, unless an alias or a movement says what it is.
+	if (noteWords === undefined && !resolvesToTable(note, entry.amountCents, ctx)) return false;
 	const key = textKey(note, entry.amountCents, ctx);
 	if (key !== "" && bankKey(item, ctx) === key) return true;
+	if (noteWords === undefined) return false;
 	const bankWords = matchWords(item.description);
 	return (
 		wordsMatch(

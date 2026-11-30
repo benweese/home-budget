@@ -279,7 +279,7 @@ export function matchLine(
 	let fits = tiedLongest(aliases, segment, carded);
 	if (fits.length === 0 && debit !== undefined) fits = tiedLongest(aliases, text, false);
 	const alias = fits.at(0);
-	const merchants = new Set(fits.map((row) => matchWords(row.merchant).join(" ")));
+	const merchants = new Set(fits.map((row) => matchWords(row.merchant).join("")));
 	const last4 = cardLast4(text, words);
 	return {
 		kind: "merchant",

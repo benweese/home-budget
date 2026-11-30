@@ -71,7 +71,7 @@ export interface ResolveContext {
 }
 
 /** Words that only join a name together. They never make a name. */
-const JOINING_WORDS: ReadonlySet<string> = new Set(["and", "the", "of", "a", "an"]);
+const JOINING_WORDS: ReadonlySet<string> = new Set(["and", "the", "of"]);
 
 /** The bank's own words from the settings: they say what kind of line it is, never who was paid. */
 function boilerplateWords(words: BankLineWords): ReadonlySet<string> {
@@ -246,7 +246,7 @@ export interface ItemResolution {
 
 /** One distinct name on the cleanup list, with everything that carries it. */
 export interface CleanupGroup {
-	/** The grouping key: the name's words (a bank line that isn't a card line: its first three words without digits). */
+	/** The grouping key: a note's name words; a bank line's first three words without digits (like a split's source). */
 	readonly key: string;
 	/** The name as first seen, for showing. */
 	readonly name: string;
@@ -296,11 +296,12 @@ export function canonicalizeAll(
 			entries: string[];
 		}
 	>();
-	const note = (side: "bank" | "entries", id: string, r: Resolution, isCardLine: boolean): void => {
+	const note = (side: "bank" | "entries", id: string, r: Resolution): void => {
 		if (r.resolved) return;
 		const ws = matchWords(r.name);
-		const whole = isCardLine || side === "entries";
-		const key = (whole ? ws : ws.filter((w) => !/\d/.test(w)).slice(0, 3)).join(" ");
+		// Nothing for a wizard to map: a blank line or a note that was only tags.
+		if (ws.length === 0) return;
+		const key = (side === "entries" ? ws : ws.filter((w) => !/\d/.test(w)).slice(0, 3)).join(" ");
 		const groupKey = `${r.reason}|${key}`;
 		const group = groups.get(groupKey) ?? { first: r, key, bank: [], entries: [] };
 		(side === "bank" ? group.bank : group.entries).push(id);
@@ -312,13 +313,7 @@ export function canonicalizeAll(
 			...ctx,
 			amountCents: line.amountCents,
 		});
-		const segment = matchLine(line.description, line.amountCents, aliases, movements, ctx.words);
-		note(
-			"bank",
-			line.id,
-			resolution,
-			segment.kind === "merchant" && segment.segment !== line.description.trim(),
-		);
+		note("bank", line.id, resolution);
 		return { id: line.id, resolution };
 	});
 	const resolvedEntries = entries.map((entry): ItemResolution => {
@@ -326,7 +321,7 @@ export function canonicalizeAll(
 			...ctx,
 			amountCents: entry.amountCents,
 		});
-		note("entries", entry.id, resolution, false);
+		note("entries", entry.id, resolution);
 		return { id: entry.id, resolution };
 	});
 
@@ -352,15 +347,18 @@ export function canonicalizeAll(
 
 /**
  * Items with their canonical names set, for reconcile ({@link reconcileMatch} reads `canonical`): a resolved item
- * gets its canonical name; one that didn't resolve gets none. Items keep everything else they had.
+ * gets its canonical name; one that didn't resolve (or has no resolution) gets none, and loses any it had. Items
+ * keep everything else they had.
  */
-export function withCanonical<T extends { readonly id: string }>(
+export function withCanonical<T extends { readonly id: string; readonly canonical?: string }>(
 	items: readonly T[],
 	resolutions: readonly ItemResolution[],
-): (T & { readonly canonical?: string })[] {
+): (Omit<T, "canonical"> & { readonly canonical?: string })[] {
 	const byId = new Map(resolutions.map((r) => [r.id, canonicalOf(r.resolution)]));
 	return items.map((item) => {
+		const { canonical: had, ...rest } = item;
 		const canonical = byId.get(item.id);
-		return canonical === undefined ? item : { ...item, canonical };
+		if (canonical !== undefined) return { ...rest, canonical };
+		return had === undefined ? item : rest;
 	});
 }
