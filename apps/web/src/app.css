@@ -34,6 +34,10 @@ body {
 }
 .site-header {
 	border-bottom: 1px solid var(--hb-color-divider);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--hb-space-4);
 }
 .app-name {
 	margin: 0;
@@ -133,4 +137,80 @@ body {
 .route-note > * {
 	min-width: 0;
 	margin: 0;
+}
+
+/* Switch page. A phone gets a compact row of plain links; from 56rem up a native <details> menu. The other one is
+   display: none, so only one is ever in the page for a screen reader. */
+.site-nav {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.site-nav ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.site-nav-row {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-4);
+}
+.site-nav-menu {
+	display: none;
+}
+.site-nav-link,
+.site-nav-summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	overflow-wrap: anywhere;
+}
+/* The page you are on: bold and underlined (not colour alone), and aria-current says it too. */
+.site-nav-link[aria-current="page"] {
+	color: var(--hb-color-text);
+	font-weight: 700;
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+	text-decoration-thickness: 2px;
+}
+@media (min-width: 56rem) {
+	.site-nav {
+		flex: 0 0 auto;
+		margin-left: auto;
+		position: relative;
+	}
+	.site-nav-row {
+		display: none;
+	}
+	.site-nav-menu {
+		display: block;
+	}
+	.site-nav-summary {
+		cursor: pointer;
+		font-weight: 700;
+		padding-inline: var(--hb-space-3);
+		border: 1px solid var(--hb-color-border);
+		border-radius: var(--hb-radius-control);
+	}
+	.site-nav-list {
+		position: absolute;
+		right: 0;
+		z-index: 5;
+		min-width: 14rem;
+		margin-top: var(--hb-space-1);
+		padding: var(--hb-space-2);
+		background: var(--hb-color-surface-raised);
+		border: 1px solid var(--hb-color-border);
+		border-radius: var(--hb-radius-control);
+	}
+	.site-nav-list .site-nav-link {
+		display: flex;
+		padding-inline: var(--hb-space-3);
+	}
+}
+@media (forced-colors: active) {
+	.site-nav-link[aria-current="page"] {
+		color: LinkText;
+	}
 }

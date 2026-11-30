@@ -1,4 +1,4 @@
-import type { EnvelopeCard, PartnerHome } from "@home-budget/core";
+import type { EnvelopeCard } from "@home-budget/core";
 import { Icon } from "../../components/Icon.tsx";
 
 /** One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". */
@@ -24,8 +24,15 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 	);
 }
 
+/** What the cards need of a page's view model: both Partner's page and the dashboard have it. */
+export interface EnvelopeCardsHome {
+	readonly envelopes: { readonly cards: readonly EnvelopeCard[]; readonly more: readonly EnvelopeCard[] };
+	readonly admin: { readonly name: string };
+	readonly freshness: { readonly asOfText?: string };
+}
+
 /** The three weekly envelopes, then the open custom ones behind a native "More envelopes" control. */
-export function EnvelopeCards({ home }: { home: PartnerHome }) {
+export function EnvelopeCards({ home }: { home: EnvelopeCardsHome }) {
 	const { cards, more } = home.envelopes;
 	const asOf = home.freshness.asOfText;
 	if (cards.length === 0 && more.length === 0) {

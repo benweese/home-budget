@@ -1,0 +1,40 @@
+import type { ComponentChildren } from "preact";
+import { navigate } from "../router.ts";
+
+export interface AppLinkProps {
+	/** A path inside the app, like "/dashboard". */
+	href: string;
+	children: ComponentChildren;
+	class?: string;
+	/** Marks the link that points at the page being shown. */
+	current?: boolean;
+	/** Called after the page changed (a menu closes itself here). */
+	onNavigated?: () => void;
+}
+
+/**
+ * A real `<a>` to another page of the app. A plain click changes the page without a reload (so the mock's in-memory
+ * writes survive) and keeps the query string (the mock switches); the address still works when opened in a new tab,
+ * with the keyboard's "open in new tab", or without scripts. Focus moves to the page's `main`, so the keyboard and a
+ * screen reader start at the top of the new page, not on a link that is gone.
+ */
+export function AppLink({ href, children, class: className, current = false, onNavigated }: AppLinkProps) {
+	return (
+		<a
+			class={className}
+			href={`${href}${location.search}`}
+			aria-current={current ? "page" : undefined}
+			onClick={(event) => {
+				if (event.defaultPrevented || event.button !== 0) return;
+				if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+				event.preventDefault();
+				navigate(href);
+				window.scrollTo(0, 0);
+				document.getElementById("main")?.focus();
+				onNavigated?.();
+			}}
+		>
+			{children}
+		</a>
+	);
+}

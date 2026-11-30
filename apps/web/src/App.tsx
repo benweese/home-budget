@@ -3,8 +3,9 @@ import { useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { SiteNav } from "./components/SiteNav.tsx";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
-import { matchRoute } from "./route-match.ts";
+import { matchRoute, navLinks } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -31,6 +32,7 @@ export function App() {
 			</a>
 			<header class="site-header">
 				<p class="app-name">{APP_NAME}</p>
+				<SiteNav links={navLinks(routes, currentPath.value)} />
 			</header>
 			<main id="main" tabIndex={-1} class="layout">
 				{route === undefined ? (

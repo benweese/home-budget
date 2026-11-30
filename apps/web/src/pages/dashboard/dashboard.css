@@ -1,0 +1,431 @@
+/* The admin's dashboard. Mobile first: one column in reading order; from 56rem a two-column grid whose order is still
+   the reading order. Colours, sizes and spacing come from the tokens. */
+
+.dash {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.dash > * {
+	min-width: 0;
+}
+.dash-grid-widgets {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.dash-grid-widgets > * {
+	min-width: 0;
+}
+/* The reserved spots take no room and are never shown (the `hidden` attribute); belt and braces for a display rule. */
+[data-reserved] {
+	display: none;
+}
+/* Desktop width only: below 56rem the widget is display: none, so it is not read out either. */
+.dash-desktop-only {
+	display: none;
+}
+@media (min-width: 56rem) {
+	.dash-grid-widgets {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: var(--hb-space-5);
+	}
+	.dash-desktop-only {
+		display: block;
+	}
+	.dash-w--verdict,
+	.dash-w--job-health,
+	.dash-w--needs-note,
+	.dash-w--tiles,
+	.dash-w--chart {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Job health: the line and the Reconcile link. */
+.dash-health {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-4);
+	justify-content: space-between;
+}
+.dash-health-line,
+.dash-needs-note {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	margin: 0;
+	min-width: 0;
+	flex: 1 1 14rem;
+	overflow-wrap: break-word;
+}
+.dash-health-line--warn {
+	font-weight: 700;
+}
+.dash-health-line .hb-icon {
+	color: var(--hb-color-good);
+}
+.dash-health-line--warn .hb-icon {
+	color: var(--hb-color-tight);
+}
+.dash-needs-note .hb-icon {
+	color: var(--hb-color-brand);
+}
+
+/* Tiles: two across on a phone, four from 56rem, one at the largest text. */
+.dash-asof {
+	margin: 0 0 var(--hb-space-2);
+	color: var(--hb-color-text-muted);
+}
+.dash-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+}
+@media (min-width: 56rem) {
+	.dash-tiles {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+.dash-tile {
+	background: var(--hb-color-surface-raised);
+	border-radius: var(--hb-radius-card);
+	padding: var(--hb-gutter-s, var(--hb-space-3));
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+.dash-tile dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.dash-tile dd {
+	margin: 0;
+}
+.dash-tile-value {
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+}
+.dash-tile-value .hb-icon {
+	margin-right: var(--hb-space-2);
+}
+.dash-tile-sub {
+	color: var(--hb-color-text-muted);
+}
+/* Dimmed = the numbers may be out of date: the muted colour (still 4.5:1), plus "As of …" in words above. */
+.dash-tile--dimmed .dash-tile-value {
+	color: var(--hb-color-text-muted);
+}
+
+/* Savings and Owed to family. */
+.dash-widget-value {
+	font-size: var(--hb-text-xl);
+	font-weight: 700;
+}
+.dash-widget-sub {
+	color: var(--hb-color-text-muted);
+}
+
+/* The chart. */
+.dash-figure {
+	margin: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.dash-caption {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.dash-chart-box {
+	position: relative;
+	min-width: 0;
+}
+.dash-chart-probe {
+	position: absolute;
+	width: 1rem;
+	height: 1rem;
+	visibility: hidden;
+	pointer-events: none;
+}
+.dash-chart {
+	display: block;
+	max-width: 100%;
+	overflow: visible;
+}
+.dash-text {
+	fill: var(--hb-color-text);
+	stroke: var(--hb-color-surface-raised);
+	stroke-width: 3px;
+	stroke-linejoin: round;
+	font-variant-numeric: tabular-nums;
+}
+.dash-text--axis {
+	fill: var(--hb-color-text-muted);
+	stroke: none;
+}
+.dash-text--cushion {
+	fill: var(--hb-color-tight);
+}
+.dash-text--below {
+	fill: var(--hb-color-bad);
+	font-weight: 700;
+}
+.dash-text--today {
+	font-weight: 700;
+}
+.dash-grid {
+	stroke: var(--hb-color-divider);
+	stroke-width: 1;
+}
+.dash-zero {
+	stroke: var(--hb-color-text-muted);
+	stroke-width: 1.5;
+}
+.dash-cushion {
+	stroke: var(--hb-color-tight);
+	stroke-width: 2;
+}
+.dash-line {
+	fill: none;
+	stroke: var(--hb-color-brand);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.dash-line--below {
+	stroke: var(--hb-color-bad);
+	stroke-width: 3.5;
+}
+.dash-below-area {
+	stroke: none;
+}
+.dash-hatch-bg {
+	fill: var(--hb-color-surface-raised);
+}
+.dash-hatch-line {
+	stroke: var(--hb-color-bad);
+	stroke-opacity: 0.55;
+}
+.dash-below-cross {
+	fill: none;
+	stroke: var(--hb-color-bad);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+.dash-band-fill {
+	fill: var(--hb-color-text);
+	fill-opacity: 0.09;
+}
+.dash-band--holiday .dash-band-fill {
+	fill-opacity: 0.22;
+}
+.dash-band-flag {
+	fill: var(--hb-color-text);
+}
+.dash-payday-line {
+	stroke: var(--hb-color-good);
+	stroke-opacity: 0.6;
+	stroke-width: 1.5;
+}
+.dash-payday-mark {
+	fill: var(--hb-color-good);
+	stroke: var(--hb-color-good);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+.dash-payday-mark--mortgage {
+	fill: var(--hb-color-surface-raised);
+}
+.dash-today-line {
+	stroke: var(--hb-color-text);
+	stroke-width: 1.5;
+}
+.dash-today-dot {
+	fill: var(--hb-color-surface-raised);
+	stroke: var(--hb-color-text);
+	stroke-width: 2.5;
+}
+.dash-axis-tick {
+	stroke: var(--hb-color-text-muted);
+	stroke-width: 1.5;
+}
+
+/* The legend: each key is a swatch in the same shape or pattern as the picture, plus words. */
+.dash-legend {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2) var(--hb-space-4);
+	font-size: var(--hb-text-sm);
+}
+.dash-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.dash-sw {
+	flex: none;
+	box-sizing: border-box;
+	display: inline-block;
+	width: 1.5rem;
+	height: 0.75rem;
+}
+.dash-sw--line {
+	height: 0;
+	border-top: 3px solid var(--hb-color-brand);
+}
+.dash-sw--cushion {
+	height: 0;
+	border-top: 2px dashed var(--hb-color-tight);
+}
+.dash-sw--weekend {
+	background: color-mix(in srgb, var(--hb-color-text) 9%, transparent);
+	border: 1px solid var(--hb-color-border);
+}
+.dash-sw--holiday {
+	background: color-mix(in srgb, var(--hb-color-text) 22%, transparent);
+	border: 1px solid var(--hb-color-border);
+	border-bottom: 4px solid var(--hb-color-text);
+}
+.dash-sw--payday,
+.dash-sw--mortgage {
+	width: 0;
+	height: 0;
+	border-left: 0.4rem solid transparent;
+	border-right: 0.4rem solid transparent;
+	border-top: 0.65rem solid var(--hb-color-good);
+	margin-inline: 0.35rem;
+}
+.dash-sw--mortgage {
+	border-top-style: dotted;
+}
+.dash-sw--below {
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--hb-color-bad) 0 2px,
+		var(--hb-color-surface-raised) 2px 6px
+	);
+	border: 1px solid var(--hb-color-bad);
+}
+
+/* "Show the numbers". */
+.dash-numbers {
+	margin-top: var(--hb-space-3);
+}
+.dash-numbers summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	cursor: pointer;
+	font-weight: 700;
+}
+.dash-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	margin-top: var(--hb-space-2);
+}
+.dash-table caption {
+	text-align: left;
+	color: var(--hb-color-text-muted);
+	padding-bottom: var(--hb-space-2);
+}
+.dash-table th,
+.dash-table td {
+	text-align: left;
+	vertical-align: top;
+	padding: var(--hb-space-2) var(--hb-space-2) var(--hb-space-2) 0;
+	border-top: 1px solid var(--hb-color-divider);
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+.dash-table thead th {
+	border-top: 0;
+	border-bottom: 1px solid var(--hb-color-border);
+}
+.dash-table th[scope="row"] {
+	font-weight: 400;
+}
+.dash-row--below td:nth-child(2) {
+	font-weight: 700;
+	color: var(--hb-color-bad);
+}
+
+/* Add a charge. */
+.dash-add-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.dash-add h2 {
+	margin-bottom: var(--hb-space-3);
+}
+
+/* Forced colours: the system palette draws everything, so say it in shapes and system colours. */
+@media (forced-colors: active) {
+	.dash-text {
+		fill: CanvasText;
+		stroke: Canvas;
+	}
+	.dash-text--axis,
+	.dash-text--cushion,
+	.dash-text--below {
+		fill: CanvasText;
+	}
+	.dash-grid,
+	.dash-hatch-line {
+		stroke: GrayText;
+	}
+	.dash-zero,
+	.dash-cushion,
+	.dash-axis-tick,
+	.dash-today-line,
+	.dash-below-cross,
+	.dash-line--below,
+	.dash-payday-line {
+		stroke: CanvasText;
+	}
+	.dash-line {
+		stroke: Highlight;
+	}
+	.dash-line--below {
+		stroke: CanvasText;
+	}
+	.dash-band-fill,
+	.dash-band-flag {
+		fill: GrayText;
+	}
+	.dash-payday-mark,
+	.dash-today-dot {
+		stroke: CanvasText;
+		fill: Canvas;
+	}
+	.dash-sw--line {
+		border-top-color: Highlight;
+	}
+	.dash-sw--cushion,
+	.dash-sw--below {
+		border-color: CanvasText;
+	}
+	.dash-sw--weekend,
+	.dash-sw--holiday {
+		background: GrayText;
+	}
+	.dash-sw--payday,
+	.dash-sw--mortgage {
+		border-top-color: CanvasText;
+	}
+	.dash-tile {
+		border: 1px solid CanvasText;
+	}
+}
