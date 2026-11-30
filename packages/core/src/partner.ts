@@ -1,0 +1,975 @@
+/**
+ * Partner's page: what the home screen shows, the "Can I spend this?" answer, and what "Add it" writes. Pure: a
+ * {@link PartnerSnapshot} (plain JSON the API returns) and the current moment go in, view-model data comes out.
+ * Every money rule is composed from the other core modules (the forecast, `checkCashFlow`, `checkEnvelope`,
+ * `spendAnswer`, `pullStillCovers`); nothing here moves money. The page writes only what a plan says, and only
+ * the Worker's own re-run of these functions on fresh data decides what is really written.
+ *
+ * - Names come from the snapshot's people (the admin's name is a setting, never code); a private envelope of the
+ *   other person shows as "Private" with its amounts.
+ * - Stale numbers (see `freshness.ts`): the check answers Ask <admin> with no pulls, envelope cards dim with
+ *   "As of <day>", and Add it still logs (an accepted pull is never written).
+ */
+
+import { addDays, dateInZone, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
+import {
+	envelopeNameFor,
+	envelopeSummary,
+	isOpenOn,
+	moveProblems,
+	type Envelope,
+	type EnvelopeMove,
+	type EnvelopePart,
+	type EnvelopeSummary,
+} from "./envelopes.ts";
+import { envelopeWeek } from "./weeks.ts";
+import { newTypedEntry, type EntryStatus } from "./entries.ts";
+import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./forecast.ts";
+import { judgeFreshness, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import { formatDay, formatMoney } from "./format.ts";
+import {
+	needsNoteRows,
+	NOTE_MAX_LENGTH,
+	paymentNote,
+	needsPaymentNote,
+	type NeedsNoteRow,
+} from "./payment-notes.ts";
+import {
+	checkCashFlow,
+	checkEnvelope,
+	envelopeCovers,
+	pullStillCovers,
+	spendAnswer,
+	type CashFlowResult,
+	type EnvelopeCheck,
+	type EnvelopeWhen,
+	type SpendAnswer,
+} from "./spend.ts";
+import { readNoteTags, type TagVocabulary } from "./tags.ts";
+
+/** How far back "Pick a day" goes, in days (a past week is logged where it happened). */
+export const PICK_DAY_BACK_DAYS = 28;
+/** How far ahead "Pick a day" goes; past what the forecast reaches the answer is Unknown. */
+export const PICK_DAY_AHEAD_DAYS = 120;
+
+/** A person in the household as the page needs them. */
+export interface PartnerPerson {
+	readonly id: string;
+	readonly name: string;
+	readonly role: "admin" | "member";
+}
+
+/**
+ * Everything Partner's page reads, as plain JSON (the API returns exactly this). `ledger` is the forecast's input
+ * without its start day: the page's `today` comes from the moment it is read at.
+ */
+export interface PartnerSnapshot {
+	/** The person using the page. */
+	readonly viewerId: string;
+	readonly people: readonly PartnerPerson[];
+	/** The household time zone (an IANA name from settings). */
+	readonly timeZone: string;
+	readonly cushionCents: number;
+	/** A purchase this size or bigger can't be added from the page; none = no limit. */
+	readonly sanityCapCents?: number;
+	/** The admin's number for "Text <admin>"; none = no sms link (the message can still be copied). */
+	readonly adminPhone?: string;
+	readonly freshness: FreshnessFacts;
+	/** The envelope and owner tags a note may use. */
+	readonly tagVocabulary: TagVocabulary;
+	readonly ledger: Omit<ForecastInput, "today">;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Context
+
+interface Context {
+	readonly snapshot: PartnerSnapshot;
+	readonly today: IsoDate;
+	readonly viewer: PartnerPerson;
+	readonly admin: PartnerPerson;
+	readonly freshness: Freshness;
+	/** Envelopes open today, weekly first. */
+	readonly open: readonly Envelope[];
+}
+
+function contextOf(snapshot: PartnerSnapshot, now: Date): Context {
+	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+	if (viewer === undefined) throw new RangeError(`The snapshot has no person ${snapshot.viewerId}`);
+	const admin = snapshot.people.find((p) => p.role === "admin");
+	if (admin === undefined) throw new RangeError("The snapshot has no admin");
+	const today = dateInZone(now, snapshot.timeZone);
+	const envelopes = snapshot.ledger.envelopes.filter((e) => isOpenOn(e, today));
+	return {
+		snapshot,
+		today,
+		viewer,
+		admin,
+		freshness: judgeFreshness(snapshot.freshness, now, today, snapshot.timeZone),
+		open: [
+			...envelopes.filter((e) => e.cadence.kind === "weekly"),
+			...envelopes.filter((e) => e.cadence.kind === "custom"),
+		],
+	};
+}
+
+const forecastOf = (ctx: Context): Forecast => buildForecast({ ...ctx.snapshot.ledger, today: ctx.today });
+
+/** The envelope's name for this viewer: "Private" for another person's private envelope. */
+const nameOf = (ctx: Context, envelope: Envelope): string =>
+	envelopeNameFor(envelope, ctx.viewer.id) ?? "Private";
+
+const isForeignPrivate = (ctx: Context, envelope: Envelope): boolean =>
+	envelope.private && envelope.createdBy !== ctx.viewer.id;
+
+const summaryOf = (ctx: Context, envelope: Envelope, date: IsoDate): EnvelopeSummary | undefined => {
+	const { entries, moves, envelopes } = ctx.snapshot.ledger;
+	return envelopeSummary(envelope, date, ctx.today, entries, moves, envelopes);
+};
+
+/** A weekly envelope's week holds any date; a custom one is summed from its start. */
+const summaryFor = (ctx: Context, envelope: Envelope, date: IsoDate): EnvelopeSummary | undefined =>
+	summaryOf(ctx, envelope, envelope.cadence.kind === "custom" ? envelope.cadence.start : date);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Text to the admin
+
+/** "Text <admin>": the message to send, and an sms link when the admin's number is set. The app never sends. */
+export interface AdminText {
+	readonly label: string;
+	readonly message: string;
+	readonly smsHref?: string;
+}
+
+/** An sms link for a number and a message; none when the number isn't a phone number. */
+export function smsHref(phone: string | undefined, message: string): string | undefined {
+	const digits = (phone ?? "").replace(/[^\d+]/g, "");
+	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=${encodeURIComponent(message)}` : undefined;
+}
+
+function adminText(ctx: Context, message: string): AdminText | undefined {
+	// The admin on Partner's page is asking themselves: nobody to text.
+	if (ctx.viewer.id === ctx.admin.id) return undefined;
+	const href = smsHref(ctx.snapshot.adminPhone, message);
+	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Home
+
+export interface EnvelopeCard {
+	readonly id: string;
+	/** "Private" for another person's private envelope. */
+	readonly name: string;
+	readonly private: boolean;
+	readonly cadence: "weekly" | "custom";
+	readonly periodStart: IsoDate;
+	readonly periodEnd: IsoDate;
+	readonly status: "left" | "over" | "not set up";
+	/** What's left (≥ 0); with `overCents` when over. Left out when no amount is set. */
+	readonly leftCents?: number;
+	readonly overCents?: number;
+	/** The amount it started with plus what was moved in or out. */
+	readonly ofCents?: number;
+	/** "$127.60 left", "$20.00 over" or "Not set up". */
+	readonly big: string;
+	/** "of $245.00", or who to ask when no amount is set. */
+	readonly small: string;
+	/** The numbers may be out of date: dim the card (the muted colour still reads ≥ 4.5:1). */
+	readonly dimmed: boolean;
+}
+
+export interface EnvelopeOption {
+	/** The envelope's id; "" is no envelope. */
+	readonly value: string;
+	readonly label: string;
+}
+
+export interface PartnerHome {
+	readonly today: IsoDate;
+	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
+	readonly admin: { readonly id: string; readonly name: string };
+	/** The first payday after today and what its paychecks add up to; none when no payday is set up. */
+	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number };
+	/** "Next payday: Fri, Dec 4 (+$3,100.00)". */
+	readonly paydayLine: string;
+	readonly freshness: {
+		readonly stale: boolean;
+		readonly reasons: Freshness["reasons"];
+		/** The last live run that worked (the always-on "Updated" line); none = "Not updated yet". */
+		readonly updated?: UpdatedAt;
+		/** Only when stale: "As of Thu, Dec 3" or "Not updated yet" (on the dimmed cards). */
+		readonly asOfText?: string;
+	};
+	/** The stale banner, amber; none when the numbers are fresh. */
+	readonly banner?: { readonly text: string };
+	readonly envelopes: {
+		/** The weekly cards. */
+		readonly cards: readonly EnvelopeCard[];
+		/** Open custom envelopes, behind an expand control. */
+		readonly more: readonly EnvelopeCard[];
+	};
+	/** "No envelope" first, then every open envelope in the cards' order. */
+	readonly envelopeOptions: readonly EnvelopeOption[];
+	readonly needsNote: readonly NeedsNoteRow[];
+	/** "Pick a day" limits. */
+	readonly pickDay: { readonly min: IsoDate; readonly max: IsoDate };
+	readonly noteMaxLength: number;
+	readonly textAdmin?: AdminText;
+}
+
+function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined): EnvelopeCard | undefined {
+	const summary = summaryFor(ctx, envelope, ctx.today);
+	if (summary === undefined) return undefined;
+	const { left, budget } = summary;
+	const over = left !== undefined && left < 0;
+	return {
+		id: envelope.id,
+		name: nameOf(ctx, envelope),
+		private: envelope.private,
+		cadence: envelope.cadence.kind,
+		periodStart: summary.period.start,
+		periodEnd: summary.period.end,
+		status: left === undefined ? "not set up" : over ? "over" : "left",
+		...(left === undefined ? {} : { leftCents: Math.max(left, 0) }),
+		...(left === undefined || !over ? {} : { overCents: -left }),
+		...(budget === undefined ? {} : { ofCents: budget + summary.moved }),
+		big:
+			left === undefined ? "Not set up" : over ? `${formatMoney(-left)} over` : `${formatMoney(left)} left`,
+		small:
+			budget === undefined
+				? `Ask ${ctx.admin.name} to set the weekly amount`
+				: `of ${formatMoney(budget + summary.moved)}`,
+		dimmed: asOfText !== undefined,
+	};
+}
+
+/** Everything Partner's home screen shows, at `now`. */
+export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
+	const ctx = contextOf(snapshot, now);
+	const { freshness, today, admin, viewer } = ctx;
+	const pay = nextPayday(forecastOf(ctx));
+	const asOfText = freshness.stale
+		? freshness.asOf === undefined
+			? "Not updated yet"
+			: `As of ${formatDay(freshness.asOf)}`
+		: undefined;
+	const cards = ctx.open.flatMap((e) => cardOf(ctx, e, asOfText) ?? []);
+	return {
+		today,
+		viewer: { id: viewer.id, name: viewer.name, isAdmin: viewer.id === admin.id },
+		admin: { id: admin.id, name: admin.name },
+		...(pay === undefined ? {} : { nextPayday: pay }),
+		paydayLine:
+			pay === undefined
+				? "Next payday: not set up yet"
+				: `Next payday: ${formatDay(pay.date)} (+${formatMoney(pay.cents)})`,
+		freshness: {
+			stale: freshness.stale,
+			reasons: freshness.reasons,
+			...(freshness.updated === undefined ? {} : { updated: freshness.updated }),
+			...(asOfText === undefined ? {} : { asOfText }),
+		},
+		...(freshness.stale ? { banner: { text: staleText(ctx) } } : {}),
+		envelopes: {
+			cards: cards.filter((c) => c.cadence === "weekly"),
+			more: cards.filter((c) => c.cadence === "custom"),
+		},
+		envelopeOptions: [
+			{ value: "", label: "No envelope" },
+			...cards.map((c) => ({ value: c.id, label: c.name })),
+		],
+		needsNote: needsNoteRows(snapshot.ledger.entries, today),
+		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
+		noteMaxLength: NOTE_MAX_LENGTH,
+		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
+	};
+}
+
+/** `{ textAdmin }`, or nothing when there's nobody to text (the types here don't allow `undefined` values). */
+const withText = (text: AdminText | undefined): { textAdmin?: AdminText } =>
+	text === undefined ? {} : { textAdmin: text };
+
+const staleText = (ctx: Context): string => `Numbers may be out of date — ask ${ctx.admin.name}.`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The spend check
+
+/** What Partner typed: an amount in cents, what it is, the day, and the envelope she picked (none = no envelope). */
+export interface SpendRequest {
+	readonly amountCents: number;
+	readonly note: string;
+	/** `YYYY-MM-DD`; checked here (a real day, within "Pick a day"). */
+	readonly date: string;
+	readonly envelopeId?: string;
+}
+
+export type AnswerKind = "yes" | "ask" | "no" | "unknown" | "pull";
+
+/** What the answer card says besides its words (status is words + icon, never colour alone). */
+export type AnswerIcon = "check" | "alert" | "cross" | "question";
+
+/** The row "Add it" writes (money out is negative). */
+export interface NewEntry {
+	readonly date: IsoDate;
+	readonly amountCents: number;
+	readonly note: string;
+	/** Charged when dated today or earlier, Planned when later. */
+	readonly status: EntryStatus;
+	/** Who the entry belongs to: the creator, unless her note has an owner tag. */
+	readonly ownerId: string;
+	readonly createdBy: string;
+	/** The envelope she picked; also in `parts`. */
+	readonly envelopeId?: string;
+	/** Envelope parts: the picked envelope, else what the note's tags give. None = the alias decides. */
+	readonly parts: readonly EnvelopePart[];
+}
+
+/** Everything one press of Add it writes. */
+export interface AddPlan {
+	readonly entry: NewEntry;
+	/** A pull she accepted, written as a move (by her, today). */
+	readonly move?: EnvelopeMove;
+	/** In words, for the confirm step: `Add $12.50 for "shoes" on Thu, Dec 3 to Shopping.` */
+	readonly summary: string;
+}
+
+export interface PullOffer {
+	readonly fromEnvelopeId: string;
+	readonly fromName: string;
+	readonly fromLeftCents: number;
+	/** What would move: the shortfall. */
+	readonly cents: number;
+	/** "Pull from Shopping ($58.00 left)". */
+	readonly label: string;
+	/** Shown once she picks it: "Okay: $22.40 moves from Shopping to Groceries when you add it." */
+	readonly acceptedText: string;
+	readonly add: AddPlan;
+}
+
+/** What "No thanks" to a pull offer gets: Yes, since cash flow already took the overage. */
+export interface DeclinedPull {
+	readonly answer: "yes";
+	readonly reason: string;
+	readonly add: AddPlan;
+}
+
+export interface EnvelopeOutcome {
+	readonly envelopeId: string;
+	readonly name: string;
+	/** ok: enough left. over: short. log: a past period, logged there with no check. unset: no amount in force. */
+	readonly status: "ok" | "over" | "log" | "unset";
+	readonly when: EnvelopeWhen;
+	readonly periodStart: IsoDate;
+	readonly leftCents?: number;
+	readonly afterCents?: number;
+	readonly shortfallCents?: number;
+}
+
+export interface PartnerCheckProblem {
+	readonly ok: false;
+	/** Plain words, nothing to look up. */
+	readonly problems: readonly string[];
+}
+
+export interface PartnerCheckAnswer {
+	readonly ok: true;
+	readonly answer: AnswerKind;
+	/** "Yes", "Ask Gomez", "No", "Unknown" or "Over the envelope". */
+	readonly headline: string;
+	readonly icon: AnswerIcon;
+	/** In plain words. */
+	readonly reason: string;
+	/** The answer is Ask because the numbers may be out of date. */
+	readonly stale: boolean;
+	/** Offers when the answer is "pull", most left first; Add it waits for a choice. */
+	readonly pulls: readonly PullOffer[];
+	readonly declined?: DeclinedPull;
+	/** What Add it writes (absent while a pull offer waits for a choice). */
+	readonly add?: AddPlan;
+	/** Blocks Add it until fixed (a missing note, a bad tag split). */
+	readonly addProblems: readonly string[];
+	/** Doesn't block: look-alike tags. */
+	readonly warnings: readonly string[];
+	/** On No: "Already spent it? Log it anyway?". */
+	readonly offerLogAnyway: boolean;
+	readonly textAdmin?: AdminText;
+	readonly envelope?: EnvelopeOutcome;
+}
+
+export type PartnerCheckResult = PartnerCheckProblem | PartnerCheckAnswer;
+
+interface Clean {
+	readonly amountCents: number;
+	readonly note: string;
+	readonly date: IsoDate;
+	readonly envelope?: Envelope;
+	/** The picked envelope's numbers for the period holding the day. */
+	readonly summary?: EnvelopeSummary;
+}
+
+function clean(ctx: Context, request: SpendRequest): Clean | { readonly problems: string[] } {
+	const problems: string[] = [];
+	const { amountCents } = request;
+	if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+		problems.push("Enter an amount greater than zero, like 12.50.");
+	} else if (ctx.snapshot.sanityCapCents !== undefined && amountCents >= ctx.snapshot.sanityCapCents) {
+		problems.push(
+			`That's ${formatMoney(amountCents)}, more than the ${formatMoney(ctx.snapshot.sanityCapCents)} limit for the app. Ask ${ctx.admin.name} to add it.`,
+		);
+	}
+	const note = request.note.replace(/\s+/g, " ").trim();
+	if (note.length > NOTE_MAX_LENGTH) {
+		problems.push(`Keep the note under ${String(NOTE_MAX_LENGTH)} characters.`);
+	}
+	let date: IsoDate | undefined;
+	if (!isIsoDate(request.date)) {
+		problems.push("Pick a valid day.");
+	} else if (daysBetween(request.date, addDays(ctx.today, -PICK_DAY_BACK_DAYS)) > 0) {
+		problems.push("That day is too far back to add here.");
+	} else if (daysBetween(addDays(ctx.today, PICK_DAY_AHEAD_DAYS), request.date) > 0) {
+		problems.push("That day is too far ahead.");
+	} else {
+		date = request.date;
+	}
+	let envelope: Envelope | undefined;
+	let summary: EnvelopeSummary | undefined;
+	if (request.envelopeId !== undefined && request.envelopeId !== "") {
+		envelope = ctx.open.find((e) => e.id === request.envelopeId);
+		if (envelope === undefined) problems.push("Pick one of the envelopes, or No envelope.");
+		else if (date !== undefined) {
+			// A weekly envelope's week holds any day; a custom one only covers its own dates.
+			summary = summaryFor(ctx, envelope, date);
+			const cadence = envelope.cadence;
+			if (
+				summary === undefined ||
+				(cadence.kind === "custom" &&
+					(daysBetween(cadence.start, date) < 0 || daysBetween(date, cadence.end) < 0))
+			) {
+				problems.push(`${nameOf(ctx, envelope)} doesn't cover ${formatDay(date)}.`);
+			}
+		}
+	}
+	if (problems.length > 0 || date === undefined) return { problems };
+	return {
+		amountCents,
+		note,
+		date,
+		...(envelope === undefined || summary === undefined ? {} : { envelope, summary }),
+	};
+}
+
+interface TagInfo {
+	readonly parts: EnvelopePart[];
+	readonly ownerId: string;
+	readonly problems: string[];
+	readonly warnings: string[];
+}
+
+/** What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. */
+function readTags(ctx: Context, c: Clean): TagInfo {
+	const tags = readNoteTags(c.note, c.amountCents, ctx.snapshot.tagVocabulary);
+	const problems = [...tags.splitProblems, ...tags.ownerProblems].map((p) => `The note's tags: ${p}.`);
+	const picked: EnvelopePart[] =
+		c.envelope === undefined ? [] : [{ envelopeId: c.envelope.id, cents: c.amountCents }];
+	const typed = tags.envelopeParts;
+	if (c.envelope !== undefined && typed !== undefined) {
+		const same = typed.length === 1 && typed.at(0)?.envelopeId === c.envelope.id;
+		if (!same) problems.push("The note's #tag and the envelope you picked don't match. Use just one.");
+	}
+	return {
+		parts: c.envelope === undefined ? (typed ?? []) : picked,
+		ownerId: tags.owner ?? ctx.viewer.id,
+		problems,
+		warnings: tags.lookAlikes.map((l) => `${l.text} looks like ${l.suggestion}. Did you mean that?`),
+	};
+}
+
+function planOf(ctx: Context, c: Clean, tags: TagInfo, pull?: { move: EnvelopeMove; from: string }): AddPlan {
+	const amountCents = -c.amountCents;
+	const envelopeName = c.envelope === undefined ? undefined : nameOf(ctx, c.envelope);
+	return {
+		entry: {
+			date: c.date,
+			amountCents,
+			note: c.note,
+			status: newTypedEntry(c.date, amountCents, ctx.today).status,
+			ownerId: tags.ownerId,
+			createdBy: ctx.viewer.id,
+			...(c.envelope === undefined ? {} : { envelopeId: c.envelope.id }),
+			parts: tags.parts,
+		},
+		...(pull === undefined ? {} : { move: pull.move }),
+		summary:
+			`Add ${formatMoney(c.amountCents)} for "${c.note}" on ${formatDay(c.date)}` +
+			(envelopeName === undefined ? "" : ` to ${envelopeName}`) +
+			(pull === undefined || envelopeName === undefined
+				? "."
+				: `, and move ${formatMoney(pull.move.cents)} from ${pull.from} to ${envelopeName}.`),
+	};
+}
+
+interface Evaluated {
+	readonly ctx: Context;
+	readonly c: Clean;
+	readonly tags: TagInfo;
+	readonly cash: CashFlowResult;
+	readonly answer: SpendAnswer;
+	readonly envelope?: {
+		readonly env: Envelope;
+		readonly summary: EnvelopeSummary;
+		readonly summaries: readonly EnvelopeSummary[];
+		readonly check: EnvelopeCheck;
+	};
+}
+
+/** The checked request and its context, or the problems that stop it being checked. */
+function prepare(
+	snapshot: PartnerSnapshot,
+	request: SpendRequest,
+	now: Date,
+): { readonly ctx: Context; readonly c: Clean } | PartnerCheckProblem {
+	const ctx = contextOf(snapshot, now);
+	const c = clean(ctx, request);
+	return "problems" in c ? { ok: false, problems: c.problems } : { ctx, c };
+}
+
+/**
+ * The answer for a prepared request. `pullCents` is a pull she accepted (0 = none): the envelope then covers what's
+ * left plus the pull, and only the part beyond that goes through cash flow.
+ */
+function evaluateWith(ctx: Context, c: Clean, pullCents = 0): Evaluated {
+	const { snapshot } = ctx;
+	const { envelopes, moves, entries } = snapshot.ledger;
+	let envelope: Evaluated["envelope"];
+	if (c.envelope !== undefined && c.summary !== undefined) {
+		const summary = c.summary;
+		// Pulls are weekly moves: a custom envelope offers none, and another person's private envelope is never a source.
+		const summaries =
+			c.envelope.cadence.kind === "weekly"
+				? envelopes.flatMap((e) =>
+						e.cadence.kind === "weekly" && !isForeignPrivate(ctx, e)
+							? (envelopeSummary(e, c.date, ctx.today, entries, moves, envelopes) ?? [])
+							: [],
+					)
+				: [];
+		envelope = {
+			env: c.envelope,
+			summary,
+			summaries,
+			check: checkEnvelope(summary, c.amountCents, ctx.today, summaries, envelopes),
+		};
+	}
+	// Cash flow first: only the part beyond what the envelope already holds back (and an accepted pull) goes through it.
+	const covers = envelope === undefined ? 0 : envelopeCovers(envelope.check, c.amountCents, pullCents);
+	const forecast = forecastOf(ctx);
+	const cash = checkCashFlow(
+		c.amountCents - covers,
+		c.date,
+		ctx.today,
+		snapshot.cushionCents,
+		forecast.balances,
+		forecast.mortgage,
+	);
+	return {
+		ctx,
+		c,
+		tags: readTags(ctx, c),
+		cash,
+		answer: spendAnswer(cash, envelope?.check, ctx.freshness.stale),
+		...(envelope === undefined ? {} : { envelope }),
+	};
+}
+
+/** A pull as a move row: only offered for this week, so the move is for the week it is made in. */
+const pullMove = (ctx: Context, from: string, to: string, cents: number): EnvelopeMove => ({
+	periodStart: envelopeWeek(ctx.today).start,
+	from,
+	to,
+	cents,
+	by: ctx.viewer.id,
+	madeOn: ctx.today,
+});
+
+/** An envelope's name by id for this viewer (the id itself when there's no such envelope). */
+const nameById = (ctx: Context, id: string): string => {
+	const found = ctx.snapshot.ledger.envelopes.find((e) => e.id === id);
+	return found === undefined ? id : nameOf(ctx, found);
+};
+
+const noteWords = (note: string): string => (note === "" ? "" : ` on ${note}`);
+
+function outcomeOf(ctx: Context, e: NonNullable<Evaluated["envelope"]>): EnvelopeOutcome {
+	const { check } = e;
+	return {
+		envelopeId: e.env.id,
+		name: nameOf(ctx, e.env),
+		status: check.status,
+		when: check.when,
+		periodStart: e.summary.period.start,
+		...(check.status === "ok" || check.status === "over" ? { leftCents: check.left } : {}),
+		...(check.status === "ok" ? { afterCents: check.after } : {}),
+		...(check.status === "over" ? { shortfallCents: check.shortfall } : {}),
+	};
+}
+
+/** The sentence about the envelope that goes with a Yes. */
+function envelopeSentence(ctx: Context, e: Evaluated["envelope"]): string {
+	if (e === undefined) return "";
+	const name = nameOf(ctx, e.env);
+	const weekly = e.env.cadence.kind === "weekly";
+	const { check } = e;
+	if (check.status === "ok") return `${name}: ${formatMoney(check.after)} left after this.`;
+	if (check.status === "log") {
+		return weekly
+			? `It goes in ${name} for the week of ${formatDay(e.summary.period.start)}.`
+			: `It goes in ${name}.`;
+	}
+	if (check.status === "over") {
+		const where = !weekly
+			? ""
+			: check.when === "this"
+				? " this week"
+				: ` the week of ${formatDay(e.summary.period.start)}`;
+		return `It's ${formatMoney(check.shortfall)} more than ${name} has left${where}; the budget can cover the extra.`;
+	}
+	return "";
+}
+
+function yesReason(ctx: Context, cash: CashFlowResult, e: Evaluated["envelope"]): string {
+	const lowest =
+		cash.status === "yes" && cash.lowest !== undefined
+			? `Lowest it gets is ${formatMoney(cash.lowest.cents)} on ${formatDay(cash.lowest.date)}, checked through ${formatDay(cash.horizon)}.`
+			: "";
+	return [lowest, envelopeSentence(ctx, e)].filter((s) => s !== "").join(" ");
+}
+
+/** The next payday sentence for a No ("Next payday is Fri, Dec 4."), or "". */
+function paydayWords(ctx: Context): string {
+	const pay = nextPayday(forecastOf(ctx));
+	return pay === undefined ? "" : ` Next payday is ${formatDay(pay.date)}.`;
+}
+
+function answerOf(e: Evaluated): PartnerCheckAnswer {
+	const { ctx, c, tags, answer: a } = e;
+	const addProblems = [
+		...(c.note === "" ? ["Add a short note first, so you know what it was."] : []),
+		...tags.problems,
+	];
+	const base: Omit<PartnerCheckAnswer, "answer" | "headline" | "icon" | "reason"> = {
+		ok: true,
+		stale: false,
+		pulls: [],
+		addProblems,
+		warnings: tags.warnings,
+		offerLogAnyway: false,
+		...(e.envelope === undefined ? {} : { envelope: outcomeOf(ctx, e.envelope) }),
+	};
+	const plan = (): AddPlan => planOf(ctx, c, tags);
+	const what = `${formatMoney(c.amountCents)}${noteWords(c.note)}`;
+	switch (a.answer) {
+		case "yes":
+			return {
+				...base,
+				answer: "yes",
+				headline: "Yes",
+				icon: "check",
+				reason: yesReason(ctx, e.cash, e.envelope),
+				add: plan(),
+			};
+		case "no": {
+			const cash = a.cash;
+			const why =
+				cash.status === "no" && cash.reason === "pot too small"
+					? `The mortgage pot can't cover it on ${formatDay(cash.needBy)}.`
+					: "It would leave the account too low while the mortgage money is locked.";
+			return {
+				...base,
+				answer: "no",
+				headline: "No",
+				icon: "cross",
+				reason: `Not right now. ${why}${paydayWords(ctx)}`,
+				offerLogAnyway: true,
+				add: plan(),
+			};
+		}
+		case "ask": {
+			if (a.reason === "stale data") {
+				return {
+					...base,
+					answer: "ask",
+					headline: `Ask ${ctx.admin.name}`,
+					icon: "alert",
+					reason: staleText(ctx),
+					stale: true,
+					add: plan(),
+					...withText(adminText(ctx, `Numbers may be out of date — can I spend ${what}?`)),
+				};
+			}
+			const cash = a.cash;
+			const need =
+				cash?.status === "ask"
+					? `You'd need ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.`
+					: "";
+			return {
+				...base,
+				answer: "ask",
+				headline: `Ask ${ctx.admin.name}`,
+				icon: "alert",
+				reason: `${need} Ask ${ctx.admin.name} first.`.trim(),
+				add: plan(),
+				...withText(
+					adminText(
+						ctx,
+						`Can I spend ${what}?` +
+							(cash?.status === "ask"
+								? ` It needs ${formatMoney(cash.shortfall)} from the mortgage pot by ${formatDay(cash.needBy)}.`
+								: ""),
+					),
+				),
+			};
+		}
+		case "unknown":
+			return {
+				...base,
+				answer: "unknown",
+				headline: "Unknown",
+				icon: "question",
+				reason: `The budget isn't set up that far ahead yet. Ask ${ctx.admin.name}.`,
+				add: plan(),
+				...withText(adminText(ctx, `Can I spend ${what} on ${formatDay(c.date)}?`)),
+			};
+		case "pull": {
+			const over = a.envelope;
+			const targetName = nameById(ctx, over.envelopeId);
+			const pulls = over.pulls.flatMap((source): PullOffer[] => {
+				if (source.left === undefined) return [];
+				const fromName = nameById(ctx, source.envelopeId);
+				const move = pullMove(ctx, source.envelopeId, over.envelopeId, over.shortfall);
+				return [
+					{
+						fromEnvelopeId: source.envelopeId,
+						fromName,
+						fromLeftCents: source.left,
+						cents: over.shortfall,
+						label: `Pull from ${fromName} (${formatMoney(source.left)} left)`,
+						acceptedText: `Okay: ${formatMoney(over.shortfall)} moves from ${fromName} to ${targetName} when you add it.`,
+						add: planOf(ctx, c, tags, { move, from: fromName }),
+					},
+				];
+			});
+			return {
+				...base,
+				answer: "pull",
+				headline: "Over the envelope",
+				icon: "alert",
+				reason: `${targetName} has ${formatMoney(Math.max(over.left, 0))} left, ${formatMoney(over.shortfall)} short. Pull ${formatMoney(over.shortfall)} from another envelope?`,
+				pulls,
+				declined: { answer: "yes", reason: yesReason(ctx, e.cash, e.envelope), add: plan() },
+			};
+		}
+	}
+}
+
+/**
+ * Check: the answer for spending `request.amountCents` on `request.date`, optionally from an envelope, with the
+ * words, the offers and exactly what Add it would write. Never moves money. A request that can't be checked
+ * (no amount, a bad day, an unknown envelope) comes back as plain-English problems.
+ */
+export function partnerCheck(
+	snapshot: PartnerSnapshot,
+	request: SpendRequest,
+	now: Date,
+): PartnerCheckResult {
+	const prepared = prepare(snapshot, request, now);
+	return "ok" in prepared ? prepared : answerOf(evaluateWith(prepared.ctx, prepared.c));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Add it
+
+/** An accepted pull: where it comes from and the most she agreed to move. */
+export interface AcceptedPull {
+	readonly fromEnvelopeId: string;
+	readonly cents: number;
+}
+
+export interface PartnerAddRequest extends SpendRequest {
+	readonly pull?: AcceptedPull;
+}
+
+export type PartnerAddResult =
+	/** Write the plan: the entry, and the move when a pull was accepted. */
+	| { readonly kind: "write"; readonly plan: AddPlan; readonly message: string }
+	/** Things changed since the check: nothing is written, here is the new answer. */
+	| { readonly kind: "changed"; readonly message: string; readonly check: PartnerCheckAnswer }
+	| { readonly kind: "problem"; readonly problems: readonly string[] };
+
+const ENVELOPES_CHANGED = "The envelopes changed since you checked. Here is the new answer.";
+const BUDGET_CHANGED = "The budget changed since you checked. Here is the new answer.";
+
+function written(ctx: Context, plan: AddPlan): PartnerAddResult {
+	const { entry } = plan;
+	const envelope = ctx.snapshot.ledger.envelopes.find((x) => x.id === entry.envelopeId);
+	return {
+		kind: "write",
+		plan,
+		message:
+			`Added ${formatMoney(-entry.amountCents)} for "${entry.note}" on ${formatDay(entry.date)}` +
+			(envelope === undefined ? "" : ` to ${nameOf(ctx, envelope)}`) +
+			(plan.move === undefined
+				? "."
+				: `, and moved ${formatMoney(plan.move.cents)} from ${nameById(ctx, plan.move.from)}.`),
+	};
+}
+
+/**
+ * Add it. Without a pull: write the entry, whatever the answer was (after a No it's "Log it anyway", and stale
+ * numbers still log). With an accepted pull: check again first. Only the part beyond what's left plus the pull goes
+ * through cash flow, so a pull that covers the shortfall stands or falls on its source: the envelope must still be
+ * over this week, the source must still have the shortfall alone, and the shortfall must be no more than she agreed
+ * to move. Otherwise nothing is written and the new answer comes back, worded by what changed. A pull is never
+ * written on stale numbers.
+ */
+export function partnerAdd(
+	snapshot: PartnerSnapshot,
+	request: PartnerAddRequest,
+	now: Date,
+): PartnerAddResult {
+	const prepared = prepare(snapshot, request, now);
+	if ("ok" in prepared) return { kind: "problem", problems: prepared.problems };
+	const { ctx, c } = prepared;
+	const e = evaluateWith(ctx, c);
+	const answer = answerOf(e);
+	if (answer.addProblems.length > 0) return { kind: "problem", problems: answer.addProblems };
+	const pull = request.pull;
+	// Add it with no pull is also what "No thanks" to a pull offer does: the entry alone.
+	if (pull === undefined) return written(ctx, planOf(ctx, c, e.tags));
+	if (!Number.isSafeInteger(pull.cents) || pull.cents <= 0) {
+		return { kind: "problem", problems: ["The pull amount isn't valid. Check again."] };
+	}
+	if (e.envelope === undefined) return { kind: "problem", problems: ["A pull needs an envelope."] };
+	if (answer.stale) {
+		return {
+			kind: "changed",
+			message: "Numbers may be out of date, so nothing was moved or added.",
+			check: answer,
+		};
+	}
+	const { check } = e.envelope;
+	// No longer over: no pull is needed, the entry goes in by itself.
+	if (check.status === "ok") return written(ctx, planOf(ctx, c, e.tags));
+	const source =
+		check.status === "over" ? check.pulls.find((s) => s.envelopeId === pull.fromEnvelopeId) : undefined;
+	const withPull = evaluateWith(ctx, c, pull.cents);
+	if (
+		check.status !== "over" ||
+		source === undefined ||
+		!pullStillCovers(source, check.shortfall) ||
+		check.shortfall > pull.cents ||
+		withPull.cash.status !== "yes"
+	) {
+		const cashFlow = answer.answer === "ask" || answer.answer === "no" || answer.answer === "unknown";
+		return { kind: "changed", message: cashFlow ? BUDGET_CHANGED : ENVELOPES_CHANGED, check: answer };
+	}
+	const from = nameById(ctx, source.envelopeId);
+	const move = pullMove(ctx, source.envelopeId, check.envelopeId, check.shortfall);
+	return written(ctx, planOf(ctx, c, e.tags, { move, from }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Needs a note
+
+export interface SaveNoteRequest {
+	readonly entryId: string;
+	/** The signed amount the row showed: the entry must still hold exactly this. */
+	readonly amountCents: number;
+	/** What the payment was for. */
+	readonly text: string;
+}
+
+export type SaveNoteResult =
+	| { readonly kind: "saved"; readonly entryId: string; readonly note: string; readonly message: string }
+	| { readonly kind: "problem"; readonly problems: readonly string[] };
+
+/**
+ * Saves what a Venmo / Zelle payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
+ * entry must still hold the same amount and still need a note (someone may have changed it).
+ */
+export function partnerSaveNote(
+	snapshot: PartnerSnapshot,
+	request: SaveNoteRequest,
+	now: Date,
+): SaveNoteResult {
+	const ctx = contextOf(snapshot, now);
+	const entry = snapshot.ledger.entries.find((x) => x.id === request.entryId);
+	const row = needsNoteRows(entry === undefined ? [] : [entry], ctx.today).at(0);
+	if (entry === undefined || row === undefined || entry.amountCents !== request.amountCents) {
+		return { kind: "problem", problems: ["That payment changed or already has a note. Reload the page."] };
+	}
+	const written = paymentNote(entry.note, request.text, snapshot.tagVocabulary);
+	if ("problem" in written) return { kind: "problem", problems: [written.problem] };
+	const tags = readNoteTags(written.note, Math.abs(entry.amountCents), snapshot.tagVocabulary);
+	const problems = [...tags.splitProblems, ...tags.ownerProblems].map((p) => `The note's tags: ${p}.`);
+	if (problems.length > 0 || needsPaymentNote(written.note)) {
+		return {
+			kind: "problem",
+			problems: problems.length > 0 ? problems : ["Say what it was for, in a few words."],
+		};
+	}
+	return { kind: "saved", entryId: entry.id, note: written.note, message: `Saved: ${written.note}` };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Moving money between envelopes
+
+export interface MoveRequest {
+	readonly fromEnvelopeId: string;
+	readonly toEnvelopeId: string;
+	readonly cents: number;
+}
+
+export type MoveResult =
+	| { readonly kind: "write"; readonly move: EnvelopeMove; readonly message: string }
+	| { readonly kind: "problem"; readonly problems: readonly string[] };
+
+/**
+ * Moves money between two weekly envelopes in this week: both must be open weekly envelopes she can see, the
+ * move must pass the envelope rules, and the source must still have that much left. Not on stale numbers.
+ */
+export function partnerMove(snapshot: PartnerSnapshot, request: MoveRequest, now: Date): MoveResult {
+	const ctx = contextOf(snapshot, now);
+	// Like a pull, a move is never written on numbers that may be out of date.
+	if (ctx.freshness.stale) {
+		return { kind: "problem", problems: ["Numbers may be out of date, so nothing was moved."] };
+	}
+	const { envelopes } = snapshot.ledger;
+	const find = (id: string): Envelope | undefined =>
+		ctx.open.find((e) => e.id === id && !isForeignPrivate(ctx, e));
+	const from = find(request.fromEnvelopeId);
+	const to = find(request.toEnvelopeId);
+	if (from === undefined || to === undefined) {
+		return { kind: "problem", problems: ["Pick two of the envelopes."] };
+	}
+	const move: EnvelopeMove = {
+		periodStart: envelopeWeek(ctx.today).start,
+		from: from.id,
+		to: to.id,
+		cents: request.cents,
+		by: ctx.viewer.id,
+		madeOn: ctx.today,
+	};
+	const problems = moveProblems(move, envelopes);
+	if (problems.length > 0) return { kind: "problem", problems: problems.map(sentence) };
+	const source = summaryOf(ctx, from, ctx.today);
+	if (source === undefined || !pullStillCovers(source, request.cents)) {
+		return { kind: "problem", problems: [`${nameOf(ctx, from)} doesn't have that much left.`] };
+	}
+	return {
+		kind: "write",
+		move,
+		message: `Moved ${formatMoney(request.cents)} from ${nameOf(ctx, from)} to ${nameOf(ctx, to)}.`,
+	};
+}
+
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

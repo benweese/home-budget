@@ -1,0 +1,63 @@
+/**
+ * The one small interface the pages read and write through. The mock (`mock-data-source.ts`) implements it
+ * now, over the Addams household with an in-memory store; the API implements the same interface once it exists,
+ * so no page ever knows which one it has. Money rules never live in a page: a page reads a {@link Snapshot} and
+ * hands it to `@home-budget/core`'s view models (`partnerHome`, `partnerCheck`); a write comes back as the same
+ * core result type the Worker's own re-check produces.
+ */
+
+import type {
+	MoveRequest,
+	MoveResult,
+	PartnerAddRequest,
+	PartnerAddResult,
+	PartnerSnapshot,
+	SaveNoteRequest,
+	SaveNoteResult,
+} from "@home-budget/core";
+
+export type Role = "admin" | "member";
+
+/** Who is using the app. `displayNames` maps every person id to the name shown (never hard-coded in a page). */
+export interface Session {
+	readonly role: Role;
+	readonly personId: string;
+	readonly displayNames: Readonly<Record<string, string>>;
+}
+
+/**
+ * Everything Partner's page reads, as plain JSON: the API returns exactly this and the mock builds the same
+ * thing, so a page can't tell them apart.
+ */
+export type Snapshot = PartnerSnapshot;
+
+/** Add it. `requestId` makes a double tap or a retry write once; the second call returns the first result. */
+export interface AddEntryRequest extends PartnerAddRequest {
+	readonly requestId: string;
+}
+export type AddEntryResult = PartnerAddResult;
+
+export interface DataSource {
+	session(): Promise<Session>;
+	/** Rejects with {@link DataSourceError} when the data can't be read. */
+	partnerSnapshot(): Promise<Snapshot>;
+	/**
+	 * Add it: writes the entry, and an accepted pull as a move in the same step, after re-checking on current data.
+	 * Nothing is written when the answer changed: the result says so and carries the new answer.
+	 */
+	addEntry(request: AddEntryRequest): Promise<AddEntryResult>;
+	/** Needs a note: saves "<App> - <what>" into a Venmo / Zelle entry's note. */
+	saveNote(request: SaveNoteRequest): Promise<SaveNoteResult>;
+	/** A plain move between two weekly envelopes this week (a pull rides along with `addEntry` instead). */
+	moveBetweenEnvelopes(request: MoveRequest): Promise<MoveResult>;
+	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
+	now(): Date;
+}
+
+/** A read or write that couldn't happen (offline, server error): the page shows its words and a retry. */
+export class DataSourceError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "DataSourceError";
+	}
+}

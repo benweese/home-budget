@@ -1,0 +1,605 @@
+import { describe, expect, it } from "vitest";
+import {
+	addDays,
+	parseIsoDate,
+	partnerAdd,
+	partnerCheck,
+	partnerHome,
+	partnerMove,
+	partnerSaveNote,
+	PICK_DAY_AHEAD_DAYS,
+	PICK_DAY_BACK_DAYS,
+	smsHref,
+	type Envelope,
+	type PartnerAddRequest,
+	type PartnerCheckAnswer,
+	type PartnerSnapshot,
+	type SpendRequest,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+// Thu Dec 3 2026, 10:00 in New York (UTC−5).
+const now = new Date("2026-12-03T15:00:00Z");
+const today = d("2026-12-03");
+
+const weekly = (id: string, name: string, cents: number, extra: Partial<Envelope> = {}): Envelope => ({
+	id,
+	name,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "gomez",
+	builtIn: true,
+	...extra,
+});
+const custom = (id: string, name: string, start: string, end: string, cents: number): Envelope => ({
+	id,
+	name,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "custom", start: d(start), end: d(end), cents },
+	private: false,
+	createdBy: "morticia",
+	builtIn: false,
+});
+
+const base: PartnerSnapshot = {
+	viewerId: "morticia",
+	people: [
+		{ id: "gomez", name: "Gomez", role: "admin" },
+		{ id: "morticia", name: "Morticia", role: "member" },
+	],
+	timeZone: "America/New_York",
+	cushionCents: 50_000,
+	sanityCapCents: 500_000,
+	freshness: { mode: "live", lastLiveOkAt: now.getTime() - 3_600_000, needsReauth: false },
+	tagVocabulary: {
+		envelopes: [
+			{ tag: "groceries", envelopeId: "groceries" },
+			{ tag: "shopping", envelopeId: "shopping" },
+		],
+		owners: [
+			{ tag: "gomez", ownerId: "gomez" },
+			{ tag: "morticia", ownerId: "morticia" },
+			{ tag: "household", ownerId: "household" },
+		],
+	},
+	ledger: {
+		openingCents: 1_000_000,
+		entries: [],
+		recurring: [],
+		moves: [],
+		setAside: [],
+		envelopes: [
+			weekly("groceries", "Groceries", 22_500),
+			weekly("shopping", "Shopping", 9_000),
+			custom("gift", "Gift fund", "2026-12-01", "2026-12-31", 10_000),
+			weekly("secret", "Surprise", 30_000, { private: true, builtIn: false }),
+			weekly("old", "Old one", 5_000, { closedOn: d("2026-11-30"), builtIn: false }),
+			custom("ski", "Ski trip", "2027-01-05", "2027-01-20", 50_000),
+		],
+	},
+};
+
+const check = (
+	r: Partial<SpendRequest> & Pick<SpendRequest, "amountCents">,
+	s = base,
+): PartnerCheckAnswer => {
+	const result = partnerCheck(s, { note: "shoes", date: "2026-12-03", ...r }, now);
+	if (!result.ok) throw new Error(result.problems.join(" "));
+	return result;
+};
+const problems = (
+	r: Partial<SpendRequest> & Pick<SpendRequest, "amountCents">,
+	s = base,
+): readonly string[] => {
+	const result = partnerCheck(s, { note: "shoes", date: "2026-12-03", ...r }, now);
+	return result.ok ? [] : result.problems;
+};
+const withFresh = (freshness: PartnerSnapshot["freshness"]): PartnerSnapshot => ({ ...base, freshness });
+const asAdmin: PartnerSnapshot = { ...base, viewerId: "gomez" };
+
+describe("the snapshot", () => {
+	it("needs a viewer who is in the household and an admin", () => {
+		expect(() => partnerHome({ ...base, viewerId: "pugsley" }, now)).toThrow("no person pugsley");
+		expect(() => partnerHome({ ...base, people: base.people.slice(1) }, now)).toThrow("no admin");
+	});
+});
+
+/** A made-up number of `n` digits, built so no real-looking number is written out. */
+const digits = (n: number): string => Array.from({ length: n }, (_, i) => String((i + 1) % 10)).join("");
+
+describe("smsHref", () => {
+	it("builds an sms link from a number with punctuation, and encodes the message", () => {
+		const typed = `+${digits(1)} (${digits(3)}) ${digits(3)}-${digits(4)}`;
+		expect(smsHref(typed, "Can I spend $5?")).toBe(
+			`sms:+${digits(1)}${digits(3)}${digits(3)}${digits(4)}?&body=Can%20I%20spend%20%245%3F`,
+		);
+	});
+	it("gives nothing without a usable number", () => {
+		expect(smsHref(undefined, "hi")).toBeUndefined();
+		expect(smsHref("", "hi")).toBeUndefined();
+		expect(smsHref(digits(6), "hi")).toBeUndefined();
+		expect(smsHref(digits(7), "hi")).toBe(`sms:${digits(7)}?&body=hi`);
+		expect(smsHref(`+${digits(15)}`, "hi")).toBe(`sms:+${digits(15)}?&body=hi`);
+		expect(smsHref(`+${digits(16)}`, "hi")).toBeUndefined();
+		expect(smsHref("call me", "hi")).toBeUndefined();
+	});
+	it("leaves the link off Text <admin> when there's no number, but still gives the message", () => {
+		expect(partnerHome(base, now).textAdmin).toEqual({
+			label: "Text Gomez",
+			message: "Hi Gomez, I have a question about the budget.",
+		});
+	});
+});
+
+describe("the next payday", () => {
+	it("is a field as well as a line, when a payday is set up", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				recurring: [
+					{
+						id: "pay",
+						name: "Paycheck",
+						amountCents: 200_000,
+						paycheck: "paycheck",
+						schedule: { unit: "month", every: 1, day: 15, start: d("2026-01-01"), shift: "before" },
+					},
+				],
+			},
+		};
+		const home = partnerHome(s, now);
+		expect(home.nextPayday).toEqual({ date: "2026-12-15", cents: 200_000 });
+		expect(home.paydayLine).toBe("Next payday: Tue, Dec 15 (+$2,000.00)");
+		expect(partnerHome(base, now).nextPayday).toBeUndefined();
+	});
+});
+
+describe("home cards", () => {
+	it("hides closed envelopes, lists a custom one that hasn't started, and shows Private with amounts", () => {
+		const home = partnerHome(base, now);
+		expect(home.envelopes.cards.map((c) => c.name)).toEqual(["Groceries", "Shopping", "Private"]);
+		expect(home.envelopes.more.map((c) => c.name)).toEqual(["Gift fund", "Ski trip"]);
+		expect(home.envelopes.more.at(1)).toMatchObject({
+			big: "$500.00 left",
+			small: "of $500.00",
+			periodStart: "2027-01-05",
+		});
+		expect(home.envelopes.cards.at(2)).toMatchObject({ private: true, big: "$300.00 left" });
+		expect(JSON.stringify(home)).not.toContain("Surprise");
+		expect(JSON.stringify(home)).not.toContain("Old one");
+	});
+
+	it("shows the creator their own private envelope by name", () => {
+		const home = partnerHome({ ...base, viewerId: "gomez" }, now);
+		expect(home.envelopes.cards.map((c) => c.name)).toEqual(["Groceries", "Shopping", "Surprise"]);
+	});
+
+	it("says over, and not set up, in words", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				entries: [
+					{
+						id: "e1",
+						date: today,
+						amountCents: -30_000,
+						status: "posted",
+						note: "feast",
+						parts: [{ envelopeId: "groceries", cents: 30_000 }],
+					},
+				],
+				envelopes: [
+					...base.ledger.envelopes,
+					weekly("later", "Starts later", 1_000, {
+						cadence: { kind: "weekly", amounts: [{ from: d("2027-01-05"), cents: 1_000 }] },
+					}),
+				],
+			},
+		};
+		const cards = partnerHome(s, now).envelopes.cards;
+		expect(cards.at(0)).toMatchObject({
+			status: "over",
+			overCents: 7_500,
+			big: "$75.00 over",
+			small: "of $225.00",
+			leftCents: 0,
+		});
+		const later = cards.find((c) => c.id === "later");
+		expect(later).toMatchObject({
+			status: "not set up",
+			big: "Not set up",
+			small: "Ask Gomez to set the weekly amount",
+		});
+		expect(later?.leftCents).toBeUndefined();
+		expect(later?.ofCents).toBeUndefined();
+	});
+
+	it("has no card for a custom envelope whose dates are backwards", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: { ...base.ledger, envelopes: [custom("bad", "Backwards", "2026-12-20", "2026-12-10", 100)] },
+		};
+		const home = partnerHome(s, now);
+		expect(home.envelopes.more).toEqual([]);
+		expect(home.envelopeOptions).toEqual([{ value: "", label: "No envelope" }]);
+		expect(problems({ amountCents: 100, envelopeId: "bad" }, s)).toEqual([
+			"Backwards doesn't cover Thu, Dec 3.",
+		]);
+	});
+
+	it("shows exactly-zero as left, not over, and a card with room carries no over amount", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				entries: [
+					{
+						id: "e1",
+						date: today,
+						amountCents: -22_500,
+						status: "posted",
+						note: "feast",
+						parts: [{ envelopeId: "groceries", cents: 22_500 }],
+					},
+				],
+			},
+		};
+		const cards = partnerHome(s, now).envelopes.cards;
+		expect(cards.at(0)).toMatchObject({ status: "left", big: "$0.00 left", leftCents: 0 });
+		expect(cards.at(0)?.overCents).toBeUndefined();
+		expect(cards.at(1)?.overCents).toBeUndefined();
+		expect(cards.at(1)).toMatchObject({ status: "left", leftCents: 9_000 });
+	});
+
+	it("says Not updated yet when numbers are stale and no run ever worked", () => {
+		const home = partnerHome(withFresh({ mode: "live", needsReauth: false }), now);
+		expect(home.freshness).toEqual({
+			stale: true,
+			reasons: ["no live reconcile yet"],
+			asOfText: "Not updated yet",
+		});
+		expect(home.envelopes.cards.every((c) => c.dimmed)).toBe(true);
+	});
+
+	it("says As of the last good pull's day when there's no live run", () => {
+		const home = partnerHome(
+			withFresh({ mode: "dry-run", needsReauth: false, lastGoodPullAt: now.getTime() - 30 * 3_600_000 }),
+			now,
+		);
+		expect(home.freshness.asOfText).toBe("As of Wed, Dec 2");
+	});
+
+	it("has limits for Pick a day and the note", () => {
+		const home = partnerHome(base, now);
+		expect(home.pickDay).toEqual({
+			min: addDays(today, -PICK_DAY_BACK_DAYS),
+			max: addDays(today, PICK_DAY_AHEAD_DAYS),
+		});
+		expect(PICK_DAY_BACK_DAYS).toBe(28);
+		expect(PICK_DAY_AHEAD_DAYS).toBe(120);
+		expect(home.noteMaxLength).toBe(100);
+	});
+});
+
+describe("what can be checked", () => {
+	it("needs an amount in whole cents, more than zero, under the app's limit", () => {
+		const amount = "Enter an amount greater than zero, like 12.50.";
+		expect(problems({ amountCents: 0 })).toEqual([amount]);
+		expect(problems({ amountCents: 1 })).toEqual([]);
+		expect(problems({ amountCents: -5 })).toEqual([amount]);
+		expect(problems({ amountCents: 12.5 })).toEqual([amount]);
+		expect(problems({ amountCents: 499_999 })).toEqual([]);
+		expect(problems({ amountCents: 500_000 })).toEqual([
+			"That's $5,000.00, more than the $5,000.00 limit for the app. Ask Gomez to add it.",
+		]);
+	});
+
+	it("has no limit unless the snapshot sets one", () => {
+		const { sanityCapCents: _cap, ...open } = base;
+		expect(_cap).toBe(500_000);
+		expect(problems({ amountCents: 99_999_999 }, open)).toEqual([]);
+	});
+
+	it("needs a real day within Pick a day", () => {
+		expect(problems({ amountCents: 100, date: "nope" })).toEqual(["Pick a valid day."]);
+		expect(problems({ amountCents: 100, date: "2026-02-30" })).toEqual(["Pick a valid day."]);
+		expect(problems({ amountCents: 100, date: "2026-11-05" })).toEqual([]);
+		expect(problems({ amountCents: 100, date: "2026-11-04" })).toEqual([
+			"That day is too far back to add here.",
+		]);
+		expect(problems({ amountCents: 100, date: "2027-04-02" })).toEqual([]);
+		expect(problems({ amountCents: 100, date: "2027-04-03" })).toEqual(["That day is too far ahead."]);
+	});
+
+	it("keeps the note to 100 characters after tidying spaces", () => {
+		expect(problems({ amountCents: 100, note: "x".repeat(100) })).toEqual([]);
+		expect(problems({ amountCents: 100, note: `  ${"x".repeat(100)}   ` })).toEqual([]);
+		expect(problems({ amountCents: 100, note: "x".repeat(101) })).toEqual([
+			"Keep the note under 100 characters.",
+		]);
+	});
+
+	it("lists every problem at once", () => {
+		expect(problems({ amountCents: 0, date: "x", note: "y".repeat(101), envelopeId: "nope" }).length).toBe(4);
+	});
+
+	it("only takes an open envelope, a custom one only on its own days", () => {
+		const pick = "Pick one of the envelopes, or No envelope.";
+		expect(problems({ amountCents: 100, envelopeId: "nope" })).toEqual([pick]);
+		expect(problems({ amountCents: 100, envelopeId: "old" })).toEqual([pick]);
+		expect(problems({ amountCents: 100, envelopeId: "" })).toEqual([]);
+		expect(problems({ amountCents: 100, envelopeId: "gift", date: "2026-12-01" })).toEqual([]);
+		expect(problems({ amountCents: 100, envelopeId: "gift", date: "2026-12-31" })).toEqual([]);
+		expect(problems({ amountCents: 100, envelopeId: "gift", date: "2026-11-30" })).toEqual([
+			"Gift fund doesn't cover Mon, Nov 30.",
+		]);
+		expect(problems({ amountCents: 100, envelopeId: "gift", date: "2027-01-01" })).toEqual([
+			"Gift fund doesn't cover Fri, Jan 1.",
+		]);
+		expect(problems({ amountCents: 100, envelopeId: "secret" })).toEqual([]);
+		// A problem with the day alone isn't doubled by the envelope check.
+		expect(problems({ amountCents: 100, envelopeId: "gift", date: "bad" })).toEqual(["Pick a valid day."]);
+	});
+});
+
+describe("the check with an envelope", () => {
+	it("is Yes with the envelope covering it all, never checking cash flow for it", () => {
+		const a = check({ amountCents: 22_500, envelopeId: "groceries" });
+		expect(a.answer).toBe("yes");
+		expect(a.reason).toBe("Groceries: $0.00 left after this.");
+		expect(a.envelope).toMatchObject({ status: "ok", afterCents: 0, name: "Groceries" });
+	});
+
+	it("says it's over for a custom envelope, with no pull", () => {
+		const a = check({ amountCents: 12_000, envelopeId: "gift" });
+		expect(a.answer).toBe("yes");
+		expect(a.pulls).toEqual([]);
+		expect(a.reason).toContain("It's $20.00 more than Gift fund has left; the budget can cover the extra.");
+	});
+
+	it("logs a custom envelope that has ended", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: [custom("gift", "Gift fund", "2026-11-01", "2026-11-20", 10_000)],
+			},
+		};
+		const a = check({ amountCents: 1_000, envelopeId: "gift", date: "2026-11-10" }, s);
+		expect(a.envelope).toMatchObject({ status: "log", when: "past" });
+		expect(a.reason).toContain("It goes in Gift fund.");
+	});
+
+	it("carries on with an envelope that has no amount in force", () => {
+		const s: PartnerSnapshot = {
+			...base,
+			ledger: {
+				...base.ledger,
+				envelopes: [
+					weekly("x", "Unset", 1, {
+						cadence: { kind: "weekly", amounts: [{ from: d("2027-01-05"), cents: 1 }] },
+					}),
+				],
+			},
+		};
+		const a = check({ amountCents: 1_000, envelopeId: "x" }, s);
+		expect(a.envelope).toMatchObject({ status: "unset" });
+		expect(a.answer).toBe("yes");
+		expect(a.reason).toBe("Lowest it gets is $9,990.00 on Thu, Dec 3, checked through Tue, Dec 15.");
+	});
+
+	it("never offers another person's private envelope as a pull source", () => {
+		const a = check({ amountCents: 30_000, envelopeId: "groceries" });
+		expect(a.answer).toBe("pull");
+		expect(a.pulls.map((p) => p.fromEnvelopeId)).toEqual(["shopping"]);
+		// Its owner can pull from it, and sees its name.
+		const own = check({ amountCents: 30_000, envelopeId: "groceries" }, asAdmin);
+		expect(own.pulls.map((p) => [p.fromEnvelopeId, p.fromName])).toEqual([
+			["secret", "Surprise"],
+			["shopping", "Shopping"],
+		]);
+	});
+
+	it("can pick another person's private envelope: it's called Private", () => {
+		const a = check({ amountCents: 1_000, envelopeId: "secret" });
+		expect(a.reason).toBe("Private: $290.00 left after this.");
+		expect(a.add?.summary).toBe('Add $10.00 for "shoes" on Thu, Dec 3 to Private.');
+	});
+});
+
+describe("tags in the note", () => {
+	it("takes the envelope from a typed tag when none is picked, without checking it", () => {
+		const a = check({ amountCents: 1_000, note: "milk #groceries" });
+		expect(a.add?.entry.parts).toEqual([{ envelopeId: "groceries", cents: 1_000 }]);
+		expect(a.add?.entry.envelopeId).toBeUndefined();
+		expect(a.envelope).toBeUndefined();
+	});
+
+	it("takes a split from the tags", () => {
+		const a = check({ amountCents: 1_000, note: "x #groceries:6 #shopping" });
+		expect(a.add?.entry.parts).toEqual([
+			{ envelopeId: "groceries", cents: 600 },
+			{ envelopeId: "shopping", cents: 400 },
+		]);
+	});
+
+	it("takes #none as no envelope", () => {
+		expect(check({ amountCents: 1_000, note: "x #none" }).add?.entry.parts).toEqual([]);
+	});
+
+	it("is fine when the tag and the picked envelope agree", () => {
+		const a = check({ amountCents: 1_000, note: "milk #groceries", envelopeId: "groceries" });
+		expect(a.addProblems).toEqual([]);
+		expect(a.add?.entry.parts).toEqual([{ envelopeId: "groceries", cents: 1_000 }]);
+	});
+
+	it("blocks Add it when the tag and the picked envelope disagree, or the tags don't add up", () => {
+		const mismatch = "The note's #tag and the envelope you picked don't match. Use just one.";
+		expect(check({ amountCents: 1_000, note: "x #shopping", envelopeId: "groceries" }).addProblems).toEqual([
+			mismatch,
+		]);
+		expect(check({ amountCents: 1_000, note: "x #none", envelopeId: "groceries" }).addProblems).toEqual([
+			mismatch,
+		]);
+		expect(check({ amountCents: 1_000, note: "x #groceries:5 #shopping:4" }).addProblems).toEqual([
+			"The note's tags: the parts add up to $9.00 but the entry is $10.00.",
+		]);
+		// The check itself still answers.
+		expect(check({ amountCents: 1_000, note: "x #groceries:5 #shopping:4" }).answer).toBe("yes");
+	});
+
+	it("warns about a look-alike tag without blocking", () => {
+		const a = check({ amountCents: 1_000, note: "milk #grocries" });
+		expect(a.warnings).toEqual(["#grocries looks like #groceries. Did you mean that?"]);
+		expect(a.addProblems).toEqual([]);
+		expect(a.add?.entry.parts).toEqual([]);
+	});
+
+	it("sets the owner from an owner tag, else the creator", () => {
+		expect(check({ amountCents: 1_000, note: "gift #household" }).add?.entry).toMatchObject({
+			ownerId: "household",
+			createdBy: "morticia",
+		});
+		expect(check({ amountCents: 1_000 }).add?.entry.ownerId).toBe("morticia");
+		expect(check({ amountCents: 1_000, note: "x #gomez #household" }).addProblems).toEqual([
+			"The note's tags: two owners in one note: keep one.",
+		]);
+		expect(check({ amountCents: 1_000, note: "x #gomez:5" }).addProblems).toEqual([
+			"The note's tags: #gomez:5: an owner tag can't take an amount.",
+		]);
+	});
+});
+
+describe("when the admin uses Partner's page", () => {
+	it("has no one to text, but answers the same", () => {
+		const a = check(
+			{ amountCents: 1_000 },
+			{ ...withFresh({ mode: "off", needsReauth: false }), viewerId: "gomez" },
+		);
+		expect(a).toMatchObject({ answer: "ask", stale: true });
+		expect(a.textAdmin).toBeUndefined();
+		const ask = check({ amountCents: 1_000, date: "2027-02-20" }, asAdmin);
+		expect(ask.answer).toBe("unknown");
+		expect(ask.textAdmin).toBeUndefined();
+		expect(ask.add?.entry.ownerId).toBe("gomez");
+	});
+});
+
+describe("Add it", () => {
+	const add = (r: Partial<PartnerAddRequest> & Pick<PartnerAddRequest, "amountCents">, s = base) =>
+		partnerAdd(s, { note: "shoes", date: "2026-12-03", ...r }, now);
+
+	it("writes the same entry the check promised", () => {
+		const a = check({ amountCents: 1_000, envelopeId: "shopping" });
+		const r = add({ amountCents: 1_000, envelopeId: "shopping" });
+		expect(r.kind === "write" && r.plan).toEqual(a.add);
+		expect(r.kind === "write" && r.message).toBe('Added $10.00 for "shoes" on Thu, Dec 3 to Shopping.');
+	});
+
+	it("refuses what can't be checked, in the check's words", () => {
+		expect(add({ amountCents: 0 })).toEqual({
+			kind: "problem",
+			problems: ["Enter an amount greater than zero, like 12.50."],
+		});
+	});
+
+	it("refuses a note whose tags don't work", () => {
+		expect(add({ amountCents: 1_000, note: "x #groceries #shopping:3000" }).kind).toBe("problem");
+	});
+
+	it("shows the new answer when an accepted pull's envelope turned out to be a custom one", () => {
+		const r = add({
+			amountCents: 12_000,
+			envelopeId: "gift",
+			pull: { fromEnvelopeId: "shopping", cents: 2_000 },
+		});
+		expect(r.kind).toBe("changed");
+	});
+});
+
+describe("saving a note", () => {
+	const pay = (
+		note: string,
+		extra: Partial<PartnerSnapshot["ledger"]["entries"][number]> = {},
+	): PartnerSnapshot => ({
+		...base,
+		ledger: {
+			...base.ledger,
+			entries: [
+				{ id: "p1", date: d("2026-12-01"), amountCents: -2_000, status: "posted", note, parts: [], ...extra },
+			],
+		},
+	});
+	const save = (s: PartnerSnapshot, text: string) =>
+		partnerSaveNote(s, { entryId: "p1", amountCents: -2_000, text }, now);
+
+	it("saves what it was for", () => {
+		expect(save(pay("Venmo"), "tutor")).toMatchObject({ kind: "saved", note: "Venmo - tutor" });
+	});
+	it("asks for a reason, and a real one", () => {
+		expect(save(pay("Venmo"), " ")).toEqual({ kind: "problem", problems: ["Type what it was for."] });
+		expect(save(pay("Venmo"), "payment")).toEqual({
+			kind: "problem",
+			problems: ["Say what it was for, in a few words."],
+		});
+	});
+	it("refuses tags that don't work out", () => {
+		expect(save(pay("Venmo"), "x #gomez #morticia")).toEqual({
+			kind: "problem",
+			problems: ["The note's tags: two owners in one note: keep one."],
+		});
+	});
+});
+
+describe("moving money", () => {
+	const move = (from: string, to: string, cents: number, s = base) =>
+		partnerMove(s, { fromEnvelopeId: from, toEnvelopeId: to, cents }, now);
+
+	it("writes a move for this week, by the person who made it", () => {
+		expect(move("shopping", "groceries", 9_000)).toEqual({
+			kind: "write",
+			move: {
+				periodStart: "2026-12-01",
+				from: "shopping",
+				to: "groceries",
+				cents: 9_000,
+				by: "morticia",
+				madeOn: "2026-12-03",
+			},
+			message: "Moved $90.00 from Shopping to Groceries.",
+		});
+	});
+	it("needs two envelopes she can use", () => {
+		const two = { kind: "problem", problems: ["Pick two of the envelopes."] };
+		expect(move("nope", "groceries", 100)).toEqual(two);
+		expect(move("groceries", "nope", 100)).toEqual(two);
+		expect(move("secret", "groceries", 100)).toEqual(two);
+		expect(move("groceries", "secret", 100)).toEqual(two);
+		expect(move("old", "groceries", 100)).toEqual(two);
+	});
+	it("follows the envelope rules for a move", () => {
+		expect(move("groceries", "groceries", 100)).toEqual({
+			kind: "problem",
+			problems: ["From and to are the same envelope."],
+		});
+		expect(move("groceries", "shopping", 0)).toEqual({
+			kind: "problem",
+			problems: ["The amount must be more than $0."],
+		});
+		expect(move("groceries", "gift", 100)).toEqual({
+			kind: "problem",
+			problems: ["Gift fund isn't a weekly envelope."],
+		});
+	});
+	it("needs the source to have it left", () => {
+		expect(move("shopping", "groceries", 9_001)).toEqual({
+			kind: "problem",
+			problems: ["Shopping doesn't have that much left."],
+		});
+	});
+});

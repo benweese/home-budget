@@ -1,0 +1,34 @@
+/**
+ * The switches that put the mock data source in each state a page has to show, for tests, screenshots and the
+ * dev server. They come from the address (`?mock=stale&as=admin&now=2026-12-05T15:00:00Z`) and only when the
+ * caller says mock mode is on, so a production build ignores them.
+ */
+
+import type { Role } from "./data-source.ts";
+
+export const MOCK_SCENARIOS = ["stale", "empty", "error", "loading", "over", "lock", "unknown"] as const;
+export type MockScenario = (typeof MOCK_SCENARIOS)[number];
+
+export interface MockOptions {
+	/** Which state the data is in; none = the ordinary Addams Thursday. */
+	readonly scenario?: MockScenario;
+	/** Who is using the page: Morticia (member, the default) or Gomez (admin). */
+	readonly as?: Role;
+	/** The server's "now" (an instant). */
+	readonly now?: Date;
+}
+
+/** Reads the switches from a query string. With `enabled` false (not mock mode) every one is ignored. */
+export function mockOptionsFromSearch(search: string, enabled: boolean): MockOptions {
+	if (!enabled) return {};
+	const params = new URLSearchParams(search);
+	const scenario = MOCK_SCENARIOS.find((s) => s === params.get("mock"));
+	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
+	const raw = params.get("now");
+	const now = raw === null || raw === "" ? undefined : new Date(raw);
+	return {
+		...(scenario === undefined ? {} : { scenario }),
+		...(as === undefined ? {} : { as }),
+		...(now === undefined || Number.isNaN(now.getTime()) ? {} : { now }),
+	};
+}

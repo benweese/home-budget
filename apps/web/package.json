@@ -8,6 +8,8 @@
 		"typecheck": "tsc --noEmit -p ."
 	},
 	"dependencies": {
+		"@home-budget/core": "*",
+		"@home-budget/mocks": "*",
 		"@home-budget/ui-tokens": "*",
 		"@preact/signals": "2.11.4",
 		"preact": "11.2.0"
