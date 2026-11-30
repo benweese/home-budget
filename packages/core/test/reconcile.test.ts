@@ -259,10 +259,39 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 		const parts = ["A1", "B2", "C3"].map((ref, i) =>
 			bank(`b${String(i)}`, 100_000, `NIGHTSHADE DIVIDEND REF ${ref}`, "2026-12-04"),
 		);
-		expect(match(parts, [entry("e1", "2026-12-04", 300_000, "dividends")]).matched).toMatchObject([
-			{ how: "split", parts: 3 },
-			{ how: "split", parts: 3 },
-			{ how: "split", parts: 3 },
+		const r = match(parts, [entry("e1", "2026-12-04", 300_000, "dividends")]);
+		expect(r.matched).toMatchObject([
+			{ how: "split", parts: 3, bank: { id: "b0" } },
+			{ how: "split", parts: 3, bank: { id: "b1" } },
+			{ how: "split", parts: 3, bank: { id: "b2" } },
+		]);
+		expect(r.missing).toEqual([]);
+	});
+
+	it("a split never uses one bank item twice", () => {
+		const r = match(
+			[
+				bank("b1", 150_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b2", 1, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends"), entry("e2", "2026-12-04", 450_000, "dividends")],
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("a split is found in a later source when the first doesn't add up", () => {
+		const r = match(
+			[
+				bank("b1", 70_000, "OTHER PAYER", "2026-12-04"),
+				bank("b2", 80_000, "OTHER PAYER", "2026-12-04"),
+				bank("b3", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+				bank("b4", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends")],
+		);
+		expect(ids(r.matched)).toEqual([
+			["b3", "e1"],
+			["b4", "e1"],
 		]);
 	});
 
@@ -492,6 +521,8 @@ describe("reconcileMatch: sources and pass order", () => {
 			[entry("e1", "2026-12-03", -500, "#tea"), entry("e2", "2026-12-03", -600, "x")],
 		);
 		expect(r.matched).toMatchObject([{ how: "amount" }, { how: "amount" }]);
+		const wordless = match([bank("b1", -500, "***", "2026-12-03")], [entry("e1", "2026-12-03", -400, "🎃")]);
+		expect(wordless.amountDiffers).toEqual([]);
 	});
 
 	it("two-letter note words count", () => {
@@ -521,6 +552,11 @@ describe("reconcileCounts", () => {
 			extra: 0,
 			pending: 1,
 		});
+		const posted = match(
+			[bank("b1", -300, "Coffee", "2026-12-09")],
+			[entry("e1", "2026-12-09", -300, "Coffee")],
+		);
+		expect(reconcileCounts(posted)).toMatchObject({ matched: 1, pending: 0 });
 	});
 });
 

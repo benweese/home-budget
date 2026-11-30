@@ -18,7 +18,7 @@ import { stripNoteTags } from "./tags.ts";
 
 /** How far (in days) an entry may sit from its bank item's dates and still match. */
 export const RECONCILE_TOLERANCE_DAYS = 3;
-/** How far back a run looks at most: today and the 13 days before. */
+/** How far back a run looks at least: today and the 13 days before. */
 export const RECONCILE_LOOKBACK_DAYS = 14;
 
 /** A checking-account transaction from the bank (integer cents; negative = money out). */
@@ -125,8 +125,8 @@ function bankKey(item: BankItem, ctx: MatchContext): string {
  */
 function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): boolean {
 	const note = stripNoteTags(entry.note);
-	if (note === "") return false;
-	if (bankKey(item, ctx) === textKey(note, entry.amountCents, ctx)) return true;
+	const key = textKey(note, entry.amountCents, ctx);
+	if (key !== "" && bankKey(item, ctx) === key) return true;
 	const noteWords = matchWords(note).filter((w) => w.length >= 2);
 	return wordsMatch(noteWords, matchWords(item.description), true);
 }
@@ -134,7 +134,8 @@ function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): bo
 /**
  * A bank item's source, for grouping a deposit made in parts: a trust or savings transfer by its account and memo,
  * else its money movement or alias's merchant, else the first three words without digits of its merchant part (the
- * whole line unless it's a card line), so reference numbers don't split one payer.
+ * whole line unless it's a card line), so reference numbers don't split one payer. Other lines sharing those three
+ * words, such as transfers from accounts not in the list, count as one source.
  */
 function sourceKey(item: BankItem, ctx: MatchContext): string {
 	const transfer = readTransferLine(
@@ -329,8 +330,8 @@ export function balanceCheck(bankCents: number, recordCents: number): BalanceChe
 }
 
 /**
- * Where a run starts looking: the last good run's day, or the 1st of the month on a first run, unless
- * {@link RECONCILE_LOOKBACK_DAYS} back is earlier (backfill after an outage).
+ * Where a run starts looking: the last good run's day (backfill after an outage), or the 1st of the month on a first
+ * run, unless {@link RECONCILE_LOOKBACK_DAYS} back is earlier.
  *
  * @param today The run's day.
  * @param lastGood The day of the last good live run, if there was one.
