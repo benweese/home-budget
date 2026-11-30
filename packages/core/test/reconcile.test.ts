@@ -118,9 +118,10 @@ describe("reconcileMatch", () => {
 		]);
 	});
 
-	it("only matches within 3 days of the transacted or posted date", () => {
-		const late = { ...bank("b1", -900, "Coffee", "2026-12-08"), transacted: d("2026-12-04") };
-		expect(match([late], [entry("e1", "2026-12-01", -900, "x")]).matched).toHaveLength(1);
+	it("only matches within 3 days of the posted date", () => {
+		expect(
+			match([bank("b1", -900, "Coffee", "2026-12-08")], [entry("e1", "2026-12-05", -900, "x")]).matched,
+		).toHaveLength(1);
 		expect(
 			match([bank("b2", -900, "Coffee", "2026-12-08")], [entry("e1", "2026-12-04", -900, "x")]).matched,
 		).toHaveLength(0);
@@ -352,9 +353,8 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 		expect(match([], [entry("e1", "2026-12-12", -500, "later")]).extra).toEqual([]);
 	});
 
-	it("a bank item counts on its transacted day for missing", () => {
-		const early = { ...bank("b1", -500, "Coffee", "2026-12-02"), transacted: d("2026-11-28") };
-		expect(match([early], []).missing).toEqual([]);
+	it("a bank item counts on its posted day for missing", () => {
+		expect(match([bank("b1", -500, "Coffee", "2026-11-30")], []).missing).toEqual([]);
 	});
 
 	it("the bank may cut the note's last word short, but only where its line ends (one-character words aside)", () => {
@@ -422,9 +422,11 @@ describe("reconcileMatch: keys, gaps and sources", () => {
 		expect(r.amountDiffers).toMatchObject([{ bank: { id: "b1" }, entry: { id: "e1" } }]);
 	});
 
-	it("the gap is to the nearer of the transacted and posted days", () => {
-		const late = { ...bank("b1", -900, "Coffee", "2026-12-08"), transacted: d("2026-12-02") };
-		expect(match([late], [entry("e1", "2026-12-08", -900, "x")]).matched).toMatchObject([{ gapDays: 0 }]);
+	it("the gap is to the nearer of the posted and purchase days", () => {
+		const line = "Purchase authorized on 12/04 Hemlock & Co Gloomsville NJ Card 1313";
+		expect(
+			match([bank("b1", -900, line, "2026-12-08")], [entry("e1", "2026-12-07", -900, "x")]).matched,
+		).toMatchObject([{ gapDays: 1 }]);
 	});
 
 	it("the window's last day is in it: an undated pending item counts as today", () => {

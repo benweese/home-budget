@@ -167,6 +167,7 @@ export {
 	type RecordEntry,
 } from "./reconcile.ts";
 export {
+	hasPaycheckWord,
 	isPaycheck,
 	placementDates,
 	postingCoveredDays,
@@ -183,3 +184,13 @@ export {
 	type ReconcileSkip,
 	type ReconcileUpdate,
 } from "./writes.ts";
+export {
+	DEFAULT_ROLL_CAP_DAYS,
+	DROP_ASK_DAYS,
+	rollPlan,
+	type DidntPost,
+	type DropAsk,
+	type RollMove,
+	type RollPlan,
+	type RollState,
+} from "./roll.ts";

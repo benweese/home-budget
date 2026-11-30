@@ -28,10 +28,11 @@ export interface BankItem {
 	readonly id: string;
 	readonly amountCents: number;
 	readonly description: string;
-	/** The day the bank posted it (missing while pending). */
+	/**
+	 * The day the bank posted it (missing while pending). The bank's "transacted" date isn't used: it's often just the
+	 * posted date, so a card line's own purchase date ({@link purchaseDate}) stands in for when it happened.
+	 */
 	readonly posted?: IsoDate;
-	/** The day it happened, when the bank says. */
-	readonly transacted?: IsoDate;
 	readonly pending: boolean;
 }
 
@@ -89,18 +90,16 @@ export interface ReconcileMatch<T extends RecordEntry> {
 	readonly extra: T[];
 }
 
-/** The day a bank item counts on: when it happened, else when it posted, else today. */
-const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.transacted ?? item.posted ?? today;
+/** The day a bank item counts on: when it posted, else (pending) today. */
+const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.posted ?? today;
 
 /**
- * Days between an entry's date and the nearest of the bank item's dates: when it happened, when it posted (today
- * for an item with neither), and a card line's purchase date, so an entry placed on its purchase day is found however
- * late the bank posts.
+ * Days between an entry's date and the nearer of the bank item's day (posted, or today while pending) and a card
+ * line's purchase date, so an entry placed on its purchase day is found however late the bank posts.
  */
 function gapDays(item: BankItem, date: IsoDate, today: IsoDate, words: BankLineWords): number {
-	const known = [item.transacted, item.posted].filter((x): x is IsoDate => x !== undefined);
-	const dates = known.length > 0 ? known : [today];
-	const bought = purchaseDate(item.description, item.posted ?? today, words);
+	const dates = [bankDate(item, today)];
+	const bought = purchaseDate(item.description, bankDate(item, today), words);
 	return Math.min(...[...dates, ...(bought ? [bought] : [])].map((x) => Math.abs(daysBetween(x, date))));
 }
 
