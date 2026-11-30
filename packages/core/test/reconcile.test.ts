@@ -329,12 +329,39 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 		expect(match([early], []).missing).toEqual([]);
 	});
 
-	it("the bank may cut the note's last word short", () => {
+	it("the bank may cut the note's last word short, but only where its line ends", () => {
 		const r = match(
 			[bank("b1", -4_200, "Purchase authorized on 12/02 Hemlock & Comp", "2026-12-03")],
 			[entry("e1", "2026-12-02", -4_200, "Hemlock & Company")],
 		);
 		expect(r.matched).toMatchObject([{ how: "exact" }]);
+		const midLine = match(
+			[
+				bank(
+					"b1",
+					-4_200,
+					"Purchase authorized on 12/02 Hemlock & Comp Gloomsville NJ Card 1031",
+					"2026-12-03",
+				),
+			],
+			[entry("e1", "2026-12-02", -4_200, "Hemlock & Company")],
+		);
+		expect(midLine.matched).toMatchObject([{ how: "amount" }]);
+	});
+
+	it("a one-letter word mid-note is skipped on both sides", () => {
+		const r = match(
+			[
+				bank(
+					"b1",
+					-3_000,
+					"Purchase authorized on 12/02 Mama J Kitchen Gloomsville NJ Card 1031",
+					"2026-12-03",
+				),
+			],
+			[entry("e1", "2026-12-02", -2_500, "Mama J Kitchen")],
+		);
+		expect(r.amountDiffers).toMatchObject([{ bank: { id: "b1" }, diffCents: -500 }]);
 	});
 });
 

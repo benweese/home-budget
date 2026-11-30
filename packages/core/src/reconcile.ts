@@ -123,15 +123,15 @@ function bankKey(item: BankItem, ctx: MatchContext): string {
 }
 
 /**
- * Same merchant? The canonical names agree, or every word (2+ letters) of the note, tags left out, is in the bank
- * line in order (the bank may cut the last one short).
+ * Same merchant? The canonical names agree, or the note's words (2+ letters, tags left out) appear as one unbroken
+ * run of the bank line's words (2+ letters). The bank may cut the note's last word short only where its line ends.
  */
 function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): boolean {
 	const note = stripNoteTags(entry.note);
 	const key = textKey(note, entry.amountCents, ctx);
 	if (key !== "" && bankKey(item, ctx) === key) return true;
-	const noteWords = matchWords(note).filter((w) => w.length >= 2);
-	return wordsMatch(noteWords, matchWords(item.description), true);
+	const long = (text: string): string[] => matchWords(text).filter((w) => w.length >= 2);
+	return wordsMatch(long(note), long(item.description), true);
 }
 
 /**
