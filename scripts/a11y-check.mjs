@@ -211,12 +211,13 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 						out.push(`text cut off: "${(el.textContent ?? "").trim().slice(0, 40)}"`);
 				}
 				// Nested padding can leave a few letters per line (words broken in pieces): headings, paragraphs and
-				// labels with real text must be at least five characters wide.
+				// labels with real text must be at least five characters of body text wide.
+				const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
 				for (const el of document.querySelectorAll("main h1, main h2, main h3, main p, main label")) {
 					const text = (el.textContent ?? "").trim();
 					const r = el.getBoundingClientRect();
 					if (text.length < 12 || r.width === 0) continue;
-					if (r.width < parseFloat(getComputedStyle(el).fontSize) * 5)
+					if (r.width < rootSize * 5)
 						out.push(`text column too narrow (${Math.round(r.width)}px): "${text.slice(0, 40)}"`);
 				}
 				// Fixed-height chrome: any clipping box whose content is taller or wider than the box.

@@ -105,6 +105,8 @@
 	--tone: var(--hb-color-bad);
 }
 .hb-answer-heading {
+	/* A flex row (icon + word): a single long word has nowhere to wrap unless it may break. */
+	overflow-wrap: anywhere;
 	display: flex;
 	gap: var(--hb-space-2);
 	align-items: baseline;
@@ -137,6 +139,7 @@
 	color: var(--hb-color-on-brand);
 }
 .hb-banner-title {
+	overflow-wrap: anywhere;
 	display: flex;
 	gap: var(--hb-space-2);
 	align-items: baseline;
