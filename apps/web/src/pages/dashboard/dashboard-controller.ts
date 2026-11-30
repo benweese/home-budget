@@ -112,6 +112,8 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		};
 		const request: AddChargeRequest = { ...spend, requestId };
 		adding.value = true;
+		// What was sent: a field the person has edited while the write was out is theirs, and is kept.
+		const sent = { amount: amount.value, note: note.value, day: day.value, envelope: envelopeId.value };
 		const say = (next: Notice): void => {
 			notice.value = next;
 			noticeSeq.value += 1;
@@ -121,12 +123,12 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 			if (result.kind === "write") {
 				const fresh = await refresh();
 				batch(() => {
-					amount.value = "";
-					note.value = "";
-					envelopeId.value = "";
+					if (amount.value === sent.amount) amount.value = "";
+					if (note.value === sent.note) note.value = "";
+					if (envelopeId.value === sent.envelope) envelopeId.value = "";
+					if (day.value === sent.day) day.value = current.home.addCharge.defaultDate;
 					amountError.value = undefined;
 					dayError.value = undefined;
-					day.value = current.home.addCharge.defaultDate;
 					requestId = makeRequestId();
 					say({
 						kind: "added",

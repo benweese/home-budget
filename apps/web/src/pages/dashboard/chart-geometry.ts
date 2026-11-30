@@ -88,7 +88,15 @@ export function plotArea(frame: Frame, tickLabels: readonly string[]): Plot {
 	const right = round2(frame.width - font * 1.2);
 	const top = round2(font * 3.4);
 	const bottom = round2(frame.height - font * 2.2);
-	return { left, top, right, bottom, width: round2(right - left), height: round2(bottom - top) };
+	// A box too small for its margins has no plot rather than a negative one.
+	return {
+		left,
+		top,
+		right,
+		bottom,
+		width: Math.max(0, round2(right - left)),
+		height: Math.max(0, round2(bottom - top)),
+	};
 }
 
 /** Maps day indexes and cents to pixels. */

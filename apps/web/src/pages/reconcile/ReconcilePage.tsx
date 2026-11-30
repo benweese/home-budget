@@ -1,5 +1,5 @@
 import { Banner } from "../../components/Banner.tsx";
-import { FooterLink } from "../../components/FooterLink.tsx";
+import { AppLink } from "../../components/AppLink.tsx";
 import type { Role } from "../../data/data-source.ts";
 
 /**
@@ -12,7 +12,9 @@ export function ReconcilePage({ role }: { role: Role }) {
 			<div class="route-note">
 				<h1 class="page-title">Not available</h1>
 				<p>This page isn't available to you.</p>
-				<FooterLink href="/">Go to the home page</FooterLink>
+				<AppLink href="/" class="hb-footer-link">
+					Go to the home page
+				</AppLink>
 			</div>
 		);
 	}
@@ -22,7 +24,9 @@ export function ReconcilePage({ role }: { role: Role }) {
 			<Banner tone="info" title="Reconcile page: coming in a later phase">
 				<p>The bank pulls still run on their schedule. This page will show them and let you run one.</p>
 			</Banner>
-			<FooterLink href="/dashboard">Back to the dashboard</FooterLink>
+			<AppLink href="/dashboard" class="hb-footer-link">
+				Back to the dashboard
+			</AppLink>
 		</div>
 	);
 }

@@ -2,7 +2,7 @@ import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
-import { FooterLink } from "./components/FooterLink.tsx";
+import { AppLink } from "./components/AppLink.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
 import { matchRoute, navLinks } from "./route-match.ts";
@@ -41,7 +41,9 @@ export function App() {
 						<Banner tone="info" title="There's nothing at this address.">
 							<p>Check the link, or start again from the home page.</p>
 						</Banner>
-						<FooterLink href="/">Go to the home page</FooterLink>
+						<AppLink href="/" class="hb-footer-link">
+							Go to the home page
+						</AppLink>
 					</div>
 				) : (
 					route.render()

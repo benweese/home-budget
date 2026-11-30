@@ -28,7 +28,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 	const { jobHealth } = home;
 	const { reconcile } = jobHealth;
 	return (
-		<section class="dash-health" aria-label="Bank connection">
+		<div class="dash-health">
 			<p class={`dash-health-line${jobHealth.ok ? "" : " dash-health-line--warn"}`}>
 				<Icon name={jobHealth.icon} />
 				<span>{jobHealth.text}</span>
@@ -42,7 +42,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 					{reconcile.label}
 				</Button>
 			)}
-		</section>
+		</div>
 	);
 }
 
@@ -60,10 +60,8 @@ function NeedsNoteLine({ home }: { home: DashboardHome }) {
 /** The four tiles as a list of label, value, small line. The words carry the lock; the icon only repeats it. */
 function Tiles({ home }: { home: DashboardHome }) {
 	return (
-		<section aria-labelledby="dash-tiles-title">
-			<h2 id="dash-tiles-title" class="visually-hidden">
-				At a glance
-			</h2>
+		<div>
+			<h2 class="visually-hidden">At a glance</h2>
 			{home.freshness.asOfText !== undefined && <p class="dash-asof">{home.freshness.asOfText}</p>}
 			<dl class="dash-tiles">
 				{home.tiles.map((tile) => (
@@ -77,15 +75,15 @@ function Tiles({ home }: { home: DashboardHome }) {
 					</div>
 				))}
 			</dl>
-		</section>
+		</div>
 	);
 }
 
 function Savings({ home }: { home: DashboardHome }) {
 	const { savings } = home;
 	return (
-		<section class="card dash-savings" aria-labelledby="dash-savings-title">
-			<h2 id="dash-savings-title">Savings</h2>
+		<section class="card dash-savings">
+			<h2>Savings</h2>
 			{savings.cents === undefined || savings.asOf === undefined ? (
 				<p>Not set up yet.</p>
 			) : (
@@ -101,8 +99,8 @@ function Savings({ home }: { home: DashboardHome }) {
 function Owed({ home }: { home: DashboardHome }) {
 	const { owedToFamily } = home;
 	return (
-		<section class="card dash-owed" aria-labelledby="dash-owed-title">
-			<h2 id="dash-owed-title">Owed to family</h2>
+		<section class="card dash-owed">
+			<h2>Owed to family</h2>
 			{owedToFamily.cents === undefined ? (
 				<p>Not set up yet.</p>
 			) : (

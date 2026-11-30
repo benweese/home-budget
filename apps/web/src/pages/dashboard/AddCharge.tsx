@@ -84,7 +84,9 @@ export function AddCharge({ ctrl, form }: { ctrl: DashboardController; form: Das
 					)}
 				</div>
 				<div>
-					<Button submit>{ctrl.adding.value ? "Adding…" : "Add charge"}</Button>
+					<Button submit busy={ctrl.adding.value}>
+						{ctrl.adding.value ? "Adding…" : "Add charge"}
+					</Button>
 				</div>
 			</form>
 		</section>

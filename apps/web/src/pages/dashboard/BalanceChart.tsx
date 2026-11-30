@@ -117,15 +117,13 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 					<g key={band.from} class={`dash-band dash-band--${band.kind}`}>
 						<title>{band.kind === "holiday" ? `Bank holiday: ${band.name}` : band.name}</title>
 						<rect x={span.x} y={plot.top} width={span.width} height={plot.height} class="dash-band-fill" />
-						{band.kind === "holiday" && (
-							<rect
-								x={span.x}
-								y={round2(plot.bottom - font * 0.4)}
-								width={span.width}
-								height={round2(font * 0.4)}
-								class="dash-band-flag"
-							/>
-						)}
+						<rect
+							x={span.x}
+							y={round2(plot.bottom - font * (band.kind === "holiday" ? 0.55 : 0.3))}
+							width={span.width}
+							height={round2(font * (band.kind === "holiday" ? 0.55 : 0.3))}
+							class={`dash-band-flag dash-band-flag--${band.kind}`}
+						/>
 					</g>
 				);
 			})}
@@ -180,6 +178,35 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 				</g>
 			))}
 
+			{/* Under the line: the plate and the words never hide a day of the balance. */}
+			{runLabels.map(({ run, x, withText }) => (
+				<g key={run.first} class="dash-below-label">
+					<rect
+						x={round2(x - labelWidth / 2 - font * 0.1)}
+						y={round2(labelBase - font * 1.0)}
+						width={round2(withText ? labelWidth + font * 0.2 : font * 1.0)}
+						height={round2(font * 1.4)}
+						rx={round2(font * 0.25)}
+						class="dash-label-plate"
+					/>
+					<path
+						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(labelBase - font * 0.55))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
+						class="dash-below-cross"
+					/>
+					{withText && (
+						<text
+							x={round2(x - labelWidth / 2 + font * 1.1)}
+							y={labelBase}
+							font-size={font}
+							class="dash-text dash-text--below"
+							paint-order="stroke"
+						>
+							Below zero
+						</text>
+					)}
+				</g>
+			))}
+
 			<path
 				d={linePath(chart.points.map((_, i) => ({ x: scale.x(i), y: scale.y(cents.at(i) ?? 0) })))}
 				class="dash-line"
@@ -208,34 +235,6 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 			>
 				Today
 			</text>
-
-			{runLabels.map(({ run, x, withText }) => (
-				<g key={run.first} class="dash-below-label">
-					<rect
-						x={round2(x - labelWidth / 2 - font * 0.1)}
-						y={round2(labelBase - font * 1.0)}
-						width={round2(withText ? labelWidth + font * 0.2 : font * 1.0)}
-						height={round2(font * 1.4)}
-						rx={round2(font * 0.25)}
-						class="dash-label-plate"
-					/>
-					<path
-						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(labelBase - font * 0.55))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
-						class="dash-below-cross"
-					/>
-					{withText && (
-						<text
-							x={round2(x - labelWidth / 2 + font * 1.1)}
-							y={labelBase}
-							font-size={font}
-							class="dash-text dash-text--below"
-							paint-order="stroke"
-						>
-							Below zero
-						</text>
-					)}
-				</g>
-			))}
 
 			{ticks.map((t) => (
 				<text
@@ -296,7 +295,7 @@ export function BalanceChart({ chart }: { chart: ChartData }) {
 	const { box, probe, frame } = useFrame();
 	return (
 		<figure class="dash-figure">
-			<figcaption id={captionId} class="dash-caption">
+			<figcaption id={captionId} class="dash-caption" aria-hidden="true">
 				{chart.summary}
 			</figcaption>
 			<div ref={box} class="dash-chart-box">

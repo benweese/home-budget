@@ -224,6 +224,22 @@ test("/reconcile: loading and a failed session read say so, with Try again", asy
 	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
 });
 
+test("the Reconcile stub's links keep the query (the mock switches) and don't reload", async () => {
+	history.replaceState(null, "", "/reconcile?as=admin&mock=stale");
+	const root = mount(<ReconcilePage role="admin" />);
+	const back = page.getByRole("link", { name: "Back to the dashboard" });
+	await expect.element(back).toHaveAttribute("href", "/dashboard?as=admin&mock=stale");
+	await back.click();
+	expect(location.pathname).toBe("/dashboard");
+	expect(location.search).toBe("?as=admin&mock=stale");
+	root.remove();
+	history.replaceState(null, "", "/reconcile?mock=stale");
+	mount(<ReconcilePage role="member" />);
+	await expect
+		.element(page.getByRole("link", { name: "Go to the home page" }))
+		.toHaveAttribute("href", "/?mock=stale");
+});
+
 test("the Reconcile page component renders per role", () => {
 	const admin = mount(<ReconcilePage role="admin" />);
 	expect(admin.querySelector("h1")?.textContent).toBe("Reconcile");

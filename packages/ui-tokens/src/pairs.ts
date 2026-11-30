@@ -37,6 +37,13 @@ export const pairs: readonly Pair[] = [
 			min: MIN_TEXT,
 			use: `${fg} chart label on ${bg} shading`,
 		})),
+		// The marks under the weekend and holiday shading (the shading alone is only 1.3:1 and 1.6:1 on the card).
+		...(["text", "textMuted"] as const).map((fg) => ({
+			fg,
+			bg,
+			min: MIN_UI,
+			use: `${fg} chart mark under ${bg} shading`,
+		})),
 		...(["brand", "bad", "tight", "good"] as const).map((fg) => ({
 			fg,
 			bg,
@@ -44,6 +51,15 @@ export const pairs: readonly Pair[] = [
 			use: `${fg} chart line or marker on ${bg} shading`,
 		})),
 	]),
+	// The shading's own contrast with the card is decorative (the marks under it carry the meaning): its floor is
+	// pinned here so it can't be made fainter by accident.
+	{ fg: "bandWeekend", bg: "surfaceRaised", min: 1.2, use: "weekend shading on the card (decorative only)" },
+	{
+		fg: "bandHoliday",
+		bg: "surfaceRaised",
+		min: 1.5,
+		use: "bank holiday shading on the card (decorative only)",
+	},
 	// The shading itself against the card it is drawn on, for the legend swatch's outline: the swatch has a border.
 	...surfaces.flatMap((bg) => [
 		{ fg: "border" as const, bg, min: MIN_UI, use: `control outline on ${bg}` },
