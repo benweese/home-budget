@@ -126,6 +126,32 @@ describe("Add charge: the write", () => {
 		expect(homeOf(ctrl).envelopes.cards.find((c) => c.id === "eatingout")?.big).not.toBe(before);
 	});
 
+	it("a field edited while the write is out is kept, and the ones that were not are cleared", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "5", "lunch");
+		const writing = ctrl.add();
+		ctrl.setNote("dinner");
+		ctrl.setEnvelope("eatingout");
+		await writing;
+		expect(ctrl.note.value).toBe("dinner");
+		expect(ctrl.envelopeId.value).toBe("eatingout");
+		expect(ctrl.amount.value).toBe("");
+		expect(ctrl.notice.value?.kind).toBe("added");
+	});
+
+	it("a day picked while the write is out is kept; an untouched day goes back to today", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "5");
+		ctrl.setDay("2026-12-05");
+		const writing = ctrl.add();
+		ctrl.setDay("2026-12-07");
+		await writing;
+		expect(ctrl.day.value).toBe("2026-12-07");
+		fill(ctrl, "6");
+		await ctrl.add();
+		expect(ctrl.day.value).toBe("2026-12-03");
+	});
+
 	it("a double press writes once (the second press is ignored while the first is out)", async () => {
 		const { ctrl, mock } = await ready();
 		const asked = vi.spyOn(mock, "addCharge");

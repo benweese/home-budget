@@ -271,6 +271,24 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		await context.close();
 	}
 
+	/** SVG text a reader can't see in forced colours: its outline painted over its letters, or outline and letters one colour. */
+	async function forcedTextProblems(page) {
+		return page.evaluate(() => {
+			const out = [];
+			for (const el of document.querySelectorAll("svg text")) {
+				const r = el.getBoundingClientRect();
+				if (r.width === 0 || r.height === 0) continue;
+				const style = getComputedStyle(el);
+				const outlined = style.stroke !== "none" && parseFloat(style.strokeWidth) > 0;
+				if (!outlined) continue;
+				const label = (el.textContent ?? "").trim().slice(0, 30);
+				if (!style.paintOrder.startsWith("stroke")) out.push(`outline painted over the letters: "${label}"`);
+				else if (style.stroke === style.fill) out.push(`outline and letters are one colour: "${label}"`);
+			}
+			return out;
+		});
+	}
+
 	// Forced colours (Windows High Contrast and similar).
 	{
 		const context = await browser.newContext({
@@ -283,6 +301,7 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 			// draws (e.g. LinkText on Canvas), so it reports false failures here. In forced colours the system sets
 			// contrast; every other rule still runs.
 			await report(`[forced colours] ${site.base}${p}`, page, ["color-contrast"]);
+			extra(`[forced colours] ${site.base}${p} svg text`, await forcedTextProblems(page));
 			await page.close();
 		}
 		await context.close();
@@ -299,6 +318,7 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 			try {
 				await i.run(page);
 				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
+				extra(`[forced colours] ${i.name} svg text`, await forcedTextProblems(page));
 			} catch (error) {
 				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
 			}

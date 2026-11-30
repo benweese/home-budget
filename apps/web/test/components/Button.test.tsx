@@ -63,3 +63,23 @@ test("an empty unavailableReason counts as available (no aria-disabled, presses 
 	await button.click();
 	expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+test("a busy button says so (aria-disabled), shows no reason, and ignores presses", () => {
+	const onPress = vi.fn();
+	const root = mount(
+		<Button busy onPress={onPress}>
+			Adding…
+		</Button>,
+	);
+	const button = root.querySelector("button");
+	expect(button?.getAttribute("aria-disabled")).toBe("true");
+	expect(button?.getAttribute("aria-describedby")).toBeNull();
+	expect(root.querySelector(".hb-button-reason")).toBeNull();
+	button?.click();
+	expect(onPress).not.toHaveBeenCalled();
+});
+
+test("a button that is not busy has no aria-disabled", () => {
+	const root = mount(<Button busy={false}>Go</Button>);
+	expect(root.querySelector("button")?.getAttribute("aria-disabled")).toBeNull();
+});

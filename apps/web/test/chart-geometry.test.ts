@@ -107,6 +107,11 @@ describe("plotArea", () => {
 	it("has no label width without labels", () => {
 		expect(plotArea(frame, []).left).toBe(12);
 	});
+	it("never has a negative width or height, however small the box", () => {
+		const p = plotArea({ width: 60, height: 50, rem: 16 }, ["$20,000"]);
+		expect(p.width).toBe(0);
+		expect(p.height).toBe(0);
+	});
 	it("a bigger root font takes more room", () => {
 		const small = plotArea(frame, ["$20,000"]);
 		const big = plotArea({ ...frame, rem: 32 }, ["$20,000"]);

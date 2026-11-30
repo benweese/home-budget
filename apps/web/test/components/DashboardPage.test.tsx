@@ -104,6 +104,54 @@ test("one h1 and a labelled region for every card; no empty landmark or heading"
 	for (const h of root.querySelectorAll("h1, h2")) expect(h.textContent.trim()).not.toBe("");
 });
 
+test("only the big cards are named regions (chart, envelopes, Add a charge); the small ones are plain sections", async () => {
+	const { root } = await open();
+	const names = [
+		...root.querySelectorAll("section[aria-labelledby], section[aria-label], [role='region']"),
+	].map((el) => document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent);
+	expect(names).toEqual(["Checking balance, next 90 days", "Envelopes this week", "Add a charge"]);
+});
+
+test("the below-zero label is drawn under the balance line, so the line is never hidden", async () => {
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const svg = root.querySelector("svg[role='img']");
+	const order = [...(svg?.children ?? [])];
+	const label = order.findIndex((el) => el.classList.contains("dash-below-label"));
+	const line = order.findIndex((el) => el.classList.contains("dash-line"));
+	expect(label).toBeGreaterThan(-1);
+	expect(label).toBeLessThan(line);
+});
+
+test("the Add charge button says it is busy while the write is out, and ignores a press then", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	let release: () => void = () => {};
+	const real = source.addCharge.bind(source);
+	const asked = vi.spyOn(source, "addCharge").mockImplementation(
+		(request) =>
+			new Promise((resolve) => {
+				release = () => {
+					resolve(real(request));
+				};
+			}),
+	);
+	mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	await page.getByLabelText("Amount").fill("5");
+	await page.getByLabelText("What is it?").fill("lunch");
+	await page.getByRole("button", { name: "Add charge" }).click();
+	const busy = page.getByRole("button", { name: "Adding…" });
+	await expect.element(busy).toHaveAttribute("aria-disabled", "true");
+	html(busy.element()).click();
+	expect(asked).toHaveBeenCalledTimes(1);
+	// Edited while the write was out: kept.
+	await page.getByLabelText("What is it?").fill("dinner");
+	release();
+	await expect.element(page.getByText(/^Added \$5\.00/)).toBeVisible();
+	await expect.element(page.getByLabelText("What is it?")).toHaveValue("dinner");
+	await expect.element(page.getByLabelText("Amount")).toHaveValue("");
+	await expect.element(page.getByRole("button", { name: "Add charge" })).not.toHaveAttribute("aria-disabled");
+});
+
 test("verdict tones: good, tight and bad each say it in words with an icon", async () => {
 	for (const [scenario, words, tone] of [
 		[undefined, "You're okay", "good"],
@@ -182,8 +230,8 @@ test("savings and owed to family not set up say so instead of an amount", async 
 	await page.viewport(1280, 900);
 	mount(<DashboardPage source={source} />);
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
-	const cards = page.getByRole("region", { name: /^(Savings|Owed to family)$/ });
-	await expect.element(cards.first()).toBeVisible();
+	await expect.element(heading("Savings")).toBeVisible();
+	await expect.element(heading("Owed to family")).toBeVisible();
 	expect(document.body.textContent.match(/Not set up yet\./g)?.length).toBe(2);
 });
 
@@ -288,7 +336,10 @@ test("the chart is an image named by the view model's summary, with the same wor
 	const svg = root.querySelector("svg[role='img']");
 	expect(svg).not.toBeNull();
 	const captionId = svg?.getAttribute("aria-labelledby") ?? "";
-	expect(document.getElementById(captionId)?.textContent).toBe(home.chart.summary);
+	const caption = document.getElementById(captionId);
+	expect(caption?.textContent).toBe(home.chart.summary);
+	// The words are the image's name: the visible copy is hidden from a screen reader so they are not read twice.
+	expect(caption?.getAttribute("aria-hidden")).toBe("true");
 	await expect.element(page.getByRole("img", { name: home.chart.summary })).toBeInTheDocument();
 	expect(svg?.getAttribute("focusable")).toBe("false");
 });
@@ -318,9 +369,15 @@ test("weekend and bank holiday bands are drawn, each with its name for a hover a
 	const titles = bands.map((b) => b.querySelector("title")?.textContent);
 	expect(titles).toContain("Weekend");
 	expect(titles).toContain("Bank holiday: Christmas Day");
-	expect(root.querySelectorAll(".dash-band--holiday .dash-band-flag").length).toBe(
+	// Every band has a mark under it (not only a fill): taller and brighter for a holiday.
+	expect(root.querySelectorAll(".dash-band-flag--holiday").length).toBe(
 		home.chart.bands.filter((b) => b.kind === "holiday").length,
 	);
+	expect(root.querySelectorAll(".dash-band-flag--weekend").length).toBe(
+		home.chart.bands.filter((b) => b.kind === "weekend").length,
+	);
+	const height = (selector: string) => Number(root.querySelector(selector)?.getAttribute("height"));
+	expect(height(".dash-band-flag--holiday")).toBeGreaterThan(height(".dash-band-flag--weekend"));
 	for (const band of bands) {
 		const rect = band.querySelector("rect");
 		expect(Number(rect?.getAttribute("width"))).toBeGreaterThan(0);
