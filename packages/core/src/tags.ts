@@ -54,6 +54,11 @@ export function noteTags(note: string): { name: string; part: string; text: stri
 	return out;
 }
 
+/** The note without its `#tags`, spaces tidied: what's compared with a bank line. */
+export function stripNoteTags(note: string): string {
+	return note.replace(TAG, "$1").replace(/\s+/g, " ").trim();
+}
+
 /**
  * Edit distance between two words, counting a swapped pair of letters as one change. Returns `max + 1` at once
  * when the lengths alone differ by more than `max`; otherwise the full distance.

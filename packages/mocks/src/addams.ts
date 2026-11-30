@@ -7,6 +7,7 @@ import {
 	HOUSEHOLD,
 	type AccountRow,
 	type AliasRow,
+	type BankItem,
 	type BankLineWords,
 	type MovementRow,
 	parseIsoDate,
@@ -345,4 +346,45 @@ export const checkingTransferLines: readonly MockBankLine[] = [
 /** The savings account's own lines (positive = into savings). */
 export const savingsAccountLines: readonly MockBankLine[] = [
 	{ date: d("2026-12-03"), text: "Online transfer from checking xxxxxx4401", amountCents: 10_000 },
+];
+
+/**
+ * Checking-account bank items for Dec 1–4, in the bank's order. The grocer's pending charge reposted under a new id
+ * once it posted; Gomez's dividends arrived in two parts; the Raven's Roost is still pending.
+ */
+export const checkingBankItems: readonly BankItem[] = [
+	{
+		id: "chk-1001",
+		amountCents: -8_740,
+		description: "Purchase authorized on 12/01 Graveside Grocer Gloomsville NJ S100000001 Card 1313",
+		posted: d("2026-12-02"),
+		pending: false,
+	},
+	{
+		id: "chk-1002",
+		amountCents: -2_650,
+		description: "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ Card 1313",
+		pending: true,
+	},
+	{
+		id: "chk-1003",
+		amountCents: -4_200,
+		description: "Purchase authorized on 12/01 Hemlock & Co Gloomsville NJ S100000002 Card 1031",
+		posted: d("2026-12-03"),
+		pending: false,
+	},
+	{
+		id: "chk-1004",
+		amountCents: 200_000,
+		description: "NIGHTSHADE HOLDINGS DIVIDEND 120426 REF 0001",
+		posted: d("2026-12-04"),
+		pending: false,
+	},
+	{
+		id: "chk-1005",
+		amountCents: 110_000,
+		description: "NIGHTSHADE HOLDINGS DIVIDEND 120426 REF 0002",
+		posted: d("2026-12-04"),
+		pending: false,
+	},
 ];

@@ -1,0 +1,357 @@
+/**
+ * Reconcile, part one: matching the checking account's bank items to the record's entries. Four passes, each item
+ * used once; then what's left over on either side. Pure: the bank items and entries come in
+ * as arguments, and nothing is written here.
+ */
+
+import { readTransferLine, mortgageNoteKind, type AccountRow } from "./accounts.ts";
+import { addDays, daysBetween, type IsoDate } from "./dates.ts";
+import {
+	matchLine,
+	matchWords,
+	wordsMatch,
+	type AliasRow,
+	type BankLineWords,
+	type MovementRow,
+} from "./matching.ts";
+import { stripNoteTags } from "./tags.ts";
+
+/** How far (in days) an entry may sit from its bank item's dates and still match. */
+export const RECONCILE_TOLERANCE_DAYS = 3;
+/** How far back a run looks at least: today and the 13 days before. */
+export const RECONCILE_LOOKBACK_DAYS = 14;
+
+/** A checking-account transaction from the bank (integer cents; negative = money out). */
+export interface BankItem {
+	readonly id: string;
+	readonly amountCents: number;
+	readonly description: string;
+	/** The day the bank posted it (missing while pending). */
+	readonly posted?: IsoDate;
+	/** The day it happened, when the bank says. */
+	readonly transacted?: IsoDate;
+	readonly pending: boolean;
+}
+
+/** What reconcile needs from an entry in the record. */
+export interface RecordEntry {
+	readonly id: string;
+	readonly date: IsoDate;
+	readonly amountCents: number;
+	readonly note: string;
+}
+
+/** The household's matching tables and words. */
+export interface MatchContext {
+	readonly aliases: readonly AliasRow[];
+	readonly movements: readonly MovementRow[];
+	readonly words: BankLineWords;
+	readonly accounts: readonly AccountRow[];
+	readonly mortgageWords: readonly string[];
+}
+
+/** The days a run reports on (both inclusive), and today. */
+export interface ReconcileWindow {
+	readonly from: IsoDate;
+	readonly to: IsoDate;
+	readonly today: IsoDate;
+}
+
+/** A bank item matched to an entry. A split pairs 2–3 bank items with one entry, one pair each. */
+export interface MatchedPair<T extends RecordEntry> {
+	readonly bank: BankItem;
+	readonly entry: T;
+	/** `exact`: amount + merchant; `amount`: amount only; `split`: part of 2–3 bank items adding up to the entry. */
+	readonly how: "exact" | "amount" | "split";
+	readonly gapDays: number;
+	/** For a split: how many bank items make up the entry. */
+	readonly parts?: number;
+}
+
+/** The same merchant at another amount. */
+export interface AmountDiffers<T extends RecordEntry> {
+	readonly bank: BankItem;
+	readonly entry: T;
+	/** Bank − entry, in cents. */
+	readonly diffCents: number;
+	readonly gapDays: number;
+}
+
+/** The result of matching. Missing and extra list only items dated inside the window. */
+export interface ReconcileMatch<T extends RecordEntry> {
+	readonly matched: MatchedPair<T>[];
+	readonly amountDiffers: AmountDiffers<T>[];
+	/** Bank items with no entry. */
+	readonly missing: BankItem[];
+	/** Entries with no bank item. */
+	readonly extra: T[];
+}
+
+/** The day a bank item counts on: when it happened, else when it posted, else today. */
+const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.transacted ?? item.posted ?? today;
+
+/** Days between an entry's date and the nearer of the bank item's dates (today for an item with neither). */
+function gapDays(item: BankItem, date: IsoDate, today: IsoDate): number {
+	const dates = [item.transacted, item.posted].filter((x): x is IsoDate => x !== undefined);
+	return Math.min(...(dates.length > 0 ? dates : [today]).map((x) => Math.abs(daysBetween(x, date))));
+}
+
+/** A text's merchant or money movement, as a key without spaces. */
+function textKey(text: string, amountCents: number, ctx: MatchContext): string {
+	const read = matchLine(text, amountCents, ctx.aliases, ctx.movements, ctx.words);
+	if (read.kind === "movement") return read.movement;
+	if (!read.alias && mortgageNoteKind(text, amountCents, ctx.movements, ctx.mortgageWords) === "set-aside") {
+		return "set-aside";
+	}
+	return matchWords(read.merchant).join("");
+}
+
+/**
+ * A bank line's key: a trust or savings transfer by its account (for the trust, also whether the memo has a mortgage
+ * word), else as any other text.
+ */
+function bankKey(item: BankItem, ctx: MatchContext): string {
+	const transfer = readTransferLine(
+		item.description,
+		item.amountCents,
+		ctx.accounts,
+		ctx.words,
+		ctx.mortgageWords,
+	);
+	if (transfer) return transfer.kind === "set-aside" ? "set-aside" : transfer.movement;
+	return textKey(item.description, item.amountCents, ctx);
+}
+
+/**
+ * Same merchant? The canonical names agree; or, whether the names differ or are missing, the note's words (2+
+ * characters, tags left out) appear as one unbroken run of the bank line's words, with or without its one-character
+ * words. The bank may cut the note's last word short only where its line ends (trailing one-character words
+ * aside).
+ */
+function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): boolean {
+	const note = stripNoteTags(entry.note);
+	const key = textKey(note, entry.amountCents, ctx);
+	if (key !== "" && bankKey(item, ctx) === key) return true;
+	const noteWords = matchWords(note).filter((w) => w.length >= 2);
+	const bankWords = matchWords(item.description);
+	return (
+		wordsMatch(
+			noteWords,
+			bankWords.filter((w) => w.length >= 2),
+			true,
+		) || wordsMatch(noteWords, bankWords, true)
+	);
+}
+
+/**
+ * A bank item's source, for grouping a deposit made in parts: a trust or savings transfer by its account (for the
+ * trust, also whether the memo has a mortgage word), else its money movement or alias's merchant, else the first
+ * three words of a card line's merchant part, or of any other line its first three words without digits (so
+ * reference numbers don't split one payer). Other lines sharing those three words, such as transfers from accounts
+ * not in the list, count as one source.
+ */
+function sourceKey(item: BankItem, ctx: MatchContext): string {
+	const transfer = readTransferLine(
+		item.description,
+		item.amountCents,
+		ctx.accounts,
+		ctx.words,
+		ctx.mortgageWords,
+	);
+	if (transfer) return transfer.kind === "set-aside" ? "set-aside" : transfer.movement;
+	const read = matchLine(item.description, item.amountCents, ctx.aliases, ctx.movements, ctx.words);
+	if (read.kind === "movement") return read.movement;
+	if (read.alias) return matchWords(read.alias.merchant).join("");
+	const card = read.segment !== item.description.trim();
+	return matchWords(read.segment)
+		.filter((w) => card || !/\d/.test(w))
+		.slice(0, 3)
+		.join(" ");
+}
+
+/** The first 2 or 3 items (in order) whose amounts add up to `wantCents`, or undefined. */
+function partsAddingUp<T extends { readonly item: BankItem }>(
+	list: readonly T[],
+	wantCents: number,
+): T[] | undefined {
+	for (let a = 0; a < list.length; a++) {
+		for (let b = a + 1; b < list.length; b++) {
+			const x = list.at(a);
+			const y = list.at(b);
+			if (!x || !y) continue;
+			if (x.item.amountCents + y.item.amountCents === wantCents) return [x, y];
+			for (let c = b + 1; c < list.length; c++) {
+				const z = list.at(c);
+				if (z && x.item.amountCents + y.item.amountCents + z.item.amountCents === wantCents) return [x, y, z];
+			}
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Matches bank items to entries in four passes, each item used once. In passes 1, 2 and 4, pairs are taken closest
+ * dates first (then the earlier bank item, then the earlier entry):
+ * 1. same amount and same merchant (`exact`);
+ * 2. same amount (`amount`);
+ * 3. 2–3 bank items from one source, same sign, adding up to an entry to the cent (`split`). Entries are taken in
+ *    record order, sources in the bank's order, and the first 2–3 items (in order) that add up;
+ * 4. same merchant, same sign, another amount (amount differs).
+ *
+ * Only pairs within {@link RECONCILE_TOLERANCE_DAYS} count. Pairs with neither side inside the window helped the
+ * edges only and aren't returned, and missing / extra list only items dated inside the window.
+ *
+ * @param bankItems The checking account's transactions, in the bank's order.
+ * @param entries The record's entries around the window.
+ * @param window The days to report on, and today.
+ * @param ctx The household's matching tables and words.
+ */
+export function reconcileMatch<T extends RecordEntry>(
+	bankItems: readonly BankItem[],
+	entries: readonly T[],
+	window: ReconcileWindow,
+	ctx: MatchContext,
+): ReconcileMatch<T> {
+	const bank = bankItems.map((item, index) => ({ item, index, used: false }));
+	const record = entries.map((entry, index) => ({ entry, index, used: false }));
+	const gap = (b: (typeof bank)[number], e: (typeof record)[number]): number =>
+		gapDays(b.item, e.entry.date, window.today);
+	const matched: MatchedPair<T>[] = [];
+	const amountDiffers: AmountDiffers<T>[] = [];
+
+	const pass = (
+		fits: (item: BankItem, entry: T) => boolean,
+		take: (b: (typeof bank)[number], e: (typeof record)[number], gapDays: number) => void,
+	): void => {
+		const pairs: { b: (typeof bank)[number]; e: (typeof record)[number]; gapDays: number }[] = [];
+		for (const b of bank) {
+			if (b.used) continue;
+			for (const e of record) {
+				if (e.used) continue;
+				const g = gap(b, e);
+				if (g <= RECONCILE_TOLERANCE_DAYS && fits(b.item, e.entry)) pairs.push({ b, e, gapDays: g });
+			}
+		}
+		pairs.sort((x, y) => x.gapDays - y.gapDays || x.b.index - y.b.index || x.e.index - y.e.index);
+		for (const p of pairs) {
+			if (p.b.used || p.e.used) continue;
+			p.b.used = true;
+			p.e.used = true;
+			take(p.b, p.e, p.gapDays);
+		}
+	};
+
+	pass(
+		(item, entry) => item.amountCents === entry.amountCents && sameMerchant(item, entry, ctx),
+		(b, e, gapDays) => matched.push({ bank: b.item, entry: e.entry, how: "exact", gapDays }),
+	);
+	pass(
+		(item, entry) => item.amountCents === entry.amountCents,
+		(b, e, gapDays) => matched.push({ bank: b.item, entry: e.entry, how: "amount", gapDays }),
+	);
+	for (const e of record) {
+		if (e.used) continue;
+		const bySource = new Map<string, (typeof bank)[number][]>();
+		for (const b of bank) {
+			if (b.used || Math.sign(b.item.amountCents) !== Math.sign(e.entry.amountCents)) continue;
+			if (gap(b, e) > RECONCILE_TOLERANCE_DAYS) continue;
+			const key = sourceKey(b.item, ctx);
+			bySource.set(key, [...(bySource.get(key) ?? []), b]);
+		}
+		let found: (typeof bank)[number][] | undefined;
+		for (const list of bySource.values()) {
+			found = partsAddingUp(list, e.entry.amountCents);
+			if (found) break;
+		}
+		if (!found) continue;
+		e.used = true;
+		for (const b of found) {
+			b.used = true;
+			matched.push({ bank: b.item, entry: e.entry, how: "split", gapDays: gap(b, e), parts: found.length });
+		}
+	}
+	pass(
+		(item, entry) =>
+			Math.sign(item.amountCents) === Math.sign(entry.amountCents) && sameMerchant(item, entry, ctx),
+		(b, e, gapDays) =>
+			amountDiffers.push({
+				bank: b.item,
+				entry: e.entry,
+				diffCents: b.item.amountCents - e.entry.amountCents,
+				gapDays,
+			}),
+	);
+
+	const inWindow = (date: IsoDate): boolean =>
+		daysBetween(window.from, date) >= 0 && daysBetween(date, window.to) >= 0;
+	const shown = (p: { readonly bank: BankItem; readonly entry: T }): boolean =>
+		inWindow(bankDate(p.bank, window.today)) || inWindow(p.entry.date);
+	return {
+		matched: matched.filter(shown),
+		amountDiffers: amountDiffers.filter(shown),
+		missing: bank.filter((b) => !b.used && inWindow(bankDate(b.item, window.today))).map((b) => b.item),
+		extra: record.filter((e) => !e.used && inWindow(e.entry.date)).map((e) => e.entry),
+	};
+}
+
+/** One-line counts for the run log. */
+export interface ReconcileCounts {
+	readonly matched: number;
+	readonly amountDiffers: number;
+	readonly missing: number;
+	readonly extra: number;
+	/** Pending bank items among the matched, amount-differs and missing ones. */
+	readonly pending: number;
+}
+
+/** Counts each list of a match, and the pending bank items in it. */
+export function reconcileCounts<T extends RecordEntry>(r: ReconcileMatch<T>): ReconcileCounts {
+	const paired = [...r.matched, ...r.amountDiffers].filter((p) => p.bank.pending).length;
+	return {
+		matched: r.matched.length,
+		amountDiffers: r.amountDiffers.length,
+		missing: r.missing.length,
+		extra: r.extra.length,
+		pending: paired + r.missing.filter((b) => b.pending).length,
+	};
+}
+
+/** The last day the bank has posted items for: the latest posted date of a non-pending item. */
+export function postedThrough(bankItems: readonly BankItem[]): IsoDate | undefined {
+	let latest: IsoDate | undefined;
+	for (const item of bankItems) {
+		if (item.pending || item.posted === undefined) continue;
+		if (latest === undefined || daysBetween(latest, item.posted) > 0) latest = item.posted;
+	}
+	return latest;
+}
+
+/** The balance check's result: record − bank, in cents. */
+export interface BalanceCheck {
+	readonly diffCents: number;
+	readonly ok: boolean;
+}
+
+/**
+ * The bank's posted balance vs the record's end of the posted-through day ({@link postedThrough}).
+ *
+ * @param bankCents The bank's posted balance.
+ * @param recordCents The record's balance at the end of the posted-through day.
+ */
+export function balanceCheck(bankCents: number, recordCents: number): BalanceCheck {
+	const diffCents = recordCents - bankCents;
+	return { diffCents, ok: diffCents === 0 };
+}
+
+/**
+ * Where a run starts looking: the last good run's day (backfill after an outage), or the 1st of the month on a first
+ * run, unless {@link RECONCILE_LOOKBACK_DAYS} back is earlier.
+ *
+ * @param today The run's day.
+ * @param lastGood The day of the last good live run, if there was one.
+ */
+export function reconcileWindowStart(today: IsoDate, lastGood?: IsoDate): IsoDate {
+	const lookback = addDays(today, -(RECONCILE_LOOKBACK_DAYS - 1));
+	const start = lastGood ?? addDays(today, 1 - Number(today.slice(8, 10)));
+	return daysBetween(start, lookback) < 0 ? lookback : start;
+}

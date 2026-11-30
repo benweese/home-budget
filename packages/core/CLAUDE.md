@@ -31,6 +31,10 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   count on any transfer line; the memo's mortgage words decide set-aside / borrow vs hobby / return); run it before `matchLine`.
   `transferPotKind` and `mortgageNoteKind` give pot kinds; `savingsTransferCheck` pairs savings transfers with
   the savings account's lines (opposite amount, within 3 days, nearest date, one each).
+- **Reconcile matching:** `reconcileMatch(bankItems, entries, window, ctx)` runs four passes (amount + merchant,
+  amount, a 2–3 part split from one source, then amount differs), one-to-one, closest dates first (the split
+  pass goes in record order), within `RECONCILE_TOLERANCE_DAYS`. Entries are any `RecordEntry` (id, date, cents,
+  note). `postedThrough`, `balanceCheck` and `reconcileWindowStart` set up a run. Nothing here writes.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
