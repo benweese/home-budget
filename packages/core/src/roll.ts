@@ -1,6 +1,6 @@
 /**
  * Reconcile, roll forward: entries the bank hasn't posted move forward with it. An entry matched to a pending item
- * moves to the day after the bank's posted-through day; an entry with no bank item moves to the next business day,
+ * moves up to the day after the bank's posted-through day, or yesterday when that's later; an entry with no bank item moves to the next business day,
  * up to a cap, then stays and is listed as "Didn't post"; a Pending entry whose bank item vanished goes back to
  * Charged and keeps rolling, and after a week asks "Drop this?". Pure: the caller keeps each entry's roll state and
  * applies the moves.
@@ -55,7 +55,10 @@ export interface RollPlan {
 	readonly vanished: string[];
 	readonly didntPost: DidntPost[];
 	readonly dropAsk: DropAsk[];
-	/** The state to keep for the next run: only entries still unmatched and rolling. */
+	/**
+	 * The state to keep for the next run: every entry's state from this run, less entries that matched or are Posted,
+	 * plus what changed. An entry moved past today keeps its state though the run can't see it.
+	 */
 	readonly nextState: Map<string, RollState>;
 }
 
@@ -72,7 +75,8 @@ const rolls = (e: ReconcileEntry): boolean => e.status !== "posted";
  * - **Not posted:** any other unmatched entry (not Posted) on or before the posted-through day moves to the next
  *   business day after it, while that's within the cap in business days from where it started (`rollCapDays`; a
  *   paycheck, money in with a paycheck word in its note, gets 1). Past the cap it stays and is listed as "Didn't post".
- * With no posted-through day nothing rolls. State for entries that matched again is dropped.
+ * With no posted-through day nothing rolls. State for entries that matched again or are Posted is dropped. Apply the
+ * write plan's updates before these moves: an update carries the entry's day from before the run.
  *
  * @param bankItems The run's bank items.
  * @param match What {@link reconcileMatch} made of them.
@@ -87,15 +91,11 @@ export function rollPlan<T extends ReconcileEntry>(
 	state: ReadonlyMap<string, RollState>,
 	opts: { readonly rollCapDays: number; readonly paycheckWords: readonly string[] },
 ): RollPlan {
-	const plan: RollPlan = { moves: [], vanished: [], didntPost: [], dropAsk: [], nextState: new Map() };
+	const plan: RollPlan = { moves: [], vanished: [], didntPost: [], dropAsk: [], nextState: new Map(state) };
+	for (const p of [...match.matched, ...match.amountDiffers]) plan.nextState.delete(p.entry.id);
+	for (const e of match.extra) if (!rolls(e)) plan.nextState.delete(e.id);
 	const through = postedThrough(bankItems);
-	if (through === undefined) {
-		for (const e of match.extra) {
-			const kept = state.get(e.id);
-			if (kept) plan.nextState.set(e.id, kept);
-		}
-		return plan;
-	}
+	if (through === undefined) return plan;
 	const afterThrough = addDays(through, 1);
 	const yesterday = addDays(today, -1);
 	const keepUp = daysBetween(afterThrough, yesterday) > 0 ? yesterday : afterThrough;
@@ -124,10 +124,7 @@ export function rollPlan<T extends ReconcileEntry>(
 			continue;
 		}
 		const origin = kept.origin ?? e.date;
-		if (daysBetween(e.date, through) < 0) {
-			if (kept.origin !== undefined) plan.nextState.set(e.id, kept);
-			continue;
-		}
+		if (daysBetween(e.date, through) < 0) continue;
 		plan.nextState.set(e.id, { ...kept, origin });
 		const paycheck = e.amountCents > 0 && hasPaycheckWord(e.note, opts.paycheckWords);
 		const cap = paycheck ? 1 : opts.rollCapDays;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	addDays,
 	DEFAULT_ROLL_CAP_DAYS,
 	DROP_ASK_DAYS,
 	parseIsoDate,
@@ -116,6 +117,58 @@ describe("rollPlan: not posted", () => {
 		);
 		expect(r.moves).toEqual([]);
 		expect(r.nextState).toEqual(state);
+	});
+
+	it("keeps an entry's start over a weekend, when its move went past today", () => {
+		const fri = roll([postedOn("2026-12-03")], [entry("e1", "2026-12-03", -3_500, "manicure")], "2026-12-04");
+		expect(moves(fri)).toEqual([["e1", "2026-12-04", "not posted"]]);
+		const sat = roll(
+			[postedOn("2026-12-04")],
+			[entry("e1", "2026-12-04", -3_500, "manicure")],
+			"2026-12-05",
+			fri.nextState,
+		);
+		expect(moves(sat)).toEqual([["e1", "2026-12-07", "not posted"]]);
+		const sun = roll(
+			[postedOn("2026-12-04")],
+			[entry("e1", "2026-12-07", -3_500, "manicure")],
+			"2026-12-06",
+			sat.nextState,
+		);
+		expect(sun.nextState).toEqual(new Map([["e1", { origin: "2026-12-03" }]]));
+		const tue = roll(
+			[postedOn("2026-12-07")],
+			[entry("e1", "2026-12-07", -3_500, "manicure")],
+			"2026-12-08",
+			sun.nextState,
+		);
+		expect(moves(tue)).toEqual([["e1", "2026-12-08", "not posted"]]);
+		const wed = roll(
+			[postedOn("2026-12-08")],
+			[entry("e1", "2026-12-08", -3_500, "manicure")],
+			"2026-12-09",
+			tue.nextState,
+		);
+		expect(wed.didntPost).toEqual([
+			{ entryId: "e1", origin: "2026-12-03", businessDays: 3, paycheck: false },
+		]);
+	});
+
+	it("drops the state of an entry that matched or posted", () => {
+		const state = new Map([
+			["e1", { origin: d("2026-12-03") }],
+			["e2", { origin: d("2026-12-03") }],
+		]);
+		const r = roll(
+			[postedOn("2026-12-07"), bank("b1", -500, "Coffee", "2026-12-07")],
+			[
+				entry("e1", "2026-12-07", -500, "Coffee"),
+				entry("e2", "2026-12-07", -900, "tea", { status: "posted" }),
+			],
+			"2026-12-08",
+			state,
+		);
+		expect(r.nextState).toEqual(new Map());
 	});
 
 	it("stops after the roll cap in business days from where it started: Didn't post", () => {
@@ -300,6 +353,30 @@ describe("rollPlan with the write plan, run after run", () => {
 		const added = writes.adds.map((a) => ({ id: `${a.bank.id}@${today}`, note: a.note, ...a.entry }));
 		return { record: [...byId.values(), ...added], state: rolls.nextState, writes, rolls };
 	};
+
+	it("a card hold pending for over a week on a busy account is added once and posts onto it", () => {
+		const hold = bank("inn", -18_000, "Purchase authorized on 12/02 Crypt Inn Gloomsville NJ Card 1313");
+		let record: ReconcileEntry[] = [];
+		let state = new Map<string, RollState>();
+		let adds = 0;
+		for (let day = 2; day <= 10; day++) {
+			const today = d(`2026-12-${String(day).padStart(2, "0")}`);
+			const r = run([postedOn(addDays(today, -1)), hold], record, today, state);
+			adds += r.writes.adds.filter((a) => a.bank.id === "inn").length;
+			expect(r.rolls.vanished).toEqual([]);
+			record = r.record;
+			state = r.state;
+		}
+		expect(adds).toBe(1);
+		const posted = run(
+			[{ ...hold, pending: false, posted: d("2026-12-11") }],
+			record,
+			d("2026-12-11"),
+			state,
+		);
+		expect(posted.writes.adds).toEqual([]);
+		expect(posted.writes.updates.map((u) => u.after.status)).toEqual(["posted"]);
+	});
 
 	it("a non-card pending item on a quiet account is added once and stays matched until it posts", () => {
 		const atm = bank("atm", -6_000, "ATM WITHDRAWAL 0042");
