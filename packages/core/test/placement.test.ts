@@ -63,6 +63,10 @@ describe("debitMonthDay and purchaseDate", () => {
 		expect(debitMonthDay("Refund Purchase authorized on 12/05 Hemlock", words)).toBeUndefined();
 		expect(debitMonthDay("Purchase authorized on Hemlock", words)).toBeUndefined();
 		expect(debitMonthDay("Purchase authorized on 123/05 Hemlock", words)).toBeUndefined();
+		expect(debitMonthDay("Purchase authorized on 12/05/26 Hemlock", words)).toBeUndefined();
+		expect(
+			debitMonthDay("12/05 Hemlock", { ...words, debitLeads: ["Purchase authorized on", " "] }),
+		).toBeUndefined();
 		expect(debitMonthDay("NIGHTSHADE HOLDINGS DIVIDEND", words)).toBeUndefined();
 	});
 
@@ -160,6 +164,7 @@ describe("isPaycheck", () => {
 		expect(isPaycheck(bank(200_000, "DIRECT DEPOSIT"), "", paycheckWords)).toBe(false);
 		expect(isPaycheck(bank(200_000, "ACME PAYRO"), "", paycheckWords)).toBe(false);
 		expect(isPaycheck(bank(0, "ACME PAYROLL"), "", paycheckWords)).toBe(false);
+		expect(isPaycheck(bank(200_000, "DEP 1204"), "Gomez direct", paycheckWords)).toBe(false);
 	});
 });
 
@@ -233,6 +238,28 @@ describe("placementDates", () => {
 			gal: "2026-12-05",
 			note: "2026-12-07",
 			x: "2026-12-06",
+		});
+	});
+
+	it("follows the bank's order, not the matcher's, and spreads amount-only matches", () => {
+		const items = [
+			bank("miss", -700, "Tea", "2026-12-07"),
+			bank("m", -500, "Coffee", "2026-12-07"),
+			bank("atm", -2_500, "ATM withdrawal", "2026-12-07"),
+			bank("cake", -300, "Cake", "2026-12-07"),
+		];
+		const r = reconcileMatch(
+			items,
+			[entry("e1", "2026-12-07", -500, "Coffee"), entry("e2", "2026-12-07", -2_500, "cash")],
+			window,
+			ctx,
+		);
+		expect(r.matched.map((p) => p.how)).toEqual(["exact", "amount"]);
+		expect(Object.fromEntries(placementDates(items, r, paycheckWords, words))).toEqual({
+			miss: "2026-12-05",
+			m: "2026-12-05",
+			atm: "2026-12-06",
+			cake: "2026-12-07",
 		});
 	});
 });

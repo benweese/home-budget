@@ -10,7 +10,7 @@ import { debitMonthDay, matchWords, wordsMatch, type BankLineWords } from "./mat
 import type { BankItem, ReconcileMatch, RecordEntry } from "./reconcile.ts";
 import { envelopeWeek } from "./weeks.ts";
 
-/** Furthest back a posting can reach over closed days. */
+/** Most days a posting can cover, the posted day included. */
 const MAX_COVERED_DAYS = 7;
 
 /** The posting day plus the bank-closed days right before it: Monday → Sat, Sun, Mon. */
@@ -90,14 +90,15 @@ export function spreadPostings(
 /** A paycheck: money in whose bank line, or the note of the entry it matched, has one of `paycheckWords` (whole words). */
 export function isPaycheck(bank: BankItem, note: string, paycheckWords: readonly string[]): boolean {
 	if (bank.amountCents <= 0) return false;
-	const text = matchWords(`${note} ${bank.description}`);
-	return paycheckWords.some((w) => wordsMatch(matchWords(w), text, false));
+	const texts = [matchWords(note), matchWords(bank.description)];
+	return paycheckWords.some((w) => texts.some((text) => wordsMatch(matchWords(w), text, false)));
 }
 
 /**
  * The day each posted bank item of a run belongs on: matched, amount-differs and missing items spread together
  * (so a weekend counts all of them), in the bank's order. Split parts and paychecks stay on the posted day. Pending
- * items have no day here.
+ * items have no day here. A day can be before the run's window start (a posting on its first day covers the closed
+ * days before it, or a card line was bought earlier); the write plan decides what to do with those.
  *
  * @param bankItems The run's bank items, in the bank's order.
  * @param match What {@link reconcileMatch} made of them.
