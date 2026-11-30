@@ -10,7 +10,7 @@ Updated by the orchestrator after every task. If the session restarts, read this
 | 3b | Partner's page: UI | waiting on 3a | – | – | – |
 | 4 | Ben's dashboard (view model, then UI) | waiting on 3b | – | – | – |
 | 5 | Phase 13 exit check + docs | waiting | – | – | – |
-| 6a | Phase 14: D1 schema, migrations, seed | writing | feat/api-data-model | – | review, PR |
-| 6b | Phase 14: read routes, Zod/RPC, roles, now override, API tests | waiting on 6a | – | – | – |
+| 6a | Phase 14: D1 schema, migrations, seed | PR open (draft), reviewed | feat/api-data-model | https://github.com/benweese/home-budget/pull/50 | Ben merges |
+| 6b | Phase 14: read routes, Zod/RPC, roles, now override, API tests | writing (stacked on #50) | – | – | – |
 | 6c | Data source backed by local API | waiting on 4 and 6b | – | – | – |
-| 7 | Canonical merchants (core) | writing | feat/canonical-merchants | – | review, PR |
+| 7 | Canonical merchants (core) | PR open (draft), reviewed | feat/canonical-merchants | https://github.com/benweese/home-budget/pull/49 | Ben merges |
