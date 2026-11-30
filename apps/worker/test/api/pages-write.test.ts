@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
 import { z } from "zod";
-import { parseIsoDate, partnerCheck } from "@home-budget/core";
+import { parseIsoDate, partnerAdd, partnerCheck } from "@home-budget/core";
 import { partnerSnapshotSchema } from "@home-budget/core/wire";
-import { persistNote } from "../../src/api/writes.ts";
+import { safely } from "../../src/api/routes/pages.ts";
+import { persistAdd, persistNote } from "../../src/api/writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import { call, NOW, refused, seedApi, sql, type Who } from "./helpers.ts";
 
@@ -240,7 +241,7 @@ describe("POST /api/entries: Add it with a pull", () => {
 		expect(body.message).toContain("moved");
 		expect(
 			await all(
-				`SELECT from_envelope_id, to_envelope_id, cents, by_person_id, made_on FROM envelope_moves WHERE id = 'move-${id}'`,
+				`SELECT from_envelope_id, to_envelope_id, cents, by_person_id, made_on FROM envelope_moves WHERE id = 'pullmove-${id}'`,
 			),
 		).toEqual([
 			{
@@ -259,7 +260,7 @@ describe("POST /api/entries: Add it with a pull", () => {
 			pull: { fromEnvelopeId: offer.fromEnvelopeId, cents: offer.cents },
 			requestId: id,
 		});
-		expect(await count("envelope_moves", `id = 'move-${id}'`)).toBe(1);
+		expect(await count("envelope_moves", `id = 'pullmove-${id}'`)).toBe(1);
 	});
 
 	test("a pull smaller than the shortfall is 'changed': nothing is written", async () => {
@@ -411,9 +412,21 @@ describe("PATCH /api/entries/:id/note", () => {
 			viewer,
 			clock,
 			oldNote: "Zelle ",
+			amountCents: -700,
 			newNote: "Zelle - x",
 		});
 		expect(stale).toBe(false);
+		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(0);
+		// An amount that changed since it was read refuses the write too, in the audit line and in the UPDATE.
+		const moved = await persistNote(createDb(env.DB), {
+			entryId: "entry-912",
+			viewer,
+			clock,
+			oldNote: "Zelle",
+			amountCents: -701,
+			newNote: "Zelle - x",
+		});
+		expect(moved).toBe(false);
 		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(0);
 		expect((await all(`SELECT note FROM entries WHERE id = 'entry-912'`)).at(0)?.note).toBe("Zelle");
 		const fresh = await persistNote(createDb(env.DB), {
@@ -421,6 +434,7 @@ describe("PATCH /api/entries/:id/note", () => {
 			viewer,
 			clock,
 			oldNote: "Zelle",
+			amountCents: -700,
 			newNote: "Zelle - x",
 		});
 		expect(fresh).toBe(true);
@@ -513,5 +527,222 @@ describe("nothing else is writable from these pages", () => {
 		expect(stub.status).toBe(403);
 		const admin = await call("/api/entries/entry-001/unlock", { as: "gomez", method: "POST" });
 		expect(admin.status).toBe(501);
+	});
+});
+
+describe("numbers a request chooses", () => {
+	const HUGE = 9_007_199_254_740_991;
+
+	test("an amount near the safe-integer limit is refused (400), so it can never poison a later total", async () => {
+		const entries = await count("entries");
+		for (const kind of ["add", "charge"] as const) {
+			for (const who of ["morticia", "gomez"] as const) {
+				const res = await post("/api/entries", who, {
+					kind,
+					...shoes,
+					amountCents: HUGE,
+					requestId: requestId(),
+				});
+				expect((await refused(res)).code, `${kind} ${who}`).toBe("invalid_request");
+			}
+		}
+		expect(await count("entries")).toBe(entries);
+		// Everyone can still add and read afterwards (this used to be a 500 for both people).
+		for (const who of ["morticia", "gomez"] as const) {
+			const res = await post("/api/entries", who, { kind: "add", ...shoes, requestId: requestId() });
+			expect(res.status, who).toBe(200);
+			expect((await call("/api/snapshot/partner", { as: who })).status).toBe(200);
+			expect((await call("/api/snapshot/dashboard", { as: who })).status).toBe(200);
+		}
+	});
+
+	test("the bound is on every number a write carries: amount, pull, note amount and move", async () => {
+		const over = 1_000_000_001;
+		const bad = [
+			post("/api/entries", "morticia", { kind: "add", ...shoes, amountCents: over, requestId: requestId() }),
+			post("/api/entries", "morticia", {
+				kind: "add",
+				...shoes,
+				pull: { fromEnvelopeId: "shopping", cents: over },
+				requestId: requestId(),
+			}),
+			post("/api/entries/entry-910/note", "morticia", { amountCents: -over, text: "x" }, "PATCH"),
+			post("/api/envelope-moves", "morticia", {
+				fromEnvelopeId: "shopping",
+				toEnvelopeId: "eatingout",
+				cents: over,
+				requestId: requestId(),
+			}),
+		];
+		for (const res of await Promise.all(bad)) expect((await refused(res)).status).toBe(400);
+		// Exactly at the bound is a number (the household's own cap, below, is what stops a real purchase).
+		const at = await post("/api/envelope-moves", "morticia", {
+			fromEnvelopeId: "shopping",
+			toEnvelopeId: "eatingout",
+			cents: 1_000_000_000,
+			requestId: requestId(),
+		});
+		expect(at.status).toBe(200);
+		expect((await answerOf(at)).kind).toBe("problem");
+	});
+
+	test("the household's cap (Settings) refuses a purchase at or above it, in words, and writes nothing", async () => {
+		const entries = await count("entries");
+		for (const kind of ["add", "charge"] as const) {
+			const res = await post("/api/entries", "morticia", {
+				kind,
+				...shoes,
+				amountCents: 10_000_000,
+				requestId: requestId(),
+			});
+			const body = await answerOf(res);
+			expect(body.kind).toBe("problem");
+			expect(body.problems?.join(" ")).toContain("limit");
+		}
+		expect(await count("entries")).toBe(entries);
+	});
+
+	test("a number too big to add exactly comes back as words, never a 500", () => {
+		const answer = safely(() => {
+			throw new RangeError("not exact");
+		});
+		expect(answer.kind).toBe("problem");
+		expect(safely(() => ({ kind: "saved" as const })).kind).toBe("saved");
+		expect(() =>
+			safely(() => {
+				throw new TypeError("a real bug");
+			}),
+		).toThrow(TypeError);
+	});
+});
+
+describe("request ids and the two write routes", () => {
+	const move = { fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 100 };
+
+	test("an id used for an entry can't be used for a move, nor the other way round (409, never a 500)", async () => {
+		const a = requestId();
+		expect((await post("/api/entries", "morticia", { kind: "add", ...shoes, requestId: a })).status).toBe(
+			200,
+		);
+		expect(
+			(await refused(await post("/api/envelope-moves", "morticia", { ...move, requestId: a }))).code,
+		).toBe("conflict");
+		const b = requestId();
+		expect((await post("/api/envelope-moves", "morticia", { ...move, requestId: b })).status).toBe(200);
+		expect(
+			(await refused(await post("/api/entries", "morticia", { kind: "add", ...shoes, requestId: b }))).code,
+		).toBe("conflict");
+		expect(await count("entries", `id = 'entry-${b}'`)).toBe(0);
+		expect(await count("envelope_moves", `id = 'move-${a}'`)).toBe(0);
+	});
+});
+
+describe("a write is all or nothing", () => {
+	test("a failing second insert leaves no entry, no part and no audit line behind", async () => {
+		const snapshot = partnerSnapshotSchema.parse(
+			await (await call("/api/snapshot/partner", { as: "morticia" })).json(),
+		);
+		const result = partnerAdd(snapshot, { ...shoes, envelopeId: "shopping" }, new Date(NOW));
+		expect(result.kind).toBe("write");
+		if (result.kind !== "write") return;
+		const plan = {
+			...result.plan,
+			entry: { ...result.plan.entry, parts: [{ envelopeId: "no-such-envelope", cents: 4_000 }] },
+		};
+		const before = [await count("entries"), await count("entry_parts"), await count("audit_log")];
+		await expect(
+			persistAdd(createDb(env.DB), {
+				requestId: "atomic-0001",
+				viewer: { id: "morticia", name: "Morticia", role: "member" },
+				clock: {
+					now: new Date(NOW),
+					today: parseIsoDate("2026-12-03"),
+					timeZone: "America/New_York",
+					overridden: true,
+				},
+				plan,
+				answer: result,
+			}),
+		).rejects.toThrow();
+		expect([await count("entries"), await count("entry_parts"), await count("audit_log")]).toEqual(before);
+		expect(await count("entries", `id = 'entry-atomic-0001'`)).toBe(0);
+	});
+});
+
+describe("what a note save answers", () => {
+	beforeAll(async () => {
+		for (const n of [913, 914]) {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+				 VALUES ('entry-${String(n)}', '2026-11-28', -1000, 'posted', 'bank', 1, 'Venmo', 'morticia', '2026-11-28T12:00:00Z', '2026-11-28T12:00:00Z')`,
+			);
+		}
+	});
+
+	test("a tag the Member types is answered the same whether or not it is another person's private tag", async () => {
+		// "trains" is Gomez's private envelope; "nosuchtag" is nothing. The Member can't tell them apart by what comes back.
+		const real = await answerOf(
+			await post(
+				"/api/entries/entry-913/note",
+				"morticia",
+				{ amountCents: -1_000, text: "ok #trains" },
+				"PATCH",
+			),
+		);
+		const none = await answerOf(
+			await post(
+				"/api/entries/entry-914/note",
+				"morticia",
+				{ amountCents: -1_000, text: "ok #nosuchtag" },
+				"PATCH",
+			),
+		);
+		expect(real.kind).toBe("saved");
+		expect(none.kind).toBe(real.kind);
+		expect(real.message?.replace("#trains", "#tag")).toBe(none.message?.replace("#nosuchtag", "#tag"));
+		// Her own words come back as she typed them (nothing she typed is masked or checked against rows she can't see).
+		expect(real.note).toBe("Venmo - ok #trains");
+		expect(none.note).toBe("Venmo - ok #nosuchtag");
+	});
+
+	test("Add it answers a typed private tag the same way: from the Member's own view", async () => {
+		const withReal = await answerOf(
+			await post("/api/entries", "morticia", {
+				kind: "add",
+				amountCents: 500,
+				note: "tiny #trains",
+				date: "2026-12-03",
+				requestId: requestId(),
+			}),
+		);
+		const withNone = await answerOf(
+			await post("/api/entries", "morticia", {
+				kind: "add",
+				amountCents: 500,
+				note: "tiny #nosuchtag",
+				date: "2026-12-03",
+				requestId: requestId(),
+			}),
+		);
+		expect(withReal.kind).toBe(withNone.kind);
+	});
+});
+
+describe("request size", () => {
+	test("a write body over 16 KB is a 413 in the one error shape, before it is read", async () => {
+		const big = "x".repeat(20_000);
+		const answers = [
+			await post("/api/entries", "morticia", { kind: "add", ...shoes, note: big, requestId: requestId() }),
+			await post("/api/entries/entry-910/note", "morticia", { amountCents: -2_000, text: big }, "PATCH"),
+			await post("/api/envelope-moves", "morticia", {
+				fromEnvelopeId: "shopping",
+				toEnvelopeId: big,
+				cents: 100,
+				requestId: requestId(),
+			}),
+		];
+		for (const res of answers) {
+			expect(await refused(res)).toMatchObject({ status: 413, code: "payload_too_large" });
+		}
 	});
 });

@@ -160,6 +160,37 @@ describe("the API source, beyond the contract", () => {
 		]);
 	});
 
+	it("a move carries the press's request id, so a retry of it writes once; without one each call is its own move", async () => {
+		const bodies: unknown[] = [];
+		const spy: typeof fetch = async (input, init) => {
+			if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
+			return app.request(input, init, localBindings());
+		};
+		const source = await createApiDataSource({
+			base: "http://localhost",
+			fetch: spy,
+			token: stubToken("dev-morticia"),
+			now: new Date(NOW),
+		});
+		const move = { fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 100 };
+		const moves = async (): Promise<number> =>
+			Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM envelope_moves").first<{ n: number }>())?.n);
+		const before = await moves();
+		const first = await source.moveBetweenEnvelopes({ ...move, requestId: "press-move-0001" });
+		const retry = await source.moveBetweenEnvelopes({ ...move, requestId: "press-move-0001" });
+		expect(first.kind).toBe("write");
+		expect(retry).toEqual(first);
+		expect(await moves()).toBe(before + 1);
+		await source.moveBetweenEnvelopes(move);
+		await source.moveBetweenEnvelopes(move);
+		expect(await moves()).toBe(before + 3);
+		const ids = bodies.flatMap((b) =>
+			typeof b === "object" && b !== null && "requestId" in b ? [String(b.requestId)] : [],
+		);
+		expect(ids.slice(0, 2)).toEqual(["press-move-0001", "press-move-0001"]);
+		expect(new Set(ids.slice(2)).size).toBe(2);
+	});
+
 	it("a pinned clock stays pinned however long the page sits", async () => {
 		const pinned = await open("morticia");
 		const first = pinned.now().getTime();

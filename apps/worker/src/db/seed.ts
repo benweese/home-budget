@@ -84,6 +84,7 @@ const SETTING_LABELS = new Map<string, string>(
 		[SETTING_KEYS.virtualCardOwner]: "Virtual card owner",
 		[SETTING_KEYS.reconcileMode]: "Reconcile mode",
 		[SETTING_KEYS.rollCapDays]: "Roll cap (business days)",
+		[SETTING_KEYS.sanityCap]: "Most one purchase may be (cents)",
 		[SETTING_KEYS.bankVirtualCardStart]: "Virtual card line starts with",
 		[SETTING_KEYS.bankVirtualCardMarker]: "Virtual card line marker",
 		[SETTING_KEYS.bankDebitLeads]: "Debit line openers",
@@ -106,6 +107,8 @@ function settingRows(): Insert<typeof t.settings>[] {
 		// A local database never writes from a bank pull; the mock runs below still show what a live run looks like.
 		[SETTING_KEYS.reconcileMode, "dry-run"],
 		[SETTING_KEYS.rollCapDays, String(DEFAULT_ROLL_CAP_DAYS)],
+		// $100,000.00: Add it refuses anything at or above it and tells the person to ask the admin.
+		[SETTING_KEYS.sanityCap, "10000000"],
 		[SETTING_KEYS.bankVirtualCardStart, bankLineWords.virtualCard.start],
 		[SETTING_KEYS.bankVirtualCardMarker, bankLineWords.virtualCard.marker],
 		[SETTING_KEYS.bankDebitLeads, JSON.stringify(bankLineWords.debitLeads)],

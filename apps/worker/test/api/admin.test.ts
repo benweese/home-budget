@@ -25,6 +25,7 @@ describe("GET /api/settings (Admin)", () => {
 			"paycheck_words",
 			"reconcile_mode",
 			"roll_cap_days",
+			"sanity_cap",
 			"set_aside",
 			"time_zone",
 			"virtual_card_owner",

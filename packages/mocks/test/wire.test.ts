@@ -11,6 +11,7 @@ import {
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
+	MAX_REQUEST_CENTS,
 	moveRequestSchema,
 	moveResultSchema,
 	partnerAddResultSchema,
@@ -125,6 +126,31 @@ describe("the wire schemas refuse what isn't the shape", () => {
 		).toBe(true);
 		expect(
 			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: 1, by: "x" }).success,
+		).toBe(false);
+	});
+
+	it("requests: cents are bounded, either way (a number near the safe-integer limit is refused)", () => {
+		const good = { amountCents: 100, note: "x", date: "2026-12-03", requestId: "request-0001" };
+		expect(MAX_REQUEST_CENTS).toBe(1_000_000_000);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: MAX_REQUEST_CENTS }).success).toBe(true);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: MAX_REQUEST_CENTS + 1 }).success).toBe(
+			false,
+		);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: -MAX_REQUEST_CENTS - 1 }).success).toBe(
+			false,
+		);
+		expect(addChargeRequestSchema.safeParse({ ...good, amountCents: Number.MAX_SAFE_INTEGER }).success).toBe(
+			false,
+		);
+		const pull = { fromEnvelopeId: "a", cents: MAX_REQUEST_CENTS + 1 };
+		expect(addEntryRequestSchema.safeParse({ ...good, pull }).success).toBe(false);
+		expect(
+			saveNoteRequestSchema.safeParse({ entryId: "p", amountCents: MAX_REQUEST_CENTS + 1, text: "x" })
+				.success,
+		).toBe(false);
+		expect(
+			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: MAX_REQUEST_CENTS + 1 })
+				.success,
 		).toBe(false);
 	});
 });

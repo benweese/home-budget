@@ -105,13 +105,19 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
   (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
   `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
-  that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. **Idempotent on `requestId`**:
-  row ids are `entry-<requestId>` / `move-<requestId>`; a repeat gets the first answer back (from the audit line), a repeat
+  that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. A body over 16 KB is a 413
+  `payload_too_large` (hono `bodyLimit`, before it is read). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
+  $10,000,000, in the wire schema) and Add it also honours the `sanity_cap` Setting (the snapshot's `sanityCapCents`); a
+  `RangeError` out of core is a `problem` answer (`safely`), never a 500. **Idempotent on `requestId`**:
+  row ids are `entry-<requestId>` / `move-<requestId>` (a pull's move is `pullmove-<requestId>`); an id already used by the OTHER
+  write route is a 409; a same-person repeat with a different body gets the first answer; a repeat gets the first answer back (from the audit line), a repeat
   from someone else is 409 `conflict`; two at once write once (the guard triggers refuse the second insert, the route answers
   from the first). The body is strict: no owner or creator from the client, `created_by` is always the session person. The
   note save UPDATEs only `note` and `updated_at`, guarded on the note it read (a changed entry is 409, no audit line), so
   it works on a locked (Posted + confirmed) entry, which is the one allowed change. A note's private tag is kept in the
-  stored note (core runs a second time on the unmasked rows to build it) and masked in the answer. Nothing is replaced or
+  stored note (core runs a second time on the unmasked rows to build it) and masked in the answer. The PATCH answers from the viewer's own (masked) run, like Add it, so what she types is never checked against rows she
+  can't see; the stored note comes from the unmasked run. Both writes are one atomic batch, but core's check and the write are
+  two steps (two presses at once can both pass a check, e.g. an envelope's last dollar): a known limit. Nothing is replaced or
   deleted. Everything else (Settings, unlock, recurring...) is still an Admin-only 501 stub.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with

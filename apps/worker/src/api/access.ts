@@ -88,7 +88,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// The pages' own data: exactly core's PartnerSnapshot / DashboardSnapshot (see snapshots.ts).
 	{ method: "GET", path: "/api/snapshot/partner", access: "any" },
 	{ method: "GET", path: "/api/snapshot/dashboard", access: "any" },
-	// The writes the two pages need (Add it, Add a charge, Needs a note, a move). Member and Admin; see routes/write.ts.
+	// The writes the two pages need (Add it, Add a charge, Needs a note, a move). Member and Admin; see routes/pages.ts.
 	{ method: "POST", path: "/api/entries", access: "any" },
 	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },

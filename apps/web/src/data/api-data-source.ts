@@ -24,7 +24,6 @@ import {
 import type {
 	AddChargeResult,
 	DashboardSnapshot,
-	MoveRequest,
 	MoveResult,
 	SaveNoteRequest,
 	SaveNoteResult,
@@ -37,6 +36,7 @@ import {
 	type AddChargeRequest,
 	type AddEntryRequest,
 	type AddEntryResult,
+	type MoveEnvelopesRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
@@ -222,7 +222,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
-		moveBetweenEnvelopes: (request: MoveRequest): Promise<MoveResult> =>
+		moveBetweenEnvelopes: (request: MoveEnvelopesRequest): Promise<MoveResult> =>
 			call(async () =>
 				parsed(
 					await client.api["envelope-moves"].$post({
@@ -230,7 +230,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 							fromEnvelopeId: request.fromEnvelopeId,
 							toEnvelopeId: request.toEnvelopeId,
 							cents: request.cents,
-							requestId: newRequestId(),
+							requestId: request.requestId ?? newRequestId(),
 						},
 					}),
 					moveResultSchema,

@@ -23,6 +23,8 @@ import type { Household } from "./load.ts";
 /** The row ids a request id makes. Seed ids carry three digits and request ids at least eight characters, so they never meet. */
 export const entryIdFor = (requestId: string): string => `entry-${requestId}`;
 export const moveIdFor = (requestId: string): string => `move-${requestId}`;
+/** The move an accepted pull makes alongside its entry: its own namespace, so it can never meet `moveIdFor`. */
+export const pullMoveIdFor = (requestId: string): string => `pullmove-${requestId}`;
 
 const stamp = (clock: Clock): string => clock.now.toISOString();
 
@@ -32,8 +34,32 @@ const runBatch = async (db: Db, statements: readonly BatchItem<"sqlite">[]): Pro
 };
 
 /**
+ * Whether a request id has already been used by the OTHER write route (an entry's id against the moves, or the other
+ * way round). One request id means one request, so the second use is a 409.
+ */
+export async function usedByOtherRoute(
+	db: Db,
+	tableName: "entries" | "envelope_moves",
+	recordId: string,
+): Promise<boolean> {
+	const line = await db
+		.select({ id: t.auditLog.id })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, tableName),
+				eq(t.auditLog.recordId, recordId),
+				eq(t.auditLog.action, "create"),
+			),
+		)
+		.get();
+	return line !== undefined;
+}
+
+/**
  * The answer a request id got the first time, or undefined when it has none yet. A request id belongs to the person
- * who made it: someone else's repeat is a 409, never their answer.
+ * who made it: someone else's repeat is a 409, never their answer. The same person's repeat gets the FIRST answer
+ * whatever the new body says (a retry of one press is the same press; an edited form makes a new id).
  */
 export async function replayOf<S extends z.ZodType>(
 	db: Db,
@@ -101,7 +127,7 @@ export async function persistAdd(db: Db, write: AddWrite): Promise<void> {
 	const { entry } = plan;
 	const id = entryIdFor(requestId);
 	const at = stamp(clock);
-	const moveId = plan.move === undefined ? undefined : moveIdFor(requestId);
+	const moveId = plan.move === undefined ? undefined : pullMoveIdFor(requestId);
 	const statements: BatchItem<"sqlite">[] = [
 		db.insert(t.entries).values({
 			id,
@@ -185,25 +211,32 @@ export interface NoteWrite {
 	readonly entryId: string;
 	readonly viewer: Viewer;
 	readonly clock: Clock;
+	/** What the entry held when it was read: the write only goes through while it still holds all of these. */
 	readonly oldNote: string;
+	readonly amountCents: number;
 	readonly newNote: string;
 }
 
 /**
- * Saves a note: the note column and `updated_at`, nothing else, and only while the entry still holds the note that
- * was read (a person or reconcile may have changed it since). The audit line goes in first and under the same
+ * Saves a note: the note column and `updated_at`, nothing else, and only while the entry still holds the note and the amount that
+ * were read (a person or reconcile may have changed it since). The audit line goes in first and under the same
  * condition, in one batch, so an entry that changed leaves neither. Returns false when it changed.
  */
 export async function persistNote(db: Db, write: NoteWrite): Promise<boolean> {
-	const { entryId, viewer, clock, oldNote, newNote } = write;
+	const { entryId, viewer, clock, oldNote, amountCents, newNote } = write;
 	const at = stamp(clock);
-	const still = and(eq(t.entries.id, entryId), eq(t.entries.note, oldNote), isNull(t.entries.archivedAt));
+	const still = and(
+		eq(t.entries.id, entryId),
+		eq(t.entries.note, oldNote),
+		eq(t.entries.amountCents, amountCents),
+		isNull(t.entries.archivedAt),
+	);
 	const [, updated] = await db.batch([
 		// A conditional INSERT ... SELECT (every column of audit_log, in order; NULL id = the next number).
 		db.insert(t.auditLog).select(
 			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'update', 'entries', ${entryId},
 				${JSON.stringify({ note: oldNote })}, ${JSON.stringify({ note: newNote })}, NULL
-				WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND note = ${oldNote} AND archived_at IS NULL)`,
+				WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND note = ${oldNote} AND amount_cents = ${amountCents} AND archived_at IS NULL)`,
 		),
 		db.update(t.entries).set({ note: newNote, updatedAt: at }).where(still).returning({ id: t.entries.id }),
 	]);

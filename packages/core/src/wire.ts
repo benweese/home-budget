@@ -50,6 +50,19 @@ export const isoDateSchema: z.ZodType<IsoDate> = z
 /** Whole cents: a safe integer. */
 export const centsSchema: z.ZodType<number> = z.number().int();
 
+/**
+ * The most any one request may carry, either way: $10,000,000.00. Far above any real purchase and far below the point
+ * where sums of cents stop being exact (a request near the safe-integer limit would poison every later total).
+ */
+export const MAX_REQUEST_CENTS = 1_000_000_000;
+
+/** Whole cents in a request: a safe integer no bigger than {@link MAX_REQUEST_CENTS}. */
+export const requestCentsSchema: z.ZodType<number> = z
+	.number()
+	.int()
+	.min(-MAX_REQUEST_CENTS)
+	.max(MAX_REQUEST_CENTS);
+
 const id = z.string().min(1).max(64);
 const text = z.string().max(2_000);
 
@@ -203,7 +216,7 @@ export const requestIdSchema: z.ZodType<string> = z
 	.regex(/^[A-Za-z0-9_-]{8,64}$/, { error: "Use 8 to 64 letters, digits, - or _." });
 
 const spendFields = {
-	amountCents: centsSchema,
+	amountCents: requestCentsSchema,
 	note: z.string().max(500),
 	/** Checked as a real day inside "Pick a day" by core, so the words a person sees come from core. */
 	date: z.string().max(32),
@@ -214,7 +227,7 @@ const spendFields = {
 export const addEntryRequestSchema = z
 	.object({
 		...spendFields,
-		pull: opt(z.object({ fromEnvelopeId: id, cents: centsSchema })),
+		pull: opt(z.object({ fromEnvelopeId: id, cents: requestCentsSchema })),
 		requestId: requestIdSchema,
 	})
 	.strict() satisfies z.ZodType<PartnerAddRequest & { requestId: string }>;
@@ -231,7 +244,7 @@ export const entryRequestSchema = z.discriminatedUnion("kind", [
 		.object({
 			kind: z.literal("add"),
 			...spendFields,
-			pull: opt(z.object({ fromEnvelopeId: id, cents: centsSchema })),
+			pull: opt(z.object({ fromEnvelopeId: id, cents: requestCentsSchema })),
 			requestId: requestIdSchema,
 		})
 		.strict(),
@@ -239,19 +252,21 @@ export const entryRequestSchema = z.discriminatedUnion("kind", [
 ]);
 
 /** `PATCH /api/entries/:id/note`: the entry is in the path. */
-export const noteBodySchema = z.object({ amountCents: centsSchema, text: z.string().max(500) }).strict();
+export const noteBodySchema = z
+	.object({ amountCents: requestCentsSchema, text: z.string().max(500) })
+	.strict();
 
 /** `POST /api/envelope-moves`: a move and the request id that makes a repeat write once. */
 export const moveBodySchema = z
-	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: centsSchema, requestId: requestIdSchema })
+	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema, requestId: requestIdSchema })
 	.strict();
 
 export const saveNoteRequestSchema: z.ZodType<SaveNoteRequest> = z
-	.object({ entryId: id, amountCents: centsSchema, text: z.string().max(500) })
+	.object({ entryId: id, amountCents: requestCentsSchema, text: z.string().max(500) })
 	.strict();
 
 export const moveRequestSchema: z.ZodType<MoveRequest> = z
-	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: centsSchema })
+	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema })
 	.strict();
 
 // ---------------------------------------------------------------------------------------------------------------

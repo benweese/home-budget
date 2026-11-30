@@ -100,6 +100,7 @@ export function partnerSnapshotOf(
 		people: peopleOf(household),
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
+		...(settings.sanityCapCents === undefined ? {} : { sanityCapCents: settings.sanityCapCents }),
 		freshness: pullFacts(input),
 		tagVocabulary: vocabularyFor(household, privacy),
 		ledger: {

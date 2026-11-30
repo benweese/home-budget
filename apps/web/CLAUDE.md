@@ -35,7 +35,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
 - **Data source** (`src/data/`): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
-  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes`, `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
+  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
   tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
   `?as=member|admin`, `?now=<instant>`. `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
