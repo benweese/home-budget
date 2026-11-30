@@ -42,12 +42,12 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 ## Entries
 
 - **MR-030: Status.** An entry is Planned, Charged, Pending or Posted.
-  - Planned → Charged only by hand.
+  - Planned → Charged only by hand; Planned → Pending or Posted only by the bank, when reconcile matches a forecast or recurring entry.
   - Charged → Pending and Pending/Charged → Posted by the bank or by hand.
   - Pending → Charged only when the bank item vanishes.
   - A new entry today or earlier starts Charged; a future-dated one starts Planned.
   - Example: on Dec 3 Morticia adds Hemlock & Co. dated Dec 1: Charged. Gomez types a Dec 12 opera ticket: Planned.
-- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile will enforce this; it isn't built yet.
+- **MR-031: Amount changed.** Reconcile sets the bank's posted amount and keeps the typed amount as "was $X". If the bank goes back to the typed amount, the mark clears. Reconcile never changes a pending entry's amount (it waits for the posted amount); a pending entry can carry an expected final amount (a tip). Reconcile's write plan follows this; the expected final amount isn't built yet.
   - Example: The Raven's Roost typed as $26.50, posted at $31.80 with the tip: shows $31.80, was $26.50.
 - **MR-032: Locks.** A Posted entry confirmed by reconcile is locked: no edit, no move, and reconcile never re-places it. A day is locked when it has entries, every one is locked, and its ending balance matches the bank's. Only the admin unlocks, and an unlocked entry relocks on the next match.
   - Example: Gomez unlocks Tuesday's grocer entry to fix its note; it relocks on the next run.
@@ -134,7 +134,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 
 ## Pending lifecycle and reconcile
 
-Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, and weekend placement (MR-085) in `packages/core/src/placement.ts`. The other rules here aren't in the code yet.
+Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, weekend placement (MR-085) in `packages/core/src/placement.ts`, and the write plan (MR-080: adding missing items, Pending → Posted) in `packages/core/src/writes.ts`. The other rules here aren't in the code yet.
 
 - **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
   - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.

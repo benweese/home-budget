@@ -174,3 +174,12 @@ export {
 	spreadPostings,
 	type PlacementItem,
 } from "./placement.ts";
+export {
+	reconcileNote,
+	reconcilePlan,
+	type ReconcileAdd,
+	type ReconcileEntry,
+	type ReconcilePlan,
+	type ReconcileSkip,
+	type ReconcileUpdate,
+} from "./writes.ts";

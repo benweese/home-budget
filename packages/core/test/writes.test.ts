@@ -1,0 +1,371 @@
+import { describe, expect, it } from "vitest";
+import {
+	parseIsoDate,
+	reconcileMatch,
+	reconcileNote,
+	reconcilePlan,
+	type AccountRow,
+	type AliasRow,
+	type BankItem,
+	type BankLineWords,
+	type Entry,
+	type MatchContext,
+	type MovementRow,
+	type ReconcileEntry,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const words: BankLineWords = {
+	virtualCard: { start: "VCX", marker: "VCARDCO" },
+	debitLeads: ["Purchase authorized on"],
+	cardWord: "Card",
+	placeCodes: ["NJ"],
+	transferWords: ["transfer"],
+};
+const aliases: AliasRow[] = [{ match: "Graveside", merchant: "Graveside Grocer", envelopeId: "groceries" }];
+const movements: MovementRow[] = [{ match: "Coffin Cash", moneyOut: "allowance" }];
+const accounts: AccountRow[] = [
+	{ role: "savings", last4: "7702", bankAccountId: "acct-sav", words: ["savings"] },
+	{ role: "trust", last4: "9903", bankAccountId: "acct-trust", words: ["trust"] },
+];
+const ctx: MatchContext = { aliases, movements, words, accounts, mortgageWords: ["mortgage"] };
+const window = { from: d("2026-12-01"), to: d("2026-12-10"), today: d("2026-12-10") };
+const paycheckWords = ["payroll"];
+
+const bank = (id: string, cents: number, description: string, posted?: string): BankItem => ({
+	id,
+	amountCents: cents,
+	description,
+	pending: posted === undefined,
+	...(posted === undefined ? {} : { posted: d(posted) }),
+});
+const entry = (
+	id: string,
+	date: string,
+	cents: number,
+	note: string,
+	more: Partial<Entry> = {},
+): ReconcileEntry => ({
+	id,
+	date: d(date),
+	amountCents: cents,
+	note,
+	status: "charged",
+	source: "typed",
+	confirmed: false,
+	...more,
+});
+const plan = (items: BankItem[], record: ReconcileEntry[], w = window) =>
+	reconcilePlan(items, reconcileMatch(items, record, w, ctx), w, ctx, paycheckWords);
+
+describe("reconcileNote", () => {
+	it("writes the alias's merchant, a movement's match, a transfer's kind, else the merchant part", () => {
+		const note = (cents: number, line: string) => reconcileNote(bank("b", cents, line, "2026-12-03"), ctx);
+		expect(note(-500, "Purchase authorized on 12/02 Graveside Gloomsville NJ Card 1313")).toBe(
+			"Graveside Grocer",
+		);
+		expect(note(-500, "COFFIN CASH 0042")).toBe("Coffin Cash");
+		expect(note(10_000, "Online transfer from savings xxxxxx7702")).toBe("Savings in");
+		expect(note(-72_000, "Online transfer to trust xxxxxx9903 Mortgage")).toBe("Mortgage set-aside");
+		expect(note(-500, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ Card 1313")).toBe(
+			"Ravens Roost Gloomsville",
+		);
+		expect(note(-500, "  ATM withdrawal  ")).toBe("ATM withdrawal");
+	});
+
+	it("is read back as the same merchant next run", () => {
+		const lines: [number, string][] = [
+			[-500, "Purchase authorized on 12/02 Graveside Gloomsville NJ Card 1313"],
+			[-500, "COFFIN CASH 0042"],
+			[10_000, "Online transfer from savings xxxxxx7702"],
+			[-10_000, "Online transfer to savings xxxxxx7702"],
+			[-72_000, "Online transfer to trust xxxxxx9903 Mortgage"],
+			[15_000, "Online transfer from trust xxxxxx9903 Mortgage"],
+			[-5_000, "Online transfer to trust xxxxxx9903"],
+			[2_000, "Online transfer from trust xxxxxx9903"],
+			[-500, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ Card 1313"],
+		];
+		for (const [cents, line] of lines) {
+			const item = bank("b", cents, line, "2026-12-03");
+			const r = reconcileMatch(
+				[item],
+				[entry("e", "2026-12-03", cents, reconcileNote(item, ctx))],
+				window,
+				ctx,
+			);
+			expect(r.matched.map((p) => p.how)).toEqual(["exact"]);
+		}
+	});
+});
+
+describe("reconcilePlan: adds", () => {
+	it("adds a missing posted item on its placement day, Posted and confirmed, from the bank", () => {
+		const r = plan(
+			[
+				bank("b1", -700, "Tea", "2026-12-07"),
+				bank("b2", -800, "Scones", "2026-12-07"),
+				bank("b3", -900, "Purchase authorized on 12/02 Graveside Gloomsville NJ Card 1313", "2026-12-03"),
+			],
+			[],
+		);
+		expect(r.adds.map((a) => ({ ...a, bank: a.bank.id }))).toEqual([
+			{
+				bank: "b1",
+				note: "Tea",
+				entry: { date: "2026-12-05", amountCents: -700, status: "posted", source: "bank", confirmed: true },
+			},
+			{
+				bank: "b2",
+				note: "Scones",
+				entry: { date: "2026-12-06", amountCents: -800, status: "posted", source: "bank", confirmed: true },
+			},
+			{
+				bank: "b3",
+				note: "Graveside Grocer",
+				entry: { date: "2026-12-03", amountCents: -900, status: "posted", source: "bank", confirmed: true },
+			},
+		]);
+		expect(r.updates).toEqual([]);
+		expect(r.skipped).toEqual([]);
+	});
+
+	it("adds a missing pending item on today as Pending, not confirmed", () => {
+		const r = plan(
+			[bank("b1", -2_650, "Purchase authorized on 12/09 Ravens Roost Gloomsville NJ Card 1313")],
+			[],
+		);
+		expect(r.adds.map((a) => ({ ...a, bank: a.bank.id }))).toEqual([
+			{
+				bank: "b1",
+				note: "Ravens Roost Gloomsville",
+				entry: {
+					date: "2026-12-10",
+					amountCents: -2_650,
+					status: "pending",
+					source: "bank",
+					confirmed: false,
+				},
+			},
+		]);
+	});
+
+	it("puts an add whose placement day is before the window on its posted day", () => {
+		const w = { from: d("2026-12-07"), to: d("2026-12-10"), today: d("2026-12-10") };
+		const r = plan([bank("b1", -700, "Tea", "2026-12-07")], [], w);
+		expect(r.adds.map((a) => a.entry.date)).toEqual(["2026-12-07"]);
+		const onFirstDay = { from: d("2026-12-05"), to: d("2026-12-10"), today: d("2026-12-10") };
+		const first = plan([bank("b1", -700, "Tea", "2026-12-07")], [], onFirstDay);
+		expect(first.adds.map((a) => a.entry.date)).toEqual(["2026-12-05"]);
+	});
+
+	it("adds a missing pending item on today even when the bank gave it a posted day", () => {
+		const r = plan([{ ...bank("b1", -700, "Tea", "2026-12-04"), pending: true }], []);
+		expect(r.adds.map((a) => [a.entry.date, a.entry.status])).toEqual([["2026-12-10", "pending"]]);
+	});
+});
+
+describe("reconcilePlan: updates", () => {
+	const only = (r: ReturnType<typeof plan>) => {
+		expect(r.updates).toHaveLength(1);
+		const u = r.updates.at(0);
+		if (!u) throw new Error("no update");
+		return u;
+	};
+
+	it("posts and confirms a Charged or Planned entry the bank posted, moving it to its placement day", () => {
+		const r = plan(
+			[bank("b1", -500, "Coffee", "2026-12-07"), bank("b2", -600, "Tea", "2026-12-07")],
+			[
+				entry("e1", "2026-12-07", -500, "Coffee"),
+				entry("e2", "2026-12-07", -600, "Tea", { status: "planned" }),
+			],
+		);
+		expect(r.updates.map((u) => [u.before.id, u.bank.id, u.after])).toEqual([
+			[
+				"e1",
+				"b1",
+				{ date: "2026-12-05", amountCents: -500, status: "posted", source: "typed", confirmed: true },
+			],
+			[
+				"e2",
+				"b2",
+				{ date: "2026-12-06", amountCents: -600, status: "posted", source: "typed", confirmed: true },
+			],
+		]);
+	});
+
+	it("a pending match moves the entry to Pending only: same amount, same day, not confirmed", () => {
+		const r = plan(
+			[bank("b1", -3_180, "Ravens Roost")],
+			[entry("e1", "2026-12-08", -2_650, "Ravens Roost", { status: "planned" })],
+		);
+		expect(only(r).after).toEqual({
+			date: "2026-12-08",
+			amountCents: -2_650,
+			status: "pending",
+			source: "typed",
+			confirmed: false,
+		});
+		const already = plan(
+			[bank("b1", -3_180, "Ravens Roost")],
+			[entry("e1", "2026-12-08", -2_650, "Ravens Roost", { status: "pending" })],
+		);
+		expect(already.updates).toEqual([]);
+		expect(already.skipped).toEqual([]);
+	});
+
+	it("amount differs on a posted item: the bank's amount, was the typed one, Posted, moved, not confirmed", () => {
+		const r = plan(
+			[bank("b0", -100, "Cake", "2026-12-07"), bank("b1", -3_180, "Ravens Roost", "2026-12-07")],
+			[
+				entry("e0", "2026-12-07", -100, "Cake"),
+				entry("e1", "2026-12-07", -2_650, "Ravens Roost", { status: "pending" }),
+			],
+		);
+		expect(r.updates.map((u) => [u.before.id, u.after])).toEqual([
+			["e0", { date: "2026-12-05", amountCents: -100, status: "posted", source: "typed", confirmed: true }],
+			[
+				"e1",
+				{
+					date: "2026-12-06",
+					amountCents: -3_180,
+					previousAmountCents: -2_650,
+					status: "posted",
+					source: "typed",
+					confirmed: false,
+				},
+			],
+		]);
+	});
+
+	it("never re-places a locked or amount-changed entry", () => {
+		const locked = plan(
+			[bank("b1", -500, "Coffee", "2026-12-07")],
+			[entry("e1", "2026-12-07", -500, "Coffee", { status: "posted", confirmed: true })],
+		);
+		expect(locked.updates).toEqual([]);
+		expect(locked.skipped).toEqual([]);
+		const changed = plan(
+			[bank("b1", -3_180, "Ravens Roost", "2026-12-07")],
+			[
+				entry("e1", "2026-12-07", -3_180, "Ravens Roost", {
+					status: "posted",
+					previousAmountCents: -2_650,
+				}),
+			],
+		);
+		expect(changed.updates).toEqual([]);
+	});
+
+	it("a third bank amount keeps the typed one as was, without moving or confirming", () => {
+		const r = plan(
+			[bank("b1", -3_500, "Ravens Roost", "2026-12-07")],
+			[
+				entry("e1", "2026-12-07", -3_180, "Ravens Roost", {
+					status: "posted",
+					previousAmountCents: -2_650,
+				}),
+			],
+		);
+		expect(only(r).after).toEqual({
+			date: "2026-12-07",
+			amountCents: -3_500,
+			previousAmountCents: -2_650,
+			status: "posted",
+			source: "typed",
+			confirmed: false,
+		});
+	});
+
+	it("a bank amount back at the typed one clears the mark and confirms, without moving", () => {
+		const r = plan(
+			[bank("b1", -2_650, "Ravens Roost", "2026-12-07")],
+			[
+				entry("e1", "2026-12-07", -3_180, "Ravens Roost", {
+					status: "posted",
+					previousAmountCents: -2_650,
+				}),
+			],
+		);
+		expect(only(r).after).toEqual({
+			date: "2026-12-07",
+			amountCents: -2_650,
+			status: "posted",
+			source: "typed",
+			confirmed: true,
+		});
+	});
+
+	it("skips, with the reason, what the entry rules refuse", () => {
+		const r = plan(
+			[bank("b1", -3_180, "Ravens Roost", "2026-12-08"), bank("b2", -900, "Coffee")],
+			[
+				entry("e1", "2026-12-08", -2_650, "Ravens Roost", { status: "posted", confirmed: true }),
+				entry("e2", "2026-12-09", -900, "Coffee", { status: "posted" }),
+			],
+		);
+		expect(r.updates).toEqual([]);
+		expect(r.skipped.map((s) => [s.entry.id, s.bank.id, s.reason])).toEqual([
+			["e2", "b2", "An entry can't go from posted to pending"],
+			["e1", "b1", "The entry is locked"],
+		]);
+	});
+
+	it("a split updates its entry once, on its own day; Pending while any part is pending", () => {
+		const posted = plan(
+			[
+				bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+				bank("s2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+			],
+			[entry("e1", "2026-12-07", 300_000, "dividends", { status: "planned" })],
+		);
+		expect(only(posted).after).toEqual({
+			date: "2026-12-07",
+			amountCents: 300_000,
+			status: "posted",
+			source: "typed",
+			confirmed: true,
+		});
+		const half = plan(
+			[bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"), bank("s2", 100_000, "NIGHTSHADE DIVIDEND")],
+			[entry("e1", "2026-12-07", 300_000, "dividends", { status: "planned" })],
+		);
+		expect(only(half).after.status).toBe("pending");
+		expect(only(half).bank.id).toBe("s1");
+	});
+
+	it("confirms a hand-posted entry already on its day, changing nothing else", () => {
+		const r = plan(
+			[bank("b1", -500, "Coffee", "2026-12-09")],
+			[entry("e1", "2026-12-09", -500, "Coffee", { status: "posted" })],
+		);
+		expect(only(r).after).toEqual({
+			date: "2026-12-09",
+			amountCents: -500,
+			status: "posted",
+			source: "typed",
+			confirmed: true,
+		});
+	});
+
+	it("never moves a split's entry, even to the parts' posted day", () => {
+		const r = plan(
+			[
+				bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+				bank("s2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "dividends")],
+		);
+		expect(only(r).after).toMatchObject({ date: "2026-12-04", status: "posted", confirmed: true });
+	});
+
+	it("never moves an entry before the window start", () => {
+		const w = { from: d("2026-12-07"), to: d("2026-12-10"), today: d("2026-12-10") };
+		const r = plan(
+			[bank("b1", -500, "Coffee", "2026-12-07")],
+			[entry("e1", "2026-12-07", -500, "Coffee")],
+			w,
+		);
+		expect(only(r).after.date).toBe("2026-12-07");
+	});
+});

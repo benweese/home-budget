@@ -9,6 +9,7 @@ import { addDays, daysBetween, type IsoDate } from "./dates.ts";
 import {
 	matchLine,
 	matchWords,
+	MOVEMENT_KINDS,
 	wordsMatch,
 	type AliasRow,
 	type BankLineWords,
@@ -96,8 +97,10 @@ function gapDays(item: BankItem, date: IsoDate, today: IsoDate): number {
 	return Math.min(...(dates.length > 0 ? dates : [today]).map((x) => Math.abs(daysBetween(x, date))));
 }
 
-/** A text's merchant or money movement, as a key without spaces. */
+/** A text's merchant or money movement, as a key without spaces. A text that is a movement's name is that movement. */
 function textKey(text: string, amountCents: number, ctx: MatchContext): string {
+	const named = MOVEMENT_KINDS.find((kind) => kind === matchWords(text).join(" "));
+	if (named) return named;
 	const read = matchLine(text, amountCents, ctx.aliases, ctx.movements, ctx.words);
 	if (read.kind === "movement") return read.movement;
 	if (!read.alias && mortgageNoteKind(text, amountCents, ctx.movements, ctx.mortgageWords) === "set-aside") {

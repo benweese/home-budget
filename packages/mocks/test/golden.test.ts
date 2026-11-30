@@ -38,6 +38,7 @@ import {
 	readNoteTags,
 	readTransferLine,
 	reconcileMatch,
+	reconcilePlan,
 	resolveOwner,
 	savingsTransferCheck,
 	scheduledDates,
@@ -47,7 +48,9 @@ import {
 	spendHorizon,
 	unlock,
 	type CashFlowResult,
+	type BankItem,
 	type Entry,
+	type ReconcileEntry,
 	type Envelope,
 	type EnvelopeSummary,
 	type Schedule,
@@ -81,7 +84,6 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
-	"MR-080": "pending lifecycle: not built yet",
 	"MR-082": "pending lifecycle: not built yet",
 	"MR-083": "reconcile roll forward: not built yet",
 };
@@ -175,16 +177,22 @@ describe("Schedules", () => {
 });
 
 describe("Entries", () => {
-	rule("MR-030", "new entries start Charged or Planned; who may move each status", () => {
-		const hemlock = newTypedEntry(d("2026-12-01"), -4_200, demoToday);
-		const opera = newTypedEntry(d("2026-12-12"), -6_000, demoToday);
-		expect(hemlock.status).toBe("charged");
-		expect(opera.status).toBe("planned");
-		expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
-		expect(changeStatus(opera, "charged", "hand").ok).toBe(true);
-		expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(false);
-		expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "bank").ok).toBe(true);
-	});
+	rule(
+		"MR-030",
+		"new entries start Charged or Planned; who may move each status; the bank posts a Planned entry it matches",
+		() => {
+			const hemlock = newTypedEntry(d("2026-12-01"), -4_200, demoToday);
+			const opera = newTypedEntry(d("2026-12-12"), -6_000, demoToday);
+			expect(hemlock.status).toBe("charged");
+			expect(opera.status).toBe("planned");
+			expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
+			expect(changeStatus(opera, "charged", "hand").ok).toBe(true);
+			expect(changeStatus(opera, "posted", "bank").ok).toBe(true);
+			expect(changeStatus(opera, "posted", "hand").ok).toBe(false);
+			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(false);
+			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "bank").ok).toBe(true);
+		},
+	);
 
 	rule(
 		"MR-031",
@@ -436,6 +444,40 @@ describe("Pending lifecycle and reconcile", () => {
 				{ how: "split", parts: 2, bank: { amountCents: 110_000 } },
 			]);
 			expect(pairFor("Hemlock")).toMatchObject([{ how: "exact", gapDays: 2, bank: { amountCents: -4_200 } }]);
+		},
+	);
+
+	rule(
+		"MR-080",
+		"the Raven's Roost pending $26.50 is added Dec 2 as Pending; posted Dec 3 at $31.80 it's Posted, was $26.50",
+		() => {
+			const roost = checkingBankItems.find((b) => b.id === "chk-1002");
+			if (!roost) throw new Error("no pending Raven's Roost");
+			const plan = (items: BankItem[], kept: ReconcileEntry[], today: string) => {
+				const w = { from: d("2026-12-01"), to: d(today), today: d(today) };
+				return reconcilePlan(items, reconcileMatch(items, kept, w, ctx), w, ctx, settings.paycheckWords);
+			};
+			const first = plan([roost], [], "2026-12-02");
+			expect(first.adds).toMatchObject([
+				{ note: "The Raven's Roost", entry: { date: "2026-12-02", amountCents: -2_650, status: "pending" } },
+			]);
+			const add = first.adds.at(0);
+			if (!add) throw new Error("nothing added");
+			const added: ReconcileEntry = { id: "roost", note: add.note, ...add.entry };
+			const stillPending = plan([{ ...roost, amountCents: -3_180 }], [added], "2026-12-02");
+			expect(stillPending.updates).toEqual([]);
+			const posted = {
+				...roost,
+				id: "chk-1006",
+				amountCents: -3_180,
+				posted: d("2026-12-03"),
+				pending: false,
+			};
+			const second = plan([posted], [added], "2026-12-03");
+			expect(second.adds).toEqual([]);
+			expect(second.updates.map((u) => u.after)).toMatchObject([
+				{ date: "2026-12-03", status: "posted", amountCents: -3_180, previousAmountCents: -2_650 },
+			]);
 		},
 	);
 
