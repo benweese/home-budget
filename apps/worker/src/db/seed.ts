@@ -1,0 +1,290 @@
+/**
+ * The Addams household as database rows: everything in `@home-budget/mocks`, loaded into D1. Used by the tests
+ * (`seedAddams(db)` after the migrations) and by the local database (`seedSql()` → `npm run db:seed:local`).
+ * Deterministic: the same rows every time. Nothing in the Worker's request path imports this file.
+ */
+
+import type { BatchItem } from "drizzle-orm/batch";
+import { getTableColumns } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
+import { DEFAULT_ROLL_CAP_DAYS, parseIsoDate } from "@home-budget/core";
+import {
+	accountBalances,
+	accounts as mockAccounts,
+	aliases as mockAliases,
+	auditLines,
+	bankLineWords,
+	cards as mockCards,
+	entryRecords,
+	envelopes as mockEnvelopes,
+	jobHealth as mockJobHealth,
+	moves as mockMoves,
+	movementRows,
+	ownerSettings,
+	people as mockPeople,
+	pullLog as mockPullLog,
+	reconcileRuns as mockRuns,
+	recurring as mockRecurring,
+	rollStates,
+	SEEDED_AT,
+	settings as mockSettings,
+} from "@home-budget/mocks";
+import type { Db } from "./index.ts";
+import {
+	accountRow,
+	aliasRow,
+	cardRow,
+	entryRows,
+	envelopeRows,
+	movementRow,
+	moveRow,
+	recurringRow,
+	rollStateRow,
+	type RecurringItem,
+	type StoredEntry,
+} from "./map.ts";
+import * as t from "./schema.ts";
+import { SETTING_KEYS } from "./settings.ts";
+
+type Insert<T extends SQLiteTable> = T["$inferInsert"];
+
+/** Every table's rows, in an order where each table comes after the tables it points at. */
+export interface SeedRows {
+	readonly people: Insert<typeof t.people>[];
+	readonly settings: Insert<typeof t.settings>[];
+	readonly recurring: Insert<typeof t.recurring>[];
+	readonly envelopes: Insert<typeof t.envelopes>[];
+	readonly envelopeWeeklyAmounts: Insert<typeof t.envelopeWeeklyAmounts>[];
+	readonly envelopeMoves: Insert<typeof t.envelopeMoves>[];
+	readonly entries: Insert<typeof t.entries>[];
+	readonly entryParts: Insert<typeof t.entryParts>[];
+	readonly rollState: Insert<typeof t.rollState>[];
+	readonly aliases: Insert<typeof t.aliases>[];
+	readonly moneyMovements: Insert<typeof t.moneyMovements>[];
+	readonly cards: Insert<typeof t.cards>[];
+	readonly accounts: Insert<typeof t.accounts>[];
+	readonly reconcileRuns: Insert<typeof t.reconcileRuns>[];
+	readonly pullLog: Insert<typeof t.pullLog>[];
+	readonly jobHealth: Insert<typeof t.jobHealth>[];
+	readonly auditLog: Insert<typeof t.auditLog>[];
+}
+
+/** The day the seeded settings take effect (Settings are effective-dated). */
+export const SEED_EFFECTIVE_FROM = parseIsoDate("2026-01-01");
+
+const SETTING_LABELS = new Map<string, string>(
+	Object.entries({
+		[SETTING_KEYS.timeZone]: "Household time zone",
+		[SETTING_KEYS.cushion]: "Cushion",
+		[SETTING_KEYS.escrow]: "Escrow",
+		[SETTING_KEYS.setAside]: "Mortgage set-aside",
+		[SETTING_KEYS.familyLoanOwed]: "Owed to family",
+		[SETTING_KEYS.mortgageWords]: "Mortgage words",
+		[SETTING_KEYS.paycheckWords]: "Paycheck words",
+		[SETTING_KEYS.virtualCardOwner]: "Virtual card owner",
+		[SETTING_KEYS.reconcileMode]: "Reconcile mode",
+		[SETTING_KEYS.rollCapDays]: "Roll cap (business days)",
+		[SETTING_KEYS.bankVirtualCardStart]: "Virtual card line starts with",
+		[SETTING_KEYS.bankVirtualCardMarker]: "Virtual card line marker",
+		[SETTING_KEYS.bankDebitLeads]: "Debit line openers",
+		[SETTING_KEYS.bankCardWord]: "Word before the card digits",
+		[SETTING_KEYS.bankPlaceCodes]: "Place codes",
+		[SETTING_KEYS.bankTransferWords]: "Transfer words",
+	}),
+);
+
+function settingRows(): Insert<typeof t.settings>[] {
+	const values: readonly (readonly [string, string])[] = [
+		[SETTING_KEYS.timeZone, mockSettings.timeZone],
+		[SETTING_KEYS.cushion, String(mockSettings.cushionCents)],
+		[SETTING_KEYS.escrow, String(mockSettings.escrowCents)],
+		[SETTING_KEYS.setAside, String(mockSettings.setAsideCents)],
+		[SETTING_KEYS.familyLoanOwed, String(mockSettings.familyLoanOwedCents)],
+		[SETTING_KEYS.mortgageWords, JSON.stringify(mockSettings.mortgageWords)],
+		[SETTING_KEYS.paycheckWords, JSON.stringify(mockSettings.paycheckWords)],
+		[SETTING_KEYS.virtualCardOwner, ownerSettings.virtualCardOwner],
+		[SETTING_KEYS.reconcileMode, "live"],
+		[SETTING_KEYS.rollCapDays, String(DEFAULT_ROLL_CAP_DAYS)],
+		[SETTING_KEYS.bankVirtualCardStart, bankLineWords.virtualCard.start],
+		[SETTING_KEYS.bankVirtualCardMarker, bankLineWords.virtualCard.marker],
+		[SETTING_KEYS.bankDebitLeads, JSON.stringify(bankLineWords.debitLeads)],
+		[SETTING_KEYS.bankCardWord, bankLineWords.cardWord],
+		[SETTING_KEYS.bankPlaceCodes, JSON.stringify(bankLineWords.placeCodes)],
+		[SETTING_KEYS.bankTransferWords, JSON.stringify(bankLineWords.transferWords)],
+	];
+	return values.map(([key, value]) => ({
+		key,
+		effectiveFrom: SEED_EFFECTIVE_FROM,
+		value,
+		label: SETTING_LABELS.get(key) ?? key,
+	}));
+}
+
+const pad = (n: number): string => String(n).padStart(3, "0");
+
+/** The Addams household as rows. Pure and deterministic. */
+export function addamsSeedRows(): SeedRows {
+	const recurringItems: RecurringItem[] = mockRecurring.map((r, i) => ({
+		id: `recurring-${pad(i + 1)}`,
+		name: r.name,
+		amountCents: r.amountCents,
+		kind: r.kind,
+		...(r.paycheck === undefined ? {} : { paycheck: r.paycheck }),
+		schedule: r.schedule,
+	}));
+	const recurringId = (name: string): string => {
+		const item = recurringItems.find((r) => r.name === name);
+		if (item === undefined) throw new Error(`No recurring item named ${name}`);
+		return item.id;
+	};
+	const envelopeParts = mockEnvelopes.map((e) => envelopeRows(e, SEEDED_AT));
+	const entryParts = entryRecords.map((r): StoredEntry => ({
+		id: r.id,
+		date: r.date,
+		amountCents: r.amountCents,
+		status: r.status,
+		source: r.source,
+		confirmed: r.confirmed,
+		...(r.previousAmountCents === undefined ? {} : { previousAmountCents: r.previousAmountCents }),
+		...(r.expectedFinalCents === undefined ? {} : { expectedFinalCents: r.expectedFinalCents }),
+		note: r.note,
+		owner: r.owner,
+		...(r.merchant === undefined ? {} : { merchant: r.merchant }),
+		...(r.movementKind === undefined ? {} : { movementKind: r.movementKind }),
+		...(r.recurring === undefined ? {} : { recurringId: recurringId(r.recurring) }),
+		...(r.scheduledDate === undefined ? {} : { scheduledDate: r.scheduledDate }),
+		...(r.createdBy === undefined ? {} : { createdBy: r.createdBy }),
+		parts: r.parts,
+		createdAt: SEEDED_AT,
+		updatedAt: SEEDED_AT,
+	}));
+	const accountId = (role: string): string => `account-${role}`;
+	return {
+		people: mockPeople.map((p) => ({
+			id: p.id,
+			name: p.name,
+			role: p.role === "kid" ? null : p.role,
+			tag: p.id,
+			createdAt: SEEDED_AT,
+		})),
+		settings: settingRows(),
+		recurring: recurringItems.map((r) => recurringRow(r, SEEDED_AT)),
+		envelopes: envelopeParts.map((e) => e.envelope),
+		envelopeWeeklyAmounts: envelopeParts.flatMap((e) => e.amounts),
+		envelopeMoves: mockMoves.map((m, i) => moveRow(m, `move-${pad(i + 1)}`, SEEDED_AT)),
+		entries: entryParts.map((e) => entryRows(e).entry),
+		entryParts: entryParts.flatMap((e) => entryRows(e).parts),
+		rollState: rollStates.map((r) => rollStateRow(r.entryId, { origin: r.origin })),
+		aliases: mockAliases.map((a, i) => aliasRow(a, `alias-${pad(i + 1)}`, SEEDED_AT)),
+		moneyMovements: movementRows.map((m, i) => movementRow(m, `movement-${pad(i + 1)}`, SEEDED_AT)),
+		cards: mockCards.map((c, i) => cardRow(c, `card-${pad(i + 1)}`, SEEDED_AT)),
+		accounts: mockAccounts.map((a) => {
+			const balance = accountBalances[a.role];
+			return {
+				...accountRow(a, accountId(a.role), SEEDED_AT),
+				balanceCents: balance.balanceCents,
+				availableCents: balance.availableCents,
+				balanceAsOf: balance.asOf,
+			};
+		}),
+		reconcileRuns: mockRuns.map((r) => ({
+			id: r.id,
+			startedAt: r.startedAt,
+			finishedAt: r.finishedAt,
+			mode: r.mode,
+			outcome: r.outcome,
+			windowFrom: r.windowFrom,
+			windowTo: r.windowTo,
+			today: r.today,
+			matched: r.matched,
+			amountDiffers: r.amountDiffers,
+			missing: r.missing,
+			extra: r.extra,
+			pending: r.pending,
+			added: r.added,
+			updated: r.updated,
+			balanceDiffCents: r.balanceDiffCents ?? null,
+		})),
+		pullLog: mockPullLog.map((p) => ({
+			id: p.id,
+			runId: p.runId,
+			accountId: accountId(p.accountRole),
+			pulledAt: p.pulledAt,
+			ok: p.ok,
+			itemCount: p.itemCount,
+			pendingCount: p.pendingCount,
+			bankUpdatedOn: p.bankUpdatedOn,
+		})),
+		jobHealth: [{ id: 1, ...mockJobHealth }],
+		auditLog: auditLines.map((a) => ({
+			at: a.at,
+			actorKind: a.actor === "reconcile" ? "reconcile" : "person",
+			actorId: a.actor === "reconcile" ? null : a.actor.person,
+			action: a.action,
+			tableName: a.table,
+			recordId: a.recordId,
+			before: a.before === undefined ? null : JSON.stringify(a.before),
+			after: a.after === undefined ? null : JSON.stringify(a.after),
+			runId: a.runId ?? null,
+		})),
+	};
+}
+
+/** D1 allows 100 bound values per statement; stay under it. */
+const MAX_BOUND_VALUES = 90;
+
+/** One table's seed rows, written either as Drizzle statements or as SQL text. */
+export interface SeedTable {
+	readonly table: SQLiteTable;
+	readonly rows: readonly Record<string, unknown>[];
+	/** INSERT statements for a database handle, split so none binds more than D1 allows. */
+	readonly statements: (db: Db) => BatchItem<"sqlite">[];
+}
+
+function seedTable<T extends SQLiteTable & { $inferInsert: Record<string, unknown> }>(
+	table: T,
+	rows: Insert<T>[],
+): SeedTable {
+	const perStatement = Math.max(1, Math.floor(MAX_BOUND_VALUES / Object.keys(getTableColumns(table)).length));
+	return {
+		table,
+		rows,
+		statements: (db) => {
+			const statements: BatchItem<"sqlite">[] = [];
+			for (let i = 0; i < rows.length; i += perStatement) {
+				statements.push(db.insert(table).values(rows.slice(i, i + perStatement)));
+			}
+			return statements;
+		},
+	};
+}
+
+/** Every table's rows with the table, parents first: the one place the insert order lives. */
+export function seedTables(rows: SeedRows = addamsSeedRows()): SeedTable[] {
+	return [
+		seedTable(t.people, rows.people),
+		seedTable(t.settings, rows.settings),
+		seedTable(t.recurring, rows.recurring),
+		seedTable(t.envelopes, rows.envelopes),
+		seedTable(t.envelopeWeeklyAmounts, rows.envelopeWeeklyAmounts),
+		seedTable(t.envelopeMoves, rows.envelopeMoves),
+		seedTable(t.entries, rows.entries),
+		seedTable(t.entryParts, rows.entryParts),
+		seedTable(t.rollState, rows.rollState),
+		seedTable(t.aliases, rows.aliases),
+		seedTable(t.moneyMovements, rows.moneyMovements),
+		seedTable(t.cards, rows.cards),
+		seedTable(t.accounts, rows.accounts),
+		seedTable(t.reconcileRuns, rows.reconcileRuns),
+		seedTable(t.pullLog, rows.pullLog),
+		seedTable(t.jobHealth, rows.jobHealth),
+		seedTable(t.auditLog, rows.auditLog),
+	];
+}
+
+/** Loads the Addams household into an empty, migrated database in one atomic batch. */
+export async function seedAddams(db: Db): Promise<void> {
+	const [first, ...rest] = seedTables().flatMap((table) => table.statements(db));
+	if (first === undefined) return;
+	await db.batch([first, ...rest]);
+}

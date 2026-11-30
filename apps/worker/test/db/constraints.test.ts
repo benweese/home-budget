@@ -1,0 +1,610 @@
+import { eq } from "drizzle-orm";
+import { beforeAll, describe, expect, test } from "vitest";
+import { getTableName } from "drizzle-orm";
+import * as t from "../../src/db/schema.ts";
+import { seedAddams } from "../../src/db/seed.ts";
+import { count, failure, sqlRun, testDb } from "./helpers.ts";
+
+const db = testDb();
+const TS = "2026-12-04T09:00:00.000Z";
+
+beforeAll(async () => {
+	await seedAddams(db);
+});
+
+let next = 0;
+const id = (prefix: string): string => `${prefix}-test-${String(++next)}`;
+
+const entry = (over: Partial<typeof t.entries.$inferInsert> = {}): typeof t.entries.$inferInsert => ({
+	id: id("entry"),
+	date: "2026-12-10",
+	amountCents: -1_000,
+	status: "charged",
+	source: "typed",
+	owner: "gomez",
+	createdAt: TS,
+	updatedAt: TS,
+	...over,
+});
+
+const insertEntry = (over?: Partial<typeof t.entries.$inferInsert>) =>
+	db.insert(t.entries).values(entry(over));
+
+describe("entries", () => {
+	test("accept a valid entry and keep a split's parts in order", async () => {
+		const row = entry({ amountCents: -3_000 });
+		await db.insert(t.entries).values(row);
+		await db.insert(t.entryParts).values([
+			{ entryId: row.id, position: 0, envelopeId: "shopping", cents: 1_000 },
+			{ entryId: row.id, position: 1, envelopeId: "groceries", cents: 2_000 },
+		]);
+		const parts = await db
+			.select()
+			.from(t.entryParts)
+			.where(eq(t.entryParts.entryId, row.id))
+			.orderBy(t.entryParts.position);
+		expect(parts.map((p) => p.envelopeId)).toEqual(["shopping", "groceries"]);
+	});
+
+	test("refuse a status or source that isn't one of the fixed choices", async () => {
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => insertEntry({ status: "cleared" }))).toMatch(/CHECK|constraint/i);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => insertEntry({ source: "manual" }))).toMatch(/CHECK|constraint/i);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => insertEntry({ movementKind: "bank fee" }))).toMatch(/CHECK|constraint/i);
+	});
+
+	test("accept every fixed status and source", async () => {
+		for (const status of ["planned", "charged", "pending", "posted"] as const) {
+			for (const source of ["typed", "bank"] as const) await insertEntry({ status, source });
+		}
+	});
+
+	test("refuse fractions of a cent in any money column", async () => {
+		expect(await failure(() => insertEntry({ amountCents: 12.5 }))).toMatch(/CHECK|constraint/i);
+		expect(await failure(() => insertEntry({ status: "posted", previousAmountCents: -999.5 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => insertEntry({ status: "pending", expectedFinalCents: -1_000.25 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		const part = entry();
+		await db.insert(t.entries).values(part);
+		expect(
+			await failure(() =>
+				db
+					.insert(t.entryParts)
+					.values({ entryId: part.id, position: 0, envelopeId: "groceries", cents: 0.5 }),
+			),
+		).toMatch(/CHECK|constraint/i);
+		expect(
+			await failure(() => sqlRun("UPDATE accounts SET balance_cents = 10.5 WHERE id = 'account-checking'")),
+		).toMatch(/CHECK|constraint/i);
+		expect(
+			await failure(() =>
+				sqlRun("UPDATE accounts SET balance_cents = 'one hundred' WHERE id = 'account-checking'"),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("refuse dates that aren't real 'YYYY-MM-DD' days", async () => {
+		for (const date of ["2026-02-30", "2026-13-01", "12/04/2026", "2026-1-4", "2026-12-04T00:00:00Z", ""]) {
+			expect(await failure(() => insertEntry({ date })), date).toMatch(/CHECK|constraint/i);
+		}
+		expect(await failure(() => insertEntry({ scheduledDate: "2027-13-01" }))).toMatch(/CHECK|constraint/i);
+	});
+
+	test("refuse timestamps that aren't ISO UTC, in each timestamp column", async () => {
+		for (const stamp of [
+			"2026-12-04 09:00:00",
+			"2026-12-04T09:00:00",
+			"2026-12-04X09:00:00.000Z",
+			"2026-12-04T09:00:00.0000",
+			"2026-12-04T25:00:00.000Z",
+			"2026-13-04T09:00:00.000Z",
+			"yesterday",
+		]) {
+			expect(await failure(() => insertEntry({ createdAt: stamp })), stamp).toMatch(/CHECK|constraint/i);
+			expect(await failure(() => insertEntry({ updatedAt: stamp })), stamp).toMatch(/CHECK|constraint/i);
+			expect(await failure(() => insertEntry({ archivedAt: stamp })), stamp).toMatch(/CHECK|constraint/i);
+		}
+		await insertEntry({ createdAt: "2026-12-04T09:00:00Z", updatedAt: "2026-12-04T09:00:00.123Z" });
+	});
+
+	test("confirm only Posted entries, set expected final only on Pending ones, and mark Amount changed only after a bank amount", async () => {
+		expect(await failure(() => insertEntry({ status: "charged", confirmed: true }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		await insertEntry({ status: "posted", confirmed: true });
+		expect(await failure(() => insertEntry({ status: "posted", expectedFinalCents: -1_200 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		await insertEntry({ status: "pending", expectedFinalCents: -1_200 });
+		expect(await failure(() => insertEntry({ status: "planned", previousAmountCents: -900 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => insertEntry({ status: "posted", previousAmountCents: -1_000 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		await insertEntry({ status: "posted", previousAmountCents: -900 });
+	});
+
+	test("point only at real people, recurring items and envelopes", async () => {
+		expect(await failure(() => insertEntry({ createdBy: "nobody" }))).toMatch(/FOREIGN KEY|constraint/i);
+		expect(await failure(() => insertEntry({ recurringId: "recurring-999" }))).toMatch(
+			/FOREIGN KEY|constraint/i,
+		);
+		const row = entry();
+		await db.insert(t.entries).values(row);
+		expect(
+			await failure(() =>
+				db.insert(t.entryParts).values({ entryId: row.id, position: 0, envelopeId: "nope", cents: 100 }),
+			),
+		).toMatch(/FOREIGN KEY|constraint/i);
+	});
+
+	test("keep one part per envelope, with positive cents", async () => {
+		const row = entry();
+		await db.insert(t.entries).values(row);
+		await db
+			.insert(t.entryParts)
+			.values({ entryId: row.id, position: 0, envelopeId: "groceries", cents: 100 });
+		expect(
+			await failure(() =>
+				db.insert(t.entryParts).values({ entryId: row.id, position: 1, envelopeId: "groceries", cents: 100 }),
+			),
+		).toMatch(/UNIQUE|constraint/i);
+		expect(
+			await failure(() =>
+				db.insert(t.entryParts).values({ entryId: row.id, position: 2, envelopeId: "shopping", cents: 0 }),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("are archived, not deleted: archived_at can be set, a DELETE is refused", async () => {
+		const row = entry();
+		await db.insert(t.entries).values(row);
+		await db.update(t.entries).set({ archivedAt: TS }).where(eq(t.entries.id, row.id));
+		expect((await db.select().from(t.entries).where(eq(t.entries.id, row.id)))[0]?.archivedAt).toBe(TS);
+		expect(await failure(() => db.delete(t.entries).where(eq(t.entries.id, row.id)))).toMatch(
+			/archived, never deleted/,
+		);
+		expect(await failure(() => sqlRun("DELETE FROM entries"))).toMatch(/archived, never deleted/);
+	});
+});
+
+describe("no delete path", () => {
+	const protectedTables = [
+		"people",
+		"settings",
+		"recurring",
+		"envelopes",
+		"envelope_weekly_amounts",
+		"envelope_moves",
+		"entries",
+		"aliases",
+		"money_movements",
+		"cards",
+		"accounts",
+		"reconcile_runs",
+		"pull_log",
+		"job_health",
+		"audit_log",
+	];
+
+	test.each(protectedTables)("%s refuses DELETE", async (table) => {
+		const before = await count(table);
+		expect(before).toBeGreaterThan(0);
+		expect(await failure(() => sqlRun(`DELETE FROM "${table}"`))).toMatch(/archived, never deleted/);
+		expect(await count(table)).toBe(before);
+	});
+
+	test("the seed covers every table that has the guard", () => {
+		expect(protectedTables).toHaveLength(t.TABLES.length - 2);
+		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
+	});
+
+	test("the audit log and the pull log are append-only", async () => {
+		expect(await failure(() => sqlRun("UPDATE audit_log SET action = 'x'"))).toMatch(/append-only/);
+		expect(await failure(() => sqlRun("UPDATE pull_log SET ok = 0"))).toMatch(/append-only/);
+	});
+
+	test("an entry's parts and roll state are working data and can be replaced", async () => {
+		await sqlRun("DELETE FROM entry_parts WHERE entry_id = 'entry-002'");
+		await sqlRun("DELETE FROM roll_state WHERE entry_id = 'entry-003'");
+		expect(await count("roll_state")).toBe(0);
+	});
+});
+
+describe("settings", () => {
+	test("keep a key's history: a new row from a later date, never the same key and date twice", async () => {
+		await sqlRun(
+			"INSERT INTO settings (key, effective_from, value, label) VALUES ('cushion', '2027-01-01', '60000', 'Cushion')",
+		);
+		expect(
+			await failure(() =>
+				sqlRun(
+					"INSERT INTO settings (key, effective_from, value, label) VALUES ('cushion', '2027-01-01', '1', 'x')",
+				),
+			),
+		).toMatch(/UNIQUE|constraint/i);
+		expect(
+			await failure(() =>
+				sqlRun(
+					"INSERT INTO settings (key, effective_from, value, label) VALUES ('cushion', 'next year', '1', 'x')",
+				),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+});
+
+describe("people", () => {
+	test("have a role of admin or member, or none", async () => {
+		const refused = await failure(() =>
+			db
+				.insert(t.people)
+				// @ts-expect-error a value the types don't allow: the database must refuse it too
+				.values({ id: "x1", name: "X", role: "owner", tag: "x1", createdAt: TS }),
+		);
+		expect(refused).toMatch(/CHECK|constraint/i);
+		await db.insert(t.people).values({ id: "x2", name: "X", tag: "x2", createdAt: TS });
+	});
+
+	test("have unique tags and unique login identities", async () => {
+		expect(
+			await failure(() => db.insert(t.people).values({ id: "x3", name: "X", tag: "gomez", createdAt: TS })),
+		).toMatch(/UNIQUE|constraint/i);
+		await db
+			.insert(t.people)
+			.values({ id: "x4", name: "X", tag: "x4", accessSubject: "subject-1", createdAt: TS });
+		expect(
+			await failure(() =>
+				db
+					.insert(t.people)
+					.values({ id: "x5", name: "X", tag: "x5", accessSubject: "subject-1", createdAt: TS }),
+			),
+		).toMatch(/UNIQUE|constraint/i);
+	});
+});
+
+describe("recurring items", () => {
+	const item = (over: Partial<typeof t.recurring.$inferInsert>): typeof t.recurring.$inferInsert => ({
+		id: id("recurring"),
+		name: "Test bill",
+		amountCents: -500,
+		kind: "fixed",
+		unit: "month",
+		every: 1,
+		dayOfMonth: 5,
+		startDate: "2026-01-01",
+		shift: "none",
+		createdAt: TS,
+		...over,
+	});
+
+	test("take a weekday for week schedules and a day of the month (or the last day) for month schedules", async () => {
+		await db.insert(t.recurring).values(item({}));
+		await db.insert(t.recurring).values(item({ dayOfMonth: null, lastDay: true }));
+		await db.insert(t.recurring).values(item({ unit: "week", weekday: 6, dayOfMonth: null }));
+		const bad = [
+			item({ unit: "week", weekday: null, dayOfMonth: null }),
+			item({ unit: "week", weekday: 7, dayOfMonth: null }),
+			item({ unit: "week", weekday: 2 }),
+			item({ dayOfMonth: 32 }),
+			item({ dayOfMonth: 5, lastDay: true }),
+			item({ dayOfMonth: null }),
+			item({ weekday: 3 }),
+		];
+		for (const row of bad)
+			expect(await failure(() => db.insert(t.recurring).values(row)), JSON.stringify(row)).toMatch(
+				/CHECK|constraint/i,
+			);
+	});
+
+	test("refuse every of 0, an end before the start, and kinds that aren't fixed (no stored envelope placeholders)", async () => {
+		expect(await failure(() => db.insert(t.recurring).values(item({ every: 0 })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => db.insert(t.recurring).values(item({ endDate: "2025-12-31" })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => db.insert(t.recurring).values(item({ kind: "envelope" })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => db.insert(t.recurring).values(item({ paycheck: "bonus" })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => db.insert(t.recurring).values(item({ amountCents: -5.5 })))).toMatch(
+			/CHECK|constraint/i,
+		);
+	});
+});
+
+describe("envelopes", () => {
+	const env = (over: Partial<typeof t.envelopes.$inferInsert>): typeof t.envelopes.$inferInsert => ({
+		id: id("envelope"),
+		name: "Test",
+		tag: id("tag"),
+		kind: "budget",
+		cadence: "weekly",
+		createdBy: "gomez",
+		createdAt: TS,
+		...over,
+	});
+
+	test("are weekly (no dates or amount) or custom (a date range and an amount)", async () => {
+		await db.insert(t.envelopes).values(env({}));
+		await db
+			.insert(t.envelopes)
+			.values(
+				env({ cadence: "custom", customStart: "2027-02-01", customEnd: "2027-02-14", customCents: 5_000 }),
+			);
+		const bad = [
+			env({ customCents: 100 }),
+			env({ cadence: "custom" }),
+			env({ cadence: "custom", customStart: "2027-02-14", customEnd: "2027-02-01", customCents: 100 }),
+			env({ cadence: "custom", customStart: "2027-02-01", customEnd: "2027-02-14", customCents: 10.5 }),
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			env({ cadence: "monthly" }),
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			env({ kind: "gift" }),
+		];
+		for (const row of bad)
+			expect(await failure(() => db.insert(t.envelopes).values(row)), JSON.stringify(row)).toMatch(
+				/CHECK|constraint/i,
+			);
+	});
+
+	test("keep the standing envelopes standing: built-in ones can't be closed or archived", async () => {
+		expect(
+			await failure(() => sqlRun("UPDATE envelopes SET closed_on = '2026-12-05' WHERE id = 'groceries'")),
+		).toMatch(/CHECK|constraint/i);
+		expect(
+			await failure(() => sqlRun(`UPDATE envelopes SET archived_at = '${TS}' WHERE id = 'groceries'`)),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("have unique tags and effective-dated weekly amounts", async () => {
+		expect(await failure(() => db.insert(t.envelopes).values(env({ tag: "groceries" })))).toMatch(
+			/UNIQUE|constraint/i,
+		);
+		await db
+			.insert(t.envelopeWeeklyAmounts)
+			.values({ envelopeId: "groceries", effectiveFrom: "2027-03-02", cents: 24_000 });
+		expect(
+			await failure(() =>
+				db
+					.insert(t.envelopeWeeklyAmounts)
+					.values({ envelopeId: "groceries", effectiveFrom: "2027-03-02", cents: 1 }),
+			),
+		).toMatch(/UNIQUE|constraint/i);
+		expect(
+			await failure(() =>
+				db
+					.insert(t.envelopeWeeklyAmounts)
+					.values({ envelopeId: "groceries", effectiveFrom: "2027-03-09", cents: -1 }),
+			),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("move money between two different envelopes, in positive whole cents", async () => {
+		const move = (
+			over: Partial<typeof t.envelopeMoves.$inferInsert>,
+		): typeof t.envelopeMoves.$inferInsert => ({
+			id: id("move"),
+			periodStart: "2026-12-01",
+			fromEnvelopeId: "shopping",
+			toEnvelopeId: "groceries",
+			cents: 500,
+			byPersonId: "gomez",
+			madeOn: "2026-12-03",
+			createdAt: TS,
+			...over,
+		});
+		await db.insert(t.envelopeMoves).values(move({}));
+		for (const bad of [
+			move({ toEnvelopeId: "shopping" }),
+			move({ cents: 0 }),
+			move({ cents: 5.5 }),
+			move({ byPersonId: "nobody" }),
+		]) {
+			expect(await failure(() => db.insert(t.envelopeMoves).values(bad))).toMatch(
+				/CHECK|FOREIGN KEY|constraint/i,
+			);
+		}
+	});
+});
+
+describe("the matching tables", () => {
+	test("movements need a side, only fixed kinds, and a person only for an allowance", async () => {
+		const row = (
+			over: Partial<typeof t.moneyMovements.$inferInsert>,
+		): typeof t.moneyMovements.$inferInsert => ({
+			id: id("movement"),
+			match: "test words",
+			moneyIn: "savings in",
+			createdAt: TS,
+			...over,
+		});
+		await db.insert(t.moneyMovements).values(row({}));
+		await db
+			.insert(t.moneyMovements)
+			.values(row({ moneyIn: null, moneyOut: "allowance", personId: "wednesday" }));
+		for (const bad of [
+			row({ moneyIn: null }),
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			row({ moneyIn: "bank fee" }),
+			row({ personId: "wednesday" }),
+			row({ moneyIn: null, moneyOut: "allowance", personId: "nobody" }),
+		]) {
+			expect(await failure(() => db.insert(t.moneyMovements).values(bad)), JSON.stringify(bad)).toMatch(
+				/CHECK|FOREIGN KEY|constraint/i,
+			);
+		}
+	});
+
+	test("cards take four digits as text (a leading zero stays) and dates in order", async () => {
+		const card = (over: Partial<typeof t.cards.$inferInsert>): typeof t.cards.$inferInsert => ({
+			id: id("card"),
+			last4: "0042",
+			owner: "gomez",
+			createdAt: TS,
+			...over,
+		});
+		await db.insert(t.cards).values(card({}));
+		expect((await db.select().from(t.cards).where(eq(t.cards.last4, "0042")))[0]?.last4).toBe("0042");
+		for (const bad of [
+			card({ last4: "123" }),
+			card({ last4: "12345" }),
+			card({ last4: "12a4" }),
+			card({ fromDate: "2026-06-01", toDate: "2026-05-31" }),
+			card({ owner: "nobody" }),
+		]) {
+			expect(await failure(() => db.insert(t.cards).values(bad)), JSON.stringify(bad)).toMatch(
+				/CHECK|FOREIGN KEY|constraint/i,
+			);
+		}
+	});
+
+	test("accounts use each role and each last 4 once while in use; archiving frees them", async () => {
+		const account = (over: Partial<typeof t.accounts.$inferInsert>): typeof t.accounts.$inferInsert => ({
+			id: id("account"),
+			role: "savings",
+			last4: "5555",
+			bankAccountId: "acct-x",
+			createdAt: TS,
+			...over,
+		});
+		expect(await failure(() => db.insert(t.accounts).values(account({})))).toMatch(/UNIQUE|constraint/i);
+		expect(
+			await failure(() => db.insert(t.accounts).values(account({ role: "checking", last4: "7702" }))),
+		).toMatch(/UNIQUE|constraint/i);
+		expect(await failure(() => db.insert(t.accounts).values(account({ words: "not json" })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => db.insert(t.accounts).values(account({ words: '{"a":1}' })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => db.insert(t.accounts).values(account({ role: "joint" })))).toMatch(
+			/CHECK|constraint/i,
+		);
+		await db.update(t.accounts).set({ archivedAt: TS }).where(eq(t.accounts.id, "account-savings"));
+		await db.insert(t.accounts).values(account({}));
+	});
+});
+
+describe("reconcile history", () => {
+	const run = (over: Partial<typeof t.reconcileRuns.$inferInsert>): typeof t.reconcileRuns.$inferInsert => ({
+		id: id("run"),
+		startedAt: TS,
+		mode: "live",
+		outcome: "ok",
+		windowFrom: "2026-11-20",
+		windowTo: "2026-12-04",
+		today: "2026-12-04",
+		...over,
+	});
+
+	test("record a run's mode and outcome from the fixed lists, with counts that can't be negative", async () => {
+		await db.insert(t.reconcileRuns).values(run({ added: 2 }));
+		await db
+			.insert(t.reconcileRuns)
+			.values(run({ mode: "dry-run", outcome: "needs-relogin", error: "bank login expired" }));
+		for (const bad of [
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			run({ mode: "off" }),
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			run({ outcome: "fine" }),
+			run({ matched: -1 }),
+			run({ balanceDiffCents: 1.5 }),
+		]) {
+			expect(await failure(() => db.insert(t.reconcileRuns).values(bad)), JSON.stringify(bad)).toMatch(
+				/CHECK|constraint/i,
+			);
+		}
+	});
+
+	test("never claim writes from a dry run", async () => {
+		expect(
+			await failure(() => db.insert(t.reconcileRuns).values(run({ mode: "dry-run", added: 1 }))),
+		).toMatch(/CHECK|constraint/i);
+		expect(
+			await failure(() => db.insert(t.reconcileRuns).values(run({ mode: "dry-run", updated: 1 }))),
+		).toMatch(/CHECK|constraint/i);
+	});
+
+	test("log pulls against a real run and account", async () => {
+		const pull = (over: Partial<typeof t.pullLog.$inferInsert>): typeof t.pullLog.$inferInsert => ({
+			id: id("pull"),
+			runId: "run-001",
+			accountId: "account-checking",
+			pulledAt: TS,
+			ok: true,
+			...over,
+		});
+		await db.insert(t.pullLog).values(pull({}));
+		for (const bad of [
+			pull({ runId: "nope" }),
+			pull({ accountId: "nope" }),
+			pull({ itemCount: -1 }),
+			pull({ bankUpdatedOn: "yesterday" }),
+		]) {
+			expect(await failure(() => db.insert(t.pullLog).values(bad)), JSON.stringify(bad)).toMatch(
+				/CHECK|FOREIGN KEY|constraint/i,
+			);
+		}
+	});
+
+	test("keep job health to one row", async () => {
+		expect(await failure(() => db.insert(t.jobHealth).values({ id: 2, updatedAt: TS }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => db.insert(t.jobHealth).values({ id: 1, updatedAt: TS }))).toMatch(
+			/UNIQUE|constraint/i,
+		);
+		await db
+			.update(t.jobHealth)
+			.set({ needsRelogin: true, lastError: "bank login expired", lastErrorAt: TS })
+			.where(eq(t.jobHealth.id, 1));
+	});
+});
+
+describe("the audit log", () => {
+	const line = (over: Partial<typeof t.auditLog.$inferInsert>): typeof t.auditLog.$inferInsert => ({
+		at: TS,
+		actorKind: "person",
+		actorId: "gomez",
+		action: "archive",
+		tableName: "entries",
+		recordId: "entry-001",
+		...over,
+	});
+
+	test("takes a line from a person, reconcile or the system, with the person named only for a person", async () => {
+		await db.insert(t.auditLog).values(line({ before: '{"a":1}', after: '{"a":2}' }));
+		await db.insert(t.auditLog).values(line({ actorKind: "reconcile", actorId: null, runId: "run-001" }));
+		await db.insert(t.auditLog).values(line({ actorKind: "system", actorId: null }));
+		for (const bad of [
+			line({ actorKind: "person", actorId: null }),
+			line({ actorKind: "reconcile", actorId: "gomez" }),
+			// @ts-expect-error a value the types don't allow: the database must refuse it too
+			line({ actorKind: "robot", actorId: null }),
+			line({ before: "{not json" }),
+			line({ actorId: "nobody" }),
+		]) {
+			expect(await failure(() => db.insert(t.auditLog).values(bad)), JSON.stringify(bad)).toMatch(
+				/CHECK|FOREIGN KEY|constraint/i,
+			);
+		}
+	});
+
+	test("numbers its lines in order", async () => {
+		const rows = await db.select().from(t.auditLog).orderBy(t.auditLog.id);
+		expect(rows.map((r) => r.id)).toEqual([...rows.map((r) => r.id)].sort((a, b) => a - b));
+		expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+	});
+});

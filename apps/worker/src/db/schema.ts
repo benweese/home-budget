@@ -1,0 +1,580 @@
+/**
+ * The D1 schema (SQLite through Drizzle): the parity tables only. Conventions, in one place:
+ *
+ * - Money is integer cents (`*_cents`), enforced by a CHECK because SQLite would keep 12.5 in an INTEGER column.
+ * - Dates are TEXT 'YYYY-MM-DD' (household calendar days); moments are ISO UTC strings.
+ * - Nothing is deleted: rows carry `archived_at`, and a trigger (migration 0001) refuses DELETE. Foreign keys use
+ *   NO ACTION, never CASCADE or RESTRICT.
+ * - Locks are computed, never stored: an entry has only the `confirmed` flag reconcile sets. No grid layout.
+ * - Balances are computed, never stored; the only balances kept are the bank's last reported ones on `accounts`.
+ * - Fixed choices are CHECKed against the lists in `enums.ts` (which the core types constrain).
+ */
+
+import { sql } from "drizzle-orm";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { fourDigits, isoDate, isoTimestamp, oneOf, wholeCents } from "./checks.ts";
+import {
+	ACCOUNT_ROLES,
+	ACTOR_KINDS,
+	CADENCE_KINDS,
+	ENTRY_SOURCES,
+	ENTRY_STATUSES,
+	ENVELOPE_KINDS,
+	MOVEMENT_KINDS,
+	PAYCHECK_FLAGS,
+	RECURRING_KINDS,
+	ROLES,
+	RUN_MODES,
+	RUN_OUTCOMES,
+	SCHEDULE_UNITS,
+	SHIFTS,
+} from "./enums.ts";
+import type {
+	ActorKind,
+	MovementKind,
+	PaycheckFlag,
+	RecurringKind,
+	Role,
+	RunMode,
+	RunOutcome,
+} from "./enums.ts";
+import type { AccountRole, EntrySource, EntryStatus, EnvelopeKind, Shift } from "@home-budget/core";
+
+const bool = (name: string) => integer(name, { mode: "boolean" });
+
+/** A person: a login (Admin or Member) or someone the household tracks without one, such as a child. */
+export const people = sqliteTable(
+	"people",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** No role = no login. */
+		role: text("role").$type<Role>(),
+		/** The owner tag people type in notes (`#gomez`); unique. */
+		tag: text("tag").notNull().unique(),
+		/** What the login service calls this person (Access identity). Set by the owner; never in git. */
+		accessSubject: text("access_subject").unique(),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("people_role", oneOf(t.role, ROLES)),
+		check("people_created_at", isoTimestamp(t.createdAt)),
+		check("people_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
+ * Settings, effective-dated: a change is a new row for the key with a later `effective_from`, never an edit. Money
+ * keys hold whole cents as digits; list keys hold a JSON array of strings. The value in force on a day is the
+ * latest row at or before it (`settingOn` in `settings.ts`).
+ */
+export const settings = sqliteTable(
+	"settings",
+	{
+		key: text("key").notNull(),
+		effectiveFrom: text("effective_from").notNull(),
+		value: text("value").notNull(),
+		label: text("label").notNull(),
+		notes: text("notes").notNull().default(""),
+	},
+	(t) => [
+		primaryKey({ columns: [t.key, t.effectiveFrom] }),
+		check("settings_effective_from", isoDate(t.effectiveFrom)),
+	],
+);
+
+/** A recurring item (bill, paycheck, transfer): its schedule fields are `Schedule` from core, flattened. */
+export const recurring = sqliteTable(
+	"recurring",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		amountCents: integer("amount_cents").notNull(),
+		kind: text("kind").$type<RecurringKind>().notNull(),
+		paycheck: text("paycheck").$type<PaycheckFlag>(),
+		unit: text("unit").$type<"week" | "month" | "year">().notNull(),
+		every: integer("every").notNull(),
+		/** Week schedules: 0 = Sunday … 6 = Saturday. */
+		weekday: integer("weekday"),
+		/** Month and year schedules: the day of the month; or `lastDay` for the month's last day. */
+		dayOfMonth: integer("day_of_month"),
+		lastDay: bool("last_day").notNull().default(false),
+		startDate: text("start_date").notNull(),
+		endDate: text("end_date"),
+		shift: text("shift").$type<Shift>().notNull(),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("recurring_amount_cents", wholeCents(t.amountCents)),
+		check("recurring_kind", oneOf(t.kind, RECURRING_KINDS)),
+		check("recurring_paycheck", oneOf(t.paycheck, PAYCHECK_FLAGS)),
+		check("recurring_unit", oneOf(t.unit, SCHEDULE_UNITS)),
+		check("recurring_shift", oneOf(t.shift, SHIFTS)),
+		check("recurring_every", sql`typeof(${t.every}) = 'integer' AND ${t.every} >= 1`),
+		check(
+			"recurring_day",
+			sql`(${t.unit} = 'week' AND typeof(${t.weekday}) = 'integer' AND ${t.weekday} BETWEEN 0 AND 6 AND ${t.dayOfMonth} IS NULL AND ${t.lastDay} = 0)
+				OR (${t.unit} IN ('month', 'year') AND ${t.weekday} IS NULL AND (
+					(typeof(${t.dayOfMonth}) = 'integer' AND ${t.dayOfMonth} BETWEEN 1 AND 31 AND ${t.lastDay} = 0)
+					OR (${t.dayOfMonth} IS NULL AND ${t.lastDay} = 1)))`,
+		),
+		check("recurring_start_date", isoDate(t.startDate)),
+		check(
+			"recurring_end_date",
+			sql`${isoDate(t.endDate)} AND (${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate})`,
+		),
+		check("recurring_created_at", isoTimestamp(t.createdAt)),
+		check("recurring_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/** Envelopes: budget or fund, weekly (amounts in `envelope_weekly_amounts`) or custom (one date range and amount). */
+export const envelopes = sqliteTable(
+	"envelopes",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** The tag that assigns an entry to it; unique. */
+		tag: text("tag").notNull().unique(),
+		kind: text("kind").$type<EnvelopeKind>().notNull(),
+		cadence: text("cadence").$type<"weekly" | "custom">().notNull(),
+		customStart: text("custom_start"),
+		customEnd: text("custom_end"),
+		customCents: integer("custom_cents"),
+		/** The day it was closed; none = open. */
+		closedOn: text("closed_on"),
+		private: bool("private").notNull().default(false),
+		/** One of the standing weekly envelopes: never closed, renamed or archived. */
+		builtIn: bool("built_in").notNull().default(false),
+		createdBy: text("created_by")
+			.notNull()
+			.references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("envelopes_kind", oneOf(t.kind, ENVELOPE_KINDS)),
+		check("envelopes_cadence", oneOf(t.cadence, CADENCE_KINDS)),
+		check(
+			"envelopes_cadence_fields",
+			sql`(${t.cadence} = 'weekly' AND ${t.customStart} IS NULL AND ${t.customEnd} IS NULL AND ${t.customCents} IS NULL)
+				OR (${t.cadence} = 'custom' AND ${t.customStart} IS NOT NULL AND ${t.customEnd} IS NOT NULL
+					AND typeof(${t.customCents}) = 'integer' AND ${t.customCents} >= 0 AND ${t.customEnd} >= ${t.customStart})`,
+		),
+		check(
+			"envelopes_dates",
+			sql`${isoDate(t.customStart)} AND ${isoDate(t.customEnd)} AND ${isoDate(t.closedOn)}`,
+		),
+		check(
+			"envelopes_built_in",
+			sql`${t.builtIn} = 0 OR (${t.cadence} = 'weekly' AND ${t.closedOn} IS NULL AND ${t.archivedAt} IS NULL)`,
+		),
+		check("envelopes_created_at", isoTimestamp(t.createdAt)),
+		check("envelopes_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/** A weekly envelope's amount in force from a period's first day (Tuesday). A change is a new row. */
+export const envelopeWeeklyAmounts = sqliteTable(
+	"envelope_weekly_amounts",
+	{
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		effectiveFrom: text("effective_from").notNull(),
+		cents: integer("cents").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.envelopeId, t.effectiveFrom] }),
+		check("envelope_weekly_amounts_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} >= 0`),
+		check("envelope_weekly_amounts_effective_from", isoDate(t.effectiveFrom)),
+	],
+);
+
+/** Money moved between two envelopes within one period. Archived, never deleted. */
+export const envelopeMoves = sqliteTable(
+	"envelope_moves",
+	{
+		id: text("id").primaryKey(),
+		periodStart: text("period_start").notNull(),
+		fromEnvelopeId: text("from_envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		toEnvelopeId: text("to_envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		cents: integer("cents").notNull(),
+		byPersonId: text("by_person_id")
+			.notNull()
+			.references(() => people.id),
+		madeOn: text("made_on").notNull(),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("envelope_moves_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} > 0`),
+		check("envelope_moves_distinct", sql`${t.fromEnvelopeId} <> ${t.toEnvelopeId}`),
+		check("envelope_moves_dates", sql`${isoDate(t.periodStart)} AND ${isoDate(t.madeOn)}`),
+		check("envelope_moves_created_at", isoTimestamp(t.createdAt)),
+		check("envelope_moves_archived_at", isoTimestamp(t.archivedAt)),
+		index("envelope_moves_period").on(t.periodStart),
+	],
+);
+
+/**
+ * Entries: one amount on one day. Status Planned / Charged / Pending / Posted and source typed / bank are the
+ * two fixed choices; `previous_amount_cents` is "Amount changed" (what it was before the bank's amount);
+ * `expected_final_cents` is the tip-style override on a Pending entry; `confirmed` is reconcile having matched a
+ * Posted entry. There is no lock column: locked = Posted + confirmed, a day locks from its entries and the bank's
+ * balance, both computed. Archived, never deleted.
+ */
+export const entries = sqliteTable(
+	"entries",
+	{
+		id: text("id").primaryKey(),
+		date: text("date").notNull(),
+		amountCents: integer("amount_cents").notNull(),
+		previousAmountCents: integer("previous_amount_cents"),
+		expectedFinalCents: integer("expected_final_cents"),
+		status: text("status").$type<EntryStatus>().notNull(),
+		source: text("source").$type<EntrySource>().notNull(),
+		confirmed: bool("confirmed").notNull().default(false),
+		note: text("note").notNull().default(""),
+		/** A person id, or the literal 'household'. Checked by the Worker (there is no household row to point at). */
+		owner: text("owner").notNull(),
+		/** The canonical merchant an alias gave it when it was created or imported. */
+		merchant: text("merchant"),
+		/** Which money movement it is, saved on the entry like an alias result. */
+		movementKind: text("movement_kind").$type<MovementKind>(),
+		/** The recurring item that placed it (forecast) or that reconcile matched it to. */
+		recurringId: text("recurring_id").references(() => recurring.id),
+		/** The day a recurring schedule said, before a shift moved it (the mortgage pot counts by this day). */
+		scheduledDate: text("scheduled_date"),
+		createdBy: text("created_by").references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		updatedAt: text("updated_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("entries_date", sql`${t.date} IS NOT NULL AND ${isoDate(t.date)} AND ${isoDate(t.scheduledDate)}`),
+		check(
+			"entries_cents",
+			sql`${wholeCents(t.amountCents)} AND ${wholeCents(t.previousAmountCents)} AND ${wholeCents(t.expectedFinalCents)}`,
+		),
+		check("entries_status", oneOf(t.status, ENTRY_STATUSES)),
+		check("entries_source", oneOf(t.source, ENTRY_SOURCES)),
+		check("entries_movement_kind", oneOf(t.movementKind, MOVEMENT_KINDS)),
+		check("entries_confirmed", sql`${t.confirmed} = 0 OR ${t.status} = 'posted'`),
+		check("entries_expected_final", sql`${t.expectedFinalCents} IS NULL OR ${t.status} = 'pending'`),
+		check(
+			"entries_amount_changed",
+			sql`${t.previousAmountCents} IS NULL OR (${t.status} <> 'planned' AND ${t.previousAmountCents} <> ${t.amountCents})`,
+		),
+		check(
+			"entries_timestamps",
+			sql`${isoTimestamp(t.createdAt)} AND ${isoTimestamp(t.updatedAt)} AND ${isoTimestamp(t.archivedAt)}`,
+		),
+		index("entries_date_idx").on(t.date),
+		index("entries_status_idx").on(t.status),
+		index("entries_recurring_idx").on(t.recurringId),
+	],
+);
+
+/** The envelope parts of an entry, in order: one row per part (a plain charge has one, a split has 2–3). */
+export const entryParts = sqliteTable(
+	"entry_parts",
+	{
+		entryId: text("entry_id")
+			.notNull()
+			.references(() => entries.id),
+		position: integer("position").notNull(),
+		envelopeId: text("envelope_id")
+			.notNull()
+			.references(() => envelopes.id),
+		/** Cents of spending, positive. */
+		cents: integer("cents").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.entryId, t.position] }),
+		uniqueIndex("entry_parts_envelope").on(t.entryId, t.envelopeId),
+		check("entry_parts_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} > 0`),
+		check("entry_parts_position", sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 0`),
+		index("entry_parts_envelope_idx").on(t.envelopeId),
+	],
+);
+
+/** Roll state per entry: the day it sat on before it first rolled, and the day its pending bank item vanished. */
+export const rollState = sqliteTable(
+	"roll_state",
+	{
+		entryId: text("entry_id")
+			.primaryKey()
+			.references(() => entries.id),
+		origin: text("origin"),
+		vanishedOn: text("vanished_on"),
+	},
+	(t) => [check("roll_state_dates", sql`${isoDate(t.origin)} AND ${isoDate(t.vanishedOn)}`)],
+);
+
+/** The Aliases table: words that pick out a merchant, with its usual envelope and owner. */
+export const aliases = sqliteTable(
+	"aliases",
+	{
+		id: text("id").primaryKey(),
+		match: text("match").notNull(),
+		merchant: text("merchant").notNull(),
+		envelopeId: text("envelope_id").references(() => envelopes.id),
+		/** A person id or 'household'. */
+		owner: text("owner"),
+		/** A payment to a household credit card. */
+		cardPayment: bool("card_payment").notNull().default(false),
+		notes: text("notes").notNull().default(""),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("aliases_created_at", isoTimestamp(t.createdAt)),
+		check("aliases_archived_at", isoTimestamp(t.archivedAt)),
+		index("aliases_match_idx").on(t.match),
+	],
+);
+
+/**
+ * The Money movements table: the words that mean a movement kind for money in and for money out. The kinds are
+ * fixed in code (core's MOVEMENT_KINDS); only the words live here.
+ */
+export const moneyMovements = sqliteTable(
+	"money_movements",
+	{
+		id: text("id").primaryKey(),
+		match: text("match").notNull(),
+		moneyIn: text("money_in").$type<MovementKind>(),
+		moneyOut: text("money_out").$type<MovementKind>(),
+		/** For an allowance: the person it's for. */
+		personId: text("person_id").references(() => people.id),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("money_movements_in", oneOf(t.moneyIn, MOVEMENT_KINDS)),
+		check("money_movements_out", oneOf(t.moneyOut, MOVEMENT_KINDS)),
+		check("money_movements_one_side", sql`${t.moneyIn} IS NOT NULL OR ${t.moneyOut} IS NOT NULL`),
+		check(
+			"money_movements_person",
+			sql`${t.personId} IS NULL OR ifnull(${t.moneyIn}, '') = 'allowance' OR ifnull(${t.moneyOut}, '') = 'allowance'`,
+		),
+		check("money_movements_created_at", isoTimestamp(t.createdAt)),
+		check("money_movements_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/** The Cards registry: a debit card's last 4 digits and whose it is, with inclusive dates. */
+export const cards = sqliteTable(
+	"cards",
+	{
+		id: text("id").primaryKey(),
+		last4: text("last4").notNull(),
+		owner: text("owner")
+			.notNull()
+			.references(() => people.id),
+		fromDate: text("from_date"),
+		toDate: text("to_date"),
+		notes: text("notes").notNull().default(""),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("cards_last4", sql`${t.last4} IS NOT NULL AND ${fourDigits(t.last4)}`),
+		check(
+			"cards_dates",
+			sql`${isoDate(t.fromDate)} AND ${isoDate(t.toDate)} AND (${t.fromDate} IS NULL OR ${t.toDate} IS NULL OR ${t.toDate} >= ${t.fromDate})`,
+		),
+		check("cards_created_at", isoTimestamp(t.createdAt)),
+		check("cards_archived_at", isoTimestamp(t.archivedAt)),
+	],
+);
+
+/**
+ * The Accounts settings list: which connected bank account is checking, savings or the trust, by last 4. Also the
+ * bank's last reported balances (the only balances stored; the forecast's balances are computed).
+ */
+export const accounts = sqliteTable(
+	"accounts",
+	{
+		id: text("id").primaryKey(),
+		role: text("role").$type<AccountRole>().notNull(),
+		last4: text("last4").notNull(),
+		/** The connected bank account (SimpleFIN account id) this row is. */
+		bankAccountId: text("bank_account_id").notNull(),
+		/** Words that name the account on a transfer line: a JSON array of strings. */
+		words: text("words").notNull().default("[]"),
+		balanceCents: integer("balance_cents"),
+		availableCents: integer("available_cents"),
+		/** When the bank reported them. */
+		balanceAsOf: text("balance_as_of"),
+		createdAt: text("created_at").notNull(),
+		archivedAt: text("archived_at"),
+	},
+	(t) => [
+		check("accounts_role", oneOf(t.role, ACCOUNT_ROLES)),
+		check("accounts_last4", sql`${t.last4} IS NOT NULL AND ${fourDigits(t.last4)}`),
+		check("accounts_words", sql`json_valid(${t.words}) AND json_type(${t.words}) = 'array'`),
+		check("accounts_cents", sql`${wholeCents(t.balanceCents)} AND ${wholeCents(t.availableCents)}`),
+		check(
+			"accounts_timestamps",
+			sql`${isoTimestamp(t.balanceAsOf)} AND ${isoTimestamp(t.createdAt)} AND ${isoTimestamp(t.archivedAt)}`,
+		),
+		// Each role and each last 4 is used once among the accounts still in use.
+		uniqueIndex("accounts_role_active")
+			.on(t.role)
+			.where(sql`${t.archivedAt} IS NULL`),
+		uniqueIndex("accounts_last4_active")
+			.on(t.last4)
+			.where(sql`${t.archivedAt} IS NULL`),
+	],
+);
+
+/** One reconcile run: when, in which mode, how it ended, its counts and the balance check. Read side only. */
+export const reconcileRuns = sqliteTable(
+	"reconcile_runs",
+	{
+		id: text("id").primaryKey(),
+		startedAt: text("started_at").notNull(),
+		finishedAt: text("finished_at"),
+		mode: text("mode").$type<RunMode>().notNull(),
+		outcome: text("outcome").$type<RunOutcome>().notNull(),
+		/** The days it reported on (inclusive) and today when it ran. */
+		windowFrom: text("window_from").notNull(),
+		windowTo: text("window_to").notNull(),
+		today: text("today").notNull(),
+		matched: integer("matched").notNull().default(0),
+		amountDiffers: integer("amount_differs").notNull().default(0),
+		missing: integer("missing").notNull().default(0),
+		extra: integer("extra").notNull().default(0),
+		pending: integer("pending").notNull().default(0),
+		/** What a live run wrote. */
+		added: integer("added").notNull().default(0),
+		updated: integer("updated").notNull().default(0),
+		/** Bank − record at the posted-through day; none when the check couldn't run. */
+		balanceDiffCents: integer("balance_diff_cents"),
+		error: text("error"),
+	},
+	(t) => [
+		check("reconcile_runs_mode", oneOf(t.mode, RUN_MODES)),
+		check("reconcile_runs_outcome", oneOf(t.outcome, RUN_OUTCOMES)),
+		check(
+			"reconcile_runs_dates",
+			sql`${isoDate(t.windowFrom)} AND ${isoDate(t.windowTo)} AND ${isoDate(t.today)}`,
+		),
+		check("reconcile_runs_timestamps", sql`${isoTimestamp(t.startedAt)} AND ${isoTimestamp(t.finishedAt)}`),
+		check("reconcile_runs_balance", wholeCents(t.balanceDiffCents)),
+		check(
+			"reconcile_runs_counts",
+			sql`${t.matched} >= 0 AND ${t.amountDiffers} >= 0 AND ${t.missing} >= 0 AND ${t.extra} >= 0 AND ${t.pending} >= 0 AND ${t.added} >= 0 AND ${t.updated} >= 0`,
+		),
+		check("reconcile_runs_dry_writes", sql`${t.mode} = 'live' OR (${t.added} = 0 AND ${t.updated} = 0)`),
+		index("reconcile_runs_started_idx").on(t.startedAt),
+	],
+);
+
+/** The pull log: one line per account per pull, never deleted. */
+export const pullLog = sqliteTable(
+	"pull_log",
+	{
+		id: text("id").primaryKey(),
+		runId: text("run_id")
+			.notNull()
+			.references(() => reconcileRuns.id),
+		accountId: text("account_id")
+			.notNull()
+			.references(() => accounts.id),
+		pulledAt: text("pulled_at").notNull(),
+		ok: bool("ok").notNull(),
+		error: text("error"),
+		itemCount: integer("item_count").notNull().default(0),
+		pendingCount: integer("pending_count").notNull().default(0),
+		/** The bank's own "updated" day for the account (stale check: before the previous business day). */
+		bankUpdatedOn: text("bank_updated_on"),
+	},
+	(t) => [
+		check("pull_log_timestamps", isoTimestamp(t.pulledAt)),
+		check("pull_log_bank_updated_on", isoDate(t.bankUpdatedOn)),
+		check("pull_log_counts", sql`${t.itemCount} >= 0 AND ${t.pendingCount} >= 0`),
+		index("pull_log_run_idx").on(t.runId),
+	],
+);
+
+/** Job health: one row, read by the job-health line and the stale checks. Updated by reconcile only. */
+export const jobHealth = sqliteTable(
+	"job_health",
+	{
+		id: integer("id").primaryKey(),
+		lastGoodPullAt: text("last_good_pull_at"),
+		/** The last LIVE run that worked: what "fresh" means (dry runs don't count). */
+		lastGoodLiveRunAt: text("last_good_live_run_at"),
+		lastError: text("last_error"),
+		lastErrorAt: text("last_error_at"),
+		needsRelogin: bool("needs_relogin").notNull().default(false),
+		updatedAt: text("updated_at").notNull(),
+	},
+	(t) => [
+		check("job_health_single_row", sql`${t.id} = 1`),
+		check(
+			"job_health_timestamps",
+			sql`${isoTimestamp(t.lastGoodPullAt)} AND ${isoTimestamp(t.lastGoodLiveRunAt)} AND ${isoTimestamp(t.lastErrorAt)} AND ${isoTimestamp(t.updatedAt)}`,
+		),
+	],
+);
+
+/** The audit log: who, when, before and after, for every write. Append-only (triggers refuse UPDATE and DELETE). */
+export const auditLog = sqliteTable(
+	"audit_log",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		at: text("at").notNull(),
+		actorKind: text("actor_kind").$type<ActorKind>().notNull(),
+		actorId: text("actor_id").references(() => people.id),
+		/** create, update, archive, restore, unlock, … */
+		action: text("action").notNull(),
+		tableName: text("table_name").notNull(),
+		recordId: text("record_id").notNull(),
+		/** JSON of the row before and after; none for a create / an archive's after. */
+		before: text("before"),
+		after: text("after"),
+		runId: text("run_id").references(() => reconcileRuns.id),
+	},
+	(t) => [
+		check("audit_log_at", isoTimestamp(t.at)),
+		check("audit_log_actor_kind", oneOf(t.actorKind, ACTOR_KINDS)),
+		check("audit_log_actor", sql`(${t.actorKind} = 'person') = (${t.actorId} IS NOT NULL)`),
+		check(
+			"audit_log_json",
+			sql`(${t.before} IS NULL OR json_valid(${t.before})) AND (${t.after} IS NULL OR json_valid(${t.after}))`,
+		),
+		index("audit_log_record_idx").on(t.tableName, t.recordId),
+		index("audit_log_at_idx").on(t.at),
+	],
+);
+
+/** Every table, in an order where each table comes after the tables it points at (insert order for a seed). */
+export const TABLES = [
+	people,
+	settings,
+	recurring,
+	envelopes,
+	envelopeWeeklyAmounts,
+	envelopeMoves,
+	entries,
+	entryParts,
+	rollState,
+	aliases,
+	moneyMovements,
+	cards,
+	accounts,
+	reconcileRuns,
+	pullLog,
+	jobHealth,
+	auditLog,
+] as const;
