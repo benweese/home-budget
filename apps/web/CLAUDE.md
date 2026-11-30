@@ -13,8 +13,16 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - Layout: 1 → 2 → 3 columns at 40rem / 64rem (rem, so large text gets fewer columns). Every size from tokens.
 - Words before colour: every status has text (`statusText` in `src/health.ts`).
 - **Components** (`src/components/`, ADR 0012): Button (no disabled style: `unavailableReason` → aria-disabled +
-  linked visible reason; presses blocked), TextField, SelectField (native), AnswerCard, Banner, FooterLink, Icon.
-  Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks.
+  linked visible reason; presses blocked; `submit` for forms), LinkButton, TextField, DateField, SelectField (native),
+  ChoiceField (native radios), AnswerCard (good / tight / bad / neutral), Banner (info / good / caution / bad),
+  FooterLink, Icon.
+  Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
+  every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
+- **Pages and routes** (ADR 0014): `src/routes.tsx` is the list of pages (`/` landing by role, `/spend` Partner's page,
+  `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
+  the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
+  only through `src/data/index.ts` (`getDataSource()`): the mock now, the API later. Mock switches on the address:
+  `?mock=stale|empty|error|loading|over|lock|unknown`, `?as=member|admin`, `?now=<ISO instant>`.
 - Tests: pure helpers in Node (`test/*.test.ts`); components in a real browser via Vitest browser mode
   (`test/components/`, `vitest.components.config.ts`). Grid tracks use `minmax(0, 1fr)` (large text).
 - Dev: `npm run dev:web` (vite build --watch) + `npm run dev:worker` (wrangler dev) in two terminals.

@@ -1,21 +1,28 @@
 import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
-import { Gallery } from "./Gallery.tsx";
+import { Banner } from "./components/Banner.tsx";
+import { FooterLink } from "./components/FooterLink.tsx";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
+import { matchRoute } from "./route-match.ts";
+import { currentPath } from "./router.ts";
+import { routes } from "./routes.tsx";
 
 const apiStatus = signal<ApiStatus>("checking");
 
-/** The app shell: skip link, header, main content and footer. No business logic yet. */
+/** The app shell: skip link, header, the page for the current path, and the footer. */
 export function App() {
-	// Plain path switch until there are real screens (a router comes with them).
-	const onGallery = location.pathname === "/gallery";
+	const route = matchRoute(routes, currentPath.value);
+	const title = route === undefined ? "Page not found" : route.title;
 
 	useEffect(() => {
-		if (onGallery) return;
-		document.title = APP_NAME;
 		void checkHealth().then((s) => (apiStatus.value = s));
-	}, [onGallery]);
+	}, []);
+
+	useEffect(() => {
+		// The gallery sets its own title (and noindex); every other page is "<page> – <app>".
+		if (route?.path !== "/gallery") document.title = title === APP_NAME ? APP_NAME : `${title} – ${APP_NAME}`;
+	}, [route, title]);
 
 	return (
 		<>
@@ -26,28 +33,23 @@ export function App() {
 				<p class="app-name">{APP_NAME}</p>
 			</header>
 			<main id="main" tabIndex={-1} class="layout">
-				{onGallery ? (
-					<Gallery />
+				{route === undefined ? (
+					<div class="route-note">
+						<h1 class="page-title">Page not found</h1>
+						<Banner tone="info" title="There's nothing at this address.">
+							<p>Check the link, or start again from the home page.</p>
+						</Banner>
+						<FooterLink href="/">Go to the home page</FooterLink>
+					</div>
 				) : (
-					<>
-						<h1 class="page-title">Home</h1>
-						<section class="card" aria-labelledby="empty-title">
-							<h2 id="empty-title">Nothing here yet</h2>
-							<p>This is the app's starting point. Features arrive in later steps.</p>
-						</section>
-						<section class="card" aria-labelledby="status-title">
-							<h2 id="status-title">Status</h2>
-							<p role="status" data-api-status={apiStatus.value}>
-								{statusText[apiStatus.value]}
-							</p>
-						</section>
-					</>
+					route.render()
 				)}
 			</main>
 			<footer class="site-footer">
 				<p>
 					<a href="https://github.com/benweese/home-budget">Source code</a>
 				</p>
+				<p data-api-status={apiStatus.value}>{statusText[apiStatus.value]}</p>
 			</footer>
 		</>
 	);

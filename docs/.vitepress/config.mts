@@ -52,6 +52,7 @@ export default defineConfig({
 					{ text: "0011 Serving + CSP", link: "/adr/0011-serving-and-security-headers" },
 					{ text: "0012 Component kit", link: "/adr/0012-component-kit" },
 					{ text: "0013 PWA manifest", link: "/adr/0013-pwa-manifest-no-service-worker" },
+					{ text: "0014 Pages, router, data source", link: "/adr/0014-pages-routing-and-data-source" },
 				],
 			},
 		],

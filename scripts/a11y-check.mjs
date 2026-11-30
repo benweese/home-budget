@@ -26,7 +26,18 @@ const VIEWPORTS = [
  * @property {string} textSelector text that must not be cut off at the largest size
  * @property {string} chromeSelector fixed-height chrome (nav bars, sidebars) checked for clipping
  * @property {boolean} [requireCsp] fail if the page response has no Content-Security-Policy header
+ * @property {Interaction[]} [interactions] states reached by using a page (typing, pressing), each checked like a page
  */
+
+/**
+ * @typedef {object} Interaction
+ * @property {string} name shown in the output, e.g. "spend: Yes answer"
+ * @property {string} path the page to open, under base (may carry a query)
+ * @property {(page: import("playwright").Page) => Promise<void>} run gets the page to the state (type, press, wait)
+ * @property {boolean} [forced] also check it in forced colours
+ */
+
+const firstLine = (error) => (error instanceof Error ? error.message.split("\n")[0] : String(error));
 
 /** Runs every check; returns { failures, checks }. Prints ✓ / ✗ lines as it goes. */
 export async function runA11yChecks(/** @type {Site} */ site) {
@@ -131,6 +142,34 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		await context.close();
 	}
 
+	// States reached by using a page (an answer, an error, a confirmation): axe + 44px targets + CSP at both widths.
+	for (const vp of VIEWPORTS) {
+		const context = await browser.newContext({
+			colorScheme: "dark",
+			viewport: vp.viewport,
+			isMobile: vp.isMobile ?? false,
+			hasTouch: vp.hasTouch ?? false,
+		});
+		for (const i of site.interactions ?? []) {
+			const where = `[${vp.name}] ${i.name}`;
+			const { page, csp } = await open(context, i.path);
+			try {
+				await i.run(page);
+			} catch (error) {
+				extra(where, [
+					`couldn't reach this state: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+				]);
+				await page.close();
+				continue;
+			}
+			await report(where, page);
+			const afterCsp = await page.evaluate(() => window.__cspViolations ?? []);
+			extra(`${where} CSP`, [...new Set([...csp, ...afterCsp])]);
+			await page.close();
+		}
+		await context.close();
+	}
+
 	// Base styles in Chromium: -apple-system-body is Safari-only, so the root must fall back to 16px, and the
 	// self-hosted font must load and be used.
 	{
@@ -155,6 +194,45 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		await context.close();
 	}
 
+	/** Problems at the largest text size: sideways scroll, cut-off text, clipped chrome. Sets the size on the page. */
+	async function largestProblems(page) {
+		// Through the CSSOM, not an injected <style>: the app's strict CSP (style-src 'self') blocks inline styles.
+		await page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+		return page.evaluate(
+			({ textSelector, chromeSelector }) => {
+				const out = [];
+				const doc = document.documentElement;
+				if (doc.scrollWidth > doc.clientWidth + 1)
+					out.push(`page scrolls sideways (${doc.scrollWidth}px > ${doc.clientWidth}px)`);
+				for (const el of document.querySelectorAll(textSelector)) {
+					const style = getComputedStyle(el);
+					const clips = ["hidden", "clip"].includes(style.overflowX) || style.textOverflow === "ellipsis";
+					if (clips && el.scrollWidth > el.clientWidth + 1)
+						out.push(`text cut off: "${(el.textContent ?? "").trim().slice(0, 40)}"`);
+				}
+				// Fixed-height chrome: any clipping box whose content is taller or wider than the box.
+				for (const el of chromeSelector ? document.querySelectorAll(chromeSelector) : []) {
+					const style = getComputedStyle(el);
+					const r = el.getBoundingClientRect();
+					if (r.width === 0 || r.height === 0 || style.visibility === "hidden") continue;
+					// Screen-reader-only text is clipped on purpose; a box with no text hides nothing readable.
+					if (el.matches(".visually-hidden, .sr-only") || !(el.textContent ?? "").trim()) continue;
+					const clipsY = ["hidden", "clip"].includes(style.overflowY);
+					const clipsX = ["hidden", "clip"].includes(style.overflowX);
+					if (
+						(clipsY && el.scrollHeight > el.clientHeight + 1) ||
+						(clipsX && el.scrollWidth > el.clientWidth + 1)
+					)
+						out.push(
+							`clipped in ${el.className || el.tagName}: "${(el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`,
+						);
+				}
+				return out;
+			},
+			{ textSelector: site.textSelector, chromeSelector: site.chromeSelector },
+		);
+	}
+
 	// Largest text: root font at 310% (about iOS's biggest Accessibility size) at iPhone width.
 	{
 		const context = await browser.newContext({
@@ -165,42 +243,17 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		});
 		for (const p of site.pages) {
 			const { page } = await open(context, p);
-			// Through the CSSOM, not an injected <style>: the app's strict CSP (style-src 'self') blocks inline styles.
-			await page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			const problems = await page.evaluate(
-				({ textSelector, chromeSelector }) => {
-					const out = [];
-					const doc = document.documentElement;
-					if (doc.scrollWidth > doc.clientWidth + 1)
-						out.push(`page scrolls sideways (${doc.scrollWidth}px > ${doc.clientWidth}px)`);
-					for (const el of document.querySelectorAll(textSelector)) {
-						const style = getComputedStyle(el);
-						const clips = ["hidden", "clip"].includes(style.overflowX) || style.textOverflow === "ellipsis";
-						if (clips && el.scrollWidth > el.clientWidth + 1)
-							out.push(`text cut off: "${(el.textContent ?? "").trim().slice(0, 40)}"`);
-					}
-					// Fixed-height chrome: any clipping box whose content is taller or wider than the box.
-					for (const el of chromeSelector ? document.querySelectorAll(chromeSelector) : []) {
-						const style = getComputedStyle(el);
-						const r = el.getBoundingClientRect();
-						if (r.width === 0 || r.height === 0 || style.visibility === "hidden") continue;
-						// Screen-reader-only text is clipped on purpose; a box with no text hides nothing readable.
-						if (el.matches(".visually-hidden, .sr-only") || !(el.textContent ?? "").trim()) continue;
-						const clipsY = ["hidden", "clip"].includes(style.overflowY);
-						const clipsX = ["hidden", "clip"].includes(style.overflowX);
-						if (
-							(clipsY && el.scrollHeight > el.clientHeight + 1) ||
-							(clipsX && el.scrollWidth > el.clientWidth + 1)
-						)
-							out.push(
-								`clipped in ${el.className || el.tagName}: "${(el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}"`,
-							);
-					}
-					return out;
-				},
-				{ textSelector: site.textSelector, chromeSelector: site.chromeSelector },
-			);
-			extra(`[largest text] ${site.base}${p}`, problems);
+			extra(`[largest text] ${site.base}${p}`, await largestProblems(page));
+			await page.close();
+		}
+		for (const i of site.interactions ?? []) {
+			const { page } = await open(context, i.path);
+			try {
+				await i.run(page);
+				extra(`[largest text] ${i.name}`, await largestProblems(page));
+			} catch (error) {
+				extra(`[largest text] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
+			}
 			await page.close();
 		}
 		await context.close();
@@ -218,6 +271,25 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 			// draws (e.g. LinkText on Canvas), so it reports false failures here. In forced colours the system sets
 			// contrast; every other rule still runs.
 			await report(`[forced colours] ${site.base}${p}`, page, ["color-contrast"]);
+			await page.close();
+		}
+		await context.close();
+	}
+
+	{
+		const forced = (site.interactions ?? []).filter((i) => i.forced);
+		const context = await browser.newContext({
+			forcedColors: "active",
+			viewport: { width: 1280, height: 900 },
+		});
+		for (const i of forced) {
+			const { page } = await open(context, i.path);
+			try {
+				await i.run(page);
+				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
+			} catch (error) {
+				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
+			}
 			await page.close();
 		}
 		await context.close();

@@ -1,9 +1,14 @@
 import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "./Icon.tsx";
 
-export type BannerTone = "info" | "caution" | "bad";
+export type BannerTone = "info" | "good" | "caution" | "bad";
 
-const bannerIcon: Record<BannerTone, IconName> = { info: "info", caution: "alert", bad: "cross" };
+const bannerIcon: Record<BannerTone, IconName> = {
+	info: "info",
+	good: "check",
+	caution: "alert",
+	bad: "cross",
+};
 
 export interface BannerProps {
 	tone: BannerTone;

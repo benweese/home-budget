@@ -2,6 +2,7 @@ import "@home-budget/ui-tokens/tokens.css";
 import "@home-budget/ui-tokens/base.css";
 import "./app.css";
 import "./components/components.css";
+import "./pages/spend/spend.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 

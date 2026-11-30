@@ -1,0 +1,433 @@
+import { describe, expect, it } from "vitest";
+import { partnerCheck } from "@home-budget/core";
+import { demoNow, partnerSnapshot } from "@home-budget/mocks";
+import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
+import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
+import type { MockOptions } from "../src/data/mock-options.ts";
+import { createSpendController } from "../src/pages/spend/spend-controller.ts";
+
+const ids = (): (() => string) => {
+	let n = 0;
+	return () => `req-${String((n += 1))}`;
+};
+
+/** A controller on a source (the mock by default), already loaded. `mock` is the mock it was built from. */
+async function ready(options: MockOptions = {}, wrap: (mock: MockDataSource) => DataSource = (m) => m) {
+	const mock = createMockDataSource(options);
+	const ctrl = createSpendController(wrap(mock), ids());
+	await ctrl.start();
+	return { ctrl, mock };
+}
+
+const fill = (ctrl: Awaited<ReturnType<typeof ready>>["ctrl"], amount: string, note = "shoes"): void => {
+	ctrl.setAmount(amount);
+	ctrl.setNote(note);
+};
+
+describe("loading", () => {
+	it("starts as loading, then ready with the page's view model", async () => {
+		const ctrl = createSpendController(createMockDataSource(), ids());
+		expect(ctrl.load.value.kind).toBe("loading");
+		await ctrl.start();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		expect(state.home.admin.name).toBe("Gomez");
+		expect(ctrl.day.value).toBe(state.home.today);
+	});
+
+	it("an unreachable source is an error with its words, and a retry can recover", async () => {
+		const { ctrl } = await ready({ scenario: "error" });
+		expect(ctrl.load.value).toEqual({ kind: "error", message: "Can't reach the server right now." });
+		const good = createMockDataSource();
+		const flaky: DataSource = {
+			...good,
+			partnerSnapshot: (() => {
+				let calls = 0;
+				return () => (calls++ === 0 ? Promise.reject(new Error("boom")) : good.partnerSnapshot());
+			})(),
+		};
+		const retry = createSpendController(flaky, ids());
+		await retry.start();
+		expect(retry.load.value.kind).toBe("error");
+		if (retry.load.value.kind === "error") expect(retry.load.value.message).toContain("Check the connection");
+		await retry.start();
+		expect(retry.load.value.kind).toBe("ready");
+	});
+
+	it("the loading scenario never leaves loading", async () => {
+		const ctrl = createSpendController(createMockDataSource({ scenario: "loading" }), ids());
+		void ctrl.start();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(ctrl.load.value.kind).toBe("loading");
+	});
+});
+
+describe("check", () => {
+	it("a bad amount stops before the core is asked, with the core's words on the field", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "abc");
+		ctrl.check();
+		expect(ctrl.amountError.value).toBe("Enter an amount in dollars and cents, like 12.50.");
+		expect(ctrl.checked.value).toBeUndefined();
+		// Stopped here: the core was never asked, so it has no problems of its own to add.
+		expect(ctrl.problems.value).toEqual([]);
+		ctrl.setAmount("1");
+		expect(ctrl.amountError.value).toBeUndefined();
+	});
+
+	it("picking a day with no day chosen is a field error", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "5");
+		ctrl.setWhen("pick");
+		ctrl.setDay("");
+		ctrl.check();
+		expect(ctrl.dayError.value).toBe("Pick a day.");
+		expect(ctrl.checked.value).toBeUndefined();
+		expect(ctrl.problems.value).toEqual([]);
+	});
+
+	it("Today checks today; Pick a day checks that day", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "40");
+		ctrl.check();
+		expect(ctrl.checked.value?.request).toEqual({ amountCents: 4_000, note: "shoes", date: "2026-12-03" });
+		ctrl.setWhen("pick");
+		ctrl.setDay("2026-12-05");
+		ctrl.check();
+		expect(ctrl.checked.value?.request.date).toBe("2026-12-05");
+	});
+
+	it("the picked envelope goes in the request; No envelope leaves it out", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "10");
+		ctrl.setEnvelope("shopping");
+		ctrl.check();
+		expect(ctrl.checked.value?.request.envelopeId).toBe("shopping");
+		ctrl.setEnvelope("");
+		ctrl.check();
+		expect(ctrl.checked.value?.request).not.toHaveProperty("envelopeId");
+	});
+
+	it("a day the core refuses comes back as problems, not an answer", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "10");
+		ctrl.setWhen("pick");
+		ctrl.setDay("2020-01-01");
+		ctrl.check();
+		expect(ctrl.checked.value).toBeUndefined();
+		expect(ctrl.problems.value).toEqual(["That day is too far back to add here."]);
+	});
+
+	it("every scenario reaches the answer it is built for", async () => {
+		const cases = [
+			["stale", "4000", "ask"],
+			["lock", "2000", "no"],
+		] as const;
+		for (const [scenario, amount, answer] of cases) {
+			const { ctrl } = await ready({ scenario });
+			fill(ctrl, amount);
+			ctrl.check();
+			expect(ctrl.checked.value?.answer.answer).toBe(answer);
+		}
+		const over = await ready({ scenario: "over" });
+		fill(over.ctrl, "30", "snacks");
+		over.ctrl.setEnvelope("groceries");
+		over.ctrl.check();
+		expect(over.ctrl.checked.value?.answer.answer).toBe("pull");
+		const unknown = await ready({ scenario: "unknown" });
+		fill(unknown.ctrl, "30", "gift");
+		unknown.ctrl.setWhen("pick");
+		unknown.ctrl.setDay("2027-03-20");
+		unknown.ctrl.check();
+		expect(unknown.ctrl.checked.value?.answer.answer).toBe("unknown");
+	});
+
+	it("editing anything clears the answer, so a stale answer is never added", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "40");
+		ctrl.check();
+		expect(ctrl.checked.value).toBeDefined();
+		ctrl.setNote("boots");
+		expect(ctrl.checked.value).toBeUndefined();
+		ctrl.check();
+		ctrl.setWhen("pick");
+		expect(ctrl.checked.value).toBeUndefined();
+		ctrl.check();
+		ctrl.setEnvelope("shopping");
+		expect(ctrl.checked.value).toBeUndefined();
+		ctrl.check();
+		ctrl.setDay("2026-12-04");
+		expect(ctrl.checked.value).toBeUndefined();
+	});
+
+	it("each new answer gets a new seq, so the page moves focus to it", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "40");
+		ctrl.check();
+		const first = ctrl.checked.value?.seq ?? 0;
+		ctrl.check();
+		expect(ctrl.checked.value?.seq).toBeGreaterThan(first);
+	});
+});
+
+describe("pull offers", () => {
+	const over = async () => {
+		const made = await ready({ scenario: "over" });
+		fill(made.ctrl, "30", "snacks");
+		made.ctrl.setEnvelope("groceries");
+		made.ctrl.check();
+		return made;
+	};
+
+	it("accepting shows the plan with the pull; Add it writes the entry and the move", async () => {
+		const { ctrl, mock } = await over();
+		const offer = ctrl.checked.value?.view.offers.at(0);
+		if (offer === undefined) throw new Error("no offer");
+		const before = ctrl.checked.value?.seq ?? 0;
+		ctrl.acceptPull(offer);
+		expect(ctrl.checked.value?.seq).toBeGreaterThan(before);
+		expect(ctrl.checked.value?.view.pull?.fromEnvelopeId).toBe(offer.fromEnvelopeId);
+		await ctrl.add();
+		expect(ctrl.notice.value?.kind).toBe("added");
+		expect(mock.writes()).toHaveLength(1);
+		expect(mock.moves()).toHaveLength(1);
+	});
+
+	it("No thanks is Yes, and Add it writes the entry with no move", async () => {
+		const { ctrl, mock } = await over();
+		ctrl.declinePull();
+		expect(ctrl.checked.value?.view.heading).toBe("Yes");
+		await ctrl.add();
+		expect(mock.writes()).toHaveLength(1);
+		expect(mock.moves()).toHaveLength(0);
+	});
+
+	it("Add it does nothing while an offer waits for a choice", async () => {
+		const { ctrl, mock } = await over();
+		await ctrl.add();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(mock.writes()).toHaveLength(0);
+	});
+});
+
+describe("Add it", () => {
+	it("writes, clears the form and the answer, says so, and the page shows the new entry", async () => {
+		const { ctrl, mock } = await ready();
+		fill(ctrl, "40");
+		ctrl.check();
+		await ctrl.add();
+		expect(ctrl.notice.value).toEqual({
+			kind: "added",
+			text: 'Added $40.00 for "shoes" on Thu, Dec 3.',
+		});
+		expect(ctrl.noticeSeq.value).toBe(1);
+		expect(ctrl.checked.value).toBeUndefined();
+		expect([ctrl.amount.value, ctrl.note.value, ctrl.when.value, ctrl.envelopeId.value]).toEqual([
+			"",
+			"",
+			"today",
+			"",
+		]);
+		expect(mock.writes()).toHaveLength(1);
+		expect(ctrl.adding.value).toBe(false);
+	});
+
+	it("a missing note blocks it with the core's words (nothing is written)", async () => {
+		const { ctrl, mock } = await ready();
+		fill(ctrl, "40", "");
+		ctrl.check();
+		expect(ctrl.checked.value?.view.addProblems).toEqual([
+			"Add a short note first, so you know what it was.",
+		]);
+		await ctrl.add();
+		expect(mock.writes()).toHaveLength(0);
+		expect(ctrl.notice.value).toBeUndefined();
+	});
+
+	it("a No asks 'Already spent it? Log it anyway?' first; Cancel backs out, confirming writes", async () => {
+		const { ctrl, mock } = await ready({ scenario: "lock" });
+		fill(ctrl, "20");
+		ctrl.check();
+		await ctrl.add();
+		expect(ctrl.confirmingLog.value).toBe(true);
+		expect(mock.writes()).toHaveLength(0);
+		ctrl.cancelLog();
+		expect(ctrl.confirmingLog.value).toBe(false);
+		await ctrl.add();
+		await ctrl.add(true);
+		expect(mock.writes()).toHaveLength(1);
+	});
+
+	it("a double press reaches the server once, while the first is still on its way", async () => {
+		let calls = 0;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			addEntry: async (request) => {
+				calls += 1;
+				await new Promise((r) => setTimeout(r, 10));
+				return m.addEntry(request);
+			},
+		}));
+		fill(ctrl, "40");
+		ctrl.check();
+		const first = ctrl.add();
+		expect(ctrl.adding.value).toBe(true);
+		await Promise.all([first, ctrl.add()]);
+		expect(calls).toBe(1);
+		expect(mock.writes()).toHaveLength(1);
+		expect(ctrl.adding.value).toBe(false);
+	});
+
+	it("after a No is confirmed, any outcome that isn't a write leaves the question closed", async () => {
+		expect((await ready({ scenario: "lock" })).ctrl.confirmingLog.value).toBe(false);
+		const outcomes: ((m: MockDataSource) => DataSource)[] = [
+			(m) => ({ ...m, addEntry: () => Promise.reject(new Error("offline")) }),
+			(m) => ({ ...m, addEntry: () => Promise.resolve({ kind: "problem", problems: ["Nope."] }) }),
+			(m) => ({
+				...m,
+				addEntry: async () => {
+					const again = await m.addEntry({
+						amountCents: 2_000,
+						note: "shoes",
+						date: "2026-12-03",
+						requestId: "x",
+					});
+					return again.kind === "write"
+						? { kind: "problem", problems: ["Nope."] }
+						: { kind: "changed", message: "Changed.", check: again.check };
+				},
+			}),
+		];
+		for (const wrap of outcomes) {
+			const { ctrl } = await ready({ scenario: "lock" }, wrap);
+			fill(ctrl, "20");
+			ctrl.check();
+			await ctrl.add();
+			expect(ctrl.confirmingLog.value).toBe(true);
+			await ctrl.add(true);
+			expect(ctrl.confirmingLog.value).toBe(false);
+			expect(ctrl.notice.value).toBeDefined();
+		}
+		// Editing the form closes it too.
+		const { ctrl } = await ready({ scenario: "lock" });
+		fill(ctrl, "20");
+		ctrl.check();
+		await ctrl.add();
+		ctrl.setNote("boots");
+		expect(ctrl.confirmingLog.value).toBe(false);
+	});
+
+	it("a double press writes once", async () => {
+		const { ctrl, mock } = await ready();
+		fill(ctrl, "40");
+		ctrl.check();
+		await Promise.all([ctrl.add(), ctrl.add()]);
+		expect(mock.writes()).toHaveLength(1);
+	});
+
+	it("a retry after a lost reply reuses the request id, so the entry is written once", async () => {
+		const seen: string[] = [];
+		let failNext = true;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			addEntry: async (request) => {
+				seen.push(request.requestId);
+				const result = await m.addEntry(request);
+				if (failNext) {
+					failNext = false;
+					throw new DataSourceError("The reply got lost.");
+				}
+				return result;
+			},
+		}));
+		fill(ctrl, "40");
+		ctrl.check();
+		await ctrl.add();
+		expect(ctrl.notice.value).toEqual({ kind: "problem", problems: ["The reply got lost."] });
+		expect(ctrl.checked.value).toBeDefined();
+		await ctrl.add();
+		expect(ctrl.notice.value?.kind).toBe("added");
+		expect(new Set(seen).size).toBe(1);
+		expect(mock.writes()).toHaveLength(1);
+	});
+
+	it("an unreachable server says nothing was added and keeps the answer", async () => {
+		const { ctrl } = await ready({}, (m) => ({ ...m, addEntry: () => Promise.reject(new Error("offline")) }));
+		fill(ctrl, "40");
+		ctrl.check();
+		await ctrl.add();
+		expect(ctrl.notice.value).toEqual({
+			kind: "problem",
+			problems: ["Couldn't reach the server, so nothing was added. Try again."],
+		});
+		expect(ctrl.checked.value).toBeDefined();
+	});
+
+	it("when the numbers changed, nothing is written and the new answer replaces the old", async () => {
+		const answer = partnerCheck(
+			partnerSnapshot(),
+			{ amountCents: 3_000, note: "snacks", date: "2026-12-03" },
+			demoNow,
+		);
+		if (!answer.ok) throw new Error("no answer");
+		const { ctrl, mock } = await ready({ scenario: "over" }, (m) => ({
+			...m,
+			addEntry: () => Promise.resolve({ kind: "changed", message: "The envelopes changed.", check: answer }),
+		}));
+		fill(ctrl, "30", "snacks");
+		ctrl.setEnvelope("groceries");
+		ctrl.check();
+		const offer = ctrl.checked.value?.view.offers.at(0);
+		if (offer === undefined) throw new Error("no offer");
+		ctrl.acceptPull(offer);
+		await ctrl.add();
+		expect(ctrl.notice.value).toEqual({ kind: "changed", text: "The envelopes changed." });
+		expect(ctrl.checked.value?.choice).toEqual({ kind: "open" });
+		expect(ctrl.checked.value?.answer).toBe(answer);
+		expect(mock.writes()).toHaveLength(0);
+	});
+});
+
+describe("needs a note", () => {
+	it("saving writes the note and the row leaves the list", async () => {
+		const { ctrl } = await ready();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		const row = state.home.needsNote.at(0);
+		if (row === undefined) throw new Error("no row");
+		const count = state.home.needsNote.length;
+		ctrl.setNoteDraft(row.entryId, "swim lessons");
+		await ctrl.saveNote(row);
+		expect(ctrl.noteNotice.value).toBe(`Saved: ${row.app} - swim lessons`);
+		expect(ctrl.noteNoticeSeq.value).toBe(1);
+		const after = ctrl.load.value;
+		if (after.kind !== "ready") throw new Error("not ready");
+		expect(after.home.needsNote).toHaveLength(count - 1);
+		expect(after.home.needsNote.map((r) => r.entryId)).not.toContain(row.entryId);
+	});
+
+	it("an empty box is the core's problem on that row, and the row stays", async () => {
+		const { ctrl } = await ready();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		const row = state.home.needsNote.at(0);
+		if (row === undefined) throw new Error("no row");
+		await ctrl.saveNote(row);
+		expect(ctrl.noteErrors.value[row.entryId]).toBe("Type what it was for.");
+		expect(ctrl.noteNotice.value).toBeUndefined();
+		expect(ctrl.savingNote.value).toBeUndefined();
+	});
+
+	it("an unreachable server is said on the row", async () => {
+		const { ctrl } = await ready({}, (m) => ({ ...m, saveNote: () => Promise.reject(new Error("offline")) }));
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		const row = state.home.needsNote.at(0);
+		if (row === undefined) throw new Error("no row");
+		ctrl.setNoteDraft(row.entryId, "x");
+		await ctrl.saveNote(row);
+		expect(ctrl.noteErrors.value[row.entryId]).toBe(
+			"Couldn't reach the server, so the note wasn't saved. Try again.",
+		);
+	});
+});

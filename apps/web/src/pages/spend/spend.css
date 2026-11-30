@@ -1,0 +1,206 @@
+/* Partner's page. Mobile first: one column in reading order; two columns from 56rem (rem, so large text keeps one
+   column longer). Colours, sizes and spacing all come from the tokens. */
+
+.spend {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.spend > * {
+	min-width: 0;
+}
+.spend-main,
+.spend-side {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+@media (min-width: 56rem) {
+	.spend {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		column-gap: var(--hb-space-5);
+	}
+	.spend > .page-title,
+	.spend > .hb-banner,
+	.spend > .spend-updated,
+	.spend > .spend-loading {
+		grid-column: 1 / -1;
+	}
+}
+
+.spend-updated,
+.spend-asof {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.spend-loading {
+	margin: 0;
+}
+
+/* The form is one card; each field already has its own gap. */
+.spend-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.spend-problems {
+	margin: var(--hb-space-1) 0 0;
+	padding-left: var(--hb-space-5);
+}
+
+/* The answer and what comes with it. */
+.spend-result {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.spend-add {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.spend-offers,
+.spend-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+	margin-top: var(--hb-space-3);
+}
+.spend-text-admin {
+	margin-top: var(--hb-space-3);
+}
+.spend-text-admin .spend-actions {
+	margin-top: 0;
+}
+.spend-text-admin .hb-hint {
+	margin-top: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.spend-copy-status {
+	min-height: 0;
+}
+/* "Copy message" is for a mouse and keyboard: on a phone (narrow, or a touch-only device) the Text link does that
+   job. Where there's no Text link (no number set) it shows everywhere. */
+@media (max-width: 39.99rem), (hover: none) and (pointer: coarse) {
+	.spend-copy--desktop {
+		display: none;
+	}
+}
+.spend-confirm {
+	margin: 0;
+}
+
+/* What happened to the last press. The box is focused after Add it, so it needs no ring of its own: the banner
+   inside carries the message. */
+.spend-notice-box:empty {
+	display: none;
+}
+.spend-notice-box:focus {
+	outline: none;
+}
+.spend-notice-box:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+
+/* Envelope cards: one sentence each, in reading order. */
+.spend-envelopes {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.spend-envelope {
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: var(--hb-space-3);
+}
+.spend-envelope p {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.spend-envelope-name {
+	font-weight: 700;
+}
+.spend-envelope-big {
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+}
+.spend-over {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	color: var(--hb-color-bad);
+}
+.spend-envelope-small {
+	color: var(--hb-color-text-muted);
+}
+.spend-envelope-asof {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.spend-tag {
+	justify-self: start;
+	font-size: var(--hb-text-sm);
+	color: var(--hb-color-text-muted);
+}
+/* Dimmed = the numbers may be out of date: the muted colour (still ≥ 4.5:1), plus "As of …" in words. */
+.spend-envelope--dimmed .spend-envelope-name,
+.spend-envelope--dimmed .spend-envelope-big {
+	color: var(--hb-color-text-muted);
+}
+.spend-envelope--dimmed.spend-envelope--over .spend-over {
+	color: var(--hb-color-bad);
+}
+.spend-more {
+	margin-top: var(--hb-space-3);
+}
+.spend-more summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-brand);
+	cursor: pointer;
+	font-weight: 700;
+}
+.spend-more[open] .spend-envelopes {
+	margin-top: var(--hb-space-2);
+}
+.spend-envelopes-card h2,
+.spend-payday h2,
+.spend-notes h2 {
+	margin-bottom: var(--hb-space-2);
+}
+.spend-envelopes-card .spend-asof {
+	margin-bottom: var(--hb-space-3);
+}
+
+.spend-payday-amount {
+	font-weight: 700;
+}
+
+/* Needs a note. */
+.spend-note-rows {
+	list-style: none;
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.spend-note-row form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.spend-note-row .hb-field {
+	justify-self: stretch;
+}

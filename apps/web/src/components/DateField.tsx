@@ -1,0 +1,55 @@
+import { useId } from "preact/hooks";
+import { Icon } from "./Icon.tsx";
+
+export interface DateFieldProps {
+	label: string;
+	/** `YYYY-MM-DD`, or "" for no day yet. */
+	value: string;
+	onInput: (value: string) => void;
+	/** The earliest and latest day the browser's picker allows (`YYYY-MM-DD`). */
+	min?: string;
+	max?: string;
+	hint?: string;
+	error?: string | undefined;
+}
+
+/** A native date field: the platform's own day picker (a wheel on iPhone), with a visible label. */
+export function DateField({ label, value, onInput, min, max, hint, error }: DateFieldProps) {
+	const id = useId();
+	const hintId = `${id}-hint`;
+	const errorId = `${id}-error`;
+	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
+	return (
+		<div class="hb-field">
+			<label class="hb-label" for={id}>
+				{label}
+			</label>
+			{hint && (
+				<p id={hintId} class="hb-hint">
+					{hint}
+				</p>
+			)}
+			<input
+				id={id}
+				class="hb-input hb-date"
+				type="date"
+				value={value}
+				min={min}
+				max={max}
+				onInput={(e) => {
+					onInput(e.currentTarget.value);
+				}}
+				aria-invalid={error ? "true" : undefined}
+				aria-describedby={describedBy}
+			/>
+			<p class="hb-error" aria-live="polite">
+				{error && (
+					<span id={errorId} class="hb-error-text">
+						<Icon name="alert" />
+						{error}
+					</span>
+				)}
+			</p>
+		</div>
+	);
+}

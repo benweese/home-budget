@@ -3,8 +3,12 @@ import { useId } from "preact/hooks";
 
 export interface ButtonProps {
 	children: ComponentChildren;
-	/** Called on click, Enter or Space, but never while the button is unavailable. */
-	onPress: () => void;
+	/** Called on click, Enter or Space, but never while the button is unavailable. A submit button may leave it out. */
+	onPress?: () => void;
+	/** Makes it the form's submit button (Enter in a field presses it); the form's own handler does the work. */
+	submit?: boolean;
+	/** A longer name for screen readers when the visible words repeat (e.g. "Save"). It must start with the visible words. */
+	label?: string;
 	variant?: "primary" | "secondary";
 	/**
 	 * Why the button can't act yet. When set, the button stays focusable but is `aria-disabled`, the reason is
@@ -14,14 +18,22 @@ export interface ButtonProps {
 	unavailableReason?: string;
 }
 
-export function Button({ children, onPress, variant = "primary", unavailableReason }: ButtonProps) {
+export function Button({
+	children,
+	onPress,
+	submit = false,
+	label,
+	variant = "primary",
+	unavailableReason,
+}: ButtonProps) {
 	const reasonId = useId();
 	const unavailable = unavailableReason !== undefined && unavailableReason !== "";
 	return (
 		<span class="hb-button-wrap">
 			<button
-				type="button"
+				type={submit ? "submit" : "button"}
 				class={`hb-button hb-button--${variant}`}
+				aria-label={label}
 				aria-disabled={unavailable ? "true" : undefined}
 				aria-describedby={unavailable ? reasonId : undefined}
 				onClick={(event) => {
@@ -29,7 +41,7 @@ export function Button({ children, onPress, variant = "primary", unavailableReas
 						event.preventDefault();
 						return;
 					}
-					onPress();
+					onPress?.();
 				}}
 			>
 				{children}
