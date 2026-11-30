@@ -90,6 +90,101 @@ describe("the API source, beyond the contract", () => {
 		expect(live.now().getTime()).toBeGreaterThan(a);
 	});
 
+	it("sends the login and the clock override on every call, and neither when there is none", async () => {
+		const seen: Headers[] = [];
+		const spy: typeof fetch = (input, init) => {
+			seen.push(new Headers(init?.headers));
+			return Promise.resolve(app.request(input, init, localBindings()));
+		};
+		const source = await createApiDataSource({
+			base: "http://localhost",
+			fetch: spy,
+			token: stubToken("dev-gomez"),
+			now: new Date(NOW),
+		});
+		await source.partnerSnapshot();
+		await source.addCharge({
+			amountCents: 100,
+			note: "header spy",
+			date: "2026-12-03",
+			requestId: "header-spy-0001",
+		});
+		expect(seen.length).toBeGreaterThanOrEqual(4);
+		for (const headers of seen) {
+			expect(headers.get("Cf-Access-Jwt-Assertion")).toBe(stubToken("dev-gomez"));
+			expect(headers.get("X-Now")).toBe("2026-12-03T15:00:00.000Z");
+		}
+		// A production build hands in neither: nothing is sent (Access adds the login itself).
+		seen.length = 0;
+		await createApiDataSource({ base: "http://localhost", fetch: spy }).catch(() => undefined);
+		expect(seen.length).toBeGreaterThan(0);
+		for (const headers of seen) {
+			expect(headers.get("Cf-Access-Jwt-Assertion")).toBeNull();
+			expect(headers.get("X-Now")).toBeNull();
+		}
+	});
+
+	it("sends each write as the kind it is, with the pull and the envelope only when there is one", async () => {
+		const bodies: unknown[] = [];
+		const spy: typeof fetch = async (input, init) => {
+			if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
+			return app.request(input, init, localBindings());
+		};
+		const source = await createApiDataSource({
+			base: "http://localhost",
+			fetch: spy,
+			token: stubToken("dev-gomez"),
+			now: new Date(NOW),
+		});
+		const base = { amountCents: 100, note: "body spy", date: "2026-12-03" };
+		await source.addEntry({ ...base, requestId: "body-spy-0001" });
+		await source.addEntry({
+			...base,
+			envelopeId: "groceries",
+			pull: { fromEnvelopeId: "shopping", cents: 50 },
+			requestId: "body-spy-0002",
+		});
+		await source.addCharge({ ...base, requestId: "body-spy-0003" });
+		await source.addCharge({ ...base, envelopeId: "groceries", requestId: "body-spy-0004" });
+		expect(bodies).toEqual([
+			{ kind: "add", ...base, requestId: "body-spy-0001" },
+			{
+				kind: "add",
+				...base,
+				envelopeId: "groceries",
+				pull: { fromEnvelopeId: "shopping", cents: 50 },
+				requestId: "body-spy-0002",
+			},
+			{ kind: "charge", ...base, requestId: "body-spy-0003" },
+			{ kind: "charge", ...base, envelopeId: "groceries", requestId: "body-spy-0004" },
+		]);
+	});
+
+	it("a pinned clock stays pinned however long the page sits", async () => {
+		const pinned = await open("morticia");
+		const first = pinned.now().getTime();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(pinned.now().getTime()).toBe(first);
+	});
+
+	it("a server answer with no words gets words by status (401, 403, 500)", async () => {
+		const words = async (status: number): Promise<string> => {
+			const error = await createApiDataSource({
+				base: "http://localhost",
+				fetch: () => Promise.resolve(new Response("", { status })),
+			}).then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+			expect(error).toBeInstanceOf(DataSourceError);
+			return error instanceof DataSourceError ? error.message : "";
+		};
+		expect(await words(401)).toBe("You aren't signed in.");
+		expect(await words(403)).toBe("This login can't do that.");
+		expect(await words(500)).toBe("Something went wrong on the server. Try again in a moment.");
+		expect(await words(418)).toBe("The server refused that request.");
+	});
+
 	describe("error mapping", () => {
 		const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
 			const error: unknown = await run().then(

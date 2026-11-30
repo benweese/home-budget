@@ -53,7 +53,7 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Seeding twice:** `db:seed:local` isn't idempotent (the second run fails on the first duplicate). `db:reset:local`
   is the way to start over. The seeded `reconcile_mode` is `dry-run`.
 
-## API (Hono + Zod; read routes)
+## API (Hono + Zod; read routes, page snapshots, page writes)
 
 - **Layout:** `src/index.ts` (root app: `secureHeaders`, `/api`, JSON 404 and 500; exports `AppType`) · `src/api/app.ts`
   (the `/api` chain: `no-store`, now override, `/health`, auth, clock, then routes) · `api/routes/read.ts` (everyone
@@ -97,3 +97,26 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   prints a ready `curl`. Add `-H 'X-Now: 2026-03-02T15:00:00Z'` to pretend it is another moment.
 - **Tests:** `test/api/helpers.ts` (`seedApi`, `call`, `withToken`, `NOW`) · call the app with a role, never with
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
+- **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
+  `PartnerSnapshot` / `DashboardSnapshot` exactly (built from the loaded household with `model.ts`, parsed through the wire
+  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither; a Member's snapshot
+  has no `lastGoodPullAt` / `lastFailedAt` (the staleness facts core needs stay). Notes' private tags read `#private`.
+- **Page writes** (`writes.ts`; Member and Admin): `POST /api/entries` (`kind: "add"` with an optional accepted pull, or
+  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
+  (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
+  `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
+  that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. **Idempotent on `requestId`**:
+  row ids are `entry-<requestId>` / `move-<requestId>`; a repeat gets the first answer back (from the audit line), a repeat
+  from someone else is 409 `conflict`; two at once write once (the guard triggers refuse the second insert, the route answers
+  from the first). The body is strict: no owner or creator from the client, `created_by` is always the session person. The
+  note save UPDATEs only `note` and `updated_at`, guarded on the note it read (a changed entry is 409, no audit line), so
+  it works on a locked (Posted + confirmed) entry, which is the one allowed change. A note's private tag is kept in the
+  stored note (core runs a second time on the unmasked rows to build it) and masked in the answer. Nothing is replaced or
+  deleted. Everything else (Settings, unlock, recurring...) is still an Admin-only 501 stub.
+- **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
+- **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with
+  them and the app parses answers with them.
+- **Running it with the app** (API source, seeded local D1, stub login): `npm run db:reset:local -w @home-budget/worker`,
+  `npm run app:build:local` (repo root), `npm run dev:worker`, open `http://localhost:8787/dashboard?login=gomez`
+  (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
+  the seed has no Venmo / Zelle payment, so Needs a note is empty until you add one).

@@ -96,6 +96,14 @@ describe("POST /api/entries: Add it", () => {
 			requestId: id,
 		});
 		expect(await edited.json()).toEqual(first);
+		// Even a form core would now refuse gets the stored answer: the id is answered before anything is checked.
+		const refusedNow = await post("/api/entries", "morticia", {
+			kind: "add",
+			...shoes,
+			amountCents: 0,
+			requestId: id,
+		});
+		expect(await refusedNow.json()).toEqual(first);
 		expect(await count("entries")).toBe(entries);
 		expect(await count("audit_log")).toBe(audits);
 	});

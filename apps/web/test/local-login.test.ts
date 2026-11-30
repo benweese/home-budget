@@ -34,6 +34,14 @@ describe("localSignIn", () => {
 		expect(subjectOf(localSignIn("", memory()).token)).toBe(LOCAL_LOGINS[DEFAULT_LOGIN]);
 	});
 
+	it("the owner is who you are by default, and an empty ?token= counts as none", () => {
+		expect(DEFAULT_LOGIN).toBe("gomez");
+		expect(subjectOf(localSignIn("?token=", memory()).token)).toBe("dev-gomez");
+		const store = memory();
+		localSignIn("?token=", store);
+		expect(store.value).toBeNull();
+	});
+
 	it("reads ?login=<person>, and remembers it for the tab", () => {
 		const store = memory();
 		expect(subjectOf(localSignIn("?login=morticia", store).token)).toBe("dev-morticia");
@@ -78,7 +86,10 @@ describe("the data source chooser in an API build", () => {
 		vi.resetModules();
 		const seen: { url: string; headers: Headers }[] = [];
 		vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-			seen.push({ url: String(input), headers: new Headers(init?.headers) });
+			seen.push({
+				url: input instanceof Request ? input.url : input.toString(),
+				headers: new Headers(init?.headers),
+			});
 			return Promise.resolve(
 				Response.json(
 					{ error: { code: "unauthorized", message: "Sign in to use the budget." } },
