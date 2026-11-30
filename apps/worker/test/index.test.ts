@@ -19,10 +19,12 @@ describe("/api/health", () => {
 	});
 });
 
-test("unknown API paths are JSON 404s, for any method", async () => {
+test("unknown API paths are refused for no one (401), in the API's error shape, for any method", async () => {
 	for (const method of ["GET", "POST"]) {
 		const res = await exports.default.fetch("https://example.com/api/nope", { method });
-		expect(res.status).toBe(404);
-		expect(await res.json()).toEqual({ error: "not found" });
+		expect(res.status).toBe(401);
+		expect(await res.json()).toEqual({
+			error: { code: "unauthorized", message: "Sign in to use the budget." },
+		});
 	}
 });

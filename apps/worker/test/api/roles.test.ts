@@ -1,0 +1,153 @@
+import { describe, expect, test } from "vitest";
+import app from "../../src/index.ts";
+import { ADMIN_ACTIONS, API_ROUTES, permissionsFor, type AdminAction } from "../../src/api/access.ts";
+import { call, client, ok, refused, seedApi } from "./helpers.ts";
+
+seedApi();
+
+const fill = (path: string): string =>
+	path.replace(":id", "groceries").replace(":key", "cushion").replace(":date", "2026-12-03");
+
+const adminRoutes = API_ROUTES.flatMap((route) => (route.access === "admin" ? [route] : []));
+const anyRoutes = API_ROUTES.flatMap((route) => (route.access === "any" ? [route] : []));
+
+describe("the route table lists every route, and only real ones", () => {
+	test("every registered route is in API_ROUTES and every row has a route", () => {
+		// A route with guards or validators is one entry per handler.
+		const registered = [
+			...new Set(app.routes.filter((r) => r.method !== "ALL").map((r) => `${r.method} ${r.path}`)),
+		].sort();
+		const listed = API_ROUTES.map((r) => `${r.method} ${r.path}`).sort();
+		expect(registered).toEqual(listed);
+	});
+
+	test("every admin action is guarded by at least one read route or write stub", () => {
+		for (const action of Object.keys(ADMIN_ACTIONS) as AdminAction[]) {
+			expect(
+				adminRoutes.some((r) => r.action === action),
+				action,
+			).toBe(true);
+		}
+		// The six things the plan names, each with a guarded write path too.
+		for (const action of [
+			"settings",
+			"recurring",
+			"aliases",
+			"cards",
+			"simplefin",
+			"unlock",
+			"weeklyAmounts",
+		] as const) {
+			expect(
+				adminRoutes.some((r) => r.action === action && r.stub === true),
+				action,
+			).toBe(true);
+		}
+	});
+
+	test("permissionsFor: an Admin may do everything, a Member nothing on the list", () => {
+		for (const action of Object.keys(ADMIN_ACTIONS) as AdminAction[]) {
+			expect(permissionsFor("admin")[action]).toBe(true);
+			expect(permissionsFor("member")[action]).toBe(false);
+		}
+	});
+});
+
+describe("a Member is refused (403) on every Admin-only route", () => {
+	test.each(adminRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))("%s", async (_name, route) => {
+		const res = await call(fill(route.path), { as: "morticia", method: route.method });
+		const answer = await refused(res);
+		expect(answer).toMatchObject({ status: 403, code: "forbidden" });
+		expect(answer.message).toBe(`Only an Admin can ${ADMIN_ACTIONS[route.action]}.`);
+	});
+
+	test("the refusal says nothing about the request's inputs: a bad parameter is still 403", async () => {
+		const res = await call("/api/days/not-a-date/unlock", { as: "morticia", method: "POST" });
+		expect((await refused(res)).status).toBe(403);
+		const admin = await call("/api/days/not-a-date/unlock", { as: "gomez", method: "POST" });
+		expect(await refused(admin)).toMatchObject({ status: 400, code: "invalid_request" });
+	});
+
+	test("a refused read returns no data at all", async () => {
+		const res = await call("/api/settings", { as: "morticia" });
+		expect(Object.keys(await res.json())).toEqual(["error"]);
+	});
+});
+
+describe("the refusals the plan names, one by one", () => {
+	const member = async (method: string, path: string) =>
+		refused(await call(path, { as: "morticia", method }));
+
+	test("Settings", async () => {
+		expect((await member("GET", "/api/settings")).message).toBe("Only an Admin can see or change Settings.");
+		expect((await member("PUT", "/api/settings/cushion")).status).toBe(403);
+	});
+
+	test("the Reconcile page", async () => {
+		expect((await member("GET", "/api/reconcile")).message).toBe(
+			"Only an Admin can open the Reconcile page.",
+		);
+		expect((await member("GET", "/api/reconcile?run=run-001")).status).toBe(403);
+	});
+
+	test("the recurring, alias, card and money-movement editors", async () => {
+		for (const path of ["/api/recurring", "/api/aliases", "/api/cards", "/api/money-movements"]) {
+			expect((await member("GET", path)).status, `GET ${path}`).toBe(403);
+			expect((await member("POST", path)).status, `POST ${path}`).toBe(403);
+		}
+	});
+
+	test("SimpleFIN", async () => {
+		expect((await member("GET", "/api/simplefin")).status).toBe(403);
+		expect((await member("POST", "/api/simplefin/token")).status).toBe(403);
+		expect((await member("POST", "/api/simplefin/test")).status).toBe(403);
+		expect((await member("DELETE", "/api/simplefin")).status).toBe(403);
+	});
+
+	test("unlocking an entry or a day", async () => {
+		expect((await member("POST", "/api/entries/entry-001/unlock")).status).toBe(403);
+		expect((await member("POST", "/api/days/2026-12-01/unlock")).status).toBe(403);
+	});
+
+	test("weekly envelope amounts", async () => {
+		expect((await member("GET", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
+		expect((await member("PUT", "/api/envelopes/groceries/weekly-amounts")).status).toBe(403);
+	});
+});
+
+describe("an Admin passes the same routes", () => {
+	test.each(adminRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))("%s", async (_name, route) => {
+		const res = await call(fill(route.path), { as: "gomez", method: route.method });
+		// Reads answer; a write that isn't built yet says so (501) and writes nothing.
+		expect(res.status).toBe(route.stub === true ? 501 : 200);
+		if (route.stub === true) {
+			expect(await refused(res)).toMatchObject({ code: "not_implemented", message: "This isn't built yet." });
+		}
+	});
+
+	test("nobody signed in gets 401 on all of them", async () => {
+		for (const route of adminRoutes) {
+			const res = await call(fill(route.path), { method: route.method });
+			expect(res.status, `${route.method} ${route.path}`).toBe(401);
+		}
+	});
+});
+
+describe("routes any signed-in person may call", () => {
+	test.each(anyRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))(
+		"%s: both roles get 200",
+		async (_name, route) => {
+			for (const as of ["gomez", "morticia"] as const) {
+				const res = await call(route.path, { as });
+				expect(res.status, `${as} ${route.path}`).toBe(200);
+			}
+		},
+	);
+
+	test("/api/me tells each role what it may open", async () => {
+		const admin = await client("gomez").api.me.$get({ query: {} });
+		expect(ok(admin, await admin.json()).can).toEqual(permissionsFor("admin"));
+		const member = await client("morticia").api.me.$get({ query: {} });
+		expect(ok(member, await member.json()).can).toEqual(permissionsFor("member"));
+	});
+});

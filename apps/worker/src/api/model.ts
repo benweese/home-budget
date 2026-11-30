@@ -1,0 +1,139 @@
+/**
+ * The household's rows turned into what core's money rules read: the forecast's input, the mortgage pot's entries
+ * and paydays, locked days. Pure (rows in, values out); the money rules themselves stay in `packages/core`.
+ */
+
+import {
+	bankBalanceOnDay,
+	buildForecast,
+	isLockedDay,
+	mortgageNoteKind,
+	recordBalanceOnDay,
+	scheduledDates,
+	addDays,
+	type Entry,
+	type Forecast,
+	type ForecastEntry,
+	type ForecastInput,
+	type ForecastRecurring,
+	type IsoDate,
+	type MortgageKind,
+	type MovementRow,
+} from "@home-budget/core";
+import { coreEntry, type StoredEntry } from "../db/map.ts";
+import {
+	SETTING_KEYS,
+	householdSettings,
+	settingCentsHistory,
+	type HouseholdSettings,
+} from "../db/settings.ts";
+import { ApiError } from "./errors.ts";
+import type { Household } from "./load.ts";
+
+/** What an entry is to the mortgage pot: its saved movement kind, else what its note says. */
+export function entryMortgageKind(
+	entry: StoredEntry,
+	movements: readonly MovementRow[],
+	mortgageWords: readonly string[],
+): MortgageKind | undefined {
+	if (entry.movementKind !== undefined) {
+		if (entry.movementKind === "mortgage borrow") return "borrow";
+		if (entry.movementKind === "mortgage payback") return "payback";
+		return undefined;
+	}
+	return mortgageNoteKind(entry.note, entry.amountCents, movements, mortgageWords);
+}
+
+/** The bank's posted checking balance, or a 409 when it hasn't been reported yet. */
+export function checkingBalanceCents(household: Household): number {
+	const checking = household.accounts.find((a) => a.role === "checking");
+	if (checking === undefined || checking.balanceCents === null) {
+		throw new ApiError(409, "balance_unknown", "The checking balance hasn't been reported by the bank yet.");
+	}
+	return checking.balanceCents;
+}
+
+/** The forecast's input from the stored household, as of `today`. */
+export function forecastInput(
+	household: Household,
+	today: IsoDate,
+	settings: HouseholdSettings = householdSettings(household.settingRows, today),
+): ForecastInput {
+	const entries = household.entries.map((entry): ForecastEntry => {
+		const mortgage = entryMortgageKind(entry, household.movementRows, settings.mortgageWords);
+		return {
+			id: entry.id,
+			date: entry.date,
+			amountCents: entry.amountCents,
+			status: entry.status,
+			note: entry.note,
+			parts: entry.parts,
+			// An entry that names its recurring item but not the schedule's day stands for its own day.
+			...(entry.recurringId === undefined
+				? {}
+				: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
+			...(mortgage === undefined ? {} : { mortgage }),
+		};
+	});
+	const recurring = household.recurring.map((item): ForecastRecurring => ({
+		id: item.id,
+		name: item.name,
+		amountCents: item.amountCents,
+		schedule: item.schedule,
+		...(item.paycheck === undefined ? {} : { paycheck: item.paycheck }),
+		...(mortgageNoteKind(item.name, item.amountCents, household.movementRows, settings.mortgageWords) ===
+		"set-aside"
+			? { setAside: true }
+			: {}),
+	}));
+	return {
+		today,
+		openingCents: checkingBalanceCents(household),
+		entries,
+		recurring,
+		envelopes: household.envelopes,
+		moves: household.moves.map((m) => m.move),
+		setAside: settingCentsHistory(household.settingRows, SETTING_KEYS.setAside),
+	};
+}
+
+export function householdForecast(household: Household, today: IsoDate): Forecast {
+	return buildForecast(forecastInput(household, today));
+}
+
+/** The actual dates mortgage paychecks land on, from two months before `today` to three months after. */
+export function mortgagePaydays(household: Household, today: IsoDate): IsoDate[] {
+	const dates = new Set<IsoDate>();
+	for (const item of household.recurring) {
+		if (item.paycheck !== "mortgage paycheck") continue;
+		for (const { actual } of scheduledDates(item.schedule, addDays(today, -62), addDays(today, 93))) {
+			dates.add(actual);
+		}
+	}
+	return [...dates].sort();
+}
+
+/**
+ * The days (of those given) that are locked: every entry on the day is locked, and the record's ending balance for
+ * the day matches the bank's (today's posted balance, less the bank's posted amounts after the day). Days after today
+ * and days with no entries never lock. Bank amounts are the Posted entries the bank brought in or reconcile confirmed.
+ */
+export function lockedDays(
+	days: readonly IsoDate[],
+	entries: readonly StoredEntry[],
+	today: IsoDate,
+	postedBalanceCents: number,
+): Set<IsoDate> {
+	const locked = new Set<IsoDate>();
+	const bankItems = entries
+		.filter((e) => e.status === "posted" && (e.source === "bank" || e.confirmed))
+		.map((e) => ({ date: e.date, amountCents: e.amountCents }));
+	for (const day of new Set(days)) {
+		if (day > today) continue;
+		const onDay: Entry[] = entries.filter((e) => e.date === day).map(coreEntry);
+		const ending = recordBalanceOnDay(day, today, postedBalanceCents, entries);
+		const bank = bankBalanceOnDay(day, today, postedBalanceCents, bankItems);
+		if (isLockedDay(onDay, ending, bank)) locked.add(day);
+	}
+	return locked;
+}

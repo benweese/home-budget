@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "wrangler dev",
 		"cf-typegen": "wrangler types",
+		"dev:token": "node scripts/stub-token.mjs",
 		"typecheck": "tsc --noEmit -p .",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
@@ -19,7 +20,9 @@
 	},
 	"dependencies": {
 		"@home-budget/core": "*",
+		"@hono/zod-validator": "0.9.1",
 		"drizzle-orm": "0.45.4",
-		"hono": "4.13.22"
+		"hono": "4.13.22",
+		"zod": "4.6.6"
 	}
 }

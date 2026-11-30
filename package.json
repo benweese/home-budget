@@ -25,6 +25,7 @@
 		"app:a11y": "node scripts/app-a11y.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
+		"dev:token": "npm run dev:token -w @home-budget/worker --",
 		"prepare": "git config core.hooksPath .githooks || true"
 	},
 	"devDependencies": {

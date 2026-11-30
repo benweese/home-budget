@@ -1,0 +1,109 @@
+/**
+ * Who may call what: the table every route is listed in. `ADMIN_ACTIONS` names the things only an Admin may do
+ * (Settings, the Reconcile page, the recurring / alias / card / money-movement editors, SimpleFIN, unlocking, weekly
+ * envelope amounts); `API_ROUTES` lists every route with its access. A test fails when a registered route is missing
+ * here (or a row here has no route), so a new route has to be classified, and when a Member can reach an Admin row.
+ */
+
+/** What only an Admin may do, as it reads after "Only an Admin can …". */
+export const ADMIN_ACTIONS = {
+	settings: "see or change Settings",
+	reconcile: "open the Reconcile page",
+	recurring: "see or change the recurring items",
+	aliases: "see or change the aliases",
+	cards: "see or change the cards",
+	movements: "see or change the money movements",
+	simplefin: "see or change the SimpleFIN connection",
+	unlock: "unlock an entry or a day",
+	weeklyAmounts: "see or change weekly envelope amounts",
+} as const;
+
+export type AdminAction = keyof typeof ADMIN_ACTIONS;
+
+const LABELS = new Map<string, string>(Object.entries(ADMIN_ACTIONS));
+
+/** What the action is, as it reads after "Only an Admin can …". */
+export const adminActionLabel = (action: AdminAction): string => LABELS.get(action) ?? action;
+
+/** What a role may open, per admin action (`false` = the route answers 403): for screens to hide what's refused. */
+export function permissionsFor(role: "admin" | "member"): Record<AdminAction, boolean> {
+	const admin = role === "admin";
+	return {
+		settings: admin,
+		reconcile: admin,
+		recurring: admin,
+		aliases: admin,
+		cards: admin,
+		movements: admin,
+		simplefin: admin,
+		unlock: admin,
+		weeklyAmounts: admin,
+	};
+}
+
+export type Method = "GET" | "POST" | "PUT" | "DELETE";
+
+interface PublicRoute {
+	readonly method: Method;
+	readonly path: string;
+	/** No login needed. */
+	readonly access: "public";
+}
+
+interface AnyRoute {
+	readonly method: Method;
+	readonly path: string;
+	/** Any signed-in person; the response may differ by role. */
+	readonly access: "any";
+}
+
+interface AdminRoute {
+	readonly method: Method;
+	readonly path: string;
+	readonly access: "admin";
+	readonly action: AdminAction;
+	/** A write that isn't built yet: it refuses a Member (403) and answers an Admin 501. */
+	readonly stub?: true;
+}
+
+export type RouteAccess = PublicRoute | AnyRoute | AdminRoute;
+
+/** Every route under `/api`, with who may call it. Paths are Hono's (`:id` for a parameter). */
+export const API_ROUTES: readonly RouteAccess[] = [
+	{ method: "GET", path: "/api/health", access: "public" },
+	{ method: "GET", path: "/api/me", access: "any" },
+	{ method: "GET", path: "/api/people", access: "any" },
+	{ method: "GET", path: "/api/entries", access: "any" },
+	{ method: "GET", path: "/api/envelopes", access: "any" },
+	{ method: "GET", path: "/api/forecast", access: "any" },
+	{ method: "GET", path: "/api/balances", access: "any" },
+	{ method: "GET", path: "/api/mortgage", access: "any" },
+	{ method: "GET", path: "/api/job-health", access: "any" },
+	{ method: "GET", path: "/api/dashboard", access: "any" },
+	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
+	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
+	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
+	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
+	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
+	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
+	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
+	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
+	// Writes that come with later work: the guard is in place and tested; nothing is written.
+	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
+	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },
+	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases", stub: true },
+	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
+	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
+	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin", stub: true },
+	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
+	{ method: "DELETE", path: "/api/simplefin", access: "admin", action: "simplefin", stub: true },
+	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock", stub: true },
+	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
+	{
+		method: "PUT",
+		path: "/api/envelopes/:id/weekly-amounts",
+		access: "admin",
+		action: "weeklyAmounts",
+		stub: true,
+	},
+];
