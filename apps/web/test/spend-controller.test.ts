@@ -280,22 +280,18 @@ describe("Add it", () => {
 
 	it("after a No is confirmed, any outcome that isn't a write leaves the question closed", async () => {
 		expect((await ready({ scenario: "lock" })).ctrl.confirmingLog.value).toBe(false);
+		const yes = partnerCheck(
+			partnerSnapshot(),
+			{ amountCents: 2_000, note: "shoes", date: "2026-12-03" },
+			demoNow,
+		);
+		if (!yes.ok) throw new Error("no answer");
 		const outcomes: ((m: MockDataSource) => DataSource)[] = [
 			(m) => ({ ...m, addEntry: () => Promise.reject(new Error("offline")) }),
 			(m) => ({ ...m, addEntry: () => Promise.resolve({ kind: "problem", problems: ["Nope."] }) }),
 			(m) => ({
 				...m,
-				addEntry: async () => {
-					const again = await m.addEntry({
-						amountCents: 2_000,
-						note: "shoes",
-						date: "2026-12-03",
-						requestId: "x",
-					});
-					return again.kind === "write"
-						? { kind: "problem", problems: ["Nope."] }
-						: { kind: "changed", message: "Changed.", check: again.check };
-				},
+				addEntry: () => Promise.resolve({ kind: "changed", message: "Changed.", check: yes }),
 			}),
 		];
 		for (const wrap of outcomes) {

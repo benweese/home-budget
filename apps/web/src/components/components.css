@@ -224,9 +224,10 @@
    next to the words shows the state. */
 .hb-choice input {
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
+	/* Out over the label's border too (1px, or 2px when chosen), so the input is the whole 44px box. */
+	inset: -2px;
+	width: calc(100% + 4px);
+	height: calc(100% + 4px);
 	margin: 0;
 	opacity: 0;
 	cursor: pointer;

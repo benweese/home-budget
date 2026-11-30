@@ -103,8 +103,10 @@ test("a choice field is a labelled radio group: arrow keys move, each choice is 
 	await expect.element(today).toBeChecked();
 	await expect.element(pick).not.toBeChecked();
 	for (const radio of [today, pick]) {
-		const box = radio.element().closest("label")?.getBoundingClientRect();
-		expect(box?.height).toBeGreaterThanOrEqual(44);
+		// The input itself (what a target-size check measures) fills the whole choice, checked or not.
+		const box = radio.element().getBoundingClientRect();
+		expect(box.height).toBeGreaterThanOrEqual(44);
+		expect(box.width).toBeGreaterThanOrEqual(44);
 	}
 	today.element().focus();
 	await userEvent.keyboard("{ArrowRight}");
