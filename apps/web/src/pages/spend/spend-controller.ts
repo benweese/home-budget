@@ -52,6 +52,8 @@ export type When = "today" | "pick";
 
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
 const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
+const BEHIND = " The numbers below may be out of date: reload the page.";
+const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" : "."}${BEHIND}`;
 const NOTE_UNWRITABLE = "Couldn't reach the server, so the note wasn't saved. Try again.";
 
 /** A fresh id for one Add it (a retry reuses it). */
@@ -77,6 +79,9 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const dayError = signal<string | undefined>(undefined);
 	/** The core's reasons a request can't be checked (a day out of range, the app's limit…). */
 	const problems = signal<readonly string[]>([]);
+	/** After a Check that couldn't run: the field to move focus to (a new `seq` each time, so it moves again). */
+	const invalid = signal<{ readonly field: "amount" | "day"; readonly seq: number } | undefined>(undefined);
+	let invalidSeq = 0;
 
 	// The answer and Add it.
 	const checked = signal<Checked | undefined>(undefined);
@@ -116,12 +121,16 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		}
 	};
 
-	/** Reads again without hiding the page (after a write); a failure keeps what is on screen. */
-	const refresh = async (): Promise<void> => {
+	/**
+	 * Reads again without hiding the page (after a write). A failure keeps what is on screen and says so by
+	 * returning false: the write itself already happened, so the caller adds a line that the page may be behind.
+	 */
+	const refresh = async (): Promise<boolean> => {
 		try {
 			load.value = { kind: "ready", ...(await readNow()) };
+			return true;
 		} catch {
-			// Keep the page as it is: the write itself already succeeded.
+			return false;
 		}
 	};
 
@@ -154,7 +163,11 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			amountError.value = "problem" in parsed ? parsed.problem : undefined;
 			dayError.value = picked === undefined ? "Pick a day." : undefined;
 		});
-		if ("problem" in parsed || picked === undefined) return;
+		if ("problem" in parsed || picked === undefined) {
+			invalidSeq += 1;
+			invalid.value = { field: "problem" in parsed ? "amount" : "day", seq: invalidSeq };
+			return;
+		}
 		const request: SpendRequest = {
 			amountCents: parsed.cents,
 			note: note.value,
@@ -208,32 +221,44 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			requestId: current.requestId,
 		};
 		adding.value = true;
+		// The answer on screen when Add it was pressed: if the person has edited or re-checked since, a late reply
+		// must not replace what they are now looking at.
+		const stillShown = (): boolean => checked.value?.seq === current.seq;
 		try {
 			const result = await source.addEntry(request);
 			if (result.kind === "write") {
+				const fresh = await refresh();
+				const text = fresh ? result.message : withBehind(result.message);
 				batch(() => {
-					clearAnswer();
-					resetForm();
-					say({ kind: "added", text: result.message });
+					if (stillShown()) {
+						clearAnswer();
+						resetForm();
+					}
+					say({ kind: "added", text });
 				});
-				await refresh();
 			} else if (result.kind === "changed") {
-				batch(() => {
-					confirmingLog.value = false;
-					checked.value = makeChecked(current.request, result.check, { kind: "open" });
-					say({ kind: "changed", text: result.message });
-				});
-			} else {
+				// The numbers moved under the answer: read them again, so the next Check starts from fresh ones.
+				await refresh();
+				if (stillShown()) {
+					batch(() => {
+						confirmingLog.value = false;
+						checked.value = makeChecked(current.request, result.check, { kind: "open" });
+						say({ kind: "changed", text: result.message });
+					});
+				}
+			} else if (stillShown()) {
 				batch(() => {
 					confirmingLog.value = false;
 					say({ kind: "problem", problems: result.problems });
 				});
 			}
 		} catch (error) {
-			batch(() => {
-				confirmingLog.value = false;
-				say({ kind: "problem", problems: [messageOf(error, UNWRITABLE)] });
-			});
+			if (stillShown()) {
+				batch(() => {
+					confirmingLog.value = false;
+					say({ kind: "problem", problems: [messageOf(error, UNWRITABLE)] });
+				});
+			}
 		} finally {
 			adding.value = false;
 		}
@@ -249,12 +274,12 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 				text: noteDrafts.value[row.entryId] ?? "",
 			});
 			if (result.kind === "saved") {
+				const fresh = await refresh();
 				batch(() => {
 					noteErrors.value = { ...noteErrors.value, [row.entryId]: "" };
-					noteNotice.value = result.message;
+					noteNotice.value = fresh ? result.message : withBehind(result.message);
 					noteNoticeSeq.value += 1;
 				});
-				await refresh();
 			} else {
 				noteErrors.value = { ...noteErrors.value, [row.entryId]: result.problems.join(" ") };
 			}
@@ -276,6 +301,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		amountError,
 		dayError,
 		problems,
+		invalid,
 		checked,
 		confirmingLog,
 		adding,

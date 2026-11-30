@@ -55,6 +55,15 @@ export function Result({ ctrl, checked }: { ctrl: SpendController; checked: Chec
 	}, [checked.seq]);
 	const adding = ctrl.adding.value;
 	const confirming = ctrl.confirmingLog.value;
+	// Add it turns into the "Already spent it?" question and back: keep focus with the person each way.
+	const question = useRef<HTMLParagraphElement>(null);
+	const addButton = useRef<HTMLButtonElement>(null);
+	const backToAdd = useRef(false);
+	useLayoutEffect(() => {
+		if (confirming) question.current?.focus();
+		else if (backToAdd.current) addButton.current?.focus();
+		backToAdd.current = false;
+	}, [confirming]);
 	return (
 		<div class="spend-result">
 			<AnswerCard tone={view.tone} icon={view.icon} heading={view.heading} headingRef={heading}>
@@ -88,7 +97,7 @@ export function Result({ ctrl, checked }: { ctrl: SpendController; checked: Chec
 					<p>{view.plan.summary}</p>
 					{confirming ? (
 						<>
-							<p class="spend-confirm">
+							<p ref={question} tabIndex={-1} class="spend-confirm">
 								<strong>Already spent it? Log it anyway?</strong>
 							</p>
 							<div class="spend-actions">
@@ -99,13 +108,20 @@ export function Result({ ctrl, checked }: { ctrl: SpendController; checked: Chec
 								>
 									{adding ? "Adding…" : "Log it anyway"}
 								</Button>
-								<Button variant="secondary" onPress={ctrl.cancelLog}>
+								<Button
+									variant="secondary"
+									onPress={() => {
+										backToAdd.current = true;
+										ctrl.cancelLog();
+									}}
+								>
 									Cancel
 								</Button>
 							</div>
 						</>
 					) : (
 						<Button
+							buttonRef={addButton}
 							onPress={() => {
 								void ctrl.add();
 							}}

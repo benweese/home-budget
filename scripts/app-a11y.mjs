@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 8799;
+// APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
+const PORT = Number(process.env.APP_A11Y_PORT ?? 8799);
 const origin = `http://127.0.0.1:${PORT}`;
 
 const wrangler = spawn(
@@ -28,7 +29,8 @@ let ready = false;
 for (let i = 0; i < 120 && !ready; i++) {
 	try {
 		const res = await fetch(`${origin}/api/health`);
-		ready = res.ok;
+		// Only the Worker answers {status:"ok"}; a stray server on the port would send HTML.
+		ready = res.ok && (res.headers.get("content-type") ?? "").includes("json");
 	} catch {
 		await new Promise((r) => setTimeout(r, 500));
 	}

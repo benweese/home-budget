@@ -6,6 +6,7 @@ import { Banner } from "../../src/components/Banner.tsx";
 import { Button } from "../../src/components/Button.tsx";
 import { ChoiceField } from "../../src/components/ChoiceField.tsx";
 import { DateField } from "../../src/components/DateField.tsx";
+import { LoadStatus } from "../../src/components/LoadStatus.tsx";
 import { LinkButton } from "../../src/components/LinkButton.tsx";
 import { TextField } from "../../src/components/TextField.tsx";
 import { mount } from "./render.tsx";
@@ -131,4 +132,20 @@ test("a date field is a native, labelled date input with its limits and an error
 	await expect.element(input).toHaveAttribute("aria-invalid", "true");
 	await expect.element(input).toHaveAccessibleDescription("Pick a day.");
 	expect(input.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("a load status is a polite status region even when empty; loading is a plain line, an error has words and Try again", async () => {
+	const onRetry = vi.fn();
+	const root = mount(
+		<LoadStatus state="ready" title="Couldn't load" message="Check the connection." onRetry={onRetry} />,
+	);
+	const box = root.querySelector("[role='status']");
+	expect(box?.textContent).toBe("");
+	mount(<LoadStatus state="loading" title="Couldn't load" message="x" onRetry={onRetry} />);
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	mount(<LoadStatus state="error" title="Couldn't load" message="Check the connection." onRetry={onRetry} />);
+	await expect.element(page.getByText("Couldn't load")).toBeVisible();
+	await expect.element(page.getByText("Check the connection.")).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	expect(onRetry).toHaveBeenCalledTimes(1);
 });
