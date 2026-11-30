@@ -39,6 +39,7 @@ import {
 	readTransferLine,
 	reconcileMatch,
 	reconcilePlan,
+	rollPlan,
 	resolveOwner,
 	savingsTransferCheck,
 	scheduledDates,
@@ -51,6 +52,7 @@ import {
 	type BankItem,
 	type Entry,
 	type ReconcileEntry,
+	type RollState,
 	type Envelope,
 	type EnvelopeSummary,
 	type Schedule,
@@ -84,8 +86,6 @@ const NOT_COVERED: Readonly<Record<string, string>> = {
 	"MR-042":
 		"creator-owns is set by the app when an entry is made; core only sees the hand-set owner (MR-040)",
 	"MR-061": "its example uses illustrative balances; cash flow is unit-tested in core",
-	"MR-082": "pending lifecycle: not built yet",
-	"MR-083": "reconcile roll forward: not built yet",
 };
 
 const covered = new Set<string>();
@@ -480,6 +480,75 @@ describe("Pending lifecycle and reconcile", () => {
 			expect(second.adds).toEqual([]);
 			expect(second.updates.map((u) => u.after)).toMatchObject([
 				{ date: "2026-12-03", status: "posted", amountCents: -3_180, previousAmountCents: -2_650 },
+			]);
+		},
+	);
+
+	const unrelated = (day: string): BankItem => ({
+		id: `p-${day}`,
+		amountCents: -1,
+		description: "Unrelated",
+		posted: d(day),
+		pending: false,
+	});
+	const rollOn = (
+		items: BankItem[],
+		kept: ReconcileEntry[],
+		today: string,
+		state: ReadonlyMap<string, RollState>,
+	) => {
+		const w = { from: d("2026-12-01"), to: d(today), today: d(today) };
+		return rollPlan(items, reconcileMatch(items, kept, w, ctx), d(today), state, {
+			rollCapDays: 3,
+			paycheckWords: settings.paycheckWords,
+		});
+	};
+
+	rule(
+		"MR-082",
+		"the $12 Hemlock & Co. pending vanishes Dec 2: Charged again; on Dec 9 it asks Drop this?",
+		() => {
+			const hemlock: ReconcileEntry = {
+				...posted("2026-12-01", -1_200),
+				id: "hem",
+				note: "Hemlock & Co.",
+				status: "pending",
+				confirmed: false,
+			};
+			const dec2 = rollOn([unrelated("2026-12-01")], [hemlock], "2026-12-02", new Map());
+			expect(dec2.vanished).toEqual(["hem"]);
+			expect(dec2.dropAsk).toEqual([]);
+			const charged: ReconcileEntry = { ...hemlock, status: "charged", date: d("2026-12-08") };
+			const dec9 = rollOn([unrelated("2026-12-08")], [charged], "2026-12-09", dec2.nextState);
+			expect(dec9.dropAsk).toEqual([{ entryId: "hem", vanishedOn: "2026-12-02", days: 7 }]);
+		},
+	);
+
+	rule(
+		"MR-083",
+		"the $35 manicure from Sat Dec 5 rolls to Tue Dec 8 and Wed Dec 9, then stays as Didn't post",
+		() => {
+			const manicure = entries.find((e) => e.note === "Thing's manicure");
+			if (!manicure) throw new Error("no manicure");
+			const e: ReconcileEntry = { ...manicure, id: "mani", source: "typed", confirmed: false };
+			const tue = rollOn([unrelated("2026-12-07")], [e], "2026-12-08", new Map());
+			expect(tue.moves).toEqual([{ entryId: "mani", to: "2026-12-08", reason: "not posted" }]);
+			const wed = rollOn(
+				[unrelated("2026-12-08")],
+				[{ ...e, date: d("2026-12-08") }],
+				"2026-12-09",
+				tue.nextState,
+			);
+			expect(wed.moves).toEqual([{ entryId: "mani", to: "2026-12-09", reason: "not posted" }]);
+			const thu = rollOn(
+				[unrelated("2026-12-09")],
+				[{ ...e, date: d("2026-12-09") }],
+				"2026-12-10",
+				wed.nextState,
+			);
+			expect(thu.moves).toEqual([]);
+			expect(thu.didntPost).toEqual([
+				{ entryId: "mani", origin: "2026-12-05", businessDays: 3, paycheck: false },
 			]);
 		},
 	);

@@ -89,9 +89,16 @@ export function spreadPostings(
 
 /** A paycheck: money in whose bank line, or the note of the entry it matched, has one of `paycheckWords` (whole words). */
 export function isPaycheck(bank: BankItem, note: string, paycheckWords: readonly string[]): boolean {
-	if (bank.amountCents <= 0) return false;
-	const texts = [matchWords(note), matchWords(bank.description)];
-	return paycheckWords.some((w) => texts.some((text) => wordsMatch(matchWords(w), text, false)));
+	return (
+		bank.amountCents > 0 &&
+		(hasPaycheckWord(note, paycheckWords) || hasPaycheckWord(bank.description, paycheckWords))
+	);
+}
+
+/** True when `text` has one of `paycheckWords` (whole words). */
+export function hasPaycheckWord(text: string, paycheckWords: readonly string[]): boolean {
+	const words = matchWords(text);
+	return paycheckWords.some((w) => wordsMatch(matchWords(w), words, false));
 }
 
 /**

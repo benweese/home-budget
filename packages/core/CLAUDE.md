@@ -40,6 +40,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   day when it's in another envelope week (`spreadPostings`, `purchaseDate`, `postingCoveredDays`).
 - **Reconcile write plan:** `reconcilePlan(bankItems, match, window, ctx, paycheckWords)` lists adds, updates and
   skipped changes (with the entry rules' reason) for a run; `reconcileNote` writes notes the next run reads back.
+- **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
+  entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
