@@ -369,7 +369,7 @@ describe("the admin's dashboard", () => {
 		expect(source.now()).toEqual(unlockedNow);
 		const h = dashboardHome(await source.dashboardSnapshot(), source.now());
 		expect(h.today).toBe("2026-12-08");
-		expect(mortgage(h)).toMatchObject({ value: "$725.00 of $1,500.00", sub: "In the pot" });
+		expect(mortgage(h)).toMatchObject({ value: "$725.00 of $1,500.00 · borrowable", sub: "" });
 		expect(h.banner).toBeUndefined();
 		expect(h.verdict.tone).toBe("good");
 	});

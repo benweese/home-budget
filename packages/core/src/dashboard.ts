@@ -10,7 +10,9 @@
  *   Reconcile link is there but disabled, with the reason in words.
  * - The verdict follows the Sheet: the days the checking balance ends below zero from today on (0 good, 1-2 tight,
  *   3 or more bad). The days under the cushion are reported next to it, not instead of it.
- * - "Checking today" is the bank's posted balance at the end of today, the forecast's own opening balance.
+ * - "Checking today" is today's end-of-day balance in the forecast (what the Sheet's cell shows: the bank's posted
+ *   balance less what hasn't posted yet and the envelope reserves). The bank's posted balance stays available as
+ *   `numbers.inBankCents`.
  * - Layout is data (`dashboardLayout`): ordered widget ids with an on-mobile flag. The reserved spots (hidden flags,
  *   Ask Bob) are in it with `shown: false`; they have no behaviour.
  */
@@ -21,8 +23,9 @@ import {
 	amountInForce,
 	buildForecast,
 	daysUnder,
-	nextPayday,
+	nextPaydayDay,
 	paydayCents,
+	paydayChecks,
 	scariestDay,
 	type Forecast,
 	type SetAsideAmount,
@@ -189,12 +192,14 @@ export interface DashboardTile {
 
 /** The numbers behind the tiles, for a page that wants them as data. */
 export interface DashboardNumbers {
-	/** The bank's posted checking balance at the end of today. */
+	/** Today's end-of-day balance in the forecast: the "Checking today" tile. */
 	readonly checkingCents: number;
+	/** The bank's posted checking balance at the end of today (before what hasn't posted and the reserves). */
+	readonly inBankCents: number;
 	/** The lowest ending balance from today on; the earliest day on a tie. */
 	readonly scariest: { readonly date: IsoDate; readonly cents: number };
-	/** The first payday after today; none when no paycheck is set up. */
-	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number };
+	/** The first payday after today; none when no paycheck is set up. `checks` = how many paychecks land that day. */
+	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number; readonly checks: number };
 	readonly mortgage: {
 		readonly locked: boolean;
 		/** The day the lock ends (the next mortgage payday); none when locked and no mortgage payday is set up. */
@@ -240,10 +245,10 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 				id: "mortgage",
 				label: "Mortgage",
 				value:
-					m.targetCents === undefined
+					(m.targetCents === undefined
 						? formatMoney(m.potCents)
-						: `${formatMoney(m.potCents)} of ${formatMoney(m.targetCents)}`,
-				sub: m.targetCents === undefined ? "Set the escrow amount in Settings" : "In the pot",
+						: `${formatMoney(m.potCents)} of ${formatMoney(m.targetCents)}`) + " · borrowable",
+				sub: m.targetCents === undefined ? "Set the escrow amount in Settings" : "",
 				dimmed,
 			};
 	return [
@@ -259,7 +264,10 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 			id: "next-payday",
 			label: "Next payday",
 			value: pay === undefined ? "None set up yet" : formatDay(pay.date),
-			sub: pay === undefined ? "" : `+${formatMoney(pay.cents)}`,
+			sub:
+				pay === undefined
+					? ""
+					: `+${formatMoney(pay.cents)}${pay.checks > 1 ? ` (${String(pay.checks)} checks)` : ""}`,
 			dimmed,
 		},
 		mortgageTile,
@@ -294,6 +302,8 @@ export interface ChartPayday {
 	readonly date: IsoDate;
 	/** What the day's paychecks add up to (0 when today's already posted). */
 	readonly cents: number;
+	/** How many paychecks land that day. */
+	readonly checks: number;
 	/** A mortgage paycheck: it moves the lock window. */
 	readonly mortgage: boolean;
 }
@@ -339,28 +349,35 @@ function chartOf(forecast: Forecast, cushionCents: number): BalanceChart {
 	});
 	const paydays = days.flatMap((day, index): ChartPayday[] =>
 		day.flags.payday
-			? [{ index, date: day.date, cents: paydayCents(day), mortgage: day.flags.mortgagePayday }]
+			? [
+					{
+						index,
+						date: day.date,
+						cents: paydayCents(day),
+						checks: paydayChecks(day),
+						mortgage: day.flags.mortgagePayday,
+					},
+				]
 			: [],
 	);
 	const values = [...points.map((p) => p.cents), cushionCents, 0];
-	let low = Math.min(...values);
+	const low = Math.min(...values);
 	let high = Math.max(...values);
-	// A flat chart still gets a height.
-	if (low === high) {
-		low -= 100;
-		high += 100;
-	}
+	// A flat chart (every value 0) still gets a height.
+	if (low === high) high += 100;
 	const room = Math.ceil(((high - low) * CHART_PADDING_PERCENT) / 100);
 	const lowest = scariestDay(forecast);
 	const highest = points.reduce((a, b) => (b.cents > a.cents ? b : a));
 	const below = points.filter((p) => p.belowZero).length;
+	const underCushion = points.filter((p) => p.underCushion).length;
 	return {
 		points,
 		bands,
 		paydays,
 		todayIndex: 0,
 		cushionCents,
-		yMinCents: low - room,
+		// Room goes below only when a balance does: a chart that never goes negative starts at 0.
+		yMinCents: below === 0 ? low : low - room,
 		yMaxCents: high + room,
 		summary:
 			`Checking balance from ${formatDay(forecast.today)} to ${formatDay(forecast.last)}. ` +
@@ -369,7 +386,9 @@ function chartOf(forecast: Forecast, cushionCents: number): BalanceChart {
 			(below === 0
 				? "It never goes below zero. "
 				: `It ends below zero on ${String(below)} ${plural(below, "day", "days")}. `) +
-			`The cushion is ${formatMoney(cushionCents)}.`,
+			(underCushion === 0
+				? `It never goes under the ${formatMoney(cushionCents)} cushion.`
+				: `It ends under the ${formatMoney(cushionCents)} cushion on ${String(underCushion)} ${plural(underCushion, "day", "days")}.`),
 	};
 }
 
@@ -446,7 +465,7 @@ function jobHealthOf(
 
 export interface NeedsNoteLine {
 	readonly count: number;
-	/** "2 Venmo/Zelle payments need a note — Morticia can add them on her page."; "" when none. */
+	/** "2 Venmo/Zelle payments need a note — Morticia can add them on their own page."; "" when none. */
 	readonly text: string;
 	/** Who adds them: the household's member; none when there is no member. */
 	readonly partnerName?: string;
@@ -457,10 +476,10 @@ function needsNoteOf(count: number, viewerIsAdmin: boolean, partnerName: string 
 	const one = count === 1;
 	const head = `${String(count)} Venmo/Zelle ${one ? "payment needs" : "payments need"} a note`;
 	const tail = !viewerIsAdmin
-		? ` — add ${one ? "it" : "them"} on your page.`
+		? ` — add ${one ? "it" : "them"} on your own page.`
 		: partnerName === undefined
 			? "."
-			: ` — ${partnerName} can add ${one ? "it" : "them"} on her page.`;
+			: ` — ${partnerName} can add ${one ? "it" : "them"} on their own page.`;
 	return { count, text: `${head}${tail}`, ...(partnerName === undefined ? {} : { partnerName }) };
 }
 
@@ -557,11 +576,14 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 	const forecast = buildForecast({ ...snapshot.ledger, today });
 	const { viewer, admin } = home;
 	const stale = home.freshness.stale;
-	const pay = nextPayday(forecast);
+	const payDay = nextPaydayDay(forecast);
 	const numbers: DashboardNumbers = {
-		checkingCents: forecast.openingCents,
+		checkingCents: forecast.days.at(0)?.endingCents ?? forecast.openingCents,
+		inBankCents: forecast.openingCents,
 		scariest: scariestDay(forecast),
-		...(pay === undefined ? {} : { nextPayday: pay }),
+		...(payDay === undefined
+			? {}
+			: { nextPayday: { date: payDay.date, cents: paydayCents(payDay), checks: paydayChecks(payDay) } }),
 		mortgage: mortgageFacts(forecast, snapshot.escrow),
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");

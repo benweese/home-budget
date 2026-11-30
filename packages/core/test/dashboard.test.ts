@@ -242,6 +242,32 @@ describe("the tiles", () => {
 		});
 	});
 
+	it("shows today's end-of-day balance as Checking today, and keeps the posted balance beside it", () => {
+		const s = withLedger({ entries: [planned("rent", "2026-12-03", -26_500, "Rent")] });
+		const h = home(s);
+		expect(tile(h, "checking")?.value).toBe("$9,735.00");
+		expect(h.numbers).toMatchObject({ checkingCents: 973_500, inBankCents: 1_000_000 });
+	});
+
+	it("counts the checks when several paychecks land on the next payday", () => {
+		const s = withLedger({
+			recurring: [
+				monthly("pay-a", "Dividends", 4, 310_000),
+				monthly("pay-b", "Royalties", 4, 200_000),
+				monthly("pay-c", "Gallery", 18, 145_000, false),
+			],
+		});
+		const h = home(s);
+		expect(tile(h, "next-payday")).toMatchObject({ value: "Fri, Dec 4", sub: "+$5,100.00 (2 checks)" });
+		expect(h.numbers.nextPayday).toEqual({ date: "2026-12-04", cents: 510_000, checks: 2 });
+		expect(h.chart.paydays.at(0)).toMatchObject({ date: "2026-12-04", checks: 2 });
+		// A paycheck of nothing isn't a check.
+		const zero = home(withLedger({ recurring: [monthly("a", "A", 4, 310_000), monthly("b", "B", 4, 0)] }));
+		expect(zero.numbers.nextPayday?.checks).toBe(1);
+		const single = home(withLedger({ recurring: mortgagePaydays }));
+		expect(tile(single, "next-payday")?.sub).toBe("+$3,100.00");
+	});
+
 	it("says so when no payday is set up", () => {
 		const h = home();
 		expect(tile(h, "next-payday")).toMatchObject({ value: "None set up yet", sub: "" });
@@ -301,8 +327,8 @@ describe("the tiles", () => {
 			expect(tile(h, "mortgage")).toEqual({
 				id: "mortgage",
 				label: "Mortgage",
-				value: "$725.00 of $1,500.00",
-				sub: "In the pot",
+				value: "$725.00 of $1,500.00 · borrowable",
+				sub: "",
 				dimmed: false,
 			});
 		});
@@ -323,7 +349,7 @@ describe("the tiles", () => {
 			const noTarget = home({ ...open, escrow: [] }, tuesday);
 			expect(noTarget.numbers.mortgage.targetCents).toBeUndefined();
 			expect(tile(noTarget, "mortgage")).toMatchObject({
-				value: "$725.00",
+				value: "$725.00 · borrowable",
 				sub: "Set the escrow amount in Settings",
 			});
 			const dated = {
@@ -348,7 +374,7 @@ describe("the tiles", () => {
 
 		it("a Member sees the same tile: the pot, never the trust (the snapshot has no trust balance)", () => {
 			const member = home({ ...open, viewerId: "morticia" }, tuesday);
-			expect(tile(member, "mortgage")?.value).toBe("$725.00 of $1,500.00");
+			expect(tile(member, "mortgage")?.value).toBe("$725.00 of $1,500.00 · borrowable");
 			expect(Object.keys(base).some((k) => /trust/i.test(k))).toBe(false);
 		});
 	});
@@ -450,9 +476,9 @@ describe("the balance chart", () => {
 			recurring: [...mortgagePaydays, monthly("gallery", "Gallery", 15, 145_000, false)],
 		});
 		expect(home(s).chart.paydays.slice(0, 3)).toEqual([
-			{ index: 1, date: "2026-12-04", cents: 310_000, mortgage: true },
-			{ index: 12, date: "2026-12-15", cents: 145_000, mortgage: false },
-			{ index: 15, date: "2026-12-18", cents: 200_000, mortgage: true },
+			{ index: 1, date: "2026-12-04", cents: 310_000, checks: 1, mortgage: true },
+			{ index: 12, date: "2026-12-15", cents: 145_000, checks: 1, mortgage: false },
+			{ index: 15, date: "2026-12-18", cents: 200_000, checks: 1, mortgage: true },
 		]);
 		expect(home().chart.paydays).toEqual([]);
 	});
@@ -460,11 +486,11 @@ describe("the balance chart", () => {
 	it("gives the y-domain in whole cents: the balances, the cushion and zero, with 8% room each side", () => {
 		expect(CHART_PADDING_PERCENT).toBe(8);
 		const flat = home().chart;
-		// 0 to $10,000.00: 8% of 1,000,000 is 80,000 cents.
-		expect([flat.yMinCents, flat.yMaxCents]).toEqual([-80_000, 1_080_000]);
+		// A chart that never goes negative starts at 0, with the room (8% of 1,000,000 is 80,000 cents) only above.
+		expect([flat.yMinCents, flat.yMaxCents]).toEqual([0, 1_080_000]);
 		// Room rounds up to a whole cent: 8% of 1,000,001 is 80,000.08.
 		const odd = home(withLedger({ openingCents: 1_000_001 })).chart;
-		expect([odd.yMinCents, odd.yMaxCents]).toEqual([-80_001, 1_080_002]);
+		expect([odd.yMinCents, odd.yMaxCents]).toEqual([0, 1_080_002]);
 		// A balance below zero and one above the highest cushion.
 		const wide = home(
 			withLedger({
@@ -479,20 +505,20 @@ describe("the balance chart", () => {
 		const s = withLedger({ openingCents: 5_000_000 }, { cushionCents: 9_000_000 });
 		const chart = home(s).chart;
 		expect(chart.yMaxCents).toBe(9_000_000 + 720_000);
-		expect(chart.yMinCents).toBe(-720_000);
+		expect(chart.yMinCents).toBe(0);
 	});
 
 	it("gives a flat chart a height", () => {
 		const s = withLedger({ openingCents: 0 }, { cushionCents: 0 });
 		const chart = home(s).chart;
-		expect([chart.yMinCents, chart.yMaxCents]).toEqual([-116, 116]);
+		expect([chart.yMinCents, chart.yMaxCents]).toEqual([0, 108]);
 	});
 
 	it("is also in words, so it isn't image-only", () => {
 		expect(home().chart.summary).toBe(
 			"Checking balance from Thu, Dec 3 to Tue, Mar 2. The first day ends at $10,000.00. " +
 				"The lowest is $10,000.00 on Thu, Dec 3; the highest is $10,000.00 on Thu, Dec 3. " +
-				"It never goes below zero. The cushion is $500.00.",
+				"It never goes below zero. It never goes under the $500.00 cushion.",
 		);
 		const s = withLedger({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
@@ -505,6 +531,13 @@ describe("the balance chart", () => {
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
 		});
 		expect(home(two).chart.summary).toContain("It ends below zero on 2 days.");
+		expect(home(two).chart.summary).toContain("It ends under the $500.00 cushion on 2 days.");
+		const one = withLedger({
+			entries: [planned("dip", "2026-12-05", -960_000), planned("back", "2026-12-06", 960_000)],
+		});
+		expect(home(one).chart.summary).toContain(
+			"It never goes below zero. It ends under the $500.00 cushion on 1 day.",
+		);
 	});
 });
 
@@ -673,11 +706,11 @@ describe("the needs-a-note line", () => {
 		const one = home(withLedger({ entries: [venmo("a", "2026-11-28")] })).needsNote;
 		expect(one).toEqual({
 			count: 1,
-			text: "1 Venmo/Zelle payment needs a note — Morticia can add it on her page.",
+			text: "1 Venmo/Zelle payment needs a note — Morticia can add it on their own page.",
 			partnerName: "Morticia",
 		});
 		const two = home(withLedger({ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] })).needsNote;
-		expect(two.text).toBe("2 Venmo/Zelle payments need a note — Morticia can add them on her page.");
+		expect(two.text).toBe("2 Venmo/Zelle payments need a note — Morticia can add them on their own page.");
 	});
 
 	it("looks back 45 days, like Partner's page", () => {
@@ -690,9 +723,9 @@ describe("the needs-a-note line", () => {
 			{ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] },
 			{ viewerId: "morticia" },
 		);
-		expect(home(s).needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your page.");
+		expect(home(s).needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your own page.");
 		const one = withLedger({ entries: [venmo("a", "2026-11-28")] }, { viewerId: "morticia" });
-		expect(home(one).needsNote.text).toBe("1 Venmo/Zelle payment needs a note — add it on your page.");
+		expect(home(one).needsNote.text).toBe("1 Venmo/Zelle payment needs a note — add it on your own page.");
 	});
 
 	it("doesn't name a partner when the household has none", () => {

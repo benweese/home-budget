@@ -348,17 +348,28 @@ export function scariestDay(forecast: Forecast): DailyBalance {
 
 /** The first payday after today and what the day's paychecks add up to (today's pay is already in the balance). */
 export function nextPayday(forecast: Forecast): DailyBalance | undefined {
-	const day = forecast.days.find((d) => !d.flags.today && d.flags.payday);
+	const day = nextPaydayDay(forecast);
 	return day ? { date: day.date, cents: paydayCents(day) } : undefined;
 }
 
-/** What a day's paychecks add up to (money in only; a paycheck already posted today is in the balance, not here). */
+/** The first payday after today as a forecast day (its lines say which paychecks land); none when no payday is set up. */
+export function nextPaydayDay(forecast: Forecast): ForecastDay | undefined {
+	return forecast.days.find((d) => !d.flags.today && d.flags.payday);
+}
+
+/** The paychecks that land on a day (money in only; a paycheck already posted today is in the balance, not here). */
+function paychecksOn(day: ForecastDay): ForecastLine[] {
+	return day.lines.filter((l) => l.kind !== "reserve" && l.paycheck !== undefined && l.amountCents > 0);
+}
+
+/** What a day's paychecks add up to (see {@link paychecksOn}). */
 export function paydayCents(day: ForecastDay): number {
-	return day.lines.reduce(
-		(sum, l) =>
-			l.kind !== "reserve" && l.paycheck !== undefined && l.amountCents > 0 ? sum + l.amountCents : sum,
-		0,
-	);
+	return paychecksOn(day).reduce((sum, l) => sum + l.amountCents, 0);
+}
+
+/** How many paychecks land on a day (a day with two shows "(2 checks)"). */
+export function paydayChecks(day: ForecastDay): number {
+	return paychecksOn(day).length;
 }
 
 /** The days that end under `thresholdCents` (strictly), earliest first. Under 0 is the overdraft days. */
