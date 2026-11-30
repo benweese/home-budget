@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Overnight handoff</title>
+<style>
+:root {
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f27; --muted:#4f5868; --line:#d5d9e0; --accent:#3b44c4; --accent-ink:#ffffff;
+  --good:#17693d; --warn:#8a5a00; --bad:#a3261f; --code-bg:#eceef3; --shot-bg:#16181d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#121419; --card:#1b1e26; --ink:#e9ebf0; --muted:#aab0bd; --line:#363b47; --accent:#9aa3ff; --accent-ink:#10131a;
+    --good:#7bd69c; --warn:#f0c068; --bad:#ff9a92; --code-bg:#252a35; --shot-bg:#0c0d10;
+  }
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:60rem; margin:0 auto; padding:0 16px 4rem; }
+header.top { padding:2rem 0 1rem; }
+h1 { font-size:1.9rem; line-height:1.2; margin:0 0 .4rem; }
+h2 { font-size:1.4rem; margin:2.6rem 0 .6rem; padding-top:.4rem; border-top:1px solid var(--line); }
+h3 { font-size:1.1rem; margin:1.6rem 0 .4rem; }
+h3.grp { font-size:1.25rem; margin-top:2rem; }
+h4 { font-size:1rem; margin:1.3rem 0 .3rem; }
+p, li { overflow-wrap:anywhere; }
+a { color:var(--accent); }
+code { background:var(--code-bg); padding:.1em .35em; border-radius:4px; font-size:.9em; overflow-wrap:anywhere; }
+pre { background:var(--code-bg); padding:.8rem 1rem; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.88rem; line-height:1.5; }
+pre code { background:none; padding:0; }
+.lede { color:var(--muted); margin:.2rem 0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.9rem 1rem; margin:.8rem 0; }
+.tag { display:inline-block; font-size:.78rem; font-weight:600; padding:.05rem .5rem; border-radius:999px; border:1px solid currentColor; vertical-align:middle; }
+.tag.good { color:var(--good); } .tag.warn { color:var(--warn); } .tag.bad { color:var(--bad); }
+nav.toc { display:flex; flex-wrap:wrap; gap:.4rem .9rem; margin:.8rem 0 0; padding:0; list-style:none; }
+nav.toc a { display:inline-block; padding:.3rem 0; }
+ul.plain { padding-left:1.2rem; }
+ul.plain li { margin:.25rem 0; }
+ol.prs { list-style:none; padding:0; margin:.6rem 0; }
+ol.prs li { display:flex; gap:.8rem; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.7rem .9rem; margin:.5rem 0; }
+ol.prs .ord { flex:none; width:1.9rem; height:1.9rem; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-weight:700; display:flex; align-items:center; justify-content:center; font-size:.9rem; }
+ol.prs .meta { color:var(--muted); font-size:.88rem; }
+ol.prs li > div { min-width:0; }
+.diagram { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.8rem; overflow-x:auto; }
+pre.mermaid { background:none; padding:0; margin:0; white-space:pre; font-size:.8rem; }
+.grid { display:grid; gap:14px; margin:.8rem 0; }
+.grid.phone { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); }
+@media (min-width:700px) { .grid.phone { grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); } .frame { max-height:460px; } }
+.grid.desktop { grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
+figure.shot { margin:0; min-width:0; }
+figure.shot a { display:block; }
+.frame { display:block; background:var(--shot-bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; max-height:400px; }
+.desktop .frame { max-height:300px; }
+.frame img { display:block; width:100%; height:auto; }
+figcaption { font-size:.85rem; color:var(--muted); margin-top:.35rem; }
+video { width:100%; max-width:390px; height:auto; display:block; background:#000; border-radius:10px; border:1px solid var(--line); }
+.videos { display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+.videos figure { margin:0; }
+dl.q dt { font-weight:650; margin-top:.9rem; }
+dl.q dd { margin:.15rem 0 0; color:var(--muted); }
+dl.q dd strong { color:var(--ink); }
+.took { color:var(--good); font-weight:650; }
+.note { color:var(--muted); font-size:.92rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>Overnight handoff: Partner&rsquo;s page, the admin dashboard and the API</h1>
+  <p class="lede">All data on this page is the fictional Addams household (Gomez is the admin, Morticia the member). The app name is Budget Ben.</p>
+  <p class="lede">Everything is draft PRs. Nothing is merged, deployed or touched outside this repo. You merge.</p>
+  <nav aria-label="On this page"><ul class="toc">
+    <li><a href="#done">What got done</a></li><li><a href="#prs">PRs in merge order</a></li><li><a href="#diagrams">Diagrams</a></li>
+    <li><a href="#screens">Screenshots</a></li><li><a href="#videos">Videos</a></li><li><a href="#try">Try it yourself</a></li>
+    <li><a href="#questions">Questions for you</a></li><li><a href="#limits">Skipped and honest limits</a></li>
+  </ul></nav>
+</header>
+
+<section id="done">
+<h2>1. What got done</h2>
+<ul class="plain">
+  <li><strong>90-day forecast</strong> in <code>packages/core</code>: pure, tested, nothing stored. The spend check, the chart and the scariest day all read it.</li>
+  <li><strong>Partner&rsquo;s page</strong> (<code>/spend</code>): the &ldquo;Can I spend this?&rdquo; check with every answer (Yes, Ask, No, Unknown, over the envelope with a pull offer), Add it, three envelope cards, and a needs-a-note list that saves a note.</li>
+  <li><strong>Admin dashboard</strong> (<code>/dashboard</code>): a verdict (good / tight / bad), four tiles, savings, a hand-drawn balance chart with a table version, envelopes, and Add a charge. A Member variant. A Switch page menu. <code>/reconcile</code> is a stub.</li>
+  <li><strong>Data source interface</strong> in <code>apps/web</code>: pages read and write through one small interface. Today it is backed by the mocks (writes stay in memory). A second source on the local API is in progress.</li>
+  <li><strong>Local API</strong> (Worker + D1): schema, migrations and seed from the mocks; read routes with roles and a server clock override; page snapshots; the writes are stubs or in progress.</li>
+  <li><strong>Canonical merchants</strong> in core: bank lines and notes resolve to one merchant name, so reconcile stops guessing by words.</li>
+  <li><strong>Phase 13 exit check</strong> and docs update: written, branch pushed. The PR is not open yet (see below).</li>
+  <li>Every PR was reviewed once by a fresh-context reviewer and the fixes pushed. Core logic got a mutation sweep. Accessibility is a gate: native controls, words plus icons (never colour alone), 44px targets, large text, Increase Contrast, forced colours.</li>
+  <li>CI on every PR head I checked: ci, app, docs, gitleaks and the PR-title check are green. The AI review job shows &ldquo;skipped&rdquo; because the PRs are drafts.</li>
+</ul>
+</section>
+
+<section id="prs">
+<h2>2. PRs in merge order</h2>
+<p>Merge from 1 down. Stacks are marked. After a base merges, GitHub retargets the next PR to <code>main</code> if the branch is deleted on merge; otherwise change the base by hand. A PR that &ldquo;carries&rdquo; another has it merged into its branch, and that part of its diff drops out when the other merges. The release PR (0.3.0) was left alone.</p>
+<ol class="prs">
+<li><span class="ord">1</span><div><a href="https://github.com/benweese/home-budget/pull/48">https://github.com/benweese/home-budget/pull/48</a><div class="meta"><code>feat/forecast-90-day</code> into <code>main</code></div><div>Rolling 90-day forecast in core. Base of the Partner and dashboard stack.</div></div></li>
+<li><span class="ord">2</span><div><a href="https://github.com/benweese/home-budget/pull/49">https://github.com/benweese/home-budget/pull/49</a><div class="meta"><code>feat/canonical-merchants</code> into <code>main</code></div><div>Resolve bank lines and notes to canonical merchants (core only). Stands alone.</div></div></li>
+<li><span class="ord">3</span><div><a href="https://github.com/benweese/home-budget/pull/50">https://github.com/benweese/home-budget/pull/50</a><div class="meta"><code>feat/api-data-model</code> into <code>main</code></div><div>D1 schema, migrations and a seed made from the Addams mocks. Base of the API stack.</div></div></li>
+<li><span class="ord">4</span><div><a href="https://github.com/benweese/home-budget/pull/51">https://github.com/benweese/home-budget/pull/51</a><div class="meta"><code>feat/partner-view-model</code> into <code>feat/forecast-90-day</code> <span class="tag warn">stacked on 1</span></div><div>Partner&rsquo;s page view model, the DataSource interface and the mock source.</div></div></li>
+<li><span class="ord">5</span><div><a href="https://github.com/benweese/home-budget/pull/52">https://github.com/benweese/home-budget/pull/52</a><div class="meta"><code>feat/partner-page</code> into <code>feat/partner-view-model</code> <span class="tag warn">stacked on 4</span></div><div>Partner&rsquo;s page UI (<code>/spend</code>).</div></div></li>
+<li><span class="ord">6</span><div><a href="https://github.com/benweese/home-budget/pull/53">https://github.com/benweese/home-budget/pull/53</a><div class="meta"><code>feat/dashboard-view-model</code> into <code>feat/partner-page</code> <span class="tag warn">stacked on 5</span></div><div>Admin dashboard view model and mock data.</div></div></li>
+<li><span class="ord">7</span><div><a href="https://github.com/benweese/home-budget/pull/54">https://github.com/benweese/home-budget/pull/54</a><div class="meta"><code>feat/api-read-routes</code> into <code>feat/api-data-model</code> <span class="tag warn">stacked on 3, carries 1 and 4 merged in</span></div><div>Read API with roles and a server clock override.</div></div></li>
+<li><span class="ord">8</span><div><a href="https://github.com/benweese/home-budget/pull/55">https://github.com/benweese/home-budget/pull/55</a><div class="meta"><code>feat/dashboard-page</code> into <code>feat/dashboard-view-model</code> <span class="tag warn">stacked on 6</span></div><div>The admin dashboard UI (<code>/dashboard</code>), Switch page, <code>/reconcile</code> stub. This is the tip that contains all the UI.</div></div></li>
+<li><span class="ord">9</span><div><strong>Phase 13 docs PR: not opened yet.</strong>
+  <div class="meta"><code>docs/phase-13-exit</code> into <code>feat/dashboard-view-model</code> <span class="tag warn">stacked on 6, carries 2 merged in</span></div>
+  <div>Exit check plus docs update: money rules, README, folder guides, a new ADR 0016. The auto-mode classifier refused to open it twice, so the branch is pushed and the one-line command is yours to run from a checkout of this branch (the body file is in this folder):</div>
+<pre><code>gh api repos/benweese/home-budget/pulls \
+  -f title='docs: Phase 13 exit check and docs update' \
+  -f head=docs/phase-13-exit -f base=feat/dashboard-view-model \
+  -F body=@handoff-assets/pr-docs-phase13-body.md -F draft=true</code></pre></div></li>
+<li><span class="ord">10</span><div><strong>API-backed data source (local only): in progress at handoff time.</strong>
+  <div class="meta"><code>feat/api-data-source</code> <span class="tag warn">stacked on 7 and 8</span></div>
+  <div>It carries everything: the UI, the API, page snapshots, and the writes the pages need (add an entry, save a note, move between envelopes). If the branch is on origin when you read this, a PR may exist for it; if not, it is not ready.</div></div></li>
+</ol>
+<p class="note">Two PRs both number their ADR 0014 (3 and 5). Whichever you merge second needs renumbering to 0015; the docs PR already uses 0016 to leave room.</p>
+</section>
+
+<section id="diagrams">
+<h2>3. Diagrams</h2>
+<h3>How the pieces fit</h3>
+<p>Pages never do money maths. They ask a data source for a snapshot and hand it to a core view model.</p>
+<div class="diagram"><pre class="mermaid">flowchart TB
+  subgraph WEB["apps/web"]
+    SPEND["/spend&lt;br/&gt;Partner's page"]
+    DASH["/dashboard&lt;br/&gt;admin dashboard"]
+    REC["/reconcile&lt;br/&gt;stub"]
+    DS{{"DataSource interface&lt;br/&gt;snapshots in, writes out"}}
+  end
+  CORE["packages/core&lt;br/&gt;view models: partnerHome, partnerCheck,&lt;br/&gt;dashboardHome, forecast&lt;br/&gt;(all money maths, integer cents)"]
+  MOCK["mock source&lt;br/&gt;in-memory writes"]
+  MOCKS["packages/mocks&lt;br/&gt;the Addams household"]
+  APIS["API source&lt;br/&gt;(in progress)"]
+  subgraph EDGE["apps/worker"]
+    API["/api routes: Hono + Zod&lt;br/&gt;roles, X-Now clock"]
+    D1[("D1 database&lt;br/&gt;schema + seed")]
+  end
+  SPEND --&gt; DS
+  DASH --&gt; DS
+  REC --&gt; DS
+  SPEND -- "snapshot in, answer out" --&gt; CORE
+  DASH -- "snapshot in, view out" --&gt; CORE
+  DS --&gt; MOCK
+  MOCK --&gt; MOCKS
+  DS -. "same interface" .-&gt; APIS
+  APIS -.-&gt; API
+  API --&gt; D1
+  API -- "loads rows, calls core" --&gt; CORE</pre></div>
+<h3>PR stack and merge order</h3>
+<p>Solid lines are &ldquo;branches from&rdquo;. Dotted lines are &ldquo;merged into&rdquo;.</p>
+<div class="diagram"><pre class="mermaid">flowchart LR
+  main(["main"])
+  p48["1 · PR 48&lt;br/&gt;90-day forecast"]
+  p49["2 · PR 49&lt;br/&gt;canonical merchants"]
+  p50["3 · PR 50&lt;br/&gt;D1 schema + seed"]
+  p51["4 · PR 51&lt;br/&gt;Partner view model"]
+  p52["5 · PR 52&lt;br/&gt;Partner's page"]
+  p53["6 · PR 53&lt;br/&gt;dashboard view model"]
+  p54["7 · PR 54&lt;br/&gt;read API"]
+  p55["8 · PR 55&lt;br/&gt;dashboard page"]
+  docs["9 · docs PR&lt;br/&gt;Phase 13 exit&lt;br/&gt;(not opened yet)"]
+  src["10 · API data source&lt;br/&gt;(in progress)"]
+  main --&gt; p48 --&gt; p51 --&gt; p52 --&gt; p53 --&gt; p55
+  p53 --&gt; docs
+  main --&gt; p49
+  main --&gt; p50 --&gt; p54
+  p48 -. "merged into" .-&gt; p54
+  p51 -. "merged into" .-&gt; p54
+  p49 -. "merged into" .-&gt; docs
+  p55 --&gt; src
+  p54 --&gt; src</pre></div>
+<p class="note" id="mermaid-note">The diagrams are drawn by Mermaid (pinned version) loaded from a CDN. If you are offline they stay as the text above.</p>
+</section>
+
+<section id="screens">
+<h2>4. Screenshots</h2>
+<p>The app is always dark (a brand rule), so every screenshot is dark; there are no light variants. Increase Contrast, text at 310% and forced colours are shown where they matter. Phone is 390px wide, desktop 1280px. Tap or click any image for the full-size page. Previews show the top of the page.</p>
+<p class="note">Pictured on mock data only. The &ldquo;Connected&rdquo; line at the bottom comes from a stand-in health route in my screenshot server; the real Worker answers the same way.</p>
+
+<h3 class="grp">Partner&rsquo;s page: <code>/spend</code></h3>
+<h4>Every spend-check answer (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/partner-phone-home.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-home.png" width="780" height="3808" alt="Home: the form, next payday, three envelopes, needs-a-note list"></span></a><figcaption>Home: the form, next payday, three envelopes, needs-a-note list</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-yes.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-yes.png" width="780" height="4382" alt="Yes: the lowest the account gets, then Add it"></span></a><figcaption>Yes: the lowest the account gets, then Add it</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-yes-envelope.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-yes-envelope.png" width="780" height="4382" alt="Yes, with an envelope picked: what is left after this"></span></a><figcaption>Yes, with an envelope picked: what is left after this</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-ask.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-ask.png" width="780" height="4838" alt="Ask: needs the mortgage pot, so ask the admin (Text link, copy of the message)"></span></a><figcaption>Ask: needs the mortgage pot, so ask the admin (Text link, copy of the message)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-no.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-no.png" width="780" height="4430" alt="No: would leave the account too low while the mortgage money is locked"></span></a><figcaption>No: would leave the account too low while the mortgage money is locked</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-no-confirm.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-no-confirm.png" width="780" height="4526" alt="No, then Add it anyway: asks &amp;ldquo;Already spent it? Log it anyway?&amp;rdquo;"></span></a><figcaption>No, then Add it anyway: asks &ldquo;Already spent it? Log it anyway?&rdquo;</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-unknown.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-unknown.png" width="780" height="4790" alt="Unknown: a day past what the 90-day forecast reaches"></span></a><figcaption>Unknown: a day past what the 90-day forecast reaches</figcaption></figure></div>
+<h4>Pull offer, Add it and notes (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-pull-offer.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-pull-offer.png" width="780" height="4544" alt="Over the envelope: one button per source envelope, plus No thanks"></span></a><figcaption>Over the envelope: one button per source envelope, plus No thanks</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-pull-accepted.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-pull-accepted.png" width="780" height="4478" alt="Pull accepted: the move is stated before Add it"></span></a><figcaption>Pull accepted: the move is stated before Add it</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-pull-declined.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-pull-declined.png" width="780" height="4526" alt="Pull declined: back to Yes, no move written"></span></a><figcaption>Pull declined: back to Yes, no move written</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-added.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-added.png" width="780" height="3992" alt="After Add it: green confirmation, form cleared"></span></a><figcaption>After Add it: green confirmation, form cleared</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-needs-note-saved.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-needs-note-saved.png" width="780" height="3576" alt="Needs a note: a saved note leaves the list and says so"></span></a><figcaption>Needs a note: a saved note leaves the list and says so</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-problem-amount.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-problem-amount.png" width="780" height="3904" alt="A problem with the amount, said in words under the field"></span></a><figcaption>A problem with the amount, said in words under the field</figcaption></figure></div>
+<h4>States (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/partner-phone-home-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-home-stale.png" width="780" height="4374" alt="Stale numbers: banner, every card dimmed with its date"></span></a><figcaption>Stale numbers: banner, every card dimmed with its date</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-answer-ask-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-answer-ask-stale.png" width="780" height="5130" alt="Check on stale numbers: always Ask, never a pull"></span></a><figcaption>Check on stale numbers: always Ask, never a pull</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-home-empty.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-home-empty.png" width="780" height="2766" alt="Empty: no payday set up, no notes needed"></span></a><figcaption>Empty: no payday set up, no notes needed</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-error.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-error.png" width="780" height="1688" alt="Error: couldn&amp;rsquo;t load, with Try again"></span></a><figcaption>Error: couldn&rsquo;t load, with Try again</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-loading.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-loading.png" width="780" height="1688" alt="Loading"></span></a><figcaption>Loading</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-home-admin.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-home-admin.png" width="780" height="3808" alt="The admin on Partner&amp;rsquo;s page (no Text button: nobody to text)"></span></a><figcaption>The admin on Partner&rsquo;s page (no Text button: nobody to text)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/partner-phone-ask-contrast.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-phone-ask-contrast.png" width="780" height="4838" alt="Increase Contrast on (Ask answer): muted text goes full white, borders stronger"></span></a><figcaption>Increase Contrast on (Ask answer): muted text goes full white, borders stronger</figcaption></figure></div>
+<p class="note">Not pictured: a past-week purchase log. The page has none yet (it needs a &ldquo;who added it&rdquo; marker on entries); a past day is logged with Pick a day, shown in the Ask and Unknown shots. See the questions.</p>
+<h4>Desktop (1280px)</h4>
+<div class="grid desktop"><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-home.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-home.png" width="1280" height="1402" alt="Home"></span></a><figcaption>Home</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-yes.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-yes.png" width="1280" height="1402" alt="Yes"></span></a><figcaption>Yes</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-ask.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-ask.png" width="1280" height="1402" alt="Ask (Copy message shows beside Text on desktop)"></span></a><figcaption>Ask (Copy message shows beside Text on desktop)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-no.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-no.png" width="1280" height="1402" alt="No"></span></a><figcaption>No</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-unknown.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-unknown.png" width="1280" height="1402" alt="Unknown"></span></a><figcaption>Unknown</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-pull-offer.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-pull-offer.png" width="1280" height="1402" alt="Pull offer"></span></a><figcaption>Pull offer</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-answer-pull-accepted.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-answer-pull-accepted.png" width="1280" height="1402" alt="Pull accepted"></span></a><figcaption>Pull accepted</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-added.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-added.png" width="1280" height="1402" alt="Added"></span></a><figcaption>Added</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-needs-note-saved.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-needs-note-saved.png" width="1280" height="1286" alt="Saved note"></span></a><figcaption>Saved note</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-home-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-home-stale.png" width="1280" height="1637" alt="Stale"></span></a><figcaption>Stale</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-home-empty.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-home-empty.png" width="1280" height="904" alt="Empty"></span></a><figcaption>Empty</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-error.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-error.png" width="1280" height="900" alt="Error"></span></a><figcaption>Error</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/partner-desktop-loading.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/partner-desktop-loading.png" width="1280" height="900" alt="Loading"></span></a><figcaption>Loading</figcaption></figure></div>
+
+<h3 class="grp">Admin dashboard: <code>/dashboard</code></h3>
+<h4>Verdict and tiles (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/dash-phone-good.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-good.png" width="780" height="5188" alt="Verdict good: &amp;ldquo;You&amp;rsquo;re okay&amp;rdquo;, mortgage tile locked"></span></a><figcaption>Verdict good: &ldquo;You&rsquo;re okay&rdquo;, mortgage tile locked</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-tight.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-tight.png" width="780" height="5236" alt="Verdict tight: one day below zero"></span></a><figcaption>Verdict tight: one day below zero</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-bad.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-bad.png" width="780" height="5236" alt="Verdict bad: 15 days below zero, hatched stretch on the chart"></span></a><figcaption>Verdict bad: 15 days below zero, hatched stretch on the chart</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-unlocked.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-unlocked.png" width="780" height="5248" alt="Mortgage tile unlocked: the pot against its target"></span></a><figcaption>Mortgage tile unlocked: the pot against its target</figcaption></figure></div>
+<h4>The chart (phone)</h4>
+<p>Weekend shading covers Saturday to Monday (the bank&rsquo;s clearing weekend); bank holidays are brighter with a mark under them. The dashed line is the cushion. Below-zero days are hatched and labelled in words.</p>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/dash-phone-chart-tight.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-chart-tight.png" width="720" height="1150" alt="Chart, tight: below-zero patch, cushion line, weekend and holiday bands, paydays"></span></a><figcaption>Chart, tight: below-zero patch, cushion line, weekend and holiday bands, paydays</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-chart-bad.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-chart-bad.png" width="720" height="1150" alt="Chart, bad: a long below-zero stretch"></span></a><figcaption>Chart, bad: a long below-zero stretch</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-numbers-open.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-numbers-open.png" width="720" height="3300" alt="&amp;ldquo;Show the numbers&amp;rdquo; open: the same chart as a table (first rows shown; it runs 90 days)"></span></a><figcaption>&ldquo;Show the numbers&rdquo; open: the same chart as a table (first rows shown; it runs 90 days)</figcaption></figure></div>
+<h4>Add a charge, states, Member variant, /reconcile (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/dash-phone-add-problem.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-add-problem.png" width="780" height="5284" alt="Add a charge: a problem, said in words"></span></a><figcaption>Add a charge: a problem, said in words</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-added.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-added.png" width="780" height="5364" alt="Add a charge: added, Eating out drops"></span></a><figcaption>Add a charge: added, Eating out drops</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-stale.png" width="780" height="5794" alt="Stale: banner, dimmed tiles, bank warning"></span></a><figcaption>Stale: banner, dimmed tiles, bank warning</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-empty.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-empty.png" width="780" height="5088" alt="Empty: nothing set up (no payday), so the forecast falls"></span></a><figcaption>Empty: nothing set up (no payday), so the forecast falls</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-error.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-error.png" width="780" height="1688" alt="Error"></span></a><figcaption>Error</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-loading.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-loading.png" width="780" height="1688" alt="Loading"></span></a><figcaption>Loading</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-member.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-member.png" width="780" height="5308" alt="Member variant: Reconcile is a dashed button with its reason beside it"></span></a><figcaption>Member variant: Reconcile is a dashed button with its reason beside it</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-member-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-member-stale.png" width="780" height="5962" alt="Member variant, stale"></span></a><figcaption>Member variant, stale</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-reconcile-admin.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-reconcile-admin.png" width="780" height="1688" alt="/reconcile as the admin: a stub, &amp;ldquo;coming in a later phase&amp;rdquo;"></span></a><figcaption>/reconcile as the admin: a stub, &ldquo;coming in a later phase&rdquo;</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-reconcile-member.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-reconcile-member.png" width="780" height="1688" alt="/reconcile as the member: &amp;ldquo;Not available&amp;rdquo;"></span></a><figcaption>/reconcile as the member: &ldquo;Not available&rdquo;</figcaption></figure></div>
+<h4>Large text, forced colours, Increase Contrast (phone)</h4>
+<div class="grid phone"><figure class="shot phone"><a href="handoff-assets/img/dash-phone-good-310pct.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-good-310pct.png" width="780" height="4400" alt="Text at 310% (good): everything wraps whole words, nothing scrolls sideways (top of page shown)"></span></a><figcaption>Text at 310% (good): everything wraps whole words, nothing scrolls sideways (top of page shown)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-bad-310pct.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-bad-310pct.png" width="780" height="4400" alt="Text at 310% (bad)"></span></a><figcaption>Text at 310% (bad)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-member-310pct.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-member-310pct.png" width="780" height="4400" alt="Text at 310% (member)"></span></a><figcaption>Text at 310% (member)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-good-forced.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-good-forced.png" width="780" height="5204" alt="Forced colours (good)"></span></a><figcaption>Forced colours (good)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-tight-forced.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-tight-forced.png" width="780" height="5252" alt="Forced colours (tight)"></span></a><figcaption>Forced colours (tight)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-bad-forced.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-bad-forced.png" width="780" height="5252" alt="Forced colours (bad)"></span></a><figcaption>Forced colours (bad)</figcaption></figure><figure class="shot phone"><a href="handoff-assets/img/dash-phone-tight-contrast.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-phone-tight-contrast.png" width="780" height="5236" alt="Increase Contrast on (tight)"></span></a><figcaption>Increase Contrast on (tight)</figcaption></figure></div>
+<h4>Desktop (1280px)</h4>
+<div class="grid desktop"><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-good.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-good.png" width="1920" height="3021" alt="Good: tiles in a row, Owed to family beside Savings, chart, envelopes beside Add a charge"></span></a><figcaption>Good: tiles in a row, Owed to family beside Savings, chart, envelopes beside Add a charge</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-tight.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-tight.png" width="1920" height="3021" alt="Tight"></span></a><figcaption>Tight</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-bad.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-bad.png" width="1920" height="3021" alt="Bad"></span></a><figcaption>Bad</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-unlocked.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-unlocked.png" width="1920" height="3030" alt="Mortgage unlocked"></span></a><figcaption>Mortgage unlocked</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-chart-good.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-chart-good.png" width="1920" height="968" alt="Chart close-up (good)"></span></a><figcaption>Chart close-up (good)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-chart-bad.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-chart-bad.png" width="1920" height="968" alt="Chart close-up (bad)"></span></a><figcaption>Chart close-up (bad)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-numbers-open.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-numbers-open.png" width="1920" height="2308" alt="Numbers table open (first rows)"></span></a><figcaption>Numbers table open (first rows)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-menu-open.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-menu-open.png" width="1920" height="525" alt="Switch page menu open (top of the page)"></span></a><figcaption>Switch page menu open (top of the page)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-add-problem.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-add-problem.png" width="1920" height="3057" alt="Add a charge: problem"></span></a><figcaption>Add a charge: problem</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-added.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-added.png" width="1920" height="3117" alt="Add a charge: added"></span></a><figcaption>Add a charge: added</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-stale.png" width="1920" height="3350" alt="Stale"></span></a><figcaption>Stale</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-empty.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-empty.png" width="1920" height="2994" alt="Empty"></span></a><figcaption>Empty</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-error.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-error.png" width="1920" height="1350" alt="Error"></span></a><figcaption>Error</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-loading.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-loading.png" width="1920" height="1350" alt="Loading"></span></a><figcaption>Loading</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-member.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-member.png" width="1920" height="3021" alt="Member variant"></span></a><figcaption>Member variant</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-member-stale.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-member-stale.png" width="1920" height="3350" alt="Member variant, stale"></span></a><figcaption>Member variant, stale</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-reconcile-admin.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-reconcile-admin.png" width="1920" height="1350" alt="/reconcile, admin (stub)"></span></a><figcaption>/reconcile, admin (stub)</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-reconcile-member.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-reconcile-member.png" width="1920" height="1350" alt="/reconcile, member"></span></a><figcaption>/reconcile, member</figcaption></figure><figure class="shot desktop"><a href="handoff-assets/img/dash-desktop-bad-forced.png" target="_blank" rel="noopener"><span class="frame"><img loading="lazy" src="handoff-assets/img/dash-desktop-bad-forced.png" width="1920" height="3030" alt="Forced colours (bad)"></span></a><figcaption>Forced colours (bad)</figcaption></figure></div>
+</section>
+
+<section id="videos">
+<h2>5. Videos</h2>
+<p>Short, silent phone recordings (390 by 844) of the built app on mock data. The white dot is a pointer I added so you can see where a tap lands; it is not part of the app.</p>
+<div class="videos">
+<figure><video controls muted playsinline preload="none" poster="handoff-assets/video/partner-yes-add-it-poster.png"><source src="handoff-assets/video/partner-yes-add-it.webm" type="video/webm"></video>
+<figcaption><strong>A.</strong> Partner&rsquo;s page: check a spend, get Yes, press Add it. (24 s)</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="handoff-assets/video/partner-pull-offer-poster.png"><source src="handoff-assets/video/partner-pull-offer.webm" type="video/webm"></video>
+<figcaption><strong>B.</strong> A spend over an envelope: the pull offer, accept it, then Add it. (30 s)</figcaption></figure>
+<figure><video controls muted playsinline preload="none" poster="handoff-assets/video/dashboard-tiles-chart-poster.png"><source src="handoff-assets/video/dashboard-tiles-chart.webm" type="video/webm"></video>
+<figcaption><strong>C.</strong> The admin dashboard: tiles, the chart, Show the numbers, then the same page with <code>?mock=bad</code>. (30 s)</figcaption></figure>
+</div>
+<p class="note">WebM plays in Chrome, Edge, Firefox and current Safari. If a video won&rsquo;t play, the screenshots above show the same states.</p>
+</section>
+
+<section id="try">
+<h2>6. Try it yourself</h2>
+<h3>All the UI (mock data)</h3>
+<p>The tip of the UI stack is <code>feat/dashboard-page</code> (PR 55). It contains Partner&rsquo;s page, the dashboard and the forecast.</p>
+<pre><code>git clone https://github.com/benweese/home-budget.git   # skip if you already have it
+cd home-budget
+git fetch origin
+git checkout feat/dashboard-page
+npm ci
+npm run app:build
+npm run dev:worker      # serves the built app at http://localhost:8787</code></pre>
+<p>While editing, run <code>npm run dev:web</code> in a second terminal (rebuilds on save). Without the Worker you can use <code>npx vite preview</code> in <code>apps/web</code>, but the footer then says it can&rsquo;t reach the server.</p>
+<h3>What to click</h3>
+<ul class="plain">
+  <li><code>/?as=admin</code> lands on the dashboard. <code>/</code> as the member lands on Partner&rsquo;s page.</li>
+  <li><strong>Partner&rsquo;s page:</strong> type <code>40</code> and <code>shoes</code>, press Check (Yes), then Add it. Pick a day (Dec 5) with <code>7100</code> and <code>car repair</code> for Ask. Open <code>/spend?mock=over</code>, amount <code>30</code>, envelope Groceries, for the pull offer.</li>
+  <li><strong>Dashboard:</strong> press Show the numbers; Add a charge with <code>12.50</code>, <code>lunch</code>, Eating out; press Switch page (top right on desktop); press Reconcile.</li>
+  <li><strong>Keyboard only:</strong> Tab through a page. Every control shows a focus ring. Make the text huge (or zoom to 300%) and look for anything that scrolls sideways.</li>
+</ul>
+<h3>The address switches (mock source only)</h3>
+<ul class="plain">
+  <li><code>?as=admin</code> or <code>?as=member</code>: who is signed in. The default is Morticia, the member.</li>
+  <li><code>?now=2026-12-05T15:00:00Z</code>: pretend it is another moment.</li>
+  <li><code>?mock=</code> one of: <code>stale</code> (numbers a day old), <code>empty</code> (nothing set up), <code>error</code> (every read and write fails), <code>loading</code> (every read hangs), <code>over</code> (Groceries is over: pull offers), <code>lock</code> (mortgage money locked: a No answer), <code>unknown</code> (a day past the forecast), <code>tight</code>, <code>bad</code> (the dashboard verdicts), <code>locked</code> (the ordinary Thursday), <code>unlocked</code> (Tuesday Dec 8, mortgage window open).</li>
+  <li>Combine them: <code>/dashboard?as=admin&amp;mock=bad</code>, <code>/spend?as=admin&amp;mock=stale</code>.</li>
+</ul>
+<h3>Against the local API</h3>
+<p>The API pieces are separate branches. <code>feat/api-read-routes</code> (PR 54) has the Worker, D1 and read routes, but not the dashboard UI.</p>
+<pre><code>git checkout feat/api-read-routes
+npm ci
+npm run db:reset:local -w @home-budget/worker   # wipe, migrate, seed the Addams household
+npm run app:build
+npm run dev:worker
+npm run dev:token -- gomez --curl /api/me       # prints a ready curl with a stub login</code></pre>
+<p>Use <code>morticia</code> for the member. Add <code>-H 'X-Now: 2026-03-02T15:00:00Z'</code> to the curl to pretend it is another moment. The login is a stub (<code>AUTH_MODE=stub</code>, local only).</p>
+<p>The branch that wires the pages to this API, <code>feat/api-data-source</code>, carries everything. It was still in progress at handoff time, so it may not be on origin. If it is:</p>
+<pre><code>git fetch origin &amp;&amp; git checkout feat/api-data-source
+npm ci
+npm run db:reset:local -w @home-budget/worker
+npm run app:build:local
+npm run dev:worker       # open http://localhost:8787/dashboard?login=gomez</code></pre>
+<p>In an API build the <code>?mock=</code> and <code>?as=</code> switches do nothing; <code>?login=gomez</code> or <code>morticia</code> picks the person, and <code>?now=</code> still moves the clock. The checks: <code>npm test</code>, <code>npm run lint</code>, <code>npm run typecheck</code>, <code>npm run format:check</code>, <code>npm run app:build &amp;&amp; npm run app:a11y</code>.</p>
+</section>
+
+<section id="questions">
+<h2>7. Questions for you</h2>
+<p>Each has a default I built, marked <span class="took">Took:</span>, so nothing is blocked. Say if you want a different one and it is a small change. The long versions, with the alternatives, are the question comments on the epics for Partner&rsquo;s page, the admin dashboard and the data model and API, and the exit-check comment on the Phase 13 epic.</p>
+
+<h3>How the Sheet&rsquo;s numbers are matched</h3>
+<dl class="q">
+<dt>How do we check &ldquo;same numbers as the Sheet on the same day&rdquo;?</dt>
+<dd><span class="took">Took:</span> fictional golden fixtures worked by hand from the Sheet&rsquo;s rules in CI, plus a side-by-side look at the live Sheet during shadow sync in Phase 16. The alternative is a masked export from you. This is the one the Phase 13 exit check needs you to sign off: nothing here was compared with the live Sheet.</dd>
+<dt>Verdict rule</dt>
+<dd><span class="took">Took:</span> the Sheet&rsquo;s: tone comes from days that end below zero (0 good, 1 to 2 tight, 3 or more bad). Days under the cushion are shown next to it, not in the tone.</dd>
+<dt>Headline words</dt>
+<dd><span class="took">Took:</span> &ldquo;You&rsquo;re okay&rdquo; / &ldquo;It&rsquo;s tight&rdquo; / &ldquo;Not okay&rdquo; with an icon each. The Sheet&rsquo;s red headline was blunter.</dd>
+<dt>&ldquo;Checking today&rdquo; figure</dt>
+<dd><span class="took">Took:</span> the bank&rsquo;s posted balance. The first chart point and the scariest day use the end-of-day figure.</dd>
+<dt>Verdict thresholds in the API</dt>
+<dd><span class="took">Took:</span> below zero is overdrawn, below the cushion is tight, else ok, from the lowest day in the 90 days.</dd>
+<dt>Lock anchor</dt>
+<dd><span class="took">Took:</span> a day locks when every entry on it is posted and confirmed and the record&rsquo;s ending balance matches the bank&rsquo;s; &ldquo;ending balance&rdquo; is today&rsquo;s posted balance plus not-yet-posted entries, less posted entries after that day.</dd>
+</dl>
+
+<h3>What Partner can see and do</h3>
+<dl class="q">
+<dt>Save a note on a locked Venmo or Zelle payment</dt>
+<dd><span class="took">Took:</span> allowed, note text only, never the amount (reconcile locks those entries).</dd>
+<dt>How far Pick a day goes</dt>
+<dd><span class="took">Took:</span> 28 days back (four envelope weeks), 120 days ahead; past the forecast the answer is Unknown.</dd>
+<dt>Another person&rsquo;s private envelope in her dropdown</dt>
+<dd><span class="took">Took:</span> listed, shown as &ldquo;Private&rdquo;, can be picked. If it could be a surprise-gift envelope, leave it out of the dropdown but keep it on the cards.</dd>
+<dt>The &ldquo;Lowest it gets is $X&rdquo; line on Yes</dt>
+<dd><span class="took">Took:</span> kept, as the Sheet has it. (The data-model note said her view has no balances.)</dd>
+<dt>Sanity cap on Add it</dt>
+<dd><span class="took">Took:</span> no cap. The snapshot has an optional cap value, so a Settings key can switch one on later with no code change.</dd>
+<dt>Undo after Add it</dt>
+<dd><span class="took">Took:</span> none. The page shows exactly what Add it will write and asks &ldquo;Log it anyway?&rdquo; on a No. A &ldquo;Remove it&rdquo; needs a delete in the API.</dd>
+<dt>A &ldquo;Recently added&rdquo; list</dt>
+<dd><span class="took">Took:</span> none (entries have no &ldquo;who added it&rdquo; marker yet). This is why there is no past-week log screenshot.</dd>
+<dt>Bob the bobcat on error and empty states</dt>
+<dd><span class="took">Took:</span> not on the page; every state already has words and an icon.</dd>
+<dt>The admin using Partner&rsquo;s page</dt>
+<dd><span class="took">Took:</span> no Text button when the admin is the one signed in; the answer still says &ldquo;Ask Gomez&rdquo;.</dd>
+<dt>Text link and the admin&rsquo;s number</dt>
+<dd><span class="took">Took:</span> link format <code>sms:&lt;number&gt;?&amp;body=&lt;message&gt;</code>; the number rides in the snapshot for now. Recommended later: a small route that gives either role only the prefilled link. Where the number lives (Settings row or a person column) is open; the API says &ldquo;not available&rdquo; for now.</dd>
+<dt>A mismatched <code>#tag</code></dt>
+<dd><span class="took">Took:</span> a typed tag that disagrees with the picked envelope blocks Add it; tags alone set the envelope when none is picked.</dd>
+</dl>
+
+<h3>What the admin dashboard shows</h3>
+<dl class="q">
+<dt>Weekend shading</dt>
+<dd><span class="took">Took:</span> Saturday, Sunday and Monday (the bank&rsquo;s clearing weekend). The alternative is Saturday and Sunday only.</dd>
+<dt>Can the Member open the dashboard?</dt>
+<dd><span class="took">Took:</span> yes, she gets the Member variant and both pages link to each other for both roles. The alternative is to hide her Dashboard link.</dd>
+<dt>Does Partner see the escrow target on the mortgage tile?</dt>
+<dd><span class="took">Took:</span> yes, the pot against the target, never the trust balance.</dd>
+<dt>Owed to family on a phone</dt>
+<dd><span class="took">Took:</span> desktop only, nothing stands in for it on a phone.</dd>
+<dt>Job health</dt>
+<dd><span class="took">Took:</span> dry-run counts as a warning; the failed-pull line says &ldquo;The latest bank pull failed.&rdquo; with no error text (Partner sees that line); no email in 1.0, the dashboard line only. The &ldquo;her page&rdquo; wording is now neutral: &ldquo;Morticia can add them on their own page&rdquo;.</dd>
+<dt>Desktop menu, widget order</dt>
+<dd><span class="took">Took:</span> the menu lists only pages that exist; widget order copies today&rsquo;s two Sheet pages.</dd>
+<dt>Where an admin lands on <code>/</code></dt>
+<dd><span class="took">Took:</span> the dashboard (PR 55). Before that PR both roles land on Partner&rsquo;s page; it is one line in <code>routes.tsx</code>.</dd>
+<dt>SimpleFIN &ldquo;connected&rdquo;</dt>
+<dd><span class="took">Took:</span> a good pull on record and not waiting for a re-login.</dd>
+<dt>Needs-a-note window</dt>
+<dd><span class="took">Took:</span> the last 45 days through today, oldest first.</dd>
+</dl>
+
+<h3>Data model and API</h3>
+<dl class="q">
+<dt>Where do the first write routes live?</dt>
+<dd><span class="took">Took:</span> a small write task just for the page actions (add it, save a note, envelope move, accepted pull), with locking and undo staying in Phase 19. The alternatives are all of it in Phase 14, or in-memory writes until Phase 19. The API-source branch is where these are being built.</dd>
+<dt>Login by Access <code>sub</code> or email?</dt>
+<dd><span class="took">Took:</span> the <code>sub</code>, stored on the person, set by you and never in git.</dd>
+<dt>Renamable money-movement labels</dt>
+<dd><span class="took">Took:</span> not stored yet; the kinds are fixed in code and only the matching words are a table. Recommended later: Settings keys per kind.</dd>
+<dt>&ldquo;Set by hand (imported)&rdquo; owner flag</dt>
+<dd><span class="took">Took:</span> not now; add an owner-source column with the history import.</dd>
+<dt>Settings key ids</dt>
+<dd><span class="took">Took:</span> my picks (time zone, cushion, escrow, set-aside, family loan, reconcile mode, roll cap, mortgage and paycheck words, and the bank-line words). Change them before the Sheet&rsquo;s Settings rows are imported, not after.</dd>
+<dt>Private envelope tag in a note</dt>
+<dd><span class="took">Took:</span> masked for everyone but the creator: name, tag, and any tag in a note read &ldquo;Private&rdquo; or <code>#private</code>.</dd>
+<dt>Reconcile lists (&ldquo;not at bank&rdquo;, &ldquo;Didn&rsquo;t post&rdquo;)</dt>
+<dd><span class="took">Took:</span> not returned yet; no table to read them from. Compute them from entries, or add a table with the write API?</dd>
+<dt>Fund envelopes, custom-envelope reserve window</dt>
+<dd><span class="took">Took:</span> ship the 1.0 schema with kind budget or fund and no money-in tables; a custom envelope stays reserved through the first Wednesday after its end date (the weekly rule).</dd>
+<dt>Emergency link and Help wording (Phase 18)</dt>
+<dd>Not built. Recommended: a plain Emergency page that points to the household emergency vault; I draft the Help text and you and Partner review it before merge.</dd>
+</dl>
+
+<h3>Product words</h3>
+<dl class="q">
+<dt>Venmo and Zelle are in the code</dt>
+<dd><span class="took">Took:</span> left as product words (payment apps, not a person, bank or merchant). Either say so in the plan, or move them to a settings key (suggested <code>payment_app_words</code>) later. This is the one place the Phase 13 &ldquo;words come from settings&rdquo; check found code.</dd>
+</dl>
+</section>
+
+<section id="limits">
+<h2>8. Skipped, and honest limits</h2>
+<h3>Not built, and why</h3>
+<ul class="plain">
+  <li><strong>History import:</strong> needs the real Sheet at run time (never in git) and your review. The Phase 13 exit criterion for it is not met.</li>
+  <li><strong>The Reconcile page</strong> itself: a stub only; a later phase. The reconcile item actions go through the data source once the write routes exist.</li>
+  <li><strong>Real login checks and real write routes:</strong> the sign-in is a stub (local only) and the admin writes are 501 stubs on the read-API branch. Never set the stub in demo or production.</li>
+  <li><strong>Undo, Recently added, Bob on error states, Help and Emergency pages:</strong> see the questions.</li>
+  <li><strong>Not in scope per the settled rules:</strong> the bank&rsquo;s &ldquo;transacted&rdquo; date, the hobby fallback and flags (Later), the expected final amount on a pending entry, the canonical-merchant cleanup wizard (the logic is in core, the wizard is not).</li>
+  <li><strong>Deploys, Cloudflare, the Google Sheet and SimpleFIN:</strong> untouched, by design.</li>
+</ul>
+<h3>Things that did not go cleanly</h3>
+<ul class="plain">
+  <li><strong>Browser tests in this sandbox:</strong> the three <code>apps/web</code> browser component test files only start here with a symlinked Chromium of the pinned revision. Nothing in the repo changed for that. CI runs them and is green on every PR head I checked.</li>
+  <li><strong>Real-device checks not done:</strong> VoiceOver, Smart Invert, Dynamic Type and the iOS date wheel. What I could do was emulate large text (310%), Increase Contrast and forced colours in Chromium, and run axe. Please check these on the phone.</li>
+  <li><strong>ADR number clash:</strong> two PRs (3 and 5) both take 0014. Renumber the second one to 0015 when merging.</li>
+  <li><strong>The Phase 13 docs PR was blocked:</strong> the auto-mode classifier refused to create it twice, so it is a pushed branch plus the command in section 2.</li>
+  <li><strong>Actions:</strong> ci, app, docs, gitleaks, CodeQL and the PR-title check are green on the PR heads. The &ldquo;review&rdquo; job is skipped on drafts, so the in-CI AI review has not run; each PR body records the local fresh-context review instead.</li>
+  <li><strong>Two things I noticed in the screenshots:</strong> on a phone, the chart&rsquo;s &ldquo;Below zero&rdquo; label can sit on top of the balance line when the below-zero stretch is short (see the tight chart); and the dashboard&rsquo;s empty state (no payday set up) reads &ldquo;Not okay&rdquo;, because with no income the forecast falls below zero. Both are cosmetic or wording; I left them.</li>
+  <li><strong>Mermaid:</strong> the CDN was blocked in my sandbox, so I checked the diagrams by loading a local copy of the same pinned version.</li>
+</ul>
+</section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  try {
+    if (typeof mermaid === "undefined") return;
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict", flowchart: { htmlLabels: true, useMaxWidth: true } });
+    mermaid.run({ querySelector: "pre.mermaid" });
+    var n = document.getElementById("mermaid-note"); if (n) n.hidden = true;
+  } catch (e) { /* the text stays */ }
+})();
+</script>
+</body>
+</html>

@@ -1,20 +1,29 @@
 # Overnight progress log
 
-Updated by the orchestrator after every task. If the session restarts, read this first and continue.
-Order of the stack (merge order): #48 → #51 → #52 → dashboard VM → dashboard page; #50 → API routes (carries #48 + #51 merged in); #49 stands alone.
+Final state at handoff. Open `handoff.html` in a browser for the full picture (diagrams, screenshots, videos, questions).
+
+Merge order (stacks marked): PR 48 (forecast) → PR 49 (canonical merchants) → PR 50 (D1 schema) → PR 51 (Partner view model, stacked on 48)
+→ PR 52 (Partner's page, stacked on 51) → PR 53 (dashboard view model, stacked on 52) → PR 54 (read API, stacked on 50, carries 48 and 51 merged in)
+→ PR 55 (dashboard page, stacked on 53) → docs PR (not opened yet; stacked on 53, carries 49 merged in) → API data source (in progress).
+The release PR (0.3.0) was left alone.
 
 | # | Task | Status | Branch | PR | Next step |
 |---|---|---|---|---|---|
-| 1 | Rolling 90-day forecast (core) | PR open (draft), reviewed | feat/forecast-90-day | https://github.com/benweese/home-budget/pull/48 | Ben merges |
-| 2 | Epic notes + task issues (#50, #51, #47) | done (36 task issues #266-#301, 3 epic comments) | – | – | – |
-| 3a | Partner's page: view model + data source | PR open (draft), reviewed. Stacked on #48 | feat/partner-view-model | https://github.com/benweese/home-budget/pull/51 | Ben merges |
-| 3b | Partner's page: UI (/spend) | PR open (draft), reviewed. Stacked on #51 | feat/partner-page | https://github.com/benweese/home-budget/pull/52 | Ben merges |
-| 4a | Ben's dashboard: view model + data | PR open (draft), reviewed. Stacked on #52 | feat/dashboard-view-model | https://github.com/benweese/home-budget/pull/53 | Ben merges |
-| 4b | Ben's dashboard: UI (/dashboard) | writing | feat/dashboard-page | – | review, PR |
-| 5 | Phase 13 exit check + docs | branch pushed (4df0462), PR NOT opened: the auto-mode classifier denied PR creation twice. Exit-check comment posted on #46. Needs Ben to approve/run the one-line gh command in the handoff | docs/phase-13-exit | – | Ben opens the PR (base feat/dashboard-view-model) |
-| 6a | Phase 14: D1 schema, migrations, seed | PR open (draft), reviewed | feat/api-data-model | https://github.com/benweese/home-budget/pull/50 | Ben merges |
-| 6b | Phase 14: read routes, roles, now override, API tests | PR open (draft), reviewed. Stacked on #50 (carries #48 + #51 merged in) | feat/api-read-routes | https://github.com/benweese/home-budget/pull/54 | Ben merges |
-| 6c | Data source backed by local API | waiting on 4b and 6b | – | – | – |
-| 7 | Canonical merchants (core) | PR open (draft), reviewed | feat/canonical-merchants | https://github.com/benweese/home-budget/pull/49 | Ben merges |
+| 1 | Rolling 90-day forecast (core) | PR open (draft), reviewed | feat/forecast-90-day | https://github.com/benweese/home-budget/pull/48 | Owner merges |
+| 2 | Epic notes and task issues in the private tracker | done | – | – | – |
+| 3a | Partner's page: view model + data source | PR open (draft), reviewed. Stacked on 48 | feat/partner-view-model | https://github.com/benweese/home-budget/pull/51 | Owner merges |
+| 3b | Partner's page: UI (/spend) | PR open (draft), reviewed. Stacked on 51 | feat/partner-page | https://github.com/benweese/home-budget/pull/52 | Owner merges |
+| 4a | Admin dashboard: view model + data | PR open (draft), reviewed. Stacked on 52 | feat/dashboard-view-model | https://github.com/benweese/home-budget/pull/53 | Owner merges |
+| 4b | Admin dashboard: UI (/dashboard) | PR open (draft), reviewed. Stacked on 53 | feat/dashboard-page | https://github.com/benweese/home-budget/pull/55 | Owner merges |
+| 5 | Phase 13 exit check + docs | Branch pushed, PR NOT opened: the auto-mode classifier denied PR creation twice. Exit-check comment posted on the Phase 13 epic | docs/phase-13-exit | – | Owner runs the command in handoff.html section 2 (base feat/dashboard-view-model) |
+| 6a | Phase 14: D1 schema, migrations, seed | PR open (draft), reviewed | feat/api-data-model | https://github.com/benweese/home-budget/pull/50 | Owner merges |
+| 6b | Phase 14: read routes, roles, now override, API tests | PR open (draft), reviewed. Stacked on 50 (carries 48 and 51 merged in) | feat/api-read-routes | https://github.com/benweese/home-budget/pull/54 | Owner merges |
+| 6c | Data source backed by the local API | In progress at handoff time (not on origin) | feat/api-data-source | – | Finish, review, PR |
+| 7 | Canonical merchants (core) | PR open (draft), reviewed | feat/canonical-merchants | https://github.com/benweese/home-budget/pull/49 | Owner merges |
+| 8 | Handoff page (this branch) | done: `handoff.html`, `handoff-assets/` | handoff/overnight | – (no PR, never merge) | Owner reads it |
 
-Screenshot scripts: scratchpad/shots/shots-partner.mjs, shots-dashboard.mjs (when done). PW workaround: PLAYWRIGHT_BROWSERS_PATH=<scratchpad>/pwb. gitleaks binary: <scratchpad>/bin.
+Known issues, all listed on the handoff page: ADR number 0014 is taken by two PRs (renumber the second to 0015); three apps/web browser
+test files needed a Chromium workaround in the sandbox (CI covers them); real-device checks (VoiceOver, Smart Invert, Dynamic Type, iOS date
+wheel) not done; Venmo and Zelle are product words in code (decision open).
+
+Screenshot and video scripts were run from the scratchpad, not committed. The handoff screenshots come from the build of `feat/dashboard-page`.
