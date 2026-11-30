@@ -9,6 +9,7 @@ import { authenticate } from "./auth.ts";
 import { readClock, readNowHeader } from "./clock.ts";
 import type { AppEnv } from "./env.ts";
 import { adminRoutes } from "./routes/admin.ts";
+import { pageRoutes } from "./routes/pages.ts";
 import { readRoutes } from "./routes/read.ts";
 
 export const api = new Hono<AppEnv>()
@@ -22,4 +23,5 @@ export const api = new Hono<AppEnv>()
 	.use("*", readNowHeader)
 	.use("*", authenticate, readClock)
 	.route("/", readRoutes)
+	.route("/", pageRoutes)
 	.route("/", adminRoutes);

@@ -9,7 +9,13 @@ const fill = (path: string): string =>
 	path.replace(":id", "groceries").replace(":key", "cushion").replace(":date", "2026-12-03");
 
 const adminRoutes = API_ROUTES.flatMap((route) => (route.access === "admin" ? [route] : []));
-const anyRoutes = API_ROUTES.flatMap((route) => (route.access === "any" ? [route] : []));
+const anyRoutes = API_ROUTES.flatMap((route) =>
+	route.access === "any" && route.method === "GET" ? [route] : [],
+);
+// The writes the two pages need: any signed-in person, with a body (see pages-write.test.ts).
+const pageWrites = API_ROUTES.flatMap((route) =>
+	route.access === "any" && route.method !== "GET" ? [route] : [],
+);
 
 describe("the route table lists every route, and only real ones", () => {
 	test("every registered route is in API_ROUTES and every row has a route", () => {
@@ -149,6 +155,23 @@ describe("routes any signed-in person may call", () => {
 			}
 		},
 	);
+
+	test("the page writes are open to both roles, and to nobody signed out (401 before the body is read)", async () => {
+		expect(pageWrites.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
+			"PATCH /api/entries/:id/note",
+			"POST /api/entries",
+			"POST /api/envelope-moves",
+		]);
+		for (const route of pageWrites) {
+			const res = await call(fill(route.path), { method: route.method, body: {} });
+			expect(res.status, `${route.method} ${route.path}`).toBe(401);
+			for (const as of ["gomez", "morticia"] as const) {
+				// An empty body is a 400 (the route is open to the role and reads its input), never a 401 or 403.
+				const open = await call(fill(route.path), { as, method: route.method, body: {} });
+				expect(open.status, `${as} ${route.method} ${route.path}`).toBe(400);
+			}
+		}
+	});
 
 	test("/api/me tells each role what it may open", async () => {
 		const admin = await client("gomez").api.me.$get({ query: {} });

@@ -46,7 +46,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 	};
 }
 
-export type Method = "GET" | "POST" | "PUT" | "DELETE";
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface PublicRoute {
 	readonly method: Method;
@@ -85,6 +85,13 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/mortgage", access: "any" },
 	{ method: "GET", path: "/api/job-health", access: "any" },
 	{ method: "GET", path: "/api/dashboard", access: "any" },
+	// The pages' own data: exactly core's PartnerSnapshot / DashboardSnapshot (see snapshots.ts).
+	{ method: "GET", path: "/api/snapshot/partner", access: "any" },
+	{ method: "GET", path: "/api/snapshot/dashboard", access: "any" },
+	// The writes the two pages need (Add it, Add a charge, Needs a note, a move). Member and Admin; see routes/write.ts.
+	{ method: "POST", path: "/api/entries", access: "any" },
+	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
+	{ method: "POST", path: "/api/envelope-moves", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },

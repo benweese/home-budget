@@ -29,6 +29,8 @@ export interface CallOptions {
 	/** The X-Now header (default: NOW); `null` sends none. */
 	readonly now?: string | null;
 	readonly method?: string;
+	/** A JSON body (sent with the JSON content type). */
+	readonly body?: unknown;
 	/** Extra request headers. */
 	readonly headers?: Record<string, string>;
 	/** Bindings for this call; the default has the stub login and the override on, like the local config. */
@@ -39,11 +41,18 @@ export const localBindings = (): Bindings => ({ DB: env.DB, AUTH_MODE: "stub", N
 
 /** Calls the Worker's app directly with chosen bindings. */
 export function call(path: string, options: CallOptions = {}): Promise<Response> {
-	const { as = "nobody", now = NOW, method = "GET", headers = {}, bindings = {} } = options;
+	const { as = "nobody", now = NOW, method = "GET", headers = {}, bindings = {}, body } = options;
 	const sent: Record<string, string> = { ...headers };
+	if (body !== undefined) sent["Content-Type"] = "application/json";
 	if (as !== "nobody") sent["Cf-Access-Jwt-Assertion"] = stubToken(DEV_LOGINS[as]);
 	if (now !== null) sent["X-Now"] = now;
-	return Promise.resolve(app.request(path, { method, headers: sent }, { ...localBindings(), ...bindings }));
+	return Promise.resolve(
+		app.request(
+			path,
+			{ method, headers: sent, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+			{ ...localBindings(), ...bindings },
+		),
+	);
 }
 
 /** Calls and reads the JSON body. */
