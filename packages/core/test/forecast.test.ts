@@ -1,0 +1,830 @@
+import { describe, expect, it } from "vitest";
+import {
+	addDays,
+	buildForecast,
+	checkCashFlow,
+	daysBetween,
+	daysUnder,
+	FORECAST_DAYS,
+	isInLockWindow,
+	latestSpendDate,
+	mortgagePot,
+	nextPayday,
+	parseIsoDate,
+	scariestDay,
+	spendHorizon,
+	type Envelope,
+	type EnvelopeMove,
+	type Forecast,
+	type ForecastEntry,
+	type ForecastInput,
+	type ForecastRecurring,
+	type IsoDate,
+	type Schedule,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const today = d("2026-12-03"); // a Thursday
+
+const input = (over: Partial<ForecastInput> = {}): ForecastInput => ({
+	today,
+	openingCents: 100_000,
+	entries: [],
+	recurring: [],
+	envelopes: [],
+	moves: [],
+	setAside: [],
+	...over,
+});
+
+const entry = (
+	over: Partial<ForecastEntry> & Pick<ForecastEntry, "id" | "date" | "amountCents">,
+): ForecastEntry => ({
+	status: "planned",
+	note: over.id,
+	parts: [],
+	...over,
+});
+
+const item = (
+	id: string,
+	amountCents: number,
+	schedule: Schedule,
+	over: Partial<ForecastRecurring> = {},
+): ForecastRecurring => ({ id, name: id, amountCents, schedule, ...over });
+
+const day = (f: Forecast, date: string) => {
+	const found = f.days.find((x) => x.date === date);
+	if (!found) throw new Error(`no day ${date}`);
+	return found;
+};
+const end = (f: Forecast) => f.days.at(-1)?.endingCents;
+
+const biweeklyFriday: Schedule = {
+	unit: "week",
+	every: 2,
+	weekday: 5,
+	start: d("2026-01-02"),
+	shift: "before",
+};
+
+const weekly = (id: string, cents: number, over: Partial<Envelope> = {}): Envelope => ({
+	id,
+	name: id,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "gomez",
+	builtIn: true,
+	...over,
+});
+
+describe("the window", () => {
+	it("is 90 days from today with the opening balance flat when nothing is known", () => {
+		const f = buildForecast(input());
+		expect(FORECAST_DAYS).toBe(90);
+		expect(f.days).toHaveLength(90);
+		expect(f.days.at(0)?.date).toBe("2026-12-03");
+		expect(f.last).toBe("2027-03-02");
+		expect(f.days.at(-1)?.date).toBe("2027-03-02");
+		expect(f.openingCents).toBe(100_000);
+		expect(
+			f.days.every((x) => x.endingCents === 100_000 && x.changeCents === 0 && x.lines.length === 0),
+		).toBe(true);
+		expect(f.balances).toHaveLength(90);
+		expect(f.balances.at(0)).toEqual({ date: "2026-12-03", cents: 100_000 });
+		expect(f.mortgage.entries).toEqual([]);
+		expect(f.mortgage.paydays).toEqual([]);
+	});
+
+	it("flags today, weekends and bank holidays", () => {
+		const f = buildForecast(input());
+		expect(day(f, "2026-12-03").flags).toEqual({
+			today: true,
+			payday: false,
+			mortgagePayday: false,
+			weekend: false,
+		});
+		expect(day(f, "2026-12-04").flags.today).toBe(false);
+		expect(day(f, "2026-12-05").flags.weekend).toBe(true);
+		expect(day(f, "2026-12-06").flags.weekend).toBe(true);
+		expect(day(f, "2026-12-07").flags.weekend).toBe(false);
+		expect(day(f, "2026-12-25").flags.holiday).toBe("Christmas Day");
+		expect(day(f, "2026-12-24").flags.holiday).toBeUndefined();
+		expect(day(f, "2027-01-01").flags.holiday).toBe("New Year's Day");
+	});
+
+	it("steps one calendar day at a time across a leap day and a daylight-saving change", () => {
+		for (const start of ["2028-02-20", "2027-03-01", "2026-12-03"]) {
+			const f = buildForecast(input({ today: d(start) }));
+			f.days.forEach((x, i) => {
+				expect(x.date).toBe(addDays(d(start), i));
+			});
+		}
+		expect(buildForecast(input({ today: d("2028-02-20") })).days.some((x) => x.date === "2028-02-29")).toBe(
+			true,
+		);
+	});
+
+	it("rejects amounts that aren't whole cents", () => {
+		expect(() => buildForecast(input({ openingCents: 10.5 }))).toThrow(RangeError);
+		expect(() =>
+			buildForecast(input({ entries: [entry({ id: "a", date: today, amountCents: 1.5 })] })),
+		).toThrow(RangeError);
+		expect(() =>
+			buildForecast(
+				input({
+					recurring: [
+						item("a", 1.5, { unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "none" }),
+					],
+				}),
+			),
+		).toThrow(RangeError);
+		expect(() => buildForecast(input({ setAside: [{ from: d("2026-01-01"), cents: 1.5 }] }))).toThrow(
+			RangeError,
+		);
+		expect(() => buildForecast(input({ setAside: [{ from: d("2026-01-01"), cents: -1 }] }))).toThrow(
+			RangeError,
+		);
+	});
+});
+
+describe("entries", () => {
+	it("counts what the bank balance doesn't have yet, on its day", () => {
+		const f = buildForecast(
+			input({
+				entries: [
+					entry({ id: "old", date: d("2026-12-02"), amountCents: -5_000, status: "posted" }),
+					entry({ id: "posted today", date: today, amountCents: -2_000, status: "posted" }),
+					entry({ id: "charged", date: today, amountCents: -1_500, status: "charged" }),
+					entry({ id: "later", date: d("2026-12-10"), amountCents: 30_000 }),
+					entry({ id: "too far", date: d("2027-03-03"), amountCents: -99_000 }),
+					entry({ id: "last day", date: d("2027-03-02"), amountCents: -1_000 }),
+				],
+			}),
+		);
+		expect(day(f, "2026-12-03").lines.map((l) => (l.kind === "entry" ? l.entryId : ""))).toEqual(["charged"]);
+		expect(day(f, "2026-12-03").endingCents).toBe(98_500);
+		expect(day(f, "2026-12-09").endingCents).toBe(98_500);
+		expect(day(f, "2026-12-10").endingCents).toBe(128_500);
+		expect(day(f, "2026-12-10").changeCents).toBe(30_000);
+		expect(end(f)).toBe(127_500);
+	});
+
+	it("counts a posted entry dated after today (the bank balance can't have it)", () => {
+		const f = buildForecast(
+			input({ entries: [entry({ id: "x", date: d("2026-12-04"), amountCents: -700, status: "posted" })] }),
+		);
+		expect(day(f, "2026-12-04").endingCents).toBe(99_300);
+	});
+
+	it("counts a past-due entry today and marks it", () => {
+		const f = buildForecast(
+			input({
+				entries: [
+					entry({ id: "pending", date: d("2026-12-01"), amountCents: -2_650, status: "pending" }),
+					entry({ id: "planned", date: d("2026-11-20"), amountCents: 500, status: "planned" }),
+					entry({ id: "on time", date: today, amountCents: -100, status: "planned" }),
+				],
+			}),
+		);
+		const lines = day(f, "2026-12-03").lines;
+		expect(lines).toHaveLength(3);
+		expect(lines.map((l) => (l.kind === "entry" ? [l.entryId, l.pastDue, l.entryDate] : []))).toEqual([
+			["pending", true, "2026-12-01"],
+			["planned", true, "2026-11-20"],
+			["on time", false, "2026-12-03"],
+		]);
+		expect(day(f, "2026-12-03").endingCents).toBe(97_750);
+		expect(f.days.slice(1).every((x) => x.lines.length === 0)).toBe(true);
+	});
+
+	it("puts entries before recurring lines before reserves on a day", () => {
+		const f = buildForecast(
+			input({
+				entries: [entry({ id: "e", date: d("2026-12-08"), amountCents: -1 })],
+				recurring: [
+					item("r", -2, { unit: "month", every: 1, day: 8, start: d("2026-01-01"), shift: "none" }),
+				],
+				envelopes: [weekly("groceries", 22_500)],
+			}),
+		);
+		expect(day(f, "2026-12-08").lines.map((l) => l.kind)).toEqual(["entry", "recurring", "reserve"]);
+	});
+});
+
+describe("recurring items", () => {
+	const bill = item("bill", -21_350, {
+		unit: "month",
+		every: 1,
+		day: 20,
+		start: d("2026-01-01"),
+		shift: "none",
+	});
+	const allowance = item("allowance", -1_000, {
+		unit: "week",
+		every: 1,
+		weekday: 0,
+		start: d("2026-01-04"),
+		shift: "none",
+	});
+
+	it("falls on each schedule date in the window", () => {
+		const f = buildForecast(input({ recurring: [bill, allowance] }));
+		const lines = f.days.flatMap((x) => x.lines);
+		expect(lines.filter((l) => l.kind === "recurring" && l.itemId === "allowance")).toHaveLength(13);
+		expect(lines.filter((l) => l.kind === "recurring" && l.itemId === "bill")).toHaveLength(3);
+		expect(day(f, "2026-12-20").lines.map((l) => (l.kind === "recurring" ? l.name : ""))).toEqual([
+			"bill",
+			"allowance",
+		]);
+		expect(day(f, "2026-12-19").endingCents).toBe(98_000);
+		expect(day(f, "2026-12-20").endingCents).toBe(98_000 - 1_000 - 21_350);
+		expect(end(f)).toBe(100_000 - 13_000 - 3 * 21_350);
+	});
+
+	it("skips an occurrence an entry stands for, even when the entry rolled to another day", () => {
+		const standing = entry({
+			id: "bill-dec",
+			date: d("2026-12-21"),
+			amountCents: -21_350,
+			recurring: { itemId: "bill", scheduled: d("2026-12-20") },
+		});
+		const f = buildForecast(input({ recurring: [bill], entries: [standing] }));
+		expect(day(f, "2026-12-20").lines).toEqual([]);
+		expect(day(f, "2026-12-21").lines.map((l) => l.kind)).toEqual(["entry"]);
+		expect(end(f)).toBe(100_000 - 3 * 21_350);
+	});
+
+	it("skips an occurrence whose entry is posted (already in the balance)", () => {
+		const monthly = item("b3", -500, {
+			unit: "month",
+			every: 1,
+			day: 3,
+			start: d("2026-01-01"),
+			shift: "none",
+		});
+		const posted = entry({
+			id: "b3-dec",
+			date: today,
+			amountCents: -500,
+			status: "posted",
+			recurring: { itemId: "b3", scheduled: d("2026-12-03") },
+		});
+		const f = buildForecast(input({ recurring: [monthly], entries: [posted] }));
+		expect(day(f, "2026-12-03").lines).toEqual([]);
+		// The other months still count.
+		expect(end(f)).toBe(100_000 - 2 * 500);
+	});
+
+	it("doesn't skip an occurrence for an entry of another item or another scheduled date", () => {
+		const other = entry({
+			id: "o",
+			date: d("2026-12-20"),
+			amountCents: -1,
+			recurring: { itemId: "other", scheduled: d("2026-12-20") },
+		});
+		const wrongDate = entry({
+			id: "w",
+			date: d("2026-12-20"),
+			amountCents: -1,
+			recurring: { itemId: "bill", scheduled: d("2026-12-19") },
+		});
+		const f = buildForecast(input({ recurring: [bill], entries: [other, wrongDate] }));
+		expect(day(f, "2026-12-20").lines.map((l) => l.kind)).toEqual(["entry", "entry", "recurring"]);
+	});
+
+	it("honours start and end dates and the shift", () => {
+		const ended = item("ended", -100, {
+			unit: "month",
+			every: 1,
+			day: 10,
+			start: d("2026-01-01"),
+			end: d("2026-12-31"),
+			shift: "none",
+		});
+		const f = buildForecast(input({ recurring: [ended] }));
+		expect(f.days.flatMap((x) => x.lines)).toHaveLength(1);
+		expect(day(f, "2026-12-10").changeCents).toBe(-100);
+		const christmas = item("c", -100, {
+			unit: "month",
+			every: 1,
+			day: 25,
+			start: d("2026-01-01"),
+			shift: "before",
+		});
+		const g = buildForecast(input({ recurring: [christmas] }));
+		expect(day(g, "2026-12-24").changeCents).toBe(-100);
+		expect(day(g, "2026-12-25").changeCents).toBe(0);
+	});
+
+	it("lands a last-of-month item on each month's last day, leap day included", () => {
+		const last = item("last", -9_800, {
+			unit: "month",
+			every: 1,
+			day: "last",
+			start: d("2026-01-01"),
+			shift: "none",
+		});
+		const f = buildForecast(input({ today: d("2027-01-25"), recurring: [last] }));
+		const dates = f.days.filter((x) => x.changeCents !== 0).map((x) => x.date);
+		expect(dates).toEqual(["2027-01-31", "2027-02-28", "2027-03-31"]);
+		const leap = buildForecast(input({ today: d("2028-02-20"), recurring: [last] }));
+		expect(leap.days.filter((x) => x.changeCents !== 0).map((x) => x.date)).toEqual([
+			"2028-02-29",
+			"2028-03-31",
+			"2028-04-30",
+		]);
+	});
+});
+
+describe("paydays and the mortgage lock", () => {
+	const mortgagePay = item("mpay", 310_000, biweeklyFriday, { paycheck: "mortgage paycheck" });
+	const gallery = item(
+		"gallery",
+		145_000,
+		{ unit: "month", every: 1, day: 4, start: d("2026-01-01"), shift: "before" },
+		{ paycheck: "paycheck" },
+	);
+	const christmasPay = item(
+		"xmas",
+		1_000,
+		{ unit: "month", every: 1, day: 25, start: d("2026-01-01"), shift: "before" },
+		{ paycheck: "paycheck" },
+	);
+
+	it("flags paydays on their shifted day, and mortgage paydays apart", () => {
+		const f = buildForecast(input({ recurring: [mortgagePay, gallery, christmasPay] }));
+		const paydays = f.days.filter((x) => x.flags.payday).map((x) => x.date);
+		expect(paydays.slice(0, 5)).toEqual([
+			"2026-12-04",
+			"2026-12-18",
+			"2026-12-24",
+			"2026-12-31",
+			"2027-01-04",
+		]);
+		expect(day(f, "2026-12-25").flags.payday).toBe(false);
+		expect(day(f, "2027-01-01").flags.payday).toBe(false);
+		expect(day(f, "2026-12-04").flags.mortgagePayday).toBe(true);
+		expect(day(f, "2026-12-24").flags.mortgagePayday).toBe(false);
+		expect(day(f, "2026-12-31").flags.mortgagePayday).toBe(true);
+	});
+
+	it("names the next payday after today with the day's paychecks added together", () => {
+		const f = buildForecast(input({ recurring: [mortgagePay, gallery] }));
+		expect(nextPayday(f)).toEqual({ date: "2026-12-04", cents: 455_000 });
+		// Today's pay is already in the balance: from the 4th the next one is the 18th.
+		const g = buildForecast(input({ today: d("2026-12-04"), recurring: [mortgagePay, gallery] }));
+		expect(day(g, "2026-12-04").flags.payday).toBe(true);
+		expect(nextPayday(g)).toEqual({ date: "2026-12-18", cents: 310_000 });
+	});
+
+	it("has no next payday when there are no paychecks, and ignores bills", () => {
+		expect(nextPayday(buildForecast(input()))).toBeUndefined();
+		const f = buildForecast(
+			input({
+				recurring: [
+					item("m", -5_000, { unit: "month", every: 1, day: 10, start: d("2026-01-01"), shift: "none" }),
+				],
+			}),
+		);
+		expect(nextPayday(f)).toBeUndefined();
+		// A paycheck-flagged outflow (a refund of it, say) doesn't add to the payday's amount.
+		const odd = buildForecast(
+			input({ recurring: [item("p", -5_000, biweeklyFriday, { paycheck: "paycheck" }), mortgagePay] }),
+		);
+		expect(nextPayday(odd)).toEqual({ date: "2026-12-04", cents: 310_000 });
+	});
+
+	it("adds only paychecks into the payday's amount, not other money in that day", () => {
+		const refund = entry({ id: "refund", date: d("2026-12-04"), amountCents: 5_000 });
+		const f = buildForecast(input({ recurring: [mortgagePay], entries: [refund] }));
+		expect(nextPayday(f)).toEqual({ date: "2026-12-04", cents: 310_000 });
+	});
+
+	it("flags a payday from its entry: posted today, or rolled to a later day", () => {
+		const postedToday = entry({
+			id: "p",
+			date: today,
+			amountCents: 310_000,
+			status: "posted",
+			recurring: { itemId: "mpay", scheduled: d("2026-12-02") },
+		});
+		const f = buildForecast(input({ recurring: [mortgagePay], entries: [postedToday] }));
+		expect(day(f, "2026-12-03").flags).toMatchObject({ payday: true, mortgagePayday: true });
+		expect(day(f, "2026-12-03").lines).toEqual([]);
+		const rolled = entry({
+			id: "r",
+			date: d("2026-12-07"),
+			amountCents: 310_000,
+			recurring: { itemId: "mpay", scheduled: d("2026-12-04") },
+		});
+		const g = buildForecast(input({ recurring: [mortgagePay], entries: [rolled] }));
+		expect(day(g, "2026-12-04").flags.payday).toBe(false);
+		expect(day(g, "2026-12-07").flags.payday).toBe(true);
+		expect(nextPayday(g)).toEqual({ date: "2026-12-07", cents: 310_000 });
+		// An entry without a link to a paycheck item is no payday.
+		const plain = buildForecast(
+			input({ entries: [entry({ id: "n", date: d("2026-12-07"), amountCents: 5 })] }),
+		);
+		expect(plain.days.some((x) => x.flags.payday)).toBe(false);
+	});
+
+	it("gives the spend check its mortgage facts: paydays and shifted paydays", () => {
+		const f = buildForecast(input({ recurring: [mortgagePay] }));
+		expect(f.mortgage.paydays).toEqual(
+			expect.arrayContaining([d("2026-12-04"), d("2026-12-18"), d("2026-12-31"), d("2027-01-15")]),
+		);
+		expect(f.mortgage.paydays).not.toContain(d("2027-01-01"));
+		// Through the end of the month holding the last forecast day.
+		expect(f.mortgage.paydays).toContain(d("2027-03-26"));
+		expect(f.mortgage.paydays).not.toContain(d("2027-04-09"));
+		expect(f.mortgage.shifts.get(d("2026-12-31"))).toBe("2027-01-01");
+		// Lock window from the month's last payday: Dec 31 on, and before the first one.
+		expect(isInLockWindow(d("2026-12-30"), f.mortgage.paydays)).toBe(false);
+		expect(isInLockWindow(d("2026-12-31"), f.mortgage.paydays)).toBe(true);
+		expect(isInLockWindow(d("2026-12-02"), f.mortgage.paydays)).toBe(true);
+	});
+
+	it("takes only mortgage paychecks for the lock, and only through the month holding the last day", () => {
+		const f = buildForecast(input({ recurring: [gallery, christmasPay] }));
+		expect(f.mortgage.paydays).toEqual([]);
+		// A payday scheduled on the 1st, a Sunday on Aug 1 2027, is paid Fri Jul 30; its month is August.
+		const first = item(
+			"first",
+			1,
+			{ unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "before" },
+			{ paycheck: "mortgage paycheck" },
+		);
+		const aug = buildForecast(input({ today: d("2027-08-05"), recurring: [first] }));
+		expect(aug.mortgage.shifts.get(d("2027-07-30"))).toBe("2027-08-01");
+		expect(aug.mortgage.paydays).toContain(d("2027-11-01"));
+		// The last forecast day is Nov 2: December's first isn't read.
+		expect(aug.mortgage.paydays).not.toContain(d("2027-12-01"));
+	});
+
+	it("reads the month's earlier paydays too, so the window before the first one is known", () => {
+		// Today is mid-month: the 2nd's payday is before the window but still opens the month's unlocked days.
+		const f = buildForecast(input({ today: d("2026-12-10"), recurring: [mortgagePay] }));
+		expect(f.mortgage.paydays).toContain(d("2026-12-04"));
+		expect(isInLockWindow(d("2026-12-05"), f.mortgage.paydays)).toBe(false);
+		// A shifted payday from the last days of last month still counts toward its month.
+		const jan = buildForecast(input({ today: d("2027-01-05"), recurring: [mortgagePay] }));
+		expect(jan.mortgage.shifts.get(d("2026-12-31"))).toBe("2027-01-01");
+	});
+});
+
+describe("the set-aside setting", () => {
+	const setAside = item("set-aside", -72_500, biweeklyFriday, { setAside: true });
+	const settings = [
+		{ from: d("2026-12-15"), cents: 80_000 },
+		{ from: d("2026-12-01"), cents: 70_000 },
+	];
+
+	it("takes each day's amount from the setting in force, not from the item", () => {
+		const f = buildForecast(input({ recurring: [setAside], setAside: settings }));
+		expect(day(f, "2026-12-04").changeCents).toBe(-70_000);
+		expect(day(f, "2026-12-18").changeCents).toBe(-80_000);
+		expect(day(f, "2026-12-31").changeCents).toBe(-80_000);
+		const line = day(f, "2026-12-18").lines.at(0);
+		expect(line).toMatchObject({ kind: "recurring", itemId: "set-aside", scheduled: "2026-12-18" });
+	});
+
+	it("switches on the day the setting starts", () => {
+		const f = buildForecast(
+			input({
+				recurring: [setAside],
+				setAside: [
+					{ from: d("2026-12-01"), cents: 70_000 },
+					{ from: d("2026-12-18"), cents: 80_000 },
+				],
+			}),
+		);
+		expect(day(f, "2026-12-18").changeCents).toBe(-80_000);
+	});
+
+	it("falls back to the item's amount when no setting is in force yet", () => {
+		const none = buildForecast(input({ recurring: [setAside] }));
+		expect(day(none, "2026-12-04").changeCents).toBe(-72_500);
+		const later = buildForecast(
+			input({ recurring: [setAside], setAside: [{ from: d("2026-12-10"), cents: 1 }] }),
+		);
+		expect(day(later, "2026-12-04").changeCents).toBe(-72_500);
+		expect(day(later, "2026-12-18").changeCents).toBe(-1);
+	});
+
+	it("allows a set-aside of $0", () => {
+		const f = buildForecast(
+			input({ recurring: [setAside], setAside: [{ from: d("2026-01-01"), cents: 0 }] }),
+		);
+		expect(day(f, "2026-12-04").changeCents).toBe(0);
+		expect(day(f, "2026-12-04").lines.at(0)?.amountCents).toBe(0);
+	});
+
+	it("leaves an ordinary item alone", () => {
+		const plain = item("x", -5, biweeklyFriday);
+		const f = buildForecast(input({ recurring: [plain], setAside: settings }));
+		expect(day(f, "2026-12-04").changeCents).toBe(-5);
+	});
+
+	it("adds its rows to the mortgage pot, with entries already typed", () => {
+		const typed = entry({
+			id: "borrow",
+			date: d("2026-12-01"),
+			amountCents: 15_000,
+			status: "posted",
+			mortgage: "borrow",
+		});
+		const mortgagePay = item("mpay", 310_000, biweeklyFriday, { paycheck: "mortgage paycheck" });
+		const f = buildForecast(
+			input({ recurring: [setAside, mortgagePay], setAside: settings, entries: [typed] }),
+		);
+		const pot = (date: string) => mortgagePot(f.mortgage.entries, d(date), f.mortgage.shifts);
+		expect(
+			f.mortgage.entries.filter((e) => e.kind === "set-aside").map((e) => [e.date, e.amountCents]),
+		).toEqual(
+			expect.arrayContaining([
+				[d("2026-12-04"), -70_000],
+				[d("2026-12-18"), -80_000],
+			]),
+		);
+		expect(pot("2026-12-03")).toBe(-15_000);
+		expect(pot("2026-12-04")).toBe(55_000);
+		expect(pot("2026-12-18")).toBe(135_000);
+		// The payday shifted to Dec 31 counts toward January.
+		expect(pot("2026-12-31")).toBe(135_000);
+		expect(pot("2027-01-01")).toBe(80_000);
+	});
+
+	it("doesn't add a row an entry already stands for", () => {
+		const standing = entry({
+			id: "sa",
+			date: d("2026-12-04"),
+			amountCents: -72_500,
+			mortgage: "set-aside",
+			recurring: { itemId: "set-aside", scheduled: d("2026-12-04") },
+		});
+		const f = buildForecast(input({ recurring: [setAside], setAside: settings, entries: [standing] }));
+		expect(day(f, "2026-12-04").changeCents).toBe(-72_500);
+		expect(f.mortgage.entries.filter((e) => e.date === "2026-12-04")).toEqual([
+			{ date: "2026-12-04", amountCents: -72_500, kind: "set-aside" },
+		]);
+	});
+
+	it("keeps pot entries from before today in the facts, whatever their status or date", () => {
+		const f = buildForecast(
+			input({
+				entries: [
+					entry({
+						id: "old",
+						date: d("2026-12-01"),
+						amountCents: -72_500,
+						status: "posted",
+						mortgage: "set-aside",
+					}),
+				],
+			}),
+		);
+		expect(f.mortgage.entries).toEqual([{ date: "2026-12-01", amountCents: -72_500, kind: "set-aside" }]);
+		expect(f.days.at(0)?.lines).toEqual([]);
+	});
+});
+
+describe("envelope reserves", () => {
+	const groceries = weekly("groceries", 22_500);
+	const charged = (id: string, date: string, cents: number, envelopeId = "groceries") =>
+		entry({
+			id,
+			date: d(date),
+			amountCents: -cents,
+			status: "charged",
+			parts: [{ envelopeId, cents }],
+		});
+	const reserves = (f: Forecast) =>
+		f.days.flatMap((x) =>
+			x.lines.flatMap((l) => (l.kind === "reserve" ? [[x.date, l.envelopeId, l.amountCents] as const] : [])),
+		);
+
+	it("holds back what's left this week today, then the full amount on each coming Tuesday", () => {
+		const f = buildForecast(input({ envelopes: [groceries], entries: [charged("g", "2026-12-01", 8_740)] }));
+		const lines = reserves(f);
+		expect(lines).toHaveLength(14);
+		expect(lines.at(0)).toEqual(["2026-12-03", "groceries", -13_760]);
+		expect(lines.slice(1, 4).map((l) => l[0])).toEqual(["2026-12-08", "2026-12-15", "2026-12-22"]);
+		expect(lines.slice(1).every((l) => l[2] === -22_500)).toBe(true);
+		expect(lines.at(-1)?.[0]).toBe("2027-03-02");
+		// The charge itself counts once, today (it's dated before today and hasn't posted).
+		expect(end(f)).toBe(100_000 - 8_740 - 13_760 - 13 * 22_500);
+		const reserve = day(f, "2026-12-03").lines.find((l) => l.kind === "reserve");
+		expect(reserve).toMatchObject({ periodStart: "2026-12-01" });
+	});
+
+	it("holds nothing back for a week that's over, and takes a move into account", () => {
+		const over = buildForecast(
+			input({ envelopes: [groceries], entries: [charged("g", "2026-12-02", 30_000)] }),
+		);
+		expect(reserves(over).at(0)?.[0]).toBe("2026-12-08");
+		const move: EnvelopeMove = {
+			periodStart: d("2026-12-01"),
+			from: "shopping",
+			to: "groceries",
+			cents: 10_000,
+			by: "gomez",
+			madeOn: d("2026-12-02"),
+		};
+		const moved = buildForecast(
+			input({
+				envelopes: [groceries, weekly("shopping", 9_000)],
+				entries: [charged("g", "2026-12-02", 30_000)],
+				moves: [move],
+			}),
+		);
+		expect(reserves(moved).filter((l) => l[0] === "2026-12-03")).toEqual([
+			["2026-12-03", "groceries", -2_500],
+		]);
+		// Shopping gave away more than it had: nothing to hold back this week.
+		expect(
+			reserves(moved)
+				.filter((l) => l[1] === "shopping")
+				.at(0)?.[0],
+		).toBe("2026-12-08");
+	});
+
+	it("holds back last week's leftover through its first Wednesday, then drops it", () => {
+		const prev = charged("g", "2026-11-25", 5_000);
+		// Tue Dec 1: last week (Nov 24–30) is open through Wed Dec 2.
+		const tue = buildForecast(input({ today: d("2026-12-01"), envelopes: [groceries], entries: [prev] }));
+		expect(reserves(tue).slice(0, 2)).toEqual([
+			["2026-12-01", "groceries", -17_500],
+			["2026-12-01", "groceries", -22_500],
+		]);
+		const wed = buildForecast(input({ today: d("2026-12-02"), envelopes: [groceries], entries: [prev] }));
+		expect(reserves(wed).slice(0, 2)).toEqual([
+			["2026-12-02", "groceries", -17_500],
+			["2026-12-02", "groceries", -22_500],
+		]);
+		const thu = buildForecast(input({ envelopes: [groceries], entries: [prev] }));
+		expect(reserves(thu).filter((l) => l[0] === "2026-12-03")).toEqual([
+			["2026-12-03", "groceries", -22_500],
+		]);
+	});
+
+	it("reserves a custom envelope on its start day, or today when it has started", () => {
+		const future: Envelope = weekly("trip", 0, {
+			builtIn: false,
+			cadence: { kind: "custom", start: d("2026-12-10"), end: d("2026-12-31"), cents: 40_000 },
+		});
+		const f = buildForecast(input({ envelopes: [future] }));
+		expect(reserves(f)).toEqual([["2026-12-10", "trip", -40_000]]);
+		const running: Envelope = weekly("trains", 0, {
+			builtIn: false,
+			cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 40_000 },
+		});
+		const g = buildForecast(
+			input({ envelopes: [running], entries: [charged("t", "2026-12-02", 12_900, "trains")] }),
+		);
+		expect(reserves(g)).toEqual([["2026-12-03", "trains", -27_100]]);
+		// Past its end but still open: the leftover stays held back until it's closed.
+		const late = buildForecast(input({ today: d("2027-01-05"), envelopes: [running] }));
+		expect(reserves(late)).toEqual([["2027-01-05", "trains", -40_000]]);
+		const closed = buildForecast(
+			input({ today: d("2027-01-05"), envelopes: [{ ...running, closedOn: d("2027-01-02") }] }),
+		);
+		expect(reserves(closed)).toEqual([]);
+		// Nothing for a custom range that ends before it starts.
+		const broken: Envelope = {
+			...running,
+			cadence: { kind: "custom", start: d("2026-12-20"), end: d("2026-12-10"), cents: 100 },
+		};
+		expect(reserves(buildForecast(input({ envelopes: [broken] })))).toEqual([]);
+	});
+
+	it("stops reserving from the day an envelope closes", () => {
+		const closing = weekly("groceries", 22_500, { closedOn: d("2026-12-15") });
+		const f = buildForecast(input({ envelopes: [closing] }));
+		expect(reserves(f).map((l) => l[0])).toEqual(["2026-12-03", "2026-12-08"]);
+		// Closing the day after a period starts still reserves that period.
+		const dayAfter = buildForecast(
+			input({ envelopes: [weekly("groceries", 22_500, { closedOn: d("2026-12-09") })] }),
+		);
+		expect(reserves(dayAfter).map((l) => l[0])).toEqual(["2026-12-03", "2026-12-08"]);
+		const closedToday = buildForecast(input({ envelopes: [weekly("g", 100, { closedOn: today })] }));
+		expect(reserves(closedToday)).toEqual([]);
+	});
+
+	it("holds back nothing where no amount is in force", () => {
+		const later = weekly("g", 100, {
+			cadence: { kind: "weekly", amounts: [{ from: d("2027-01-12"), cents: 500 }] },
+		});
+		const f = buildForecast(input({ envelopes: [later] }));
+		// Weeks starting Tue Jan 12 on.
+		expect(reserves(f)[0]).toEqual(["2027-01-12", "g", -500]);
+		expect(reserves(f).every((l) => l[0] >= "2027-01-12")).toBe(true);
+		expect(
+			buildForecast(
+				input({ envelopes: [weekly("g", 100, { cadence: { kind: "weekly", amounts: [] } })] }),
+			).days.every((x) => x.lines.length === 0),
+		).toBe(true);
+	});
+
+	it("carries no envelope names (a private envelope's name stays with the page that may show it)", () => {
+		const secret = weekly("trains", 1_000, { private: true, name: "Secret name" });
+		const f = buildForecast(input({ envelopes: [secret] }));
+		expect(JSON.stringify(f)).not.toContain("Secret name");
+	});
+});
+
+describe("selectors", () => {
+	const dip = (over: Partial<ForecastInput> = {}) =>
+		buildForecast(
+			input({
+				entries: [
+					entry({ id: "a", date: d("2026-12-05"), amountCents: -50_000 }),
+					entry({ id: "b", date: d("2026-12-20"), amountCents: 50_000 }),
+					entry({ id: "c", date: d("2026-12-25"), amountCents: -50_000 }),
+				],
+				...over,
+			}),
+		);
+
+	it("scariestDay is the lowest balance, the earliest on a tie", () => {
+		expect(scariestDay(dip())).toEqual({ date: "2026-12-05", cents: 50_000 });
+		expect(scariestDay(buildForecast(input()))).toEqual({ date: "2026-12-03", cents: 100_000 });
+		const deeper = buildForecast(
+			input({ entries: [entry({ id: "z", date: d("2027-02-01"), amountCents: -1 })] }),
+		);
+		expect(scariestDay(deeper)).toEqual({ date: "2027-02-01", cents: 99_999 });
+		// Today counts.
+		const low = buildForecast(
+			input({ entries: [entry({ id: "t", date: today, amountCents: -9, status: "charged" })] }),
+		);
+		expect(scariestDay(low)).toEqual({ date: "2026-12-03", cents: 99_991 });
+	});
+
+	it("daysUnder counts days strictly under a threshold", () => {
+		const f = dip();
+		expect(daysUnder(f, 50_000)).toEqual([]);
+		const under = daysUnder(f, 50_001);
+		expect(under).toHaveLength(83);
+		expect(under.at(0)?.date).toBe("2026-12-05");
+		expect(under.at(14)?.date).toBe("2026-12-19");
+		expect(under.at(15)?.date).toBe("2026-12-25");
+		expect(daysUnder(f, 0)).toEqual([]);
+		expect(() => daysUnder(f, 0.5)).toThrow(RangeError);
+	});
+
+	it("covers the spend horizon: a purchase today always fits, and the last date that fits is named", () => {
+		let start = d("2026-01-01");
+		for (let i = 0; i < 800; i++, start = addDays(start, 1)) {
+			const last = addDays(start, 89);
+			expect(daysBetween(spendHorizon(start), last)).toBeGreaterThanOrEqual(0);
+			const latest = latestSpendDate(start);
+			expect(daysBetween(spendHorizon(latest), last)).toBeGreaterThanOrEqual(0);
+			expect(daysBetween(start, latest)).toBeGreaterThanOrEqual(58);
+			if (latest !== last) expect(daysBetween(spendHorizon(addDays(latest, 1)), last)).toBeLessThan(0);
+		}
+		expect(latestSpendDate(today)).toBe("2027-02-14");
+	});
+
+	it("runs through checkCashFlow unchanged, with no 'month isn't set up' state", () => {
+		const bill = item("big", -90_000, {
+			unit: "month",
+			every: 1,
+			day: 12,
+			start: d("2026-01-01"),
+			shift: "none",
+		});
+		const f = buildForecast(input({ recurring: [bill] }));
+		const cushion = 50_000;
+		const check = (amount: number, date: IsoDate) =>
+			checkCashFlow(amount, date, today, cushion, f.balances, f.mortgage);
+		// Dec 12 drops the balance to 10,000, under the cushion; with no mortgage paydays the whole month is locked.
+		expect(check(10_000, today)).toMatchObject({ status: "no", reason: "locked", horizon: "2026-12-15" });
+		expect(check(1, d("2026-12-20"))).toMatchObject({ status: "no", horizon: "2027-01-15" });
+		// Fine: a small purchase, with the dip after the horizon.
+		const calm = buildForecast(input());
+		expect(checkCashFlow(10_000, today, today, cushion, calm.balances, calm.mortgage)).toEqual({
+			status: "yes",
+			horizon: "2026-12-15",
+			lowest: { date: "2026-12-03", cents: 90_000 },
+		});
+		// The last date that fits is answered; the day after isn't (its horizon is past the forecast).
+		const latest = latestSpendDate(today);
+		expect(checkCashFlow(1, latest, today, cushion, calm.balances, calm.mortgage).status).toBe("yes");
+		expect(checkCashFlow(1, addDays(latest, 1), today, cushion, calm.balances, calm.mortgage)).toMatchObject({
+			status: "unknown",
+			reason: "forecast too short",
+		});
+	});
+
+	it("reads the pot on a forecast day", () => {
+		const f = buildForecast(
+			input({
+				recurring: [item("sa", -72_500, biweeklyFriday, { setAside: true })],
+				entries: [],
+			}),
+		);
+		expect(mortgagePot(f.mortgage.entries, d("2026-12-18"), f.mortgage.shifts)).toBe(145_000);
+	});
+});
