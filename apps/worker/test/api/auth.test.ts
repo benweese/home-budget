@@ -32,6 +32,13 @@ describe("stubSubject (reads a token's subject without checking its signature)",
 		["no sub", rawToken({}, { email: "x" })],
 		["a numeric sub", rawToken({}, { sub: 7 })],
 		["an empty sub", rawToken({}, { sub: "" })],
+		["an array for a sub", rawToken({}, { sub: ["dev-gomez"] })],
+		[
+			"two well-formed parts and no signature",
+			rawToken({}, { sub: "dev-gomez" }).split(".").slice(0, 2).join("."),
+		],
+		["four well-formed parts", `${rawToken({}, { sub: "dev-gomez" })}.c2ln`],
+		["a plus sign in the signature", rawToken({}, { sub: "dev-gomez" }, "ab+")],
 	])("refuses a token with %s", (_what, token) => {
 		expect(stubSubject(token)).toBeUndefined();
 	});

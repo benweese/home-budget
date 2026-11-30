@@ -190,6 +190,20 @@ describe("lockWindow", () => {
 		expect(lockWindow(d("2026-11-20"), [])).toEqual({ locked: true });
 	});
 
+	it("a month with one payday starts its window on that day, not in last month's tail", () => {
+		const single = ["2026-11-27", "2026-12-14", "2027-01-12"].map(d);
+		expect(lockWindow(d("2026-12-14"), single)).toEqual({
+			locked: true,
+			from: d("2026-12-14"),
+			to: d("2027-01-11"),
+		});
+		expect(lockWindow(d("2026-12-13"), single)).toEqual({
+			locked: true,
+			from: d("2026-11-27"),
+			to: d("2026-12-13"),
+		});
+	});
+
 	it("wraps December into January", () => {
 		expect(lockWindow(d("2026-12-31"), paydays)).toEqual({
 			locked: true,
