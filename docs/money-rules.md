@@ -134,7 +134,7 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
 
 ## Pending lifecycle and reconcile
 
-Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`. The other rules here aren't in the code yet.
+Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, and weekend placement (MR-085) in `packages/core/src/placement.ts`. The other rules here aren't in the code yet.
 
 - **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
   - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.
@@ -146,7 +146,7 @@ Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`. The other rule
   - Example: a $35 manicure on Sat Dec 5 with no bank item rolls, as the bank posts later days, to Mon Dec 7, Tue Dec 8 and Wed Dec 9 (three business days). If it still hasn't posted after that, it stays on Dec 9 and is listed as "Didn't post".
 - **MR-084: Matching.** Four passes within ±3 days, one-to-one: amount + merchant, amount only, a 2–3 part split from one source adding up to the cent, then the same merchant with a different amount. Passes 1, 2 and 4 take the closest dates first; the split pass takes entries in record order. A source is a trust or savings transfer's account (for the trust, also whether the memo has a mortgage word), a money movement, an alias's merchant, or else the first three words of a card line's merchant part, or of any other line its first three words without digits. So any other lines that share their first three words, such as transfers from accounts not in the Accounts list, count as one source.
   - Example: a $3,100 dividends entry matches two bank deposits from the same source of $2,000 and $1,100 (a split). A $42 Hemlock & Co. entry matches a $42 Hemlock & Co. line two days later.
-- **MR-085: Weekend placement.** Posts on a day that covers closed days are spread by count over those days, in the bank's order. Paychecks and splits stay on the posted date.
+- **MR-085: Weekend placement.** Posts on a day that covers closed days are spread by count over those days, in the bank's order, the earlier days taking the extra ones. Paychecks (money in with a paycheck word from settings in the bank line or the matched note) and splits stay on the posted date. A card line whose purchase date ("authorized on MM/DD") is in another envelope week than its spread day goes on its purchase date.
   - Example: 7 charges posting Mon → 3 / 2 / 2 over Sat / Sun / Mon.
 
 ## Money movement

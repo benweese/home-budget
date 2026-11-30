@@ -132,6 +132,24 @@ export function debitMerchant(line: string, words: BankLineWords): string | unde
 	return out.length > 0 ? out.join(" ") : undefined;
 }
 
+/**
+ * The month and day a debit-card line says the purchase happened ("<lead> MM/DD …"), or undefined when the line
+ * doesn't open with a debit lead and a month/day. Not checked against a calendar.
+ */
+export function debitMonthDay(
+	line: string,
+	words: BankLineWords,
+): { readonly month: number; readonly day: number } | undefined {
+	const t = tokens(line);
+	const lower = t.map((x) => x.toLowerCase());
+	const lead = words.debitLeads
+		.map((phrase) => tokens(phrase.toLowerCase()))
+		.filter((phrase) => phrase.length > 0)
+		.find((phrase) => phrase.every((word, i) => lower.at(i) === word));
+	const m = lead ? /^(\d{1,2})\/(\d{1,2})$/.exec(t[lead.length] ?? "") : null;
+	return m ? { month: Number(m[1]), day: Number(m[2]) } : undefined;
+}
+
 /** The card's last four digits at the end of a line ("<card word> 1234"), or undefined. */
 export function cardLast4(line: string, words: BankLineWords): string | undefined {
 	const t = tokens(line);
