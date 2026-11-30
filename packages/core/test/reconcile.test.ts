@@ -362,6 +362,26 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 			[entry("e1", "2026-12-02", -2_500, "Mama J Kitchen")],
 		);
 		expect(r.amountDiffers).toMatchObject([{ bank: { id: "b1" }, diffCents: -500 }]);
+		const cut = match(
+			[bank("b2", -3_000, "Purchase authorized on 12/02 Mama J Kitch", "2026-12-03")],
+			[entry("e2", "2026-12-02", -2_500, "Mama Kitchen")],
+		);
+		expect(cut.amountDiffers).toMatchObject([{ bank: { id: "b2" }, diffCents: -500 }]);
+	});
+
+	it("a note's word may be the bank's one-letter words run together", () => {
+		const r = match(
+			[
+				bank(
+					"b1",
+					-3_000,
+					"Purchase authorized on 12/02 A J Hardware Gloomsville NJ Card 1031",
+					"2026-12-03",
+				),
+			],
+			[entry("e1", "2026-12-02", -2_500, "AJ Hardware")],
+		);
+		expect(r.amountDiffers).toMatchObject([{ bank: { id: "b1" }, diffCents: -500 }]);
 	});
 });
 
@@ -453,6 +473,34 @@ describe("reconcileMatch: sources and pass order", () => {
 			[entry("e1", "2026-12-03", -5_000, "coffee run")],
 		);
 		expect(digits.matched).toEqual([]);
+	});
+
+	it("two aliased merchants never make one split", () => {
+		const twoAliases: MatchContext = {
+			...ctx,
+			aliases: [...aliases, { match: "Hemlock", merchant: "Hemlock & Co", envelopeId: "shopping" }],
+		};
+		const r = reconcileMatch(
+			[
+				bank("b1", -3_000, "Purchase authorized on 12/02 Graveside Gloomsville NJ", "2026-12-03"),
+				bank("b2", -2_000, "Purchase authorized on 12/02 Hemlock Gloomsville NJ", "2026-12-03"),
+			],
+			[entry("e1", "2026-12-03", -5_000, "weekly shop")],
+			window,
+			twoAliases,
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("trust transfers with and without a mortgage word never make one split", () => {
+		const r = match(
+			[
+				bank("b1", 20_000, "Online transfer from trust xxxxxx9903 Mortgage", "2026-12-04"),
+				bank("b2", 10_000, "Online transfer from trust xxxxxx9903", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 30_000, "moved in")],
+		);
+		expect(r.matched).toEqual([]);
 	});
 
 	it("transfers from two accounts never make one split; two from one account do, however worded", () => {
