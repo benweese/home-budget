@@ -407,3 +407,67 @@ test("on a phone width the Text link stays and Copy message is hidden", async ()
 	expect(copy).toBeDefined();
 	expect(copy ? getComputedStyle(copy.parentElement?.parentElement ?? copy).display : "").toBe("none");
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Focus when a button turns into something else, and live regions that exist before their words
+
+test("No: Add it hands focus to the 'Already spent it?' question, and Cancel hands it back to Add it", async () => {
+	await open({ scenario: "lock" });
+	await check("20");
+	await page.getByRole("button", { name: "Add it" }).click();
+	const question = page.getByText("Already spent it? Log it anyway?");
+	await expect.element(question).toBeVisible();
+	expect(document.activeElement).toBe(question.element().closest("p"));
+	await page.getByRole("button", { name: "Cancel" }).click();
+	const add = page.getByRole("button", { name: "Add it" });
+	await expect.element(add).toBeVisible();
+	expect(document.activeElement).toBe(add.element());
+});
+
+test("Log it anyway: focus ends on the confirmation, not on the page body", async () => {
+	await open({ scenario: "lock" });
+	await check("20");
+	await page.getByRole("button", { name: "Add it" }).click();
+	await page.getByRole("button", { name: "Log it anyway" }).click();
+	const status = page.getByRole("status").filter({ hasText: /^Added \$20.00/ });
+	await expect.element(status).toBeVisible();
+	expect(document.activeElement).toBe(status.element());
+});
+
+test("Try again: focus moves to the status box, which says Loading…, instead of being lost", async () => {
+	await open({ scenario: "error" });
+	const retry = page.getByRole("button", { name: "Try again" });
+	await expect.element(retry).toBeVisible();
+	retry.element().focus();
+	await retry.click();
+	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
+});
+
+test("the live regions for loading, errors and problems exist before their words do", async () => {
+	const { root } = await open();
+	// The form's problems box is there, empty, before any problem.
+	const box = root.querySelector("form [role='status']");
+	expect(box).not.toBeNull();
+	expect(box?.textContent).toBe("");
+	await check("10", "lunch", { day: "2020-01-01" });
+	await expect.element(page.getByText("That day is too far back to add here.")).toBeVisible();
+	expect(root.querySelector("form [role='status']")).toBe(box);
+	// The loading / error box too: it is a status region even when it holds nothing.
+	expect(root.querySelector(".load-status[role='status']")).not.toBeNull();
+});
+
+test("a bad amount puts focus on the Amount field; a missing day on the date field", async () => {
+	await open();
+	await check("abc");
+	const amount = page.getByLabelText("Amount");
+	await expect.element(amount).toHaveAttribute("aria-invalid", "true");
+	expect(document.activeElement).toBe(amount.element());
+	await page.getByLabelText("Amount").fill("5");
+	await page.getByRole("radio", { name: "Pick a day" }).click();
+	await page.getByLabelText("Which day?").fill("");
+	await page.getByRole("button", { name: "Check" }).click();
+	const day = page.getByLabelText("Which day?");
+	await expect.element(page.getByText("Pick a day.")).toBeVisible();
+	expect(document.activeElement).toBe(day.element());
+});

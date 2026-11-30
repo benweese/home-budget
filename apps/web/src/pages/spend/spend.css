@@ -26,7 +26,7 @@
 	.spend > .page-title,
 	.spend > .hb-banner,
 	.spend > .spend-updated,
-	.spend > .spend-loading {
+	.spend > .load-status {
 		grid-column: 1 / -1;
 	}
 }
@@ -35,9 +35,6 @@
 .spend-asof {
 	margin: 0;
 	color: var(--hb-color-text-muted);
-}
-.spend-loading {
-	margin: 0;
 }
 
 /* The form is one card; each field already has its own gap. */
@@ -118,7 +115,7 @@
 .spend-envelope {
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
-	padding: var(--hb-space-3);
+	padding: var(--hb-gutter-s, var(--hb-space-3));
 }
 .spend-envelope p {
 	display: grid;

@@ -1,6 +1,8 @@
 /* App shell layout. Colours, type, focus, targets and reader settings come from @home-budget/ui-tokens. */
 
 body {
+	--hb-gutter: min(var(--hb-space-4), 4vw);
+	--hb-gutter-s: min(var(--hb-space-3), 3vw);
 	margin: 0;
 	min-height: 100dvh;
 	display: flex;
@@ -22,10 +24,13 @@ body {
 	top: var(--hb-space-3);
 }
 
+/* Gutters and card padding are "1rem, but never more than 4% of the width": at very large text on a phone 1rem
+   is a third of the screen, and the words would get a few letters per line. (Viewport units, not a rem media
+   query: those don't see the root font size.) */
 .site-header,
 .site-footer {
-	padding: var(--hb-space-4);
-	padding-inline: max(var(--hb-space-4), env(safe-area-inset-left), env(safe-area-inset-right));
+	padding: var(--hb-gutter);
+	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
 .site-header {
 	border-bottom: 1px solid var(--hb-color-divider);
@@ -53,9 +58,9 @@ body {
 	display: grid;
 	/* minmax(0, …) so a track can shrink below its widest child (1fr alone can't), which matters at large text. */
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-4);
-	padding: var(--hb-space-4);
-	padding-inline: max(var(--hb-space-4), env(safe-area-inset-left), env(safe-area-inset-right));
+	gap: var(--hb-gutter);
+	padding: var(--hb-gutter);
+	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 	align-content: start;
 	outline: none;
 }
@@ -79,8 +84,10 @@ body {
 .card {
 	background: var(--hb-color-surface-raised);
 	border-radius: var(--hb-radius-card);
-	padding: var(--hb-space-4);
-	overflow-wrap: anywhere;
+	padding: var(--hb-gutter);
+	/* Whole words stay whole; only a word wider than the line breaks (and may hyphenate). */
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 .card h2 {
 	margin: 0 0 var(--hb-space-2);

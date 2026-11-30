@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, Ref } from "preact";
 import { useId } from "preact/hooks";
 
 export interface ButtonProps {
@@ -16,6 +16,8 @@ export interface ButtonProps {
 	 * style: it can't be focused, gives no reason and fails contrast.
 	 */
 	unavailableReason?: string;
+	/** Lets the page move focus to the button (e.g. back to it after Cancel). */
+	buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
 export function Button({
@@ -25,6 +27,7 @@ export function Button({
 	label,
 	variant = "primary",
 	unavailableReason,
+	buttonRef,
 }: ButtonProps) {
 	const reasonId = useId();
 	const unavailable = unavailableReason !== undefined && unavailableReason !== "";
@@ -34,6 +37,7 @@ export function Button({
 				type={submit ? "submit" : "button"}
 				class={`hb-button hb-button--${variant}`}
 				aria-label={label}
+				{...(buttonRef === undefined ? {} : { ref: buttonRef })}
 				aria-disabled={unavailable ? "true" : undefined}
 				aria-describedby={unavailable ? reasonId : undefined}
 				onClick={(event) => {
