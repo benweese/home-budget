@@ -1,0 +1,907 @@
+import { describe, expect, it } from "vitest";
+import {
+	bankHolidayName,
+	CHART_PADDING_PERCENT,
+	dashboardAddCharge,
+	dashboardHome,
+	dashboardLayout,
+	dashboardVerdict,
+	JOB_HEALTH_MAX_HOURS,
+	parseIsoDate,
+	TIGHT_MAX_DAYS,
+	type DashboardHome,
+	type DashboardSnapshot,
+	type Envelope,
+	type ForecastEntry,
+	type ForecastRecurring,
+	type JobHealthFacts,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const HOUR = 3_600_000;
+// Thu Dec 3 2026, 10:00 in New York (UTC-5).
+const now = new Date("2026-12-03T15:00:00Z");
+
+const weekly = (id: string, name: string, cents: number): Envelope => ({
+	id,
+	name,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "gomez",
+	builtIn: true,
+});
+
+const monthly = (id: string, name: string, day: number, amountCents: number, mortgage = true) => ({
+	id,
+	name,
+	amountCents,
+	paycheck: mortgage ? ("mortgage paycheck" as const) : ("paycheck" as const),
+	schedule: { unit: "month" as const, every: 1, day, start: d("2026-01-01"), shift: "none" as const },
+});
+
+const planned = (id: string, date: string, amountCents: number, note = id): ForecastEntry => ({
+	id,
+	date: d(date),
+	amountCents,
+	status: "planned",
+	note,
+	parts: [],
+});
+
+const freshFacts: JobHealthFacts = {
+	mode: "live",
+	lastLiveOkAt: now.getTime() - 5 * HOUR,
+	needsReauth: false,
+};
+
+const withoutSavings: DashboardSnapshot = {
+	viewerId: "gomez",
+	people: [
+		{ id: "gomez", name: "Gomez", role: "admin" },
+		{ id: "morticia", name: "Morticia", role: "member" },
+	],
+	timeZone: "America/New_York",
+	cushionCents: 50_000,
+	freshness: freshFacts,
+	tagVocabulary: { envelopes: [], owners: [{ tag: "morticia", ownerId: "morticia" }] },
+	escrow: [{ from: d("2026-01-01"), cents: 150_000 }],
+	familyLoanOwed: [{ from: d("2026-01-01"), cents: 1_300_000 }],
+	ledger: {
+		openingCents: 1_000_000,
+		entries: [],
+		recurring: [],
+		moves: [],
+		setAside: [],
+		envelopes: [],
+	},
+};
+const base: DashboardSnapshot = {
+	...withoutSavings,
+	savings: { cents: 840_000, asOfAt: now.getTime() - 3 * HOUR },
+};
+const withLedger = (
+	ledger: Partial<DashboardSnapshot["ledger"]>,
+	extra: Partial<DashboardSnapshot> = {},
+) => ({
+	...base,
+	...extra,
+	ledger: { ...base.ledger, ...ledger },
+});
+const home = (s: DashboardSnapshot = base, at = now): DashboardHome => dashboardHome(s, at);
+const tile = (h: DashboardHome, id: string) => h.tiles.find((t) => t.id === id);
+
+/** Two mortgage paydays a month: the 4th and the 18th, so the middle of the month is open. */
+const mortgagePaydays: readonly ForecastRecurring[] = [
+	monthly("pay-a", "Dividends", 4, 310_000),
+	monthly("pay-b", "Royalties", 18, 200_000),
+];
+
+describe("the layout", () => {
+	it("is ordered, with an on-mobile flag per widget: Owed to family is desktop only", () => {
+		expect(dashboardLayout("admin").map((w) => [w.id, w.mobile, w.shown])).toEqual([
+			["verdict", true, true],
+			["job-health", true, true],
+			["flags", true, false],
+			["needs-note", true, true],
+			["tiles", true, true],
+			["savings", true, true],
+			["owed-to-family", false, true],
+			["chart", true, true],
+			["envelopes", true, true],
+			["add-charge", true, true],
+			["ask-bob", true, false],
+		]);
+	});
+
+	it("gives Partner the same dashboard without the hidden flags spot, and keeps Ask Bob", () => {
+		expect(dashboardLayout("member").map((w) => w.id)).toEqual([
+			"verdict",
+			"job-health",
+			"needs-note",
+			"tiles",
+			"savings",
+			"owed-to-family",
+			"chart",
+			"envelopes",
+			"add-charge",
+			"ask-bob",
+		]);
+		expect(dashboardLayout("member").filter((w) => !w.shown)).toEqual([
+			{ id: "ask-bob", mobile: true, shown: false },
+		]);
+	});
+
+	it("comes with the page, by who is using it", () => {
+		expect(home().layout).toEqual(dashboardLayout("admin"));
+		expect(home({ ...base, viewerId: "morticia" }).layout).toEqual(dashboardLayout("member"));
+	});
+});
+
+describe("the verdict", () => {
+	it("is good with no days below zero, tight with up to two, bad with more", () => {
+		expect(TIGHT_MAX_DAYS).toBe(2);
+		expect(dashboardVerdict(0)).toEqual({ tone: "good", headline: "You're okay", icon: "check" });
+		expect(dashboardVerdict(1)).toEqual({ tone: "tight", headline: "It's tight", icon: "alert" });
+		expect(dashboardVerdict(2).tone).toBe("tight");
+		expect(dashboardVerdict(3)).toEqual({ tone: "bad", headline: "Not okay", icon: "cross" });
+		expect(dashboardVerdict(40).tone).toBe("bad");
+	});
+
+	it("good: never below zero through the last forecast day", () => {
+		const { verdict } = home();
+		expect(verdict).toEqual({
+			tone: "good",
+			headline: "You're okay",
+			icon: "check",
+			reason: "Never below zero through Tue, Mar 2.",
+			belowZeroDays: 0,
+			underCushionDays: 0,
+		});
+	});
+
+	it("good, but it names the cushion when the balance dips under it", () => {
+		// Down to $200 for two days (Dec 5 and 6), then back: under the $500 cushion, never below zero.
+		const s = withLedger({
+			entries: [planned("dip", "2026-12-05", -980_000), planned("back", "2026-12-07", 980_000)],
+		});
+		expect(home(s).verdict).toMatchObject({
+			tone: "good",
+			reason: "Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days.",
+			underCushionDays: 2,
+		});
+		const one = withLedger({
+			entries: [planned("dip", "2026-12-05", -960_000), planned("back", "2026-12-06", 960_000)],
+		});
+		expect(home(one).verdict.reason).toContain("on 1 day.");
+	});
+
+	it("counts the cushion's own balance as fine (strictly under)", () => {
+		const s = withLedger({ openingCents: 50_000 });
+		expect(home(s).verdict).toMatchObject({ tone: "good", underCushionDays: 0 });
+		expect(home(withLedger({ openingCents: 49_999 })).verdict).toMatchObject({ underCushionDays: 90 });
+	});
+
+	it("tight: one day below zero, worded in the singular, with the lowest day", () => {
+		const s = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
+		});
+		expect(home(s).verdict).toMatchObject({
+			tone: "tight",
+			headline: "It's tight",
+			icon: "alert",
+			reason: "Below zero 1 day from today on. Lowest is -$2,000.00 on Sat, Dec 5.",
+			belowZeroDays: 1,
+		});
+	});
+
+	it("tight: two days below zero (a balance of exactly zero is not below)", () => {
+		const s = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
+		});
+		expect(home(s).verdict).toMatchObject({ tone: "tight", belowZeroDays: 2 });
+		const zero = withLedger({
+			entries: [planned("big", "2026-12-05", -1_000_000), planned("pay", "2026-12-06", 1_000_000)],
+		});
+		expect(home(zero).verdict.belowZeroDays).toBe(0);
+	});
+
+	it("bad: three days below zero, worded in the plural", () => {
+		const s = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-08", 1_300_000)],
+		});
+		expect(home(s).verdict).toMatchObject({
+			tone: "bad",
+			headline: "Not okay",
+			icon: "cross",
+			belowZeroDays: 3,
+			reason: "Below zero 3 days from today on. Lowest is -$2,000.00 on Sat, Dec 5.",
+		});
+	});
+});
+
+describe("the tiles", () => {
+	it("shows checking today as the bank's posted balance, the scariest day and the next payday", () => {
+		const s = withLedger({
+			openingCents: 600_000,
+			entries: [planned("rent", "2026-12-05", -900_000, "Rent")],
+			recurring: mortgagePaydays,
+		});
+		const h = home(s);
+		expect(h.tiles.map((t) => [t.id, t.label, t.value, t.sub])).toEqual([
+			["checking", "Checking today", "$6,000.00", ""],
+			["scariest", "Scariest day", "$100.00", "Sat, Dec 5"],
+			["next-payday", "Next payday", "Fri, Dec 4", "+$3,100.00"],
+			["mortgage", "Mortgage", "Locked until Fri, Dec 4", ""],
+		]);
+		expect(h.numbers).toMatchObject({
+			checkingCents: 600_000,
+			scariest: { date: "2026-12-05", cents: 10_000 },
+			nextPayday: { date: "2026-12-04", cents: 310_000 },
+		});
+	});
+
+	it("says so when no payday is set up", () => {
+		const h = home();
+		expect(tile(h, "next-payday")).toMatchObject({ value: "None set up yet", sub: "" });
+		expect(h.numbers.nextPayday).toBeUndefined();
+	});
+
+	it("keeps the scariest day's earliest date on a tie", () => {
+		expect(tile(home(), "scariest")).toMatchObject({ value: "$10,000.00", sub: "Thu, Dec 3" });
+	});
+
+	it("dims every tile when the numbers may be out of date, and not otherwise", () => {
+		expect(home().tiles.some((t) => t.dimmed)).toBe(false);
+		const stale = home(withLedger({}, { freshness: { ...freshFacts, mode: "off" } }));
+		expect(stale.tiles.every((t) => t.dimmed)).toBe(true);
+	});
+
+	describe("the mortgage tile", () => {
+		const tuesday = new Date("2026-12-08T15:00:00Z");
+		const open = withLedger(
+			{
+				recurring: mortgagePaydays,
+				entries: [{ ...planned("sa", "2026-12-04", -72_500), mortgage: "set-aside" as const }],
+			},
+			{ freshness: { ...freshFacts, lastLiveOkAt: tuesday.getTime() - 5 * HOUR } },
+		);
+
+		it("is locked until the next mortgage payday before the month's first one", () => {
+			const h = home(open);
+			expect(h.numbers.mortgage).toMatchObject({ locked: true, lockedUntil: "2026-12-04", potCents: 0 });
+			expect(tile(h, "mortgage")).toEqual({
+				id: "mortgage",
+				label: "Mortgage",
+				value: "Locked until Fri, Dec 4",
+				sub: "",
+				icon: "lock",
+				dimmed: false,
+			});
+		});
+
+		it("finds the next mortgage payday whatever order the items are listed in", () => {
+			const reversed = withLedger({ recurring: [...mortgagePaydays].reverse() });
+			expect(home(reversed).numbers.mortgage.lockedUntil).toBe("2026-12-04");
+		});
+
+		it("is locked from the month's last payday: the lock runs to next month's first", () => {
+			const h = home(open, new Date("2026-12-18T15:00:00Z"));
+			expect(tile(h, "mortgage")?.value).toBe("Locked until Mon, Jan 4");
+		});
+
+		it("is open between the month's paydays: the pot against the escrow target", () => {
+			const h = home(open, tuesday);
+			expect(h.numbers.mortgage).toEqual({
+				locked: false,
+				potCents: 72_500,
+				targetCents: 150_000,
+			});
+			expect(tile(h, "mortgage")).toEqual({
+				id: "mortgage",
+				label: "Mortgage",
+				value: "$725.00 of $1,500.00",
+				sub: "In the pot",
+				dimmed: false,
+			});
+		});
+
+		it("counts a borrow against the pot and a payback back in", () => {
+			const s = withLedger({
+				recurring: mortgagePaydays,
+				entries: [
+					{ ...planned("sa", "2026-12-04", -72_500), mortgage: "set-aside" },
+					{ ...planned("borrow", "2026-12-06", 20_000), mortgage: "borrow" },
+					{ ...planned("later", "2026-12-20", -10_000), mortgage: "set-aside" },
+				],
+			});
+			expect(home(s, tuesday).numbers.mortgage.potCents).toBe(52_500);
+		});
+
+		it("asks for the escrow amount when none is set, and uses the one in force on the day", () => {
+			const noTarget = home({ ...open, escrow: [] }, tuesday);
+			expect(noTarget.numbers.mortgage.targetCents).toBeUndefined();
+			expect(tile(noTarget, "mortgage")).toMatchObject({
+				value: "$725.00",
+				sub: "Set the escrow amount in Settings",
+			});
+			const dated = {
+				...open,
+				escrow: [
+					{ from: d("2026-01-01"), cents: 140_000 },
+					{ from: d("2026-12-08"), cents: 160_000 },
+					{ from: d("2026-12-09"), cents: 170_000 },
+				],
+			};
+			expect(home(dated, tuesday).numbers.mortgage.targetCents).toBe(160_000);
+			const future = { ...open, escrow: [{ from: d("2026-12-09"), cents: 170_000 }] };
+			expect(home(future, tuesday).numbers.mortgage.targetCents).toBeUndefined();
+		});
+
+		it("is locked with no date when no mortgage paycheck is set up", () => {
+			const h = home();
+			expect(h.numbers.mortgage).toMatchObject({ locked: true });
+			expect(h.numbers.mortgage.lockedUntil).toBeUndefined();
+			expect(tile(h, "mortgage")?.value).toBe("Locked until next month's first paycheck");
+		});
+
+		it("a Member sees the same tile: the pot, never the trust (the snapshot has no trust balance)", () => {
+			const member = home({ ...open, viewerId: "morticia" }, tuesday);
+			expect(tile(member, "mortgage")?.value).toBe("$725.00 of $1,500.00");
+			expect(Object.keys(base).some((k) => /trust/i.test(k))).toBe(false);
+		});
+	});
+});
+
+describe("the balance chart", () => {
+	it("has one point per forecast day, with the days below zero and under the cushion marked", () => {
+		const s = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
+		});
+		const { chart } = home(s);
+		expect(chart.points).toHaveLength(90);
+		expect(chart.points.at(0)).toEqual({
+			date: "2026-12-03",
+			cents: 1_000_000,
+			belowZero: false,
+			underCushion: false,
+		});
+		expect(chart.points.at(2)).toEqual({
+			date: "2026-12-05",
+			cents: -200_000,
+			belowZero: true,
+			underCushion: true,
+		});
+		expect(chart.points.at(4)).toEqual({
+			date: "2026-12-07",
+			cents: 1_100_000,
+			belowZero: false,
+			underCushion: false,
+		});
+		expect(chart.points.at(-1)?.date).toBe("2027-03-02");
+		expect(chart.todayIndex).toBe(0);
+		expect(chart.cushionCents).toBe(50_000);
+	});
+
+	it("marks a balance of exactly zero and exactly the cushion as neither", () => {
+		const zero = home(withLedger({ openingCents: 0 }, { cushionCents: 0 })).chart.points.at(0);
+		expect(zero).toMatchObject({ cents: 0, belowZero: false, underCushion: false });
+		const cushion = home(withLedger({ openingCents: 50_000 })).chart.points.at(0);
+		expect(cushion).toMatchObject({ underCushion: false });
+	});
+
+	it("shades the clearing weekend (Sat, Sun, Mon) and names each bank holiday on its own", () => {
+		const { bands } = home().chart;
+		expect(bands.slice(0, 4)).toEqual([
+			{ kind: "weekend", name: "Weekend", firstIndex: 2, lastIndex: 4, from: "2026-12-05", to: "2026-12-07" },
+			{
+				kind: "weekend",
+				name: "Weekend",
+				firstIndex: 9,
+				lastIndex: 11,
+				from: "2026-12-12",
+				to: "2026-12-14",
+			},
+			{
+				kind: "weekend",
+				name: "Weekend",
+				firstIndex: 16,
+				lastIndex: 18,
+				from: "2026-12-19",
+				to: "2026-12-21",
+			},
+			{
+				kind: "holiday",
+				name: "Christmas Day",
+				firstIndex: 22,
+				lastIndex: 22,
+				from: "2026-12-25",
+				to: "2026-12-25",
+			},
+		]);
+		// A Monday holiday ends the weekend band and is its own band; a weekday holiday joins nothing.
+		const mlk = dashboardHome(base, new Date("2027-01-14T15:00:00Z")).chart.bands;
+		expect(mlk.slice(0, 2)).toEqual([
+			{ kind: "weekend", name: "Weekend", firstIndex: 2, lastIndex: 3, from: "2027-01-16", to: "2027-01-17" },
+			{
+				kind: "holiday",
+				name: bankHolidayName(d("2027-01-18")),
+				firstIndex: 4,
+				lastIndex: 4,
+				from: "2027-01-18",
+				to: "2027-01-18",
+			},
+		]);
+	});
+
+	it("shades a first day that is a weekend day, and keeps back-to-back holidays apart", () => {
+		// Sat Dec 5 is index 0; Sun and Mon join it.
+		const sat = dashboardHome(base, new Date("2026-12-05T15:00:00Z")).chart.bands.at(0);
+		expect(sat).toMatchObject({ firstIndex: 0, lastIndex: 2, kind: "weekend" });
+		const names = home()
+			.chart.bands.filter((b) => b.kind === "holiday")
+			.map((b) => b.name);
+		expect(names.slice(0, 2)).toEqual(["Christmas Day", "New Year's Day"]);
+	});
+
+	it("marks the paydays with their amounts, and the mortgage ones", () => {
+		const s = withLedger({
+			recurring: [...mortgagePaydays, monthly("gallery", "Gallery", 15, 145_000, false)],
+		});
+		expect(home(s).chart.paydays.slice(0, 3)).toEqual([
+			{ index: 1, date: "2026-12-04", cents: 310_000, mortgage: true },
+			{ index: 12, date: "2026-12-15", cents: 145_000, mortgage: false },
+			{ index: 15, date: "2026-12-18", cents: 200_000, mortgage: true },
+		]);
+		expect(home().chart.paydays).toEqual([]);
+	});
+
+	it("gives the y-domain in whole cents: the balances, the cushion and zero, with 8% room each side", () => {
+		expect(CHART_PADDING_PERCENT).toBe(8);
+		const flat = home().chart;
+		// 0 to $10,000.00: 8% of 1,000,000 is 80,000 cents.
+		expect([flat.yMinCents, flat.yMaxCents]).toEqual([-80_000, 1_080_000]);
+		// Room rounds up to a whole cent: 8% of 1,000,001 is 80,000.08.
+		const odd = home(withLedger({ openingCents: 1_000_001 })).chart;
+		expect([odd.yMinCents, odd.yMaxCents]).toEqual([-80_001, 1_080_002]);
+		// A balance below zero and one above the highest cushion.
+		const wide = home(
+			withLedger({
+				entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
+			}),
+		).chart;
+		expect(wide.yMinCents).toBe(-200_000 - 104_000);
+		expect(wide.yMaxCents).toBe(1_100_000 + 104_000);
+	});
+
+	it("keeps the cushion inside the domain when every balance is far above it", () => {
+		const s = withLedger({ openingCents: 5_000_000 }, { cushionCents: 9_000_000 });
+		const chart = home(s).chart;
+		expect(chart.yMaxCents).toBe(9_000_000 + 720_000);
+		expect(chart.yMinCents).toBe(-720_000);
+	});
+
+	it("gives a flat chart a height", () => {
+		const s = withLedger({ openingCents: 0 }, { cushionCents: 0 });
+		const chart = home(s).chart;
+		expect([chart.yMinCents, chart.yMaxCents]).toEqual([-116, 116]);
+	});
+
+	it("is also in words, so it isn't image-only", () => {
+		expect(home().chart.summary).toBe(
+			"Checking balance from Thu, Dec 3 to Tue, Mar 2. The first day ends at $10,000.00. " +
+				"The lowest is $10,000.00 on Thu, Dec 3; the highest is $10,000.00 on Thu, Dec 3. " +
+				"It never goes below zero. The cushion is $500.00.",
+		);
+		const s = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
+		});
+		expect(home(s).chart.summary).toContain(
+			"The lowest is -$2,000.00 on Sat, Dec 5; the highest is $11,000.00 on Sun, Dec 6.",
+		);
+		expect(home(s).chart.summary).toContain("It ends below zero on 1 day.");
+		const two = withLedger({
+			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
+		});
+		expect(home(two).chart.summary).toContain("It ends below zero on 2 days.");
+	});
+});
+
+describe("the job-health line", () => {
+	const health = (facts: JobHealthFacts, at = now, as = "gomez") =>
+		home({ ...base, viewerId: as, freshness: facts }, at).jobHealth;
+
+	it("is fine with a recent good pull: the line says when, and the Reconcile link is on for Admin", () => {
+		expect(health(freshFacts)).toEqual({
+			ok: true,
+			icon: "check",
+			text: "Bank: last good pull today, 5:00 AM",
+			warnings: [],
+			lastGood: { date: "2026-12-03", weekday: 4, hour: 5, minute: 0, daysAgo: 0 },
+			hoursAgo: 5,
+			reconcile: { label: "Reconcile", enabled: true },
+		});
+	});
+
+	it("disables the Reconcile link for Member and says why in words", () => {
+		expect(health(freshFacts, now, "morticia").reconcile).toEqual({
+			label: "Reconcile",
+			enabled: false,
+			disabledReason: "Only Gomez can open the Reconcile page.",
+		});
+		expect(health(freshFacts, now, "morticia").ok).toBe(true);
+	});
+
+	it("warns at 26 hours and not at 25", () => {
+		expect(JOB_HEALTH_MAX_HOURS).toBe(26);
+		const at = (hours: number) => health({ ...freshFacts, lastLiveOkAt: now.getTime() - hours * HOUR });
+		expect(at(25).ok).toBe(true);
+		expect(at(25.9).ok).toBe(true);
+		const late = at(26);
+		expect(late).toMatchObject({
+			ok: false,
+			icon: "alert",
+			warnings: ["No bank pull has worked in 26 hours."],
+			hoursAgo: 26,
+		});
+		expect(late.text).toBe("No bank pull has worked in 26 hours. The last good pull yesterday, 8:00 AM.");
+	});
+
+	it("warns when the bank needs a new login", () => {
+		expect(health({ ...freshFacts, needsReauth: true })).toMatchObject({
+			ok: false,
+			warnings: ["The bank connection needs a new login."],
+		});
+	});
+
+	it("warns when reconcile is off or in dry-run", () => {
+		expect(health({ ...freshFacts, mode: "off" }).warnings).toEqual([
+			"Bank pulls are off (reconcile mode is off in Settings).",
+		]);
+		expect(health({ ...freshFacts, mode: "dry-run" }).warnings).toEqual([
+			"Reconcile is in dry-run: it reports but writes nothing.",
+		]);
+		expect(health({ ...freshFacts, mode: "live" }).warnings).toEqual([]);
+	});
+
+	it("warns when nothing has ever worked, and has no last good pull to show", () => {
+		const line = health({ mode: "live", needsReauth: false });
+		expect(line).toMatchObject({
+			ok: false,
+			warnings: ["No bank pull has worked yet. Check the bank connection and the schedule."],
+			text: "No bank pull has worked yet. Check the bank connection and the schedule.",
+		});
+		expect(line.lastGood).toBeUndefined();
+		expect(line.hoursAgo).toBeUndefined();
+	});
+
+	it("warns when the latest pull failed after the last good one, not before it", () => {
+		const good = now.getTime() - 2 * HOUR;
+		expect(health({ ...freshFacts, lastLiveOkAt: good, lastFailedAt: good + HOUR }).warnings).toEqual([
+			"The latest bank pull failed.",
+		]);
+		expect(health({ ...freshFacts, lastLiveOkAt: good, lastFailedAt: good - HOUR }).ok).toBe(true);
+		expect(health({ ...freshFacts, lastLiveOkAt: good, lastFailedAt: good }).ok).toBe(true);
+		expect(health({ mode: "live", needsReauth: false, lastFailedAt: good }).warnings).toEqual([
+			"No bank pull has worked yet. Check the bank connection and the schedule.",
+			"The latest bank pull failed.",
+		]);
+	});
+
+	it("lists every warning that applies, in order, then the last good pull", () => {
+		const line = health({
+			mode: "dry-run",
+			needsReauth: true,
+			lastLiveOkAt: now.getTime() - 30 * HOUR,
+			lastFailedAt: now.getTime() - HOUR,
+		});
+		expect(line.warnings).toEqual([
+			"Reconcile is in dry-run: it reports but writes nothing.",
+			"The bank connection needs a new login.",
+			"No bank pull has worked in 30 hours.",
+			"The latest bank pull failed.",
+		]);
+		expect(line.text.endsWith("The last good pull yesterday, 4:00 AM.")).toBe(true);
+	});
+
+	it("takes the latest good pull of any kind: a dry run after the last live run counts", () => {
+		const live = now.getTime() - 40 * HOUR;
+		const dry = now.getTime() - 2 * HOUR;
+		expect(health({ ...freshFacts, mode: "live", lastLiveOkAt: live, lastGoodPullAt: dry }).hoursAgo).toBe(2);
+		expect(health({ ...freshFacts, mode: "live", lastLiveOkAt: dry, lastGoodPullAt: live }).hoursAgo).toBe(2);
+		expect(health({ mode: "dry-run", needsReauth: false, lastGoodPullAt: dry }).hoursAgo).toBe(2);
+	});
+
+	it("never shows negative hours when the last pull is stamped after now (a skewed clock)", () => {
+		const line = health({ ...freshFacts, lastLiveOkAt: now.getTime() + 2 * HOUR });
+		expect(line.hoursAgo).toBe(0);
+		expect(line.ok).toBe(true);
+	});
+
+	it("words an older pull by the day: yesterday, then the date", () => {
+		const text = (hours: number) =>
+			health({ ...freshFacts, lastLiveOkAt: now.getTime() - hours * HOUR }).text;
+		expect(text(20)).toBe("Bank: last good pull yesterday, 2:00 PM");
+		expect(text(60)).toContain("last good pull Mon, Nov 30, 10:00 PM");
+	});
+});
+
+describe("stale numbers", () => {
+	const stale = { ...freshFacts, lastLiveOkAt: now.getTime() - 40 * HOUR };
+
+	it("shows an amber banner, worded for who's looking, with the as-of day", () => {
+		const admin = home(withLedger({}, { freshness: stale }));
+		expect(admin.banner).toEqual({ text: "Numbers may be out of date." });
+		expect(admin.freshness).toMatchObject({
+			stale: true,
+			reasons: ["live reconcile too old"],
+			asOfText: "As of Tue, Dec 1",
+		});
+		const member = home(withLedger({}, { freshness: stale, viewerId: "morticia" }));
+		expect(member.banner).toEqual({ text: "Numbers may be out of date — ask Gomez." });
+	});
+
+	it("has no banner when fresh, and the verdict still comes from the numbers", () => {
+		expect(home().banner).toBeUndefined();
+		expect(home().freshness).toMatchObject({ stale: false, reasons: [] });
+		expect(home(withLedger({}, { freshness: stale })).verdict.tone).toBe("good");
+	});
+
+	it("also says Updated for the last live run, as data", () => {
+		expect(home().freshness.updated).toEqual({
+			date: "2026-12-03",
+			weekday: 4,
+			hour: 5,
+			minute: 0,
+			daysAgo: 0,
+		});
+	});
+});
+
+describe("the needs-a-note line", () => {
+	const venmo = (id: string, date: string, amountCents = -2_000): ForecastEntry => ({
+		...planned(id, date, amountCents, "Venmo"),
+		status: "posted",
+	});
+
+	it("is empty when nothing needs a note", () => {
+		expect(home().needsNote).toEqual({ count: 0, text: "" });
+	});
+
+	it("names who can add them, one and many", () => {
+		const one = home(withLedger({ entries: [venmo("a", "2026-11-28")] })).needsNote;
+		expect(one).toEqual({
+			count: 1,
+			text: "1 Venmo/Zelle payment needs a note — Morticia can add it on her page.",
+			partnerName: "Morticia",
+		});
+		const two = home(withLedger({ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] })).needsNote;
+		expect(two.text).toBe("2 Venmo/Zelle payments need a note — Morticia can add them on her page.");
+	});
+
+	it("looks back 45 days, like Partner's page", () => {
+		const s = withLedger({ entries: [venmo("in", "2026-10-19"), venmo("out", "2026-10-18")] });
+		expect(home(s).needsNote.count).toBe(1);
+	});
+
+	it("tells Partner to add them on her own page", () => {
+		const s = withLedger(
+			{ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] },
+			{ viewerId: "morticia" },
+		);
+		expect(home(s).needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your page.");
+		const one = withLedger({ entries: [venmo("a", "2026-11-28")] }, { viewerId: "morticia" });
+		expect(home(one).needsNote.text).toBe("1 Venmo/Zelle payment needs a note — add it on your page.");
+	});
+
+	it("doesn't name a partner when the household has none", () => {
+		const s = withLedger(
+			{ entries: [venmo("a", "2026-11-28")] },
+			{ people: [{ id: "gomez", name: "Gomez", role: "admin" }] },
+		);
+		expect(home(s).needsNote).toEqual({ count: 1, text: "1 Venmo/Zelle payment needs a note." });
+	});
+});
+
+describe("Savings and Owed to family", () => {
+	it("shows the household savings balance and when the bank updated it, in words and as data", () => {
+		expect(home().savings).toEqual({
+			status: "ok",
+			cents: 840_000,
+			asOf: { date: "2026-12-03", weekday: 4, hour: 7, minute: 0, daysAgo: 0 },
+			text: "Savings: $8,400.00 · as of today, 7:00 AM",
+		});
+	});
+
+	it("says so when savings isn't connected", () => {
+		expect(home(withoutSavings).savings).toEqual({ status: "not set up", text: "Savings: not set up yet" });
+	});
+
+	it("shows the family-loan total in force today, desktop only", () => {
+		const s = {
+			...base,
+			familyLoanOwed: [
+				{ from: d("2026-01-01"), cents: 1_400_000 },
+				{ from: d("2026-12-03"), cents: 1_300_000 },
+				{ from: d("2026-12-04"), cents: 1_200_000 },
+			],
+		};
+		expect(home(s).owedToFamily).toEqual({
+			status: "ok",
+			cents: 1_300_000,
+			text: "Owed to family: $13,000.00",
+			desktopOnly: true,
+		});
+		expect(home({ ...base, familyLoanOwed: [] }).owedToFamily).toEqual({
+			status: "not set up",
+			text: "Owed to family: not set up yet",
+			desktopOnly: true,
+		});
+	});
+
+	it("shows both to a Member as they are", () => {
+		const member = home({ ...base, viewerId: "morticia" });
+		expect(member.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
+		expect(member.owedToFamily.text).toBe("Owed to family: $13,000.00");
+	});
+});
+
+describe("the envelopes and the Add a charge form", () => {
+	const s = withLedger({
+		envelopes: [weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", 9_000)],
+		entries: [
+			{
+				...planned("g", "2026-12-02", -30_000),
+				status: "posted",
+				parts: [{ envelopeId: "groceries", cents: 30_000 }],
+			},
+		],
+	});
+
+	it("has Partner's envelope cards, over ones included", () => {
+		expect(home(s).envelopes.cards.map((c) => [c.name, c.big, c.small])).toEqual([
+			["Groceries", "$75.00 over", "of $225.00"],
+			["Shopping", "$90.00 left", "of $90.00"],
+		]);
+		expect(home(s).envelopes.more).toEqual([]);
+	});
+
+	it("gives the form its limits, options and owner (the person adding it)", () => {
+		const form = home(s).addCharge;
+		expect(form).toMatchObject({
+			defaultDate: "2026-12-03",
+			pickDay: { min: "2026-11-05", max: "2027-04-02" },
+			noteMaxLength: 100,
+			ownerId: "gomez",
+			ownerName: "Gomez",
+		});
+		expect(form.envelopeOptions).toEqual([
+			{ value: "", label: "No envelope" },
+			{ value: "groceries", label: "Groceries" },
+			{ value: "shopping", label: "Shopping" },
+		]);
+		expect(home({ ...s, viewerId: "morticia" }).addCharge).toMatchObject({
+			ownerId: "morticia",
+			ownerName: "Morticia",
+		});
+	});
+
+	it("knows who's looking and who the admin is", () => {
+		expect(home(s).viewer).toEqual({ id: "gomez", name: "Gomez", isAdmin: true });
+		expect(home({ ...s, viewerId: "morticia" }).viewer).toEqual({
+			id: "morticia",
+			name: "Morticia",
+			isAdmin: false,
+		});
+		expect(home(s).admin).toEqual({ id: "gomez", name: "Gomez" });
+		expect(home(s).today).toBe("2026-12-03");
+	});
+});
+
+describe("Add a charge", () => {
+	const s = withLedger({
+		envelopes: [weekly("groceries", "Groceries", 22_500), weekly("shopping", "Shopping", 9_000)],
+	});
+	const charge = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
+
+	it("writes the entry as the person adding it, Charged for today", () => {
+		const result = dashboardAddCharge(s, charge, now);
+		expect(result).toMatchObject({
+			kind: "write",
+			message: 'Added $40.00 for "shoes" on Thu, Dec 3.',
+			plan: {
+				entry: {
+					date: "2026-12-03",
+					amountCents: -4_000,
+					note: "shoes",
+					status: "charged",
+					ownerId: "gomez",
+					createdBy: "gomez",
+					parts: [],
+				},
+			},
+		});
+		const member = dashboardAddCharge({ ...s, viewerId: "morticia" }, charge, now);
+		expect(member).toMatchObject({ kind: "write", plan: { entry: { ownerId: "morticia" } } });
+	});
+
+	it("is Planned for a later day, and takes an envelope", () => {
+		const result = dashboardAddCharge(s, { ...charge, date: "2026-12-08", envelopeId: "shopping" }, now);
+		expect(result).toMatchObject({
+			kind: "write",
+			plan: {
+				entry: {
+					status: "planned",
+					envelopeId: "shopping",
+					parts: [{ envelopeId: "shopping", cents: 4_000 }],
+				},
+			},
+			message: 'Added $40.00 for "shoes" on Tue, Dec 8 to Shopping.',
+		});
+	});
+
+	it("does no spend check: it writes what would have been a No", () => {
+		const huge = dashboardAddCharge(s, { ...charge, amountCents: 900_000 }, now);
+		expect(huge.kind).toBe("write");
+		// And an envelope that's over doesn't offer a pull or block it.
+		const over = dashboardAddCharge(s, { ...charge, amountCents: 30_000, envelopeId: "groceries" }, now);
+		expect(over).toMatchObject({ kind: "write" });
+		expect(over.kind === "write" ? over.plan.move : "x").toBeUndefined();
+	});
+
+	it("writes no move even when asked for a pull", () => {
+		const sneaky = {
+			...charge,
+			amountCents: 30_000,
+			envelopeId: "groceries",
+			pull: { fromEnvelopeId: "shopping", cents: 7_500 },
+		};
+		const result = dashboardAddCharge(s, sneaky, now);
+		expect(result.kind === "write" ? result.plan.move : "x").toBeUndefined();
+	});
+
+	it("takes an owner tag from the note", () => {
+		const result = dashboardAddCharge(s, { ...charge, note: "gift #morticia" }, now);
+		expect(result).toMatchObject({
+			kind: "write",
+			plan: { entry: { ownerId: "morticia", createdBy: "gomez" } },
+		});
+	});
+
+	it("explains what's wrong in plain words and writes nothing", () => {
+		expect(dashboardAddCharge(s, { ...charge, note: "" }, now)).toEqual({
+			kind: "problem",
+			problems: ["Add a short note first, so you know what it was."],
+		});
+		expect(dashboardAddCharge(s, { ...charge, amountCents: 0 }, now)).toEqual({
+			kind: "problem",
+			problems: ["Enter an amount greater than zero, like 12.50."],
+		});
+		expect(dashboardAddCharge(s, { ...charge, date: "2025-01-01" }, now)).toEqual({
+			kind: "problem",
+			problems: ["That day is too far back to add here."],
+		});
+		expect(dashboardAddCharge(s, { ...charge, envelopeId: "nope" }, now)).toEqual({
+			kind: "problem",
+			problems: ["Pick one of the envelopes, or No envelope."],
+		});
+	});
+
+	it("applies the snapshot's size limit", () => {
+		const capped = { ...s, sanityCapCents: 500_000 };
+		expect(dashboardAddCharge(capped, { ...charge, amountCents: 500_000 }, now).kind).toBe("problem");
+		expect(dashboardAddCharge(capped, { ...charge, amountCents: 499_999 }, now).kind).toBe("write");
+	});
+});
+
+describe("the snapshot", () => {
+	it("is plain JSON", () => {
+		expect(JSON.parse(JSON.stringify(base))).toEqual(base);
+		expect(JSON.parse(JSON.stringify(home()))).toEqual(home());
+	});
+
+	it("needs a viewer who is in the household", () => {
+		expect(() => home({ ...base, viewerId: "pugsley" })).toThrow("no person pugsley");
+	});
+});

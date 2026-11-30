@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { judgeFreshness, momentInZone, parseIsoDate, type FreshnessFacts } from "../src/index.ts";
+import {
+	judgeFreshness,
+	momentInZone,
+	parseIsoDate,
+	updatedAtOf,
+	type FreshnessFacts,
+} from "../src/index.ts";
 
 const zone = "America/New_York";
 const HOUR = 3_600_000;
@@ -110,5 +116,24 @@ describe("judgeFreshness", () => {
 		const old = judge({ ...fresh, lastLiveOkAt: now.getTime() - 50 * HOUR });
 		expect(old.updated).toMatchObject({ date: "2026-12-01", daysAgo: 2, weekday: 2 });
 		expect(old.asOf).toBe("2026-12-01");
+	});
+});
+
+describe("updatedAtOf", () => {
+	it("shows a moment on the household's clock, counted back from today", () => {
+		expect(updatedAtOf(now.getTime() - 5 * HOUR, today, zone)).toEqual({
+			date: "2026-12-03",
+			weekday: 4,
+			hour: 5,
+			minute: 0,
+			daysAgo: 0,
+		});
+		expect(updatedAtOf(now.getTime() - 40 * HOUR, today, zone)).toEqual({
+			date: "2026-12-01",
+			weekday: 2,
+			hour: 18,
+			minute: 0,
+			daysAgo: 2,
+		});
 	});
 });

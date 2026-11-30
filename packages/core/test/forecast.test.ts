@@ -21,6 +21,7 @@ import {
 	type ForecastRecurring,
 	type IsoDate,
 	type Schedule,
+	amountInForce,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -918,5 +919,23 @@ describe("selectors", () => {
 			}),
 		);
 		expect(mortgagePot(f.mortgage.entries, d("2026-12-18"), f.mortgage.shifts)).toBe(145_000);
+	});
+});
+
+describe("amountInForce", () => {
+	const amounts = [
+		{ from: parseIsoDate("2026-06-01"), cents: 100 },
+		{ from: parseIsoDate("2026-01-01"), cents: 50 },
+		{ from: parseIsoDate("2027-01-01"), cents: 200 },
+	];
+	it("is the latest amount that has started, whatever the order", () => {
+		expect(amountInForce(amounts, parseIsoDate("2026-12-31"))).toBe(100);
+		expect(amountInForce(amounts, parseIsoDate("2027-01-01"))).toBe(200);
+		expect(amountInForce(amounts, parseIsoDate("2026-06-01"))).toBe(100);
+		expect(amountInForce(amounts, parseIsoDate("2026-05-31"))).toBe(50);
+	});
+	it("is nothing before the first one starts, or with none", () => {
+		expect(amountInForce(amounts, parseIsoDate("2025-12-31"))).toBeUndefined();
+		expect(amountInForce([], parseIsoDate("2026-12-31"))).toBeUndefined();
 	});
 });

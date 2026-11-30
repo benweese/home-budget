@@ -6,7 +6,19 @@
 
 import type { Role } from "./data-source.ts";
 
-export const MOCK_SCENARIOS = ["stale", "empty", "error", "loading", "over", "lock", "unknown"] as const;
+export const MOCK_SCENARIOS = [
+	"stale",
+	"empty",
+	"error",
+	"loading",
+	"over",
+	"lock",
+	"unknown",
+	"tight",
+	"bad",
+	"locked",
+	"unlocked",
+] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
 export interface MockOptions {

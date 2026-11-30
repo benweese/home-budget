@@ -30,6 +30,20 @@ export function formatTime(hour: number, minute: number): string {
 	return `${String(hour % 12 || 12)}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/**
+ * When something happened, relative to today: "today, 9:02 AM", "yesterday, 6:30 PM", "Mon, Nov 30, 7:00 AM". The
+ * day and time are already on the household's clock (see `updatedAtOf`), so nothing here converts a zone.
+ */
+export function formatMoment(at: {
+	readonly date: IsoDate;
+	readonly hour: number;
+	readonly minute: number;
+	readonly daysAgo: number;
+}): string {
+	const day = at.daysAgo === 0 ? "today" : at.daysAgo === 1 ? "yesterday" : formatDay(at.date);
+	return `${day}, ${formatTime(at.hour, at.minute)}`;
+}
+
 export type AmountText = { readonly cents: number } | { readonly problem: string };
 
 /**

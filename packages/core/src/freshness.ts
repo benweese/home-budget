@@ -72,22 +72,24 @@ export function judgeFreshness(
 		reasons.push("bank date too old");
 	}
 	const asOfAt = facts.lastLiveOkAt ?? facts.lastGoodPullAt;
-	const live =
-		facts.lastLiveOkAt === undefined ? undefined : momentInZone(new Date(facts.lastLiveOkAt), timeZone);
 	return {
 		stale: reasons.length > 0,
 		reasons,
 		...(asOfAt === undefined ? {} : { asOf: momentInZone(new Date(asOfAt), timeZone).date }),
-		...(live === undefined
+		...(facts.lastLiveOkAt === undefined
 			? {}
-			: {
-					updated: {
-						date: live.date,
-						weekday: weekday(live.date),
-						hour: live.hour,
-						minute: live.minute,
-						daysAgo: daysBetween(live.date, today),
-					},
-				}),
+			: { updated: updatedAtOf(facts.lastLiveOkAt, today, timeZone) }),
+	};
+}
+
+/** An epoch-millisecond moment as the household's clock shows it, counted in days back from `today`. */
+export function updatedAtOf(at: number, today: IsoDate, timeZone: string): UpdatedAt {
+	const moment = momentInZone(new Date(at), timeZone);
+	return {
+		date: moment.date,
+		weekday: weekday(moment.date),
+		hour: moment.hour,
+		minute: moment.minute,
+		daysAgo: daysBetween(moment.date, today),
 	};
 }

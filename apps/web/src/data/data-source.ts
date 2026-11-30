@@ -7,6 +7,8 @@
  */
 
 import type {
+	AddChargeResult,
+	DashboardSnapshot,
 	MoveRequest,
 	MoveResult,
 	PartnerAddRequest,
@@ -14,6 +16,7 @@ import type {
 	PartnerSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
+	SpendRequest,
 } from "@home-budget/core";
 
 export type Role = "admin" | "member";
@@ -37,10 +40,25 @@ export interface AddEntryRequest extends PartnerAddRequest {
 }
 export type AddEntryResult = PartnerAddResult;
 
+/** Add a charge from the dashboard. `requestId` makes a double tap or a retry write once, as for {@link AddEntryRequest}. */
+export interface AddChargeRequest extends SpendRequest {
+	readonly requestId: string;
+}
+
 export interface DataSource {
 	session(): Promise<Session>;
 	/** Rejects with {@link DataSourceError} when the data can't be read. */
 	partnerSnapshot(): Promise<Snapshot>;
+	/**
+	 * Everything the admin's dashboard reads, as plain JSON (Partner's snapshot plus the dashboard's own facts). Rejects with
+	 * {@link DataSourceError} when the data can't be read. Both pages read one store: a charge added from either shows in both.
+	 */
+	dashboardSnapshot(): Promise<DashboardSnapshot>;
+	/**
+	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
+	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.
+	 */
+	addCharge(request: AddChargeRequest): Promise<AddChargeResult>;
 	/**
 	 * Add it: writes the entry, and an accepted pull as a move in the same step, after re-checking on current data.
 	 * Nothing is written when the answer changed: the result says so and carries the new answer.

@@ -5,10 +5,13 @@
  */
 
 import {
+	dashboardAddCharge,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
+	type AddChargeResult,
 	type AddPlan,
+	type DashboardSnapshot,
 	type EnvelopeMove,
 	type ForecastEntry,
 	type MoveRequest,
@@ -18,6 +21,7 @@ import {
 	type SpendRequest,
 } from "@home-budget/core";
 import {
+	badSnapshot,
 	demoNow,
 	emptySnapshot,
 	lockSnapshot,
@@ -25,9 +29,14 @@ import {
 	partnerSnapshot,
 	people,
 	staleSnapshot,
+	tightSnapshot,
+	unlockedNow,
+	unlockedSnapshot,
+	withDashboardFacts,
 } from "@home-budget/mocks";
 import {
 	DataSourceError,
+	type AddChargeRequest,
 	type AddEntryRequest,
 	type AddEntryResult,
 	type DataSource,
@@ -65,6 +74,10 @@ const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
 	over: { amountCents: 3_000, note: "snacks", date: "2026-12-03", envelopeId: "groceries" },
 	lock: { amountCents: 2_000, note: "shoes", date: "2026-12-03" },
 	unknown: { amountCents: 3_000, note: "gift", date: "2027-03-20" },
+	tight: SHOES,
+	bad: SHOES,
+	locked: SHOES,
+	unlocked: { ...SHOES, date: "2026-12-08" },
 };
 
 const UNREACHABLE = "Can't reach the server right now.";
@@ -74,12 +87,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const scenario = options.scenario;
 	const role = options.as ?? "member";
 	const personId = role === "admin" ? "gomez" : "morticia";
-	const clock = options.now ?? demoNow;
+	// "unlocked" is a Tuesday in the middle of the month; every other state is the demo Thursday.
+	const clock = options.now ?? (scenario === "unlocked" ? unlockedNow : demoNow);
 
 	const written: { id: string; entry: ForecastEntry; plan: AddPlan }[] = [];
 	const writtenMoves: EnvelopeMove[] = [];
 	const notes = new Map<string, string>();
 	const seen = new Map<string, AddEntryResult>();
+	const seenCharges = new Map<string, AddChargeResult>();
 
 	const read = (): Snapshot => {
 		const start = partnerSnapshot(personId);
@@ -92,7 +107,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 						? overSnapshot(start)
 						: scenario === "lock"
 							? lockSnapshot(start)
-							: start;
+							: scenario === "tight"
+								? tightSnapshot(start)
+								: scenario === "bad"
+									? badSnapshot(start)
+									: scenario === "unlocked"
+										? unlockedSnapshot(start)
+										: start;
 		return {
 			...scenic,
 			ledger: {
@@ -107,6 +128,27 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				moves: [...scenic.ledger.moves, ...writtenMoves],
 			},
 		};
+	};
+
+	const readDashboard = (): DashboardSnapshot => withDashboardFacts(read());
+
+	/** Keeps what a write plan says to add, so the next read of either page shows it. */
+	const record = (plan: AddPlan): void => {
+		const { entry, move } = plan;
+		const id = `new-${String(written.length + 1)}`;
+		written.push({
+			id,
+			plan,
+			entry: {
+				id,
+				date: entry.date,
+				amountCents: entry.amountCents,
+				status: entry.status,
+				note: entry.note,
+				parts: entry.parts,
+			},
+		});
+		if (move !== undefined) writtenMoves.push(move);
 	};
 
 	// error: every read and write rejects. loading: every read and write hangs.
@@ -126,6 +168,19 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				displayNames: Object.fromEntries(people.map((p) => [p.id, p.name])),
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
+		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
+		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
+			if (broken) return unreachable();
+			const { requestId, ...spend } = request;
+			const first = seenCharges.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const result = dashboardAddCharge(readDashboard(), spend, clock);
+			if (result.kind === "write") {
+				record(result.plan);
+				seenCharges.set(requestId, result);
+			}
+			return Promise.resolve(result);
+		},
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> => {
 			if (broken) return unreachable();
 			const { requestId, ...spend } = request;
@@ -133,21 +188,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (first !== undefined) return Promise.resolve(first);
 			const result = partnerAdd(read(), spend, clock);
 			if (result.kind === "write") {
-				const { entry, move } = result.plan;
-				const id = `new-${String(written.length + 1)}`;
-				written.push({
-					id,
-					plan: result.plan,
-					entry: {
-						id,
-						date: entry.date,
-						amountCents: entry.amountCents,
-						status: entry.status,
-						note: entry.note,
-						parts: entry.parts,
-					},
-				});
-				if (move !== undefined) writtenMoves.push(move);
+				record(result.plan);
 				seen.set(requestId, result);
 			}
 			return Promise.resolve(result);
