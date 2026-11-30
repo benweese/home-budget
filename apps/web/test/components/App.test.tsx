@@ -1,9 +1,11 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import { navigate } from "../../src/router.ts";
-import { landingByRole } from "../../src/routes.tsx";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { DataSource } from "../../src/data/data-source.ts";
+import { Landing, SpendRoute, landingByRole } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
 
 afterEach(() => {
@@ -52,4 +54,39 @@ test("navigate switches the page without a reload, and Back goes to the last pat
 	navigate("/gallery");
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	expect(location.pathname).toBe("/gallery");
+});
+
+/** A loader that fails `times` times (the chunk didn't download), then works. */
+const flaky = (times: number) => {
+	const load = vi.fn<() => Promise<DataSource>>();
+	for (let i = 0; i < times; i++) load.mockRejectedValueOnce(new Error("chunk failed"));
+	load.mockResolvedValue(createMockDataSource());
+	return load;
+};
+
+test("Partner's page route: if the data source can't load it says so, with Try again, and recovers", async () => {
+	const load = flaky(1);
+	mount(<SpendRoute load={load} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Can I spend this?" })).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	expect(load).toHaveBeenCalledTimes(2);
+});
+
+test("Partner's page route: Try again keeps focus (on the status box) while it loads", async () => {
+	const load = flaky(2);
+	mount(<SpendRoute load={load} />);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
+});
+
+test("the landing page says so too when it can't tell who is using the app, and Try again works", async () => {
+	history.replaceState(null, "", "/");
+	const load = flaky(1);
+	mount(<Landing load={load} />);
+	await expect.element(page.getByText("Couldn't tell who is using the app")).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.poll(() => location.pathname).toBe("/spend");
 });

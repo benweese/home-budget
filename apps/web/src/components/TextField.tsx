@@ -1,3 +1,4 @@
+import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
@@ -13,6 +14,8 @@ export interface TextFieldProps {
 	autoComplete?: string;
 	/** The longest text the field takes (the browser stops typing there). */
 	maxLength?: number;
+	/** Lets the page move focus to the field (e.g. to the one that has an error). */
+	inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
 export function TextField({
@@ -24,6 +27,7 @@ export function TextField({
 	inputMode,
 	autoComplete,
 	maxLength,
+	inputRef,
 }: TextFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
@@ -41,6 +45,7 @@ export function TextField({
 			)}
 			<input
 				id={id}
+				{...(inputRef === undefined ? {} : { ref: inputRef })}
 				class="hb-input"
 				type="text"
 				value={value}

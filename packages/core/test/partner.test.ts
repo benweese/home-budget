@@ -410,6 +410,12 @@ describe("the check with an envelope", () => {
 		expect(a.reason).toBe("Private: $290.00 left after this.");
 		expect(a.add?.summary).toBe('Add $10.00 for "shoes" on Thu, Dec 3 to Private.');
 	});
+
+	it("leaves the empty quotes out of the summary when there is no note yet (Add it is blocked until there is)", () => {
+		const a = check({ amountCents: 500, note: "", envelopeId: "shopping" });
+		expect(a.add?.summary).toBe("Add $5.00 on Thu, Dec 3 to Shopping.");
+		expect(a.addProblems).toEqual(["Add a short note first, so you know what it was."]);
+	});
 });
 
 describe("tags in the note", () => {

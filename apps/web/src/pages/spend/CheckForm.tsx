@@ -1,4 +1,5 @@
 import type { PartnerHome } from "@home-budget/core";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
@@ -11,6 +12,14 @@ import type { SpendController } from "./spend-controller.ts";
 export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
 	const picking = ctrl.when.value === "pick";
 	const problems = ctrl.problems.value;
+	// A Check that can't run puts focus on the field to fix (its error is in the field's description).
+	const amountBox = useRef<HTMLInputElement>(null);
+	const dayBox = useRef<HTMLInputElement>(null);
+	const invalid = ctrl.invalid.value;
+	useLayoutEffect(() => {
+		if (invalid === undefined) return;
+		(invalid.field === "amount" ? amountBox : dayBox).current?.focus();
+	}, [invalid]);
 	return (
 		<form
 			class="card spend-form"
@@ -28,6 +37,7 @@ export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: Partner
 				inputMode="decimal"
 				autoComplete="off"
 				error={ctrl.amountError.value}
+				inputRef={amountBox}
 			/>
 			<TextField
 				label="What is it?"
@@ -56,6 +66,7 @@ export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: Partner
 					min={home.pickDay.min}
 					max={home.pickDay.max}
 					error={ctrl.dayError.value}
+					inputRef={dayBox}
 				/>
 			)}
 			<SelectField
@@ -64,15 +75,17 @@ export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: Partner
 				options={home.envelopeOptions}
 				onChange={ctrl.setEnvelope}
 			/>
-			{problems.length > 0 && (
-				<Banner tone="bad" title="Can't check that yet" live>
-					<ul class="spend-problems">
-						{problems.map((p) => (
-							<li key={p}>{p}</li>
-						))}
-					</ul>
-				</Banner>
-			)}
+			<div role="status" class="spend-notice-box">
+				{problems.length > 0 && (
+					<Banner tone="bad" title="Can't check that yet">
+						<ul class="spend-problems">
+							{problems.map((p) => (
+								<li key={p}>{p}</li>
+							))}
+						</ul>
+					</Banner>
+				)}
+			</div>
 			<div>
 				<Button submit>Check</Button>
 			</div>

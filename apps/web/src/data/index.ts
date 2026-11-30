@@ -16,8 +16,15 @@ let shared: Promise<DataSource> | undefined;
 /** The data source for this page load: made once, so the mock's in-memory writes survive a change of route. */
 export function getDataSource(search: string = location.search): Promise<DataSource> {
 	// The mock is loaded on demand: a build on the API never downloads the Addams household.
-	shared ??= import("./mock-data-source.ts").then(({ createMockDataSource }) =>
-		createMockDataSource(mockOptionsFromSearch(search, MOCK_MODE)),
-	);
+	if (shared === undefined) {
+		const made = import("./mock-data-source.ts").then(({ createMockDataSource }) =>
+			createMockDataSource(mockOptionsFromSearch(search, MOCK_MODE)),
+		);
+		shared = made;
+		// A failed load (the chunk didn't download) must not stick: the next try asks again.
+		made.catch(() => {
+			if (shared === made) shared = undefined;
+		});
+	}
 	return shared;
 }

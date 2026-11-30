@@ -501,7 +501,7 @@ function planOf(ctx: Context, c: Clean, tags: TagInfo, pull?: { move: EnvelopeMo
 		},
 		...(pull === undefined ? {} : { move: pull.move }),
 		summary:
-			`Add ${formatMoney(c.amountCents)} for "${c.note}" on ${formatDay(c.date)}` +
+			`Add ${formatMoney(c.amountCents)}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
 			(envelopeName === undefined ? "" : ` to ${envelopeName}`) +
 			(pull === undefined || envelopeName === undefined
 				? "."

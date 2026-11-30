@@ -427,3 +427,143 @@ describe("needs a note", () => {
 		);
 	});
 });
+
+describe("after a write or a changed answer", () => {
+	it("a 'changed' reply reads the numbers again, so the next Check starts from fresh ones", async () => {
+		const answer = partnerCheck(
+			partnerSnapshot(),
+			{ amountCents: 3_000, note: "snacks", date: "2026-12-03" },
+			demoNow,
+		);
+		if (!answer.ok) throw new Error("no answer");
+		let reads = 0;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			partnerSnapshot: () => {
+				reads += 1;
+				// The second read is the fresh one: the numbers have gone stale in the meantime.
+				return reads === 1
+					? m.partnerSnapshot()
+					: createMockDataSource({ scenario: "stale" }).partnerSnapshot();
+			},
+			addEntry: () => Promise.resolve({ kind: "changed", message: "The budget changed.", check: answer }),
+		}));
+		fill(ctrl, "30", "snacks");
+		ctrl.check();
+		await ctrl.add();
+		expect(reads).toBe(2);
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		expect(state.home.banner).toBeDefined();
+		// Checking again now uses the fresh numbers: stale ones answer Ask.
+		ctrl.setAmount("40");
+		ctrl.check();
+		expect(ctrl.checked.value?.answer.answer).toBe("ask");
+	});
+
+	it("a reply that comes after the person has moved on doesn't replace what they are looking at", async () => {
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			addEntry: async (request) => {
+				await gate;
+				return m.addEntry(request);
+			},
+		}));
+		fill(ctrl, "40", "shoes");
+		ctrl.check();
+		const pending = ctrl.add();
+		// While it is on its way: a new amount and a new Check.
+		ctrl.setAmount("12");
+		ctrl.setNote("lunch");
+		ctrl.check();
+		const newer = ctrl.checked.value;
+		release();
+		await pending;
+		expect(mock.writes()).toHaveLength(1);
+		expect(ctrl.notice.value?.kind).toBe("added");
+		expect(ctrl.checked.value).toBe(newer);
+		expect([ctrl.amount.value, ctrl.note.value]).toEqual(["12", "lunch"]);
+	});
+
+	it("a failure that comes after the person has moved on is not shown over the new answer", async () => {
+		let fail: () => void = () => undefined;
+		const gate = new Promise<void>((_, reject) => {
+			fail = () => {
+				reject(new Error("offline"));
+			};
+		});
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			addEntry: async () => {
+				await gate;
+				return { kind: "problem", problems: ["x"] };
+			},
+		}));
+		fill(ctrl, "40", "shoes");
+		ctrl.check();
+		const pending = ctrl.add();
+		ctrl.setAmount("12");
+		ctrl.check();
+		fail();
+		await pending;
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(ctrl.checked.value).toBeDefined();
+	});
+
+	it("says so when the numbers can't be read again after an entry was added", async () => {
+		let reads = 0;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			partnerSnapshot: () => {
+				reads += 1;
+				return reads === 1 ? m.partnerSnapshot() : Promise.reject(new Error("offline"));
+			},
+		}));
+		fill(ctrl, "40");
+		ctrl.check();
+		await ctrl.add();
+		expect(mock.writes()).toHaveLength(1);
+		const notice = ctrl.notice.value;
+		expect(notice?.kind === "added" ? notice.text : "").toBe(
+			'Added $40.00 for "shoes" on Thu, Dec 3. The numbers below may be out of date: reload the page.',
+		);
+	});
+
+	it("says so when the list can't be read again after a note was saved", async () => {
+		let reads = 0;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			partnerSnapshot: () => {
+				reads += 1;
+				return reads === 1 ? m.partnerSnapshot() : Promise.reject(new Error("offline"));
+			},
+		}));
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		const row = state.home.needsNote.at(0);
+		if (row === undefined) throw new Error("no row");
+		ctrl.setNoteDraft(row.entryId, "swim lessons");
+		await ctrl.saveNote(row);
+		expect(ctrl.noteNotice.value).toBe(
+			`Saved: ${row.app} - swim lessons. The numbers below may be out of date: reload the page.`,
+		);
+	});
+
+	it("a Check that can't run says which field to fix, with a new count each time", async () => {
+		const { ctrl } = await ready();
+		fill(ctrl, "abc");
+		ctrl.check();
+		expect(ctrl.invalid.value).toEqual({ field: "amount", seq: 1 });
+		ctrl.check();
+		expect(ctrl.invalid.value).toEqual({ field: "amount", seq: 2 });
+		fill(ctrl, "5");
+		ctrl.setWhen("pick");
+		ctrl.setDay("");
+		ctrl.check();
+		expect(ctrl.invalid.value).toEqual({ field: "day", seq: 3 });
+	});
+});

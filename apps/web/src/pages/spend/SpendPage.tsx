@@ -1,7 +1,7 @@
 import { formatDay, formatMoney, type PartnerHome } from "@home-budget/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
-import { Button } from "../../components/Button.tsx";
+import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { CheckForm } from "./CheckForm.tsx";
 import { EnvelopeCards } from "./EnvelopeCards.tsx";
@@ -92,23 +92,14 @@ export function SpendPage({ source }: { source: DataSource }) {
 	return (
 		<div class="spend">
 			<h1 class="page-title">Can I spend this?</h1>
-			{state.kind === "loading" && (
-				<p role="status" class="spend-loading">
-					Loading…
-				</p>
-			)}
-			{state.kind === "error" && (
-				<Banner tone="bad" title="Couldn't load the page" live>
-					<p>{state.message}</p>
-					<Button
-						onPress={() => {
-							void ctrl.start();
-						}}
-					>
-						Try again
-					</Button>
-				</Banner>
-			)}
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message={state.kind === "error" ? state.message : ""}
+				onRetry={() => {
+					void ctrl.start();
+				}}
+			/>
 			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} />}
 		</div>
 	);

@@ -1,3 +1,4 @@
+import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
@@ -11,10 +12,11 @@ export interface DateFieldProps {
 	max?: string;
 	hint?: string;
 	error?: string | undefined;
+	inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
 /** A native date field: the platform's own day picker (a wheel on iPhone), with a visible label. */
-export function DateField({ label, value, onInput, min, max, hint, error }: DateFieldProps) {
+export function DateField({ label, value, onInput, min, max, hint, error, inputRef }: DateFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
@@ -31,6 +33,7 @@ export function DateField({ label, value, onInput, min, max, hint, error }: Date
 			)}
 			<input
 				id={id}
+				{...(inputRef === undefined ? {} : { ref: inputRef })}
 				class="hb-input hb-date"
 				type="date"
 				value={value}
