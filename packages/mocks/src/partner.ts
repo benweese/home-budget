@@ -5,8 +5,8 @@
  */
 
 import {
+	noteTags,
 	parseIsoDate,
-	type Envelope,
 	type ForecastEntry,
 	type FreshnessFacts,
 	type PartnerSnapshot,
@@ -63,14 +63,52 @@ export const paymentEntries: readonly ForecastEntry[] = [
 export const freshFacts: FreshnessFacts = {
 	mode: "live",
 	lastLiveOkAt: demoNow.getTime() - 5 * HOUR,
-	lastGoodPullAt: demoNow.getTime() - 5 * HOUR,
 	needsReauth: false,
 	bankDate: d("2026-12-02"),
 };
 
+/**
+ * What the other person gets of a private envelope: an opaque id and the name "Private", with its tag gone from
+ * the tag vocabulary and from the notes of entries drawn on it. Amounts stay (the plan shows them). The API does
+ * the same before a snapshot leaves the Worker.
+ */
+function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
+	const foreign = snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId);
+	if (foreign.length === 0) return snapshot;
+	const alias = new Map(foreign.map((e, i) => [e.id, `private-${String(i + 1)}`]));
+	const idOf = (id: string): string => alias.get(id) ?? id;
+	const tags = new Set(foreign.map((e) => e.tag.toLowerCase()));
+	const withoutTags = (note: string): string =>
+		noteTags(note)
+			.filter((t) => tags.has(t.name.toLowerCase()))
+			.reduce((text, t) => text.replace(t.text, ""), note)
+			.replace(/\s+/g, " ")
+			.trim();
+	const { ledger } = snapshot;
+	return {
+		...snapshot,
+		tagVocabulary: {
+			...snapshot.tagVocabulary,
+			envelopes: snapshot.tagVocabulary.envelopes.filter((t) => !alias.has(t.envelopeId)),
+		},
+		ledger: {
+			...ledger,
+			envelopes: ledger.envelopes.map((e) =>
+				alias.has(e.id) ? { ...e, id: idOf(e.id), name: "Private", tag: idOf(e.id) } : e,
+			),
+			entries: ledger.entries.map((e) => ({
+				...e,
+				note: withoutTags(e.note),
+				parts: e.parts.map((p) => ({ ...p, envelopeId: idOf(p.envelopeId) })),
+			})),
+			moves: ledger.moves.map((m) => ({ ...m, from: idOf(m.from), to: idOf(m.to) })),
+		},
+	};
+}
+
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
-	return {
+	return redactPrivate({
 		viewerId,
 		people: people.flatMap((p) => (p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role }])),
 		timeZone: settings.timeZone,
@@ -86,7 +124,7 @@ export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): Pa
 			moves: forecastInput.moves,
 			setAside: forecastInput.setAside,
 		},
-	};
+	});
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -107,7 +145,7 @@ export function emptySnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 		...snapshot,
 		ledger: {
 			...snapshot.ledger,
-			entries: entries.filter((e) => e.recurring === undefined && !paymentEntries.includes(e)),
+			entries: entries.filter((e) => !paymentEntries.some((p) => p.id === e.id)),
 			recurring: recurring.filter((r) => r.paycheck === undefined),
 			envelopes: envelopes.filter((e) => e.cadence.kind === "weekly"),
 		},
@@ -143,11 +181,4 @@ export function lockSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 		...snapshot,
 		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents - 480_000 },
 	};
-}
-
-/** The envelope list as a viewer sees it, with another person's private envelope named "Private". */
-export function visibleEnvelopes(snapshot: PartnerSnapshot): readonly Envelope[] {
-	return snapshot.ledger.envelopes.map((e) =>
-		e.private && e.createdBy !== snapshot.viewerId ? { ...e, name: "Private", tag: e.id } : e,
-	);
 }

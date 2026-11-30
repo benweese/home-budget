@@ -64,6 +64,6 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   yes / ask / no / unknown, or a pull offer, with the reason in words and exactly what Add it writes), `partnerAdd`
   (re-checks an accepted pull before writing it), `partnerSaveNote`, `partnerMove`. A `PartnerSnapshot` is plain JSON
   (the API returns it); `now` is passed in. Stale (`judgeFreshness`): reconcile off, bank re-login, no live reconcile
-  in 36 hours, or the bank date before the previous business day. Compose the other modules; no money maths of its own.
+  in 36 hours, or the bank date before the previous business day. Composes the other modules and only adds or subtracts cents.
   `format.ts` has `formatMoney` / `formatDay` / `parseAmountText` (no `Intl`, no floats).
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).

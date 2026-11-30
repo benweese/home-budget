@@ -98,6 +98,7 @@ describe("the snapshot", () => {
 	it("never carries another person's private envelope's name", async () => {
 		const member = JSON.stringify(demoSnapshot);
 		expect(member).not.toContain("train set");
+		expect(member).not.toMatch(/trains/);
 		expect(JSON.stringify(await createMockDataSource({ as: "admin" }).partnerSnapshot())).toContain(
 			"train set",
 		);
@@ -177,8 +178,17 @@ describe("each scenario puts the page in its state", () => {
 		expect((await source.session()).role).toBe("member");
 	});
 
-	it("loading: the snapshot never arrives", async () => {
-		expect(await settled(createMockDataSource({ scenario: "loading" }).partnerSnapshot())).toBe(pending);
+	it("loading: reads and writes never arrive", async () => {
+		const source = createMockDataSource({ scenario: "loading" });
+		expect(await settled(source.partnerSnapshot())).toBe(pending);
+		expect(await settled(source.addEntry({ ...source.suggestedCheck, requestId: "r" }))).toBe(pending);
+		expect(await settled(source.saveNote({ entryId: "pay-1", amountCents: -2_000, text: "x" }))).toBe(
+			pending,
+		);
+		expect(
+			await settled(source.moveBetweenEnvelopes({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: 1 })),
+		).toBe(pending);
+		expect((await source.session()).role).toBe("member");
 	});
 });
 
