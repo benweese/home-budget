@@ -103,7 +103,8 @@ function settingRows(): Insert<typeof t.settings>[] {
 		[SETTING_KEYS.mortgageWords, JSON.stringify(mockSettings.mortgageWords)],
 		[SETTING_KEYS.paycheckWords, JSON.stringify(mockSettings.paycheckWords)],
 		[SETTING_KEYS.virtualCardOwner, ownerSettings.virtualCardOwner],
-		[SETTING_KEYS.reconcileMode, "live"],
+		// A local database never writes from a bank pull; the mock runs below still show what a live run looks like.
+		[SETTING_KEYS.reconcileMode, "dry-run"],
 		[SETTING_KEYS.rollCapDays, String(DEFAULT_ROLL_CAP_DAYS)],
 		[SETTING_KEYS.bankVirtualCardStart, bankLineWords.virtualCard.start],
 		[SETTING_KEYS.bankVirtualCardMarker, bankLineWords.virtualCard.marker],

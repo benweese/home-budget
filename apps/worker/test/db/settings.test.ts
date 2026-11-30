@@ -107,7 +107,7 @@ describe("householdSettings, read from the seeded database", () => {
 			mortgageWords: mockSettings.mortgageWords,
 			paycheckWords: mockSettings.paycheckWords,
 			virtualCardOwner: ownerSettings.virtualCardOwner,
-			reconcileMode: "live",
+			reconcileMode: "dry-run",
 			rollCapDays: 3,
 			bankLineWords,
 		});

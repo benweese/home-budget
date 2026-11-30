@@ -354,7 +354,12 @@ export function rollStateFromRow(row: Row<typeof rollState>): RollState {
 // ---------------------------------------------------------------------------------------------------------------
 // The matching tables: aliases, money movements, cards, accounts
 
-export function aliasRow(alias: AliasRow, id: string, createdAt: string): Insert<typeof aliases> {
+export function aliasRow(
+	alias: AliasRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof aliases> {
 	return {
 		id,
 		match: alias.match,
@@ -363,6 +368,7 @@ export function aliasRow(alias: AliasRow, id: string, createdAt: string): Insert
 		owner: alias.owner ?? null,
 		cardPayment: alias.cardPayment ?? false,
 		createdAt,
+		archivedAt: archivedAt ?? null,
 	};
 }
 
@@ -381,6 +387,7 @@ export function movementRow(
 	movement: MovementRow,
 	id: string,
 	createdAt: string,
+	archivedAt?: string,
 ): Insert<typeof moneyMovements> {
 	return {
 		id,
@@ -389,6 +396,7 @@ export function movementRow(
 		moneyOut: movement.moneyOut ?? null,
 		personId: movement.personId ?? null,
 		createdAt,
+		archivedAt: archivedAt ?? null,
 	};
 }
 
@@ -401,7 +409,12 @@ export function movementFromRow(row: Row<typeof moneyMovements>): MovementRow {
 	};
 }
 
-export function cardRow(card: CardRow, id: string, createdAt: string): Insert<typeof cards> {
+export function cardRow(
+	card: CardRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof cards> {
 	return {
 		id,
 		last4: card.last4,
@@ -409,6 +422,7 @@ export function cardRow(card: CardRow, id: string, createdAt: string): Insert<ty
 		fromDate: card.from ?? null,
 		toDate: card.to ?? null,
 		createdAt,
+		archivedAt: archivedAt ?? null,
 	};
 }
 
@@ -421,7 +435,12 @@ export function cardFromRow(row: Row<typeof cards>): CardRow {
 	};
 }
 
-export function accountRow(account: AccountRow, id: string, createdAt: string): Insert<typeof accounts> {
+export function accountRow(
+	account: AccountRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof accounts> {
 	return {
 		id,
 		role: account.role,
@@ -429,6 +448,7 @@ export function accountRow(account: AccountRow, id: string, createdAt: string): 
 		bankAccountId: account.bankAccountId,
 		words: JSON.stringify(account.words ?? []),
 		createdAt,
+		archivedAt: archivedAt ?? null,
 	};
 }
 

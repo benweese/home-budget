@@ -24,8 +24,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `migrations/meta`. Never edit an applied migration. Triggers go in a hand-written migration
   (`drizzle-kit generate --custom --name=…`). `test/db/migrations.test.ts` fails when an enum list, a cents column or
   a trigger drifts from the migrations.
-- **Rules the database enforces:** integer cents, real dates / ISO timestamps, fixed choices, archive instead of
-  delete (triggers), append-only audit and pull logs, `NO ACTION` foreign keys. Keep GLOB / LIKE patterns at 50 bytes
+- **Rules the database enforces:** integer cents (safe range), 0 / 1 flags, real dates / ISO timestamps, fixed
+  choices, archive instead of delete (DELETE triggers) and no `INSERT OR REPLACE` over an existing row or unique key
+  (REPLACE deletes without firing DELETE triggers), ids and keys that never change, append-only audit and pull logs,
+  `NO ACTION` foreign keys. Keep GLOB / LIKE patterns at 50 bytes
   or less (D1 refuses longer ones; the test scans for it) and statements at 100 bound values or fewer.
   In a CHECK use `IS`, not `=`, against `date()` / `time()`: NULL passes a CHECK.
 - **Tests:** `vitest.config.ts` reads the migrations and `test/setup.ts` applies them, so every test file starts on an
@@ -41,3 +43,12 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Mapping conventions:** optional core fields are absent, never `undefined` / `null`; a read re-checks dates
   (`parseIsoDate`) and cents, so a corrupt row throws. Aliases keep `cardPayment` only when true, accounts keep
   `words` only when not empty.
+- **No upserts in the Worker:** never write `INSERT OR REPLACE`, `REPLACE INTO` or `onConflictDoUpdate` (a test greps
+  `src/`). Only `settings` (a setting) and `job_health` (one row) may be replaced, by design; the database allows it
+  for them alone. Change a row with UPDATE and archive it; a setting change is a new row from a later date.
+- **Rebuild migrations:** SQLite can't add a CHECK in place, so drizzle-kit rebuilds the table (create, copy, drop,
+  rename), which drops that table's triggers. Any migration that rebuilds a table must recreate its triggers
+  (0001 and 0002), and use `PRAGMA defer_foreign_keys = ON`. The first three migrations were regenerated together
+  because nothing had applied them yet; from here never edit an applied one.
+- **Seeding twice:** `db:seed:local` isn't idempotent (the second run fails on the first duplicate). `db:reset:local`
+  is the way to start over. The seeded `reconcile_mode` is `dry-run`.

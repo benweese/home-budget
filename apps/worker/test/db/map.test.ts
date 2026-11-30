@@ -417,6 +417,22 @@ describe("writing then reading back", () => {
 		).toBe('["trust"]');
 	});
 
+	test("an archived alias, movement, card and account keep their archived time, and a live one has none", () => {
+		const at = "2026-12-05T09:00:00.000Z";
+		expect(aliasRow({ match: "m", merchant: "M" }, "a", NOW, at).archivedAt).toBe(at);
+		expect(aliasRow({ match: "m", merchant: "M" }, "a", NOW).archivedAt).toBeNull();
+		expect(movementRow({ match: "m", moneyIn: "savings in" }, "m", NOW, at).archivedAt).toBe(at);
+		expect(movementRow({ match: "m", moneyIn: "savings in" }, "m", NOW).archivedAt).toBeNull();
+		expect(cardRow({ last4: "0042", owner: "gomez" }, "c", NOW, at).archivedAt).toBe(at);
+		expect(cardRow({ last4: "0042", owner: "gomez" }, "c", NOW).archivedAt).toBeNull();
+		expect(accountRow({ role: "checking", last4: "1111", bankAccountId: "b" }, "a", NOW, at).archivedAt).toBe(
+			at,
+		);
+		expect(
+			accountRow({ role: "checking", last4: "1111", bankAccountId: "b" }, "a", NOW).archivedAt,
+		).toBeNull();
+	});
+
 	test("account words that aren't a list of words are refused", async () => {
 		const row = find(await db.select().from(t.accounts), (r) => r.role === "trust");
 		expect(() => accountFromRow({ ...row, words: "[1]" })).toThrow(/list of words/);

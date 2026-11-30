@@ -3,8 +3,11 @@
  *
  * - Money is integer cents (`*_cents`), enforced by a CHECK because SQLite would keep 12.5 in an INTEGER column.
  * - Dates are TEXT 'YYYY-MM-DD' (household calendar days); moments are ISO UTC strings.
- * - Nothing is deleted: rows carry `archived_at`, and a trigger (migration 0001) refuses DELETE. Foreign keys use
- *   NO ACTION, never CASCADE or RESTRICT.
+ * - Nothing is deleted: rows carry `archived_at`. Triggers (migrations 0001 and 0002) refuse DELETE, refuse an
+ *   INSERT that would REPLACE an existing row (SQLite's REPLACE deletes without firing DELETE triggers), and keep
+ *   ids and keys fixed. Foreign keys use NO ACTION, never CASCADE or RESTRICT. Two tables are exceptions on purpose:
+ *   `settings` and `job_health` may be replaced or upserted (see ADR 0014); `entry_parts` and `roll_state` are
+ *   working data.
  * - Locks are computed, never stored: an entry has only the `confirmed` flag reconcile sets. No grid layout.
  * - Balances are computed, never stored; the only balances kept are the bank's last reported ones on `accounts`.
  * - Fixed choices are CHECKed against the lists in `enums.ts` (which the core types constrain).
@@ -12,7 +15,7 @@
 
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { fourDigits, isoDate, isoTimestamp, oneOf, wholeCents } from "./checks.ts";
+import { fourDigits, isFlag, isoDate, isoTimestamp, oneOf, wholeCents } from "./checks.ts";
 import {
 	ACCOUNT_ROLES,
 	ACTOR_KINDS,
@@ -120,6 +123,7 @@ export const recurring = sqliteTable(
 					(typeof(${t.dayOfMonth}) = 'integer' AND ${t.dayOfMonth} BETWEEN 1 AND 31 AND ${t.lastDay} = 0)
 					OR (${t.dayOfMonth} IS NULL AND ${t.lastDay} = 1)))`,
 		),
+		check("recurring_last_day", isFlag(t.lastDay)),
 		check("recurring_start_date", isoDate(t.startDate)),
 		check(
 			"recurring_end_date",
@@ -161,7 +165,7 @@ export const envelopes = sqliteTable(
 			"envelopes_cadence_fields",
 			sql`(${t.cadence} = 'weekly' AND ${t.customStart} IS NULL AND ${t.customEnd} IS NULL AND ${t.customCents} IS NULL)
 				OR (${t.cadence} = 'custom' AND ${t.customStart} IS NOT NULL AND ${t.customEnd} IS NOT NULL
-					AND typeof(${t.customCents}) = 'integer' AND ${t.customCents} >= 0 AND ${t.customEnd} >= ${t.customStart})`,
+					AND ${wholeCents(t.customCents)} AND ${t.customCents} >= 0 AND ${t.customEnd} >= ${t.customStart})`,
 		),
 		check(
 			"envelopes_dates",
@@ -171,6 +175,7 @@ export const envelopes = sqliteTable(
 			"envelopes_built_in",
 			sql`${t.builtIn} = 0 OR (${t.cadence} = 'weekly' AND ${t.closedOn} IS NULL AND ${t.archivedAt} IS NULL)`,
 		),
+		check("envelopes_flags", sql`${isFlag(t.private)} AND ${isFlag(t.builtIn)}`),
 		check("envelopes_created_at", isoTimestamp(t.createdAt)),
 		check("envelopes_archived_at", isoTimestamp(t.archivedAt)),
 	],
@@ -188,7 +193,7 @@ export const envelopeWeeklyAmounts = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.envelopeId, t.effectiveFrom] }),
-		check("envelope_weekly_amounts_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} >= 0`),
+		check("envelope_weekly_amounts_cents", sql`${wholeCents(t.cents)} AND ${t.cents} >= 0`),
 		check("envelope_weekly_amounts_effective_from", isoDate(t.effectiveFrom)),
 	],
 );
@@ -214,7 +219,7 @@ export const envelopeMoves = sqliteTable(
 		archivedAt: text("archived_at"),
 	},
 	(t) => [
-		check("envelope_moves_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} > 0`),
+		check("envelope_moves_cents", sql`${wholeCents(t.cents)} AND ${t.cents} > 0`),
 		check("envelope_moves_distinct", sql`${t.fromEnvelopeId} <> ${t.toEnvelopeId}`),
 		check("envelope_moves_dates", sql`${isoDate(t.periodStart)} AND ${isoDate(t.madeOn)}`),
 		check("envelope_moves_created_at", isoTimestamp(t.createdAt)),
@@ -266,7 +271,11 @@ export const entries = sqliteTable(
 		check("entries_status", oneOf(t.status, ENTRY_STATUSES)),
 		check("entries_source", oneOf(t.source, ENTRY_SOURCES)),
 		check("entries_movement_kind", oneOf(t.movementKind, MOVEMENT_KINDS)),
-		check("entries_confirmed", sql`${t.confirmed} = 0 OR ${t.status} = 'posted'`),
+		check(
+			"entries_confirmed",
+			sql`${t.confirmed} IN (0, 1) AND (${t.confirmed} = 0 OR ${t.status} = 'posted')`,
+		),
+		check("entries_owner", sql`length(${t.owner}) > 0`),
 		check("entries_expected_final", sql`${t.expectedFinalCents} IS NULL OR ${t.status} = 'pending'`),
 		check(
 			"entries_amount_changed",
@@ -299,7 +308,7 @@ export const entryParts = sqliteTable(
 	(t) => [
 		primaryKey({ columns: [t.entryId, t.position] }),
 		uniqueIndex("entry_parts_envelope").on(t.entryId, t.envelopeId),
-		check("entry_parts_cents", sql`typeof(${t.cents}) = 'integer' AND ${t.cents} > 0`),
+		check("entry_parts_cents", sql`${wholeCents(t.cents)} AND ${t.cents} > 0`),
 		check("entry_parts_position", sql`typeof(${t.position}) = 'integer' AND ${t.position} >= 0`),
 		index("entry_parts_envelope_idx").on(t.envelopeId),
 	],
@@ -335,6 +344,7 @@ export const aliases = sqliteTable(
 		archivedAt: text("archived_at"),
 	},
 	(t) => [
+		check("aliases_card_payment", isFlag(t.cardPayment)),
 		check("aliases_created_at", isoTimestamp(t.createdAt)),
 		check("aliases_archived_at", isoTimestamp(t.archivedAt)),
 		index("aliases_match_idx").on(t.match),
@@ -499,6 +509,7 @@ export const pullLog = sqliteTable(
 		bankUpdatedOn: text("bank_updated_on"),
 	},
 	(t) => [
+		check("pull_log_ok", isFlag(t.ok)),
 		check("pull_log_timestamps", isoTimestamp(t.pulledAt)),
 		check("pull_log_bank_updated_on", isoDate(t.bankUpdatedOn)),
 		check("pull_log_counts", sql`${t.itemCount} >= 0 AND ${t.pendingCount} >= 0`),
@@ -521,6 +532,7 @@ export const jobHealth = sqliteTable(
 	},
 	(t) => [
 		check("job_health_single_row", sql`${t.id} = 1`),
+		check("job_health_needs_relogin", isFlag(t.needsRelogin)),
 		check(
 			"job_health_timestamps",
 			sql`${isoTimestamp(t.lastGoodPullAt)} AND ${isoTimestamp(t.lastGoodLiveRunAt)} AND ${isoTimestamp(t.lastErrorAt)} AND ${isoTimestamp(t.updatedAt)}`,

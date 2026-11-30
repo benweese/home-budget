@@ -99,17 +99,39 @@ describe("the migrations", () => {
 		}
 	});
 
-	test("guard every history table against DELETE, and the two logs against UPDATE", async () => {
+	test("guard every history table: no DELETE, no REPLACE, fixed keys, append-only logs", async () => {
 		const { results } = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'").all<{
 			name: string;
 		}>();
-		const names = results.map((r) => r.name);
-		const unguarded = ["entry_parts", "roll_state"];
-		for (const table of TABLES.map((t) => getTableName(t)).filter((n) => !unguarded.includes(n))) {
-			expect(names, table).toContain(`${table}_no_delete`);
-		}
-		expect(names).toContain("audit_log_no_update");
-		expect(names).toContain("pull_log_no_update");
-		expect(names).toHaveLength(TABLES.length - unguarded.length + 2);
+		const names = results.map((r) => r.name).sort();
+		const all = TABLES.map((t) => getTableName(t));
+		// Working data (replaced when an entry's split is edited; run state) is unguarded on purpose.
+		const history = all.filter((n) => !["entry_parts", "roll_state"].includes(n));
+		// Settings and the one job-health row may be replaced; every other history table may not.
+		const replaceable = ["settings", "job_health"];
+		const idTables = [
+			"people",
+			"recurring",
+			"envelopes",
+			"envelope_moves",
+			"entries",
+			"aliases",
+			"money_movements",
+			"cards",
+			"accounts",
+			"reconcile_runs",
+		];
+		const expected = [
+			...history.map((n) => `${n}_no_delete`),
+			"audit_log_no_update",
+			"pull_log_no_update",
+			...history.filter((n) => !replaceable.includes(n)).map((n) => `${n}_no_replace`),
+			...idTables.map((n) => `${n}_id_fixed`),
+			"settings_key_fixed",
+			"envelope_weekly_amounts_key_fixed",
+			"envelope_weekly_amounts_weekly_only",
+		].sort();
+		expect(names).toEqual(expected);
+		expect(history).toHaveLength(15);
 	});
 });
