@@ -1,16 +1,20 @@
 # Overnight progress log
 
 Updated by the orchestrator after every task. If the session restarts, read this first and continue.
+Order of the stack (merge order): #48 → #51 → #52 → dashboard VM → dashboard page; #50 → API routes (carries #48 + #51 merged in); #49 stands alone.
 
 | # | Task | Status | Branch | PR | Next step |
 |---|---|---|---|---|---|
 | 1 | Rolling 90-day forecast (core) | PR open (draft), reviewed | feat/forecast-90-day | https://github.com/benweese/home-budget/pull/48 | Ben merges |
-| 2 | Epic notes + task issues (#50, #51, #47) | done (36 task issues, 3 epic comments) | – | – | – |
-| 3a | Partner's page: view model + data source | writing | feat/partner-view-model | – | review, PR (stacked on #48) |
-| 3b | Partner's page: UI | waiting on 3a | – | – | – |
-| 4 | Ben's dashboard (view model, then UI) | waiting on 3b | – | – | – |
-| 5 | Phase 13 exit check + docs | waiting | – | – | – |
+| 2 | Epic notes + task issues (#50, #51, #47) | done (36 task issues #266-#301, 3 epic comments) | – | – | – |
+| 3a | Partner's page: view model + data source | PR open (draft), reviewed. Stacked on #48 | feat/partner-view-model | https://github.com/benweese/home-budget/pull/51 | Ben merges |
+| 3b | Partner's page: UI (/spend) | PR open (draft), reviewed. Stacked on #51 | feat/partner-page | https://github.com/benweese/home-budget/pull/52 | Ben merges |
+| 4a | Ben's dashboard: view model + data | review fixes in progress, then PR (stacked on #52) | feat/dashboard-view-model | – | open PR |
+| 4b | Ben's dashboard: UI (/dashboard) | writing | feat/dashboard-page | – | review, PR |
+| 5 | Phase 13 exit check + docs | waiting for 4a | – | – | – |
 | 6a | Phase 14: D1 schema, migrations, seed | PR open (draft), reviewed | feat/api-data-model | https://github.com/benweese/home-budget/pull/50 | Ben merges |
-| 6b | Phase 14: read routes, Zod/RPC, roles, now override, API tests | writing (stacked on #50) | – | – | – |
-| 6c | Data source backed by local API | waiting on 4 and 6b | – | – | – |
+| 6b | Phase 14: read routes, roles, now override, API tests | review fixes in progress, then PR (stacked on #50) | feat/api-read-routes | – | open PR |
+| 6c | Data source backed by local API | waiting on 4b and 6b | – | – | – |
 | 7 | Canonical merchants (core) | PR open (draft), reviewed | feat/canonical-merchants | https://github.com/benweese/home-budget/pull/49 | Ben merges |
+
+Screenshot scripts: scratchpad/shots/shots-partner.mjs, shots-dashboard.mjs (when done). PW workaround: PLAYWRIGHT_BROWSERS_PATH=<scratchpad>/pwb. gitleaks binary: <scratchpad>/bin.
