@@ -36,6 +36,10 @@ import type {
 import type { Schedule } from "./schedule.ts";
 import type { TagVocabulary } from "./tags.ts";
 
+// No generated code: the app's CSP forbids `eval`, and Zod would otherwise probe for it with a caught `new Function("")`
+// that the browser still reports as a violation. Set before any schema below is built (`test/csp-eval.test.ts` in the app).
+z.config({ jitless: true });
+
 const opt = z.exactOptional;
 
 /** A real `YYYY-MM-DD` day. */

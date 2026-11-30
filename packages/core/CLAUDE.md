@@ -79,6 +79,6 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   `dashboardLayout(role)` is the widget order with an on-mobile flag (Owed to family desktop only; flags and Ask Bob are
   reserved spots, `shown: false`).
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
-  requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Optional
+  requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
