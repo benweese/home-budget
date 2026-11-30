@@ -44,9 +44,10 @@ describe("a locked day (Thu Dec 3)", () => {
 			belowZeroDays: 0,
 			underCushionDays: 0,
 		});
-		// Posted checking balance 6,124.00; today ends 5,213.40 after what hasn't posted and the envelope reserves.
+		// The bank's posted balance is 6,124.00; today ends at 5,213.40 after what hasn't posted and the envelope reserves.
+		expect(h.numbers).toMatchObject({ checkingCents: 521_340, inBankCents: 612_400 });
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
-			["checking", "$6,124.00", ""],
+			["checking", "$5,213.40", ""],
 			["scariest", "$5,213.40", "Thu, Dec 3"],
 			["next-payday", "Fri, Dec 4", "+$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],
@@ -89,7 +90,9 @@ describe("a locked day (Thu Dec 3)", () => {
 			text: "Bank: last good pull today, 5:00 AM",
 			reconcile: { enabled: true },
 		});
-		expect(h.needsNote.text).toBe("2 Venmo/Zelle payments need a note — Morticia can add them on her page.");
+		expect(h.needsNote.text).toBe(
+			"2 Venmo/Zelle payments need a note — Morticia can add them on their own page.",
+		);
 		expect(h.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
 		expect(h.owedToFamily.text).toBe("Owed to family: $13,000.00");
 		expect(h.envelopes.cards.map((c) => c.big)).toEqual(["$127.60 left", "$58.00 left", "$48.50 left"]);
@@ -100,7 +103,7 @@ describe("an unlocked day (Tue Dec 8)", () => {
 	const h = dashboardHome(unlockedSnapshot(gomez), unlockedNow);
 
 	it("shows the pot against the escrow target: the Dec 4 set-aside is in it", () => {
-		expect(tile(h, "mortgage")).toMatchObject({ value: "$725.00 of $1,500.00", sub: "In the pot" });
+		expect(tile(h, "mortgage")).toMatchObject({ value: "$725.00 of $1,500.00 · borrowable", sub: "" });
 		expect(h.numbers.mortgage.locked).toBe(false);
 		expect(h.banner).toBeUndefined();
 		expect(h.jobHealth.ok).toBe(true);
@@ -182,7 +185,7 @@ describe("stale numbers", () => {
 			text: "No bank pull has worked in 40 hours. The last good pull Tue, Dec 1, 6:00 PM.",
 		});
 		expect(h.tiles.every((t) => t.dimmed)).toBe(true);
-		expect(tile(h, "checking")?.value).toBe("$6,124.00");
+		expect(tile(h, "checking")?.value).toBe("$5,213.40");
 	});
 
 	it("tells Partner to ask Gomez", () => {
@@ -226,7 +229,7 @@ describe("Partner opening the dashboard (the Member variant)", () => {
 	});
 
 	it("is asked to add the Venmo / Zelle notes on her own page, and never sees Gomez's private envelope", () => {
-		expect(h.needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your page.");
+		expect(h.needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your own page.");
 		expect(JSON.stringify(h)).not.toContain("train set");
 		expect(h.envelopes.more.map((c) => c.name)).toEqual(["Private", "Uncle Fester's gift"]);
 		expect(JSON.stringify(morticia)).not.toMatch(/trust/i);
