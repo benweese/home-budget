@@ -22,3 +22,9 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
+- **Data source** (`src/data/`): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
+  `addEntry`, `saveNote`, `moveBetweenEnvelopes`, `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
+  in-memory store (writes show on the next read); the API will implement the same interface. Mock switches, dev and
+  tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown`,
+  `?as=member|admin`, `?now=<instant>`. `suggestedCheck` is a request that reaches the scenario's answer. Pages call
+  core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.

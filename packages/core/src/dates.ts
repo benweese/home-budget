@@ -85,3 +85,34 @@ export function dateInZone(instant: Date, timeZone: string): IsoDate {
 	const part = (type: "year" | "month" | "day"): string => parts.find((p) => p.type === type)?.value ?? "";
 	return parseIsoDate(`${part("year")}-${part("month")}-${part("day")}`);
 }
+
+/** A moment seen on a clock in a time zone: the calendar date and the time of day (24-hour). */
+export interface ZonedMoment {
+	readonly date: IsoDate;
+	readonly hour: number;
+	readonly minute: number;
+}
+
+/**
+ * The date and the time of day at `instant` in `timeZone`, for showing when something happened. Use
+ * {@link dateInZone} when only the date is needed. Throws on an unknown time zone.
+ */
+export function momentInZone(instant: Date, timeZone: string): ZonedMoment {
+	if (Number.isNaN(instant.getTime())) throw new RangeError("Invalid instant");
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(instant);
+	const part = (type: "year" | "month" | "day" | "hour" | "minute"): string =>
+		parts.find((p) => p.type === type)?.value ?? "";
+	return {
+		date: parseIsoDate(`${part("year")}-${part("month")}-${part("day")}`),
+		hour: Number(part("hour")),
+		minute: Number(part("minute")),
+	};
+}
