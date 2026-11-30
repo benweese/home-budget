@@ -205,6 +205,8 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 				if (doc.scrollWidth > doc.clientWidth + 1)
 					out.push(`page scrolls sideways (${doc.scrollWidth}px > ${doc.clientWidth}px)`);
 				for (const el of document.querySelectorAll(textSelector)) {
+					// Screen-reader-only text is clipped on purpose.
+					if (el.matches(".visually-hidden, .sr-only")) continue;
 					const style = getComputedStyle(el);
 					const clips = ["hidden", "clip"].includes(style.overflowX) || style.textOverflow === "ellipsis";
 					if (clips && el.scrollWidth > el.clientWidth + 1)

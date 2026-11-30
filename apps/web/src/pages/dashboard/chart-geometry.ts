@@ -30,8 +30,14 @@ export interface Plot {
 /** Rounds to two decimals (an SVG attribute never needs more). */
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** Labels in the chart are this big (13px at a 16px root), so they grow with the text size. */
-export const labelPx = (rem: number): number => round2(rem * 0.8125);
+/**
+ * The chart follows the reader's text size up to 200% (a 32px root), as WCAG asks, then stops growing: past that
+ * its labels would leave no room for the picture, and the caption, the legend and the table under it keep growing.
+ */
+export const chartRem = (rem: number): number => Math.min(rem, 32);
+
+/** Labels in the chart are this big (13px at a 16px root), so they grow with the text size (up to 200%). */
+export const labelPx = (rem: number): number => round2(chartRem(rem) * 0.8125);
 
 /** A rough width of `text` set at `fontPx` (digits and letters average about 0.6em). Enough to leave room. */
 export const textWidth = (text: string, fontPx: number): number => round2(text.length * fontPx * 0.6);
@@ -41,7 +47,8 @@ export const textWidth = (text: string, fontPx: number): number => round2(text.l
  * phone) and never taller than 26rem (so it does not become a wall on a big screen).
  */
 export function frameFor(width: number, rem: number): Frame {
-	const height = Math.min(Math.max(width * 0.55, 15 * rem), 26 * rem);
+	const r = chartRem(rem);
+	const height = Math.min(Math.max(width * 0.55, 15 * r), 26 * r);
 	return { width: round2(width), height: round2(height), rem };
 }
 

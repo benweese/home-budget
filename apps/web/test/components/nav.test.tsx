@@ -1,0 +1,232 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import "../../src/app.css";
+import { App } from "../../src/App.tsx";
+import { AppLink } from "../../src/components/AppLink.tsx";
+import { Icon } from "../../src/components/Icon.tsx";
+import { LinkButton } from "../../src/components/LinkButton.tsx";
+import { SiteNav } from "../../src/components/SiteNav.tsx";
+import { ReconcilePage } from "../../src/pages/reconcile/ReconcilePage.tsx";
+import { navigate } from "../../src/router.ts";
+import { DashboardRoute, ReconcileRoute } from "../../src/routes.tsx";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { DataSource } from "../../src/data/data-source.ts";
+import { mount } from "./render.tsx";
+
+afterEach(async () => {
+	history.replaceState(null, "", "/");
+	navigate("/", { replace: true });
+	await page.viewport(414, 800);
+});
+
+const links = [
+	{ path: "/dashboard", label: "Dashboard", current: true },
+	{ path: "/spend", label: "Can I spend this?", current: false },
+];
+
+const visibleLinks = (root: HTMLElement) =>
+	[...root.querySelectorAll("nav a")].filter((a) =>
+		a.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true }),
+	);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Switch page
+
+test("phone width: a compact row of plain links, the current one marked, no menu", async () => {
+	await page.viewport(390, 844);
+	const root = mount(<SiteNav links={links} />);
+	await expect.element(page.getByRole("navigation", { name: "Switch page" })).toBeVisible();
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual(["page", null]);
+	expect(getComputedStyle(root.querySelector("details") ?? root).display).toBe("none");
+	for (const a of visibleLinks(root)) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("desktop width: a menu button that opens the same links, and the row is gone", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(<SiteNav links={links} />);
+	expect(visibleLinks(root)).toEqual([]);
+	const summary = page.getByText("Switch page", { exact: true });
+	await expect.element(summary).toBeVisible();
+	await summary.click();
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual(["page", null]);
+	expect(summary.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("desktop menu: the keyboard opens it, Escape closes it and returns to the button", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(<SiteNav links={links} />);
+	const details = root.querySelector("details");
+	const summary = root.querySelector("summary");
+	summary?.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(details?.open).toBe(true);
+	await userEvent.tab();
+	expect(document.activeElement?.textContent).toBe("Dashboard");
+	await userEvent.keyboard("{Escape}");
+	expect(details?.open).toBe(false);
+	expect(document.activeElement).toBe(summary);
+});
+
+test("desktop menu: tabbing out of it closes it", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(
+		<>
+			<SiteNav links={links} />
+			<button type="button">After</button>
+		</>,
+	);
+	const details = root.querySelector("details");
+	root.querySelector("summary")?.focus();
+	await userEvent.keyboard("{Enter}");
+	await userEvent.tab();
+	await userEvent.tab();
+	await userEvent.tab();
+	expect(document.activeElement?.textContent).toBe("After");
+	expect(details?.open).toBe(false);
+});
+
+test("no links, no navigation", () => {
+	const root = mount(<SiteNav links={[]} />);
+	expect(root.querySelector("nav")).toBeNull();
+});
+
+test("the shell lists the registry's pages (Dashboard and Can I spend this?), not Reconcile or the gallery", async () => {
+	await page.viewport(390, 844);
+	history.replaceState(null, "", "/spend?as=admin");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.element(page.getByRole("navigation", { name: "Switch page" })).toBeVisible();
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
+		"/dashboard?as=admin",
+		"/spend?as=admin",
+	]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([null, "page"]);
+});
+
+test("Switch page: a click changes the page without a reload, keeps the query, and focus lands on main", async () => {
+	await page.viewport(390, 844);
+	history.replaceState(null, "", "/spend");
+	navigate("/spend", { replace: true });
+	const marker = vi.fn();
+	window.addEventListener("beforeunload", marker);
+	mount(<App />);
+	await page.getByRole("link", { name: "Dashboard" }).click();
+	await expect.poll(() => location.pathname).toBe("/dashboard");
+	await expect.poll(() => document.title).toBe("Dashboard – Budget Ben");
+	expect(document.activeElement?.id).toBe("main");
+	await expect.element(page.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+	expect(marker).not.toHaveBeenCalled();
+	window.removeEventListener("beforeunload", marker);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// AppLink and LinkButton
+
+test("a link with a modifier key or a middle click is left to the browser (new tab)", () => {
+	const root = mount(<AppLink href="/dashboard">Go</AppLink>);
+	const a = root.querySelector("a");
+	// Records whether the app's handler took the click, then stops the browser from really following the link.
+	const handled: boolean[] = [];
+	root.addEventListener("click", (event) => {
+		handled.push(event.defaultPrevented);
+		event.preventDefault();
+	});
+	for (const init of [
+		{ ctrlKey: true },
+		{ metaKey: true },
+		{ shiftKey: true },
+		{ altKey: true },
+		{ button: 1 },
+	]) {
+		a?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+	}
+	a?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+	expect(handled).toEqual([false, false, false, false, false, true]);
+});
+
+test("an internal LinkButton is a link that looks like a button and navigates in the app", async () => {
+	history.replaceState(null, "", "/x?as=admin");
+	const root = mount(
+		<LinkButton href="/dashboard" internal>
+			Go
+		</LinkButton>,
+	);
+	const a = root.querySelector("a");
+	expect(a?.classList.contains("hb-link-button")).toBe(true);
+	expect(a?.getAttribute("href")).toBe("/dashboard?as=admin");
+	await page.getByRole("link", { name: "Go" }).click();
+	expect(location.pathname).toBe("/dashboard");
+});
+
+test("an ordinary LinkButton stays a plain link", () => {
+	const root = mount(<LinkButton href="sms:?&body=Hello">Text</LinkButton>);
+	expect(root.querySelector("a")?.getAttribute("href")).toBe("sms:?&body=Hello");
+});
+
+test("the lock icon is decorative, like the others", () => {
+	const root = mount(<Icon name="lock" />);
+	expect(root.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector("path")?.getAttribute("d")).toContain("M6 11h12");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The routes
+
+const flaky = (times: number) => {
+	const load = vi.fn<() => Promise<DataSource>>();
+	for (let i = 0; i < times; i++) load.mockRejectedValueOnce(new Error("chunk failed"));
+	load.mockResolvedValue(createMockDataSource({ as: "admin" }));
+	return load;
+};
+
+test("the dashboard route: if the data source can't load it says so, with Try again, and recovers", async () => {
+	const load = flaky(1);
+	mount(<DashboardRoute load={load} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	expect(load).toHaveBeenCalledTimes(2);
+});
+
+test("the dashboard route: Try again keeps focus (on the status box) while it loads", async () => {
+	const load = flaky(2);
+	mount(<DashboardRoute load={load} />);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
+});
+
+test("/reconcile: the admin gets a stub in the shell that says it is coming in a later phase", async () => {
+	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
+	await expect
+		.element(page.getByRole("link", { name: "Back to the dashboard" }))
+		.toHaveAttribute("href", "/dashboard");
+});
+
+test("/reconcile: anyone else gets a plain 'Not available', no stub, no hint of the page", async () => {
+	const root = mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource())} />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Not available" })).toBeVisible();
+	expect(root.textContent).not.toContain("later phase");
+	expect(root.textContent).not.toContain("bank pulls");
+});
+
+test("/reconcile: loading and a failed session read say so, with Try again", async () => {
+	const load = flaky(1);
+	mount(<ReconcileRoute load={load} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
+});
+
+test("the Reconcile page component renders per role", () => {
+	const admin = mount(<ReconcilePage role="admin" />);
+	expect(admin.querySelector("h1")?.textContent).toBe("Reconcile");
+	const member = mount(<ReconcilePage role="member" />);
+	expect(member.querySelector("h1")?.textContent).toBe("Not available");
+});

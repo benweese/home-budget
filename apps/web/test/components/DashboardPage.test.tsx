@@ -1,0 +1,629 @@
+import { dashboardHome } from "@home-budget/core";
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
+import { mount } from "./render.tsx";
+
+afterEach(async () => {
+	document.documentElement.style.removeProperty("font-size");
+	await page.viewport(414, 800);
+});
+
+/** Mounts the page on the mock source and waits until it has loaded (or shows its loading / error state). */
+async function open(options: MockOptions = { as: "admin" }) {
+	const source = createMockDataSource(options);
+	const root = mount(<DashboardPage source={source} />);
+	if (options.scenario !== "loading" && options.scenario !== "error") {
+		await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	}
+	return { root, source };
+}
+
+const homeOf = async (options: MockOptions = { as: "admin" }) => {
+	const source = createMockDataSource(options);
+	return dashboardHome(await source.dashboardSnapshot(), source.now());
+};
+
+/** An element as an HTMLElement (or a failed test). */
+const html = (el: Element): HTMLElement => {
+	if (!(el instanceof HTMLElement)) throw new Error("not an HTML element");
+	return el;
+};
+const heading = (name: string) => page.getByRole("heading", { name });
+const visible = (el: Element): boolean => {
+	const box = el.getBoundingClientRect();
+	return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== "hidden";
+};
+
+async function addCharge(amount: string, note = "lunch", extra: { envelope?: string; day?: string } = {}) {
+	await page.getByLabelText("Amount").fill(amount);
+	await page.getByLabelText("What is it?").fill(note);
+	if (extra.day !== undefined) await page.getByLabelText("Which day?").fill(extra.day);
+	if (extra.envelope !== undefined)
+		await userEvent.selectOptions(page.getByLabelText("Which envelope?"), extra.envelope);
+	await page.getByRole("button", { name: "Add charge" }).click();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page in each scenario
+
+test("home: the title, the verdict, the tiles, the job-health line, Savings, the chart, envelopes and the form", async () => {
+	const { root } = await open();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+	await expect.element(page.getByText(/^Updated today, /)).toBeVisible();
+	expect(root.textContent).not.toContain("out of date");
+	await expect.element(heading("You're okay")).toBeVisible();
+	await expect.element(page.getByText("Never below zero through Tue, Mar 2.")).toBeVisible();
+	const tiles = [...root.querySelectorAll(".dash-tile")].map((t) => t.textContent);
+	expect(tiles).toEqual([
+		"Checking today$5,213.40",
+		"Scariest day$5,213.40Thu, Dec 3",
+		"Next payday  Fri, Dec 4+$3,100.00".replace("  ", ""),
+		"MortgageLocked until Fri, Dec 4",
+	]);
+	await expect.element(page.getByText(/^Bank: last good pull today, /)).toBeVisible();
+	await expect.element(page.getByText(/^2 Venmo\/Zelle payments need a note/)).toBeVisible();
+	await expect.element(heading("Savings")).toBeVisible();
+	await expect.element(page.getByText("$8,400.00")).toBeVisible();
+	await expect.element(page.getByText(/^As of today, 7:00 AM$/)).toBeVisible();
+	await expect.element(heading("Envelopes this week")).toBeVisible();
+	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
+	await expect.element(heading("Add a charge")).toBeVisible();
+});
+
+test("headings go h1, then h2s in the layout's order; no level is skipped (phone: no Owed to family)", async () => {
+	await page.viewport(390, 844);
+	const { root } = await open();
+	const levels = [...root.querySelectorAll("h1, h2, h3, h4")]
+		.filter(visible)
+		.map((h) => `${h.tagName} ${h.textContent}`);
+	expect(levels).toEqual([
+		"H1 Dashboard",
+		"H2 You're okay",
+		"H2 At a glance",
+		"H2 Savings",
+		"H2 Checking balance, next 90 days",
+		"H2 Envelopes this week",
+		"H2 Add a charge",
+	]);
+	// "At a glance" is for screen readers only, but it is in the outline, so no level is skipped.
+	expect(root.querySelector("h2.visually-hidden")?.textContent).toBe("At a glance");
+});
+
+test("one h1 and a labelled region for every card; no empty landmark or heading", async () => {
+	const { root } = await open();
+	expect(root.querySelectorAll("h1").length).toBe(1);
+	for (const region of root.querySelectorAll("section[aria-labelledby]")) {
+		const label = document.getElementById(region.getAttribute("aria-labelledby") ?? "");
+		expect((label?.textContent ?? "").trim(), region.className).not.toBe("");
+	}
+	for (const region of root.querySelectorAll("section[aria-label]"))
+		expect(region.getAttribute("aria-label")).not.toBe("");
+	for (const h of root.querySelectorAll("h1, h2")) expect(h.textContent.trim()).not.toBe("");
+});
+
+test("verdict tones: good, tight and bad each say it in words with an icon", async () => {
+	for (const [scenario, words, tone] of [
+		[undefined, "You're okay", "good"],
+		["tight", "It's tight", "tight"],
+		["bad", "Not okay", "bad"],
+	] as const) {
+		const { root } = await open({ as: "admin", ...(scenario === undefined ? {} : { scenario }) });
+		await expect.element(heading(words)).toBeVisible();
+		const card = root.querySelector(`.hb-answer--${tone}`);
+		expect(card?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+		expect(card?.textContent).toContain(words);
+		root.remove();
+	}
+});
+
+test("the verdict's reason comes from the view model (days below zero, the lowest day)", async () => {
+	await open({ as: "admin", scenario: "bad" });
+	await expect
+		.element(page.getByText("Below zero 15 days from today on. Lowest is -$3,786.60 on Thu, Dec 3."))
+		.toBeVisible();
+});
+
+test("the locked mortgage tile says Locked until a day, in words, with a lock icon", async () => {
+	const { root } = await open();
+	const tile = [...root.querySelectorAll(".dash-tile")].find((t) => t.textContent.startsWith("Mortgage"));
+	expect(tile?.textContent).toBe("MortgageLocked until Fri, Dec 4");
+	expect(tile?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("the unlocked mortgage tile shows the pot against the escrow target, with no lock", async () => {
+	const home = await homeOf({ as: "admin", scenario: "unlocked" });
+	const tile = home.tiles.find((t) => t.id === "mortgage");
+	const { root } = await open({ as: "admin", scenario: "unlocked" });
+	const shown = [...root.querySelectorAll(".dash-tile")].find((t) => t.textContent.startsWith("Mortgage"));
+	expect(shown?.textContent).toBe(`Mortgage${tile?.value ?? ""}${tile?.sub ?? ""}`);
+	expect(tile?.value).toContain("$725.00 of $1,500.00");
+	expect(shown?.querySelector("svg")).toBeNull();
+	expect(root.textContent).not.toContain("Locked until");
+});
+
+test("stale: the amber banner, the Updated line, As of, dimmed tiles and the job-health warning", async () => {
+	const { root } = await open({ as: "admin", scenario: "stale" });
+	await expect.element(page.getByText("Numbers may be out of date.")).toBeVisible();
+	await expect.element(page.getByText(/^Updated Tue, Dec 1/)).toBeVisible();
+	await expect.element(page.getByText("As of Tue, Dec 1", { exact: true }).first()).toBeVisible();
+	expect(root.querySelectorAll(".dash-tile--dimmed").length).toBe(4);
+	expect(root.querySelector(".dash-health-line--warn")?.textContent).toContain(
+		"No bank pull has worked in 40 hours.",
+	);
+	expect(root.querySelector(".dash-health-line svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector(".hb-banner--caution")).not.toBeNull();
+});
+
+test("a member sees the stale banner asking her to ask the admin", async () => {
+	await open({ scenario: "stale" });
+	await expect.element(page.getByText("Numbers may be out of date — ask Gomez.")).toBeVisible();
+});
+
+test("empty: no payday set up says so, no needs-a-note line, and the chart is still there", async () => {
+	const { root } = await open({ as: "admin", scenario: "empty" });
+	await expect.element(page.getByText("None set up yet")).toBeVisible();
+	expect(root.textContent).not.toContain("Venmo/Zelle");
+	expect(root.querySelector("svg[role='img']")).not.toBeNull();
+	expect(root.querySelectorAll(".dash-payday").length).toBe(0);
+	await expect.element(heading("Not okay")).toBeVisible();
+});
+
+test("savings and owed to family not set up say so instead of an amount", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	const real = source.dashboardSnapshot.bind(source);
+	vi.spyOn(source, "dashboardSnapshot").mockImplementation(async () => {
+		const { savings, ...rest } = await real();
+		expect(savings).toBeDefined();
+		return { ...rest, familyLoanOwed: [] };
+	});
+	await page.viewport(1280, 900);
+	mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	const cards = page.getByRole("region", { name: /^(Savings|Owed to family)$/ });
+	await expect.element(cards.first()).toBeVisible();
+	expect(document.body.textContent.match(/Not set up yet\./g)?.length).toBe(2);
+});
+
+test("loading: a plain Loading… line and nothing else of the page", async () => {
+	const { root } = await open({ scenario: "loading" });
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelector("form")).toBeNull();
+	expect(root.querySelector("[role='status']")?.textContent).toBe("Loading…");
+	await expect.element(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+});
+
+test("error: words and Try again, which asks again and keeps focus on the status box", async () => {
+	const source = createMockDataSource({ scenario: "error" });
+	const read = vi.spyOn(source, "dashboardSnapshot");
+	mount(<DashboardPage source={source} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	expect(read).toHaveBeenCalledTimes(1);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.poll(() => read.mock.calls.length).toBe(2);
+	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Member variant
+
+test("member: the Reconcile control is there but unavailable, with its reason in words, and no trust anywhere", async () => {
+	const { root } = await open({});
+	const button = page.getByRole("button", { name: "Reconcile" });
+	await expect.element(button).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText("Only Gomez can open the Reconcile page.")).toBeVisible();
+	expect(root.querySelector("a[href*='reconcile']")).toBeNull();
+	html(button.element()).click();
+	expect(location.pathname).not.toBe("/reconcile");
+	expect(root.textContent.toLowerCase()).not.toContain("trust");
+	await expect.element(page.getByText(/your own page\.$/)).toBeVisible();
+});
+
+test("admin: the Reconcile link is a real link to /reconcile and keeps the query", async () => {
+	history.replaceState(null, "", "/dashboard?as=admin");
+	await open();
+	const link = page.getByRole("link", { name: "Reconcile" });
+	await expect.element(link).toHaveAttribute("href", "/reconcile?as=admin");
+	history.replaceState(null, "", "/");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The reserved spots
+
+test("the reserved flags and Ask Bob spots are hidden, empty, unnamed, unfocusable and not announced", async () => {
+	const { root } = await open();
+	const spots = [...root.querySelectorAll("[data-reserved]")];
+	expect(spots.map((s) => s.getAttribute("data-reserved"))).toEqual(["flags", "ask-bob"]);
+	for (const spot of spots) {
+		expect(spot.hasAttribute("hidden")).toBe(true);
+		expect(spot.children.length).toBe(0);
+		expect(spot.textContent.trim()).toBe("");
+		expect(spot.getAttribute("role")).toBeNull();
+		expect(spot.getAttribute("aria-label")).toBeNull();
+		expect(spot.getAttribute("tabindex")).toBeNull();
+		expect(getComputedStyle(spot).display).toBe("none");
+		html(spot).focus();
+		expect(document.activeElement).not.toBe(spot);
+	}
+	// The Member has no flags spot: only Ask Bob's.
+	root.remove();
+	const member = await open({});
+	expect(
+		[...member.root.querySelectorAll("[data-reserved]")].map((s) => s.getAttribute("data-reserved")),
+	).toEqual(["ask-bob"]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Desktop-only widgets
+
+test("Owed to family shows at desktop width only", async () => {
+	await page.viewport(1280, 900);
+	await open();
+	await expect.element(heading("Owed to family")).toBeVisible();
+	await expect.element(page.getByText("$13,000.00")).toBeVisible();
+	await page.viewport(390, 844);
+	await expect.element(heading("Owed to family")).not.toBeInTheDocument();
+	await expect.element(page.getByText("$13,000.00")).not.toBeVisible();
+});
+
+test("the widget order follows the view model's layout (desktop and phone)", async () => {
+	const home = await homeOf();
+	const { root } = await open();
+	const ids = [...root.querySelectorAll(".dash-w")].map((w) => w.className.match(/dash-w--([a-z-]+)/)?.[1]);
+	const expected = home.layout.filter((w) => w.shown && w.id !== "needs-note").map((w) => w.id);
+	expect(ids.filter((id) => id !== "needs-note")).toEqual(expected);
+	expect(home.layout.find((w) => w.id === "owed-to-family")?.mobile).toBe(false);
+	expect(root.querySelector(".dash-w--owed-to-family")?.classList.contains("dash-desktop-only")).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The chart
+
+test("the chart is an image named by the view model's summary, with the same words visible above it", async () => {
+	const home = await homeOf();
+	const { root } = await open();
+	const svg = root.querySelector("svg[role='img']");
+	expect(svg).not.toBeNull();
+	const captionId = svg?.getAttribute("aria-labelledby") ?? "";
+	expect(document.getElementById(captionId)?.textContent).toBe(home.chart.summary);
+	await expect.element(page.getByRole("img", { name: home.chart.summary })).toBeInTheDocument();
+	expect(svg?.getAttribute("focusable")).toBe("false");
+});
+
+test("the chart draws no inline style attributes anywhere (the strict CSP), only SVG attributes and classes", async () => {
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	expect(root.querySelectorAll("[style]").length).toBe(0);
+	expect(root.querySelectorAll("style").length).toBe(0);
+});
+
+test("the chart has a day line, the zero line, a dashed cushion line with a text label, and the today marker", async () => {
+	const { root } = await open();
+	const svg = root.querySelector("svg[role='img']");
+	expect(svg?.querySelector("path.dash-line")?.getAttribute("d")?.match(/L/g)?.length).toBe(89);
+	expect(svg?.querySelector("line.dash-zero")).not.toBeNull();
+	expect(svg?.querySelector("line.dash-cushion")?.getAttribute("stroke-dasharray")).toBe("6 4");
+	expect(svg?.querySelector("text.dash-text--cushion")?.textContent).toBe("Cushion $500");
+	expect(svg?.querySelector("text.dash-text--today")?.textContent).toBe("Today");
+	expect(svg?.querySelector("circle.dash-today-dot")).not.toBeNull();
+});
+
+test("weekend and bank holiday bands are drawn, each with its name for a hover and in the table", async () => {
+	const home = await homeOf();
+	const { root } = await open();
+	const bands = [...root.querySelectorAll("g.dash-band")];
+	expect(bands.length).toBe(home.chart.bands.length);
+	const titles = bands.map((b) => b.querySelector("title")?.textContent);
+	expect(titles).toContain("Weekend");
+	expect(titles).toContain("Bank holiday: Christmas Day");
+	expect(root.querySelectorAll(".dash-band--holiday .dash-band-flag").length).toBe(
+		home.chart.bands.filter((b) => b.kind === "holiday").length,
+	);
+	for (const band of bands) {
+		const rect = band.querySelector("rect");
+		expect(Number(rect?.getAttribute("width"))).toBeGreaterThan(0);
+	}
+});
+
+test("payday markers: a filled triangle, and a hollow one for a mortgage payday", async () => {
+	const home = await homeOf();
+	const { root } = await open();
+	expect(root.querySelectorAll("g.dash-payday").length).toBe(home.chart.paydays.length);
+	expect(root.querySelectorAll("svg[role='img'] path.dash-payday-mark--mortgage").length).toBe(
+		home.chart.paydays.filter((p) => p.mortgage).length,
+	);
+});
+
+test("below zero: a hatched area, a cross and the words 'Below zero' on the chart, and a legend key", async () => {
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const svg = root.querySelector("svg[role='img']");
+	expect(svg?.querySelector("pattern")).not.toBeNull();
+	expect(svg?.querySelector("path.dash-below-area")?.getAttribute("fill")).toMatch(/^url\(#.+-hatch\)$/);
+	expect(svg?.querySelector("path.dash-below-cross")).not.toBeNull();
+	expect(svg?.querySelector("text.dash-text--below")?.textContent).toBe("Below zero");
+	expect(svg?.querySelectorAll("path.dash-line--below").length).toBe(1);
+	expect(root.querySelector(".dash-legend")?.textContent).toContain("Below zero");
+});
+
+test("a chart that never goes below zero draws no below-zero marks", async () => {
+	const { root } = await open();
+	const svg = root.querySelector("svg[role='img']");
+	expect(
+		svg?.querySelector(".dash-below-area, .dash-below-cross, .dash-text--below, .dash-line--below"),
+	).toBeNull();
+});
+
+test("y-axis ticks are money from core's formatter, and x-axis month labels start with the first day's month", async () => {
+	const { root } = await open();
+	const labels = [...root.querySelectorAll("svg text.dash-text--axis")].map((t) => t.textContent);
+	expect(labels).toEqual(expect.arrayContaining(["$0", "$10,000", "$20,000", "Dec"]));
+	expect(labels.some((l) => l.startsWith("Jan"))).toBe(true);
+});
+
+test("the legend names every mark the chart uses, as words", async () => {
+	const { root } = await open();
+	const keys = [...root.querySelectorAll(".dash-legend li")].map((li) => li.textContent);
+	expect(keys).toEqual([
+		"Balance at the end of the day",
+		"Cushion",
+		"Weekend",
+		"Bank holiday",
+		"Payday",
+		"Mortgage payday",
+		"Below zero",
+	]);
+	for (const li of root.querySelectorAll(".dash-legend li > :first-child"))
+		expect(li.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("the chart fits its box at a phone width and at a desktop width, and is wider on the desktop", async () => {
+	await page.viewport(390, 844);
+	const phone = await open();
+	const small = phone.root.querySelector("svg[role='img']");
+	const box = small?.parentElement?.getBoundingClientRect();
+	await expect.poll(() => small?.getBoundingClientRect().width).toBeLessThanOrEqual((box?.width ?? 0) + 1);
+	const phoneWidth = small?.getBoundingClientRect().width ?? 0;
+	expect(small?.getAttribute("viewBox")?.split(" ").slice(2).map(Number)).toEqual([
+		Number(small?.getAttribute("width")),
+		Number(small?.getAttribute("height")),
+	]);
+	phone.root.remove();
+	await page.viewport(1280, 900);
+	const desk = await open();
+	const wide = desk.root.querySelector("svg[role='img']");
+	await expect.poll(() => wide?.getBoundingClientRect().width ?? 0).toBeGreaterThan(phoneWidth + 200);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+});
+
+test("the chart's labels follow the root text size, up to 200%", async () => {
+	const { root } = await open();
+	const size = () => root.querySelector("svg text.dash-text--axis")?.getAttribute("font-size");
+	await expect.poll(size).toBe("13");
+	document.documentElement.style.setProperty("font-size", "32px", "important");
+	await expect.poll(size).toBe("26");
+	document.documentElement.style.setProperty("font-size", "50px", "important");
+	await expect.poll(() => root.querySelector("svg[role='img']")?.getAttribute("height")).toBe("480");
+	expect(size()).toBe("26");
+});
+
+test("Show the numbers: a closed native details, a real table of every day with notes, opened by the keyboard", async () => {
+	const home = await homeOf();
+	const { root } = await open();
+	const details = root.querySelector("details.dash-numbers");
+	expect(details?.hasAttribute("open")).toBe(false);
+	const summary = page.getByText("Show the numbers");
+	await expect.element(summary).toBeVisible();
+	html(summary.element()).focus();
+	await userEvent.keyboard("{Enter}");
+	expect(details?.hasAttribute("open")).toBe(true);
+	const table = details?.querySelector("table");
+	expect(table?.querySelector("caption")?.textContent).toBe("Checking balance at the end of each day");
+	expect([...(table?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual([
+		"Day",
+		"Ends at",
+		"Notes",
+	]);
+	const rows = [...(table?.querySelectorAll("tbody tr") ?? [])];
+	expect(rows.length).toBe(home.chart.points.length);
+	expect(rows.at(0)?.textContent).toContain("Thu, Dec 3");
+	expect(rows.at(0)?.textContent).toContain("Today");
+	expect(rows.find((r) => r.textContent.startsWith("Fri, Dec 25"))?.textContent).toContain(
+		"Bank holiday: Christmas Day",
+	);
+	for (const th of table?.querySelectorAll("tbody th") ?? []) expect(th.getAttribute("scope")).toBe("row");
+});
+
+test("the table marks a below-zero day in words, not only in colour", async () => {
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const first = root.querySelector("details.dash-numbers tbody tr");
+	expect(first?.textContent).toContain("Below zero");
+	expect(first?.classList.contains("dash-row--below")).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Add a charge
+
+test("the form's fields all have visible labels that are their names, native controls, and a decimal keypad", async () => {
+	await open();
+	await expect.element(page.getByLabelText("Amount")).toHaveAttribute("inputmode", "decimal");
+	await expect.element(page.getByLabelText("What is it?")).toBeVisible();
+	const day = page.getByLabelText("Which day?");
+	await expect.element(day).toHaveAttribute("type", "date");
+	await expect.element(day).toHaveValue("2026-12-03");
+	await expect.element(day).toHaveAttribute("min", "2026-11-05");
+	await expect.element(day).toHaveAttribute("max", "2027-04-02");
+	await expect.element(page.getByLabelText("Which envelope?")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+});
+
+test("adding a charge: a green confirmation in a status region, focus on it, the form empty, the page updated", async () => {
+	const { root, source } = await open();
+	const eating = () =>
+		[...root.querySelectorAll(".spend-envelope")].find((e) => e.textContent.includes("Eating out"));
+	expect(eating()?.textContent).toContain("$48.50 left");
+	await addCharge("12.50", "lunch", { envelope: "Eating out" });
+	const status = root.querySelector("form [role='status']");
+	await expect.element(page.getByText(/^Added \$12\.50/)).toBeVisible();
+	expect(status?.querySelector(".hb-banner--good")).not.toBeNull();
+	expect(document.activeElement).toBe(status);
+	await expect.element(page.getByLabelText("Amount")).toHaveValue("");
+	await expect.element(page.getByLabelText("What is it?")).toHaveValue("");
+	await expect.element(page.getByLabelText("Which envelope?")).toHaveValue("");
+	expect(source.writes()).toHaveLength(1);
+	await expect.poll(() => eating()?.textContent).toContain("$36.00 left");
+});
+
+test("the status region exists before its words do (so they are announced)", async () => {
+	const { root } = await open();
+	const status = root.querySelector("form [role='status']");
+	expect(status).not.toBeNull();
+	expect(status?.textContent).toBe("");
+});
+
+test("a bad amount: the error is on the field (invalid and described by it), focus goes there, nothing is written", async () => {
+	const { source } = await open();
+	await addCharge("abc");
+	const amount = page.getByLabelText("Amount");
+	await expect.element(page.getByText(/^Enter an amount/)).toBeVisible();
+	await expect.element(amount).toHaveAttribute("aria-invalid", "true");
+	const described = amount.element().getAttribute("aria-describedby") ?? "";
+	expect(described.split(" ").map((id) => document.getElementById(id)?.textContent ?? "")).toEqual(
+		expect.arrayContaining([expect.stringMatching(/^Enter an amount/)]),
+	);
+	expect(document.activeElement).toBe(amount.element());
+	expect(source.writes()).toEqual([]);
+});
+
+test("no day: the error is on the day field and focus goes there", async () => {
+	await open();
+	await addCharge("5", "lunch", { day: "" });
+	await expect.element(page.getByText("Pick a day.")).toBeVisible();
+	expect(document.activeElement).toBe(page.getByLabelText("Which day?").element());
+	await expect.element(page.getByLabelText("Which day?")).toHaveAttribute("aria-invalid", "true");
+});
+
+test("a day the core refuses and a missing note come back as problems under 'Nothing was added'", async () => {
+	const { source } = await open();
+	await addCharge("5", "lunch", { day: "2020-01-01" });
+	await expect.element(page.getByText("Nothing was added")).toBeVisible();
+	await expect.element(page.getByText(/too far back/)).toBeVisible();
+	await addCharge("5", "", { day: "2026-12-03" });
+	await expect.element(page.getByText(/^Add a short note first/)).toBeVisible();
+	expect(source.writes()).toEqual([]);
+	expect(document.activeElement?.getAttribute("role")).toBe("status");
+});
+
+test("a server that can't be reached says nothing was added, in words", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	vi.spyOn(source, "addCharge").mockRejectedValue(new Error("offline"));
+	mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	await addCharge("5");
+	await expect
+		.element(page.getByText("Couldn't reach the server, so nothing was added. Try again."))
+		.toBeVisible();
+	await expect.element(page.getByLabelText("Amount")).toHaveValue("5");
+});
+
+test("pressing Add charge twice quickly writes once", async () => {
+	const { source } = await open();
+	await page.getByLabelText("Amount").fill("5");
+	await page.getByLabelText("What is it?").fill("lunch");
+	const button = page.getByRole("button", { name: "Add charge" }).element();
+	html(button).click();
+	html(button).click();
+	await expect.element(page.getByText(/^Added \$5\.00/)).toBeVisible();
+	expect(source.writes()).toHaveLength(1);
+});
+
+test("Enter in a field adds the charge (keyboard only)", async () => {
+	const { source } = await open();
+	await page.getByLabelText("Amount").fill("7");
+	await userEvent.keyboard("{Tab}lunch{Enter}");
+	await expect.element(page.getByText(/^Added \$7\.00/)).toBeVisible();
+	expect(source.writes()).toHaveLength(1);
+});
+
+test("a stale page still adds (no spend check), and a charge from this page shows on Partner's too", async () => {
+	const { source } = await open({ as: "admin", scenario: "stale" });
+	await addCharge("40", "shoes");
+	await expect.element(page.getByText(/^Added \$40\.00/)).toBeVisible();
+	const partner = await source.partnerSnapshot();
+	expect(partner.ledger.entries.some((e) => e.note === "shoes")).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Keyboard, focus order and targets
+
+test("the keyboard reaches every control in reading order, and nothing hidden", async () => {
+	await open();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	const stops: string[] = [];
+	for (let i = 0; i < 14; i++) {
+		await userEvent.tab();
+		const el = document.activeElement;
+		if (el === null || el === document.body) break;
+		const label =
+			el instanceof HTMLInputElement || el instanceof HTMLSelectElement
+				? (el.labels?.[0]?.textContent ?? el.tagName)
+				: el.textContent;
+		// A native date field has a stop for each of month, day and year: one entry for the field.
+		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
+	}
+	expect(stops.slice(0, 8)).toEqual([
+		"Reconcile",
+		"Show the numbers",
+		"More envelopes (2)",
+		"Amount",
+		"What is it?",
+		"Which day?",
+		"Which envelope?",
+		"Add charge",
+	]);
+});
+
+test("every control is at least 44px by 44px at a phone and a desktop width", async () => {
+	for (const [w, h] of [
+		[390, 844],
+		[1280, 900],
+	] as const) {
+		await page.viewport(w, h);
+		const { root } = await open();
+		const small = [...root.querySelectorAll("button, input, select, summary, a[href]")]
+			.map((el) => ({ el, box: el.getBoundingClientRect() }))
+			.filter(({ box }) => box.width > 0 && (box.height < 44 || box.width < 44))
+			.map(({ el }) => el.textContent || el.tagName);
+		expect(small, `${String(w)}px`).toEqual([]);
+		root.remove();
+	}
+});
+
+test("nothing scrolls sideways at a phone width, even with Show the numbers open", async () => {
+	await page.viewport(390, 844);
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	await page.getByText("Show the numbers").click();
+	await page.getByText("More envelopes (2)").click();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(390);
+});
+
+test("the needs-a-note line has no icon-only meaning and is gone when nothing needs a note", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	const real = source.dashboardSnapshot.bind(source);
+	vi.spyOn(source, "dashboardSnapshot").mockImplementation(async () => {
+		const snapshot = await real();
+		return {
+			...snapshot,
+			ledger: {
+				...snapshot.ledger,
+				entries: snapshot.ledger.entries.filter((e) => !/venmo|zelle/i.test(e.note)),
+			},
+		};
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	expect(root.querySelector(".dash-needs-note")).toBeNull();
+	expect(root.textContent).not.toContain("Venmo/Zelle");
+});

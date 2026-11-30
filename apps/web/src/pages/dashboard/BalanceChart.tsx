@@ -85,6 +85,8 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 	// dropped when it would sit on the one before).
 	const runs = belowZeroRuns(cents);
 	const labelWidth = textWidth("Below zero", font) + font * 1.4;
+	// The labels sit above both the zero line and the cushion line, which can be close together.
+	const labelBase = round2(Math.min(zeroY, cushionY) - font * 0.45);
 	let lastRight = -Infinity;
 	const runLabels = runs.map((run) => {
 		const mid = (scale.x(run.first) + scale.x(run.last)) / 2;
@@ -209,14 +211,22 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 
 			{runLabels.map(({ run, x, withText }) => (
 				<g key={run.first} class="dash-below-label">
+					<rect
+						x={round2(x - labelWidth / 2 - font * 0.1)}
+						y={round2(labelBase - font * 1.0)}
+						width={round2(withText ? labelWidth + font * 0.2 : font * 1.0)}
+						height={round2(font * 1.4)}
+						rx={round2(font * 0.25)}
+						class="dash-label-plate"
+					/>
 					<path
-						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(zeroY - font * 1.0))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
+						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(labelBase - font * 0.55))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
 						class="dash-below-cross"
 					/>
 					{withText && (
 						<text
 							x={round2(x - labelWidth / 2 + font * 1.1)}
-							y={round2(zeroY - font * 0.45)}
+							y={labelBase}
 							font-size={font}
 							class="dash-text dash-text--below"
 							paint-order="stroke"
@@ -230,7 +240,7 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 			{ticks.map((t) => (
 				<text
 					key={t}
-					x={round2(plot.left - font * 0.45)}
+					x={round2(plot.left - font * 0.75)}
 					y={scale.y(t)}
 					text-anchor="end"
 					dominant-baseline="central"
@@ -306,7 +316,27 @@ export function BalanceChart({ chart }: { chart: ChartData }) {
 			<ul class="dash-legend" aria-label="What the chart shows">
 				{LEGEND.map((item) => (
 					<li key={item.key}>
-						<span class={`dash-sw dash-sw--${item.key}`} aria-hidden="true" />
+						{item.key === "payday" || item.key === "mortgage" ? (
+							<svg
+								class="dash-sw-mark"
+								width="16"
+								height="14"
+								viewBox="0 0 16 14"
+								aria-hidden="true"
+								focusable="false"
+							>
+								<path
+									d="M2,2 L14,2 L8,12 Z"
+									class={
+										item.key === "mortgage"
+											? "dash-payday-mark dash-payday-mark--mortgage"
+											: "dash-payday-mark"
+									}
+								/>
+							</svg>
+						) : (
+							<span class={`dash-sw dash-sw--${item.key}`} aria-hidden="true" />
+						)}
 						{item.label}
 					</li>
 				))}

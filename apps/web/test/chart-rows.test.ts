@@ -42,8 +42,8 @@ describe("dayRows", () => {
 			points: [day("2026-12-01"), day("2026-12-02"), day("2026-12-03")],
 			bands: [],
 			paydays: [
-				{ index: 0, date: parseIsoDate("2026-12-01"), cents: 5_000, mortgage: false },
-				{ index: 1, date: parseIsoDate("2026-12-02"), cents: 0, mortgage: false },
+				{ index: 0, date: parseIsoDate("2026-12-01"), cents: 5_000, checks: 2, mortgage: false },
+				{ index: 1, date: parseIsoDate("2026-12-02"), cents: 0, checks: 1, mortgage: false },
 			],
 			todayIndex: 2,
 			cushionCents: 500,
@@ -52,7 +52,7 @@ describe("dayRows", () => {
 			summary: "",
 		};
 		expect(dayRows(chart).map((r) => r.notes)).toEqual([
-			["Payday +$50.00", "Under the cushion"],
+			["Payday +$50.00 (2 checks)", "Under the cushion"],
 			["Payday", "Under the cushion"],
 			["Today", "Under the cushion"],
 		]);

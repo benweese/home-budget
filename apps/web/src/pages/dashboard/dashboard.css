@@ -8,6 +8,11 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 }
+/* The page title is a single long word: capped by the width (14vw) so it stays whole at the largest text; it still
+   follows the reader's text size up to about 225% on a phone. */
+.dash > .page-title {
+	font-size: min(var(--hb-text-xl), 14vw);
+}
 .dash > * {
 	min-width: 0;
 }
@@ -124,7 +129,7 @@
 
 /* Savings and Owed to family. */
 .dash-widget-value {
-	font-size: var(--hb-text-xl);
+	font-size: var(--hb-text-lg);
 	font-weight: 700;
 }
 .dash-widget-sub {
@@ -219,11 +224,14 @@
 	stroke-linecap: round;
 }
 .dash-band-fill {
-	fill: var(--hb-color-text);
-	fill-opacity: 0.09;
+	fill: var(--hb-color-band-weekend);
 }
 .dash-band--holiday .dash-band-fill {
-	fill-opacity: 0.22;
+	fill: var(--hb-color-band-holiday);
+}
+/* The red "Below zero" label sits on a plate in the card's colour, so it reads at 4.5:1 over any shading. */
+.dash-label-plate {
+	fill: var(--hb-color-surface-raised);
 }
 .dash-band-flag {
 	fill: var(--hb-color-text);
@@ -288,25 +296,16 @@
 	border-top: 2px dashed var(--hb-color-tight);
 }
 .dash-sw--weekend {
-	background: color-mix(in srgb, var(--hb-color-text) 9%, transparent);
+	background: var(--hb-color-band-weekend);
 	border: 1px solid var(--hb-color-border);
 }
 .dash-sw--holiday {
-	background: color-mix(in srgb, var(--hb-color-text) 22%, transparent);
+	background: var(--hb-color-band-holiday);
 	border: 1px solid var(--hb-color-border);
 	border-bottom: 4px solid var(--hb-color-text);
 }
-.dash-sw--payday,
-.dash-sw--mortgage {
-	width: 0;
-	height: 0;
-	border-left: 0.4rem solid transparent;
-	border-right: 0.4rem solid transparent;
-	border-top: 0.65rem solid var(--hb-color-good);
-	margin-inline: 0.35rem;
-}
-.dash-sw--mortgage {
-	border-top-style: dotted;
+.dash-sw-mark {
+	flex: none;
 }
 .dash-sw--below {
 	background: repeating-linear-gradient(
@@ -405,6 +404,9 @@
 	.dash-band-flag {
 		fill: GrayText;
 	}
+	.dash-label-plate {
+		fill: Canvas;
+	}
 	.dash-payday-mark,
 	.dash-today-dot {
 		stroke: CanvasText;
@@ -420,10 +422,6 @@
 	.dash-sw--weekend,
 	.dash-sw--holiday {
 		background: GrayText;
-	}
-	.dash-sw--payday,
-	.dash-sw--mortgage {
-		border-top-color: CanvasText;
 	}
 	.dash-tile {
 		border: 1px solid CanvasText;

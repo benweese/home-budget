@@ -4,6 +4,7 @@ import {
 	bandSpan,
 	belowZeroArea,
 	belowZeroRuns,
+	chartRem,
 	clampCentre,
 	frameFor,
 	labelPx,
@@ -35,6 +36,12 @@ describe("text sizes", () => {
 	it("labels are 13px at a 16px root and follow it", () => {
 		expect(labelPx(16)).toBe(13);
 		expect(labelPx(32)).toBe(26);
+	});
+	it("stops growing at 200% text, for the labels and the height", () => {
+		expect(chartRem(48)).toBe(32);
+		expect(chartRem(20)).toBe(20);
+		expect(labelPx(49.6)).toBe(26);
+		expect(frameFor(342, 49.6).height).toBe(480);
 	});
 	it("estimates a width from the length", () => {
 		expect(textWidth("$5,000", 10)).toBe(36);
@@ -79,6 +86,7 @@ describe("niceTicks", () => {
 		expect(niceTicks(500, 500, 5)).toEqual([500]);
 		expect(niceTicks(500, 100, 5)).toEqual([]);
 		expect(niceTicks(0, 1_000, 1)).toEqual([]);
+		expect(niceTicks(0, 1_000, 2)).toEqual([0, 1_000]);
 	});
 	it("uses steps of at least a dollar", () => {
 		expect(niceTicks(0, 3, 5)).toEqual([0]);

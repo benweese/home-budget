@@ -25,7 +25,8 @@ export function dayRows(chart: BalanceChart): DayRow[] {
 		for (const payday of chart.paydays) {
 			if (payday.index !== index) continue;
 			const label = payday.mortgage ? "Mortgage payday" : "Payday";
-			notes.push(payday.cents > 0 ? `${label} +${formatMoney(payday.cents)}` : label);
+			const checks = payday.checks > 1 ? ` (${String(payday.checks)} checks)` : "";
+			notes.push(payday.cents > 0 ? `${label} +${formatMoney(payday.cents)}${checks}` : label);
 		}
 		if (point.belowZero) notes.push("Below zero");
 		else if (point.underCushion) notes.push("Under the cushion");
