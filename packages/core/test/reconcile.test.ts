@@ -300,6 +300,57 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 	});
 });
 
+describe("reconcileMatch: keys, gaps and sources", () => {
+	it("a set-aside note pairs with a set-aside transfer by key alone", () => {
+		const r = match(
+			[bank("b1", -72_000, "Online transfer to trust xxxxxx9903 Mortgage", "2026-12-04")],
+			[entry("e1", "2026-12-04", -72_500, "Dec set-aside for the mortgage")],
+		);
+		expect(r.amountDiffers).toMatchObject([{ bank: { id: "b1" }, entry: { id: "e1" } }]);
+	});
+
+	it("the gap is to the nearer of the transacted and posted days", () => {
+		const late = { ...bank("b1", -900, "Coffee", "2026-12-08"), transacted: d("2026-12-02") };
+		expect(match([late], [entry("e1", "2026-12-08", -900, "x")]).matched).toMatchObject([{ gapDays: 0 }]);
+	});
+
+	it("the window's last day is in it: an undated pending item counts as today", () => {
+		expect(match([bank("b1", -300, "Coffee", undefined, true)], []).missing.map((b) => b.id)).toEqual(["b1"]);
+	});
+
+	it("a split's source is the alias's merchant, so two shops never make one split", () => {
+		const r = match(
+			[
+				bank("b1", -3_000, "Purchase authorized on 12/02 Graveside Gloomsville NJ", "2026-12-03"),
+				bank("b2", -2_000, "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ", "2026-12-03"),
+			],
+			[entry("e1", "2026-12-03", -5_000, "weekly shop")],
+		);
+		expect(r.matched).toEqual([]);
+	});
+
+	it("a split's source is the first three words without digits", () => {
+		const r = match(
+			[
+				bank("b1", 200_000, "A1 NIGHTSHADE DIVIDEND PAYOUT QX", "2026-12-04"),
+				bank("b2", 110_000, "B2 NIGHTSHADE DIVIDEND PAYOUT QY", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 310_000, "dividends")],
+		);
+		expect(r.matched).toMatchObject([{ how: "split" }, { how: "split" }]);
+	});
+
+	it("a pair with only the bank side in the window is reported; one fully outside isn't", () => {
+		const inside = match([bank("b1", -777, "Coffee", "2026-12-01")], [entry("e1", "2026-11-29", -777, "x")]);
+		expect(ids(inside.matched)).toEqual([["b1", "e1"]]);
+		const outside = match(
+			[bank("b2", -3_180, "Purchase authorized on 11/25 Ravens Roost Gloomsville NJ", "2026-11-25")],
+			[entry("e2", "2026-11-26", -2_650, "Ravens Roost")],
+		);
+		expect(outside.amountDiffers).toEqual([]);
+	});
+});
+
 describe("reconcileCounts", () => {
 	it("counts each list and the pending bank items among them", () => {
 		const r = match(
