@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	isInLockWindow,
+	lockWindow,
 	mortgagePaydayShifts,
 	mortgagePot,
 	parseIsoDate,
@@ -128,5 +129,72 @@ describe("isInLockWindow", () => {
 
 	it("a month with no mortgage payday is locked throughout", () => {
 		expect(isInLockWindow(d("2027-01-15"), paydays)).toBe(true);
+	});
+});
+
+describe("lockWindow", () => {
+	// Mortgage paydays: Nov 13 and 27, Dec 11 and 31 (the 1st of January is a holiday, so it fell on the 31st),
+	// then Jan 15 and 29.
+	const paydays = ["2026-11-13", "2026-11-27", "2026-12-11", "2026-12-31", "2027-01-15", "2027-01-29"].map(d);
+
+	it("gives the window the day is in: from the month's last payday to the day before next month's first", () => {
+		expect(lockWindow(d("2026-11-28"), paydays)).toEqual({
+			locked: true,
+			from: d("2026-11-27"),
+			to: d("2026-12-10"),
+		});
+		expect(lockWindow(d("2026-11-27"), paydays)).toEqual({
+			locked: true,
+			from: d("2026-11-27"),
+			to: d("2026-12-10"),
+		});
+	});
+
+	it("gives the tail of last month's window from the next month's first payday back", () => {
+		expect(lockWindow(d("2026-12-05"), paydays)).toEqual({
+			locked: true,
+			from: d("2026-11-27"),
+			to: d("2026-12-10"),
+		});
+		expect(lockWindow(d("2026-12-10"), paydays)).toEqual({
+			locked: true,
+			from: d("2026-11-27"),
+			to: d("2026-12-10"),
+		});
+	});
+
+	it("gives the coming window when the day isn't locked", () => {
+		expect(lockWindow(d("2026-11-20"), paydays)).toEqual({
+			locked: false,
+			from: d("2026-11-27"),
+			to: d("2026-12-10"),
+		});
+		expect(lockWindow(d("2026-12-11"), paydays)).toEqual({
+			locked: false,
+			from: d("2026-12-31"),
+			to: d("2027-01-14"),
+		});
+	});
+
+	it("agrees with isInLockWindow on every day", () => {
+		for (let i = 0; i < 90; i++) {
+			const day = parseIsoDate(new Date(Date.UTC(2026, 10, 10 + i)).toISOString().slice(0, 10));
+			expect(lockWindow(day, paydays).locked).toBe(isInLockWindow(day, paydays));
+		}
+	});
+
+	it("leaves a bound out when the paydays don't reach it, and a month with no payday has none", () => {
+		expect(lockWindow(d("2027-01-30"), paydays)).toEqual({ locked: true, from: d("2027-01-29") });
+		expect(lockWindow(d("2026-11-05"), paydays.slice(1))).toEqual({ locked: true, to: d("2026-11-26") });
+		expect(lockWindow(d("2027-02-10"), paydays)).toEqual({ locked: true });
+		expect(lockWindow(d("2026-11-20"), [])).toEqual({ locked: true });
+	});
+
+	it("wraps December into January", () => {
+		expect(lockWindow(d("2026-12-31"), paydays)).toEqual({
+			locked: true,
+			from: d("2026-12-31"),
+			to: d("2027-01-14"),
+		});
 	});
 });

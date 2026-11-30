@@ -7,7 +7,7 @@
  * Which entries are set-asides, borrows or paybacks comes from the money-movement rules, before these run.
  */
 
-import { daysBetween, type IsoDate } from "./dates.ts";
+import { addDays, daysBetween, type IsoDate } from "./dates.ts";
 import type { Occurrence } from "./schedule.ts";
 
 /** What an entry is to the pot. */
@@ -79,4 +79,45 @@ export function isInLockWindow(date: IsoDate, mortgagePaydays: readonly IsoDate[
 	const first = inMonth.reduce((a, b) => (before(b, a) ? b : a));
 	const last = inMonth.reduce((a, b) => (before(a, b) ? b : a));
 	return before(date, first) || !before(date, last);
+}
+
+/** The lock window around a day. */
+export interface LockWindow {
+	/** True when the day is in the lock window (the same answer as {@link isInLockWindow}). */
+	readonly locked: boolean;
+	/** The window's first day, a mortgage payday: the current window when locked, the coming one when not. */
+	readonly from?: IsoDate;
+	/** The window's last day: the day before next month's first mortgage payday. */
+	readonly to?: IsoDate;
+}
+
+const nextMonth = (date: IsoDate): string => {
+	const year = Number(date.slice(0, 4));
+	const monthNumber = Number(date.slice(5, 7));
+	return monthNumber === 12
+		? `${String(year + 1)}-01`
+		: `${String(year)}-${String(monthNumber + 1).padStart(2, "0")}`;
+};
+
+/**
+ * The lock window that holds `date`, or (when `date` isn't locked) the next one: from the month's last mortgage
+ * payday through the day before the next month's first. `from` and `to` are left out when `mortgagePaydays` doesn't
+ * reach far enough to say (pass the actual paydays from a month before to a month after `date`). A month with no
+ * mortgage payday is locked throughout, so it has no bounds.
+ */
+export function lockWindow(date: IsoDate, mortgagePaydays: readonly IsoDate[]): LockWindow {
+	const locked = isInLockWindow(date, mortgagePaydays);
+	const thisMonth = month(date);
+	const sorted = [...mortgagePaydays].sort((a, b) => daysBetween(b, a));
+	const inMonth = sorted.filter((p) => month(p) === thisMonth);
+	const firstThis = inMonth.at(0);
+	const lastThis = inMonth.at(-1);
+	if (firstThis === undefined || lastThis === undefined) return { locked };
+	if (locked && daysBetween(date, firstThis) > 0) {
+		// The tail of last month's window: it began on last month's last payday and ends the day before this month's first.
+		const from = sorted.filter((p) => month(p) < thisMonth).at(-1);
+		return { locked, ...(from === undefined ? {} : { from }), to: addDays(firstThis, -1) };
+	}
+	const firstNext = sorted.find((p) => month(p) === nextMonth(date));
+	return { locked, from: lastThis, ...(firstNext === undefined ? {} : { to: addDays(firstNext, -1) }) };
 }
