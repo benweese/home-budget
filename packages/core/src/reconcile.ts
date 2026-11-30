@@ -125,7 +125,8 @@ function bankKey(item: BankItem, ctx: MatchContext): string {
 /**
  * Same merchant? The canonical names agree; or, whether the names differ or are missing, the note's words (2+
  * characters, tags left out) appear as one unbroken run of the bank line's words, with or without its one-character
- * words. The bank may cut the note's last word short only where its line ends.
+ * words. The bank may cut the note's last word short only where its line ends (trailing one-character words
+ * aside).
  */
 function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): boolean {
 	const note = stripNoteTags(entry.note);

@@ -288,6 +288,34 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 		expect(r.matched).toEqual([]);
 	});
 
+	it("a split tries sources in the bank's order", () => {
+		const r = match(
+			[
+				bank("a1", 200_000, "ALPHA PAYER INC", "2026-12-04"),
+				bank("x1", 150_000, "BETA PAYER INC", "2026-12-04"),
+				bank("a2", 100_000, "ALPHA PAYER INC", "2026-12-04"),
+				bank("x2", 150_000, "BETA PAYER INC", "2026-12-04"),
+			],
+			[entry("e1", "2026-12-04", 300_000, "payout")],
+		);
+		expect(r.matched.map((p) => p.bank.id)).toEqual(["a1", "a2"]);
+	});
+
+	it("the merchant check keeps the bank's two-letter words", () => {
+		const r = match(
+			[
+				bank(
+					"b1",
+					-4_200,
+					"Purchase authorized on 12/02 Mama J Kitchen Co Gloomsville NJ Card 1031",
+					"2026-12-03",
+				),
+			],
+			[entry("e1", "2026-12-02", -4_200, "Mama Kitchen Co")],
+		);
+		expect(r.matched).toMatchObject([{ how: "exact" }]);
+	});
+
 	it("a split is found in a later source when the first doesn't add up", () => {
 		const r = match(
 			[
@@ -329,7 +357,7 @@ describe("reconcileMatch: split sizes and the window edges", () => {
 		expect(match([early], []).missing).toEqual([]);
 	});
 
-	it("the bank may cut the note's last word short, but only where its line ends", () => {
+	it("the bank may cut the note's last word short, but only where its line ends (one-character words aside)", () => {
 		const r = match(
 			[bank("b1", -4_200, "Purchase authorized on 12/02 Hemlock & Comp", "2026-12-03")],
 			[entry("e1", "2026-12-02", -4_200, "Hemlock & Company")],
