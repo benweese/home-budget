@@ -443,7 +443,10 @@ describe("Pending lifecycle and reconcile", () => {
 				{ how: "split", parts: 2, bank: { amountCents: 200_000 } },
 				{ how: "split", parts: 2, bank: { amountCents: 110_000 } },
 			]);
-			expect(pairFor("Hemlock")).toMatchObject([{ how: "exact", gapDays: 2, bank: { amountCents: -4_200 } }]);
+			// The line posts two days later; it says it was bought Dec 1, so the gap is counted from that.
+			expect(pairFor("Hemlock")).toMatchObject([
+				{ how: "exact", gapDays: 0, bank: { amountCents: -4_200, posted: "2026-12-03" } },
+			]);
 		},
 	);
 
