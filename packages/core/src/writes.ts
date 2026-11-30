@@ -99,7 +99,8 @@ function entryOf(e: ReconcileEntry): Entry {
  *   Posted once it posts, with the bank's amount when it differs. A posted entry moves to its placement day unless
  *   that's before the window, it's a split, or it was locked or amount-changed before this run. It's confirmed unless
  *   its amount is changed. A split updates its entry once and stays Pending while any part is pending.
- * - **Skipped:** changes the entry rules refuse (a locked entry the bank changed, a hand-posted entry gone pending).
+ * - **Skipped:** changes the entry rules refuse (a locked entry the bank changed or shows pending, a hand-posted entry
+ *   gone pending).
  *
  * @param bankItems The run's bank items, in the bank's order.
  * @param match What {@link reconcileMatch} made of them.
@@ -148,7 +149,7 @@ export function reconcilePlan<T extends ReconcileEntry>(
 		const skip = (reason: string): void => {
 			skipped.push({ bank: pair.bank, entry: pair.entry, reason });
 		};
-		if (isLocked(before) && !pair.differs) continue;
+		if (isLocked(before) && posted && !pair.differs) continue;
 		let after = before;
 		const target: EntryStatus = posted ? "posted" : "pending";
 		if (after.status !== target) {

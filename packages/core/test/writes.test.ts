@@ -164,6 +164,47 @@ describe("reconcilePlan: adds", () => {
 	});
 });
 
+describe("reconcilePlan: the next run finds what it wrote", () => {
+	const applied = (r: ReturnType<typeof plan>): ReconcileEntry[] =>
+		r.adds.map((a, i) => ({ id: `added-${String(i)}`, note: a.note, ...a.entry }));
+
+	it("a Labor Day weekend: bought Thursday, posted Tuesday, placed on its purchase day, then found again", () => {
+		// Labor Day is Monday Sep 6, 2027: Tuesday's posting covers Sat 4 – Tue 7; the envelope week ends Mon 6.
+		const w = { from: d("2027-09-01"), to: d("2027-09-07"), today: d("2027-09-07") };
+		const items = ["Sat", "Sun", "Mon", "Thu"].map((when, i) =>
+			bank(
+				`b${String(i)}`,
+				-1_000 - i,
+				`Purchase authorized on 09/0${when === "Thu" ? "2" : String(4 + i)} Shop ${when} Gloomsville NJ Card 1313`,
+				"2027-09-07",
+			),
+		);
+		const first = plan(items, [], w);
+		expect(first.adds.map((a) => a.entry.date)).toEqual([
+			"2027-09-04",
+			"2027-09-05",
+			"2027-09-06",
+			"2027-09-02",
+		]);
+		const again = plan(items, applied(first), w);
+		expect(again.adds).toEqual([]);
+		expect(again.updates).toEqual([]);
+		expect(again.skipped).toEqual([]);
+	});
+
+	it("a pending card line added today is still found while pending past the tolerance, and once it posts", () => {
+		const line = "Purchase authorized on 12/02 Ravens Roost Gloomsville NJ Card 1313";
+		const day = (today: string) => ({ from: d("2026-12-01"), to: d(today), today: d(today) });
+		const first = plan([bank("b1", -2_650, line)], [], day("2026-12-02"));
+		expect(first.adds.map((a) => a.entry.date)).toEqual(["2026-12-02"]);
+		const later = plan([bank("b1", -2_650, line)], applied(first), day("2026-12-08"));
+		expect(later.adds).toEqual([]);
+		const posted = plan([bank("b2", -3_180, line, "2026-12-08")], applied(first), day("2026-12-08"));
+		expect(posted.adds).toEqual([]);
+		expect(posted.updates.map((u) => u.after.status)).toEqual(["posted"]);
+	});
+});
+
 describe("reconcilePlan: updates", () => {
 	const only = (r: ReturnType<typeof plan>) => {
 		expect(r.updates).toHaveLength(1);
@@ -357,6 +398,14 @@ describe("reconcilePlan: updates", () => {
 			[entry("e1", "2026-12-04", 300_000, "dividends")],
 		);
 		expect(only(r).after).toMatchObject({ date: "2026-12-04", status: "posted", confirmed: true });
+	});
+
+	it("skips a locked entry whose bank item shows pending", () => {
+		const r = plan(
+			[bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-09", -500, "Coffee", { status: "posted", confirmed: true })],
+		);
+		expect(r.skipped.map((s) => [s.entry.id, s.reason])).toEqual([["e1", "The entry is locked"]]);
 	});
 
 	it("never moves an entry before the window start", () => {

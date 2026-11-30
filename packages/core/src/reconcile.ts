@@ -15,6 +15,7 @@ import {
 	type BankLineWords,
 	type MovementRow,
 } from "./matching.ts";
+import { purchaseDate } from "./placement.ts";
 import { stripNoteTags } from "./tags.ts";
 
 /** How far (in days) an entry may sit from its bank item's dates and still match. */
@@ -91,10 +92,16 @@ export interface ReconcileMatch<T extends RecordEntry> {
 /** The day a bank item counts on: when it happened, else when it posted, else today. */
 const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.transacted ?? item.posted ?? today;
 
-/** Days between an entry's date and the nearer of the bank item's dates (today for an item with neither). */
-function gapDays(item: BankItem, date: IsoDate, today: IsoDate): number {
-	const dates = [item.transacted, item.posted].filter((x): x is IsoDate => x !== undefined);
-	return Math.min(...(dates.length > 0 ? dates : [today]).map((x) => Math.abs(daysBetween(x, date))));
+/**
+ * Days between an entry's date and the nearest of the bank item's dates: when it happened, when it posted (today
+ * for an item with neither), and a card line's purchase date, so an entry placed on its purchase day is found however
+ * late the bank posts.
+ */
+function gapDays(item: BankItem, date: IsoDate, today: IsoDate, words: BankLineWords): number {
+	const known = [item.transacted, item.posted].filter((x): x is IsoDate => x !== undefined);
+	const dates = known.length > 0 ? known : [today];
+	const bought = purchaseDate(item.description, item.posted ?? today, words);
+	return Math.min(...[...dates, ...(bought ? [bought] : [])].map((x) => Math.abs(daysBetween(x, date))));
 }
 
 /** A text's merchant or money movement, as a key without spaces. A text that is a movement's name is that movement. */
@@ -218,7 +225,7 @@ export function reconcileMatch<T extends RecordEntry>(
 	const bank = bankItems.map((item, index) => ({ item, index, used: false }));
 	const record = entries.map((entry, index) => ({ entry, index, used: false }));
 	const gap = (b: (typeof bank)[number], e: (typeof record)[number]): number =>
-		gapDays(b.item, e.entry.date, window.today);
+		gapDays(b.item, e.entry.date, window.today, ctx.words);
 	const matched: MatchedPair<T>[] = [];
 	const amountDiffers: AmountDiffers<T>[] = [];
 

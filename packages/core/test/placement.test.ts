@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	addDays,
 	debitMonthDay,
 	isPaycheck,
 	parseIsoDate,
@@ -7,6 +8,7 @@ import {
 	postingCoveredDays,
 	purchaseDate,
 	reconcileMatch,
+	RECONCILE_TOLERANCE_DAYS,
 	spreadPostings,
 	type BankItem,
 	type BankLineWords,
@@ -47,6 +49,17 @@ describe("postingCoveredDays", () => {
 			"2027-01-03",
 			"2027-01-04",
 		]);
+	});
+});
+
+describe("postingCoveredDays across holiday weekends", () => {
+	it("never reaches further back than the match tolerance, 2026 to 2032", () => {
+		let worst = 0;
+		for (let day = d("2026-01-01"); day !== "2033-01-01"; day = addDays(day, 1)) {
+			worst = Math.max(worst, postingCoveredDays(day).length - 1);
+		}
+		expect(worst).toBe(3);
+		expect(worst).toBeLessThanOrEqual(RECONCILE_TOLERANCE_DAYS);
 	});
 });
 
