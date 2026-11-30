@@ -63,6 +63,8 @@ describe("stripNoteTags", () => {
 		expect(stripNoteTags("Hemlock & Co. #groceries:30 #shopping")).toBe("Hemlock & Co.");
 		expect(stripNoteTags("#household Graveside  #none")).toBe("Graveside");
 		expect(stripNoteTags("Lot#4 stays")).toBe("Lot#4 stays");
+		expect(stripNoteTags("Hemlock #shopping  Co")).toBe("Hemlock Co");
+		expect(stripNoteTags("Graveside,#x")).toBe("Graveside,");
 	});
 });
 
@@ -194,6 +196,13 @@ describe("reconcileMatch", () => {
 			[entry("e2", "2026-12-04", -72_500, "Mortgage #household")],
 		);
 		expect(setAside.amountDiffers).toMatchObject([{ bank: { id: "b2" }, entry: { id: "e2" } }]);
+		const borrow = match(
+			[bank("b3", 15_000, "Online transfer from trust xxxxxx9903 Mortgage", "2026-12-04")],
+			[entry("e3", "2026-12-04", 12_000, "borrow mortgage")],
+		);
+		expect(borrow.amountDiffers).toMatchObject([
+			{ bank: { id: "b3" }, entry: { id: "e3" }, diffCents: 3_000 },
+		]);
 	});
 
 	it("a reposted pending item under a new id matches the entry and isn't missing", () => {
@@ -400,7 +409,7 @@ describe("reconcileMatch: sources and pass order", () => {
 		],
 	};
 
-	it("two shops without aliases never make one split", () => {
+	it("two shops without aliases never make one split, even when their names have digits", () => {
 		const r = match(
 			[
 				bank("b1", -3_000, "Purchase authorized on 12/02 Hemlock & Co Gloomsville NJ", "2026-12-03"),
@@ -409,6 +418,14 @@ describe("reconcileMatch: sources and pass order", () => {
 			[entry("e1", "2026-12-03", -5_000, "weekly shop")],
 		);
 		expect(r.matched).toEqual([]);
+		const digits = match(
+			[
+				bank("b1", -3_000, "Purchase authorized on 12/02 Cafe 9 Gloomsville NJ Card 1313", "2026-12-03"),
+				bank("b2", -2_000, "Purchase authorized on 12/02 Cafe 12 Gloomsville NJ Card 1313", "2026-12-03"),
+			],
+			[entry("e1", "2026-12-03", -5_000, "coffee run")],
+		);
+		expect(digits.matched).toEqual([]);
 	});
 
 	it("transfers from two accounts never make one split; two from one account do, however worded", () => {

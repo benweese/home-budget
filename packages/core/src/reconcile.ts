@@ -106,7 +106,10 @@ function textKey(text: string, amountCents: number, ctx: MatchContext): string {
 	return matchWords(read.merchant).join("");
 }
 
-/** A bank line's key: a trust or savings transfer by its account and memo, else as any other text. */
+/**
+ * A bank line's key: a trust or savings transfer by its account (for the trust, also whether the memo has a mortgage
+ * word), else as any other text.
+ */
 function bankKey(item: BankItem, ctx: MatchContext): string {
 	const transfer = readTransferLine(
 		item.description,
@@ -132,10 +135,11 @@ function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): bo
 }
 
 /**
- * A bank item's source, for grouping a deposit made in parts: a trust or savings transfer by its account and memo,
- * else its money movement or alias's merchant, else the first three words without digits of its merchant part (the
- * whole line unless it's a card line), so reference numbers don't split one payer. Other lines sharing those three
- * words, such as transfers from accounts not in the list, count as one source.
+ * A bank item's source, for grouping a deposit made in parts: a trust or savings transfer by its account (for the
+ * trust, also whether the memo has a mortgage word), else its money movement or alias's merchant, else the first
+ * three words of a card line's merchant part, or of any other line its first three words without digits (so
+ * reference numbers don't split one payer). Other lines sharing those three words, such as transfers from accounts
+ * not in the list, count as one source.
  */
 function sourceKey(item: BankItem, ctx: MatchContext): string {
 	const transfer = readTransferLine(
@@ -149,8 +153,9 @@ function sourceKey(item: BankItem, ctx: MatchContext): string {
 	const read = matchLine(item.description, item.amountCents, ctx.aliases, ctx.movements, ctx.words);
 	if (read.kind === "movement") return read.movement;
 	if (read.alias) return matchWords(read.alias.merchant).join("");
+	const card = read.segment !== item.description.trim();
 	return matchWords(read.segment)
-		.filter((w) => !/\d/.test(w))
+		.filter((w) => card || !/\d/.test(w))
 		.slice(0, 3)
 		.join(" ");
 }
