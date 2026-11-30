@@ -25,7 +25,6 @@ import {
 	partnerSnapshot,
 	people,
 	staleSnapshot,
-	visibleEnvelopes,
 } from "@home-budget/mocks";
 import {
 	DataSourceError,
@@ -98,8 +97,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			...scenic,
 			ledger: {
 				...scenic.ledger,
-				// Another person's private envelope never reaches the page by name.
-				envelopes: visibleEnvelopes(scenic),
 				entries: [
 					...scenic.ledger.entries.map((e) => {
 						const note = notes.get(e.id);
@@ -112,6 +109,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
+	// error: every read and write rejects. loading: every read and write hangs.
+	const broken = scenario === "error" || scenario === "loading";
 	const unreachable = (): Promise<never> =>
 		scenario === "error"
 			? Promise.reject(new DataSourceError(UNREACHABLE))
@@ -126,10 +125,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				personId,
 				displayNames: Object.fromEntries(people.map((p) => [p.id, p.name])),
 			}),
-		partnerSnapshot: () =>
-			scenario === "error" || scenario === "loading" ? unreachable() : Promise.resolve(read()),
+		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> => {
-			if (scenario === "error") return Promise.reject(new DataSourceError(UNREACHABLE));
+			if (broken) return unreachable();
 			const { requestId, ...spend } = request;
 			const first = seen.get(requestId);
 			if (first !== undefined) return Promise.resolve(first);
@@ -155,13 +153,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			return Promise.resolve(result);
 		},
 		saveNote: (request: SaveNoteRequest): Promise<SaveNoteResult> => {
-			if (scenario === "error") return Promise.reject(new DataSourceError(UNREACHABLE));
+			if (broken) return unreachable();
 			const result = partnerSaveNote(read(), request, clock);
 			if (result.kind === "saved") notes.set(result.entryId, result.note);
 			return Promise.resolve(result);
 		},
 		moveBetweenEnvelopes: (request: MoveRequest): Promise<MoveResult> => {
-			if (scenario === "error") return Promise.reject(new DataSourceError(UNREACHABLE));
+			if (broken) return unreachable();
 			const result = partnerMove(read(), request, clock);
 			if (result.kind === "write") writtenMoves.push(result.move);
 			return Promise.resolve(result);

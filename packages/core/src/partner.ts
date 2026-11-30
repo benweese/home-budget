@@ -523,14 +523,23 @@ interface Evaluated {
 	};
 }
 
-function evaluate(
+/** The checked request and its context, or the problems that stop it being checked. */
+function prepare(
 	snapshot: PartnerSnapshot,
 	request: SpendRequest,
 	now: Date,
-): Evaluated | PartnerCheckProblem {
+): { readonly ctx: Context; readonly c: Clean } | PartnerCheckProblem {
 	const ctx = contextOf(snapshot, now);
 	const c = clean(ctx, request);
-	if ("problems" in c) return { ok: false, problems: c.problems };
+	return "problems" in c ? { ok: false, problems: c.problems } : { ctx, c };
+}
+
+/**
+ * The answer for a prepared request. `pullCents` is a pull she accepted (0 = none): the envelope then covers what's
+ * left plus the pull, and only the part beyond that goes through cash flow.
+ */
+function evaluateWith(ctx: Context, c: Clean, pullCents = 0): Evaluated {
+	const { snapshot } = ctx;
 	const { envelopes, moves, entries } = snapshot.ledger;
 	let envelope: Evaluated["envelope"];
 	if (c.envelope !== undefined && c.summary !== undefined) {
@@ -551,8 +560,8 @@ function evaluate(
 			check: checkEnvelope(summary, c.amountCents, ctx.today, summaries, envelopes),
 		};
 	}
-	// Cash flow first: only the part beyond what the envelope already holds back goes through it.
-	const covers = envelope === undefined ? 0 : envelopeCovers(envelope.check, c.amountCents);
+	// Cash flow first: only the part beyond what the envelope already holds back (and an accepted pull) goes through it.
+	const covers = envelope === undefined ? 0 : envelopeCovers(envelope.check, c.amountCents, pullCents);
 	const forecast = forecastOf(ctx);
 	const cash = checkCashFlow(
 		c.amountCents - covers,
@@ -571,6 +580,16 @@ function evaluate(
 		...(envelope === undefined ? {} : { envelope }),
 	};
 }
+
+/** A pull as a move row: only offered for this week, so the move is for the week it is made in. */
+const pullMove = (ctx: Context, from: string, to: string, cents: number): EnvelopeMove => ({
+	periodStart: envelopeWeek(ctx.today).start,
+	from,
+	to,
+	cents,
+	by: ctx.viewer.id,
+	madeOn: ctx.today,
+});
 
 /** An envelope's name by id for this viewer (the id itself when there's no such envelope). */
 const nameById = (ctx: Context, id: string): string => {
@@ -637,8 +656,8 @@ function answerOf(e: Evaluated): PartnerCheckAnswer {
 		...(c.note === "" ? ["Add a short note first, so you know what it was."] : []),
 		...tags.problems,
 	];
-	const base = {
-		ok: true as const,
+	const base: Omit<PartnerCheckAnswer, "answer" | "headline" | "icon" | "reason"> = {
+		ok: true,
 		stale: false,
 		pulls: [],
 		addProblems,
@@ -726,15 +745,7 @@ function answerOf(e: Evaluated): PartnerCheckAnswer {
 			const pulls = over.pulls.flatMap((source): PullOffer[] => {
 				if (source.left === undefined) return [];
 				const fromName = nameById(ctx, source.envelopeId);
-				const move: EnvelopeMove = {
-					// A pull is only offered for this week, so the move is for the week it is made in.
-					periodStart: envelopeWeek(ctx.today).start,
-					from: source.envelopeId,
-					to: over.envelopeId,
-					cents: over.shortfall,
-					by: ctx.viewer.id,
-					madeOn: ctx.today,
-				};
+				const move = pullMove(ctx, source.envelopeId, over.envelopeId, over.shortfall);
 				return [
 					{
 						fromEnvelopeId: source.envelopeId,
@@ -770,8 +781,8 @@ export function partnerCheck(
 	request: SpendRequest,
 	now: Date,
 ): PartnerCheckResult {
-	const e = evaluate(snapshot, request, now);
-	return "ok" in e ? e : answerOf(e);
+	const prepared = prepare(snapshot, request, now);
+	return "ok" in prepared ? prepared : answerOf(evaluateWith(prepared.ctx, prepared.c));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -794,7 +805,8 @@ export type PartnerAddResult =
 	| { readonly kind: "changed"; readonly message: string; readonly check: PartnerCheckAnswer }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
-const CHANGED = "The envelopes changed since you checked. Here is the new answer.";
+const ENVELOPES_CHANGED = "The envelopes changed since you checked. Here is the new answer.";
+const BUDGET_CHANGED = "The budget changed since you checked. Here is the new answer.";
 
 function written(ctx: Context, plan: AddPlan): PartnerAddResult {
 	const { entry } = plan;
@@ -813,23 +825,29 @@ function written(ctx: Context, plan: AddPlan): PartnerAddResult {
 
 /**
  * Add it. Without a pull: write the entry, whatever the answer was (after a No it's "Log it anyway", and stale
- * numbers still log). With an accepted pull: check again first; the move is written only if the source envelope
- * still has the shortfall, cash flow still says yes and the shortfall is no more than she agreed to move,
- * otherwise nothing is written and the new answer comes back. A pull is never written on stale numbers.
+ * numbers still log). With an accepted pull: check again first. Only the part beyond what's left plus the pull goes
+ * through cash flow, so a pull that covers the shortfall stands or falls on its source: the envelope must still be
+ * over this week, the source must still have the shortfall alone, and the shortfall must be no more than she agreed
+ * to move. Otherwise nothing is written and the new answer comes back, worded by what changed. A pull is never
+ * written on stale numbers.
  */
 export function partnerAdd(
 	snapshot: PartnerSnapshot,
 	request: PartnerAddRequest,
 	now: Date,
 ): PartnerAddResult {
-	const e = evaluate(snapshot, request, now);
-	if ("ok" in e) return { kind: "problem", problems: e.problems };
-	const { ctx } = e;
+	const prepared = prepare(snapshot, request, now);
+	if ("ok" in prepared) return { kind: "problem", problems: prepared.problems };
+	const { ctx, c } = prepared;
+	const e = evaluateWith(ctx, c);
 	const answer = answerOf(e);
 	if (answer.addProblems.length > 0) return { kind: "problem", problems: answer.addProblems };
 	const pull = request.pull;
 	// Add it with no pull is also what "No thanks" to a pull offer does: the entry alone.
-	if (pull === undefined) return written(ctx, planOf(ctx, e.c, e.tags));
+	if (pull === undefined) return written(ctx, planOf(ctx, c, e.tags));
+	if (!Number.isSafeInteger(pull.cents) || pull.cents <= 0) {
+		return { kind: "problem", problems: ["The pull amount isn't valid. Check again."] };
+	}
 	if (e.envelope === undefined) return { kind: "problem", problems: ["A pull needs an envelope."] };
 	if (answer.stale) {
 		return {
@@ -838,25 +856,25 @@ export function partnerAdd(
 			check: answer,
 		};
 	}
-	if (answer.answer === "pull") {
-		const offer = answer.pulls.find((o) => o.fromEnvelopeId === pull.fromEnvelopeId);
-		const source = e.envelope.summaries.find((s) => s.envelopeId === pull.fromEnvelopeId);
-		if (
-			offer === undefined ||
-			source === undefined ||
-			!pullStillCovers(source, offer.cents) ||
-			offer.cents > pull.cents
-		) {
-			return { kind: "changed", message: CHANGED, check: answer };
-		}
-		return written(ctx, offer.add);
+	const { check } = e.envelope;
+	// No longer over: no pull is needed, the entry goes in by itself.
+	if (check.status === "ok") return written(ctx, planOf(ctx, c, e.tags));
+	const source =
+		check.status === "over" ? check.pulls.find((s) => s.envelopeId === pull.fromEnvelopeId) : undefined;
+	const withPull = evaluateWith(ctx, c, pull.cents);
+	if (
+		check.status !== "over" ||
+		source === undefined ||
+		!pullStillCovers(source, check.shortfall) ||
+		check.shortfall > pull.cents ||
+		withPull.cash.status !== "yes"
+	) {
+		const cashFlow = answer.answer === "ask" || answer.answer === "no" || answer.answer === "unknown";
+		return { kind: "changed", message: cashFlow ? BUDGET_CHANGED : ENVELOPES_CHANGED, check: answer };
 	}
-	// No longer over: no pull is needed, the entry goes in by itself. Over with no source left, or any other
-	// answer: the pull is gone, show the new answer.
-	if (answer.answer === "yes" && e.envelope.check.status !== "over") {
-		return written(ctx, planOf(ctx, e.c, e.tags));
-	}
-	return { kind: "changed", message: CHANGED, check: answer };
+	const from = nameById(ctx, source.envelopeId);
+	const move = pullMove(ctx, source.envelopeId, check.envelopeId, check.shortfall);
+	return written(ctx, planOf(ctx, c, e.tags, { move, from }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -917,10 +935,14 @@ export type MoveResult =
 
 /**
  * Moves money between two weekly envelopes in this week: both must be open weekly envelopes she can see, the
- * move must pass the envelope rules, and the source must still have that much left.
+ * move must pass the envelope rules, and the source must still have that much left. Not on stale numbers.
  */
 export function partnerMove(snapshot: PartnerSnapshot, request: MoveRequest, now: Date): MoveResult {
 	const ctx = contextOf(snapshot, now);
+	// Like a pull, a move is never written on numbers that may be out of date.
+	if (ctx.freshness.stale) {
+		return { kind: "problem", problems: ["Numbers may be out of date, so nothing was moved."] };
+	}
 	const { envelopes } = snapshot.ledger;
 	const find = (id: string): Envelope | undefined =>
 		ctx.open.find((e) => e.id === id && !isForeignPrivate(ctx, e));

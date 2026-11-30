@@ -59,6 +59,7 @@ describe("Partner's home", () => {
 			["Uncle Fester's gift", "$250.00 left", "of $250.00"],
 		]);
 		expect(JSON.stringify(home)).not.toContain("train set");
+		expect(JSON.stringify(snap)).not.toMatch(/trains|train set/);
 	});
 
 	it("lists No envelope first, then every open envelope", () => {
@@ -105,6 +106,8 @@ describe("Partner's home", () => {
 		expect(empty.needsNote).toEqual([]);
 		expect(empty.envelopes.more).toEqual([]);
 		expect(empty.nextPayday).toBeUndefined();
+		// Only the payments, custom envelopes and paydays are gone: this week's spending is still counted.
+		expect(empty.envelopes.cards.map((c) => c.leftCents)).toEqual([12_760, 5_800, 4_850]);
 		expect(empty.paydayLine).toBe("Next payday: not set up yet");
 	});
 
@@ -383,9 +386,67 @@ describe("Add it", () => {
 		});
 	});
 
-	it("shows the new answer when cash flow no longer allows it", () => {
-		const r = partnerAdd(lockSnapshot(snap), feast({ pull }), demoNow);
+	it("still writes the pull when cash flow got worse: the envelopes cover it all", () => {
+		// Checked on the ordinary Thursday: Yes to the shortfall, so a pull is offered...
+		expect(check(snap, feast()).answer).toBe("pull");
+		// ...then the balance drops into the lock window, where a new check says No to the $22.40 beyond Groceries.
+		const worse = lockSnapshot(snap);
+		expect(check(worse, feast()).answer).toBe("no");
+		// Add it with the pull spends nothing beyond the envelopes (Groceries' $127.60 plus $22.40 from Shopping).
+		const r = partnerAdd(worse, feast({ pull }), demoNow);
+		expect(r.kind === "write" && r.plan.move).toMatchObject({
+			from: "shopping",
+			to: "groceries",
+			cents: 2_240,
+		});
+		expect(r.kind === "write" && r.message).toBe(
+			'Added $150.00 for "feast" on Thu, Dec 3 to Groceries, and moved $22.40 from Shopping.',
+		);
+	});
+
+	it("words a change by its cause: the budget, when the pull is gone and cash flow now says No", () => {
+		const drained: PartnerSnapshot = {
+			...lockSnapshot(snap),
+			ledger: {
+				...lockSnapshot(snap).ledger,
+				entries: [
+					...lockSnapshot(snap).ledger.entries,
+					{
+						id: "x2",
+						date: d("2026-12-03"),
+						amountCents: -5_800,
+						status: "charged",
+						note: "Hemlock & Co.",
+						parts: [{ envelopeId: "shopping", cents: 5_800 }],
+					},
+				],
+			},
+		};
+		const r = partnerAdd(drained, feast({ pull }), demoNow);
+		expect(r).toMatchObject({
+			kind: "changed",
+			message: "The budget changed since you checked. Here is the new answer.",
+		});
 		expect(r.kind === "changed" && r.check.answer).toBe("no");
+	});
+
+	it("lowers the balance by $4,800 in the lock scenario", () => {
+		expect(snap.ledger.openingCents - lockSnapshot(snap).ledger.openingCents).toBe(480_000);
+	});
+
+	it("takes a one-cent pull as too little, not as invalid", () => {
+		expect(partnerAdd(snap, feast({ pull: { fromEnvelopeId: "shopping", cents: 1 } }), demoNow).kind).toBe(
+			"changed",
+		);
+	});
+
+	it("is a problem when the pull amount isn't a whole positive number of cents", () => {
+		for (const cents of [Number.NaN, 0, -5, 22.4]) {
+			expect(partnerAdd(snap, feast({ pull: { fromEnvelopeId: "shopping", cents } }), demoNow)).toEqual({
+				kind: "problem",
+				problems: ["The pull amount isn't valid. Check again."],
+			});
+		}
 	});
 
 	it("logs it anyway after a No", () => {
@@ -422,6 +483,16 @@ describe("needs a note and moves", () => {
 		});
 	});
 
+	it("won't move money on stale numbers", () => {
+		expect(
+			partnerMove(
+				staleSnapshot(snap),
+				{ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 100 },
+				demoNow,
+			),
+		).toEqual({ kind: "problem", problems: ["Numbers may be out of date, so nothing was moved."] });
+	});
+
 	it("refuses when the amount changed, the payment has a note, or it's too old", () => {
 		const gone = {
 			kind: "problem",
@@ -439,6 +510,22 @@ describe("needs a note and moves", () => {
 		expect(partnerSaveNote(snap, { entryId: "nope", amountCents: -900, text: "tutor" }, demoNow)).toEqual(
 			gone,
 		);
+	});
+
+	it("gives the other person an opaque private envelope: no name, no tag, and none in the notes", () => {
+		const envelope = snap.ledger.envelopes.find((e) => e.private);
+		expect(envelope).toMatchObject({ id: "private-1", name: "Private", tag: "private-1" });
+		expect(snap.tagVocabulary.envelopes.some((t) => t.envelopeId === "private-1")).toBe(false);
+		const note = snap.ledger.entries.find((e) => e.note.startsWith("Model Rail"))?.note;
+		expect(note).toBe("Model Rail Emporium");
+		expect(snap.ledger.entries.find((e) => e.note === note)?.parts).toEqual([
+			{ envelopeId: "private-1", cents: 12_900 },
+		]);
+		// Its owner still has everything.
+		expect(partnerSnapshot("gomez").ledger.envelopes.find((e) => e.private)).toMatchObject({
+			id: "trains",
+			name: "Gomez's train set",
+		});
 	});
 
 	it("moves money between two weekly envelopes in this week", () => {
