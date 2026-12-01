@@ -29,9 +29,6 @@ function allFacts(admin: string): Facts[] {
 		})),
 	);
 }
-/** A second admin may have a link too: the words for role admin with a text link. */
-const adminWithLink = (admin: string): Facts => ({ admin, app: APP, role: "admin", contact: "link" });
-
 /** Every string in a value, except the machine words (ids, tones, icons, addresses). */
 function strings(value: unknown): string[] {
 	if (typeof value === "string") return [value];
@@ -45,11 +42,11 @@ function strings(value: unknown): string[] {
 }
 
 function everyLine(admin: string): string[] {
-	const facts = [...allFacts(admin), adminWithLink(admin)];
+	const facts = allFacts(admin);
 	return [
 		...facts.flatMap((f) => strings([answerMeanings(f), helpWords(f), emergencyWords(f), breaksWords(f)])),
 		...strings(buttonMeanings()),
-		...strings([linkWords("member"), linkWords("admin"), loadWords(admin)]),
+		...strings([linkWords("member"), linkWords("admin"), linkWords(undefined), loadWords(admin)]),
 	];
 }
 
@@ -86,6 +83,8 @@ const ALLOWED = new Set([
 	"To",
 	"Sample",
 	"App",
+	"Bank",
+	"Example",
 ]);
 
 const sentences = (line: string): string[] => line.split(/(?<=[.?]["\u201D]?)\s+/);
@@ -210,30 +209,72 @@ describe("the Help and Emergency words", () => {
 		expect(last("none")).toBe("Ask Ada and wait for the numbers to catch up.");
 	});
 
-	it("'If it breaks', step 3: the admin waits for the next bank pull instead of asking", () => {
+	it("'If it breaks', step 3: the admin looks at the dashboard's Bank line and waits for the next pull, with no Updated line named", () => {
 		const step = breaksWords({ admin: "Ada", app: APP, role: "admin", contact: "self" }).steps.find(
 			(s) => s.id === "updated",
 		);
+		expect(step?.title).toBe("Look at the Bank line.");
+		expect(step?.body).toContain("It is on your dashboard");
 		expect(step?.body).toContain("Wait for the next bank pull.");
 		expect(step?.body).not.toContain("Ask Ada");
+		expect(`${step?.title ?? ""} ${step?.body ?? ""}`).not.toContain("Updated");
 	});
 
-	it("Emergency, for a member: the steps are in order, try the admin, open the vault, find the plan (if there is one), then do not guess", () => {
+	it("'If it breaks', step 3, for a member: the quoted page name sits mid-sentence, so no sentence runs on after the closing quote", () => {
+		const step = breaksWords({ admin: "Ada", app: APP, role: "member", contact: "link" }).steps.find(
+			(s) => s.id === "updated",
+		);
+		expect(step?.body).toBe(
+			"On the “Can I spend this?” page, find it near the top. If it shows an old day, or says Not updated yet, the numbers are old. Ask Ada before you spend.",
+		);
+		expect(step?.body).not.toMatch(/\u201D\s+[A-Z]/);
+	});
+
+	it("Emergency, for a member: try the admin, the vault (if the household has one), the plan (if written), a fallback, then do not guess", () => {
 		const f: Facts = { admin: "Ada", app: APP, role: "member", contact: "link" };
 		const { items } = emergencyWords(f).steps;
-		expect(items).toHaveLength(4);
+		expect(items).toHaveLength(5);
 		expect(items[0]).toContain("Try Ada again");
-		expect(items[1]).toContain("household emergency password vault");
+		expect(items[1]).toContain("If your household has one, open the household emergency password vault");
 		expect(items[2]).toContain("household emergency plan, if the household has written one");
-		expect(items[3]).toContain("Do not guess");
-		expect(items[3]).toContain(`${APP} looks wrong`);
-		expect(items[3]).toContain("bank");
+		expect(items[3]).toContain("If there is no vault or no plan, keep trying Ada");
+		expect(items[4]).toContain("Do not guess");
+		expect(items[4]).toContain(`${APP} looks wrong`);
+		expect(items[4]).toContain("bank");
+	});
+
+	it("Emergency: a household with no vault or plan is never left at a dead end, and the fallback touches no money", () => {
+		const member = emergencyWords({ admin: "Ada", app: APP, role: "member", contact: "link" }).steps.items;
+		const fallback = member.find((item) => item.startsWith("If there is no vault"));
+		expect(fallback).toBe(
+			"If there is no vault or no plan, keep trying Ada. Until you reach Ada, do not spend from an envelope that says Ask.",
+		);
+		const admin = emergencyWords({ admin: "Ada", app: APP, role: "admin", contact: "self" }).steps.items;
+		const adminFallback = admin.find((item) => item.startsWith("If there is no vault"));
+		expect(adminFallback).toContain("write down what you see");
+		expect(adminFallback).toContain("Ask another person in the household");
+		// Nothing in a fallback says to move, pay or spend money.
+		expect(adminFallback).not.toMatch(/\b(move|pay|spend)\b/i);
+	});
+
+	it("Emergency: says it is not for life or safety emergencies, in the intro and in 'why the vault', without a digit", () => {
+		for (const role of ["member", "admin"] as const) {
+			const f: Facts = { admin: "Ada", app: APP, role, contact: role === "admin" ? "self" : "link" };
+			const words = emergencyWords(f);
+			expect(words.safety).toBe(
+				"This page is for money and app trouble. If someone is in danger, call your local emergency number first.",
+			);
+			expect(words.why.body.join(" ")).toContain(
+				"If someone is hurt or in danger, call your local emergency number. Do not look for the vault first.",
+			);
+			expect(`${words.safety} ${words.why.body.join(" ")}`).not.toMatch(/\d/);
+		}
 	});
 
 	it("Emergency, for the admin: no 'try the admin again', and its own intro and heading", () => {
 		const f: Facts = { admin: "Ada", app: APP, role: "admin", contact: "self" };
 		const words = emergencyWords(f);
-		expect(words.steps.items).toHaveLength(3);
+		expect(words.steps.items).toHaveLength(4);
 		expect(words.steps.items.join(" ")).not.toContain("Try Ada");
 		expect(words.steps.items[0]).toContain("household emergency password vault");
 		expect(words.intro).toContain("you need the household emergency plan");
@@ -254,7 +295,7 @@ describe("the Help and Emergency words", () => {
 		expect(member.map((s) => s.id)).toEqual(["reload", "connection", "updated", "text", "plan"]);
 		expect(admin.map((s) => s.id)).toEqual(member.map((s) => s.id));
 		expect(member.find((s) => s.id === "text")?.title).toBe("Text Ada.");
-		expect(admin.find((s) => s.id === "text")?.title).toBe("Check the bank pull line.");
+		expect(admin.find((s) => s.id === "text")?.title).toBe("Check for a failed pull.");
 		expect(member[0]).toEqual(admin[0]);
 		expect(member[1]).toEqual(admin[1]);
 	});
@@ -306,9 +347,18 @@ describe("the Help and Emergency words", () => {
 		expect(admin.join(" ")).toContain("dashboard");
 	});
 
-	it("the back link goes to the page that fits the role", () => {
+	it("the back link goes to the page that fits the role, and to the start when nobody knows who is looking", () => {
 		expect(linkWords("member")).toMatchObject({ back: "Back to Can I spend this?", backHref: "/spend" });
 		expect(linkWords("admin")).toMatchObject({ back: "Back to the dashboard", backHref: "/dashboard" });
+		expect(linkWords(undefined)).toMatchObject({ back: "Back to the start", backHref: "/" });
+	});
+
+	it("the answer cards on Help are labelled as examples, and the section says so before the first one", () => {
+		const { answers } = helpWords({ admin: "Ada", app: APP, role: "member", contact: "link" });
+		expect(answers.exampleLabel).toBe("Example");
+		expect(answers.intro).toBe(
+			"These cards show what each answer looks like. They are examples, not an answer about a purchase.",
+		);
 	});
 
 	it("the load error says what is still shown, with the fallback name", () => {
@@ -336,13 +386,13 @@ describe("the Help and Emergency words", () => {
 			role: "admin",
 			contact: "self",
 		});
-		// A second admin who can text the first is still an admin, with a link.
+		// Whatever the data holds, an admin has no one to text: no Text button is promised.
 		expect(
 			factsOf(
 				{ ...base, viewer: { ...base.viewer, isAdmin: true }, textAdmin: { ...text, smsHref: link } },
 				APP,
 			),
-		).toMatchObject({ role: "admin", contact: "link" });
+		).toMatchObject({ role: "admin", contact: "self" });
 	});
 
 	it("factsOf agrees with core's partnerHelp for each kind of household", () => {
@@ -366,6 +416,16 @@ describe("the Help and Emergency words", () => {
 			contact: "link",
 		});
 		expect(factsOf(partnerHelp({ ...snapshot, viewerId: "gomez" }), APP)).toMatchObject({
+			role: "admin",
+			contact: "self",
+		});
+		// A second admin is an admin: the same words as the first, no Text button.
+		const second: PartnerSnapshot["people"] = [
+			...people,
+			{ id: "ada", name: "Ada", role: "admin", avatar: null },
+		];
+		expect(factsOf(partnerHelp({ ...snapshot, people: second, viewerId: "ada" }), APP)).toMatchObject({
+			admin: "Gomez",
 			role: "admin",
 			contact: "self",
 		});

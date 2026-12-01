@@ -30,14 +30,13 @@ export interface Facts {
 	readonly contact: Contact;
 }
 
-/** What the words need to know, from the page's facts. The admin has no one to text, whatever the data holds. */
+/** What the words need to know, from the page's facts. Any admin has no one to text, whatever the data holds. */
 export function factsOf(help: PartnerHelp, app: string): Facts {
 	const role = help.viewer.isAdmin ? "admin" : "member";
-	const contact: Contact =
-		help.textAdmin === undefined
-			? help.viewer.isAdmin
-				? "self"
-				: "none"
+	const contact: Contact = help.viewer.isAdmin
+		? "self"
+		: help.textAdmin === undefined
+			? "none"
 			: help.textAdmin.smsHref === undefined
 				? "copy"
 				: "link";
@@ -179,7 +178,12 @@ export function helpWords(f: Facts) {
 	return {
 		title: "Help",
 		intro: `This page explains ${spend} in plain words.`,
-		answers: { heading: "What each answer means" },
+		answers: {
+			heading: "What each answer means",
+			intro:
+				"These cards show what each answer looks like. They are examples, not an answer about a purchase.",
+			exampleLabel: "Example",
+		},
 		buttons: { heading: "What the buttons do" },
 		outOfDate: {
 			heading: "If the numbers may be out of date",
@@ -221,29 +225,37 @@ export function helpWords(f: Facts) {
 /** The Emergency page: what to do when the admin cannot be reached. It points to the vault, it holds nothing. */
 export function emergencyWords(f: Facts) {
 	const vault =
-		"Open the household emergency password vault. It is the shared place the household keeps what it needs in an emergency.";
+		"If your household has one, open the household emergency password vault. It is the shared place the household keeps what it needs in an emergency.";
 	const plan =
 		"In the vault, find the household emergency plan, if the household has written one. Follow its steps in order.";
 	const noGuess = `Do not guess. Do not move money at the bank because ${f.app} looks wrong.`;
+	// For a household with no vault or no plan: nothing here touches money.
+	const fallback =
+		f.role === "admin"
+			? "If there is no vault or no plan, write down what you see and what you did. Ask another person in the household to look with you."
+			: `If there is no vault or no plan, keep trying ${f.admin}. Until you reach ${f.admin}, do not spend from an envelope that says Ask.`;
 	return {
 		title: "Emergency",
 		intro:
 			f.role === "admin"
 				? "Use this page if something is wrong and you need the household emergency plan."
 				: `Use this page if something is wrong and ${f.admin} cannot be reached.`,
+		safety:
+			"This page is for money and app trouble. If someone is in danger, call your local emergency number first.",
 		steps: {
 			heading:
 				f.role === "admin" ? "If you need the household emergency plan" : `If ${f.admin} cannot be reached`,
 			items:
 				f.role === "admin"
-					? [vault, plan, noGuess]
-					: [`Try ${f.admin} again. Text, then call. Give it a little time.`, vault, plan, noGuess],
+					? [vault, plan, fallback, noGuess]
+					: [`Try ${f.admin} again. Text, then call. Give it a little time.`, vault, plan, fallback, noGuess],
 		},
 		why: {
 			heading: "Why the vault, and not this page",
 			body: [
 				"This page only points to the vault. If the app is down, you cannot read this page.",
 				"The vault is kept apart from the app, so it works when the app does not. Make sure you can open it on your phone before you need it.",
+				"If someone is hurt or in danger, call your local emergency number. Do not look for the vault first.",
 			],
 		},
 		cannot: {
@@ -265,8 +277,8 @@ export function breaksWords(f: Facts) {
 		f.role === "admin"
 			? {
 					id: "text",
-					title: "Check the bank pull line.",
-					body: "It is on your dashboard. It says if the last pull failed.",
+					title: "Check for a failed pull.",
+					body: "The same line says if the last pull failed, and why.",
 				}
 			: f.contact === "none"
 				? { id: "text", title: `Ask ${f.admin}.`, body: "Say what you see." }
@@ -286,13 +298,17 @@ export function breaksWords(f: Facts) {
 			title: "Check your connection.",
 			body: "Open any other website. If it does not load, fix the connection first, then reload.",
 		},
-		{
-			id: "updated",
-			title: "Look at the Updated line.",
-			body: `It is near the top of ${spend} If it shows an old day, or says Not updated yet, the numbers are old. ${
-				f.role === "admin" ? "Wait for the next bank pull." : `Ask ${f.admin} before you spend.`
-			}`,
-		},
+		f.role === "admin"
+			? {
+					id: "updated",
+					title: "Look at the Bank line.",
+					body: "It is on your dashboard, and says when the last good bank pull was. If it shows an old day, or a warning, the numbers are old. Wait for the next bank pull.",
+				}
+			: {
+					id: "updated",
+					title: "Look at the Updated line.",
+					body: `On the ${spend} page, find it near the top. If it shows an old day, or says Not updated yet, the numbers are old. Ask ${f.admin} before you spend.`,
+				},
 		text,
 		{
 			id: "plan",
@@ -311,15 +327,23 @@ export function breaksWords(f: Facts) {
 	};
 }
 
-/** Links between the pages and the footer links on Partner's page and the dashboard. */
-export function linkWords(role: "admin" | "member") {
+/**
+ * Links between the pages and the footer links on Partner's page and the dashboard. When nobody knows yet who is
+ * looking (the app can't say), Back goes to the start, which sends each person to their own page.
+ */
+export function linkWords(role: Facts["role"] | undefined) {
 	return {
 		footerLabel: "Help and emergency",
 		help: "Help",
 		emergency: "Emergency",
 		moreLabel: "More help",
-		back: role === "admin" ? "Back to the dashboard" : `Back to ${SPEND_PAGE}`,
-		backHref: role === "admin" ? "/dashboard" : "/spend",
+		back:
+			role === "admin"
+				? "Back to the dashboard"
+				: role === "member"
+					? `Back to ${SPEND_PAGE}`
+					: "Back to the start",
+		backHref: role === "admin" ? "/dashboard" : role === "member" ? "/spend" : "/",
 	};
 }
 

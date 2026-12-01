@@ -1,4 +1,5 @@
 import type { ComponentChildren, Ref } from "preact";
+import { useId } from "preact/hooks";
 import { Icon, type IconName } from "./Icon.tsx";
 
 export type Tone = "good" | "tight" | "bad" | "neutral";
@@ -16,14 +17,43 @@ export interface AnswerCardProps {
 	icon?: IconName;
 	/** Lets the page move focus to the answer after a check. The heading is focusable by script only (tabindex -1). */
 	headingRef?: Ref<HTMLHeadingElement> | undefined;
+	/**
+	 * For a card that only shows what an answer looks like (the Help page): the visible word that says so, e.g.
+	 * "Example". The card becomes a named group ("Example Yes"), so a screen reader hears it is not a real answer.
+	 */
+	example?: string | undefined;
 }
 
 /** A dark card with a coloured left border, a coloured heading word and a decorative icon. Neutral is for "Unknown". */
-export function AnswerCard({ tone, heading, children, level = 2, icon, headingRef }: AnswerCardProps) {
+export function AnswerCard({
+	tone,
+	heading,
+	children,
+	level = 2,
+	icon,
+	headingRef,
+	example,
+}: AnswerCardProps) {
 	const H = level === 3 ? "h3" : "h2";
+	const id = useId();
+	const exampleId = `${id}-example`;
+	const headingId = `${id}-heading`;
 	return (
-		<section class={`hb-answer hb-answer--${tone}`}>
-			<H class="hb-answer-heading" tabIndex={-1} {...(headingRef === undefined ? {} : { ref: headingRef })}>
+		<section
+			class={`hb-answer hb-answer--${tone}`}
+			{...(example === undefined ? {} : { role: "group", "aria-labelledby": `${exampleId} ${headingId}` })}
+		>
+			{example !== undefined && (
+				<p id={exampleId} class="hb-answer-example">
+					{example}
+				</p>
+			)}
+			<H
+				{...(example === undefined ? {} : { id: headingId })}
+				class="hb-answer-heading"
+				tabIndex={-1}
+				{...(headingRef === undefined ? {} : { ref: headingRef })}
+			>
 				<Icon name={icon ?? toneIcon[tone]} />
 				{heading}
 			</H>
