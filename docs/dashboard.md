@@ -38,9 +38,13 @@ do not change it.
 
 **Nothing to judge yet** shows when the bank has never been read, when only dry-run pulls have worked (a dry run reports
 but writes nothing, so it does not update the numbers), or when no paycheck is set up so the forecast has only bills in it.
-The app would rather say it does not know than say "You're okay" about numbers it cannot back up.
+The app would rather say it does not know than say "You're okay" about numbers it cannot back up. A household that is
+already overdrawn today keeps its real verdict, whatever its income.
 
 ## The bank line
+
+This line reads the last pull the app has on record. The scheduled bank pull that fills it is not built yet (only seeded
+rows exist today), so for now the times and warnings come from those rows. When the pull is built, the line will follow it.
 
 "Bank: last good pull today, 9:02 AM" with a check mark means all is well. When something is off the line lists what, in
 this order, with an alert icon:
@@ -106,14 +110,13 @@ the page are read again.
 
 ## Needs a note
 
-"2 Venmo payments need a note — Morticia can add them on their own page." The member adds the notes, so the admin has
-nothing to press here: the line is only a count, to explain why the number of notes is not zero.
+"2 Venmo payments need a note — Morticia can add them on their own page." The line only counts the payments still
+waiting for a note. The member writes the notes on their own page, so there is nothing for the admin to press here.
 
 ## What a Member sees
 
 The same page, with the admin's private parts left out. The member cannot get at them even by asking the server.
 
-- **The trust account's balance is not there.** The mortgage tile shows only the pot built from it.
 - **The bank line is short.** "Bank numbers are up to date.", "a little late" or "may be out of date." No mode, no login
   state, no failures, no settings problems.
 - **The Reconcile button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
