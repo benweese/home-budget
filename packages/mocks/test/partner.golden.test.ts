@@ -62,21 +62,44 @@ describe("Partner's home", () => {
 		expect(JSON.stringify(snap)).not.toMatch(/trains|train set/);
 	});
 
-	it("lists No envelope first, then every open envelope", () => {
+	it("lists No envelope first, then every open envelope she may use: not Gomez's private one", () => {
 		expect(home.envelopeOptions.map((o) => o.label)).toEqual([
 			"No envelope",
 			"Groceries",
 			"Shopping",
 			"Eating out",
-			"Private",
+			"Uncle Fester's gift",
+		]);
+		expect(home.envelopeOptions.map((o) => o.value)).not.toContain("private-1");
+	});
+
+	it("lists Gomez his own private envelope in his options", () => {
+		const own = partnerHome(partnerSnapshot("gomez"), demoNow);
+		expect(own.envelopeOptions.map((o) => o.label)).toEqual([
+			"No envelope",
+			"Groceries",
+			"Shopping",
+			"Eating out",
+			"Gomez's train set",
 			"Uncle Fester's gift",
 		]);
 	});
 
-	it("lists the Venmo / Zelle payments that need a note, oldest first, and no old or noted ones", () => {
+	it("refuses Gomez's private envelope for Morticia, by its opaque id and by the real one", () => {
+		const unknown = ["Pick one of the envelopes, or No envelope."];
+		for (const envelopeId of ["private-1", "trains"]) {
+			const r = { ...request({ amountCents: 1_000 }), envelopeId };
+			expect(partnerCheck(snap, r, demoNow)).toEqual({ ok: false, problems: unknown });
+			expect(partnerAdd(snap, r, demoNow)).toEqual({ kind: "problem", problems: unknown });
+		}
+		const own = { ...request({ amountCents: 1_000 }), envelopeId: "trains" };
+		expect(partnerCheck(partnerSnapshot("gomez"), own, demoNow)).toMatchObject({ ok: true });
+	});
+
+	it("lists the Venmo payments that need a note, oldest first, and no old or noted ones", () => {
 		expect(home.needsNote.map((n) => [n.entryId, n.app, n.date, n.direction, n.cents])).toEqual([
 			["pay-1", "Venmo", "2026-11-28", "sent", 2_000],
-			["pay-2", "Zelle", "2026-12-01", "received", 6_500],
+			["pay-2", "Venmo", "2026-12-01", "received", 6_500],
 		]);
 	});
 
@@ -478,8 +501,8 @@ describe("needs a note and moves", () => {
 		).toEqual({
 			kind: "saved",
 			entryId: "pay-2",
-			note: "Zelle - Wednesday's tutor #household",
-			message: "Saved: Zelle - Wednesday's tutor #household",
+			note: "Venmo - Wednesday's tutor #household",
+			message: "Saved: Venmo - Wednesday's tutor #household",
 		});
 	});
 

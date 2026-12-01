@@ -1,5 +1,5 @@
 /**
- * Venmo / Zelle payments always need a note saying what they were for. An entry needs one while its note (tags
+ * Venmo payments always need a note saying what they were for. An entry needs one while its note (tags
  * don't count) names the app and has no other real words. Partner's page lists the last 45 days' payments, both
  * directions, oldest first; saving writes "<App> - <what>" into the note, keeping the entry's tags.
  */
@@ -13,12 +13,11 @@ export const NEEDS_NOTE_LOOKBACK_DAYS = 45;
 /** The longest note a person can save (characters). */
 export const NOTE_MAX_LENGTH = 100;
 
-export type PaymentApp = "Venmo" | "Zelle";
+export type PaymentApp = "Venmo";
 
 /** Words that say nothing about what a payment was for. */
 const FILLER = new Set([
 	"venmo",
-	"zelle",
 	"payment",
 	"payments",
 	"pmt",
@@ -41,15 +40,14 @@ const words = (text: string): string[] =>
 		.split(/[^a-z0-9]+/)
 		.filter((w) => w !== "");
 
-/** "Venmo" or "Zelle" when the text names one (Venmo first), else undefined. */
+/** "Venmo" when the text names it as a whole word, else undefined. */
 export function paymentAppOf(text: string): PaymentApp | undefined {
 	const found = words(text);
 	if (found.includes("venmo")) return "Venmo";
-	if (found.includes("zelle")) return "Zelle";
 	return undefined;
 }
 
-/** True when the note names Venmo or Zelle and has no other real words ("Venmo", "Zelle payment 1234"). */
+/** True when the note names Venmo and has no other real words ("Venmo", "Venmo payment 1234"). */
 export function needsPaymentNote(note: string): boolean {
 	if (paymentAppOf(note) === undefined) return false;
 	return words(note).every((w) => FILLER.has(w) || /^\d+$/.test(w));
