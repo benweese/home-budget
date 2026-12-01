@@ -402,7 +402,7 @@ export function Gallery() {
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-help">
-				<h2 id="g-help">Help and Emergency pieces</h2>
+				<h2 id="g-help">Help links and card</h2>
 				<p>
 					The links at the end of Partner's page and the dashboard, and the card both pages carry. The full
 					pages (with the admin's name, without it, as each role, loading and failed) are checked at /help and

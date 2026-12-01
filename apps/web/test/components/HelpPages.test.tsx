@@ -129,7 +129,9 @@ for (const { name, Page } of PAGES) {
 		await loaded();
 		for (const el of root.querySelectorAll("a, button")) {
 			if (!el.checkVisibility({ checkVisibilityCSS: true })) continue;
-			expect(el.getBoundingClientRect().height, el.textContent).toBeGreaterThanOrEqual(44);
+			const box = el.getBoundingClientRect();
+			expect(box.height, el.textContent).toBeGreaterThanOrEqual(44);
+			expect(box.width, el.textContent).toBeGreaterThanOrEqual(44);
 		}
 		for (const el of root.querySelectorAll("*")) {
 			const style = getComputedStyle(el);
@@ -138,16 +140,17 @@ for (const { name, Page } of PAGES) {
 		}
 	});
 
-	test(`${name}: nothing runs off the side at 320px wide with the text at 200%`, async () => {
-		await page.viewport(320, 700);
+	test(`${name}: nothing runs off the side at 390px wide with the text at the largest size (310%)`, async () => {
+		await page.viewport(390, 844);
 		const previous = document.documentElement.style.fontSize;
-		document.documentElement.style.fontSize = "200%";
+		document.documentElement.style.setProperty("font-size", "310%", "important");
 		const root = mount(<Page load={factsFor()} />);
 		await loaded();
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		for (const el of root.querySelectorAll(".card, .hb-answer")) {
 			expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		}
+		document.documentElement.style.removeProperty("font-size");
 		document.documentElement.style.fontSize = previous;
 	});
 
