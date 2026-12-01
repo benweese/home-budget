@@ -230,6 +230,15 @@ describe("writes show up on the next read", () => {
 		expect(source.moves()).toHaveLength(1);
 	});
 
+	it("refuses another person's private envelope, by its opaque id, and writes nothing", async () => {
+		const source = createMockDataSource();
+		const result = await source.addEntry({ ...feast, requestId: "r1", envelopeId: "private-1" });
+		expect(result).toEqual({ kind: "problem", problems: ["Pick one of the envelopes, or No envelope."] });
+		expect(source.writes()).toEqual([]);
+		const home = partnerHome(await source.partnerSnapshot(), demoNow);
+		expect(home.envelopeOptions.map((o) => o.value)).not.toContain("private-1");
+	});
+
 	it("writes once for a repeated request id", async () => {
 		const source = createMockDataSource();
 		const first = await source.addEntry({ ...feast, requestId: "same" });

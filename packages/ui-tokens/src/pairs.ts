@@ -19,6 +19,15 @@ export const pairs: readonly Pair[] = [
 	),
 	{ fg: "onBrand", bg: "brand", min: MIN_TEXT, use: "button text on periwinkle" },
 	{ fg: "onBrand", bg: "tight", min: MIN_TEXT, use: "caution banner text on amber" },
+	// Answer-card left borders, banner borders and the selected-choice outline (non-text, so 3:1).
+	...surfaces.flatMap((bg) =>
+		(["good", "tight", "bad", "text", "brand"] as const).map((fg) => ({
+			fg,
+			bg,
+			min: MIN_UI,
+			use: `${fg} card or banner border on ${bg}`,
+		})),
+	),
 	...surfaces.flatMap((bg) => [
 		{ fg: "border" as const, bg, min: MIN_UI, use: `control outline on ${bg}` },
 		{ fg: "focus" as const, bg, min: MIN_UI, use: `focus ring on ${bg}` },

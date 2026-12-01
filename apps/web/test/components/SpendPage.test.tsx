@@ -1,0 +1,551 @@
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { SpendPage } from "../../src/pages/spend/SpendPage.tsx";
+import { mount } from "./render.tsx";
+
+/** Mounts the page on the mock source and waits until it has loaded (or shows its loading / error state). */
+async function open(options: MockOptions = {}) {
+	const source = createMockDataSource(options);
+	const root = mount(<SpendPage source={source} />);
+	if (options.scenario !== "loading" && options.scenario !== "error") {
+		await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	}
+	return { root, source };
+}
+
+async function check(amount: string, note = "shoes", extra: { day?: string; envelope?: string } = {}) {
+	await page.getByLabelText("Amount").fill(amount);
+	await page.getByLabelText("What is it?").fill(note);
+	if (extra.day !== undefined) {
+		await page.getByRole("radio", { name: "Pick a day" }).click();
+		await page.getByLabelText("Which day?").fill(extra.day);
+	}
+	if (extra.envelope !== undefined)
+		await userEvent.selectOptions(page.getByLabelText("Which envelope?"), extra.envelope);
+	await page.getByRole("button", { name: "Check" }).click();
+}
+
+const optionsIn = (root: HTMLElement): string[] =>
+	[...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.text);
+
+const heading = (name: string) => page.getByRole("heading", { name });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page in each scenario
+
+test("home: the title, the Updated line, the form, the envelopes, the next payday and what needs a note", async () => {
+	const { root } = await open();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Can I spend this?" })).toBeVisible();
+	await expect.element(page.getByText(/^Updated /)).toBeVisible();
+	expect(root.textContent).not.toContain("out of date");
+	await expect.element(page.getByLabelText("Amount")).toHaveAttribute("inputmode", "decimal");
+	await expect.element(page.getByLabelText("What is it?")).toBeVisible();
+	await expect.element(page.getByRole("radio", { name: "Today" })).toBeChecked();
+	await expect.element(page.getByLabelText("Which envelope?")).toBeVisible();
+	await expect.element(page.getByText(/^Fri, Dec 4, \+\$3,100\.00$/)).toBeVisible();
+	await expect.element(page.getByText("$127.60 left")).toBeVisible();
+	await expect.element(page.getByText("of $245.00")).toBeVisible();
+	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
+	await expect.element(heading("Needs a note")).toBeVisible();
+});
+
+test("the envelope dropdown lists the admin's own private envelope, by name", async () => {
+	const { root } = await open({ as: "admin" });
+	expect(optionsIn(root)).toContain("Gomez's train set");
+});
+
+test("headings go h1, then h2s in reading order; no level is skipped", async () => {
+	const { root } = await open();
+	const levels = [...root.querySelectorAll("h1, h2, h3, h4")].map((h) => `${h.tagName} ${h.textContent}`);
+	expect(levels).toEqual([
+		"H1 Can I spend this?",
+		"H2 Next payday",
+		"H2 Envelopes this week",
+		"H2 Needs a note",
+	]);
+});
+
+test("the envelopes come above the spend check, in the Sheet's order: payday, envelopes, then the form", async () => {
+	const { root } = await open();
+	const payday = root.querySelector(".spend-payday");
+	const envelopes = root.querySelector(".spend-envelopes-card");
+	const form = root.querySelector("form");
+	const notes = root.querySelector(".spend-notes");
+	const before = (a: Element | null, b: Element | null) =>
+		a !== null && b !== null && Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+	expect(before(payday, envelopes)).toBe(true);
+	expect(before(envelopes, form)).toBe(true);
+	expect(before(form, notes)).toBe(true);
+});
+
+async function openAtPhoneWidth(options: MockOptions = {}) {
+	await page.viewport(390, 844);
+	const source = createMockDataSource(options);
+	const root = mount(<SpendPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	// Whatever padding the harness's cards have (it differs by what the app shell stylesheet adds), the card row gets
+	// the 327.6px it has on a real 390px phone.
+	root.style.width = "327.6px";
+	const row = root.querySelector(".spend-envelopes");
+	if (row) root.style.width = `${String(327.6 + root.clientWidth - row.clientWidth)}px`;
+	return root;
+}
+
+test("on a phone width the three weekly envelopes sit side by side in one row", async () => {
+	// The cards get the width they really get on a 390px phone: the screen less the shell's side gutters and the
+	// section card's padding (4vw, 15.6px, four times).
+	const root = await openAtPhoneWidth();
+	const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+	expect(cards).toHaveLength(3);
+	const rects = cards.map((c) => c.getBoundingClientRect());
+	expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
+	expect(rects.every((r, i) => i === 0 || r.left >= (rects.at(i - 1)?.right ?? 0))).toBe(true);
+	expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+});
+
+test("an over envelope in a narrow card keeps its amount whole and inside the card", async () => {
+	const root = await openAtPhoneWidth({ scenario: "over" });
+	const over = root.querySelector(".spend-over");
+	const text = [...(over?.childNodes ?? [])].find((n) => n.nodeType === Node.TEXT_NODE);
+	expect(text?.textContent).toMatch(/^\$[\d,.]+ over$/);
+	// The amount is never split across lines (the word "over" may wrap) ...
+	const amountEnd = (text?.textContent ?? "").indexOf(" over");
+	const range = document.createRange();
+	range.setStart(text ?? root, 0);
+	range.setEnd(text ?? root, amountEnd);
+	expect(new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size).toBe(1);
+	// ... and nothing pokes out of its card.
+	for (const card of root.querySelectorAll(".spend-envelope")) {
+		expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+	}
+});
+
+test("with large text the envelope cards wrap instead of squeezing, and nothing scrolls sideways", async () => {
+	await page.viewport(390, 844);
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const root = await openAtPhoneWidth();
+		const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+		const rects = cards.map((c) => c.getBoundingClientRect());
+		expect(new Set(rects.map((r) => Math.round(r.top))).size).toBeGreaterThan(1);
+		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
+});
+
+test("the envelope select lists No envelope, then every open envelope she may use, from the view model", async () => {
+	const { root } = await open();
+	expect(optionsIn(root)).toEqual([
+		"No envelope",
+		"Groceries",
+		"Shopping",
+		"Eating out",
+		"Uncle Fester's gift",
+	]);
+	// Gomez's private envelope is not offered to her, though its card shows as Private.
+	expect(root.textContent).toContain("Private");
+});
+
+test("pick a day offers a native date input within the view model's limits", async () => {
+	await open();
+	await page.getByRole("radio", { name: "Pick a day" }).click();
+	const input = page.getByLabelText("Which day?");
+	await expect.element(input).toHaveAttribute("type", "date");
+	await expect.element(input).toHaveAttribute("min", "2026-11-05");
+	await expect.element(input).toHaveAttribute("max", "2027-04-02");
+});
+
+test("loading: a plain Loading… line, no form yet", async () => {
+	const { root } = await open({ scenario: "loading" });
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelector("form")).toBeNull();
+	expect(root.querySelector("[role='status']")?.textContent).toBe("Loading…");
+});
+
+test("error: words and Try again (which asks again)", async () => {
+	const source = createMockDataSource({ scenario: "error" });
+	const read = vi.spyOn(source, "partnerSnapshot");
+	mount(<SpendPage source={source} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	expect(read).toHaveBeenCalledTimes(1);
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.poll(() => read.mock.calls.length).toBe(2);
+});
+
+test("stale: the amber banner in words, the Updated line, and every card dimmed with As of", async () => {
+	const { root } = await open({ scenario: "stale" });
+	await expect.element(page.getByText("Numbers may be out of date — ask Gomez.")).toBeVisible();
+	await expect.element(page.getByText(/^Updated Tue, Dec 1/)).toBeVisible();
+	const asOf = [...root.querySelectorAll(".spend-envelope-asof")].map((e) => e.textContent);
+	expect(asOf.length).toBeGreaterThanOrEqual(5);
+	expect(new Set(asOf)).toEqual(new Set(["As of Tue, Dec 1"]));
+	expect(root.querySelectorAll(".spend-envelope--dimmed").length).toBe(asOf.length);
+});
+
+test("empty: no payday set up, nothing needs a note, no more envelopes", async () => {
+	const { root } = await open({ scenario: "empty" });
+	await expect.element(page.getByText("Not set up yet.")).toBeVisible();
+	expect(root.textContent).not.toContain("Needs a note");
+	expect(root.textContent).not.toContain("More envelopes");
+	await expect.element(page.getByText("$127.60 left")).toBeVisible();
+});
+
+test("over: the envelope says how much over, with an icon and words", async () => {
+	const { root } = await open({ scenario: "over" });
+	await expect.element(page.getByText("$12.40 over")).toBeVisible();
+	expect(root.querySelector(".spend-envelope--over svg")?.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("the admin's own page has no Text button (nobody to text) and shows the private envelope by name", async () => {
+	const { root } = await open({ as: "admin", scenario: "stale" });
+	await check("40");
+	await expect.element(heading("Ask Gomez")).toBeVisible();
+	expect(root.querySelector("a[href^='sms:']")).toBeNull();
+	expect(root.textContent).not.toContain("Copy message");
+});
+
+test("the expand control lists the open custom envelopes", async () => {
+	const { root } = await open();
+	const details = root.querySelector("details");
+	expect(details?.open).toBe(false);
+	await page.getByText("More envelopes (2)").click();
+	expect(details?.open).toBe(true);
+	expect(details?.querySelectorAll("li").length).toBe(2);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Every answer
+
+test("Yes: icon and words, the reason, and Add it with what it will write", async () => {
+	const { root } = await open();
+	await check("40");
+	await expect.element(page.getByRole("heading", { level: 2, name: "Yes" })).toBeVisible();
+	expect(root.querySelector(".hb-answer--good svg")?.getAttribute("aria-hidden")).toBe("true");
+	await expect.element(page.getByText(/Lowest it gets is/)).toBeVisible();
+	await expect.element(page.getByText('Add $40.00 for "shoes" on Thu, Dec 3.')).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Add it" })).toBeVisible();
+	expect(root.querySelector("a[href^='sms:']")).toBeNull();
+});
+
+test("Yes with an envelope says what is left in it", async () => {
+	await open();
+	await check("12.50", "lunch", { envelope: "Eating out" });
+	await expect.element(page.getByText(/Eating out: \$36.00 left after this/)).toBeVisible();
+});
+
+test("Ask: words, the reason, a Text link to the admin, and Add it", async () => {
+	const { root } = await open();
+	await check("7100", "car repair", { day: "2026-12-05" });
+	await expect.element(page.getByRole("heading", { level: 2, name: "Ask Gomez" })).toBeVisible();
+	await expect
+		.element(page.getByText(/^You'd need \$456.60 from the mortgage pot by Sun, Dec 13/))
+		.toBeVisible();
+	const link = page.getByRole("link", { name: "Text Gomez" });
+	expect(link.element().getAttribute("href")).toMatch(/^sms:\+?\d+\?&body=/);
+	expect(root.querySelector(".hb-answer--tight svg")).not.toBeNull();
+	await expect.element(page.getByRole("button", { name: "Add it" })).toBeVisible();
+});
+
+test("Ask because the numbers are stale: Add it still logs", async () => {
+	await open({ scenario: "stale" });
+	await check("40");
+	await expect.element(heading("Ask Gomez")).toBeVisible();
+	await expect.element(page.getByRole("link", { name: "Text Gomez" })).toBeVisible();
+	await page.getByRole("button", { name: "Add it" }).click();
+	await expect.element(page.getByText('Added $40.00 for "shoes" on Thu, Dec 3.')).toBeVisible();
+});
+
+test("No: cross and words, the reason with the next payday; Add it asks 'Already spent it? Log it anyway?'", async () => {
+	const { source } = await open({ scenario: "lock" });
+	await check("20");
+	await expect.element(page.getByRole("heading", { level: 2, name: "No" })).toBeVisible();
+	await expect.element(page.getByText(/Next payday is Fri, Dec 4/)).toBeVisible();
+	await page.getByRole("button", { name: "Add it" }).click();
+	await expect.element(page.getByText("Already spent it? Log it anyway?")).toBeVisible();
+	await page.getByRole("button", { name: "Cancel" }).click();
+	expect(source.writes()).toHaveLength(0);
+	await page.getByRole("button", { name: "Add it" }).click();
+	await page.getByRole("button", { name: "Log it anyway" }).click();
+	await expect.element(page.getByText(/^Added \$20.00/)).toBeVisible();
+	expect(source.writes()).toHaveLength(1);
+});
+
+test("Unknown: question mark and words, Ask <admin>, Text link", async () => {
+	const { root } = await open({ scenario: "unknown" });
+	await check("30", "gift", { day: "2027-03-20" });
+	await expect.element(page.getByRole("heading", { level: 2, name: "Unknown" })).toBeVisible();
+	await expect.element(page.getByText(/isn't set up that far ahead/)).toBeVisible();
+	expect(root.querySelector(".hb-answer--neutral svg")).not.toBeNull();
+	await expect.element(page.getByRole("link", { name: "Text Gomez" })).toBeVisible();
+});
+
+test("a pull offer: a question, one Yes per envelope, No thanks; Add it waits for the choice", async () => {
+	const { root } = await open({ scenario: "over" });
+	await check("30", "snacks", { envelope: "Groceries" });
+	await expect.element(page.getByRole("heading", { level: 2, name: "Over the envelope" })).toBeVisible();
+	await expect.element(page.getByText(/Pull \$42.40 from another envelope\?/)).toBeVisible();
+	const yes = root.querySelectorAll(".spend-offers button");
+	expect([...yes].map((b) => b.textContent)).toEqual([
+		"Yes, take $42.40 from Shopping ($78.00 left)",
+		"Yes, take $42.40 from Eating out ($48.50 left)",
+		"No thanks",
+	]);
+	expect(root.textContent).not.toContain("Add it");
+});
+
+test("accepting a pull says what moves; Add it writes the entry and the move", async () => {
+	const { source } = await open({ scenario: "over" });
+	await check("30", "snacks", { envelope: "Groceries" });
+	await page.getByRole("button", { name: /^Yes, take \$42.40 from Shopping/ }).click();
+	await expect
+		.element(page.getByText("Okay: $42.40 moves from Shopping to Groceries when you add it."))
+		.toBeVisible();
+	await page.getByRole("button", { name: "Add it" }).click();
+	await expect.element(page.getByText(/and moved \$42.40 from Shopping/)).toBeVisible();
+	expect(source.writes()).toHaveLength(1);
+	expect(source.moves()).toHaveLength(1);
+	await expect.element(page.getByText("$35.60 left")).toBeVisible();
+});
+
+test("No thanks to a pull is the declined result: Yes, with Add it and no move", async () => {
+	const { source } = await open({ scenario: "over" });
+	await check("30", "snacks", { envelope: "Groceries" });
+	await page.getByRole("button", { name: "No thanks" }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Yes" })).toBeVisible();
+	await page.getByRole("button", { name: "Add it" }).click();
+	await expect.element(page.getByText(/^Added \$30.00 for "snacks"/)).toBeVisible();
+	expect(source.moves()).toHaveLength(0);
+});
+
+test("a past day is logged where it happened: the answer says which week", async () => {
+	await open();
+	await check("10", "lunch", { day: "2026-11-25", envelope: "Eating out" });
+	await expect.element(page.getByText(/It goes in Eating out for the week of/)).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Problems, Add it, needs a note
+
+test("a bad amount is said on the field, with an icon, and nothing is answered", async () => {
+	const { root } = await open();
+	await check("abc");
+	await expect.element(page.getByText("Enter an amount in dollars and cents, like 12.50.")).toBeVisible();
+	await expect.element(page.getByLabelText("Amount")).toHaveAttribute("aria-invalid", "true");
+	expect(root.querySelector(".hb-answer")).toBeNull();
+});
+
+test("a day the core refuses is said in words", async () => {
+	await open();
+	await check("10", "lunch", { day: "2020-01-01" });
+	await expect.element(page.getByText("That day is too far back to add here.")).toBeVisible();
+});
+
+test("a missing note blocks Add it, and the reason is shown next to the button", async () => {
+	await open();
+	await check("40", "");
+	const add = page.getByRole("button", { name: "Add it" });
+	await expect.element(add).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText("Add a short note first, so you know what it was.")).toBeVisible();
+});
+
+test("editing a field takes the old answer away", async () => {
+	const { root } = await open();
+	await check("40");
+	await expect.element(heading("Yes")).toBeVisible();
+	await page.getByLabelText("Amount").fill("41");
+	expect(root.querySelector(".hb-answer")).toBeNull();
+});
+
+test("Add it: a status says what was added, the form is empty, the numbers moved, focus is on the status", async () => {
+	const { root } = await open();
+	await check("40");
+	await page.getByRole("button", { name: "Add it" }).click();
+	const status = page.getByRole("status").filter({ hasText: 'Added $40.00 for "shoes" on Thu, Dec 3.' });
+	await expect.element(status).toBeVisible();
+	expect(document.activeElement).toBe(status.element());
+	await expect.element(page.getByLabelText("Amount")).toHaveValue("");
+	await expect.element(page.getByLabelText("What is it?")).toHaveValue("");
+	expect(root.querySelector(".hb-answer")).toBeNull();
+});
+
+test("Needs a note: each row has a labelled box and Save; a saved row leaves and a status says so", async () => {
+	const { root } = await open();
+	const rows = () => root.querySelectorAll(".spend-note-row");
+	expect(rows().length).toBe(2);
+	const box = page.getByLabelText(/^What was the Venmo payment for\? \(sent \$20\.00/);
+	await expect.element(box).toBeVisible();
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
+	await expect.element(page.getByText("Type what it was for.")).toBeVisible();
+	expect(rows().length).toBe(2);
+	await box.fill("swim lessons");
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
+	await expect.element(page.getByText("Saved: Venmo - swim lessons")).toBeVisible();
+	expect(rows().length).toBe(1);
+	expect(document.activeElement?.getAttribute("role")).toBe("status");
+});
+
+test("Needs a note: saving the last row leaves the confirmation and 'That's all of them.'", async () => {
+	await open();
+	await expect.element(page.getByText("What were these Venmo payments for?")).toBeVisible();
+	await page.getByLabelText(/^What was the Venmo payment for\? \(sent/).fill("rent share");
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
+	await expect.element(page.getByText(/^Saved: Venmo - rent share/)).toBeVisible();
+	await page.getByLabelText(/^What was the Venmo payment for\? \(received/).fill("rent share");
+	await page.getByRole("button", { name: /^Save note for Venmo, received/ }).click();
+	await expect.element(page.getByText(/^Saved: Venmo - rent share/)).toBeVisible();
+	await expect.element(page.getByText("That's all of them.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Focus, keyboard, targets, Copy message
+
+test("after Check, focus moves to the answer's heading", async () => {
+	await open();
+	await check("40");
+	const h = page.getByRole("heading", { level: 2, name: "Yes" });
+	await expect.element(h).toBeVisible();
+	expect(document.activeElement).toBe(h.element());
+});
+
+test("after choosing on a pull offer, focus returns to the answer's heading", async () => {
+	await open({ scenario: "over" });
+	await check("30", "snacks", { envelope: "Groceries" });
+	await page.getByRole("button", { name: "No thanks" }).click();
+	const h = page.getByRole("heading", { level: 2, name: "Yes" });
+	await expect.element(h).toBeVisible();
+	expect(document.activeElement).toBe(h.element());
+});
+
+test("keyboard only: type an amount and a note, Enter checks, Tab reaches Add it, Enter adds", async () => {
+	await open();
+	page.getByLabelText("Amount").element().focus();
+	await userEvent.keyboard("40");
+	await userEvent.tab();
+	await userEvent.keyboard("shoes{Enter}");
+	const h = page.getByRole("heading", { level: 2, name: "Yes" });
+	await expect.element(h).toBeVisible();
+	expect(document.activeElement).toBe(h.element());
+	await userEvent.tab();
+	expect(document.activeElement?.textContent).toBe("Add it");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByText(/^Added \$40.00/)).toBeVisible();
+});
+
+test("keyboard only: the When? choice moves with the arrow keys and Pick a day reveals the date", async () => {
+	await open();
+	page.getByRole("radio", { name: "Today" }).element().focus();
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.element(page.getByRole("radio", { name: "Pick a day" })).toBeChecked();
+	await expect.element(page.getByLabelText("Which day?")).toBeVisible();
+});
+
+test("every button, input and select on the page is a 44px target (answer, offers and notes showing)", async () => {
+	const { root } = await open({ scenario: "over" });
+	await check("30", "snacks", { envelope: "Groceries" });
+	await expect.element(heading("Over the envelope")).toBeVisible();
+	const small = [...root.querySelectorAll("button, input:not([type='radio']), select, summary, a[href]")]
+		.map((el) => ({ el, box: el.getBoundingClientRect() }))
+		.filter(({ box }) => box.width > 0 && (box.height < 44 || box.width < 44))
+		.map(({ el }) => el.textContent || el.tagName);
+	expect(small).toEqual([]);
+});
+
+test("Copy message shows at desktop widths, copies the message and says so", async () => {
+	await page.viewport(1280, 900);
+	const written = vi.fn(() => Promise.resolve());
+	vi.spyOn(navigator.clipboard, "writeText").mockImplementation(written);
+	await open({ scenario: "stale" });
+	await check("40");
+	const copy = page.getByRole("button", { name: "Copy message" });
+	await expect.element(copy).toBeVisible();
+	await copy.click();
+	await expect.element(page.getByText("Message copied.")).toBeVisible();
+	expect(written).toHaveBeenCalledWith("Numbers may be out of date — can I spend $40.00 on shoes?");
+});
+
+test("Copy message says so when copying isn't allowed", async () => {
+	await page.viewport(1280, 900);
+	vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+	await open({ scenario: "stale" });
+	await check("40");
+	await page.getByRole("button", { name: "Copy message" }).click();
+	await expect.element(page.getByText(/Couldn't copy/)).toBeVisible();
+});
+
+test("on a phone width the Text link stays and Copy message is hidden", async () => {
+	await page.viewport(390, 844);
+	const { root } = await open({ scenario: "stale" });
+	await check("40");
+	await expect.element(page.getByRole("link", { name: "Text Gomez" })).toBeVisible();
+	const copy = [...root.querySelectorAll("button")].find((b) => b.textContent === "Copy message");
+	expect(copy).toBeDefined();
+	expect(copy ? getComputedStyle(copy.parentElement?.parentElement ?? copy).display : "").toBe("none");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Focus when a button turns into something else, and live regions that exist before their words
+
+test("No: Add it hands focus to the 'Already spent it?' question, and Cancel hands it back to Add it", async () => {
+	await open({ scenario: "lock" });
+	await check("20");
+	await page.getByRole("button", { name: "Add it" }).click();
+	const question = page.getByText("Already spent it? Log it anyway?");
+	await expect.element(question).toBeVisible();
+	expect(document.activeElement).toBe(question.element().closest("p"));
+	await page.getByRole("button", { name: "Cancel" }).click();
+	const add = page.getByRole("button", { name: "Add it" });
+	await expect.element(add).toBeVisible();
+	expect(document.activeElement).toBe(add.element());
+});
+
+test("Log it anyway: focus ends on the confirmation, not on the page body", async () => {
+	await open({ scenario: "lock" });
+	await check("20");
+	await page.getByRole("button", { name: "Add it" }).click();
+	await page.getByRole("button", { name: "Log it anyway" }).click();
+	const status = page.getByRole("status").filter({ hasText: /^Added \$20.00/ });
+	await expect.element(status).toBeVisible();
+	expect(document.activeElement).toBe(status.element());
+});
+
+test("Try again: focus moves to the status box, which says Loading…, instead of being lost", async () => {
+	await open({ scenario: "error" });
+	const retry = page.getByRole("button", { name: "Try again" });
+	await expect.element(retry).toBeVisible();
+	retry.element().focus();
+	await retry.click();
+	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
+});
+
+test("the live regions for loading, errors and problems exist before their words do", async () => {
+	const { root } = await open();
+	// The form's problems box is there, empty, before any problem.
+	const box = root.querySelector("form [role='status']");
+	expect(box).not.toBeNull();
+	expect(box?.textContent).toBe("");
+	await check("10", "lunch", { day: "2020-01-01" });
+	await expect.element(page.getByText("That day is too far back to add here.")).toBeVisible();
+	expect(root.querySelector("form [role='status']")).toBe(box);
+	// The loading / error box too: it is a status region even when it holds nothing.
+	expect(root.querySelector(".load-status[role='status']")).not.toBeNull();
+});
+
+test("a bad amount puts focus on the Amount field; a missing day on the date field", async () => {
+	await open();
+	await check("abc");
+	const amount = page.getByLabelText("Amount");
+	await expect.element(amount).toHaveAttribute("aria-invalid", "true");
+	expect(document.activeElement).toBe(amount.element());
+	await page.getByLabelText("Amount").fill("5");
+	await page.getByRole("radio", { name: "Pick a day" }).click();
+	await page.getByLabelText("Which day?").fill("");
+	await page.getByRole("button", { name: "Check" }).click();
+	const day = page.getByLabelText("Which day?");
+	await expect.element(page.getByText("Pick a day.")).toBeVisible();
+	expect(document.activeElement).toBe(day.element());
+});
