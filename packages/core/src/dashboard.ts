@@ -1,0 +1,651 @@
+/**
+ * The admin's dashboard: what the page shows (the verdict header, the tiles, the balance chart, the job-health line, the
+ * Savings and Owed-to-family widgets, the envelope cards) and what "Add a charge" writes. Pure: a
+ * {@link DashboardSnapshot} (plain JSON the API returns) and the current moment go in, view-model data comes out.
+ * Every money rule is composed from the other core modules (the forecast, the mortgage pot and lock window, the
+ * freshness rules, Partner's add); this file only adds and subtracts cents and words them.
+ *
+ * - One dashboard for both roles. The Member variant (Partner opening it) is the same page: the trust shows as the
+ *   mortgage pot only (the snapshot never carries the trust's balance), Savings and Owed to family are shown, and the
+ *   Reconcile link is there but disabled, with the reason in words.
+ * - The verdict follows the Sheet: the days the checking balance ends below zero from today on (0 good, 1-2 tight,
+ *   3 or more bad). The days under the cushion are reported next to it, not instead of it.
+ * - "Checking today" is today's end-of-day balance in the forecast (what the Sheet's cell shows: the bank's posted
+ *   balance less what hasn't posted yet and the envelope reserves). The bank's posted balance stays available as
+ *   `numbers.inBankCents`.
+ * - Layout is data (`dashboardLayout`): ordered widget ids with an on-mobile flag. The reserved spots (hidden flags,
+ *   Ask Bob) are in it with `shown: false`; they have no behaviour.
+ */
+
+import { bankHolidayName, isClearingWeekend } from "./bank-calendar.ts";
+import { dateInZone, daysBetween, type IsoDate } from "./dates.ts";
+import {
+	amountInForce,
+	buildForecast,
+	daysUnder,
+	nextPaydayDay,
+	paydayCents,
+	paydayChecks,
+	scariestDay,
+	type Forecast,
+	type SetAsideAmount,
+} from "./forecast.ts";
+import { formatDay, formatMoney, formatMoment } from "./format.ts";
+import { updatedAtOf, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import { isInLockWindow, mortgagePot } from "./mortgage.ts";
+import {
+	partnerAdd,
+	partnerHome,
+	type AddPlan,
+	type EnvelopeCard,
+	type EnvelopeOption,
+	type PartnerSnapshot,
+	type SpendRequest,
+} from "./partner.ts";
+
+/** A job-health warning shows when the last good bank pull is this many hours old or more. */
+export const JOB_HEALTH_MAX_HOURS = 26;
+/** A verdict is "tight" up to this many days below zero; more is "bad". */
+export const TIGHT_MAX_DAYS = 2;
+/** The chart's y-domain has this much room (percent of its height) above and below. */
+export const CHART_PADDING_PERCENT = 8;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The snapshot
+
+/** What the Worker knows about the bank pulls: the freshness facts and the last pull that failed. */
+export interface JobHealthFacts extends FreshnessFacts {
+	/** When the latest pull failed (epoch milliseconds); left out when none has. */
+	readonly lastFailedAt?: number;
+}
+
+/** The household savings account (never the trust): its balance and when the bank last updated it. */
+export interface SavingsFacts {
+	readonly cents: number;
+	/** Epoch milliseconds. */
+	readonly asOfAt: number;
+}
+
+/**
+ * Everything the dashboard reads, as plain JSON (the API returns exactly this). It is Partner's snapshot plus the
+ * dashboard's own facts, so one store can serve both pages. The trust's balance is never in it.
+ */
+export interface DashboardSnapshot extends PartnerSnapshot {
+	readonly freshness: JobHealthFacts;
+	/** The `escrow` setting, effective-dated: the mortgage pot's target. */
+	readonly escrow: readonly SetAsideAmount[];
+	/** The household savings balance; none = not connected yet. */
+	readonly savings?: SavingsFacts;
+	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
+	readonly familyLoanOwed: readonly SetAsideAmount[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Layout
+
+export type DashboardWidgetId =
+	| "verdict"
+	| "job-health"
+	| "flags"
+	| "needs-note"
+	| "tiles"
+	| "savings"
+	| "owed-to-family"
+	| "chart"
+	| "envelopes"
+	| "add-charge"
+	| "ask-bob";
+
+export interface DashboardWidget {
+	readonly id: DashboardWidgetId;
+	/** Shown on a phone; false = desktop width only. */
+	readonly mobile: boolean;
+	/** False for a reserved spot: its place is kept, nothing is drawn or announced. */
+	readonly shown: boolean;
+}
+
+/**
+ * The dashboard's fixed layout for a role, top to bottom (the Sheet's page order, with Savings, Owed to family and
+ * the envelopes added). Owed to family is desktop only. The hidden flags spot is the admin's; Ask Bob sits at the bottom
+ * of both. Rearranging comes later.
+ */
+export function dashboardLayout(role: "admin" | "member"): readonly DashboardWidget[] {
+	const shown = (id: DashboardWidgetId, mobile = true): DashboardWidget => ({ id, mobile, shown: true });
+	const spot = (id: DashboardWidgetId): DashboardWidget => ({ id, mobile: true, shown: false });
+	return [
+		shown("verdict"),
+		shown("job-health"),
+		...(role === "admin" ? [spot("flags")] : []),
+		shown("needs-note"),
+		shown("tiles"),
+		shown("savings"),
+		shown("owed-to-family", false),
+		shown("chart"),
+		shown("envelopes"),
+		shown("add-charge"),
+		spot("ask-bob"),
+	];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Verdict
+
+export type VerdictTone = "good" | "tight" | "bad";
+export type VerdictIcon = "check" | "alert" | "cross";
+
+/** The tone, the words and the icon for the number of days the balance ends below zero. Words and icon, never colour alone. */
+export function dashboardVerdict(belowZeroDays: number): {
+	readonly tone: VerdictTone;
+	readonly headline: string;
+	readonly icon: VerdictIcon;
+} {
+	if (belowZeroDays === 0) return { tone: "good", headline: "You're okay", icon: "check" };
+	if (belowZeroDays <= TIGHT_MAX_DAYS) return { tone: "tight", headline: "It's tight", icon: "alert" };
+	return { tone: "bad", headline: "Not okay", icon: "cross" };
+}
+
+export interface DashboardVerdictView {
+	readonly tone: VerdictTone;
+	readonly headline: string;
+	readonly icon: VerdictIcon;
+	/** In plain words: why. */
+	readonly reason: string;
+	/** Days from today on that end below zero. */
+	readonly belowZeroDays: number;
+	/** Days from today on that end under the cushion (strictly). */
+	readonly underCushionDays: number;
+}
+
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+function verdictOf(forecast: Forecast, cushionCents: number): DashboardVerdictView {
+	const belowZeroDays = daysUnder(forecast, 0).length;
+	const underCushionDays = daysUnder(forecast, cushionCents).length;
+	const low = scariestDay(forecast);
+	const reason =
+		belowZeroDays === 0
+			? `Never below zero through ${formatDay(forecast.last)}.` +
+				(underCushionDays === 0
+					? ""
+					: ` It dips under the ${formatMoney(cushionCents)} cushion on ${String(underCushionDays)} ${plural(underCushionDays, "day", "days")}.`)
+			: `Below zero ${String(belowZeroDays)} ${plural(belowZeroDays, "day", "days")} from today on. Lowest is ${formatMoney(low.cents)} on ${formatDay(low.date)}.`;
+	return { ...dashboardVerdict(belowZeroDays), reason, belowZeroDays, underCushionDays };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tiles
+
+export type TileId = "checking" | "scariest" | "next-payday" | "mortgage";
+
+export interface DashboardTile {
+	readonly id: TileId;
+	readonly label: string;
+	/** The big words: "$5,213.40", "Fri, Dec 4", "Locked until Fri, Dec 4". */
+	readonly value: string;
+	/** The small line under it; "" when there's nothing to add. */
+	readonly sub: string;
+	/** "lock" on the mortgage tile in the lock window (the words say Locked too). */
+	readonly icon?: "lock";
+	/** The numbers may be out of date: dim the tile (the muted colour still reads at 4.5:1). */
+	readonly dimmed: boolean;
+}
+
+/** The numbers behind the tiles, for a page that wants them as data. */
+export interface DashboardNumbers {
+	/** Today's end-of-day balance in the forecast: the "Checking today" tile. */
+	readonly checkingCents: number;
+	/** The bank's posted checking balance at the end of today (before what hasn't posted and the reserves). */
+	readonly inBankCents: number;
+	/** The lowest ending balance from today on; the earliest day on a tie. */
+	readonly scariest: { readonly date: IsoDate; readonly cents: number };
+	/** The first payday after today; none when no paycheck is set up. `checks` = how many paychecks land that day. */
+	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number; readonly checks: number };
+	readonly mortgage: {
+		readonly locked: boolean;
+		/** The day the lock ends (the next mortgage payday); none when locked and no mortgage payday is set up. */
+		readonly lockedUntil?: IsoDate;
+		/** Set-asides - borrows + paybacks this month, through today; never the trust's balance. */
+		readonly potCents: number;
+		/** The `escrow` setting in force today; none when it isn't set. */
+		readonly targetCents?: number;
+	};
+}
+
+function mortgageFacts(forecast: Forecast, escrow: readonly SetAsideAmount[]): DashboardNumbers["mortgage"] {
+	const { today, mortgage } = forecast;
+	const locked = isInLockWindow(today, mortgage.paydays);
+	// The lock ends on the next mortgage payday (a payday is the first day it is open again).
+	const next = mortgage.paydays
+		.filter((p) => daysBetween(today, p) > 0)
+		.reduce<IsoDate | undefined>((a, b) => (a === undefined || daysBetween(b, a) > 0 ? b : a), undefined);
+	const target = amountInForce(escrow, today);
+	return {
+		locked,
+		...(locked && next !== undefined ? { lockedUntil: next } : {}),
+		potCents: mortgagePot(mortgage.entries, today, mortgage.shifts),
+		...(target === undefined ? {} : { targetCents: target }),
+	};
+}
+
+function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
+	const { mortgage: m, nextPayday: pay, scariest } = numbers;
+	const mortgageTile: DashboardTile = m.locked
+		? {
+				id: "mortgage",
+				label: "Mortgage",
+				value:
+					m.lockedUntil === undefined
+						? "Locked until next month's first paycheck"
+						: `Locked until ${formatDay(m.lockedUntil)}`,
+				sub: "",
+				icon: "lock",
+				dimmed,
+			}
+		: {
+				id: "mortgage",
+				label: "Mortgage",
+				value:
+					(m.targetCents === undefined
+						? formatMoney(m.potCents)
+						: `${formatMoney(m.potCents)} of ${formatMoney(m.targetCents)}`) + " · borrowable",
+				sub: m.targetCents === undefined ? "Set the escrow amount in Settings" : "",
+				dimmed,
+			};
+	return [
+		{ id: "checking", label: "Checking today", value: formatMoney(numbers.checkingCents), sub: "", dimmed },
+		{
+			id: "scariest",
+			label: "Scariest day",
+			value: formatMoney(scariest.cents),
+			sub: formatDay(scariest.date),
+			dimmed,
+		},
+		{
+			id: "next-payday",
+			label: "Next payday",
+			value: pay === undefined ? "None set up yet" : formatDay(pay.date),
+			sub:
+				pay === undefined
+					? ""
+					: `+${formatMoney(pay.cents)}${pay.checks > 1 ? ` (${String(pay.checks)} checks)` : ""}`,
+			dimmed,
+		},
+		mortgageTile,
+	];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The balance chart
+
+export interface ChartPoint {
+	readonly date: IsoDate;
+	/** The balance at the end of the day. */
+	readonly cents: number;
+	readonly belowZero: boolean;
+	readonly underCushion: boolean;
+}
+
+/** A shaded run of days: the clearing weekend (Sat, Sun, Mon) or a bank holiday, with its name. */
+export interface ChartBand {
+	readonly kind: "weekend" | "holiday";
+	/** "Weekend" or the holiday's name. */
+	readonly name: string;
+	/** Indexes into `points` (inclusive); a holiday's own days, so a Monday holiday is its own band. */
+	readonly firstIndex: number;
+	readonly lastIndex: number;
+	readonly from: IsoDate;
+	readonly to: IsoDate;
+}
+
+export interface ChartPayday {
+	readonly index: number;
+	readonly date: IsoDate;
+	/** What the day's paychecks add up to (0 when today's already posted). */
+	readonly cents: number;
+	/** How many paychecks land that day. */
+	readonly checks: number;
+	/** A mortgage paycheck: it moves the lock window. */
+	readonly mortgage: boolean;
+}
+
+/**
+ * The balance chart as data: one point per forecast day, the shading, the payday markers, the cushion line and the
+ * y-domain. Pixels are the page's job.
+ */
+export interface BalanceChart {
+	readonly points: readonly ChartPoint[];
+	readonly bands: readonly ChartBand[];
+	readonly paydays: readonly ChartPayday[];
+	/** Always 0: the forecast starts today. */
+	readonly todayIndex: number;
+	readonly cushionCents: number;
+	/** The y-domain in whole cents: the lowest and highest of the balances, the cushion and 0, plus room. */
+	readonly yMinCents: number;
+	readonly yMaxCents: number;
+	/** The chart in words, so it isn't image-only. */
+	readonly summary: string;
+}
+
+function chartOf(forecast: Forecast, cushionCents: number): BalanceChart {
+	const { days } = forecast;
+	const points = days.map((day): ChartPoint => ({
+		date: day.date,
+		cents: day.endingCents,
+		belowZero: day.endingCents < 0,
+		underCushion: day.endingCents < cushionCents,
+	}));
+	const bands: ChartBand[] = [];
+	days.forEach((day, index) => {
+		const holiday = bankHolidayName(day.date);
+		const kind = holiday !== undefined ? "holiday" : isClearingWeekend(day.date) ? "weekend" : undefined;
+		if (kind === undefined) return;
+		const name = holiday ?? "Weekend";
+		const open = bands.at(-1);
+		if (open !== undefined && open.lastIndex === index - 1 && open.name === name) {
+			bands[bands.length - 1] = { ...open, lastIndex: index, to: day.date };
+		} else {
+			bands.push({ kind, name, firstIndex: index, lastIndex: index, from: day.date, to: day.date });
+		}
+	});
+	const paydays = days.flatMap((day, index): ChartPayday[] =>
+		day.flags.payday
+			? [
+					{
+						index,
+						date: day.date,
+						cents: paydayCents(day),
+						checks: paydayChecks(day),
+						mortgage: day.flags.mortgagePayday,
+					},
+				]
+			: [],
+	);
+	const values = [...points.map((p) => p.cents), cushionCents, 0];
+	const low = Math.min(...values);
+	let high = Math.max(...values);
+	// A flat chart (every value 0) still gets a height.
+	if (low === high) high += 100;
+	const room = Math.ceil(((high - low) * CHART_PADDING_PERCENT) / 100);
+	const lowest = scariestDay(forecast);
+	const highest = points.reduce((a, b) => (b.cents > a.cents ? b : a));
+	const below = points.filter((p) => p.belowZero).length;
+	const underCushion = points.filter((p) => p.underCushion).length;
+	return {
+		points,
+		bands,
+		paydays,
+		todayIndex: 0,
+		cushionCents,
+		// Room goes below only when a balance does: a chart that never goes negative starts at 0.
+		yMinCents: below === 0 ? low : low - room,
+		yMaxCents: high + room,
+		summary:
+			`Checking balance from ${formatDay(forecast.today)} to ${formatDay(forecast.last)}. ` +
+			`The first day ends at ${formatMoney(points.at(0)?.cents ?? 0)}. ` +
+			`The lowest is ${formatMoney(lowest.cents)} on ${formatDay(lowest.date)}; the highest is ${formatMoney(highest.cents)} on ${formatDay(highest.date)}. ` +
+			(below === 0
+				? "It never goes below zero. "
+				: `It ends below zero on ${String(below)} ${plural(below, "day", "days")}. `) +
+			(underCushion === 0
+				? `It never goes under the ${formatMoney(cushionCents)} cushion.`
+				: `It ends under the ${formatMoney(cushionCents)} cushion on ${String(underCushion)} ${plural(underCushion, "day", "days")}.`),
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Job health
+
+export interface JobHealthLine {
+	/** No warnings. */
+	readonly ok: boolean;
+	readonly icon: "check" | "alert";
+	/** The one line: "Bank: last good pull today, 9:02 AM", or the warnings and the last good pull. */
+	readonly text: string;
+	/** Every warning that applies, in order; empty when ok. */
+	readonly warnings: readonly string[];
+	/** The last good bank pull (live or dry run), as data; none when there never was one. */
+	readonly lastGood?: UpdatedAt;
+	/** Whole hours since the last good pull; none when there never was one. */
+	readonly hoursAgo?: number;
+	/** The link to the Reconcile page: on for Admin, off for Member (with the reason in words). */
+	readonly reconcile: { readonly label: string; readonly enabled: boolean; readonly disabledReason?: string };
+}
+
+function jobHealthOf(
+	snapshot: DashboardSnapshot,
+	now: Date,
+	today: IsoDate,
+	isAdmin: boolean,
+	adminName: string,
+): JobHealthLine {
+	const facts = snapshot.freshness;
+	const goodAt =
+		facts.lastLiveOkAt === undefined
+			? facts.lastGoodPullAt
+			: Math.max(facts.lastLiveOkAt, facts.lastGoodPullAt ?? facts.lastLiveOkAt);
+	const lastGood = goodAt === undefined ? undefined : updatedAtOf(goodAt, today, snapshot.timeZone);
+	const hoursAgo =
+		goodAt === undefined ? undefined : Math.max(0, Math.floor((now.getTime() - goodAt) / 3_600_000));
+	const failed = facts.lastFailedAt !== undefined && (goodAt === undefined || facts.lastFailedAt > goodAt);
+	const warnings = [
+		...(facts.mode === "off" ? ["Bank pulls are off (reconcile mode is off in Settings)."] : []),
+		...(facts.mode === "dry-run" ? ["Reconcile is in dry-run: it reports but writes nothing."] : []),
+		...(facts.needsReauth ? ["The bank connection needs a new login."] : []),
+		...(goodAt === undefined
+			? ["No bank pull has worked yet. Check the bank connection and the schedule."]
+			: []),
+		...(hoursAgo !== undefined && hoursAgo >= JOB_HEALTH_MAX_HOURS
+			? [`No bank pull has worked in ${String(hoursAgo)} hours.`]
+			: []),
+		...(failed ? ["The latest bank pull failed."] : []),
+	];
+	const last = lastGood === undefined ? undefined : `last good pull ${formatMoment(lastGood)}`;
+	const ok = warnings.length === 0;
+	return {
+		ok,
+		icon: ok ? "check" : "alert",
+		text: ok
+			? `Bank: ${last ?? "no pull yet"}`
+			: [...warnings, ...(last === undefined ? [] : [`The ${last}.`])].join(" "),
+		warnings,
+		...(lastGood === undefined ? {} : { lastGood }),
+		...(hoursAgo === undefined ? {} : { hoursAgo }),
+		reconcile: isAdmin
+			? { label: "Reconcile", enabled: true }
+			: {
+					label: "Reconcile",
+					enabled: false,
+					disabledReason: `Only ${adminName} can open the Reconcile page.`,
+				},
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Widgets: needs a note, Savings, Owed to family
+
+export interface NeedsNoteLine {
+	readonly count: number;
+	/** "2 Venmo payments need a note — Morticia can add them on their own page."; "" when none. */
+	readonly text: string;
+	/** Who adds them: the household's member; none when there is no member. */
+	readonly partnerName?: string;
+}
+
+function needsNoteOf(count: number, viewerIsAdmin: boolean, partnerName: string | undefined): NeedsNoteLine {
+	if (count === 0) return { count, text: "" };
+	const one = count === 1;
+	const head = `${String(count)} Venmo ${one ? "payment needs" : "payments need"} a note`;
+	const tail = !viewerIsAdmin
+		? ` — add ${one ? "it" : "them"} on your own page.`
+		: partnerName === undefined
+			? "."
+			: ` — ${partnerName} can add ${one ? "it" : "them"} on their own page.`;
+	return { count, text: `${head}${tail}`, ...(partnerName === undefined ? {} : { partnerName }) };
+}
+
+export interface SavingsWidget {
+	readonly status: "ok" | "not set up";
+	readonly cents?: number;
+	/** When the bank last updated it, on the household's clock. */
+	readonly asOf?: UpdatedAt;
+	/** "Savings: $8,400.00 · as of today, 7:00 AM", or "Savings: not set up yet". */
+	readonly text: string;
+}
+
+export interface OwedToFamilyWidget {
+	readonly status: "ok" | "not set up";
+	readonly cents?: number;
+	/** "Owed to family: $13,000.00", or "Owed to family: not set up yet". */
+	readonly text: string;
+	/** Shown at desktop width only (also in the layout). */
+	readonly desktopOnly: true;
+}
+
+function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
+	const { savings } = snapshot;
+	if (savings === undefined) return { status: "not set up", text: "Savings: not set up yet" };
+	const asOf = updatedAtOf(savings.asOfAt, today, snapshot.timeZone);
+	return {
+		status: "ok",
+		cents: savings.cents,
+		asOf,
+		text: `Savings: ${formatMoney(savings.cents)} · as of ${formatMoment(asOf)}`,
+	};
+}
+
+function owedOf(snapshot: DashboardSnapshot, today: IsoDate): OwedToFamilyWidget {
+	const cents = amountInForce(snapshot.familyLoanOwed, today);
+	return cents === undefined
+		? { status: "not set up", text: "Owed to family: not set up yet", desktopOnly: true }
+		: { status: "ok", cents, text: `Owed to family: ${formatMoney(cents)}`, desktopOnly: true };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Home
+
+/** What "Add a charge" needs besides the snapshot: the form's limits and options. */
+export interface AddChargeForm {
+	/** Today, in the household's zone. */
+	readonly defaultDate: IsoDate;
+	/** The earliest and latest day it takes. */
+	readonly pickDay: { readonly min: IsoDate; readonly max: IsoDate };
+	readonly noteMaxLength: number;
+	readonly envelopeOptions: readonly EnvelopeOption[];
+	/** The entry is owned by the person adding it. */
+	readonly ownerId: string;
+	readonly ownerName: string;
+}
+
+export interface DashboardHome {
+	readonly today: IsoDate;
+	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
+	readonly admin: { readonly id: string; readonly name: string };
+	/** Ordered widget ids for this role, each with its on-mobile flag. */
+	readonly layout: readonly DashboardWidget[];
+	readonly verdict: DashboardVerdictView;
+	readonly freshness: {
+		readonly stale: boolean;
+		readonly reasons: Freshness["reasons"];
+		/** The last live run that worked (the "Updated" line); none = "Not updated yet". */
+		readonly updated?: UpdatedAt;
+		/** Only when stale: "As of Thu, Dec 3" or "Not updated yet". */
+		readonly asOfText?: string;
+	};
+	/** The stale banner, amber; none when the numbers are fresh. */
+	readonly banner?: { readonly text: string };
+	readonly jobHealth: JobHealthLine;
+	readonly needsNote: NeedsNoteLine;
+	readonly tiles: readonly DashboardTile[];
+	readonly numbers: DashboardNumbers;
+	readonly savings: SavingsWidget;
+	readonly owedToFamily: OwedToFamilyWidget;
+	readonly chart: BalanceChart;
+	readonly envelopes: {
+		readonly cards: readonly EnvelopeCard[];
+		/** Open custom envelopes, behind an expand control. */
+		readonly more: readonly EnvelopeCard[];
+	};
+	readonly addCharge: AddChargeForm;
+}
+
+/** Everything the dashboard shows, at `now`. Throws when the snapshot's viewer or admin isn't among its people. */
+export function dashboardHome(snapshot: DashboardSnapshot, now: Date): DashboardHome {
+	// Partner's home already knows who the viewer and admin are, the envelope cards and the freshness.
+	const home = partnerHome(snapshot, now);
+	const today = dateInZone(now, snapshot.timeZone);
+	const forecast = buildForecast({ ...snapshot.ledger, today });
+	const { viewer, admin } = home;
+	const stale = home.freshness.stale;
+	const payDay = nextPaydayDay(forecast);
+	const numbers: DashboardNumbers = {
+		checkingCents: forecast.days.at(0)?.endingCents ?? forecast.openingCents,
+		inBankCents: forecast.openingCents,
+		scariest: scariestDay(forecast),
+		...(payDay === undefined
+			? {}
+			: { nextPayday: { date: payDay.date, cents: paydayCents(payDay), checks: paydayChecks(payDay) } }),
+		mortgage: mortgageFacts(forecast, snapshot.escrow),
+	};
+	const partner = snapshot.people.find((p) => p.role === "member");
+	return {
+		today,
+		viewer,
+		admin,
+		layout: dashboardLayout(viewer.isAdmin ? "admin" : "member"),
+		verdict: verdictOf(forecast, snapshot.cushionCents),
+		freshness: home.freshness,
+		...(stale
+			? {
+					banner: {
+						text: viewer.isAdmin
+							? "Numbers may be out of date."
+							: `Numbers may be out of date — ask ${admin.name}.`,
+					},
+				}
+			: {}),
+		jobHealth: jobHealthOf(snapshot, now, today, viewer.isAdmin, admin.name),
+		needsNote: needsNoteOf(home.needsNote.length, viewer.isAdmin, partner?.name),
+		tiles: tilesOf(numbers, stale),
+		numbers,
+		savings: savingsOf(snapshot, today),
+		owedToFamily: owedOf(snapshot, today),
+		chart: chartOf(forecast, snapshot.cushionCents),
+		envelopes: home.envelopes,
+		addCharge: {
+			defaultDate: today,
+			pickDay: home.pickDay,
+			noteMaxLength: home.noteMaxLength,
+			envelopeOptions: home.envelopeOptions,
+			ownerId: viewer.id,
+			ownerName: viewer.name,
+		},
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Add a charge
+
+export type AddChargeResult =
+	/** Write the plan: the entry, owned by the person adding it. */
+	| { readonly kind: "write"; readonly plan: AddPlan; readonly message: string }
+	| { readonly kind: "problem"; readonly problems: readonly string[] };
+
+/**
+ * Add a charge: the same checks and the same write plan as Partner's Add it (an amount over zero, a note, a day in
+ * range, an envelope that covers it, tags that agree), with no spend check and no pull: it writes whatever the
+ * answer would have been. The entry's owner is the person adding it unless the note has an owner tag.
+ */
+export function dashboardAddCharge(
+	snapshot: DashboardSnapshot,
+	request: SpendRequest,
+	now: Date,
+): AddChargeResult {
+	const { amountCents, note, date, envelopeId } = request;
+	const result = partnerAdd(
+		snapshot,
+		{ amountCents, note, date, ...(envelopeId === undefined ? {} : { envelopeId }) },
+		now,
+	);
+	// Without a pull the add is never "changed": that answer only comes from re-checking a pull.
+	return result.kind === "changed" ? { kind: "problem", problems: [result.message] } : result;
+}

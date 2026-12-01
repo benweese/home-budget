@@ -73,4 +73,16 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   (the API returns it); `now` is passed in. Stale (`judgeFreshness`): reconcile off, bank re-login, no live reconcile
   in 36 hours, or the bank date before the previous business day. Composes the other modules and only adds or subtracts cents.
   `format.ts` has `formatMoney` / `formatDay` / `parseAmountText` (no `Intl`, no floats).
+- **The admin's dashboard:** `dashboardHome(snapshot, now)` (verdict header, tiles, the balance chart as data, job-health line,
+  needs-a-note line, Savings and Owed to family widgets, envelope cards, the Add a charge form) and `dashboardAddCharge`
+  (Partner's Add it with no spend check and no pull). A `DashboardSnapshot` is a `PartnerSnapshot` plus `escrow`,
+  `savings`, `familyLoanOwed` (effective-dated, `amountInForce`) and the pull facts; the trust's balance is never in it.
+  Verdict = days from today the balance ends below zero (0 good, 1-2 tight, 3+ bad), words + icon id. Checking today =
+  today's end-of-day forecast balance (the Sheet's cell; the bank's posted balance is `numbers.inBankCents`). Next payday
+  adds "(N checks)". Mortgage tile: in the lock window "Locked until <next mortgage payday>", else "pot of escrow ·
+  borrowable". Chart: per-day cents, clearing-weekend (Sat, Sun, Mon) and holiday bands with names, payday
+  markers, the cushion, a y-domain in whole cents (8% room above, and below only when a balance is negative), and a text summary; pixels are the page's job. Job health
+  warns at 26 hours, on a re-login, off, dry-run or a failed pull; the Reconcile link is on for Admin, off for Member.
+  `dashboardLayout(role)` is the widget order with an on-mobile flag (Owed to family desktop only; flags and Ask Bob are
+  reserved spots, `shown: false`).
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).

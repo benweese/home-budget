@@ -162,10 +162,13 @@ function assertCents(cents: number, what: string): void {
 const monthStart = (date: IsoDate): IsoDate => parseIsoDate(`${date.slice(0, 8)}01`);
 const monthEnd = (date: IsoDate): IsoDate => addDays(monthStart(addDays(monthStart(date), 31)), -1);
 
-/** The set-aside in force on `day`: the latest `from` on or before it. */
-function setAsideOn(setAside: readonly SetAsideAmount[], day: IsoDate): number | undefined {
+/**
+ * The amount of a dated setting in force on `day`: the latest `from` on or before it (the set-aside, the escrow, the
+ * family-loan total: every effective-dated money setting has this shape). None when no amount has started yet.
+ */
+export function amountInForce(amounts: readonly SetAsideAmount[], day: IsoDate): number | undefined {
 	let best: SetAsideAmount | undefined;
-	for (const amount of setAside) {
+	for (const amount of amounts) {
 		if (daysBetween(amount.from, day) >= 0 && (!best || daysBetween(best.from, amount.from) > 0)) {
 			best = amount;
 		}
@@ -242,7 +245,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 		}
 		for (const { scheduled, actual } of scheduledDates(item.schedule, today, last)) {
 			if (represented.has(occurrenceKey(item.id, scheduled))) continue;
-			const setting = item.setAside ? setAsideOn(input.setAside, actual) : undefined;
+			const setting = item.setAside ? amountInForce(input.setAside, actual) : undefined;
 			const amountCents = setting === undefined ? item.amountCents : 0 - setting;
 			mark(actual, item.paycheck);
 			put(index(actual), {
@@ -345,14 +348,28 @@ export function scariestDay(forecast: Forecast): DailyBalance {
 
 /** The first payday after today and what the day's paychecks add up to (today's pay is already in the balance). */
 export function nextPayday(forecast: Forecast): DailyBalance | undefined {
-	const day = forecast.days.find((d) => !d.flags.today && d.flags.payday);
-	if (!day) return undefined;
-	const cents = day.lines.reduce(
-		(sum, l) =>
-			l.kind !== "reserve" && l.paycheck !== undefined && l.amountCents > 0 ? sum + l.amountCents : sum,
-		0,
-	);
-	return { date: day.date, cents };
+	const day = nextPaydayDay(forecast);
+	return day ? { date: day.date, cents: paydayCents(day) } : undefined;
+}
+
+/** The first payday after today as a forecast day (its lines say which paychecks land); none when no payday is set up. */
+export function nextPaydayDay(forecast: Forecast): ForecastDay | undefined {
+	return forecast.days.find((d) => !d.flags.today && d.flags.payday);
+}
+
+/** The paychecks that land on a day (money in only; a paycheck already posted today is in the balance, not here). */
+function paychecksOn(day: ForecastDay): ForecastLine[] {
+	return day.lines.filter((l) => l.kind !== "reserve" && l.paycheck !== undefined && l.amountCents > 0);
+}
+
+/** What a day's paychecks add up to (see {@link paychecksOn}). */
+export function paydayCents(day: ForecastDay): number {
+	return paychecksOn(day).reduce((sum, l) => sum + l.amountCents, 0);
+}
+
+/** How many paychecks land on a day (a day with two shows "(2 checks)"). */
+export function paydayChecks(day: ForecastDay): number {
+	return paychecksOn(day).length;
 }
 
 /** The days that end under `thresholdCents` (strictly), earliest first. Under 0 is the overdraft days. */

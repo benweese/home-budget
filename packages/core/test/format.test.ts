@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	dayFromText,
 	formatDay,
+	formatMoment,
 	formatMoney,
 	formatTime,
 	parseAmountText,
@@ -68,5 +69,19 @@ describe("dayFromText", () => {
 		expect(dayFromText("2026-12-03")).toBe("2026-12-03");
 		expect(dayFromText("2026-02-30")).toBeUndefined();
 		expect(dayFromText("")).toBeUndefined();
+	});
+});
+
+describe("formatMoment", () => {
+	const at = (daysAgo: number, hour: number, minute: number) => ({
+		date: parseIsoDate("2026-11-30"),
+		hour,
+		minute,
+		daysAgo,
+	});
+	it("says today and yesterday, then the day", () => {
+		expect(formatMoment(at(0, 9, 2))).toBe("today, 9:02 AM");
+		expect(formatMoment(at(1, 18, 30))).toBe("yesterday, 6:30 PM");
+		expect(formatMoment(at(2, 0, 5))).toBe("Mon, Nov 30, 12:05 AM");
 	});
 });

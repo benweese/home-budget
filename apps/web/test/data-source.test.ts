@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	dashboardHome,
 	partnerCheck,
 	partnerHome,
 	type PartnerCheckAnswer,
 	type PartnerSnapshot,
 	type SpendRequest,
 } from "@home-budget/core";
-import { demoNow } from "@home-budget/mocks";
+import { demoNow, unlockedNow } from "@home-budget/mocks";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import { MOCK_SCENARIOS, mockOptionsFromSearch, type MockScenario } from "../src/data/mock-options.ts";
@@ -114,6 +115,10 @@ describe("each scenario puts the page in its state", () => {
 		over: "pull",
 		lock: "no",
 		unknown: "unknown",
+		tight: "no",
+		bad: "no",
+		locked: "yes",
+		unlocked: "yes",
 	};
 
 	it.each(MOCK_SCENARIOS.filter((s) => s !== "error" && s !== "loading"))("%s", async (scenario) => {
@@ -311,5 +316,154 @@ describe("the interface", () => {
 	it("is what a page holds: a mock can stand in for the API", () => {
 		const source: DataSource = createMockDataSource();
 		expect(typeof source.partnerSnapshot).toBe("function");
+	});
+});
+
+describe("the admin's dashboard", () => {
+	const homeOf = async (options: Parameters<typeof createMockDataSource>[0] = {}) => {
+		const source = createMockDataSource({ as: "admin", ...options });
+		return dashboardHome(await source.dashboardSnapshot(), source.now());
+	};
+	const mortgage = (h: Awaited<ReturnType<typeof homeOf>>) => h.tiles.find((t) => t.id === "mortgage");
+
+	it("is the ordinary Thursday: good, locked until the next mortgage payday, fresh", async () => {
+		const h = await homeOf();
+		expect(h.verdict.tone).toBe("good");
+		expect(mortgage(h)?.value).toBe("Locked until Fri, Dec 4");
+		expect(h.banner).toBeUndefined();
+		expect(h.jobHealth.ok).toBe(true);
+		expect(h.viewer).toMatchObject({ name: "Gomez", isAdmin: true });
+	});
+
+	it("is read as whoever's using the app: Morticia gets the Member variant", async () => {
+		const source = createMockDataSource();
+		const h = dashboardHome(await source.dashboardSnapshot(), source.now());
+		expect(h.viewer).toMatchObject({ name: "Morticia", isAdmin: false });
+		expect(h.jobHealth.reconcile.enabled).toBe(false);
+		expect(h.savings.status).toBe("ok");
+		expect(h.owedToFamily.status).toBe("ok");
+		expect(JSON.stringify(await source.dashboardSnapshot())).not.toContain("train set");
+	});
+
+	it("is plain JSON in every scenario, for both people", async () => {
+		for (const scenario of [undefined, ...MOCK_SCENARIOS]) {
+			if (scenario === "error" || scenario === "loading") continue;
+			for (const as of ["member", "admin"] as const) {
+				const snapshot = await createMockDataSource({
+					...(scenario ? { scenario } : {}),
+					as,
+				}).dashboardSnapshot();
+				expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
+			}
+		}
+	});
+
+	it("tight: one day below zero", async () => {
+		expect((await homeOf({ scenario: "tight" })).verdict).toMatchObject({ tone: "tight", belowZeroDays: 1 });
+	});
+
+	it("bad: two weeks below zero", async () => {
+		expect((await homeOf({ scenario: "bad" })).verdict).toMatchObject({ tone: "bad", belowZeroDays: 15 });
+	});
+
+	it("locked: the mortgage tile says Locked until the lock ends", async () => {
+		expect(mortgage(await homeOf({ scenario: "locked" }))).toMatchObject({
+			value: "Locked until Fri, Dec 4",
+			icon: "lock",
+		});
+	});
+
+	it("unlocked: the clock is the Tuesday after, and the tile shows the pot against the escrow target", async () => {
+		const source = createMockDataSource({ scenario: "unlocked", as: "admin" });
+		expect(source.now()).toEqual(unlockedNow);
+		const h = dashboardHome(await source.dashboardSnapshot(), source.now());
+		expect(h.today).toBe("2026-12-08");
+		expect(mortgage(h)).toMatchObject({ value: "$725.00 of $1,500.00 · borrowable", sub: "" });
+		expect(h.banner).toBeUndefined();
+		expect(h.verdict.tone).toBe("good");
+	});
+
+	it("stale: banner, dimmed tiles and a job-health warning", async () => {
+		const h = await homeOf({ scenario: "stale" });
+		expect(h.banner?.text).toBe("Numbers may be out of date.");
+		expect(h.tiles.every((t) => t.dimmed)).toBe(true);
+		expect(h.jobHealth).toMatchObject({ ok: false, warnings: ["No bank pull has worked in 40 hours."] });
+	});
+
+	it("empty: no payday, no note line", async () => {
+		const h = await homeOf({ scenario: "empty" });
+		expect(h.tiles.find((t) => t.id === "next-payday")?.value).toBe("None set up yet");
+		expect(h.needsNote.count).toBe(0);
+	});
+
+	it("over: Groceries shows over on the dashboard too", async () => {
+		expect((await homeOf({ scenario: "over" })).envelopes.cards.at(0)).toMatchObject({ big: "$12.40 over" });
+	});
+
+	it("error: reads and writes fail; loading: they never arrive", async () => {
+		const failing = createMockDataSource({ scenario: "error" });
+		await expect(failing.dashboardSnapshot()).rejects.toBeInstanceOf(DataSourceError);
+		await expect(failing.addCharge({ ...failing.suggestedCheck, requestId: "r" })).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		const hanging = createMockDataSource({ scenario: "loading" });
+		expect(await settled(hanging.dashboardSnapshot())).toBe(pending);
+		expect(await settled(hanging.addCharge({ ...hanging.suggestedCheck, requestId: "r" }))).toBe(pending);
+	});
+
+	describe("Add a charge", () => {
+		const lunch = { amountCents: 2_000, note: "lunch", date: "2026-12-03", envelopeId: "eatingout" };
+		const eatingOutLeft = (cards: readonly { id: string; leftCents?: number }[]) =>
+			cards.find((c) => c.id === "eatingout")?.leftCents;
+
+		it("writes the entry as Gomez, and it shows on his page and on Partner's", async () => {
+			const source = createMockDataSource({ as: "admin" });
+			const result = await source.addCharge({ ...lunch, requestId: "c1" });
+			expect(result.kind).toBe("write");
+			expect(source.writes().map((w) => [w.entryId, w.plan.entry.ownerId, w.plan.entry.amountCents])).toEqual(
+				[["new-1", "gomez", -2_000]],
+			);
+			const h = dashboardHome(await source.dashboardSnapshot(), source.now());
+			expect(eatingOutLeft(h.envelopes.cards)).toBe(2_850);
+			const partner = partnerHome(await source.partnerSnapshot(), source.now());
+			expect(eatingOutLeft(partner.envelopes.cards)).toBe(2_850);
+		});
+
+		it("shows an entry added on Partner's page on the dashboard", async () => {
+			const source = createMockDataSource({ as: "admin" });
+			await source.addEntry({ ...lunch, requestId: "e1" });
+			const h = dashboardHome(await source.dashboardSnapshot(), source.now());
+			expect(eatingOutLeft(h.envelopes.cards)).toBe(2_850);
+		});
+
+		it("is owned by Morticia when she adds it from the same page", async () => {
+			const source = createMockDataSource();
+			await source.addCharge({ ...lunch, requestId: "c1" });
+			expect(source.writes().map((w) => w.plan.entry.ownerId)).toEqual(["morticia"]);
+		});
+
+		it("moves the checking balance's forecast, not the posted balance", async () => {
+			const source = createMockDataSource({ as: "admin" });
+			const before = dashboardHome(await source.dashboardSnapshot(), source.now());
+			await source.addCharge({ amountCents: 10_000, note: "tools", date: "2026-12-10", requestId: "c1" });
+			const after = dashboardHome(await source.dashboardSnapshot(), source.now());
+			expect(after.numbers.checkingCents).toBe(before.numbers.checkingCents);
+			expect(after.chart.points.at(7)?.cents).toBe((before.chart.points.at(7)?.cents ?? 0) - 10_000);
+		});
+
+		it("writes once for a repeated request id, and nothing for a bad request", async () => {
+			const source = createMockDataSource({ as: "admin" });
+			const first = await source.addCharge({ ...lunch, requestId: "same" });
+			expect(await source.addCharge({ ...lunch, requestId: "same" })).toBe(first);
+			expect(source.writes()).toHaveLength(1);
+			const bad = await source.addCharge({ ...lunch, note: "", requestId: "bad" });
+			expect(bad).toEqual({
+				kind: "problem",
+				problems: ["Add a short note first, so you know what it was."],
+			});
+			expect(source.writes()).toHaveLength(1);
+			// A request that didn't write can be tried again with the same id.
+			expect((await source.addCharge({ ...lunch, requestId: "bad" })).kind).toBe("write");
+		});
 	});
 });
