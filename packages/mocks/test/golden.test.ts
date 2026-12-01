@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
 	addDays,
 	bankHolidayName,
+	canonicalizeAll,
 	changeStatus,
 	checkEnvelope,
 	confirmByReconcile,
@@ -48,6 +49,8 @@ import {
 	spendAnswer,
 	spendHorizon,
 	unlock,
+	withCanonical,
+	type AliasRow,
 	type CashFlowResult,
 	type BankItem,
 	type Entry,
@@ -655,6 +658,58 @@ describe("Money movement", () => {
 		]);
 		expect(check.unconfirmed.map((l) => [l.date, l.amountCents])).toEqual([["2026-12-09", 20_000]]);
 	});
+	rule(
+		"MR-098",
+		"Hemlock & Comp is listed until it has an alias; then it pairs by name; a lone Card never pairs",
+		() => {
+			const last4 = ["10", "31"].join("");
+			const lines = [
+				{
+					id: "b1",
+					amountCents: -4_450,
+					description: `Purchase authorized on 12/02 Hemlock & Comp Gloomsville NJ Card ${last4}`,
+					pending: false,
+					posted: d("2026-12-03"),
+				},
+			];
+			const notes = [
+				{ id: "e1", amountCents: -4_200, note: "Hemlock & Company" },
+				{ id: "e2", amountCents: -3_000, note: "Card" },
+			];
+			const before = canonicalizeAll(lines, notes, aliases, movementRows, { words: bankLineWords });
+			expect(before.cleanupList.map((g) => [g.reason, g.name])).toEqual([
+				["no-match", "Hemlock & Comp Gloomsville"],
+				["no-match", "Hemlock & Company"],
+				["boilerplate", "Card"],
+			]);
+
+			const mapped: AliasRow[] = [
+				...aliases,
+				{ match: "Hemlock & Comp", merchant: "Hemlock & Co." },
+				{ match: "Hemlock & Company", merchant: "Hemlock & Co." },
+			];
+			const after = canonicalizeAll(lines, notes, mapped, movementRows, { words: bankLineWords });
+			expect(after.cleanupList.map((g) => g.name)).toEqual(["Card"]);
+			const match = reconcileMatch(
+				withCanonical(lines, after.bank),
+				withCanonical(
+					notes.map((n) => ({ ...n, date: d("2026-12-02") })),
+					after.entries,
+				),
+				{ from: d("2026-12-01"), to: d("2026-12-10"), today: demoToday },
+				{
+					aliases: mapped,
+					movements: movementRows,
+					words: bankLineWords,
+					accounts,
+					mortgageWords: settings.mortgageWords,
+				},
+			);
+			expect(match.amountDiffers.map((p) => [p.bank.id, p.entry.id])).toEqual([["b1", "e1"]]);
+			expect(match.missing).toEqual([]);
+			expect(match.extra.map((e) => e.id)).toEqual(["e2"]);
+		},
+	);
 });
 
 describe("money rules guard", () => {
