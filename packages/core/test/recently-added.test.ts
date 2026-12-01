@@ -264,7 +264,7 @@ describe("recentlyAdded: more edges", () => {
 			snapshot([entry("a", { amountCents: 0, parts: [{ envelopeId: "gone", cents: 0 }] })], [fact("a")]),
 			now,
 		).rows;
-		expect(rows.at(0)).toMatchObject({ amountText: "$0.00", envelope: "Private" });
+		expect(rows.at(0)).toMatchObject({ amountText: "$0.00", envelope: "Private", label: "Private" });
 	});
 
 	it("an entry touched after it was added (a later moment, no audit line) can't be undone: changed", () => {
@@ -291,6 +291,41 @@ describe("recentlyAdded: more edges", () => {
 		expect(UNDONE_MESSAGES.entryAndMove).toBe(
 			"Undone. The entry and the move between envelopes are archived, not deleted.",
 		);
+	});
+});
+
+describe("recentlyAdded: tags in the note", () => {
+	const gift = (note: string, viewerId = "morticia") =>
+		snapshot(
+			[entry("a", { note, parts: [{ envelopeId: "secret", cents: 1_500 }] })],
+			[fact("a", { addedBy: "gomez" })],
+			viewerId,
+		);
+
+	it("another person's private envelope: the label is neutral, so a #tag in the note can't leak its name", () => {
+		const row = recentlyAdded(gift("surprise #surprise #morticia"), now).rows.at(0);
+		expect(row).toMatchObject({ label: "Private", envelope: "Private" });
+		expect(JSON.stringify(row)).not.toContain("surprise");
+	});
+
+	it("the owner of the private envelope sees the note, without its #tags", () => {
+		const row = recentlyAdded(gift("surprise #secret #gomez", "gomez"), now).rows.at(0);
+		expect(row?.label).toBe("surprise");
+		expect(row?.envelope).toBe("Surprise gift");
+	});
+
+	it("tags are stripped from any note (owner tags, envelope tags); a note of only tags reads 'No note'", () => {
+		const rows = recentlyAdded(
+			snapshot(
+				[entry("a", { note: "socks #shopping #morticia" }), entry("b", { note: "#groceries" })],
+				[
+					fact("a"),
+					fact("b", { addedAt: "2026-12-03T14:00:00.000Z", updatedAt: "2026-12-03T14:00:00.000Z" }),
+				],
+			),
+			now,
+		).rows;
+		expect(rows.map((r) => r.label)).toEqual(["socks", "No note"]);
 	});
 });
 

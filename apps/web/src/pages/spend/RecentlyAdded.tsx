@@ -32,7 +32,7 @@ function Row({ row, busy, onUndo }: { row: RecentRow; busy: boolean; onUndo: (en
 			</p>
 			<p class="spend-recent-meta">
 				{row.dayText}
-				{" · "}
+				<span aria-hidden="true"> · </span>
 				{row.envelope ?? "No envelope"}
 			</p>
 			<p class="spend-recent-meta">
@@ -70,6 +70,8 @@ export interface RecentListProps {
 	readonly noticeSeq: number;
 	readonly onUndo: (entryId: string) => void;
 	readonly onRetry: () => void;
+	/** The card's heading level: 2 on the page, 3 where it sits under another heading (the gallery). */
+	readonly headingLevel?: 2 | 3;
 }
 
 /**
@@ -80,23 +82,27 @@ export interface RecentListProps {
 export function RecentList(props: RecentListProps) {
 	const { recent, loading, error, undoing, notice, noticeSeq } = props;
 	const titleId = useId();
+	const Heading = props.headingLevel === 3 ? "h3" : "h2";
 	const box = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (noticeSeq > 0) box.current?.focus();
 	}, [noticeSeq]);
 	return (
 		<section class="card spend-recent" aria-labelledby={titleId}>
-			<h2 id={titleId}>Recently added</h2>
+			<Heading id={titleId}>Recently added</Heading>
 			<p class="spend-recent-intro">What the household added here in the last two weeks.</p>
+			{/* Announced: the box is on the page before its words. Notices and the error both land in it. */}
 			<div ref={box} tabIndex={-1} role="status" class="spend-notice-box">
-				{loading ? <p>Updating the list…</p> : notice !== undefined && <NoticeBanner notice={notice} />}
+				{notice !== undefined && <NoticeBanner notice={notice} />}
+				{error !== undefined && (
+					<Banner tone="bad" title="Couldn't update the list">
+						<p>{error} The list below may be out of date.</p>
+						<Button onPress={props.onRetry}>Try again</Button>
+					</Banner>
+				)}
 			</div>
-			{error !== undefined && (
-				<Banner tone="bad" title="Couldn't update the list">
-					<p>{error} The list below may be out of date.</p>
-					<Button onPress={props.onRetry}>Try again</Button>
-				</Banner>
-			)}
+			{/* Not announced: it comes and goes with every refresh, including the one after Add it. */}
+			{loading && <p class="spend-recent-loading">Updating the list…</p>}
 			{recent.rows.length === 0 ? (
 				<p class="spend-recent-empty">
 					Nothing added lately. What you add shows up here for two weeks, with Undo while it can still be

@@ -148,6 +148,8 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const undoing = signal<string | undefined>(undefined);
 	const listNotice = signal<Notice | undefined>(undefined);
 	const listNoticeSeq = signal(0);
+	/** The request id of each Undo press still waiting for an answer: a retry of it reuses the id, so it writes once. */
+	const pendingUndos = new Map<string, string>();
 
 	const readyData = (): { snapshot: Snapshot; home: PartnerHome; recent: RecentlyAdded } | undefined => {
 		const state = load.value;
@@ -163,6 +165,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		listNotice.value = undefined;
 		try {
 			const data = await readNow();
 			batch(() => {
@@ -200,6 +203,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		checked.value = undefined;
 		confirmingLog.value = false;
 		notice.value = undefined;
+		listNotice.value = undefined;
 		problems.value = [];
 	};
 
@@ -283,6 +287,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			requestId: current.requestId,
 		};
 		adding.value = true;
+		listNotice.value = undefined;
 		// The answer on screen when Add it was pressed: if the person has edited or re-checked since, a late reply
 		// must not replace what they are now looking at.
 		const stillShown = (): boolean => checked.value?.seq === current.seq;
@@ -349,8 +354,12 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 				listNoticeSeq.value += 1;
 			}
 		};
+		// A press that never got an answer (the server was unreachable) is retried with the same id.
+		const requestId = pendingUndos.get(entryId) ?? makeRequestId();
+		pendingUndos.set(entryId, requestId);
 		try {
-			const result = await source.undo(entryId, makeRequestId());
+			const result = await source.undo(entryId, requestId);
+			pendingUndos.delete(entryId);
 			// The entry is archived (or the refusal changed what the list says): read the list again either way.
 			const fresh = await refresh();
 			const text = fresh || result.kind === "refused" ? result.message : withBehind(result.message);

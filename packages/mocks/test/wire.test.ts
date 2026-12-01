@@ -51,6 +51,18 @@ describe("the wire schemas accept exactly what core produces", () => {
 		}
 	});
 
+	it("a fact whose moment isn't a date and time, or an entry listed twice, is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const badMoment = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "yesterday" }] });
+		expect(partnerSnapshotSchema.safeParse(badMoment).success).toBe(false);
+		const twice = overTheWire({ ...snapshot, added: [first, first] });
+		expect(partnerSnapshotSchema.safeParse(twice).success).toBe(false);
+		// A moment with an offset is fine.
+		const offset = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "2026-12-03T10:00:00-05:00" }] });
+		expect(partnerSnapshotSchema.safeParse(offset).success).toBe(true);
+	});
+
 	it("a fact with a missing field or an odd one is refused", () => {
 		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
 		const first = snapshot.added?.at(0);
