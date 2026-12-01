@@ -52,3 +52,49 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   because nothing had applied them yet; from here never edit an applied one.
 - **Seeding twice:** `db:seed:local` isn't idempotent (the second run fails on the first duplicate). `db:reset:local`
   is the way to start over. The seeded `reconcile_mode` is `dry-run`.
+
+## API (Hono + Zod; read routes)
+
+- **Layout:** `src/index.ts` (root app: `secureHeaders`, `/api`, JSON 404 and 500; exports `AppType`) · `src/api/app.ts`
+  (the `/api` chain: `no-store`, now override, `/health`, auth, clock, then routes) · `api/routes/read.ts` (everyone
+  signed in) · `api/routes/admin.ts` (Admin-only routes; the writes are 501 stubs until the write API lands) ·
+  `access.ts` (`API_ROUTES`, the table of every route and who may call it) · `auth.ts` · `clock.ts` · `errors.ts` ·
+  `schemas.ts` (Zod query/param schemas, `validate`) · `load.ts` (one `db.batch` read of the household) · `model.ts`
+  (core inputs from rows) · `views.ts`, `dashboard.ts`, `reconcile-data.ts`, `job-health.ts`, `needs-note.ts`
+  (response shapes). All money math is in `packages/core`; the Worker loads rows, calls core, shapes JSON.
+- **Types for the front end:** `import type { AppType } from "@home-budget/worker"` and `hc<AppType>(base)`.
+  `test/api/client.test.ts` proves the typed client works.
+- **Errors:** every failure is `{ "error": { "code", "message", "issues"? } }` (`errors.ts`). Bad query or param
+  is 400 `invalid_request` with `issues`; unknown path 404 `not_found`; anything thrown 500 `internal` with no detail.
+- **Who may call what:** `access.ts` `API_ROUTES` lists every route as `public` | `any` | `admin`. A test fails when a
+  registered route is missing from the table. Add the route to the table in the same change.
+- **Auth is a stub for now:** `AUTH_MODE=stub` (a var in the local `wrangler.jsonc` and the test bindings) makes the
+  Worker read the `Cf-Access-Jwt-Assertion` header, decode the payload WITHOUT verifying it, and match `sub` to
+  `people.access_subject`. The role comes from `people.role`. It fails closed: no var or any other value → 401 on every
+  route but `/api/health`; missing, malformed or unknown token → 401; archived person or no role → 403. Real
+  verification replaces `authenticate` in `auth.ts`; the routes and `requireRole` do not change.
+  Never set `AUTH_MODE` in demo or production config.
+- **Admin-only writes:** the routes exist as stubs: Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+  Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
+- **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
+  (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
+  `NOW_OVERRIDE=allowed` (local var); otherwise 400 `now_override_not_allowed`. A bad value is 400 `invalid_now`.
+- **Private envelopes** (`privacy.ts`): only the creator sees one. Everyone else, an Admin included, gets an opaque id
+  (`private-1`, `private-2`, in id order), the name `Private`, no tag, and `#private` where a note carried its `#tag`;
+  the numbers stay. It is built from EVERY envelope row, archived ones too, so archiving never un-hides one. Build every
+  new view that carries an envelope id, name, tag or note through `privacyFor(household, viewer)`.
+  `test/api/masking.test.ts` scans every route's answer for the other person's private name, tag and id. Notes are
+  masked by the tag pattern and by the tag's exact text (a tag with digits). A private envelope is never offered to
+  another person to add to: the spend check's envelope list leaves it out. Bank-balance trust and job-health detail
+  (`lastGoodPullAt`, mode, errors) are Admin-only.
+- **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo with no real words; filler
+  words and digits don't count; last 45 days). The API never keeps its own copy.
+- **Days:** a date in a query, path or `X-Now` must be a real day from 2000-01-01 through 2100-12-31 (`limits.ts`),
+  else 400. A known path with the wrong method is a 405 with `Allow`. `/api/health` ignores `X-Now`.
+- **Locks are computed** (core `isLocked`, `lockWindow`, `recordBalanceOnDay`), never stored.
+- **Archived rows** are hidden from every list.
+- **Try it locally:** `npm run db:reset:local -w @home-budget/worker`, `npm run app:build`, `npm run dev:worker`; then
+  `npm run dev:token -- gomez` (or `morticia`) prints a stub token, and `npm run dev:token -- gomez --curl /api/me`
+  prints a ready `curl`. Add `-H 'X-Now: 2026-03-02T15:00:00Z'` to pretend it is another moment.
+- **Tests:** `test/api/helpers.ts` (`seedApi`, `call`, `withToken`, `NOW`) · call the app with a role, never with
+  a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.

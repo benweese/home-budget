@@ -10,7 +10,9 @@ export default defineProject(async () => {
 		plugins: [
 			cloudflareTest({
 				wrangler: { configPath: "./wrangler.jsonc" },
-				miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+				// The stub login and the clock override are on in tests (as in wrangler.jsonc's local vars); the tests that need
+				// them off call the app with their own bindings.
+				miniflare: { bindings: { TEST_MIGRATIONS: migrations, AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" } },
 			}),
 		],
 		test: { name: "worker", setupFiles: ["./test/setup.ts"] },

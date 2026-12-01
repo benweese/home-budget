@@ -4,7 +4,7 @@
  * nothing guesses: a key with no value in force is an error, never a hidden default.
  */
 
-import type { BankLineWords, IsoDate } from "@home-budget/core";
+import { parseIsoDate, type BankLineWords, type IsoDate } from "@home-budget/core";
 import type { settings } from "./schema.ts";
 
 export type SettingRow = typeof settings.$inferSelect;
@@ -32,6 +32,22 @@ export function settingCents(rows: readonly SettingRow[], key: string, day: IsoD
 		throw new RangeError(`Setting "${key}" must be whole cents, got ${JSON.stringify(value)}`);
 	}
 	return Number(value);
+}
+
+/** Every value a money setting has had, with the day each took effect (oldest first): the forecast reads them all. */
+export function settingCentsHistory(
+	rows: readonly SettingRow[],
+	key: string,
+): { readonly from: IsoDate; readonly cents: number }[] {
+	return rows
+		.filter((row) => row.key === key)
+		.sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0))
+		.map((row) => {
+			if (!/^-?\d+$/.test(row.value) || !Number.isSafeInteger(Number(row.value))) {
+				throw new RangeError(`Setting "${key}" must be whole cents, got ${JSON.stringify(row.value)}`);
+			}
+			return { from: parseIsoDate(row.effectiveFrom), cents: Number(row.value) };
+		});
 }
 
 /** A whole-number setting, 0 or more (a count of days). */
