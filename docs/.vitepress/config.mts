@@ -26,6 +26,7 @@ export default defineConfig({
 					{ text: "Supported devices", link: "/devices" },
 					{ text: "Accessibility", link: "/accessibility" },
 					{ text: "Money rules", link: "/money-rules" },
+					{ text: "Hourly jobs", link: "/hourly-jobs" },
 				],
 			},
 			{

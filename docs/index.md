@@ -13,6 +13,7 @@ these pages record the rules and why the app is built the way it is.
 - [Supported devices](./devices): where the app has to work and look right.
 - [Accessibility](./accessibility): the WCAG target and the rules every page follows.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
+- [Hourly jobs](./hourly-jobs): the one hourly trigger and how it decides which jobs are due.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 

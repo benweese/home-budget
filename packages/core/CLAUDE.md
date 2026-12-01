@@ -85,4 +85,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
+- **Hourly job dispatcher** (`job-dispatch.ts`, `docs/hourly-jobs.md`): `dueJobs({ now, timeZone, schedule, mode, lastRuns })`
+  says which of the pulls (1 to 4 a day), the job-health check and the backup are due at the household's local hour.
+  A slot is `'YYYY-MM-DDTHH'` (the scheduled hour); a job's slot is its latest one at or before local now, due when later
+  than `lastRuns[job]` and within `CATCH_UP_HOURS`. Skipped spring-forward hours run at the next hour, a repeated
+  fall-back hour is one slot, and `off` returns no pulls. The caller records each run's slot; core never reads a clock.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
