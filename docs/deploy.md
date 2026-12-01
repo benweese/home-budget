@@ -88,6 +88,8 @@ the placeholders they are: type your own values on your own computer.
    ```
 
    Until step 9 is done nobody can sign in: the Worker answers 401 everywhere except `/api/health`.
+   Until step 8 the app's static files (no household data) are public on the Worker's own address; the API
+   already answers 401 without a valid Access token.
 
 8. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
    Protect this Worker behind Access. Set who may sign in in the policy it creates.

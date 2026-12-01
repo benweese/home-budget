@@ -84,7 +84,8 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
     only, key chosen by the token's `kid` from `${TEAM_DOMAIN}/cdn-cgi/access/certs` (the URL comes from the var,
     never from the token), `iss` equals `TEAM_DOMAIN`, `aud` contains `POLICY_AUD`, `exp` required, `exp` and `nbf`
     with 60 s tolerance. Keys are cached per isolate (10 min) and an unknown `kid` refetches at most every 30 s.
-    The unsigned stub tokens are refused here.
+    The unsigned stub tokens are refused here. There is no stale-key fallback: a key endpoint that fails
+    (non-200, bad body, redirect, offline) after the cache expires means 401 for everyone until it answers.
   - **Two vars, set in the generated demo and production config (not in `wrangler.jsonc`):** `TEAM_DOMAIN`
     (`https://<name>.cloudflareaccess.com`: https, one name, no path, no trailing slash, no port; anything else counts
     as missing) and `POLICY_AUD` (the Access application's audience tag, non-blank). If either is missing or odd,
