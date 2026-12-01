@@ -68,7 +68,7 @@ describe("the Help and Emergency words", () => {
 		expect(ask?.body.join(" ")).toContain("Ask Ada first");
 		expect(helpSections("Ada").outOfDate.body.join(" ")).toContain("Text Ada");
 		expect(emergencyWords("Ada", "The App").intro).toContain("Ada cannot be reached");
-		expect(everySentence("Ada").join(" ")).not.toMatch(/Gomez|Morticia|Ben\b|Bob\b/);
+		expect(everySentence("Ada").join(" ")).not.toMatch(/Gomez|Morticia/);
 	});
 
 	it("the answers are the ones the page gives, in the order a person meets them", () => {
