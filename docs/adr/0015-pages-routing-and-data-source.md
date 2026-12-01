@@ -35,3 +35,25 @@ Partner's page is the first real screen. It needs a path per page, and it must r
 - Adding a page is a route (with a `nav` label if it belongs in Switch page) plus a component; `/gallery` and "page not found" use the same list.
 - The mock's in-memory writes live for one page load (one source per load), so they survive a change of route.
 - No undo yet: the data-source interface has no "remove entry".
+
+## Addendum: the API-backed source
+
+The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and writes through the Worker's `/api`.
+
+- **Same interface, same contract.** One list of tests (`apps/web/test/contract/data-source-contract.ts`) runs against
+  the mock in Node and against the API source and the real Worker (seeded D1, inside workerd). A page that works on
+  one works on the other.
+- **Typed client, parsed answers.** `hc<AppType>` (a type-only import of the Worker's route types; `src/worker-types.d.ts`
+  stands in for the one workerd global they mention). Every answer is parsed with the wire schemas in
+  `@home-budget/core/wire` (Zod, annotated `z.ZodType<CoreType>` so a type and its schema can't drift apart). A failure
+  of any kind rejects with `DataSourceError` (words, plus `status` and `code` when the server gave them).
+- **Server time.** Every answer carries `X-Server-Now`; `now()` runs on from the latest one with a monotonic timer, so the
+  device's clock is never read.
+- **Who is signed in.** In production Cloudflare Access adds the login; the app sends nothing. A local stub login and a
+  pretend "now" exist only in a `vite build --mode localdev` build (`npm run app:build:local`): one dynamic import behind a
+  build-time switch that `vite.config.ts` pins off in every other mode. `test/bundle.test.ts` builds both ways and looks
+  for the login in the output.
+- **Writes pulled forward.** The two pages needed writes to work end to end, so Add it / Add a charge (`POST /api/entries`),
+  a needs-a-note save (`PATCH /api/entries/:id/note`) and a move (`POST /api/envelope-moves`) exist now, thin: the Worker
+  re-checks with core on fresh rows and stores exactly core's plan; idempotent on the request id; the owner and creator
+  are the session person.

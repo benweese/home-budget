@@ -109,6 +109,7 @@ describe("householdSettings, read from the seeded database", () => {
 			virtualCardOwner: ownerSettings.virtualCardOwner,
 			reconcileMode: "dry-run",
 			rollCapDays: 3,
+			sanityCapCents: 10_000_000,
 			bankLineWords,
 		});
 	});

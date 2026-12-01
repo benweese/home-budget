@@ -22,6 +22,7 @@
 		"docs:build": "npm run build -w @home-budget/docs",
 		"docs:a11y": "npm run a11y -w @home-budget/docs",
 		"app:build": "npm run build -w @home-budget/web",
+		"app:build:local": "npm run build:local -w @home-budget/web",
 		"app:a11y": "node scripts/app-a11y.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",

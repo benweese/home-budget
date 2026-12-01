@@ -22,7 +22,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
   `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
-  only through `src/data/index.ts` (`getDataSource()`): the mock now, the API later (switches: see Data source).
+  only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it (switches: see Data source).
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
   table in `chart-rows.ts`). Geometry only through SVG attributes, never `style=` (the CSP). Desktop-only widgets
   (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%.
@@ -33,12 +33,21 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
-- **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource`
-  interface (session, `partnerSnapshot`, `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`,
-  `moveBetweenEnvelopes`, `now`). A snapshot is plain JSON that core's view models turn into what a page shows
-  (`partnerHome`, `partnerCheck`; `dashboardHome` when the dashboard page lands): no money maths in a page.
-  `createMockDataSource` backs it with `@home-budget/mocks` and an in-memory store (writes show on the next read, and
-  both pages share the store); the API will implement the same interface (`VITE_DATA_SOURCE=api`). Mock switches
-  work on the mock only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
+- **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
+  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
+  in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
+  tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
   `?as=member|admin`, `?now=<instant>`. `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
-  ordinary Thursday is already locked (`locked` names it). `suggestedCheck` is a request that reaches the scenario's answer.
+  ordinary Thursday is already locked (`locked` names it). Partner's page and the dashboard share one in-memory store.
+  `suggestedCheck` is a request that reaches the scenario's answer. Pages call
+  core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.
+- **API data source** (`src/data/api-data-source.ts`, ADR 0015 addendum): the same `DataSource`, through `hc<AppType>` (type-only
+  import of `@home-budget/worker`; `src/worker-types.d.ts` is the one-line `D1Database` stand-in that lets tsc read it). Answers are parsed
+  with the wire schemas (`@home-budget/core/wire`); any failure is a `DataSourceError` (`status`, `code` when known). `now()` is the
+  server's moment (`X-Server-Now`, carried on by a monotonic timer). Build it with `VITE_DATA_SOURCE=api npm run app:build` (Access
+  adds the login; nothing is sent) or, for a local Worker, `npm run app:build:local` (`--mode localdev`): the API source plus the
+  local stub login (`local-login.ts`, `stub-token.ts`): `?login=gomez|morticia` (kept for the tab), `?token=<token>`, `?now=<ISO instant>`.
+  Those exist only in the `localdev` build (`vite.config.ts` pins `VITE_LOCAL_LOGIN` off in every other mode; `test/bundle.test.ts` builds
+  both and looks). The `?mock=` / `?as=` switches are inert in an API build. Run both sources through
+  `test/contract/data-source-contract.ts` (mock: `test/data-source-contract.test.ts`; API: `apps/worker/test/api/data-source-contract.test.ts`).
+  Local run: `npm run db:reset:local -w @home-budget/worker`, `npm run app:build:local`, `npm run dev:worker`, open `/dashboard?login=gomez`.

@@ -1,0 +1,204 @@
+/**
+ * What the two pages read and write, for anyone signed in (Member and Admin): the snapshots, and the few writes the
+ * pages need (Add it, Add a charge, a Needs-a-note save, a move between envelopes). Every write re-checks with core on
+ * fresh rows; the Worker persists only what core's plan says (`writes.ts`). Settings, Reconcile, recurring items,
+ * aliases and the rest stay Admin-only stubs (`admin.ts`).
+ */
+
+import {
+	dashboardAddCharge,
+	partnerAdd,
+	partnerMove,
+	partnerSaveNote,
+	type PartnerAddResult,
+	type SpendRequest,
+} from "@home-budget/core";
+import {
+	entryRequestSchema,
+	moveBodySchema,
+	moveResultSchema,
+	noteBodySchema,
+	partnerAddResultSchema,
+	partnerSnapshotSchema,
+	dashboardSnapshotSchema,
+} from "@home-budget/core/wire";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import type { Db } from "../../db/index.ts";
+import type { AppEnv, Clock, Viewer } from "../env.ts";
+import { ApiError, errorBody } from "../errors.ts";
+import { loadHousehold } from "../load.ts";
+import { loadJobHealth } from "../reconcile-data.ts";
+import { emptyQuery, idParam, validate } from "../schemas.ts";
+import { dashboardSnapshotOf, partnerSnapshotOf, type SnapshotInput } from "../snapshots.ts";
+import { settingsOn } from "../views.ts";
+import {
+	entryIdFor,
+	moveIdFor,
+	persistAdd,
+	persistMove,
+	persistNote,
+	planProblems,
+	replayOf,
+	usedByOtherRoute,
+} from "../writes.ts";
+
+/** Everything a snapshot needs, read fresh. */
+async function readInput(db: Db, clock: Clock, viewer: Viewer): Promise<SnapshotInput> {
+	const [household, jobHealth] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
+	return { household, clock, viewer, settings: settingsOn(household, clock), jobHealth };
+}
+
+const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
+const NOT_AVAILABLE = ["That isn't available right now. Reload the page."];
+const TOO_LARGE = ["That number is too large to work with. Check it, or ask the admin to add it."];
+
+/**
+ * Core's rules run on numbers a request chose. Whatever they refuse comes back as words; a number too big to add
+ * exactly (a RangeError) is words too, never a 500.
+ */
+export function safely<R extends { readonly kind: string }>(
+	run: () => R,
+): R | { kind: "problem"; problems: string[] } {
+	try {
+		return run();
+	} catch (error) {
+		if (error instanceof RangeError) return { kind: "problem", problems: TOO_LARGE };
+		throw error;
+	}
+}
+
+/** A write's body is a few fields: anything past 16 KB is refused before it is read (413, in the one error shape). */
+const BODY_LIMIT_BYTES = 16 * 1024;
+const smallBody = bodyLimit({
+	maxSize: BODY_LIMIT_BYTES,
+	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
+});
+
+export const pageRoutes = new Hono<AppEnv>()
+	.get("/snapshot/partner", validate("query", emptyQuery), async (c) => {
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		// Checked on the way out: the page parses the same schema, so what leaves is what it accepts.
+		return c.json(partnerSnapshotSchema.parse(partnerSnapshotOf(input)));
+	})
+
+	.get("/snapshot/dashboard", validate("query", emptyQuery), async (c) => {
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
+	})
+
+	// Add it (`kind: "add"`) and Add a charge (`kind: "charge"`). Idempotent on `requestId`: the repeat gets the
+	// first answer and writes nothing. The owner and `created_by` are never read from the body (the schema is strict).
+	.post("/entries", smallBody, validate("json", entryRequestSchema), async (c) => {
+		const body = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		const id = entryIdFor(body.requestId);
+		const first = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
+		if (first !== undefined) return c.json(first);
+		if (await usedByOtherRoute(db, "envelope_moves", moveIdFor(body.requestId))) throw USED;
+
+		const input = await readInput(db, clock, viewer);
+		const { requestId, ...request } = body;
+		const result: PartnerAddResult = safely(() =>
+			request.kind === "charge"
+				? dashboardAddCharge(dashboardSnapshotOf(input), spendOf(request), clock.now)
+				: partnerAdd(
+						partnerSnapshotOf(input),
+						{ ...spendOf(request), ...(request.pull === undefined ? {} : { pull: request.pull }) },
+						clock.now,
+					),
+		);
+		if (result.kind !== "write") return c.json(result);
+		const problems = planProblems(input.household, result.plan);
+		if (problems.length > 0) return c.json({ kind: "problem" as const, problems });
+		try {
+			await persistAdd(db, { requestId, viewer, clock, plan: result.plan, answer: result });
+		} catch (error) {
+			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
+			const raced = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			throw error;
+		}
+		return c.json(result);
+	})
+
+	// Needs a note: only the note changes. The note core builds is re-made from the real (unmasked) row so another
+	// person's private tag in it is kept, and what comes back is masked for this viewer.
+	.patch(
+		"/entries/:id/note",
+		smallBody,
+		validate("param", idParam),
+		validate("json", noteBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const input = await readInput(db, clock, viewer);
+			const request = { entryId: id, ...body };
+			const seen = safely(() => partnerSaveNote(partnerSnapshotOf(input), request, clock.now));
+			if (seen.kind !== "saved") return c.json(seen);
+			const entry = input.household.entries.find((e) => e.id === id);
+			if (entry === undefined) return c.json({ kind: "problem" as const, problems: NOT_AVAILABLE });
+			// What is stored comes from the unmasked rows, so another person's private tag already in the note is kept.
+			// The ANSWER is always the viewer's own (masked) run, exactly as Add it answers from its masked run: nothing
+			// the viewer typed is checked against, or shown from, the rows she can't see (no way to probe for a private tag).
+			const real = safely(() =>
+				partnerSaveNote(partnerSnapshotOf(input, { masked: false }), request, clock.now),
+			);
+			const kept = await persistNote(db, {
+				entryId: id,
+				viewer,
+				clock,
+				oldNote: entry.note,
+				amountCents: entry.amountCents,
+				newNote: real.kind === "saved" ? real.note : seen.note,
+			});
+			if (!kept) {
+				throw new ApiError(409, "conflict", "That payment changed while you were saving. Reload the page.");
+			}
+			return c.json(seen);
+		},
+	)
+
+	// A plain move between two weekly envelopes this week (a pull rides along with Add it instead).
+	.post("/envelope-moves", smallBody, validate("json", moveBodySchema), async (c) => {
+		const { requestId, ...request } = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		const id = moveIdFor(requestId);
+		const first = await replayOf(db, "envelope_moves", id, viewer, moveResultSchema);
+		if (first !== undefined) return c.json(first);
+		if (await usedByOtherRoute(db, "entries", entryIdFor(requestId))) throw USED;
+
+		const input = await readInput(db, clock, viewer);
+		const result = safely(() => partnerMove(partnerSnapshotOf(input), request, clock.now));
+		if (result.kind !== "write") return c.json(result);
+		const known = new Set(input.household.envelopes.map((e) => e.id));
+		if (!known.has(result.move.from) || !known.has(result.move.to)) {
+			return c.json({ kind: "problem" as const, problems: NOT_AVAILABLE });
+		}
+		try {
+			await persistMove(db, { requestId, viewer, clock, move: result.move, answer: result });
+		} catch (error) {
+			const raced = await replayOf(db, "envelope_moves", id, viewer, moveResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			throw error;
+		}
+		return c.json(result);
+	});
+
+/** The spend request core reads: the body's amount, note, day and envelope (no `kind`, no request id). */
+function spendOf(request: {
+	readonly amountCents: number;
+	readonly note: string;
+	readonly date: string;
+	readonly envelopeId?: string;
+}): SpendRequest {
+	const { amountCents, note, date, envelopeId } = request;
+	return { amountCents, note, date, ...(envelopeId === undefined ? {} : { envelopeId }) };
+}

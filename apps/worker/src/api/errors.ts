@@ -17,6 +17,8 @@ export type ErrorCode =
 	| "forbidden"
 	| "not_found"
 	| "method_not_allowed"
+	| "conflict"
+	| "payload_too_large"
 	| "balance_unknown"
 	| "not_implemented"
 	| "misconfigured"

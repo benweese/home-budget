@@ -45,6 +45,11 @@ export interface AddChargeRequest extends SpendRequest {
 	readonly requestId: string;
 }
 
+/** A plain move between envelopes, and (optionally) the id of the press, so a retry of it writes once. */
+export interface MoveEnvelopesRequest extends MoveRequest {
+	readonly requestId?: string;
+}
+
 export interface DataSource {
 	session(): Promise<Session>;
 	/** Rejects with {@link DataSourceError} when the data can't be read. */
@@ -66,16 +71,30 @@ export interface DataSource {
 	addEntry(request: AddEntryRequest): Promise<AddEntryResult>;
 	/** Needs a note: saves "<App> - <what>" into a Venmo entry's note. */
 	saveNote(request: SaveNoteRequest): Promise<SaveNoteResult>;
-	/** A plain move between two weekly envelopes this week (a pull rides along with `addEntry` instead). */
-	moveBetweenEnvelopes(request: MoveRequest): Promise<MoveResult>;
+	/**
+	 * A plain move between two weekly envelopes this week (a pull rides along with `addEntry` instead). Hand in the
+	 * `requestId` of the press so a retry of it writes once; without one every call is a new move.
+	 */
+	moveBetweenEnvelopes(request: MoveEnvelopesRequest): Promise<MoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
 
+/** What a failed API call knew: the HTTP status and the API's error code (the mock has neither). */
+export interface DataSourceErrorDetails {
+	readonly status?: number;
+	readonly code?: string;
+}
+
 /** A read or write that couldn't happen (offline, server error): the page shows its words and a retry. */
 export class DataSourceError extends Error {
-	constructor(message: string) {
+	readonly status: number | undefined;
+	readonly code: string | undefined;
+
+	constructor(message: string, details: DataSourceErrorDetails = {}) {
 		super(message);
 		this.name = "DataSourceError";
+		this.status = details.status;
+		this.code = details.code;
 	}
 }

@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import {
+	dashboardAddCharge,
+	partnerAdd,
+	partnerCheck,
+	partnerMove,
+	partnerSaveNote,
+} from "@home-budget/core";
+import {
+	addChargeResultSchema,
+	addEntryRequestSchema,
+	addChargeRequestSchema,
+	dashboardSnapshotSchema,
+	MAX_REQUEST_CENTS,
+	moveRequestSchema,
+	moveResultSchema,
+	partnerAddResultSchema,
+	partnerSnapshotSchema,
+	saveNoteRequestSchema,
+	saveNoteResultSchema,
+} from "@home-budget/core/wire";
+import { dashboardSnapshot, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
+
+/** What travels: JSON text out and back, the way the Worker answers and the app reads. */
+const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+describe("the wire schemas accept exactly what core produces", () => {
+	it("Partner's snapshot survives JSON unchanged, for both people", () => {
+		for (const who of ["morticia", "gomez"] as const) {
+			const snapshot = partnerSnapshot(who);
+			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("the dashboard's snapshot survives JSON unchanged", () => {
+		const snapshot = dashboardSnapshot("gomez");
+		expect(dashboardSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+	});
+
+	it("every kind of answer round-trips: a write, a changed answer, a problem", () => {
+		const snapshot = partnerSnapshot("morticia");
+		const spend = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
+		const written = partnerAdd(snapshot, spend, demoNow);
+		expect(written.kind).toBe("write");
+		expect(partnerAddResultSchema.parse(overTheWire(written))).toEqual(written);
+
+		const over = overSnapshot(snapshot);
+		const pulled = partnerAdd(
+			over,
+			{ amountCents: 3_000, note: "snacks", date: "2026-12-03", envelopeId: "groceries" },
+			demoNow,
+		);
+		expect(partnerAddResultSchema.parse(overTheWire(pulled))).toEqual(pulled);
+		const check = partnerCheck(
+			over,
+			{ amountCents: 3_000, note: "snacks", date: "2026-12-03", envelopeId: "groceries" },
+			demoNow,
+		);
+		const offer = check.ok ? check.pulls.at(0) : undefined;
+		expect(offer).toBeDefined();
+		const changed = partnerAdd(
+			snapshot,
+			{
+				amountCents: 3_000,
+				note: "snacks",
+				date: "2026-12-03",
+				envelopeId: "groceries",
+				pull: { fromEnvelopeId: "shopping", cents: 2_000 },
+			},
+			demoNow,
+		);
+		expect(partnerAddResultSchema.parse(overTheWire(changed))).toEqual(changed);
+
+		const problem = partnerAdd(snapshot, { ...spend, amountCents: 0 }, demoNow);
+		expect(problem.kind).toBe("problem");
+		expect(partnerAddResultSchema.parse(overTheWire(problem))).toEqual(problem);
+
+		const charge = dashboardAddCharge(dashboardSnapshot("gomez"), spend, demoNow);
+		expect(addChargeResultSchema.parse(overTheWire(charge))).toEqual(charge);
+	});
+
+	it("note and move answers round-trip", () => {
+		const snapshot = partnerSnapshot("morticia");
+		const saved = partnerSaveNote(snapshot, { entryId: "pay-1", amountCents: -2_000, text: "swim" }, demoNow);
+		expect(saved.kind).toBe("saved");
+		expect(saveNoteResultSchema.parse(overTheWire(saved))).toEqual(saved);
+		const moved = partnerMove(
+			snapshot,
+			{ fromEnvelopeId: "shopping", toEnvelopeId: "groceries", cents: 500 },
+			demoNow,
+		);
+		expect(moved.kind).toBe("write");
+		expect(moveResultSchema.parse(overTheWire(moved))).toEqual(moved);
+	});
+});
+
+describe("the wire schemas refuse what isn't the shape", () => {
+	it("a snapshot with a day that isn't a day, or a missing field", () => {
+		const snapshot = partnerSnapshot("morticia");
+		const bad = overTheWire({ ...snapshot, freshness: { ...snapshot.freshness, bankDate: "2026-02-30" } });
+		expect(partnerSnapshotSchema.safeParse(bad).success).toBe(false);
+		const without: Record<string, unknown> = { ...snapshot };
+		delete without.viewerId;
+		expect(partnerSnapshotSchema.safeParse(overTheWire(without)).success).toBe(false);
+	});
+
+	it("an optional field is absent or right, never null", () => {
+		const snapshot = overTheWire({ ...partnerSnapshot("morticia"), adminPhone: null });
+		expect(partnerSnapshotSchema.safeParse(snapshot).success).toBe(false);
+	});
+
+	it("requests: fractional cents, unknown fields (an owner), a bad request id", () => {
+		const good = { amountCents: 100, note: "x", date: "2026-12-03", requestId: "request-0001" };
+		expect(addEntryRequestSchema.safeParse(good).success).toBe(true);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: 1.5 }).success).toBe(false);
+		expect(addEntryRequestSchema.safeParse({ ...good, ownerId: "gomez" }).success).toBe(false);
+		expect(addEntryRequestSchema.safeParse({ ...good, createdBy: "gomez" }).success).toBe(false);
+		expect(addEntryRequestSchema.safeParse({ ...good, requestId: "short" }).success).toBe(false);
+		expect(addEntryRequestSchema.safeParse({ ...good, requestId: "has spaces here" }).success).toBe(false);
+		expect(addChargeRequestSchema.safeParse(good).success).toBe(true);
+		expect(
+			addChargeRequestSchema.safeParse({ ...good, pull: { fromEnvelopeId: "a", cents: 1 } }).success,
+		).toBe(false);
+		expect(
+			saveNoteRequestSchema.safeParse({ entryId: "pay-1", amountCents: -2_000, text: "x" }).success,
+		).toBe(true);
+		expect(
+			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: 1, by: "x" }).success,
+		).toBe(false);
+	});
+
+	it("requests: cents are bounded, either way (a number near the safe-integer limit is refused)", () => {
+		const good = { amountCents: 100, note: "x", date: "2026-12-03", requestId: "request-0001" };
+		expect(MAX_REQUEST_CENTS).toBe(1_000_000_000);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: MAX_REQUEST_CENTS }).success).toBe(true);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: MAX_REQUEST_CENTS + 1 }).success).toBe(
+			false,
+		);
+		expect(addEntryRequestSchema.safeParse({ ...good, amountCents: -MAX_REQUEST_CENTS - 1 }).success).toBe(
+			false,
+		);
+		expect(addChargeRequestSchema.safeParse({ ...good, amountCents: Number.MAX_SAFE_INTEGER }).success).toBe(
+			false,
+		);
+		const pull = { fromEnvelopeId: "a", cents: MAX_REQUEST_CENTS + 1 };
+		expect(addEntryRequestSchema.safeParse({ ...good, pull }).success).toBe(false);
+		expect(
+			saveNoteRequestSchema.safeParse({ entryId: "p", amountCents: MAX_REQUEST_CENTS + 1, text: "x" })
+				.success,
+		).toBe(false);
+		expect(
+			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: MAX_REQUEST_CENTS + 1 })
+				.success,
+		).toBe(false);
+	});
+});

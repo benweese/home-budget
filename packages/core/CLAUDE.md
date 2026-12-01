@@ -82,4 +82,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   health), MR-070 / MR-072 (mortgage tile). "Checking today" is the forecast's end-of-day balance (the Sheet's cell);
   the bank's posted balance is `numbers.inBankCents`. The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
+- **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
+  requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
+  fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).

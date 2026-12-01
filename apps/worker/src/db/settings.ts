@@ -90,6 +90,7 @@ export const SETTING_KEYS = {
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
+	sanityCap: "sanity_cap",
 	rollCapDays: "roll_cap_days",
 	bankVirtualCardStart: "bank_virtual_card_start",
 	bankVirtualCardMarker: "bank_virtual_card_marker",
@@ -115,6 +116,8 @@ export interface HouseholdSettings {
 	readonly virtualCardOwner: string;
 	readonly reconcileMode: ReconcileMode;
 	readonly rollCapDays: number;
+	/** The most one purchase may be (Add it refuses at or above it). Optional: a household without the row has no cap here. */
+	readonly sanityCapCents?: number;
 	readonly bankLineWords: BankLineWords;
 }
 
@@ -138,6 +141,9 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
 		reconcileMode,
 		rollCapDays: settingCount(rows, SETTING_KEYS.rollCapDays, day),
+		...(settingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
+			? {}
+			: { sanityCapCents: settingCents(rows, SETTING_KEYS.sanityCap, day) }),
 		bankLineWords: {
 			virtualCard: {
 				start: settingText(rows, SETTING_KEYS.bankVirtualCardStart, day),

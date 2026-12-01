@@ -1,0 +1,365 @@
+/**
+ * The wire format: Zod schemas for the plain-JSON types that cross between the Worker and the app (the two page
+ * snapshots, the write requests and what a write answers). They live beside the types they describe, annotated
+ * `z.ZodType<T>`, so TypeScript fails here when a type changes and its schema doesn't. The Worker checks every
+ * request body with them; the app parses every answer with them, so a page never holds a value the server's types
+ * promise but the wire didn't deliver (an `IsoDate` is checked, not assumed).
+ *
+ * Import from `@home-budget/core/wire`, not from the package root: only the app and the Worker pay for Zod.
+ */
+
+import { z } from "zod";
+import { isIsoDate, type IsoDate } from "./dates.ts";
+import type { DashboardSnapshot } from "./dashboard.ts";
+import type { AddChargeResult } from "./dashboard.ts";
+import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
+import type { EntryStatus } from "./entries.ts";
+import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
+import type { FreshnessFacts } from "./freshness.ts";
+import type {
+	AddPlan,
+	AdminText,
+	DeclinedPull,
+	EnvelopeOutcome,
+	MoveRequest,
+	MoveResult,
+	NewEntry,
+	PartnerAddRequest,
+	PartnerAddResult,
+	PartnerCheckAnswer,
+	PartnerPerson,
+	PartnerSnapshot,
+	PullOffer,
+	SaveNoteRequest,
+	SaveNoteResult,
+} from "./partner.ts";
+import type { Schedule } from "./schedule.ts";
+import type { TagVocabulary } from "./tags.ts";
+
+// No generated code: the app's CSP forbids `eval`, and Zod would otherwise probe for it with a caught `new Function("")`
+// that the browser still reports as a violation. Set before any schema below is built (`test/csp-eval.test.ts` in the app).
+z.config({ jitless: true });
+
+const opt = z.exactOptional;
+
+/** A real `YYYY-MM-DD` day. */
+export const isoDateSchema: z.ZodType<IsoDate> = z
+	.string()
+	.refine(isIsoDate, { error: "Not a YYYY-MM-DD day." });
+
+/** Whole cents: a safe integer. */
+export const centsSchema: z.ZodType<number> = z.number().int();
+
+/**
+ * The most any one request may carry, either way: $10,000,000.00. Far above any real purchase and far below the point
+ * where sums of cents stop being exact (a request near the safe-integer limit would poison every later total).
+ */
+export const MAX_REQUEST_CENTS = 1_000_000_000;
+
+/** Whole cents in a request: a safe integer no bigger than {@link MAX_REQUEST_CENTS}. */
+export const requestCentsSchema: z.ZodType<number> = z
+	.number()
+	.int()
+	.min(-MAX_REQUEST_CENTS)
+	.max(MAX_REQUEST_CENTS);
+
+const id = z.string().min(1).max(64);
+const text = z.string().max(2_000);
+
+const entryStatus: z.ZodType<EntryStatus> = z.enum(["planned", "charged", "pending", "posted"]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The ledger
+
+const envelopePart: z.ZodType<EnvelopePart> = z.object({ envelopeId: id, cents: centsSchema });
+
+const forecastEntry: z.ZodType<ForecastEntry> = z.object({
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	parts: z.array(envelopePart),
+	id,
+	status: entryStatus,
+	note: text,
+	recurring: opt(z.object({ itemId: id, scheduled: isoDateSchema })),
+	mortgage: opt(z.enum(["set-aside", "borrow", "payback"])),
+});
+
+const weekday = z.union([
+	z.literal(0),
+	z.literal(1),
+	z.literal(2),
+	z.literal(3),
+	z.literal(4),
+	z.literal(5),
+	z.literal(6),
+]);
+
+const scheduleBase = {
+	every: z.number().int().min(1),
+	start: isoDateSchema,
+	end: opt(isoDateSchema),
+	shift: z.enum(["before", "after", "none"]),
+};
+
+const schedule: z.ZodType<Schedule> = z.union([
+	z.object({ ...scheduleBase, unit: z.literal("week"), weekday }),
+	z.object({
+		...scheduleBase,
+		unit: z.enum(["month", "year"]),
+		day: z.union([z.number().int().min(1).max(31), z.literal("last")]),
+	}),
+]);
+
+const recurring: z.ZodType<ForecastRecurring> = z.object({
+	id,
+	name: text,
+	amountCents: centsSchema,
+	schedule,
+	paycheck: opt(z.enum(["paycheck", "mortgage paycheck"])),
+	setAside: opt(z.boolean()),
+});
+
+const envelope: z.ZodType<Envelope> = z.object({
+	id,
+	name: text,
+	tag: text,
+	kind: z.enum(["budget", "fund"]),
+	cadence: z.union([
+		z.object({
+			kind: z.literal("weekly"),
+			amounts: z.array(z.object({ from: isoDateSchema, cents: centsSchema })),
+		}),
+		z.object({
+			kind: z.literal("custom"),
+			start: isoDateSchema,
+			end: isoDateSchema,
+			cents: centsSchema,
+		}),
+	]),
+	closedOn: opt(isoDateSchema),
+	private: z.boolean(),
+	createdBy: id,
+	builtIn: z.boolean(),
+});
+
+const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
+	periodStart: isoDateSchema,
+	from: id,
+	to: id,
+	cents: centsSchema,
+	by: id,
+	madeOn: isoDateSchema,
+});
+
+const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({ from: isoDateSchema, cents: centsSchema });
+
+const freshnessFacts = {
+	mode: z.enum(["live", "dry-run", "off"]),
+	lastLiveOkAt: opt(z.number().int()),
+	lastGoodPullAt: opt(z.number().int()),
+	needsReauth: z.boolean(),
+	bankDate: opt(isoDateSchema),
+};
+
+const freshness: z.ZodType<FreshnessFacts> = z.object(freshnessFacts);
+
+const tagVocabulary: z.ZodType<TagVocabulary> = z.object({
+	envelopes: z.array(z.object({ tag: text, envelopeId: id })),
+	owners: z.array(z.object({ tag: text, ownerId: id })),
+});
+
+const person: z.ZodType<PartnerPerson> = z.object({
+	id,
+	name: text,
+	role: z.enum(["admin", "member"]),
+});
+
+const partnerFields = {
+	viewerId: id,
+	people: z.array(person),
+	timeZone: text,
+	cushionCents: centsSchema,
+	sanityCapCents: opt(centsSchema),
+	adminPhone: opt(text),
+	tagVocabulary,
+	ledger: z.object({
+		openingCents: centsSchema,
+		entries: z.array(forecastEntry),
+		recurring: z.array(recurring),
+		envelopes: z.array(envelope),
+		moves: z.array(envelopeMove),
+		setAside: z.array(setAsideAmount),
+	}),
+};
+
+/** What Partner's page reads. */
+export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
+	...partnerFields,
+	freshness,
+});
+
+/** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
+export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
+	...partnerFields,
+	freshness: z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
+	escrow: z.array(setAsideAmount),
+	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
+	familyLoanOwed: z.array(setAsideAmount),
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Write requests (what the app sends)
+
+/** A request id: the app makes a fresh one per press, and a retry of the same press reuses it. */
+export const requestIdSchema: z.ZodType<string> = z
+	.string()
+	.regex(/^[A-Za-z0-9_-]{8,64}$/, { error: "Use 8 to 64 letters, digits, - or _." });
+
+const spendFields = {
+	amountCents: requestCentsSchema,
+	note: z.string().max(500),
+	/** Checked as a real day inside "Pick a day" by core, so the words a person sees come from core. */
+	date: z.string().max(32),
+	envelopeId: opt(id),
+};
+
+/** Add it: Partner's `PartnerAddRequest` plus the request id. Unknown fields are refused (no owner from the body). */
+export const addEntryRequestSchema = z
+	.object({
+		...spendFields,
+		pull: opt(z.object({ fromEnvelopeId: id, cents: requestCentsSchema })),
+		requestId: requestIdSchema,
+	})
+	.strict() satisfies z.ZodType<PartnerAddRequest & { requestId: string }>;
+
+/** Add a charge: a spend request and the request id. */
+export const addChargeRequestSchema = z.object({ ...spendFields, requestId: requestIdSchema }).strict();
+
+/**
+ * `POST /api/entries`: Add it (`kind: "add"`, with an optional accepted pull) or Add a charge (`kind: "charge"`, no pull,
+ * no spend check). Strict, so an `ownerId` or `createdBy` in the body is refused: the Worker takes both from the session.
+ */
+export const entryRequestSchema = z.discriminatedUnion("kind", [
+	z
+		.object({
+			kind: z.literal("add"),
+			...spendFields,
+			pull: opt(z.object({ fromEnvelopeId: id, cents: requestCentsSchema })),
+			requestId: requestIdSchema,
+		})
+		.strict(),
+	z.object({ kind: z.literal("charge"), ...spendFields, requestId: requestIdSchema }).strict(),
+]);
+
+/** `PATCH /api/entries/:id/note`: the entry is in the path. */
+export const noteBodySchema = z
+	.object({ amountCents: requestCentsSchema, text: z.string().max(500) })
+	.strict();
+
+/** `POST /api/envelope-moves`: a move and the request id that makes a repeat write once. */
+export const moveBodySchema = z
+	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema, requestId: requestIdSchema })
+	.strict();
+
+export const saveNoteRequestSchema: z.ZodType<SaveNoteRequest> = z
+	.object({ entryId: id, amountCents: requestCentsSchema, text: z.string().max(500) })
+	.strict();
+
+export const moveRequestSchema: z.ZodType<MoveRequest> = z
+	.object({ fromEnvelopeId: id, toEnvelopeId: id, cents: requestCentsSchema })
+	.strict();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Write answers (what the app reads back)
+
+const newEntry: z.ZodType<NewEntry> = z.object({
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	note: text,
+	status: entryStatus,
+	ownerId: id,
+	createdBy: id,
+	envelopeId: opt(id),
+	parts: z.array(envelopePart),
+});
+
+const addPlan: z.ZodType<AddPlan> = z.object({
+	entry: newEntry,
+	move: opt(envelopeMove),
+	summary: text,
+});
+
+const pullOffer: z.ZodType<PullOffer> = z.object({
+	fromEnvelopeId: id,
+	fromName: text,
+	fromLeftCents: centsSchema,
+	cents: centsSchema,
+	label: text,
+	acceptedText: text,
+	add: addPlan,
+});
+
+const declinedPull: z.ZodType<DeclinedPull> = z.object({
+	answer: z.literal("yes"),
+	reason: text,
+	add: addPlan,
+});
+
+const envelopeOutcome: z.ZodType<EnvelopeOutcome> = z.object({
+	envelopeId: id,
+	name: text,
+	status: z.enum(["ok", "over", "log", "unset"]),
+	when: z.enum(["past", "this", "future"]),
+	periodStart: isoDateSchema,
+	leftCents: opt(centsSchema),
+	afterCents: opt(centsSchema),
+	shortfallCents: opt(centsSchema),
+});
+
+const adminText: z.ZodType<AdminText> = z.object({
+	label: text,
+	message: text,
+	smsHref: opt(text),
+});
+
+const problems = z.array(text);
+
+const checkAnswer: z.ZodType<PartnerCheckAnswer> = z.object({
+	ok: z.literal(true),
+	answer: z.enum(["yes", "ask", "no", "unknown", "pull"]),
+	headline: text,
+	icon: z.enum(["check", "alert", "cross", "question"]),
+	reason: text,
+	stale: z.boolean(),
+	pulls: z.array(pullOffer),
+	declined: opt(declinedPull),
+	add: opt(addPlan),
+	addProblems: problems,
+	warnings: problems,
+	offerLogAnyway: z.boolean(),
+	textAdmin: opt(adminText),
+	envelope: opt(envelopeOutcome),
+});
+
+const problemResult = z.object({ kind: z.literal("problem"), problems });
+
+export const partnerAddResultSchema: z.ZodType<PartnerAddResult> = z.union([
+	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
+	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
+	problemResult,
+]);
+
+export const addChargeResultSchema: z.ZodType<AddChargeResult> = z.union([
+	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
+	problemResult,
+]);
+
+export const saveNoteResultSchema: z.ZodType<SaveNoteResult> = z.union([
+	z.object({ kind: z.literal("saved"), entryId: id, note: text, message: text }),
+	problemResult,
+]);
+
+export const moveResultSchema: z.ZodType<MoveResult> = z.union([
+	z.object({ kind: z.literal("write"), move: envelopeMove, message: text }),
+	problemResult,
+]);
