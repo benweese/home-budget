@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Overnight handoff</title>
+<style>
+:root{--bg:#16181d;--surface:#1e2128;--surface2:#262a33;--text:#efece6;--muted:#9aa3ad;--brand:#8b9cf4;--on-brand:#16181d;--good:#7fbf8e;--tight:#e0b25a;--bad:#e07a6f;--border:#4b515c;--divider:#2c3039;--code:#12141a;--focus:#8b9cf4;color-scheme:dark light}
+@media (prefers-color-scheme:light){:root{--bg:#f6f4ee;--surface:#ffffff;--surface2:#efede6;--text:#1c1f26;--muted:#4f5965;--brand:#3446b8;--on-brand:#ffffff;--good:#23643a;--tight:#7a5200;--bad:#a1352a;--border:#b6bac3;--divider:#dedbd2;--code:#eceae2;--focus:#3446b8}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.55 "Atkinson Hyperlegible Next",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:anywhere}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px 64px}
+a{color:var(--brand)}
+a:focus-visible,summary:focus-visible,video:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+h1{font-size:1.9rem;line-height:1.2;margin:1.4rem 0 .4rem}
+h2{font-size:1.45rem;line-height:1.25;margin:2.6rem 0 .8rem;padding-top:.6rem;border-top:1px solid var(--divider)}
+h3{font-size:1.15rem;margin:1.4rem 0 .5rem}
+h4{font-size:1rem;margin:1rem 0 .4rem}
+p{margin:.5rem 0}
+ul,ol{padding-left:1.3rem;margin:.5rem 0}
+li{margin:.25rem 0}
+.lede{color:var(--muted);font-size:1.05rem}
+.dim{color:var(--muted);font-size:.9rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin:12px 0}
+.card>h3:first-child{margin-top:.2rem}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:1rem 0;padding:0;list-style:none}
+.toc a{display:inline-block;padding:10px 14px;min-height:44px;border:1px solid var(--border);border-radius:999px;text-decoration:none;background:var(--surface)}
+.chip{display:inline-block;padding:1px 10px;border:1px solid var(--border);border-radius:999px;font-size:.85rem;white-space:nowrap}
+.chip.ok{border-color:var(--good);color:var(--good)}.chip.tight{border-color:var(--tight);color:var(--tight)}.chip.bad{border-color:var(--bad);color:var(--bad)}
+.banner{border:1px solid var(--tight);border-radius:12px;padding:10px 16px;margin:12px 0;background:var(--surface)}
+.banner.info{border-color:var(--brand)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem}
+code{background:var(--code);padding:1px 5px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--divider);border-radius:8px;padding:10px 12px;margin:.6rem 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+pre code{background:none;padding:0}
+details{margin:.5rem 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+table{width:100%;border-collapse:collapse;margin:.6rem 0}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--divider)}
+th{font-size:.85rem;color:var(--muted);font-weight:600}
+@media (max-width:700px){
+ table,thead,tbody,tr,th,td{display:block;width:100%}
+ thead{position:absolute;left:-9999px;top:-9999px}
+ tr{border:1px solid var(--divider);border-radius:10px;margin:10px 0;padding:6px 10px;background:var(--surface)}
+ td{border:0;padding:4px 0}
+ td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.85rem}
+}
+.diagram{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;margin:12px 0;overflow-x:auto}
+.diagram svg{height:auto;min-width:560px;max-width:none}
+@media (min-width:700px){.diagram svg{min-width:0;max-width:100%}}
+.prs th:first-child,.prs td:first-child{white-space:nowrap}
+@media (max-width:700px){.prs td:first-child{white-space:normal}}
+.tasks{list-style:none;padding:0}
+.tasks li{padding:6px 0;border-bottom:1px solid var(--divider)}
+.astext summary{font-weight:400;color:var(--muted)}
+.subject{margin:.6rem 0 1.2rem}
+.shots{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.shot{margin:0;flex:0 1 auto;width:100%}
+.shot.wide{flex:1 1 100%;max-width:1280px}
+.shot .frame{border:1px solid var(--border);border-radius:8px;overflow:auto;background:#16181d}
+.shot.tall .frame{max-height:600px}
+.shot img{display:block;width:100%;height:auto}
+.shot.wide img{min-width:720px}
+.shot figcaption,.video figcaption{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.imglink{display:block}
+.video{margin:12px 0}
+.video video{width:100%;max-width:720px;display:block;background:black;border-radius:8px}
+.pr{display:grid;grid-template-columns:2.4rem 1fr;gap:0 10px}
+.pr .num{font-weight:700;font-size:1.2rem;color:var(--brand);text-align:right}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem}
+.q h3{margin-top:.2rem}
+.small{font-size:.9rem}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>Overnight run 2: handoff</h1>
+<p class="lede">Halfway version. Built 2026-12-01 08:30 UTC. This is the halfway handoff. It is rebuilt from a data file, so the full version at the end of the night will replace it.</p>
+<div class="banner">Draft pull requests only. Nothing is merged, nothing is deployed, and everything ran on this computer with made-up data (the Addams household). The app is dark-only: its screenshots are dark. Light only shows up where a screenshot is of forced colours with a light system palette.</div>
+<div class="banner info">Pictures and recordings load from the <code>handoff-assets/</code> folder next to this page. <code>handoff-standalone.html</code> is the same page with the pictures inside the file.</div>
+<ul class="toc">
+<li><a href="#glance">At a glance</a></li><li><a href="#done">What got done</a></li><li><a href="#fit">How it fits</a></li><li><a href="#prs">Pull requests</a></li><li><a href="#shots">Screenshots</a></li><li><a href="#videos">Recordings</a></li><li><a href="#try">Try it yourself</a></li><li><a href="#import">The import</a></li><li><a href="#questions">Questions for you</a></li><li><a href="#skipped">Skipped</a></li><li><a href="#issues">Issue table</a></li>
+</ul>
+
+<h2 id="glance">At a glance</h2>
+<ul><li>Nine draft pull requests are open. Nothing is merged and nothing was deployed.</li><li>Eight of the nine are stacked or independent screens and server work. The ninth is the big history import tool.</li><li>Everything ran on this computer only, on made-up data (the Addams household). No Cloudflare, no Google Sheet, no bank.</li><li>The import tool has never seen a real download. Your first real run may need fixes.</li><li>Still being built: desktop menu, Reconcile page, the states pass, wiring the local server, the end-to-end tests and the exit checks.</li></ul>
+<p>Tasks: <strong>10 of 17</strong> done. <span class="dim">Not counting your answers being posted, which is also done.</span></p>
+<ul class="tasks"><li><span class="mono">0</span> <span class="chip ok">done</span> Post your answers on the issues, close the answered ones <span class="dim">(comments only)</span></li><li><span class="mono">1</span> <span class="chip ok">done</span> Quick check of yesterday's answers <a href="https://github.com/benweese/home-budget/pull/60">PR 60</a></li><li><span class="mono">2</span> <span class="chip ok">done</span> Data side: phone link, tag spellings, Member pull facts, avatar key, set-aside check <a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></li><li><span class="mono">9</span> <span class="chip ok">done</span> Server: Reconcile lists, button routes, undo route, who-added mark <a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></li><li><span class="mono">3a</span> <span class="chip ok">done</span> Avatars for people <a href="https://github.com/benweese/home-budget/pull/64">PR 64</a></li><li><span class="mono">3</span> <span class="chip ok">done</span> Undo and Recently added <a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></li><li><span class="mono">4</span> <span class="chip ok">done</span> Move money form <a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></li><li><span class="mono">5</span> <span class="chip ok">done</span> Help, Emergency, &quot;If Budget Ben breaks&quot; <a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></li><li><span class="mono">11</span> <span class="chip ok">done</span> Hourly job dispatcher <a href="https://github.com/benweese/home-budget/pull/62">PR 62</a></li><li><span class="mono">10</span> <span class="chip ok">done</span> History import, one-time check, reconcile compare <a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></li><li><span class="mono">6</span> <span class="chip ">in progress</span> Desktop menu, desktop-only card, layout link <span class="dim">(next in the stack)</span></li><li><span class="mono">7</span> <span class="chip ">not yet</span> Reconcile page and buttons</li><li><span class="mono">8</span> <span class="chip ">not yet</span> States and accessibility pass</li><li><span class="mono">14</span> <span class="chip ">not yet</span> Local-server data source wiring and browser check</li><li><span class="mono">12</span> <span class="chip ">not yet</span> End-to-end tests for Partner's page</li><li><span class="mono">13</span> <span class="chip ">not yet</span> End-to-end tests for the dashboard and Reconcile</li><li><span class="mono">15</span> <span class="chip ">not yet</span> Exit checks and docs updates (Phases 14, 17, 18)</li></ul>
+
+<h2 id="done">What got done, in plain English</h2>
+<section class="card"><h3>Yesterday's answers are all in the code <span class="dim"><a href="https://github.com/benweese/home-budget/pull/60">PR 60</a></span></h3><ul><li>Checked each answer against the code. Most were already there; the gaps are fixed.</li><li>Venmo notes are the member's job: the admin sees no needs-a-note box and cannot save one.</li><li>The &quot;Checking today&quot; tile now shows the end-of-day balance, with the bank's posted balance beside it (&quot;In the bank: ...&quot;).</li><li>The optional spending limit is now the Settings row add_sanity_cap.</li><li>Old test wording that named a payment app you dropped is gone.</li></ul></section><section class="card"><h3>The data behind five small things <span class="dim"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></span></h3><ul><li>The admin's phone number lives in one Settings row. Both people only ever get a ready-made text-message link, never the number.</li><li>Other spellings of note tags (like &quot;grocery&quot;) are stored as data, one Settings row. The screen to edit them comes later.</li><li>A Member's page carries fewer facts about bank pulls: one &quot;trouble&quot; flag and the last-updated time.</li><li>Each person can have an avatar key (one of six built-in badges). Empty means &quot;show initials&quot;.</li><li>A warning shows on the admin's job-health line if the mortgage set-aside amount isn't filled in.</li></ul></section><section class="card"><h3>Reconcile lists, buttons and undo on the server <span class="dim"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></span></h3><ul><li>The Reconcile data now lists &quot;Not at bank&quot; and &quot;Didn't post&quot;, worked out from the entries.</li><li>Admin-only buttons: Still coming, Skip this one, Ended, Drop this?. A Member is refused.</li><li>An undo route for Add it: allowed for the person who added it or the admin, only while the entry is still unlocked and unchanged.</li><li>Nothing is ever deleted. Undone entries are archived, with an audit line.</li></ul></section><section class="card"><h3>Avatars for people <span class="dim"><a href="https://github.com/benweese/home-budget/pull/64">PR 64</a></span></h3><ul><li>Six original round badges drawn as small inline SVG shapes (diamond, moon, leaf, waves, sparkle, hills). No faces, no images downloaded.</li><li>Shown on the &quot;Log in as Gomez / Morticia&quot; demo buttons and next to the signed-in name in the header.</li><li>No avatar set: the person's initials in a badge of the same size.</li><li>Decoration only: the name is always written beside it, and it works in forced colours and Increase Contrast.</li></ul></section><section class="card"><h3>Undo and a &quot;Recently added&quot; list on Partner's page <span class="dim"><a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></span></h3><ul><li>After &quot;Add it&quot;, the message offers Undo. A &quot;Recently added&quot; list sits under the form (last 14 days, newest first, at most 10).</li><li>Each row says who added it and offers Undo only to them or the admin. Locked or changed rows say why in words.</li><li>A private envelope's entry just reads &quot;Private&quot;.</li></ul></section><section class="card"><h3>Move money between envelopes <span class="dim"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></span></h3><ul><li>A &quot;Move money&quot; form on Partner's page: From, To and how much, for this week only.</li><li>Mistakes are caught on each field before anything is sent (nothing picked, same envelope twice, more than is left).</li><li>Also checked the Updated line, the needs-a-note list and the Text button against their checklist: no code gaps, three tests added.</li></ul></section><section class="card"><h3>Help, Emergency and the &quot;If Budget Ben breaks&quot; card <span class="dim"><a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></span></h3><ul><li>A plain-words Help page, an Emergency page and a five-step card. Both pages open even if the data can't load.</li><li>The Emergency page says what to do if the admin can't be reached and points to the household emergency password vault. It names nothing else about it.</li><li>Linked from the end of Partner's page and the admin's dashboard.</li><li>The words are a draft. You and Partner need to read them.</li></ul></section><section class="card"><h3>Hourly job dispatcher <span class="dim"><a href="https://github.com/benweese/home-budget/pull/62">PR 62</a></span></h3><ul><li>One hourly trigger looks at the household's local time and works out which jobs are due: the four daily bank pulls, the job-health check and the nightly backup.</li><li>Tested through clock changes (spring forward, fall back), a missed hour and two triggers at once.</li><li>The job bodies are stubs. Nothing is scheduled on Cloudflare.</li></ul></section><section class="card"><h3>The spreadsheet history import <span class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></span></h3><ul><li>A local-only tool: it reads the Excel download of the Sheet and fills the local database with the history.</li><li>It runs a one-time check (every row loaded or rejected with a reason, counts per tab, balance of every day against the month tabs) and ends in PASS or FAIL.</li><li>It prints a review list after every run, and a compare that runs the app's own bank reconcile once as a dry run next to the Sheet's marks.</li><li>Safe to run again and again: a re-run archives the earlier import and loads the new one. It refuses anything that is not the local database.</li></ul></section>
+<h3>Still being built</h3>
+<ul><li>Desktop menu and the &quot;this screen is desktop only&quot; card (only the admin sees Reconcile).</li><li>The Reconcile page and its buttons (the server half is done in the server PR).</li><li>The states and accessibility pass on both pages and Reconcile, plus the two small fixes from last night (the &quot;Below zero&quot; label on the chart, and an empty dashboard that says &quot;Not okay&quot;).</li><li>Wiring the local-server data source for undo, the recent list, moves and the Reconcile buttons.</li><li>End-to-end tests for both pages and Reconcile, then the exit checks and docs updates for Phases 14, 17 and 18.</li></ul>
+
+<h2 id="fit">How the pieces fit together</h2>
+<p>Money rules live in one place (core) and every page reads through a small data-source interface. It uses mock data today and the local API next. The server decides who may do what (Member or Admin).</p>
+<div class="diagram" role="img" aria-label="Diagram of how the import, local server, money rules and web app fit together"><pre class="mermaid" id="m-arch">flowchart TB
+  subgraph tools[&quot;On this computer only&quot;]
+    xlsx[&quot;Sheet download .xlsx&lt;br/&gt;+ household file&lt;br/&gt;+ bank lines CSV&quot;]
+    imp[&quot;History import&lt;br/&gt;PR 67&quot;]
+    rep[&quot;Reports folder&lt;br/&gt;outside every repo&quot;]
+  end
+  subgraph server[&quot;Local server&quot;]
+    db[(&quot;Local database&quot;)]
+    api[&quot;API with roles&lt;br/&gt;Member or Admin&lt;br/&gt;PR 61, 63&quot;]
+    jobs[&quot;Hourly job dispatcher&lt;br/&gt;PR 62&quot;]
+  end
+  subgraph core[&quot;Money rules in core&quot;]
+    rules[&quot;Rules and page view models&lt;br/&gt;PR 60, 61, 63, 65, 66, 68&quot;]
+  end
+  subgraph web[&quot;Web app&quot;]
+    ds[&quot;Data source&lt;br/&gt;mock data now, API next&quot;]
+    partner[&quot;Partner's page&lt;br/&gt;Add it, Undo, Recently added, Move money&lt;br/&gt;PR 65, 66&quot;]
+    help[&quot;Help and Emergency&lt;br/&gt;PR 68&quot;]
+    dash[&quot;Admin's dashboard and Reconcile&lt;br/&gt;Reconcile page to come&quot;]
+    av[&quot;Avatars&lt;br/&gt;PR 64&quot;]
+  end
+  xlsx --&gt; imp
+  imp --&gt; db
+  imp -.-&gt; rep
+  db &lt;--&gt; api
+  jobs --&gt; db
+  api --&gt; rules
+  rules --&gt; ds
+  ds --&gt; partner
+  ds --&gt; help
+  ds --&gt; dash
+  av --&gt; partner
+  av --&gt; dash</pre></div>
+<details class="astext"><summary>Diagram as text</summary><pre>flowchart TB
+  subgraph tools[&quot;On this computer only&quot;]
+    xlsx[&quot;Sheet download .xlsx&lt;br/&gt;+ household file&lt;br/&gt;+ bank lines CSV&quot;]
+    imp[&quot;History import&lt;br/&gt;PR 67&quot;]
+    rep[&quot;Reports folder&lt;br/&gt;outside every repo&quot;]
+  end
+  subgraph server[&quot;Local server&quot;]
+    db[(&quot;Local database&quot;)]
+    api[&quot;API with roles&lt;br/&gt;Member or Admin&lt;br/&gt;PR 61, 63&quot;]
+    jobs[&quot;Hourly job dispatcher&lt;br/&gt;PR 62&quot;]
+  end
+  subgraph core[&quot;Money rules in core&quot;]
+    rules[&quot;Rules and page view models&lt;br/&gt;PR 60, 61, 63, 65, 66, 68&quot;]
+  end
+  subgraph web[&quot;Web app&quot;]
+    ds[&quot;Data source&lt;br/&gt;mock data now, API next&quot;]
+    partner[&quot;Partner's page&lt;br/&gt;Add it, Undo, Recently added, Move money&lt;br/&gt;PR 65, 66&quot;]
+    help[&quot;Help and Emergency&lt;br/&gt;PR 68&quot;]
+    dash[&quot;Admin's dashboard and Reconcile&lt;br/&gt;Reconcile page to come&quot;]
+    av[&quot;Avatars&lt;br/&gt;PR 64&quot;]
+  end
+  xlsx --&gt; imp
+  imp --&gt; db
+  imp -.-&gt; rep
+  db &lt;--&gt; api
+  jobs --&gt; db
+  api --&gt; rules
+  rules --&gt; ds
+  ds --&gt; partner
+  ds --&gt; help
+  ds --&gt; dash
+  av --&gt; partner
+  av --&gt; dash</pre></details>
+
+<h2 id="prs">Pull requests, in merge order</h2>
+<ul><li>Merge in this order: 60, then 61, then 63, then 64, then 65, then 66, then 68. The next screens (desktop menu, Reconcile page, states pass) will stack on 68.</li><li>62 can go in at any time: it starts from main.</li><li>67 can go in any time after 61: it needs the avatar and phone data from 61.</li><li>The repo is squash-only. After each squash merge the next PR in the stack has to pick up main again (git merge origin/main in its branch) or have its base changed to main, or it will show conflicts.</li></ul>
+<table class="prs"><thead><tr><th>Order</th><th>Pull request</th><th>What it does</th><th>Stack</th></tr></thead><tbody><tr><td data-label="Merge order">1</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/60" class="mono">https://github.com/benweese/home-budget/pull/60</a><br>Venmo notes are the member's, checking tile shows the bank balance, add_sanity_cap<br><span class="chip">Draft</span> <span class="dim">CI: 10 passed, 1 skipped</span></td>
+<td data-label="What it does">Quick check of yesterday's answers; fixes the gaps (Venmo is Partner-only, checking tile, spending-limit key).</td>
+<td data-label="Stack">First in the stack: starts from main.<br><span class="dim mono">fix/todays-answers onto main</span></td></tr><tr><td data-label="Merge order">2</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/61" class="mono">https://github.com/benweese/home-budget/pull/61</a><br>Data side of avatars, admin phone link, tag spellings, Member pull facts and the set-aside check<br><span class="chip">Draft</span> <span class="dim">CI: 7 passed, 1 skipped</span></td>
+<td data-label="What it does">No new screens: the data for avatars, the text-message link, tag spellings, a Member's smaller pull facts and the set-aside warning.</td>
+<td data-label="Stack">Stacked on PR 60.<br><span class="dim mono">feat/data-side-avatars-phone onto fix/todays-answers</span></td></tr><tr><td data-label="Merge order">3</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/63" class="mono">https://github.com/benweese/home-budget/pull/63</a><br>Reconcile lists and buttons, and undo after Add it, on the server<br><span class="chip">Draft</span> <span class="dim">CI: 7 passed, 1 skipped</span></td>
+<td data-label="What it does">Server half of the Reconcile page and of Undo: Not at bank, Didn't post, four admin-only buttons, and an undo route.</td>
+<td data-label="Stack">Stacked on PR 61.<br><span class="dim mono">feat/server-reconcile-undo onto feat/data-side-avatars-phone</span></td></tr><tr><td data-label="Merge order">4</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/64" class="mono">https://github.com/benweese/home-budget/pull/64</a><br>Avatars for people (inline badges, login buttons, header)<br><span class="chip">Draft</span> <span class="dim">CI: 13 passed, 2 skipped</span></td>
+<td data-label="What it does">Six original badges, an initials badge, the demo login buttons and a &quot;Signed in as&quot; header line.</td>
+<td data-label="Stack">Stacked on PR 63.<br><span class="dim mono">feat/avatars onto feat/server-reconcile-undo</span></td></tr><tr><td data-label="Merge order">5</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/65" class="mono">https://github.com/benweese/home-budget/pull/65</a><br>Undo after Add it and a Recently added list on Partner's page<br><span class="chip">Draft</span> <span class="dim">CI: 7 passed, 1 skipped</span></td>
+<td data-label="What it does">Undo in the &quot;Added&quot; message and a &quot;Recently added&quot; list under the form.</td>
+<td data-label="Stack">Stacked on PR 64.<br><span class="dim mono">feat/undo-recently-added onto feat/avatars</span></td></tr><tr><td data-label="Merge order">6</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/66" class="mono">https://github.com/benweese/home-budget/pull/66</a><br>Move money form on Partner's page<br><span class="chip">Draft</span> <span class="dim">CI: 6 passed, 1 skipped</span></td>
+<td data-label="What it does">A &quot;Move money&quot; form (From, To, how much) for this week only, with a plain-words message on each bad field.</td>
+<td data-label="Stack">Stacked on PR 65.<br><span class="dim mono">feat/envelope-move-form onto feat/undo-recently-added</span></td></tr><tr><td data-label="Merge order">7</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/68" class="mono">https://github.com/benweese/home-budget/pull/68</a><br>Help and Emergency pages with an &quot;If it breaks&quot; card<br><span class="chip">Draft</span> <span class="dim">CI: 7 passed, 1 skipped</span></td>
+<td data-label="What it does">Help page, Emergency page and the five-step card, linked from the end of Partner's page and the dashboard.</td>
+<td data-label="Stack">Stacked on PR 66.<br><span class="dim mono">feat/help-emergency onto feat/envelope-move-form</span></td></tr><tr><td data-label="Merge order">any time</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/62" class="mono">https://github.com/benweese/home-budget/pull/62</a><br>Hourly job dispatcher (core logic + stub Worker wiring)<br><span class="chip">Draft</span> <span class="dim">CI: 10 passed, 1 skipped</span></td>
+<td data-label="What it does">Works out which jobs are due this hour from the household's local time; job bodies are stubs.</td>
+<td data-label="Stack">Independent: starts from main, merge any time.<br><span class="dim mono">feat/hourly-dispatcher onto main</span></td></tr><tr><td data-label="Merge order">after 61</td>
+<td data-label="Pull request"><a href="https://github.com/benweese/home-budget/pull/67" class="mono">https://github.com/benweese/home-budget/pull/67</a><br>One-time spreadsheet history import with a check, a review list and a reconcile compare<br><span class="chip">Draft</span> <span class="dim">CI: 6 passed, 1 skipped</span></td>
+<td data-label="What it does">The Sheet-download import, the one-time check and the reconcile compare report. Big: about 10,400 added lines in 57 files.</td>
+<td data-label="Stack">Stacked on PR 61: merge after it.<br><span class="dim mono">feat/history-import onto feat/data-side-avatars-phone</span></td></tr></tbody></table>
+<h3>The stack</h3>
+<p>Solid arrows: merge in that order. Dashed boxes can go any time (62) or after 61 (67). The dotted box is the next screens, still being built.</p>
+<div class="diagram" role="img" aria-label="Diagram of the pull request stack and merge order"><pre class="mermaid" id="m-stack">flowchart TB
+  main[&quot;main&quot;]
+  p60[&quot;60: Venmo notes are the member's, checking til..&quot;]
+  p61[&quot;61: Data side of avatars, admin phone link, ta..&quot;]
+  p63[&quot;63: Reconcile lists and buttons, and undo afte..&quot;]
+  p64[&quot;64: Avatars for people (inline badges, login b..&quot;]
+  p65[&quot;65: Undo after Add it and a Recently added lis..&quot;]
+  p66[&quot;66: Move money form on Partner's page&quot;]
+  p68[&quot;68: Help and Emergency pages with an 'If it br..&quot;]
+  p62[&quot;62: Hourly job dispatcher (core logic + stub W..&quot;]
+  p67[&quot;67: One-time spreadsheet history import with a..&quot;]
+  main --&gt; p60
+  p60 --&gt; p61
+  p61 --&gt; p63
+  p63 --&gt; p64
+  p64 --&gt; p65
+  p65 --&gt; p66
+  p66 --&gt; p68
+  later[&quot;Desktop menu, Reconcile page, states pass&lt;br/&gt;to come, stacked on top&quot;]
+  p68 -.-&gt; later
+  main --&gt; p62
+  p61 --&gt; p67
+  classDef free stroke-dasharray: 5 3
+  classDef todo stroke-dasharray: 2 4
+  class p62,p67 free
+  class later todo</pre></div>
+<details class="astext"><summary>Diagram as text</summary><pre>flowchart TB
+  main[&quot;main&quot;]
+  p60[&quot;60: Venmo notes are the member's, checking til..&quot;]
+  p61[&quot;61: Data side of avatars, admin phone link, ta..&quot;]
+  p63[&quot;63: Reconcile lists and buttons, and undo afte..&quot;]
+  p64[&quot;64: Avatars for people (inline badges, login b..&quot;]
+  p65[&quot;65: Undo after Add it and a Recently added lis..&quot;]
+  p66[&quot;66: Move money form on Partner's page&quot;]
+  p68[&quot;68: Help and Emergency pages with an 'If it br..&quot;]
+  p62[&quot;62: Hourly job dispatcher (core logic + stub W..&quot;]
+  p67[&quot;67: One-time spreadsheet history import with a..&quot;]
+  main --&gt; p60
+  p60 --&gt; p61
+  p61 --&gt; p63
+  p63 --&gt; p64
+  p64 --&gt; p65
+  p65 --&gt; p66
+  p66 --&gt; p68
+  later[&quot;Desktop menu, Reconcile page, states pass&lt;br/&gt;to come, stacked on top&quot;]
+  p68 -.-&gt; later
+  main --&gt; p62
+  p61 --&gt; p67
+  classDef free stroke-dasharray: 5 3
+  classDef todo stroke-dasharray: 2 4
+  class p62,p67 free
+  class later todo</pre></details>
+<h3>Review and checks</h3>
+<table><thead><tr><th>PR</th><th>Review</th><th>Tests</th><th>Accessibility check</th><th>If it goes wrong</th></tr></thead><tbody><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/60">PR 60</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">1842 passed</td><td data-label="Accessibility check">app:a11y clean (293 checks)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">1905 passed</td><td data-label="Accessibility check">not run (no UI change)</td><td data-label="Undo-ability">one-way for the data (additive migration)</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">1974 passed</td><td data-label="Accessibility check">not run (no UI change)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/64">PR 64</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">1977 passed</td><td data-label="Accessibility check">app:a11y clean (293 checks)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">2122 passed</td><td data-label="Accessibility check">app:a11y clean (332 checks)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">2174 passed</td><td data-label="Accessibility check">app:a11y clean (361 checks)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></td><td data-label="Review">self-review only (not independent yet)</td><td data-label="Tests">2251 passed</td><td data-label="Accessibility check">app:a11y clean (435 checks)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/62">PR 62</a></td><td data-label="Review">fresh-context review, findings fixed</td><td data-label="Tests">1895 passed</td><td data-label="Accessibility check">not run (no UI change)</td><td data-label="Undo-ability">two-way</td></tr><tr><td data-label="PR"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></td><td data-label="Review">self-review only (not independent yet)</td><td data-label="Tests">2045 passed (browser project could not start in that sandbox)</td><td data-label="Accessibility check">not run (no UI change)</td><td data-label="Undo-ability">two-way (tooling only)</td></tr></tbody></table>
+
+<h2 id="shots">Screenshots</h2>
+<p>Phone (390px or 360px wide) and desktop, in the app's dark look, plus Increase Contrast, forced colours and large text where it matters. The app has no light mode, so there are no light page shots; "light" only appears as a forced-colours palette. Long pictures scroll inside their frame. On a phone, wide desktop pictures scroll sideways inside their frame, so the page itself never does.</p>
+<section class="card"><h3 id="shots-3a-avatars">Avatars <span class="dim"><a href="https://github.com/benweese/home-budget/pull/64">PR 64</a></span></h3><p>Login buttons, header and menu, in dark, Increase Contrast and forced colours (dark and light system palettes).</p><div class="subject"><h4>The People section of the component gallery</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3a-avatars/gallery-people-phone-large-text.png" class="imglink"><img src="handoff-assets/3a-avatars/gallery-people-phone-large-text.png" alt="Gallery people: Phone, Large text" width="360" height="803" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Large text <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/gallery-people-dark.png" class="imglink"><img src="handoff-assets/3a-avatars/gallery-people-dark.png" alt="Gallery people: Dark" width="968" height="466" loading="lazy" decoding="async"></a></div>
+<figcaption>Dark <span class="dim">(968px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/gallery-people-forced-colours.png" class="imglink"><img src="handoff-assets/3a-avatars/gallery-people-forced-colours.png" alt="Gallery people: Forced colours" width="968" height="466" loading="lazy" decoding="async"></a></div>
+<figcaption>Forced colours <span class="dim">(968px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/gallery-people-increase-contrast.png" class="imglink"><img src="handoff-assets/3a-avatars/gallery-people-increase-contrast.png" alt="Gallery people: Increase Contrast" width="968" height="466" loading="lazy" decoding="async"></a></div>
+<figcaption>Increase Contrast <span class="dim">(968px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Header with an avatar</h4><div class="shots"><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/header-avatar-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/header-avatar-phone.png" alt="Header avatar: Phone, Dark (the app's only look)" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark (the app's only look) <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/header-avatar-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/header-avatar-desktop.png" alt="Header avatar: Desktop, Dark (the app's only look)" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark (the app's only look) <span class="dim">(1280px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Header with initials only</h4><div class="shots"><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/header-initials-only-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/header-initials-only-phone.png" alt="Header initials only: Phone, Dark (the app's only look)" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark (the app's only look) <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/header-initials-only-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/header-initials-only-desktop.png" alt="Header initials only: Desktop, Dark (the app's only look)" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark (the app's only look) <span class="dim">(1280px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Demo login buttons with avatars</h4><div class="shots"><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-dark-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-dark-phone.png" alt="Login buttons: Phone, Dark" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-forced-colours-dark-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-forced-colours-dark-phone.png" alt="Login buttons: Phone, Forced colours, dark palette" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours, dark palette <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-forced-colours-light-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-forced-colours-light-phone.png" alt="Login buttons: Phone, Forced colours, light palette" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours, light palette <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-increase-contrast-phone.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-increase-contrast-phone.png" alt="Login buttons: Phone, Increase Contrast" width="390" height="279" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Increase Contrast <span class="dim">(390px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-dark-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-dark-desktop.png" alt="Login buttons: Desktop, Dark" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-forced-colours-dark-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-forced-colours-dark-desktop.png" alt="Login buttons: Desktop, Forced colours, dark palette" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours, dark palette <span class="dim">(1280px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-forced-colours-light-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-forced-colours-light-desktop.png" alt="Login buttons: Desktop, Forced colours, light palette" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours, light palette <span class="dim">(1280px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/login-buttons-increase-contrast-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/login-buttons-increase-contrast-desktop.png" alt="Login buttons: Desktop, Increase Contrast" width="1280" height="92" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Increase Contrast <span class="dim">(1280px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Menu open, avatar</h4><div class="shots"><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/menu-open-avatar-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/menu-open-avatar-desktop.png" alt="Menu open avatar: Desktop, Dark (the app's only look)" width="1280" height="420" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark (the app's only look) <span class="dim">(1280px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Menu open, initials only</h4><div class="shots"><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3a-avatars/menu-open-initials-desktop.png" class="imglink"><img src="handoff-assets/3a-avatars/menu-open-initials-desktop.png" alt="Menu open initials: Desktop, Dark (the app's only look)" width="1280" height="420" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark (the app's only look) <span class="dim">(1280px wide)</span></figcaption>
+</figure></div></div></section><section class="card"><h3 id="shots-3-undo">Undo and Recently added <span class="dim"><a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></span></h3><p>Empty, one row and many rows; undo from the message and from the list; large text, Increase Contrast and forced colours.</p><div class="subject"><h4>Every state on the component gallery</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/gallery-recently-added-states-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/gallery-recently-added-states-phone-dark.png" alt="Gallery recently added states: Phone, Dark" width="360" height="3933" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>Recently added: nothing yet</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-empty-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-empty-phone-dark.png" alt="Recently added empty: Phone, Dark" width="360" height="190" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-empty-phone-forced-colours.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-empty-phone-forced-colours.png" alt="Recently added empty: Phone, Forced colours" width="360" height="190" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-empty-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-empty-desktop-dark.png" alt="Recently added empty: Desktop, Dark" width="735" height="142" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(735px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Recently added: many rows (admin's view)</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-admin-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-admin-phone-dark.png" alt="Recently added many admin: Phone, Dark" width="360" height="1092" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-admin-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-admin-desktop-dark.png" alt="Recently added many admin: Desktop, Dark" width="735" height="948" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(735px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>Recently added: many rows (Morticia's view)</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-phone-dark.png" alt="Recently added many: Phone, Dark" width="360" height="1084" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-phone-forced-colours.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-phone-forced-colours.png" alt="Recently added many: Phone, Forced colours" width="360" height="1084" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-phone-increase-contrast.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-phone-increase-contrast.png" alt="Recently added many: Phone, Increase Contrast" width="360" height="1084" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Increase Contrast <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-phone-large-text.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-phone-large-text.png" alt="Recently added many: Phone, Large text" width="360" height="3182" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Large text <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-many-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-many-desktop-dark.png" alt="Recently added many: Desktop, Dark" width="735" height="892" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(735px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Recently added: one row</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-one-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-one-phone-dark.png" alt="Recently added one: Phone, Dark" width="360" height="300" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3-undo/recently-added-one-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/recently-added-one-desktop-dark.png" alt="Recently added one: Desktop, Dark" width="735" height="276" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(735px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>After pressing Undo in the message</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3-undo/undo-done-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-done-phone-dark.png" alt="Undo done: Phone, Dark" width="390" height="2155" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/3-undo/undo-done-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-done-desktop-dark.png" alt="Undo done: Desktop, Dark" width="1280" height="1431" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>After pressing Undo on a row in the list</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/3-undo/undo-from-list-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-from-list-phone-dark.png" alt="Undo from list: Phone, Dark" width="360" height="977" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/3-undo/undo-from-list-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-from-list-desktop-dark.png" alt="Undo from list: Desktop, Dark" width="735" height="762" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(735px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Undo offered right after Add it</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/3-undo/undo-offered-after-add-it-phone-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-offered-after-add-it-phone-dark.png" alt="Undo offered after add it: Phone, Dark" width="390" height="2321" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/3-undo/undo-offered-after-add-it-desktop-dark.png" class="imglink"><img src="handoff-assets/3-undo/undo-offered-after-add-it-desktop-dark.png" alt="Undo offered after add it: Desktop, Dark" width="1280" height="1621" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div></section><section class="card"><h3 id="shots-4-move">Move money <span class="dim"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></span></h3><p>The empty form, a move that works, and each kind of bad input.</p><div class="subject"><h4>Bad input: nothing picked</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-nothing-picked-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-nothing-picked-phone-dark.png" alt="Move bad input nothing picked: Phone, Dark" width="360" height="598" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-nothing-picked-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-nothing-picked-desktop-dark.png" alt="Move bad input nothing picked: Desktop, Dark" width="490" height="550" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Bad input, other display settings</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-phone-forced-colours.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-phone-forced-colours.png" alt="Move bad input: Phone, Forced colours" width="360" height="598" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-phone-increase-contrast.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-phone-increase-contrast.png" alt="Move bad input: Phone, Increase Contrast" width="360" height="598" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Increase Contrast <span class="dim">(360px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Bad input: the same envelope twice</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-same-envelope-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-same-envelope-phone-dark.png" alt="Move bad input same envelope: Phone, Dark" width="360" height="550" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-same-envelope-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-same-envelope-desktop-dark.png" alt="Move bad input same envelope: Desktop, Dark" width="490" height="526" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Bad input: more than is left</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-too-much-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-too-much-phone-dark.png" alt="Move bad input too much: Phone, Dark" width="360" height="526" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-bad-input-too-much-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-bad-input-too-much-desktop-dark.png" alt="Move bad input too much: Desktop, Dark" width="490" height="502" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>The form, untouched</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-form-idle-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-form-idle-phone-dark.png" alt="Move form idle: Phone, Dark" width="360" height="502" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-form-idle-phone-forced-colours.png" class="imglink"><img src="handoff-assets/4-move/move-form-idle-phone-forced-colours.png" alt="Move form idle: Phone, Forced colours" width="360" height="502" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-form-idle-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-form-idle-desktop-dark.png" alt="Move form idle: Desktop, Dark" width="490" height="478" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Refused: the numbers are out of date</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-refused-stale-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-refused-stale-phone-dark.png" alt="Move refused stale: Phone, Dark" width="360" height="618" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-refused-stale-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-refused-stale-desktop-dark.png" alt="Move refused stale: Desktop, Dark" width="490" height="570" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>A move that works</h4><div class="shots"><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-works-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-works-phone-dark.png" alt="Move works: Phone, Dark" width="360" height="590" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/4-move/move-works-phone-forced-colours.png" class="imglink"><img src="handoff-assets/4-move/move-works-phone-forced-colours.png" alt="Move works: Phone, Forced colours" width="360" height="590" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span></figcaption>
+</figure><figure class="shot" style="max-width:490px">
+<div class="frame"><a href="handoff-assets/4-move/move-works-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-works-desktop-dark.png" alt="Move works: Desktop, Dark" width="490" height="542" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(490px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>A move that works, whole page</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/4-move/move-works-whole-page-phone-dark.png" class="imglink"><img src="handoff-assets/4-move/move-works-whole-page-phone-dark.png" alt="Move works whole page: Phone, Dark" width="390" height="2672" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/4-move/move-works-whole-page-desktop-dark.png" class="imglink"><img src="handoff-assets/4-move/move-works-whole-page-desktop-dark.png" alt="Move works whole page: Desktop, Dark" width="1280" height="1717" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div></section><section class="card"><h3 id="shots-5-help">Help and Emergency <span class="dim"><a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></span></h3><p>The Help page, the Emergency page, the five-step card, the footer links, and the version with no admin name available.</p><div class="subject"><h4>The card at the end of Emergency</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-emergency-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-emergency-phone-dark.png" alt="Breaks card emergency: Phone, Dark" width="360" height="904" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-emergency-phone-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-emergency-phone-forced-colours.png" alt="Breaks card emergency: Phone, Forced colours" width="360" height="904" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-emergency-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-emergency-desktop-dark.png" alt="Breaks card emergency: Desktop, Dark" width="704" height="574" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(704px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-emergency-desktop-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-emergency-desktop-forced-colours.png" alt="Breaks card emergency: Desktop, Forced colours" width="704" height="574" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours <span class="dim">(704px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>&quot;If Budget Ben breaks&quot; card, at the end of Help</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-help-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-help-phone-dark.png" alt="Breaks card help: Phone, Dark" width="360" height="919" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-help-phone-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-help-phone-forced-colours.png" alt="Breaks card help: Phone, Forced colours" width="360" height="919" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-help-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-help-desktop-dark.png" alt="Breaks card help: Desktop, Dark" width="704" height="618" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(704px wide)</span></figcaption>
+</figure><figure class="shot wide">
+<div class="frame"><a href="handoff-assets/5-help/breaks-card-help-desktop-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/breaks-card-help-desktop-forced-colours.png" alt="Breaks card help: Desktop, Forced colours" width="704" height="618" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours <span class="dim">(704px wide)</span></figcaption>
+</figure></div></div><div class="subject"><h4>Emergency page</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/emergency-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/emergency-phone-dark.png" alt="Emergency: Phone, Dark" width="390" height="2606" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/emergency-phone-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/emergency-phone-forced-colours.png" alt="Emergency: Phone, Forced colours" width="390" height="2606" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/emergency-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/emergency-desktop-dark.png" alt="Emergency: Desktop, Dark" width="1280" height="1759" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/emergency-desktop-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/emergency-desktop-forced-colours.png" alt="Emergency: Desktop, Forced colours" width="1280" height="1759" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>Emergency page when the data couldn't load (says &quot;the admin&quot;)</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/emergency-no-data-the-admin-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/emergency-no-data-the-admin-phone-dark.png" alt="Emergency no data the admin: Phone, Dark" width="390" height="2790" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/emergency-no-data-the-admin-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/emergency-no-data-the-admin-desktop-dark.png" alt="Emergency no data the admin: Desktop, Dark" width="1280" height="1847" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>The same links at the end of the dashboard</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/footer-links-dashboard-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/footer-links-dashboard-phone-dark.png" alt="Footer links dashboard: Phone, Dark" width="390" height="2660" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/footer-links-dashboard-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/footer-links-dashboard-desktop-dark.png" alt="Footer links dashboard: Desktop, Dark" width="1280" height="2091" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>&quot;Help and emergency&quot; links at the end of Partner's page</h4><div class="shots"><figure class="shot tall" style="max-width:360px">
+<div class="frame"><a href="handoff-assets/5-help/footer-links-partner-page-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/footer-links-partner-page-phone-dark.png" alt="Footer links partner page: Phone, Dark" width="360" height="2200" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(360px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/footer-links-partner-page-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/footer-links-partner-page-desktop-dark.png" alt="Footer links partner page: Desktop, Dark" width="1248" height="1452" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1248px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>Help page, as the admin</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/help-admin-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/help-admin-phone-dark.png" alt="Help admin: Phone, Dark" width="390" height="5486" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/help-admin-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/help-admin-desktop-dark.png" alt="Help admin: Desktop, Dark" width="1280" height="3745" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div><div class="subject"><h4>Help page</h4><div class="shots"><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/help-phone-dark.png" class="imglink"><img src="handoff-assets/5-help/help-phone-dark.png" alt="Help: Phone, Dark" width="390" height="5680" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Dark <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot tall" style="max-width:390px">
+<div class="frame"><a href="handoff-assets/5-help/help-phone-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/help-phone-forced-colours.png" alt="Help: Phone, Forced colours" width="390" height="5700" loading="lazy" decoding="async"></a></div>
+<figcaption>Phone, Forced colours <span class="dim">(390px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/help-desktop-dark.png" class="imglink"><img src="handoff-assets/5-help/help-desktop-dark.png" alt="Help: Desktop, Dark" width="1280" height="3909" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Dark <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure><figure class="shot wide tall">
+<div class="frame"><a href="handoff-assets/5-help/help-desktop-forced-colours.png" class="imglink"><img src="handoff-assets/5-help/help-desktop-forced-colours.png" alt="Help: Desktop, Forced colours" width="1280" height="3929" loading="lazy" decoding="async"></a></div>
+<figcaption>Desktop, Forced colours <span class="dim">(1280px wide)</span> <span class="dim">Scroll inside the picture to see the rest.</span></figcaption>
+</figure></div></div></section><section class="card"><h3 id="shots-6-desktop-menu">Desktop menu and desktop-only card</h3><p class="dim">Not built yet. This section fills in when the screens arrive.</p></section><section class="card"><h3 id="shots-7-reconcile">Reconcile page</h3><p class="dim">Not built yet. This section fills in when the screens arrive.</p></section>
+<p class="dim">Still to come: the desktop menu, the desktop-only card, the Reconcile page (no runs, a clean run, items needing you, a Member refused).</p>
+
+<h2 id="videos">Short recordings</h2>
+<p>Silent, 10 to 30 seconds, from the phone layout.</p>
+<figure class="video"><video controls muted playsinline preload="metadata" src="handoff-assets/3-undo/add-it-then-undo-phone.webm"></video>
+<figcaption><strong>Add it, then Undo (phone)</strong> <span class="dim">Undo and Recently added, <a href="https://github.com/benweese/home-budget/pull/65">PR 65</a>. 0.8 MB, silent. <a href="handoff-assets/3-undo/add-it-then-undo-phone.webm">Open the file</a>.</span></figcaption></figure><figure class="video"><video controls muted playsinline preload="metadata" src="handoff-assets/4-move/envelope-move-bad-input-then-works-phone.webm"></video>
+<figcaption><strong>Move money: bad input, then a move that works (phone)</strong> <span class="dim">Move money, <a href="https://github.com/benweese/home-budget/pull/66">PR 66</a>. 0.8 MB, silent. <a href="handoff-assets/4-move/envelope-move-bad-input-then-works-phone.webm">Open the file</a>.</span></figcaption></figure><figure class="video"><video controls muted playsinline preload="metadata" src="handoff-assets/5-help/help-and-footer-links-phone.webm"></video>
+<figcaption><strong>The footer links, the Help page and the card (phone)</strong> <span class="dim">Help and Emergency, <a href="https://github.com/benweese/home-budget/pull/68">PR 68</a>. 1.0 MB, silent. <a href="handoff-assets/5-help/help-and-footer-links-phone.webm">Open the file</a>.</span></figcaption></figure>
+<p class="dim">Still to come: Reconcile "Didn't post" then "Still coming", and the menu.</p>
+
+<h2 id="try">Try it yourself</h2>
+<p>You are on Linux, so these use <code>xdg-open</code>. Requires Node 24.</p>
+<h3>See the screens (mock data, nothing saved)</h3>
+<p>The top of the screens stack is <code>feat/help-emergency</code>. It has PR 60, 61, 63, 64, 65, 66 and 68 in it. PR 62 and 67 are separate branches.</p>
+<pre><code>cd ~/code/home-budget
+git fetch origin
+git switch feat/help-emergency
+npm ci
+npm run app:build
+npm run dev:worker          # leave this running: serves the built app on port 8787</code></pre>
+<p>In another terminal:</p>
+<pre><code>xdg-open "http://localhost:8787/spend?as=member"     # Partner's page as Morticia
+xdg-open "http://localhost:8787/spend?mock=recent"   # Recently added with five rows
+xdg-open "http://localhost:8787/help"
+xdg-open "http://localhost:8787/emergency"
+xdg-open "http://localhost:8787/dashboard?as=admin"  # the admin's dashboard
+xdg-open "http://localhost:8787/gallery"             # every component state, avatars included</code></pre>
+<p class="dim">Switches on the address (mock build only): <code>?as=member|admin</code>, <code>?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked|recent</code>, <code>?avatars=none</code>, <code>?now=&lt;ISO time&gt;</code>.</p>
+<h3>See it against the local server instead</h3>
+<pre><code>npm run db:reset:local -w @home-budget/worker
+npm run app:build:local
+npm run dev:worker
+xdg-open "http://localhost:8787/dashboard?login=gomez"
+npm run dev:token -- morticia --curl /api/snapshot/partner   # prints a ready curl command</code></pre>
+<p class="dim">On the real local server the Recently added list is empty for now (the wiring step is not done yet).</p>
+<h3>Run the checks</h3>
+<pre><code>npm test && npm run lint && npm run typecheck && npm run format:check
+npm run app:build && npm run app:a11y    # about 12 minutes</code></pre>
+<h3>One branch at a time, and what to click</h3>
+<details class="card"><summary>PR 60: Venmo notes are the member's, checking tile shows the bank balance, ..</summary>
+<p>Branch: <code>fix/todays-answers</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch fix/todays-answers
+npm ci</code></pre>
+<ul><li>Open /spend?as=member and save a note on a Venmo payment that needs one.</li><li>Open /spend?as=admin: there is no needs-a-note box.</li><li>Open /dashboard?as=admin: the Checking today tile has &quot;In the bank: ...&quot; under the big number.</li></ul></details><details class="card"><summary>PR 61: Data side of avatars, admin phone link, tag spellings, Member pull f..</summary>
+<p>Branch: <code>feat/data-side-avatars-phone</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/data-side-avatars-phone
+npm ci</code></pre>
+<ul><li>Local server only: reset the local database, then fetch /api/snapshot/partner as Morticia with dev:token. Each person has an avatar key and there is a text link but no phone number.</li></ul></details><details class="card"><summary>PR 63: Reconcile lists and buttons, and undo after Add it, on the server</summary>
+<p>Branch: <code>feat/server-reconcile-undo</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/server-reconcile-undo
+npm ci</code></pre>
+<ul><li>Local server only: as Gomez, GET /api/reconcile lists the new lists; as Morticia it is refused (403).</li></ul></details><details class="card"><summary>PR 64: Avatars for people (inline badges, login buttons, header)</summary>
+<p>Branch: <code>feat/avatars</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/avatars
+npm ci</code></pre>
+<ul><li>Open /spend?as=member: the header says &quot;Signed in as&quot; with Morticia's moon badge.</li><li>Open /spend?as=member&amp;avatars=none: initials in a coloured badge instead.</li><li>Open /gallery: the People section shows all six badges and the login buttons.</li></ul></details><details class="card"><summary>PR 65: Undo after Add it and a Recently added list on Partner's page</summary>
+<p>Branch: <code>feat/undo-recently-added</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/undo-recently-added
+npm ci</code></pre>
+<ul><li>Open /spend. Type 15 and &quot;socks&quot;, press Check, then Add it. Press Undo in the message.</li><li>Open /spend?mock=recent to see five rows: one you can undo, three that say why not, one private.</li><li>Open /spend?mock=recent&amp;as=admin to see the admin's view.</li></ul></details><details class="card"><summary>PR 66: Move money form on Partner's page</summary>
+<p>Branch: <code>feat/envelope-move-form</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/envelope-move-form
+npm ci</code></pre>
+<ul><li>Open /spend and press &quot;Move money&quot; with nothing filled in: three messages, focus on the first.</li><li>Pick Shopping for both, type 5: &quot;Pick a different envelope to put it in.&quot;</li><li>Move Shopping to Groceries with 10: a green &quot;Moved&quot; box and both cards change.</li><li>Open /spend?mock=stale and try a move: it is refused in words.</li></ul></details><details class="card"><summary>PR 68: Help and Emergency pages with an &quot;If it breaks&quot; card</summary>
+<p>Branch: <code>feat/help-emergency</code> <span class="dim">(includes every PR below it in the stack)</span></p>
+<pre><code>git fetch origin
+git switch feat/help-emergency
+npm ci</code></pre>
+<ul><li>Open /spend, scroll to the end, press Help. Read the answers, then the card at the end.</li><li>Press &quot;Open the Emergency page&quot; in the card.</li><li>Open /help?as=admin (no Text button) and /help?mock=error (words still shown, with Try again).</li></ul></details><details class="card"><summary>PR 62: Hourly job dispatcher (core logic + stub Worker wiring)</summary>
+<p>Branch: <code>feat/hourly-dispatcher</code> </p>
+<pre><code>git fetch origin
+git switch feat/hourly-dispatcher
+npm ci</code></pre>
+<ul><li>Local server only: POST /api/dev/run-jobs as Gomez with header X-Now: 2026-03-08T14:00:00Z lists the due jobs.</li><li>Send it again: nothing is due. Send it with 15:00Z: nothing is due at 11:00 local.</li></ul></details><details class="card"><summary>PR 67: One-time spreadsheet history import with a check, a review list and ..</summary>
+<p>Branch: <code>feat/history-import</code> </p>
+<pre><code>git fetch origin
+git switch feat/history-import
+npm ci</code></pre>
+<ul><li>Run the import on the made-up download (steps below). Nothing real is needed.</li></ul></details>
+
+<h2 id="import">The history import</h2>
+<p>Everything below is on made-up data (the Addams household). The tool has never seen your real download.</p><p>The reports go to a folder outside every repository. They will hold real numbers on a real run, so never commit them.</p>
+<div class="banner"><strong>Never run on a real download.</strong> It has only run on the made-up download the fixture command builds. Expect surprises on your first real run: that is what the review list, the check and the dry-run flag are for.</div>
+<h3>Your steps</h3>
+<ol><li><strong>Pick the right download.</strong> In the Sheet choose File, Download, Microsoft Excel (.xlsx). Pick this one on purpose: it is the only one that keeps every tab in one file and the look of each cell (dark fill, yellow fill, underline), the notes on cells and the formulas. CSV and PDF lose all of that, and CSV is one tab at a time.</li><li><strong>Put the file outside every repository.</strong> Move it out of Downloads into a folder that is not inside any git repository, for example ~/.config/budget-bob/. Never put it in the repo, even for a minute: the tool refuses a path inside one.</li><li><strong>Make the env file.</strong> Copy scripts/import/import.env.example to ~/.config/budget-bob/import.env and fill in IMPORT_FILE (the download), HOUSEHOLD_FILE and, for the compare, BANK_LINES_FILE. Reports default to ~/.config/budget-bob/reports (folder mode 0700, files 0600).</li><li><strong>Make the household file.</strong> Copy scripts/import/household.example.json to ~/.config/budget-bob/household.json and fill in what the Sheet keeps in its script and not on a tab: the people (name, owner tag, role), the bank's words on a statement line, the money movement words, the last 4 of the checking account and the time zone. Anything missing is reported, never guessed.</li><li><strong>Make the bank lines file (only for the compare).</strong> The Sheet keeps no bank transactions, so this is a CSV from the bank's own download, with a header row naming date, description and amount (optionally status and id). Money out is negative.</li><li><strong>Start from a fresh migrated database.</strong> The seed puts the made-up household in, so do not import over it. Stop wrangler dev first (it holds the database open), then wipe and migrate only.<pre><code>rm -rf apps/worker/.wrangler/state/v3/d1
+npm run db:migrate:local -w @home-budget/worker</code></pre></li><li><strong>Preview first.</strong> Reads everything, runs the check, the review list and the compare, writes the reports, and writes nothing to the database.<pre><code>npm run import:run -- --no-write</code></pre></li><li><strong>Load it.</strong> It is one transaction: if the database refuses any row, nothing is saved. Run it again as often as you like: each run archives the earlier import and loads the new one, so nothing doubles.<pre><code>npm run import:run</code></pre></li><li><strong>Read the result.</strong> The screen shows the first 25 items of each list; the full lists are in the report folder. The check ends in one PASS or FAIL line (exit code 0, or 1 on FAIL; 2 means it could not run). Then read the review list and the compare report.</li></ol>
+<ul><li>Other commands: npm run import:check (the file against the last load, writes nothing), npm run import:compare (only the compare), npm run import:fixture -- --out &lt;folder&gt; [--mismatch] (writes the made-up download, household file and bank lines to try it on).</li><li>The compare reads bank lines from a second file you provide, because the Sheet download has none. It does read the Sheet's own cell marks from the download, so it can compare them line by line.</li><li>The app always starts in dry-run, whatever the Sheet said. The import never switches anything on.</li></ul>
+<h3>Try it on the made-up files first</h3>
+<p>Branch: <code>feat/history-import</code> (PR 67).</p>
+<pre><code>git fetch origin
+git switch feat/history-import
+npm ci
+npm run import:fixture -- --out ~/budget-bob-demo      # writes a made-up download, household file and bank lines
+mkdir -p ~/.config/budget-bob
+cp scripts/import/import.env.example ~/.config/budget-bob/import.env
+# edit that file: IMPORT_FILE, HOUSEHOLD_FILE and BANK_LINES_FILE point at the three files in ~/budget-bob-demo
+rm -rf apps/worker/.wrangler/state/v3/d1
+npm run db:migrate:local -w @home-budget/worker
+npm run import:run -- --no-write
+npm run import:run</code></pre>
+<p class="dim">The tool reads one env file only: ~/.config/budget-bob/import.env. If you already have a real one there, move it aside before the demo and put it back after. The sample reports below came from exactly this made-up download. Add --mismatch to the fixture command to see a FAIL.</p>
+<h3>Sample reports (made-up data)</h3>
+<details class="card" open><summary>Import report and one-time check: PASS</summary><p>Every tab accounted for, counts match, every day's balance agrees with the month tabs.</p><pre>Download taken on 2026-12-03 (from the day the file was saved).
+
+Tab by tab (rows in the file = loaded + rejected + left out on purpose):
+  October 2026: 21 rows = 14 loaded + 4 rejected + 3 left out
+  November 2026: 11 rows = 11 loaded + 0 rejected + 0 left out
+  December 2026: 8 rows = 8 loaded + 0 rejected + 0 left out
+  Aliases: 10 rows = 8 loaded + 2 rejected + 0 left out
+  Recurring: 12 rows = 7 loaded + 2 rejected + 3 left out
+  Settings: 21 rows = 19 loaded + 1 rejected + 1 left out
+  Cards: 2 rows = 2 loaded + 0 rejected + 0 left out
+  Accounts: 4 rows = 3 loaded + 1 rejected + 0 left out
+  Envelopes: 6 rows = 1 loaded + 1 rejected + 4 left out
+  Reconcile: 2 rows = 0 loaded + 0 rejected + 2 left out
+
+Loaded: 33 entries, 8 aliases, 7 recurring items, 25 settings, 4 weekly envelope amounts, 2 cards, 3 accounts, 1 envelope move, 4 money movement rows.
+
+Rejected (11), each with its reason:
+  October 2026 row 2 (AC2 (2026-10-29)): text where an amount goes
+  October 2026 row 3 (AC3 (2026-10-29)): a note with no amount
+  October 2026 row 4 (AC4 (2026-10-29)): a zero amount
+  October 2026 row 13 (C13 (2026-10-03)): below the totals: the Sheet's own balances don't count it
+  Aliases row 10 (Skeleton Pets): unknown default envelope &quot;envelope_pets&quot;
+  Aliases row 11 (Fester Feed): owner &quot;Fester&quot; isn't a person in the app yet
+  Accounts row 7 (other): kind &quot;other&quot;: the app tracks checking, savings and the trust
+  Envelopes row 11 (move row 11): From and To are the same envelope
+  Recurring row 12 (Old gym): Unit must be week, month or year
+  Recurring row 13 (Retired boat loan): End is before Start
+  Settings row 22 (cake_budget): a setting key the app doesn't know
+
+Left out on purpose (11), each with its reason:
+  October 2026 row 2 (C2 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  October 2026 row 3 (C3 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  October 2026 row 4 (C4 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 9 (Groceries): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 10 (Shopping): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 11 (Eating out): an envelope placeholder: the app works out the envelope reserve itself
+  Settings row 21 (mortgage_paycheck_min): a retired setting
+  Envelopes row 4 (Groceries): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 5 (Shopping): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 6 (Eating out): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 4 (counted row 4): a list the Sheet works out from the month tabs: not loaded
+
+Notices:
+  The Sheet's reconcile mode is live; the app starts in dry-run (the import never goes live).
+  The tab &quot;Reconcile&quot; (2 rows) isn't one the import reads: it is the Sheet's own run report, which the app keeps in its own tables.
+
+One-time check
+
+1. Row counts per tab (the file's rows must all be accounted for):
+  ok   October 2026: 21 in the file, 21 accounted for
+  ok   November 2026: 11 in the file, 11 accounted for
+  ok   December 2026: 8 in the file, 8 accounted for
+  ok   Aliases: 10 in the file, 10 accounted for
+  ok   Recurring: 12 in the file, 12 accounted for
+  ok   Settings: 21 in the file, 21 accounted for
+  ok   Cards: 2 in the file, 2 accounted for
+  ok   Accounts: 4 in the file, 4 accounted for
+  ok   Envelopes: 6 in the file, 6 accounted for
+  ok   Reconcile: 2 in the file, 2 accounted for
+
+2. What the database holds from this run:
+  ok   entries: expected 33, found 33
+  ok   cents in the entries' amounts: expected 1101546, found 1101546
+  ok   aliases: expected 8, found 8
+  ok   recurring items: expected 7, found 7
+  ok   cards: expected 2, found 2
+  ok   accounts: expected 3, found 3
+  ok   envelope moves: expected 1, found 1
+  ok   money movements: expected 4, found 4
+
+3. Balances, day by day, against the month tabs:
+  ok   October 2026: 31 days compared, all agree
+  ok   November 2026: 30 days compared, all agree
+  ok   December 2026: 31 days compared, all agree
+
+PASS: every row is accounted for and every balance agrees.</pre></details><details class="card"><summary>The same, with one deliberate mismatch: FAIL</summary><p>Only the lines from the balance check are shown. It names the day, the difference in cents and the entries behind it.</p><pre>3. Balances, day by day, against the month tabs:
+  ok   October 2026: 31 days compared, all agree
+  FAIL November 2026: 1 day differs out of 30
+    2026-11-20: the file says $11,743.05, the loaded entries give $11,730.71 (the file is $12.34 higher; 1234 cents)
+      T2 -$221.35 &quot;Electric (Fester's light bulbs)&quot; [loaded]
+      T3 -$72.50 &quot;Graveside Fuel&quot; [loaded]
+  ok   December 2026: 31 days compared, all agree
+
+FAIL: November 2026: 1 day where the balance in the file isn't the balance of the loaded entries.</pre></details><details class="card"><summary>Review list</summary><p>Printed after every run. Nothing here was changed or guessed.</p><pre>Review list (10 items to look at; nothing here was changed or guessed)
+
+Tags that look like a known tag (kept as plain note text) (1):
+  October 2026 L2 (2026-10-12): -$55.00 &quot;Graveside Grocer #grocries&quot;: #grocries looks like #groceries
+
+Splits that don't work out (no envelope set; the note is kept) (1):
+  October 2026 Z2 (2026-10-26): -$48.00 &quot;Hemlock &amp; Co. #groceries:80 #shopping:50&quot;: the parts add up to $130.00 but the entry is $48.00
+
+Owner tag problems, such as two owners on one entry (the owner is the household until fixed) (1):
+  October 2026 X2 (2026-10-24): -$61.20 &quot;Graveside Grocer #gomez #morticia&quot;: two owners in one note: keep one
+
+Notes that match no known merchant, or a suspect name (1):
+  October 2026 T3 (2026-10-20): &quot;and&quot; isn't a usable merchant name (joining words only) (1 time)
+
+Bank lines that match no known merchant, or a suspect name (5):
+  bank lines: &quot;NIGHTSHADE HOLDINGS DIVIDEND 100526 REF 0001&quot; matches no known merchant (2 times)
+  bank lines: &quot;NIGHTSHADE HOLDINGS GALLERY PAYOUT 101526 REF 0002&quot; matches no known merchant (2 times)
+  bank lines: &quot;Fester Electric Gloomsville&quot; matches no known merchant (2 times)
+  bank lines: &quot;Gloomsville Bakery Gloomsville&quot; matches no known merchant (1 time)
+  bank lines: &quot;Online transfer to Vault Savings xxxxxx····&quot; matches no known merchant (1 time)
+
+Other things to look at (1):
+  month tabs: 1 cell has a fill colour (B3E5FC) that is neither cleared nor changed; the import ignored it</pre></details><details class="card"><summary>Reconcile compare (dry run)</summary><p>The app's reconcile run once over the imported entries and the bank lines, next to the Sheet's marks. One deliberate difference is built in. The list is shortened here; the file has every outcome. (Shortened here.)</p><pre>Reconcile compare (a dry run of the app's reconcile; nothing was written)
+Days covered: 2026-10-02 to 2026-12-03, run on 2026-12-03.
+
+Matched 26, added 0, amount differs 1, not at bank 0, didn't post 1. Entries outside those days: 5.
+
+Compared with the Sheet's own marks, line by line: 1 difference.
+  DIFFERENT: Amount differs: -$35.00 &quot;Thing's manicure&quot; on Wed, Oct 28 (October 2026 AB2) is -$35.00 but the bank has -$36.00 (the bank's amount is $1.00 lower); the app would set it to the bank's amount. The app sees a different amount at the bank, but the Sheet shows cleared (dark fill).
+
+Every outcome, in month-tab order:
+  Matched: -$87.40 &quot;Graveside Grocer&quot; on Fri, Oct 2 (October 2026 B2) with the bank's &quot;Purchase authorized on 10/01 Graveside Grocer Gloomsville NJ S········· Card ····&quot; for -$87.40 posted Fri, Oct 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$42.00 &quot;Hemlock &amp; Co. #groceries:30 #shopping&quot; on Fri, Oct 2 (October 2026 B3) with the bank's &quot;Purchase authorized on 10/02 Hemlock &amp; Co Gloomsville NJ S········· Card ····&quot; for -$42.00 posted Fri, Oct 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: $3,100.00 &quot;Gomez's dividends&quot; on Mon, Oct 5 (October 2026 E2) with the bank's &quot;NIGHTSHADE HOLDINGS DIVIDEND 100526 REF 0001&quot; for $3,100.00 posted Mon, Oct 5 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$26.50 &quot;The Raven's Roost&quot; on Fri, Oct 9 (October 2026 I2) with the bank's &quot;Purchase authorized on 10/09 Ravens Roost Gloomsville NJ Card ····&quot; for -$26.50 posted Fri, Oct 9 (same amount and merchant). [Sheet: cleared (dark fill) and added by reconcile (underlined)]
+  Matched: -$55.00 &quot;Graveside Grocer #grocries&quot; on Mon, Oct 12 (October 2026 L2) with the bank's &quot;Purchase authorized on 10/12 Graveside Grocer Gloomsville NJ S········· Card ····&quot; for -$55.00 posted Mon, Oct 12 (same amount and merchant). [Sheet: cleared (dark fill)]
+  ... 22 more lines in the full report ...
+  Matched: -$26.50 &quot;The Raven's Roost&quot; on Thu, Dec 3 (December 2026 C2) with the bank's &quot;Purchase authorized on 12/03 Ravens Roost Gloomsville NJ Card ····&quot; for -$26.50 (pending) (same amount and merchant; still pending at the bank). [Sheet: added by reconcile (underlined)]
+
+DIFFERENT: 1 line differs from the Sheet's marks.</pre></details>
+
+<h2 id="questions">Questions for you</h2>
+<p>Each has a default, so nothing is blocked. If you say nothing, the default stands.</p>
+<section class="card q"><h3>Is &quot;Venmo is Partner-only&quot; read right?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/60">PR 60</a></p><p>I read it as: only the member adds Venmo notes, so the admin sees no needs-a-note box and cannot save one. The dashboard still counts the payments. If you meant the entry's owner instead, the rule moves into core and needs the owner on the snapshot entries.</p><p><strong>If you say nothing:</strong> Member-only, as built.</p></section><section class="card q"><h3>Should a Member keep the &quot;Updated&quot; time?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></p><p>A Member's page gets only one &quot;trouble&quot; flag and the last-updated time, not the mode, login state or failure details. Is the time fine for her to see?</p><p><strong>If you say nothing:</strong> Yes, she keeps the time (the Updated line needs it).</p></section><section class="card q"><h3>Are tag spellings as one Settings row OK for now?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></p><p>Other spellings of a tag (like &quot;grocery&quot;) are one Settings row of JSON until the editing screen exists in Phase 19.</p><p><strong>If you say nothing:</strong> One Settings row, edited by hand until the screen exists.</p></section><section class="card q"><h3>Are the job times right?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/62">PR 62</a></p><p>Defaults when Settings has no row: bank pulls at 3, 9, 15 and 21 local time, the job-health check at 6, the nightly backup at 4. You can change each with a Setting.</p><p><strong>If you say nothing:</strong> Pulls 3, 9, 15, 21; health 6; backup 4.</p></section><section class="card q"><h3>Do you like the six badges, and do you want a colour per person?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/64">PR 64</a></p><p>The six shapes are a diamond, a moon, a leaf, two waves, a four-point sparkle and two hills. There is no person colour in the data, so initials badges take a stable pick of six colours from the person's id.</p><p><strong>If you say nothing:</strong> Keep the six shapes; colour picked from the id for now.</p></section><section class="card q"><h3>Is the Recently added window right?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></p><p>Last 14 days, newest first, at most 10, visible to everyone in the household (Undo only for the person who added it, or the admin). It is not on the admin's Add-a-charge page yet.</p><p><strong>If you say nothing:</strong> 14 days, 10 rows, whole household sees the list.</p></section><section class="card q"><h3>Are the longer labels on the move form OK?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></p><p>The labels are &quot;From envelope&quot;, &quot;To envelope&quot; and &quot;How much to move?&quot; instead of the bare From / To / Amount, because the Add-it form already has an &quot;Amount&quot; and two fields with one name confuse screen readers. A move also has no Undo button: you reverse it by moving the money back, inside the same week.</p><p><strong>If you say nothing:</strong> Longer labels; no undo for a move.</p></section><section class="card q"><h3>Please read the Help words (you and Partner)</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></p><p>They are a draft in plain words and nobody in the household has read them yet. The pages say &quot;the household emergency password vault&quot; and nothing more about it. Do you want the vault's location written there some other way?</p><p><strong>If you say nothing:</strong> Draft stays as written until you both read it.</p></section><section class="card q"><h3>Is &quot;Ended&quot; right for a recurring item?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></p><p>Ended sets the item's end day to the day before the occurrence it stands for. If it ended on its very first occurrence, it is archived instead. Also, &quot;Not at bank&quot; can't tell a bank miss from an entry typed as Posted that reconcile hasn't reached yet.</p><p><strong>If you say nothing:</strong> As built.</p></section><section class="card q"><h3>Import: are the real mark colours plain fills?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>The tool reads dark fill as cleared, yellow as amount changed, underline as added by reconcile. A pale yellow is read as yellow. If the Sheet uses theme colours or another shade, the review list says how many cells have an unknown fill.</p><p><strong>If you say nothing:</strong> Plain fills assumed; the review list will tell you.</p></section><section class="card q"><h3>Import: what goes in the household file?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>People (name, owner tag, role), the bank's words on a statement line, the money-movement words, the last 4 of the checking account and the time zone. The Sheet keeps these in its script, not on a tab, so I could not read them.</p><p><strong>If you say nothing:</strong> You fill in household.json from the example.</p></section><section class="card q"><h3>Import: what columns does your bank's download have?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>The compare needs a CSV with date, description and amount (optionally status and id). Please check the real download matches, or tell me the column names.</p><p><strong>If you say nothing:</strong> date, description, amount, optional status and id.</p></section><section class="card q"><h3>Import: are there Settings keys beyond the known set?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>An unknown Settings key is listed as rejected with the reason, never guessed. Tell me if the real tab has keys the app should learn.</p><p><strong>If you say nothing:</strong> Unknown keys are rejected and listed.</p></section><section class="card q"><h3>Import: do cell notes carry an author prefix?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>Comment threads in a spreadsheet can add an author name to the front of a note. The tool does not strip them; if they exist, the review list shows the notes that match nothing.</p><p><strong>If you say nothing:</strong> Not stripped.</p></section><section class="card q"><h3>Import: should imported envelopes be marked built-in?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></p><p>The import adds envelopes without a built-in flag. Say if the three weekly envelopes should be built-in.</p><p><strong>If you say nothing:</strong> No flag.</p></section><section class="card q"><h3>Close the older &quot;compare the Sheet's numbers&quot; PR?</h3><p class="dim"><a href="https://github.com/benweese/home-budget/pull/58">PR 58</a></p><p>Last night's compare tool depends on an Apps Script export that you dropped. The import's check now does that job once, on the real download. If you agree, close it unmerged.</p><p><strong>If you say nothing:</strong> Close it when the import merges.</p></section>
+<h3>Be honest about</h3>
+<ul><li>The import tool has only ever run on a made-up download. Layout rules came from reading the Sheet's structure, not its data. Expect fixes on the first real run.</li><li>The bank lines for the compare come from a second CSV you provide. The Sheet download has none, so that is the only way to give the compare real bank lines.</li><li>Two PRs (the import and Help/Emergency) were only self-reviewed. The other seven had a fresh-context review whose findings were fixed.</li><li>Real phones were not used. The accessibility results are from the automated checks (axe) plus large text, Increase Contrast and forced colours in a browser.</li><li>The Help words are a draft. Nobody in the household has read them yet.</li><li>The Worker does not yet fill the &quot;added by&quot; list or entry ids for the screens, so on the real local server the Recently added list is empty until the wiring step. The mock build shows everything.</li></ul>
+
+<h2 id="skipped">Skipped, and why</h2>
+<table><thead><tr><th>What</th><th>Why</th></tr></thead><tbody><tr><td data-label="What">The real import run on the real download</td><td data-label="Why">Yours to run. Tonight only builds and tests the tool.</td></tr><tr><td data-label="What">Cloudflare, Access and the demo (Phase 15)</td><td data-label="Why">Needs you and your accounts. The nightly Sheet-to-app copy is dropped; the rest of Phase 16 waits for Cloudflare.</td></tr><tr><td data-label="What">Real-phone accessibility checks (VoiceOver, Smart Invert, Dynamic Type, the iOS date wheel)</td><td data-label="Why">Needs a real phone and the app on the internet. The automated checks pass; the real-device ones are still open.</td></tr><tr><td data-label="What">Screen for editing tag spellings, and the other editors, and an avatar picker</td><td data-label="Why">Phase 19. The data is ready.</td></tr><tr><td data-label="What">The rest of the fund-envelope rules (paying back from savings, returns, the &quot;check back&quot; line)</td><td data-label="Why">Phase 19. Only part of that question is answered.</td></tr><tr><td data-label="What">Custom envelopes</td><td data-label="Why">Later.</td></tr><tr><td data-label="What">The hobby fallback and the bobcat mascot</td><td data-label="Why">Later; not this run.</td></tr><tr><td data-label="What">The cleanup wizard screens for merchant names</td><td data-label="Why">The logic exists; the wizard is later.</td></tr><tr><td data-label="What">Taxes</td><td data-label="Why">Phase 27.</td></tr><tr><td data-label="What">The bug fix in the Sheet's own code</td><td data-label="Why">No commits go into the Sheet's repo tonight.</td></tr><tr><td data-label="What">Recently added on the admin's Add-a-charge page</td><td data-label="Why">It needs its own copy of the Undo wiring and tests. Left out on purpose.</td></tr><tr><td data-label="What">A real bank-miss test for &quot;Not at bank&quot;</td><td data-label="Why">The server only sees what the last live run kept, so a dry-run household sees empty lists. The seed has no sample rows yet; the local-server wiring step adds some.</td></tr><tr><td data-label="What">Moving the cards on the Project board</td><td data-label="Why">The board needs GraphQL, which is blocked here. Closed issues should move on their own; please look over the board for the partly done ones.</td></tr><tr><td data-label="What">Running the full accessibility check on PRs with no UI change (61, 62, 63, 67)</td><td data-label="Why">No page source changed, so there is nothing new for it to see.</td></tr></tbody></table>
+
+<h2 id="issues">Issue table</h2>
+<p>For closing issues in one pass. Issues are named by title here; the numbered version is posted separately. <span class="chip ok">done</span> 7 <span class="chip tight">partly done</span> 6 <span class="chip ">not yet</span> 13 <span class="chip bad">skipped</span> 11 <span class="chip ok">closed already</span> 19</p>
+<p class="dim">"Not yet" means the work is still on tonight's list. "Closed already" means it was closed during the night (delivered by last night's merged work, or a question you answered).</p>
+<table><thead><tr><th>Issue</th><th>Status</th><th>Note</th><th>PRs</th></tr></thead><tbody><tr><td data-label="Issue">Avatars for people (inline badges, login buttons, header, Recently added)</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">Screens in the avatars PR; data side in the data-side PR. Close after both merge.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a>, <a href="https://github.com/benweese/home-budget/pull/64">PR 64</a>, <a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></td></tr><tr><td data-label="Issue">Undo after Add it</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">Server route in 63, screen in 65.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a>, <a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></td></tr><tr><td data-label="Issue">Partner's page, Recently added list</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">Mock data only until the local-server wiring step.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/65">PR 65</a></td></tr><tr><td data-label="Issue">A Member's snapshot carries fewer pull facts</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note"></td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></td></tr><tr><td data-label="Issue">Partner's page, envelopes (weekly cards, expand for custom, moves)</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">The move form was the leftover. The Updated line, needs-a-note and Text checklist was checked: no code gaps, three tests added.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></td></tr><tr><td data-label="Issue">Help page, Emergency link and the &quot;If Budget Ben breaks&quot; card</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">The words are a draft for the household to read.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/68">PR 68</a></td></tr><tr><td data-label="Issue">Scheduled jobs on Cloudflare's free plan (the hourly dispatcher)</td><td data-label="Status"><span class="chip ok">done</span></td><td data-label="Note">The question was closed with your answer; the code is the dispatcher PR. Job bodies are stubs.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/62">PR 62</a></td></tr><tr><td data-label="Issue">Admin phone as a Settings row, and a tag alias page</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">The data side is done (Settings rows and the text link). The editing screen is later (Phase 19).</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></td></tr><tr><td data-label="Issue">History import</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">The tool is built and tested on made-up data. The real run is yours.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></td></tr><tr><td data-label="Issue">Compare the app's numbers with the Sheet's on the same day</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">The export script and Apps Script trigger were dropped. The check is now part of the import report. Close when the import merges.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></td></tr><tr><td data-label="Issue">Admin-only read routes (Settings, Reconcile page data, editor lists, SimpleFIN status)</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">Not at bank and Didn't post lists and the admin phone are now done. The rest was already in main.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a>, <a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></td></tr><tr><td data-label="Issue">End-to-end API tests including roles</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">Covered by the server's own tests. The same checks through a real wrangler dev belong to the end-to-end tasks, not done yet.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></td></tr><tr><td data-label="Issue">Schema part 1 (people, settings, accounts, cards, aliases, ...)</td><td data-label="Status"><span class="chip tight">partly done</span></td><td data-label="Note">The missing admin phone key is now a Settings row and people have an avatar column.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></td></tr><tr><td data-label="Issue">Reconcile page view model</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">Next in the stack. The server lists exist.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Reconcile page (desktop, admin only) and item actions</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">Next in the stack. The server buttons exist.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></td></tr><tr><td data-label="Issue">Add a charge, desktop menu, desktop-only card and link to Partner's layout</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">Add a charge and Switch page were already done. The menu and card are in progress.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Partner's page states, accessibility and iPhone layout pass</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Admin's dashboard and Reconcile page states, accessibility and layout pass</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">Includes the two small fixes from last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">End-to-end tests for Partner's page</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">End-to-end tests for the admin's dashboard and the Reconcile page</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 18: exit check</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">Done last, with the docs updates.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 18: docs update</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 17: exit check</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 17: docs update</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 14: exit check</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note">The server part of the evidence is already written in the server PR.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/63">PR 63</a></td></tr><tr><td data-label="Issue">Phase 14: docs update</td><td data-label="Status"><span class="chip ">not yet</span></td><td data-label="Note"></td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Schema part 2 (envelopes, entries, reconcile runs, audit history)</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Left open: per-run items, bank ids on entries and balance snapshots are still missing.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Seed local D1 from the made-up household</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Left open: the seed is not re-runnable and has no editor settings.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Web data-source interface (mocks)</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Left open: no reconcile-runs read yet; the wiring step covers it.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Coming-up days, entry rows and balance series view model</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Not touched tonight.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Balance chart and coming-up list</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Not touched tonight (the chart label fix is in the states pass).</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Reserved spots (hidden flags, 'Ask' on both mobile pages)</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Not touched tonight.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Merchant name cleanup</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">The logic was done; the cleanup wizard screens are later.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 13: exit check</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Status commented; left open.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 13: docs update</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Status commented; left open.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Fund envelopes</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Your answer is posted; only part of it is answered, so it stays open for Phase 19.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Hobby fallback</td><td data-label="Status"><span class="chip bad">skipped</span></td><td data-label="Note">Later.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Future mortgage entry checks</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Dropped, as you answered. The set-aside check is in the data-side PR.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/61">PR 61</a></td></tr><tr><td data-label="Issue">Alias seeding</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">The import fills the lists instead.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/67">PR 67</a></td></tr><tr><td data-label="Issue">Failed-run alert</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">The job-health line is enough. No email in 1.0.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Clean shadow night</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">No 14-night wait. The plan lines to change are quoted in the comment.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Sheet size and the Google key</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Row counts posted; there is no Google key.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">How to get data out of the Sheet</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">One-time, repeatable download. No nightly copy.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Phase 13: rolling 90-day forecast</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered by last night's merged PRs.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Partner's page view model</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Partner's check flow</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Partner's page, spend check screen</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Partner's page, freshness, needs-a-note and Text button</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night; re-checked tonight.</td><td data-label="PRs"><a href="https://github.com/benweese/home-budget/pull/66">PR 66</a></td></tr><tr><td data-label="Issue">Write routes for Partner's page actions</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Admin's dashboard view model</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Admin's dashboard header, tiles and widgets</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Stubbed roles and role guard</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Server &quot;now&quot; override</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Read routes part 1</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Dashboard route</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr><tr><td data-label="Issue">Second web data source (local API)</td><td data-label="Status"><span class="chip ok">closed already</span></td><td data-label="Note">Delivered last night.</td><td data-label="PRs"></td></tr></tbody></table>
+<p class="dim">The merge order, stack diagram and numbers above are rebuilt from one data file, so the end-of-night version will replace this one.</p>
+</main>
+<script type="module">
+const sources = new Map();
+document.querySelectorAll("pre.mermaid").forEach((el) => sources.set(el, el.textContent));
+async function draw() {
+  try {
+    const mod = await import("https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs");
+    const mermaid = mod.default;
+    const css = getComputedStyle(document.documentElement);
+    const v = (n) => css.getPropertyValue(n).trim();
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      themeVariables: {
+        background: v("--surface"),
+        primaryColor: v("--surface2"),
+        primaryTextColor: v("--text"),
+        primaryBorderColor: v("--brand"),
+        lineColor: v("--muted"),
+        secondaryColor: v("--surface2"),
+        tertiaryColor: v("--surface"),
+        clusterBkg: v("--surface"),
+        clusterBorder: v("--border"),
+        edgeLabelBackground: v("--surface"),
+        fontFamily: "system-ui, sans-serif",
+        fontSize: "15px"
+      },
+      flowchart: { htmlLabels: true, useMaxWidth: true }
+    });
+    for (const [el, src] of sources) {
+      el.removeAttribute("data-processed");
+      el.textContent = src;
+    }
+    await mermaid.run({ querySelector: "pre.mermaid" });
+  } catch (e) {
+    /* offline: the "Diagram as text" boxes carry the same facts */
+  }
+}
+draw();
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => draw());
+</script>
+</body>
+</html>
