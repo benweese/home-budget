@@ -19,7 +19,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `<details>` menu from 56rem, from the routes' `nav` labels).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
-- **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` landing by role, `/dashboard` the admin's dashboard, `/spend` Partner's page,
+- **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
   `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
   only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it. Mock switches on the address:
