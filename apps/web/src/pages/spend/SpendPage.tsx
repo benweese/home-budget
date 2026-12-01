@@ -61,18 +61,20 @@ function Ready({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
 				</Banner>
 			)}
 			<p class="spend-updated">{updatedLine(home.freshness.updated)}</p>
-			<div class="spend-main">
-				<CheckForm ctrl={ctrl} home={home} />
-				{checked !== undefined && <Result ctrl={ctrl} checked={checked} />}
-				<Notice ctrl={ctrl} />
-			</div>
-			<div class="spend-side">
+			<div class="spend-top">
 				<Payday home={home} />
 				<section class="card spend-envelopes-card" aria-labelledby="spend-envelopes-title">
 					<h2 id="spend-envelopes-title">Envelopes this week</h2>
 					{home.freshness.asOfText !== undefined && <p class="spend-asof">{home.freshness.asOfText}</p>}
 					<EnvelopeCards home={home} />
 				</section>
+			</div>
+			<div class="spend-main">
+				<CheckForm ctrl={ctrl} home={home} />
+				{checked !== undefined && <Result ctrl={ctrl} checked={checked} />}
+				<Notice ctrl={ctrl} />
+			</div>
+			<div class="spend-side">
 				<NeedsNote ctrl={ctrl} home={home} />
 			</div>
 		</>
