@@ -135,7 +135,13 @@ export function parseArgs(argv: readonly string[]): Args | { readonly error: str
 	const queue = [...argv];
 	for (let arg = queue.shift(); arg !== undefined; arg = queue.shift()) {
 		const [flag = "", ...rest] = arg.split("=");
-		if (flag !== "--mode" && flag !== "--out") return { error: `Unknown argument: ${arg}` };
+		// Never echo more than the option's name: a mistyped `POLICY_AUD=<tag>` must not be printed back.
+		if (flag !== "--mode" && flag !== "--out")
+			return {
+				error: flag.startsWith("--")
+					? `Unknown option ${flag}. Only --mode and --out are accepted.`
+					: "Unexpected argument (not shown). The settings are environment variables, set before the command; only --mode and --out are arguments.",
+			};
 		if ((flag === "--mode" ? mode : out) !== undefined) return { error: `${flag} was given twice.` };
 		const value = rest.length > 0 ? rest.join("=") : queue.shift();
 		if (value === undefined || value === "" || value.startsWith("--"))
@@ -154,15 +160,37 @@ export function mayReplace(existing: string | undefined): boolean {
 export interface GenerateIo {
 	/** Where the file goes when `--out` isn't given. */
 	readonly defaultOut: string;
-	/** The file's text, or undefined when there is no such file. */
+	/** The file's text, or undefined when there is no such file. Throws (with a `code`) when it can't be read. */
 	readonly readExisting: (file: string) => string | undefined;
-	/** Writes the file (the real one makes it readable by its owner only). */
+	/** Writes the file (the real one makes it readable by its owner only). Throws (with a `code`) when it can't. */
 	readonly write: (file: string, text: string) => void;
 }
 
 export interface GenerateResult {
 	readonly exitCode: 0 | 1;
 	readonly messages: string[];
+}
+
+/** One plain line for a file that couldn't be read or written. Never the raw error text, only its code. */
+export function plainFileError(error: unknown, action: "read" | "write", file: string): string {
+	const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+	const tail = "Nothing was written.";
+	switch (code) {
+		case "SYMLINK":
+			return `${file} is a symbolic link. This script won't write through one: delete the link or pick another name. ${tail}`;
+		case "EISDIR":
+			return `${file} is a folder, not a file. Move it away or pick another name. ${tail}`;
+		case "ENOENT":
+			return `The folder for ${file} doesn't exist. Create it first. ${tail}`;
+		case "ENOTDIR":
+			return `Part of the path ${file} isn't a folder. ${tail}`;
+		case "EACCES":
+		case "EPERM":
+		case "EROFS":
+			return `No permission to ${action} ${file} (or the disk is read-only). ${tail}`;
+		default:
+			return `Couldn't ${action} ${file} (${typeof code === "string" ? code : "unknown error"}). ${tail}`;
+	}
 }
 
 const refuse = (...messages: string[]): GenerateResult => ({ exitCode: 1, messages });
@@ -182,17 +210,31 @@ export function generate(
 	const checked = validateInputs(args.mode, env);
 	if (!checked.ok) return refuse(...checked.errors, "Nothing was written.");
 
+	// `--out` is for tests only: wrangler resolves `main`, the assets folder and the migrations folder relative to the
+	// config file, so a deploy config must sit in apps/worker (the default).
 	const out = args.out ?? io.defaultOut;
+	if (out.includes("\\"))
+		return refuse("The output file name can't contain a backslash. Nothing was written.");
 	if (!out.endsWith(OUT_SUFFIX) || out.endsWith(`/${OUT_SUFFIX}`) || out === OUT_SUFFIX)
 		return refuse(
 			`The output file must be named <name>${OUT_SUFFIX} (never wrangler.jsonc). Nothing was written.`,
 		);
-	if (!mayReplace(io.readExisting(out)))
+	let existing: string | undefined;
+	try {
+		existing = io.readExisting(out);
+	} catch (error) {
+		return refuse(plainFileError(error, "read", out));
+	}
+	if (!mayReplace(existing))
 		return refuse(
 			`${out} already exists and this script didn't write it. Move or delete it first. Nothing was written.`,
 		);
 
-	io.write(out, renderConfig(buildConfig(checked.value)));
+	try {
+		io.write(out, renderConfig(buildConfig(checked.value)));
+	} catch (error) {
+		return refuse(plainFileError(error, "write", out));
+	}
 	const messages = [
 		`Wrote ${out} (${checked.value.mode}). It holds this deployment's own ids: never commit it.`,
 	];

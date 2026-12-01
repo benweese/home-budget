@@ -25,8 +25,10 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
 | `--mode`         | `demo` or `production`                                          | missing or anything else                                                         |
 | the output file  | `wrangler.generated.jsonc` next to `wrangler.jsonc`             | it exists and its first line isn't the marker the generator writes               |
 
-A refusal prints a plain message, exits with an error and writes nothing. The file is written readable by its
-owner only.
+A refusal prints a plain message, exits with an error and writes nothing; so does a file problem (the output is a
+folder or a symbolic link, its folder is missing or read-only). The file is written readable by its owner only.
+`--out <name>.generated.jsonc` exists for the tests: wrangler reads `main`, the assets and the migrations relative to
+the config file, so a deploy config belongs in `apps/worker`, where the default puts it.
 
 | Mode         | Worker name        | `workers.dev` address   | Preview URLs |
 | ------------ | ------------------ | ----------------------- | ------------ |
@@ -34,7 +36,19 @@ owner only.
 | `production` | `home-budget`      | off                     | off          |
 
 The two names differ, so deploying one can never overwrite the other. Both modes turn Workers observability on and
-leave source maps out of the upload.
+leave source maps out of the Worker upload.
+
+Production mode has `workers_dev` off and no routes, so a production Worker is unreachable until a production
+runbook (its routes and Access application) exists. Use `demo` for now.
+
+## Before you start
+
+- A Cloudflare account with Zero Trust turned on. The first time you open Zero Trust the dashboard asks for a team
+  name: that is `<team>` below (your team domain is `https://<team>.cloudflareaccess.com`). Step 3 needs it, and it
+  must exist before step 8.
+- Node 24 (`node -v`) and the repository's packages: `npm ci` at the repository root.
+- A bash or zsh shell. `NAME=value command` sets a variable for one command there. (PowerShell and cmd.exe don't
+  read that form: use WSL or Git Bash.)
 
 ## Deploy the demo
 
@@ -62,12 +76,17 @@ the placeholders they are: type your own values on your own computer.
      npm run config:generate -w @home-budget/worker -- --mode demo
    ```
 
-4. Build the app, then go to the Worker folder for the next three commands:
+4. Build the app for the API, from the repository root. The default build runs on in-memory mock data and talks to
+   no server, so it would look fine and prove nothing. Then go to the Worker folder for the rest:
 
    ```sh
-   npm run app:build
+   VITE_DATA_SOURCE=api npm run app:build
    cd apps/worker
    ```
+
+   The build also writes source maps (`dist/*.map`). They are served as public static files like the rest of
+   `dist`; the source is public anyway. "Source maps left out" in the modes section covers only the Worker's own
+   upload.
 
 5. Create the tables (it asks you to confirm):
 
@@ -95,24 +114,33 @@ the placeholders they are: type your own values on your own computer.
    Protect this Worker behind Access. Set who may sign in in the policy it creates.
 
 9. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
-   Additional settings. Generate again with the real tag and deploy again (from `apps/worker`):
+   Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
+   `npm run -w` works from any folder):
 
    ```sh
-   cd ../..
    D1_DATABASE_ID=<database_id> TEAM_DOMAIN=https://<team>.cloudflareaccess.com POLICY_AUD=<aud tag> \
      npm run config:generate -w @home-budget/worker -- --mode demo
-   cd apps/worker && npx wrangler deploy -c wrangler.generated.jsonc
+   npx wrangler deploy -c wrangler.generated.jsonc
    ```
 
 10. Link each person to their Access login. The Worker matches the token's `sub` claim to the person's
-    `access_subject`; a login that matches nobody is a 403. Read your own `sub` from the token Access sent you (the
-    `CF_Authorization` cookie), locally, without pasting the token anywhere:
+    `access_subject`; a login that matches nobody is a 403. First sign in to the Worker's address once, so Access
+    sets its cookie. Then read your own `sub` from the `CF_Authorization` cookie (browser dev tools, Application or
+    Storage, Cookies).
+
+    **That cookie is a live credential:** anyone holding it can act as you until it expires. Keep it off the command
+    line (shell history and process lists show those), out of chats, tickets and online decoders. The first
+    command waits for you to paste the cookie value and press Enter (nothing is shown); then the token is decoded on
+    your computer and forgotten:
 
     ```sh
-    node -e "console.log(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base64url')).sub)" '<token>'
+    read -rs T
+    echo
+    T="$T" node -e "console.log(JSON.parse(Buffer.from(process.env.T.split('.')[1], 'base64url')).sub)"
+    unset T
     ```
 
-    Then, from `apps/worker`, once per person (`<id>` is the person's id in the `people` table):
+    Then, still in `apps/worker`, once per person (`<id>` is the person's id in the `people` table):
 
     ```sh
     npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
@@ -121,7 +149,11 @@ the placeholders they are: type your own values on your own computer.
 
     The seed pre-fills placeholder subjects (`dev-<id>`) that Access never issues; this step replaces them.
 
-Deploying again later is step 3 (only if a setting changed), step 4's build and step 7.
+11. Check it works. Open the Worker's address in a private window. ✅ Access asks you to sign in first, then the
+    dashboard shows the household. ✅ In the browser's network tab the page's requests go to `/api/...` (a mock
+    build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
+
+Deploying again later: step 3 (only if a setting changed), the build in step 4, then step 7.
 
 ## What is checked, and what isn't
 

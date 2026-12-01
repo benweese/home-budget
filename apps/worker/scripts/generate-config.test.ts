@@ -1,5 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	copyFileSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
@@ -10,6 +21,7 @@ import {
 	buildConfig,
 	generate,
 	parseArgs,
+	plainFileError,
 	renderConfig,
 	validateInputs,
 	type GenerateIo,
@@ -524,5 +536,236 @@ describe("the command line (real files, in a temporary folder)", () => {
 		writeFileSync(out, `${MARKER}\n{}\n`, { mode: 0o644 });
 		expect(run(["--mode", "demo", "--out", out], GOOD).status).toBe(0);
 		expect(statSync(out).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe("parseArgs never echoes a value", () => {
+	const SECRET = "feedface".repeat(8);
+
+	test.each([
+		[[`POLICY_AUD=${SECRET}`]],
+		[["--bogus=" + SECRET]],
+		[[SECRET]],
+		[["--mode", "demo", SECRET]],
+		[["--mode=demo", `--force=${SECRET}`]],
+	])("an unknown argument %j is refused without its value", (argv) => {
+		const parsed = parseArgs(argv);
+		expect(parsed).toHaveProperty("error");
+		expect(JSON.stringify(parsed)).not.toContain(SECRET);
+	});
+
+	test("it still names an unknown option, without the part after the =", () => {
+		const parsed = parseArgs(["--bogus=1"]);
+		expect(parsed).toHaveProperty("error", expect.stringContaining("--bogus"));
+		expect(JSON.stringify(parseArgs(["--bogus=1"]))).not.toContain("=1");
+	});
+
+	test("a settings assignment is explained: settings go in the environment", () => {
+		expect(JSON.stringify(parseArgs([`POLICY_AUD=${SECRET}`]))).toMatch(/environment/);
+	});
+
+	test("the other argument errors don't repeat the value either", () => {
+		for (const argv of [
+			["--mode", `--${SECRET}`],
+			[`--mode=${SECRET}`, "--mode", SECRET],
+			["--out", `--${SECRET}`],
+		]) {
+			expect(JSON.stringify(parseArgs(argv)), JSON.stringify(argv)).not.toContain(SECRET);
+		}
+	});
+});
+
+describe("plainFileError", () => {
+	const file = "/work/x.generated.jsonc";
+	const err = (code: string) => Object.assign(new Error("RAW-DETAIL"), { code });
+
+	test.each([
+		["EISDIR", "read", /folder/],
+		["EISDIR", "write", /folder/],
+		["ENOENT", "write", /folder .* doesn't exist/],
+		["ENOTDIR", "write", /isn't a folder/],
+		["EACCES", "write", /permission to write/],
+		["EPERM", "write", /permission|read-only/],
+		["EROFS", "write", /permission|read-only/],
+		["EACCES", "read", /permission to read/],
+		["SYMLINK", "read", /symbolic link/],
+	])("%s on %s says so in plain words", (code, action, pattern) => {
+		const message = plainFileError(err(code), action === "read" ? "read" : "write", file);
+		expect(message).toMatch(pattern);
+		expect(message).toContain(file);
+		expect(message).not.toContain("RAW-DETAIL");
+		expect(message).toMatch(/Nothing was written|Nothing else was changed/);
+	});
+
+	test("an unknown error still gives one plain line, with the code but not the raw text", () => {
+		const message = plainFileError(err("EWEIRD"), "write", file);
+		expect(message).toContain("EWEIRD");
+		expect(message).not.toContain("RAW-DETAIL");
+		expect(message).not.toContain("\n");
+		expect(plainFileError("not an error", "read", file)).toMatch(/Couldn't read/);
+		expect(plainFileError(undefined, "write", file)).toMatch(/Couldn't write/);
+	});
+});
+
+describe("generate with files that can't be read or written", () => {
+	const OUT = "/work/apps/worker/wrangler.generated.jsonc";
+	const fake = (over: Partial<GenerateIo>): GenerateIo => ({
+		defaultOut: OUT,
+		readExisting: () => undefined,
+		write: () => undefined,
+		...over,
+	});
+
+	test("a read that throws is a refusal with one plain line, and nothing is written", () => {
+		const writes: string[] = [];
+		const result = generate(
+			["--mode", "demo"],
+			GOOD,
+			fake({
+				readExisting: () => {
+					throw Object.assign(new Error("RAW-DETAIL"), { code: "EISDIR" });
+				},
+				write: (file) => {
+					writes.push(file);
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/folder/);
+		expect(result.messages.join(" ")).not.toContain("RAW-DETAIL");
+		expect(writes).toEqual([]);
+	});
+
+	test("the action named is the one that failed", () => {
+		const boom = () => {
+			throw Object.assign(new Error("x"), { code: "EWEIRD" });
+		};
+		expect(generate(["--mode", "demo"], GOOD, fake({ write: boom })).messages.join(" ")).toMatch(
+			/Couldn't write/,
+		);
+		expect(generate(["--mode", "demo"], GOOD, fake({ readExisting: boom })).messages.join(" ")).toMatch(
+			/Couldn't read/,
+		);
+	});
+
+	test("a write that throws is a refusal with one plain line", () => {
+		const result = generate(
+			["--mode", "demo"],
+			GOOD,
+			fake({
+				write: () => {
+					throw Object.assign(new Error("RAW-DETAIL"), { code: "ENOENT" });
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/doesn't exist/);
+		expect(result.messages.join(" ")).not.toContain("RAW-DETAIL");
+		expect(result.messages.join(" ")).not.toMatch(/Wrote/);
+	});
+
+	test.each([
+		"a\\b.generated.jsonc",
+		"dir\\x.generated.jsonc",
+		"..\\wrangler.generated.jsonc",
+		"\\.generated.jsonc",
+	])("an output name with a backslash (%j) is refused", (out) => {
+		const writes: string[] = [];
+		const result = generate(
+			["--mode", "demo", "--out", out],
+			GOOD,
+			fake({
+				write: (file) => {
+					writes.push(file);
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/backslash/);
+		expect(writes).toEqual([]);
+	});
+});
+
+describe("the command line, the awkward cases", () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "generate-config-more-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const run = (script: string, args: string[], env: Record<string, string> = GOOD) =>
+		spawnSync(process.execPath, [script, ...args], {
+			env: { PATH: process.env["PATH"] ?? "", ...env },
+			encoding: "utf8",
+		});
+	const script = path.join(import.meta.dirname, "generate-config.mjs");
+
+	test("with no --out the file goes next to wrangler.jsonc, even in a folder with a space and non-ASCII letters", () => {
+		const scripts = path.join(dir, "my project é", "apps", "worker", "scripts");
+		mkdirSync(scripts, { recursive: true });
+		for (const name of ["generate-config.mjs", "generate-config-lib.ts"])
+			copyFileSync(path.join(import.meta.dirname, name), path.join(scripts, name));
+		const result = run(path.join(scripts, "generate-config.mjs"), ["--mode", "demo"]);
+		expect(result.status, result.stderr).toBe(0);
+		const out = path.join(dir, "my project é", "apps", "worker", "wrangler.generated.jsonc");
+		expect(parseJsonc(readFileSync(out, "utf8"))).toEqual(buildConfig(demo));
+		expect(statSync(out).mode & 0o777).toBe(0o600);
+	});
+
+	test("an output path that is a folder: one plain line, exit 1", () => {
+		const out = path.join(dir, "folder.generated.jsonc");
+		mkdirSync(out);
+		const result = run(script, ["--mode", "demo", "--out", out]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/folder/);
+		expect(result.stderr).not.toMatch(/at .*\.(mjs|ts)|node:internal/);
+		expect(statSync(out).isDirectory()).toBe(true);
+	});
+
+	test("an output folder that doesn't exist: one plain line, exit 1", () => {
+		const out = path.join(dir, "no-such-folder", "x.generated.jsonc");
+		const result = run(script, ["--mode", "demo", "--out", out]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/doesn't exist/);
+		expect(result.stderr).not.toMatch(/node:internal/);
+		expect(existsSync(path.dirname(out))).toBe(false);
+	});
+
+	test("an output folder that is really a file: one plain line, exit 1", () => {
+		const blocker = path.join(dir, "a-file");
+		writeFileSync(blocker, "x");
+		const result = run(script, ["--mode", "demo", "--out", path.join(blocker, "x.generated.jsonc")]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/isn't a folder/);
+		expect(result.stderr).not.toMatch(/node:internal/);
+	});
+
+	test("never writes through a dangling symbolic link", () => {
+		const target = path.join(dir, "target-of-link.txt");
+		const link = path.join(dir, "dangling.generated.jsonc");
+		symlinkSync(target, link);
+		const result = run(script, ["--mode", "demo", "--out", link]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/symbolic link/);
+		expect(existsSync(target)).toBe(false);
+		expect(lstatSync(link).isSymbolicLink()).toBe(true);
+	});
+
+	test("nor through a link to a file the script wrote", () => {
+		const real = path.join(dir, "real.generated.jsonc");
+		expect(run(script, ["--mode", "demo", "--out", real]).status).toBe(0);
+		const before = readFileSync(real, "utf8");
+		const link = path.join(dir, "link-to-real.generated.jsonc");
+		symlinkSync(real, link);
+		const result = run(script, ["--mode", "production", "--out", link]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/symbolic link/);
+		expect(readFileSync(real, "utf8")).toBe(before);
+	});
+
+	test("a mistyped setting as an argument is refused without printing its value", () => {
+		const secret = "feedface".repeat(8);
+		const result = run(script, ["--mode", "demo", `POLICY_AUD=${secret}`]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).not.toContain(secret);
+		expect(result.stdout).not.toContain(secret);
 	});
 });
