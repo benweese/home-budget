@@ -247,7 +247,19 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		},
 		undo: (entryId: string, requestId: string): Promise<UndoResult> => {
 			if (broken) return unreachable();
-			const first = seenUndos.get(requestId);
+			// The id of an Add it can't be reused for an Undo (the server refuses it in words, as an error).
+			if (seen.has(requestId) || seenCharges.has(requestId)) {
+				return Promise.reject(
+					new DataSourceError(
+						"That request id was already used to add this entry. Make a new request to undo it.",
+						{
+							status: 409,
+						},
+					),
+				);
+			}
+			const key = `${entryId}:${requestId}`;
+			const first = seenUndos.get(key);
 			if (first !== undefined) return Promise.resolve(first);
 			const snapshot = read();
 			const viewer = { id: personId, role: role === "admin" ? ("admin" as const) : ("member" as const) };
@@ -271,7 +283,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			} else {
 				result = { kind: "refused", reason: verdict.reason, message: verdict.message };
 			}
-			seenUndos.set(requestId, result);
+			seenUndos.set(key, result);
 			return Promise.resolve(result);
 		},
 		now: () => clock,

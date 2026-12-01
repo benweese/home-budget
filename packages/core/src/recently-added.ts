@@ -10,6 +10,7 @@
 import { addDays, dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import { envelopeNameFor } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
+import { stripNoteTags } from "./tags.ts";
 import { formatDay, formatMoment, formatMoney } from "./format.ts";
 import { updatedAtOf } from "./freshness.ts";
 import type { PartnerPerson, PartnerSnapshot } from "./partner.ts";
@@ -129,6 +130,12 @@ export function recentlyAdded(snapshot: PartnerSnapshot, now: Date): RecentlyAdd
 				}),
 			),
 		];
+		// A private envelope that isn't the viewer's has no name here, and its #tag could spell it: the label is neutral.
+		const foreignPrivate = entry.parts.some((part) => {
+			const envelope = ledger.envelopes.find((e) => e.id === part.envelopeId);
+			return envelope === undefined || envelopeNameFor(envelope, viewer.id) === undefined;
+		});
+		const note = foreignPrivate ? "Private" : stripNoteTags(entry.note);
 		const verdict = checkUndo(snapshot, fact.entryId);
 		const income = entry.amountCents > 0;
 		return [
@@ -138,7 +145,7 @@ export function recentlyAdded(snapshot: PartnerSnapshot, now: Date): RecentlyAdd
 					entryId: entry.id,
 					date: entry.date,
 					dayText: formatDay(entry.date),
-					label: entry.note === "" ? "No note" : entry.note,
+					label: note === "" ? "No note" : note,
 					amountCents: entry.amountCents,
 					amountText: `${income ? "+" : ""}${formatMoney(Math.abs(entry.amountCents))}`,
 					...(names.length === 0 ? {} : { envelope: names.join(" + ") }),

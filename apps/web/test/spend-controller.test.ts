@@ -715,4 +715,43 @@ describe("Recently added and Undo", () => {
 		expect(rowIds(ctrl)).not.toContain("recent-socks");
 		expect(ctrl.recentLoading.value).toBe(false);
 	});
+
+	it("a retry of an Undo that never got an answer reuses its request id; a new press after an answer uses a new one", async () => {
+		const seen: string[] = [];
+		let down = true;
+		const { ctrl } = await ready({ scenario: "recent" }, (m) => ({
+			...m,
+			undo: (id: string, requestId: string) => {
+				seen.push(requestId);
+				return down ? Promise.reject(new DataSourceError("")) : m.undo(id, requestId);
+			},
+		}));
+		await ctrl.undo("recent-socks", "list");
+		await ctrl.undo("recent-socks", "list");
+		down = false;
+		await ctrl.undo("recent-socks", "list");
+		expect(new Set(seen).size).toBe(1);
+		expect(seen).toHaveLength(3);
+		// It was answered, so the next press (another entry, or a retry of this one) is a new press.
+		await ctrl.undo("recent-tea", "list");
+		expect(seen.at(-1)).not.toBe(seen.at(0));
+	});
+
+	it("what the list said about an Undo is cleared when a new Check, Add it or load starts", async () => {
+		const { ctrl } = await ready({ scenario: "recent" });
+		await ctrl.undo("recent-socks", "list");
+		expect(ctrl.listNotice.value).toBeDefined();
+		fill(ctrl, "15", "hat");
+		expect(ctrl.listNotice.value).toBeUndefined();
+		await ctrl.undo("recent-tea", "list");
+		await ctrl.undo("recent-lunch", "list");
+		expect(ctrl.listNotice.value).toBeDefined();
+		ctrl.check();
+		expect(ctrl.listNotice.value).toBeUndefined();
+		await ctrl.undo("recent-lunch", "list");
+		await ctrl.add();
+		await ctrl.undo("recent-lunch", "list");
+		await ctrl.start();
+		expect(ctrl.listNotice.value).toBeUndefined();
+	});
 });

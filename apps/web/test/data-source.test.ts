@@ -583,6 +583,25 @@ describe("undo on the mock source", () => {
 		]);
 	});
 
+	it("a request id is for one entry: the same id on another entry is a new press", async () => {
+		const source = createMockDataSource({ scenario: "recent", as: "admin" });
+		expect(await source.undo("recent-socks", "undo-0020")).toMatchObject({ kind: "undone" });
+		expect(await source.undo("recent-tea", "undo-0020")).toMatchObject({
+			kind: "undone",
+			entryId: "recent-tea",
+		});
+	});
+
+	it("the id of an Add it can't be reused to undo it: refused in words, nothing archived", async () => {
+		const source = createMockDataSource();
+		await source.addEntry({ ...spend, requestId: "add-0030" });
+		await expect(source.undo("new-1", "add-0030")).rejects.toMatchObject({
+			status: 409,
+			message: "That request id was already used to add this entry. Make a new request to undo it.",
+		});
+		expect(recentlyAdded(await source.partnerSnapshot(), source.now()).rows).toHaveLength(1);
+	});
+
 	it("every undo rejects with words when the source is down", async () => {
 		await expect(createMockDataSource({ scenario: "error" }).undo("x", "undo-0011")).rejects.toBeInstanceOf(
 			DataSourceError,
