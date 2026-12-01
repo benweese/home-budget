@@ -117,7 +117,11 @@ function Ready({
 				<RecentlyAdded ctrl={ctrl} recent={recent} />
 			</div>
 			<div class="spend-side">
-				<MoveMoney ctrl={ctrl} form={home.moveForm} adminName={home.admin.name} />
+				<MoveMoney
+					ctrl={ctrl}
+					form={home.moveForm}
+					askAdmin={home.viewer.isAdmin ? undefined : home.admin.name}
+				/>
 				<NeedsNote ctrl={ctrl} home={home} />
 			</div>
 		</>

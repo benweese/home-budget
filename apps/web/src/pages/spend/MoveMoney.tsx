@@ -11,7 +11,7 @@ function NoticeBanner({ notice }: { notice: MoveNotice }) {
 	if (notice.kind === "moved") return <Banner tone="good" title={notice.text} />;
 	if (notice.kind === "error") return <Banner tone="bad" title={notice.text} />;
 	return (
-		<Banner tone="bad" title="Nothing was moved">
+		<Banner tone="bad" title="Couldn't move that">
 			<ul class="spend-problems">
 				{notice.problems.map((p) => (
 					<li key={p}>{p}</li>
@@ -24,8 +24,8 @@ function NoticeBanner({ notice }: { notice: MoveNotice }) {
 export interface MoveMoneyViewProps {
 	/** Core's data for the form: the envelopes to pick from and this week. */
 	readonly form: MoveForm;
-	/** Named in the words when there is nothing to move between. */
-	readonly adminName: string;
+	/** Who to ask to set envelopes up when there is nothing to move between; none for the admin (nobody to ask). */
+	readonly askAdmin: string | undefined;
 	readonly from: string;
 	readonly to: string;
 	readonly amount: string;
@@ -70,7 +70,8 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 			<section class="card spend-move" aria-labelledby={titleId}>
 				<h2 id={titleId}>Move money</h2>
 				<p>
-					Moving money needs at least two weekly envelopes you can use. Ask {props.adminName} to set them up.
+					Moving money needs at least two weekly envelopes you can use.
+					{props.askAdmin !== undefined && ` Ask ${props.askAdmin} to set them up.`}
 				</p>
 			</section>
 		);
@@ -80,12 +81,13 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 		<form
 			class="card spend-form spend-move"
 			noValidate
+			aria-labelledby={titleId}
 			onSubmit={(event) => {
 				event.preventDefault();
 				props.onSubmit();
 			}}
 		>
-			<h2>Move money</h2>
+			<h2 id={titleId}>Move money</h2>
 			<p class="spend-move-intro">
 				Take money from one envelope and put it in another. It counts for this week only ({week}).
 			</p>
@@ -131,16 +133,16 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 export function MoveMoney({
 	ctrl,
 	form,
-	adminName,
+	askAdmin,
 }: {
 	ctrl: SpendController;
 	form: MoveForm;
-	adminName: string;
+	askAdmin: string | undefined;
 }) {
 	return (
 		<MoveMoneyView
 			form={form}
-			adminName={adminName}
+			askAdmin={askAdmin}
 			from={ctrl.moveFrom.value}
 			to={ctrl.moveTo.value}
 			amount={ctrl.moveAmount.value}

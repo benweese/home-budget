@@ -138,8 +138,8 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	/** Counts up on each notice, so the page can move focus to it. */
 	const moveNoticeSeq = signal(0);
 	let moveFocusSeq = 0;
-	/** The id of the press that didn't reach the server, kept for a retry of the very same move so it writes once. */
-	let retry: { readonly key: string; readonly id: string } | undefined;
+	/** The ids of presses that didn't reach the server, by the move they were for: a retry of the very same move reuses its id. */
+	const retries = new Map<string, string>();
 
 	// Recently added: the list reloads after a write or an Undo (the rows stay while it does).
 	const recentLoading = signal(false);
@@ -422,13 +422,19 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			moving.value = true;
 		});
 		const key = `${form.fromId}|${form.toId}|${String(early.request.cents)}`;
-		const requestId = retry?.key === key ? retry.id : makeRequestId();
+		const requestId = retries.get(key) ?? makeRequestId();
 		try {
 			const result = await source.moveBetweenEnvelopes({ ...early.request, requestId });
-			retry = undefined;
+			// Answered, either way: this move's id is spent.
+			retries.delete(key);
 			if (result.kind === "write") {
 				const fresh = await refresh();
-				resetMoveForm();
+				// Only a form still holding what was sent is cleared: anything typed while it was on its way stays.
+				const unchanged =
+					moveFrom.value === form.fromId &&
+					moveTo.value === form.toId &&
+					moveAmount.value === form.amountText;
+				if (unchanged) resetMoveForm();
 				tellMove({ kind: "moved", text: fresh ? result.message : withBehind(result.message) });
 			} else {
 				// The numbers moved under the form: read them again, so the next press starts from fresh ones.
@@ -436,7 +442,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 				tellMove({ kind: "refused", problems: result.problems });
 			}
 		} catch (error) {
-			retry = { key, id: requestId };
+			retries.set(key, requestId);
 			tellMove({ kind: "error", text: messageOf(error, MOVE_UNWRITABLE) });
 		} finally {
 			moving.value = false;

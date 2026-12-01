@@ -112,7 +112,7 @@ const MOVE_PROPS: MoveMoneyViewProps = {
 		],
 		week: { start: parseIsoDate("2026-12-01"), end: parseIsoDate("2026-12-07") },
 	},
-	adminName: "Sample 1",
+	askAdmin: "Sample 1",
 	from: "",
 	to: "",
 	amount: "",

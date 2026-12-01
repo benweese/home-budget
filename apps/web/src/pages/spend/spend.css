@@ -97,6 +97,15 @@
 .spend-notice-box:empty {
 	display: none;
 }
+/* The Move money box stays in the accessibility tree while empty (zero height, not display: none), so words that arrive
+   in it with no focus move (stale numbers beside a field to fix) are still announced. The negative margin takes back
+   the form's row gap that an empty row would add. */
+.spend-move .spend-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+	margin-top: calc(-1 * var(--hb-space-3));
+}
 .spend-notice-box:focus {
 	outline: none;
 }

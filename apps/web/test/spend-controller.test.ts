@@ -922,6 +922,74 @@ describe("Move money", () => {
 		expect(sent[4]).not.toBe(sent[3]);
 	});
 
+	it("a failed move K, a failed move K2, then K again reuses K's id (not K2's)", async () => {
+		const sent: { cents: number; id: string | undefined }[] = [];
+		let down = true;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) => {
+				sent.push({ cents: request.cents, id: request.requestId });
+				return down ? Promise.reject(new DataSourceError("")) : m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		ctrl.setMoveAmount("11");
+		await ctrl.move();
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		expect(sent.map((s) => s.cents)).toEqual([1_000, 1_100, 1_000]);
+		expect(sent[2]?.id).toBe(sent[0]?.id);
+		expect(sent[1]?.id).not.toBe(sent[0]?.id);
+		// Each stays until its own answer comes: K gets through with its own id, then K2 with its own.
+		down = false;
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		expect(sent[3]?.id).toBe(sent[0]?.id);
+		pick(ctrl, "shopping", "eatingout", "11");
+		await ctrl.move();
+		expect(sent[4]?.id).toBe(sent[1]?.id);
+		// Answered: K's id is spent, so K typed again is a new press.
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(sent[5]?.id).not.toBe(sent[0]?.id);
+	});
+
+	it("a refused answer spends the id: the same move typed again is a new press", async () => {
+		const sent: (string | undefined)[] = [];
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) => {
+				sent.push(request.requestId);
+				return Promise.resolve({ kind: "problem" as const, problems: ["No."] });
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		await ctrl.move();
+		expect(sent[0]).not.toBe(sent[1]);
+	});
+
+	it("what was typed while a move was on its way stays; an untouched form is cleared", async () => {
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: async (request) => {
+				await Promise.resolve();
+				return m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		const first = ctrl.move();
+		ctrl.setMoveAmount("3");
+		await first;
+		expect(ctrl.moveNotice.value).toMatchObject({ kind: "moved" });
+		expect([ctrl.moveFrom.value, ctrl.moveTo.value, ctrl.moveAmount.value]).toEqual([
+			"shopping",
+			"eatingout",
+			"3",
+		]);
+	});
+
 	it("a second press while one is on its way does nothing", async () => {
 		let calls = 0;
 		const { ctrl } = await ready({}, (m) => ({

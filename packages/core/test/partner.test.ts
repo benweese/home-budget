@@ -891,20 +891,162 @@ describe("checking the move form", () => {
 			),
 		).toEqual({ kind: "problem", problems: [MOVE_STALE] });
 	});
-	it("agrees with partnerMove on whether a move is written (a handful of cases)", () => {
-		const ids = ["groceries", "shopping", "secret", "gift", "old", ""];
-		for (const fromId of ids) {
-			for (const toId of ids) {
-				for (const amountText of ["0", "20", "90", "91", "225", "226"]) {
-					const early = moveFormCheck(home, { fromId, toId, amountText });
-					const late = partnerMove(
-						base,
-						{ fromEnvelopeId: fromId, toEnvelopeId: toId, cents: Math.round(Number(amountText) * 100) },
-						now,
-					);
-					expect(early.ok, `${fromId} -> ${toId} ${amountText}`).toBe(late.kind === "write");
+	it("agrees with partnerMove on whether, and why, a move is refused, across snapshots, viewers and clocks", () => {
+		// Clocks: an ordinary Thursday, the last evening of an envelope week (Mon) and the first minutes of the next (Tue).
+		const clocks = [
+			{ now, day: "2026-12-03", yesterday: "2026-12-02" },
+			{ now: new Date("2026-12-08T04:30:00Z"), day: "2026-12-07", yesterday: "2026-12-06" },
+			{ now: new Date("2026-12-08T05:30:00Z"), day: "2026-12-08", yesterday: "2026-12-07" },
+		];
+		const spend = (id: string, day: string, cents: number, envelopeId: string) => ({
+			id,
+			date: d(day),
+			amountCents: cents,
+			status: "posted" as const,
+			note: `${id} #${envelopeId}`,
+			parts: [{ envelopeId, cents: Math.abs(cents) }],
+		});
+		type Variant = (day: string, yesterday: string, tomorrow: string) => Partial<PartnerSnapshot["ledger"]>;
+		const variants: Record<string, Variant> = {
+			plain: () => ({}),
+			"over-spent": (day) => ({ entries: [spend("e1", day, -10_000, "shopping")] }),
+			"refund and planned": (day, _y, tomorrow) => ({
+				entries: [
+					{ ...spend("e2", day, 4_000, "shopping"), status: "posted" as const },
+					{ ...spend("e3", tomorrow, -8_000, "shopping"), status: "planned" as const },
+				],
+			}),
+			"unset envelope": () => ({
+				envelopes: [
+					...base.ledger.envelopes,
+					weekly("blank", "Unset", 0, { cadence: { kind: "weekly", amounts: [] } }),
+				],
+			}),
+			"moves, this week and last": (day, yesterday) => ({
+				moves: [
+					{
+						periodStart: d(day),
+						from: "groceries",
+						to: "shopping",
+						cents: 3_000,
+						by: "gomez",
+						madeOn: d(day),
+					},
+					{
+						periodStart: d("2026-11-24"),
+						from: "shopping",
+						to: "groceries",
+						cents: 8_000,
+						by: "gomez",
+						madeOn: d(yesterday),
+					},
+				],
+			}),
+			"closed today": (day) => ({
+				envelopes: [
+					...base.ledger.envelopes,
+					weekly("closing", "Closing", 5_000, { closedOn: d(day), builtIn: false }),
+				],
+			}),
+			"closes tomorrow": (_d, _y, tomorrow) => ({
+				envelopes: [
+					...base.ledger.envelopes,
+					weekly("closing", "Closing", 5_000, { closedOn: d(tomorrow), builtIn: false }),
+				],
+			}),
+		};
+		const ids = ["groceries", "shopping", "secret", "gift", "old", "blank", "closing", ""];
+		const amounts = ["0", "-5", "20", "58", "91", "226"];
+		const lateKind = (problem: string | undefined): string => {
+			if (problem === undefined) return "write";
+			if (problem.startsWith("Numbers may be out of date")) return "stale";
+			if (problem === "Pick two of the envelopes.") return "pick";
+			if (problem.includes("same envelope")) return "same";
+			if (problem.includes("more than $0")) return "zero";
+			if (problem.includes("weekly envelope") || problem.includes("is closed")) return "pick";
+			if (problem.includes("doesn't have that much left")) return "left";
+			return `unknown: ${problem}`;
+		};
+		let cases = 0;
+		let writes = 0;
+		const refusals = new Set<string>();
+		for (const clock of clocks) {
+			const tomorrow = addDays(d(clock.day), 1);
+			for (const stale of [false, true]) {
+				for (const viewerId of ["morticia", "gomez"]) {
+					for (const [name, make] of Object.entries(variants)) {
+						// Stale numbers don't interact with the ledger: one variant is enough.
+						if (stale && name !== "plain") continue;
+						const snapshot: PartnerSnapshot = {
+							...base,
+							viewerId,
+							freshness: stale
+								? { mode: "off", lastLiveOkAt: clock.now.getTime(), needsReauth: false }
+								: { mode: "live", lastLiveOkAt: clock.now.getTime() - 3_600_000, needsReauth: false },
+							ledger: { ...base.ledger, ...make(clock.day, clock.yesterday, tomorrow) },
+						};
+						const h = partnerHome(snapshot, clock.now);
+						for (const fromId of ids) {
+							for (const toId of ids) {
+								for (const amountText of amounts) {
+									const label = `${clock.day} ${stale ? "stale" : "fresh"} ${viewerId} ${name}: ${fromId} -> ${toId} ${amountText}`;
+									const early = moveFormCheck(h, { fromId, toId, amountText });
+									const late = partnerMove(
+										snapshot,
+										{
+											fromEnvelopeId: fromId,
+											toEnvelopeId: toId,
+											cents: Math.round(Number(amountText) * 100),
+										},
+										clock.now,
+									);
+									cases += 1;
+									expect(early.ok, label).toBe(late.kind === "write");
+									if (late.kind === "write") {
+										writes += 1;
+										continue;
+									}
+									const kind = lateKind(late.problems[0]);
+									refusals.add(kind);
+									if (early.ok) continue;
+									// The wording differs (the form is friendlier), but it must refuse for the same reason.
+									const said = new Set<string>();
+									if (early.notice !== undefined) {
+										said.add("stale");
+										expect(early.notice, label).toBe(late.problems[0]);
+									}
+									for (const [field, text] of Object.entries(early.errors)) {
+										if (field !== "amount") said.add(text.includes("different") ? "same" : "pick");
+										else if (
+											text.includes("only has") ||
+											text.includes("nothing left") ||
+											text.includes("no amount")
+										)
+											said.add("left");
+										else said.add("zero");
+									}
+									// An envelope the form doesn't offer is refused as "pick" up front; core, which accepts a
+									// custom one as a name, may find another reason first (the same one twice, a zero amount).
+									const notOffered = [fromId, toId].some(
+										(id) => !h.moveForm.options.some((o) => o.value === id),
+									);
+									if (notOffered && said.has("pick")) said.add(kind);
+									expect(
+										said.has(kind),
+										`${label}: the form said ${[...said].join(", ")}, core said ${kind}`,
+									).toBe(true);
+								}
+							}
+						}
+					}
 				}
 			}
 		}
-	});
+		// Per clock and viewer: 7 ledgers fresh + 1 stale; 8 envelope ids each way; 6 amounts.
+		expect(cases).toBe(3 * 2 * (7 + 1) * 8 * 8 * 6);
+		expect(writes).toBeGreaterThan(0);
+		expect(writes).toBeLessThan(cases);
+		// Every way core refuses was seen, so none of them went unchecked.
+		expect([...refusals].sort()).toEqual(["left", "pick", "same", "stale", "zero"]);
+	}, 30_000);
 });

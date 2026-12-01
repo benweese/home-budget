@@ -98,6 +98,40 @@ test("with fewer than two envelopes to move between, it says so instead of a for
 		.toBeVisible();
 	expect(root.querySelector("form")).toBeNull();
 	expect(root.querySelector("select")).toBeNull();
+	expect(root.textContent).toContain("Ask Gomez to set them up.");
+});
+
+test("with fewer than two envelopes, the admin is not told to ask themselves", async () => {
+	const home = partnerHome(await createMockDataSource({ scenario: "empty" }).partnerSnapshot(), demoNow);
+	const root = mount(
+		<MoveMoneyView
+			{...baseProps(home.moveForm)}
+			askAdmin={undefined}
+			form={{ ...home.moveForm, options: [] }}
+		/>,
+	);
+	await expect
+		.element(page.getByText("Moving money needs at least two weekly envelopes you can use."))
+		.toBeVisible();
+	expect(root.textContent).not.toContain("Ask");
+});
+
+test("the form is named by its heading, like the other cards", async () => {
+	await open();
+	await expect.element(page.getByRole("form", { name: "Move money" })).toBeVisible();
+});
+
+test("stale numbers beside a field to fix: the status box is on the page (not hidden) before, holds the words after, and focus stays on the field", async () => {
+	const { root } = await open({ scenario: "stale" });
+	const box = status(root);
+	// Empty, but still in the accessibility tree: zero height, not display: none.
+	expect(getComputedStyle(box).display).not.toBe("none");
+	expect(box.getBoundingClientRect().height).toBe(0);
+	await press().click();
+	await expect.element(page.getByText("Numbers may be out of date, so nothing was moved.")).toBeVisible();
+	expect(status(root)).toBe(box);
+	expect(box.textContent).toContain("Numbers may be out of date, so nothing was moved.");
+	expect(document.activeElement).toBe(from().element());
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -187,8 +221,8 @@ test("works: the status box exists before its words, then says what moved and ta
 	expect(document.activeElement).toBe(box);
 	expect(box.getAttribute("role")).toBe("status");
 	// The form is clean for the next move.
-	expect((from().element() as HTMLSelectElement).value).toBe("");
-	expect((amount().element() as HTMLInputElement).value).toBe("");
+	await expect.element(from()).toHaveValue("");
+	await expect.element(amount()).toHaveValue("");
 	// The cards read again: Shopping has $10 less, Eating out $10 more.
 	await expect.element(page.getByText("$48.00 left")).toBeVisible();
 	await expect.element(page.getByText("$58.50 left")).toBeVisible();
@@ -223,7 +257,7 @@ test("stale numbers: refused in words before anything is sent, with focus in the
 	const { root, source } = await open({ scenario: "stale" });
 	await fillMove("shopping", "eatingout", "1");
 	await press().click();
-	await expect.element(page.getByText("Nothing was moved")).toBeVisible();
+	await expect.element(page.getByText("Couldn't move that")).toBeVisible();
 	await expect.element(page.getByText("Numbers may be out of date, so nothing was moved.")).toBeVisible();
 	expect(document.activeElement).toBe(status(root));
 	expect(source.moves()).toEqual([]);
@@ -237,10 +271,10 @@ test("refused by the server: its words are shown, what she typed stays, focus is
 	const { root } = await openWith({ ...mock, moveBetweenEnvelopes: refuse });
 	await fillMove("shopping", "eatingout", "10");
 	await press().click();
-	await expect.element(page.getByText("Nothing was moved")).toBeVisible();
+	await expect.element(page.getByText("Couldn't move that")).toBeVisible();
 	await expect.element(page.getByText("Shopping doesn't have that much left.")).toBeVisible();
 	expect(document.activeElement).toBe(status(root));
-	expect((amount().element() as HTMLInputElement).value).toBe("10");
+	await expect.element(amount()).toHaveValue("10");
 	expect(refuse).toHaveBeenCalledOnce();
 });
 
@@ -256,7 +290,7 @@ test("an unreachable server: says nothing was moved and to try again; the form k
 		.element(page.getByText("Couldn't reach the server, so nothing was moved. Try again."))
 		.toBeVisible();
 	expect(document.activeElement).toBe(status(root));
-	expect((amount().element() as HTMLInputElement).value).toBe("10");
+	await expect.element(amount()).toHaveValue("10");
 	await expect.element(press()).toBeVisible();
 });
 
@@ -283,7 +317,7 @@ test("the page while loading or after a failed read has no move form", async () 
 // ---------------------------------------------------------------------------------------------------------------
 // Keyboard and the pure view
 
-test("Enter in the amount field submits, and a long error wraps inside the card", async () => {
+test("Enter in the amount field submits the form", async () => {
 	const { source } = await open();
 	await fillMove("shopping", "groceries", "3");
 	await userEvent.keyboard("{Enter}");
@@ -309,7 +343,7 @@ test("the pure view shows every field error at once, each linked to its field", 
 function baseProps(form: MoveMoneyViewProps["form"]): MoveMoneyViewProps {
 	return {
 		form,
-		adminName: "Gomez",
+		askAdmin: "Gomez",
 		from: "",
 		to: "",
 		amount: "",
