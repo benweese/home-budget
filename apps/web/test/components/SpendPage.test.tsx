@@ -59,6 +59,71 @@ test("headings go h1, then h2s in reading order; no level is skipped", async () 
 	]);
 });
 
+test("the envelopes come above the spend check, in the Sheet's order: payday, envelopes, then the form", async () => {
+	const { root } = await open();
+	const payday = root.querySelector(".spend-payday");
+	const envelopes = root.querySelector(".spend-envelopes-card");
+	const form = root.querySelector("form");
+	const notes = root.querySelector(".spend-notes");
+	const before = (a: Element | null, b: Element | null) =>
+		a !== null && b !== null && Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+	expect(before(payday, envelopes)).toBe(true);
+	expect(before(envelopes, form)).toBe(true);
+	expect(before(form, notes)).toBe(true);
+});
+
+async function openAtPhoneWidth(options: MockOptions = {}) {
+	await page.viewport(390, 844);
+	const source = createMockDataSource(options);
+	const root = mount(<SpendPage source={source} />);
+	root.style.width = "327.6px";
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	return root;
+}
+
+test("on a phone width the three weekly envelopes sit side by side in one row", async () => {
+	// The harness has no app shell, so give the cards the width they really get on a 390px phone: the screen less the
+	// shell's side gutters and the section card's padding (4vw, 15.6px, four times).
+	const root = await openAtPhoneWidth();
+	const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+	expect(cards).toHaveLength(3);
+	const rects = cards.map((c) => c.getBoundingClientRect());
+	expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
+	expect(rects.every((r, i) => i === 0 || r.left >= (rects.at(i - 1)?.right ?? 0))).toBe(true);
+	expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+});
+
+test("an over envelope in a narrow card keeps its amount whole and inside the card", async () => {
+	const root = await openAtPhoneWidth({ scenario: "over" });
+	const over = root.querySelector(".spend-over");
+	const text = [...(over?.childNodes ?? [])].find((n) => n.nodeType === Node.TEXT_NODE);
+	expect(text?.textContent).toMatch(/^\$[\d,.]+ over$/);
+	// The amount is never split across lines (the word "over" may wrap) ...
+	const amountEnd = (text?.textContent ?? "").indexOf(" over");
+	const range = document.createRange();
+	range.setStart(text ?? root, 0);
+	range.setEnd(text ?? root, amountEnd);
+	expect(new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size).toBe(1);
+	// ... and nothing pokes out of its card.
+	for (const card of root.querySelectorAll(".spend-envelope")) {
+		expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+	}
+});
+
+test("with large text the envelope cards wrap instead of squeezing, and nothing scrolls sideways", async () => {
+	await page.viewport(390, 844);
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const root = await openAtPhoneWidth();
+		const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+		const rects = cards.map((c) => c.getBoundingClientRect());
+		expect(new Set(rects.map((r) => Math.round(r.top))).size).toBeGreaterThan(1);
+		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
+});
+
 test("the envelope select lists No envelope, then every open envelope, from the view model", async () => {
 	const { root } = await open();
 	const options = [...root.querySelectorAll("select option")].map((o) => o.textContent);
