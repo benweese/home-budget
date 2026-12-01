@@ -15,6 +15,7 @@ import {
 	type ReconcileEntryFacts,
 	type ReconcileListsInput,
 	type RollState,
+	type Schedule,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -207,6 +208,17 @@ describe("Not at bank", () => {
 		]);
 	});
 
+	it("compares the moments, not their text: with and without milliseconds", () => {
+		const text = { ...run, startedAt: "2026-12-08T14:00:05.123Z" };
+		// 14:00:05Z is before 14:00:05.123Z (the text '...05Z' sorts after '...05.123Z'); 14:00:06Z is after.
+		const rows = [
+			posted("before", { date: d("2026-12-01"), createdAt: "2026-12-08T14:00:05Z" }),
+			posted("after", { date: d("2026-12-01"), createdAt: "2026-12-08T14:00:06Z" }),
+			posted("sameMs", { date: d("2026-12-01"), createdAt: "2026-12-08T14:00:05.123Z" }),
+		];
+		expect(lists(rows, {}, { lastLiveRun: text }).notAtBank.map((i) => i.entryId)).toEqual(["before"]);
+	});
+
 	it("leaves out confirmed, bank-sourced and unposted entries", () => {
 		const rows = [
 			posted("confirmed", { date: d("2026-12-01"), confirmed: true }),
@@ -248,45 +260,132 @@ describe("what a button does", () => {
 		});
 	});
 
+	// Weekly on a weekday (0 = Sunday), from a start day, with an optional last day.
+	const weekly = (weekday: 0 | 1 | 2 | 3 | 4 | 5 | 6, start: string, end?: string): Schedule => ({
+		unit: "week",
+		every: 1,
+		weekday,
+		start: d(start),
+		shift: "none",
+		...(end === undefined ? {} : { end: d(end) }),
+	});
+	const saturdays = weekly(6, "2026-01-03");
+
 	it("Skip this one archives the entry and leaves its recurring item alone", () => {
 		const plan = press({
 			action: "skip",
-			entry: { ...row, recurring: { id: "r1", start: d("2026-01-01") } },
+			entry: { ...row, recurring: { id: "r1", schedule: saturdays } },
 		});
 		expect(plan).toMatchObject({ ok: true, archive: true });
 		expect(plan).not.toHaveProperty("endRecurring");
+		expect(plan).not.toHaveProperty("archiveRecurring");
 		expect(plan).not.toHaveProperty("restartRollOn");
 	});
 
 	it("Ended archives the entry and ends its recurring item the day before the scheduled day", () => {
 		const plan = press({
 			action: "ended",
-			entry: { ...row, recurring: { id: "r1", start: d("2026-01-01") } },
+			entry: { ...row, recurring: { id: "r1", schedule: saturdays } },
 		});
 		expect(plan).toMatchObject({ ok: true, archive: true, endRecurring: { id: "r1", on: d("2026-12-04") } });
+		expect(plan).not.toHaveProperty("archiveRecurring");
 	});
 
-	it("Ended falls back to the entry's day, never ends before the item's first day, and keeps an earlier end", () => {
-		const noScheduled = { id: "e1", date: d("2026-12-08"), locked: false };
-		const a = press({
-			action: "ended",
-			entry: { ...noScheduled, recurring: { id: "r1", start: d("2026-01-01") } },
+	describe("Ended on a rolled entry with no scheduled day", () => {
+		// Started rolling on Wed Nov 25; it sits on Dec 1 now. The item ends the day before the Nov 25 occurrence.
+		const rolled = lists([entry("e1", { date: d("2026-12-01") })], { e1: { origin: d("2026-11-25") } });
+		const noScheduled = { id: "e1", date: d("2026-12-01"), locked: false };
+		const endedWith = (schedule: Schedule, over: Partial<ReconcileActionInput> = {}) =>
+			press({
+				action: "ended",
+				lists: rolled,
+				entry: { ...noScheduled, recurring: { id: "r1", schedule } },
+				...over,
+			});
+
+		it("uses the day it started rolling, not the day it sits on", () => {
+			const plan = endedWith(weekly(3, "2026-01-07"));
+			expect(plan).toMatchObject({
+				ok: true,
+				archive: true,
+				endRecurring: { id: "r1", on: d("2026-11-24") },
+			});
 		});
-		expect(a).toMatchObject({ endRecurring: { on: d("2026-12-07") } });
-		const first = press({
-			action: "ended",
-			entry: { ...row, recurring: { id: "r1", start: d("2026-12-05") } },
+
+		it("finds the scheduled day of a shifted occurrence (a bank holiday moved it)", () => {
+			// The 1st, shifted after a closed day: Fri Jan 1 2027 is a holiday, so it lands on Mon Jan 4.
+			const monthly: Schedule = { unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "after" };
+			const shifted = lists(
+				[entry("e1", { date: d("2027-01-08") })],
+				{ e1: { origin: d("2027-01-04") } },
+				{
+					today: d("2027-01-12"),
+				},
+			);
+			expect(
+				endedWith(monthly, {
+					lists: shifted,
+					today: d("2027-01-12"),
+					entry: { ...noScheduled, recurring: { id: "r1", schedule: monthly } },
+				}),
+			).toMatchObject({ endRecurring: { on: d("2026-12-31") } });
 		});
-		expect(first).toMatchObject({ endRecurring: { on: d("2026-12-05") } });
+
+		it("falls back to the day it started rolling when the schedule has no occurrence there", () => {
+			expect(endedWith(weekly(1, "2026-01-05"))).toMatchObject({ endRecurring: { on: d("2026-11-24") } });
+		});
+	});
+
+	it("Ended on the item's first occurrence archives the item itself, and says so", () => {
+		const rolled = lists([entry("e1", { date: d("2026-12-01") })], { e1: { origin: d("2026-11-25") } });
+		const plan = press({
+			action: "ended",
+			lists: rolled,
+			entry: {
+				id: "e1",
+				date: d("2026-12-01"),
+				locked: false,
+				recurring: { id: "r1", schedule: weekly(3, "2026-11-25") },
+			},
+		});
+		expect(plan).toMatchObject({
+			ok: true,
+			archive: true,
+			archiveRecurring: { id: "r1" },
+			message: "Ended. It ended on its first day, so it is gone from the list. Nothing is deleted.",
+		});
+		expect(plan).not.toHaveProperty("endRecurring");
+		// Starting the day before its first occurrence still leaves a day to end on (the end can equal the start).
+		const dayBefore = press({
+			action: "ended",
+			lists: rolled,
+			entry: {
+				id: "e1",
+				date: d("2026-12-01"),
+				locked: false,
+				recurring: { id: "r1", schedule: weekly(3, "2026-11-24") },
+			},
+		});
+		expect(dayBefore).toMatchObject({ endRecurring: { id: "r1", on: d("2026-11-24") } });
+		expect(dayBefore).not.toHaveProperty("archiveRecurring");
+		// One day later it has a day to end on, so the item stays.
+		const second = press({
+			action: "ended",
+			entry: { ...row, recurring: { id: "r1", schedule: weekly(6, "2026-11-28") } },
+		});
+		expect(second).not.toHaveProperty("archiveRecurring");
+	});
+
+	it("Ended keeps an item that already ends sooner, and shortens one that ends later", () => {
 		const earlier = press({
 			action: "ended",
-			entry: { ...row, recurring: { id: "r1", start: d("2026-01-01"), end: d("2026-12-04") } },
+			entry: { ...row, recurring: { id: "r1", schedule: weekly(6, "2026-01-03", "2026-12-04") } },
 		});
 		expect(earlier).toMatchObject({ ok: true, archive: true });
 		expect(earlier).not.toHaveProperty("endRecurring");
 		const later = press({
 			action: "ended",
-			entry: { ...row, recurring: { id: "r1", start: d("2026-01-01"), end: d("2026-12-05") } },
+			entry: { ...row, recurring: { id: "r1", schedule: weekly(6, "2026-01-03", "2026-12-12") } },
 		});
 		expect(later).toMatchObject({ endRecurring: { on: d("2026-12-04") } });
 	});
@@ -295,6 +394,7 @@ describe("what a button does", () => {
 		const plan = press({ action: "ended" });
 		expect(plan).toMatchObject({ ok: true, archive: true });
 		expect(plan).not.toHaveProperty("endRecurring");
+		expect(plan).not.toHaveProperty("archiveRecurring");
 	});
 
 	it("Drop this? archives a vanished pending entry", () => {

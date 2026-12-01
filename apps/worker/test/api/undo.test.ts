@@ -95,6 +95,37 @@ describe("POST /api/entries/:id/undo", () => {
 		});
 	});
 
+	test("the request id of the Add it itself needs a new request to undo, said in words", async () => {
+		const id = requestId();
+		await call("/api/entries", {
+			as: "morticia",
+			method: "POST",
+			body: { kind: "add", amountCents: 1_500, note: "socks", date: "2026-12-03", requestId: id },
+		});
+		const res = await undo("morticia", `entry-${id}`, id);
+		expect(await refused(res)).toMatchObject({
+			status: 409,
+			code: "conflict",
+			message: "That request id was already used to add this entry. Make a new request to undo it.",
+		});
+		expect(await rows(`SELECT archived_at FROM entries WHERE id = 'entry-${id}'`)).toEqual([
+			{ archived_at: null },
+		]);
+		expect(await answer(await undo("morticia", `entry-${id}`))).toMatchObject({ kind: "undone" });
+	});
+
+	test("a Member probing ids learns nothing: someone else's, a bank entry and a missing one all read 'not yours'", async () => {
+		const mine = await add("gomez");
+		const archived = await add("gomez");
+		await undo("gomez", archived);
+		for (const id of [mine, archived, "entry-001", "entry-no-such-row"]) {
+			expect(await answer(await undo("morticia", id))).toMatchObject({
+				kind: "refused",
+				reason: "not-yours",
+			});
+		}
+	});
+
 	test("a note saved after Add it changes the entry: undo refuses", async () => {
 		const id = await add("morticia");
 		await sql(

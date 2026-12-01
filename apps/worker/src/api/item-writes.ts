@@ -29,7 +29,7 @@ export async function replayByRequest<S extends z.ZodType>(
 	answer: S,
 ): Promise<z.output<S> | undefined> {
 	const line = await db
-		.select({ after: t.auditLog.after, actorId: t.auditLog.actorId })
+		.select({ after: t.auditLog.after, actorId: t.auditLog.actorId, action: t.auditLog.action })
 		.from(t.auditLog)
 		.where(
 			and(
@@ -42,6 +42,14 @@ export async function replayByRequest<S extends z.ZodType>(
 	if (line === undefined) return undefined;
 	const used = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 	if (line.actorId !== viewer.id) throw used;
+	// The request id of the Add it that made this entry: a new request is needed to undo it.
+	if (line.action === "create") {
+		throw new ApiError(
+			409,
+			"conflict",
+			"That request id was already used to add this entry. Make a new request to undo it.",
+		);
+	}
 	let parsed: unknown;
 	try {
 		parsed = line.after === null ? undefined : JSON.parse(line.after);
@@ -204,6 +212,8 @@ export interface ReconcileActionWrite {
 	readonly archive: boolean;
 	/** Start the roll cap over: the day it will read, and the day it read when this was decided. */
 	readonly restartRoll?: { readonly on: IsoDate; readonly from: IsoDate };
+	/** The item ended on its first occurrence: archive it (it never had an earlier day to end on). */
+	readonly archiveRecurring?: { readonly id: string };
 	/** End a recurring item on this day (its last day); `before` is the end it had. */
 	readonly endRecurring?: { readonly id: string; readonly on: IsoDate; readonly before: IsoDate | null };
 	readonly answer: unknown;
@@ -249,6 +259,7 @@ export async function persistReconcileAction(db: Db, write: ReconcileActionWrite
 		return restarted.length > 0;
 	}
 	const end = write.endRecurring;
+	const gone = write.archiveRecurring;
 	const statements: BatchItem<"sqlite">[] = [
 		auditWhen(
 			db,
@@ -264,6 +275,29 @@ export async function persistReconcileAction(db: Db, write: ReconcileActionWrite
 			entryUntouched(entryId, updatedAt),
 		),
 		archiveEntry(db, entryId, updatedAt, at),
+		...(gone === undefined
+			? []
+			: [
+					auditWhen(
+						db,
+						{
+							at,
+							actorId: viewer.id,
+							action: "archive",
+							table: "recurring",
+							recordId: gone.id,
+							before: { archivedAt: null },
+							after: { archivedAt: at, requestId },
+						},
+						sql`${entryArchivedAt(entryId, at)} AND EXISTS (SELECT 1 FROM recurring WHERE id = ${gone.id} AND archived_at IS NULL)`,
+					),
+					db
+						.update(t.recurring)
+						.set({ archivedAt: at })
+						.where(
+							and(eq(t.recurring.id, gone.id), isNull(t.recurring.archivedAt), entryArchivedAt(entryId, at)),
+						),
+				]),
 		...(end === undefined
 			? []
 			: [

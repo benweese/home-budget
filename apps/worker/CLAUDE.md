@@ -131,13 +131,13 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Undo and the Reconcile buttons** (`item-writes.ts`; rules in core: `canUndo`, `reconcileLists`, `planReconcileAction`).
   `POST /api/entries/:id/undo` (body `{ requestId }`, Member and Admin): archives the entry (and the move an accepted pull
   made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
-  `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin. A refusal is 200
+  `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin (anyone else just reads "not yours", whatever the entry). A refusal is 200
   `{ kind: "refused", reason, message }` in plain words and writes nothing; success is `{ kind: "undone", entryId, movedBack, message }`.
   `POST /api/reconcile/actions` (body `{ itemId, action, requestId }`, Admin only, 403 before the body is read): `itemId` is
   `<kind>:<entry id>`. Still coming restarts the roll cap (`roll_state.origin` = today); Skip this one / Drop this? archive the
-  entry; Ended archives it and sets the recurring item's `end_date` to the day before the occurrence. Answers `done` / `refused`
+  entry; Ended archives it and sets the recurring item's `end_date` to the day before its occurrence (the entry's `scheduled_date`, else the schedule's occurrence on the day it started rolling; an item that ended on its first occurrence is archived instead). Answers `done` / `refused`
   (200). Both are idempotent on `requestId` (the audit line keeps the id and the answer; a repeat gets the first answer, another
-  person reusing the id is 409), guarded on the entry's `updated_at` (a stale press writes nothing) and write their audit
+  person reusing the id, the same id for another button, or the Add it's own id is 409 in words), guarded on the entry's `updated_at` (a stale press writes nothing) and write their audit
   lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on

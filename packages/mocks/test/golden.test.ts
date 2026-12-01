@@ -852,7 +852,7 @@ describe("reconcile items and undo (MR-103, MR-104)", () => {
 						date: d("2026-12-09"),
 						scheduledDate: d("2026-12-05"),
 						locked: false,
-						recurring: { id: "manicure-item", start: d("2026-01-03") },
+						recurring: { id: "manicure-item", schedule: recurringSchedule("Thing's manicure") },
 					},
 					today: d("2026-12-10"),
 				});
