@@ -14,7 +14,10 @@
 // import `startLocalWorker` to get the same server.
 //
 // Environment: SMOKE_PORT (default 8791), SMOKE_OUT, SMOKE_SKIP_RESET=1 (keep the local D1 as it is),
-// SMOKE_NO_SERVER=1 (use a Worker already running at SMOKE_PORT), PLAYWRIGHT_BROWSERS_PATH (where the browsers are).
+// SMOKE_NO_SERVER=1 (use a Worker already running at SMOKE_PORT), SMOKE_SKIP_BUILD=1 (serve apps/web/dist as it is),
+// PLAYWRIGHT_BROWSERS_PATH (where the browsers are). The run builds the local-API app itself (`app:build:local`) before it
+// starts its own Worker, because the Worker serves whatever is in apps/web/dist and the demo build (mock data, `app:build`)
+// would pass the first checks and then lose the entries on a reload. It stops with a clear message if it finds the demo build.
 // The Reconcile demo rows are applied on every start (they only add what is missing). A database that was not reset may
 // already have those rows pressed; the run then stops and says so instead of waiting on buttons that are gone.
 // It refuses to start when something already answers on the port, and stops the Worker on Ctrl+C or a kill.
@@ -141,6 +144,9 @@ async function main() {
 		if (!ok) failed += 1;
 	};
 
+	if (process.env.SMOKE_NO_SERVER !== "1" && process.env.SMOKE_SKIP_BUILD !== "1") {
+		execFileSync("npm", ["run", "app:build:local"], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+	}
 	let server;
 	if (process.env.SMOKE_NO_SERVER === "1") {
 		if (!(await answers(ORIGIN))) {
@@ -170,6 +176,11 @@ async function main() {
 		const pause = (ms) => page.waitForTimeout(ms);
 		await page.goto(url("spend", "morticia"));
 		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 15_000 });
+		if ((await page.getByText("Demo data.").count()) > 0) {
+			throw new Error(
+				"The app being served is the demo build (mock data, no server). Build the local-API app with `npm run app:build:local` (a plain `npm run app:build` makes the demo build), then run again.",
+			);
+		}
 		await pause(800);
 		await shot(page, "phone-spend-start.png");
 
