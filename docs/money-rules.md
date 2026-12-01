@@ -97,6 +97,8 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Example: the week of Dec 1: grocer $87.40 + $30.00 of a split = $117.40 spent of $225.
 - **MR-051: Moves.** Money moves between weekly envelopes only within the week it's made in. A move of $0 or less, or into the same envelope, is a problem and doesn't count.
   - Example: Gomez moves $20 from Shopping to Groceries on Wed Dec 2: Groceries $225 + $20 − $117.40 = $127.60 left.
+  - Partner's "Move money" form checks this before it sends anything, so each mistake sits on its own field: nothing picked in From or To, the same envelope twice, an amount that can't be read or isn't more than $0, more than From has left (an over-spent envelope has nothing left; one with no weekly amount has none to give), and stale numbers (MR-102). It offers only the open weekly envelopes the person may use, never another person's private one, and the move is dated today, in today's week. The Worker runs the same rules again on its own numbers before it writes.
+  - Example: with Shopping at $58.00 left, moving $58.00 to Groceries is fine; $58.01 says "Shopping only has $58.00 left." on the amount field; picking Shopping twice says "Pick a different envelope to put it in." on To.
 - **MR-052: Splits and tags.**
   - A lone tag puts the whole charge in that envelope.
   - `#a:62 #b` splits it, with one part taking the rest.

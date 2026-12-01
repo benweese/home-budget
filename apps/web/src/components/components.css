@@ -71,7 +71,8 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.hb-input[aria-invalid="true"] {
+.hb-input[aria-invalid="true"],
+.hb-select[aria-invalid="true"] {
 	border: 2px solid var(--hb-color-bad);
 }
 .hb-error {

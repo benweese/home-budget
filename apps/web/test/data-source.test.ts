@@ -324,6 +324,20 @@ describe("writes show up on the next read", () => {
 		expect(source.moves()).toHaveLength(1);
 	});
 
+	it("a retry of the same press moves once and gets the first answer", async () => {
+		const source = createMockDataSource();
+		const press = { fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1_000, requestId: "m1" };
+		const first = await source.moveBetweenEnvelopes(press);
+		const again = await source.moveBetweenEnvelopes(press);
+		expect(again).toEqual(first);
+		expect(source.moves()).toHaveLength(1);
+		// A refusal is not remembered: the same press may be sent again once the numbers allow it.
+		const tooMuch = { ...press, cents: 99_999, requestId: "m2" };
+		expect((await source.moveBetweenEnvelopes(tooMuch)).kind).toBe("problem");
+		expect((await source.moveBetweenEnvelopes({ ...tooMuch, cents: 100 })).kind).toBe("write");
+		expect(source.moves()).toHaveLength(2);
+	});
+
 	it("keeps each data source's store to itself", async () => {
 		const a = createMockDataSource();
 		await a.addEntry({ ...feast, requestId: "r1" });

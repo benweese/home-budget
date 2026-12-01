@@ -67,3 +67,10 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   (undone / refused / couldn't reach the server) go into a `role="status"` box that exists first and takes focus (the pressed button leaves with its row): the
   box under the form for the message's Undo, the list's own box for a row's. The list reloads after every Undo; if it can't, the rows stay with a "may be out of date" banner and Try again.
   The admin's Add-a-charge page doesn't show the list yet (it would need its own copy of this wiring).
+- **Move money** (`pages/spend/MoveMoney.tsx`, controller `moveFrom` / `moveTo` / `moveAmount` / `moveErrors` / `moveFocus` / `moving` / `moveNotice`): in the side column of Partner's
+  page, above Needs a note. `MoveMoneyView` is the pure component (so `/gallery` and the tests show every state); `MoveMoney` wires it to the controller. The labels are "From envelope",
+  "To envelope" and "How much to move?" on purpose: the Add-it form already has an "Amount", and two fields with one name confuse a screen reader's list, Voice Control and tests. The
+  lists come from core's `moveForm` (open weekly envelopes the person may use, never another person's private one, with what each has left), not the cards list. Core's
+  `moveFormCheck` checks the form before anything is sent (each mistake on its own field, focus to the first one; stale numbers as a status); the data source's `moveBetweenEnvelopes`
+  checks again on its own numbers (a refusal comes back as words in the status box, and the numbers are read again). Every press has a request id that a retry of the _same_ move reuses, so a
+  lost answer writes once. After a move the cards and the list are read again and the form clears; a move is not an entry, so it is not in Recently added.

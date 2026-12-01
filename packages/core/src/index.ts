@@ -362,7 +362,9 @@ export {
 	type PaymentApp,
 	type PaymentCandidate,
 } from "./payment-notes.ts";
+export { moveFormCheck, type MoveFormCheck, type MoveFormField, type MoveFormInput } from "./move-form.ts";
 export {
+	MOVE_STALE,
 	partnerAdd,
 	partnerCheck,
 	partnerHome,
@@ -382,6 +384,8 @@ export {
 	type EnvelopeCard,
 	type EnvelopeOption,
 	type EnvelopeOutcome,
+	type MoveForm,
+	type MoveOption,
 	type MoveRequest,
 	type MoveResult,
 	type NewEntry,

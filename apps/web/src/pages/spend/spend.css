@@ -261,3 +261,9 @@
 .spend-recent-row .hb-button-wrap {
 	margin-top: var(--hb-space-2);
 }
+
+/* Move money: one card, the same field rhythm as the Add-it form. */
+.spend-move-intro {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}

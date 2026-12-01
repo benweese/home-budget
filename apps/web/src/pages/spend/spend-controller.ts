@@ -8,10 +8,12 @@
 import { batch, signal } from "@preact/signals";
 import {
 	dayFromText,
+	moveFormCheck,
 	parseAmountText,
 	partnerCheck,
 	partnerHome,
 	recentlyAdded,
+	type MoveFormField,
 	type NeedsNoteRow,
 	type PartnerCheckAnswer,
 	type PartnerHome,
@@ -64,6 +66,12 @@ export type Notice =
 	| { readonly kind: "changed"; readonly text: string }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
+/** What the last press of Move said (a status, in words): it went through, was refused, or never reached the server. */
+export type MoveNotice =
+	| { readonly kind: "moved"; readonly text: string }
+	| { readonly kind: "refused"; readonly problems: readonly string[] }
+	| { readonly kind: "error"; readonly text: string };
+
 export type When = "today" | "pick";
 
 const UNREADABLE = "Can't load the numbers right now. Check the connection and try again.";
@@ -72,6 +80,7 @@ const BEHIND = " The numbers below may be out of date: reload the page.";
 const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" : "."}${BEHIND}`;
 const UNDO_UNWRITABLE = "Couldn't reach the server, so nothing was undone. Try again.";
 const RECENT_UNREADABLE = "Couldn't reload the list. Check the connection and try again.";
+const MOVE_UNWRITABLE = "Couldn't reach the server, so nothing was moved. Try again.";
 const NOTE_UNWRITABLE = "Couldn't reach the server, so the note wasn't saved. Try again.";
 
 /** A fresh id for one Add it (a retry reuses it). */
@@ -116,6 +125,21 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const savingNote = signal<string | undefined>(undefined);
 	const noteNotice = signal<string | undefined>(undefined);
 	const noteNoticeSeq = signal(0);
+
+	// Move money between envelopes.
+	const moveFrom = signal("");
+	const moveTo = signal("");
+	const moveAmount = signal("");
+	const moveErrors = signal<Readonly<Partial<Record<MoveFormField, string>>>>({});
+	/** After a Move that couldn't be sent: the field to move focus to (a new `seq` each time, so it moves again). */
+	const moveFocus = signal<{ readonly field: MoveFormField; readonly seq: number } | undefined>(undefined);
+	const moving = signal(false);
+	const moveNotice = signal<MoveNotice | undefined>(undefined);
+	/** Counts up on each notice, so the page can move focus to it. */
+	const moveNoticeSeq = signal(0);
+	let moveFocusSeq = 0;
+	/** The id of the press that didn't reach the server, kept for a retry of the very same move so it writes once. */
+	let retry: { readonly key: string; readonly id: string } | undefined;
 
 	// Recently added: the list reloads after a write or an Undo (the rows stay while it does).
 	const recentLoading = signal(false);
@@ -340,6 +364,85 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		}
 	};
 
+	const resetMoveForm = (): void => {
+		batch(() => {
+			moveFrom.value = "";
+			moveTo.value = "";
+			moveAmount.value = "";
+			moveErrors.value = {};
+		});
+	};
+
+	/** Typing in the form clears what was said about that field, and the last words about the press. */
+	const editMove = (field: MoveFormField, value: string): void => {
+		batch(() => {
+			(field === "from" ? moveFrom : field === "to" ? moveTo : moveAmount).value = value;
+			const { from, to, amount } = moveErrors.value;
+			moveErrors.value = {
+				...(field === "from" || from === undefined ? {} : { from }),
+				...(field === "to" || to === undefined ? {} : { to }),
+				...(field === "amount" || amount === undefined ? {} : { amount }),
+			};
+			moveNotice.value = undefined;
+		});
+	};
+
+	const tellMove = (next: MoveNotice): void => {
+		batch(() => {
+			moveNotice.value = next;
+			moveNoticeSeq.value += 1;
+		});
+	};
+
+	/** Move: checks the form first (each mistake on its own field), then asks the data source, which checks again. */
+	const move = async (): Promise<void> => {
+		const data = readyData();
+		if (data === undefined || moving.value) return;
+		const form = { fromId: moveFrom.value, toId: moveTo.value, amountText: moveAmount.value };
+		const early = moveFormCheck(data.home, form);
+		if (!early.ok) {
+			const notice: MoveNotice | undefined =
+				early.notice === undefined ? undefined : { kind: "refused", problems: [early.notice] };
+			batch(() => {
+				moveErrors.value = early.errors;
+				moveNotice.value = notice;
+				// A field to fix gets the keyboard; only a notice with no field to fix takes it to the status box.
+				if (early.first !== undefined) {
+					moveFocusSeq += 1;
+					moveFocus.value = { field: early.first, seq: moveFocusSeq };
+				} else if (notice !== undefined) {
+					moveNoticeSeq.value += 1;
+				}
+			});
+			return;
+		}
+		batch(() => {
+			moveErrors.value = {};
+			moveNotice.value = undefined;
+			moving.value = true;
+		});
+		const key = `${form.fromId}|${form.toId}|${String(early.request.cents)}`;
+		const requestId = retry?.key === key ? retry.id : makeRequestId();
+		try {
+			const result = await source.moveBetweenEnvelopes({ ...early.request, requestId });
+			retry = undefined;
+			if (result.kind === "write") {
+				const fresh = await refresh();
+				resetMoveForm();
+				tellMove({ kind: "moved", text: fresh ? result.message : withBehind(result.message) });
+			} else {
+				// The numbers moved under the form: read them again, so the next press starts from fresh ones.
+				await refresh();
+				tellMove({ kind: "refused", problems: result.problems });
+			}
+		} catch (error) {
+			retry = { key, id: requestId };
+			tellMove({ kind: "error", text: messageOf(error, MOVE_UNWRITABLE) });
+		} finally {
+			moving.value = false;
+		}
+	};
+
 	const saveNote = async (row: NeedsNoteRow): Promise<void> => {
 		if (savingNote.value !== undefined) return;
 		savingNote.value = row.entryId;
@@ -421,6 +524,24 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			confirmingLog.value = false;
 		},
 		saveNote,
+		moveFrom,
+		moveTo,
+		moveAmount,
+		moveErrors,
+		moveFocus,
+		moving,
+		moveNotice,
+		moveNoticeSeq,
+		setMoveFrom: (value: string) => {
+			editMove("from", value);
+		},
+		setMoveTo: (value: string) => {
+			editMove("to", value);
+		},
+		setMoveAmount: (value: string) => {
+			editMove("amount", value);
+		},
+		move,
 		recentLoading,
 		recentError,
 		undoing,

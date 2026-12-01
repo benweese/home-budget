@@ -19,7 +19,6 @@ import {
 	type DashboardSnapshot,
 	type EnvelopeMove,
 	type ForecastEntry,
-	type MoveRequest,
 	type MoveResult,
 	type SaveNoteRequest,
 	type SaveNoteResult,
@@ -47,6 +46,7 @@ import {
 	type AddEntryRequest,
 	type AddEntryResult,
 	type DataSource,
+	type MoveEnvelopesRequest,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
@@ -111,6 +111,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const notes = new Map<string, string>();
 	const seen = new Map<string, AddEntryResult>();
 	const seenCharges = new Map<string, AddChargeResult>();
+	const seenMoves = new Map<string, MoveResult>();
 	const seenUndos = new Map<string, UndoResult>();
 	/** Entries taken back (Undo archives, never deletes): gone from the next read, whoever wrote them. */
 	const archived = new Set<string>();
@@ -239,10 +240,17 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (result.kind === "saved") notes.set(result.entryId, result.note);
 			return Promise.resolve(result);
 		},
-		moveBetweenEnvelopes: (request: MoveRequest): Promise<MoveResult> => {
+		moveBetweenEnvelopes: (request: MoveEnvelopesRequest): Promise<MoveResult> => {
 			if (broken) return unreachable();
-			const result = partnerMove(read(), request, clock);
-			if (result.kind === "write") writtenMoves.push(result.move);
+			// The same press sent twice (a retry) writes once and gets the first answer.
+			const first = request.requestId === undefined ? undefined : seenMoves.get(request.requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const { requestId, ...asked } = request;
+			const result = partnerMove(read(), asked, clock);
+			if (result.kind === "write") {
+				writtenMoves.push(result.move);
+				if (requestId !== undefined) seenMoves.set(requestId, result);
+			}
 			return Promise.resolve(result);
 		},
 		undo: (entryId: string, requestId: string): Promise<UndoResult> => {
