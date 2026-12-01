@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { Notice, SpendController } from "./spend-controller.ts";
 
 /** What the list's status box says about the last press: the Undo went through, was refused, or never reached the server. */
@@ -82,13 +83,14 @@ export interface RecentListProps {
 export function RecentList(props: RecentListProps) {
 	const { recent, loading, error, undoing, notice, noticeSeq } = props;
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const Heading = props.headingLevel === 3 ? "h3" : "h2";
 	const box = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (noticeSeq > 0) box.current?.focus();
 	}, [noticeSeq]);
 	return (
-		<section class="card spend-recent" aria-labelledby={titleId}>
+		<section class="card spend-recent" aria-labelledby={labelledBy}>
 			<Heading id={titleId}>Recently added</Heading>
 			<p class="spend-recent-intro">What the household added here in the last two weeks.</p>
 			{/* Announced: the box is on the page before its words. Notices and the error both land in it. */}

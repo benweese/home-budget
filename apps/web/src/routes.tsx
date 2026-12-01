@@ -12,7 +12,7 @@ import type { DataSource, Role } from "./data/data-source.ts";
 import { Gallery } from "./Gallery.tsx";
 import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
 import { HelpPage } from "./pages/help/HelpPage.tsx";
-import { loadHelp } from "./pages/help/load.ts";
+import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
@@ -83,7 +83,7 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 
 /**
  * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
- * screen is desktop only" instead); anyone else gets a plain "This page is for the admin" note on any screen, never the page or the card.
+ * screen is desktop only" instead, from the first paint, even while the role is still being read); anyone else gets a plain "This page is for the admin" note on any screen, never the page or its data.
  */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(
@@ -101,29 +101,52 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 			</DesktopOnly>
 		);
 	}
+	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
+	// replaces. It offers no links until the role is known (they are the admin's), and when the read failed it says so
+	// and has its own Try again, so the phone's half is never left without a way on. A wide screen gets the page's
+	// heading and the same status. (If the role then isn't the admin's, the card gives way to "This page is for the
+	// admin".)
+	const failed = state.kind === "error";
 	return (
-		<div class="route-note">
-			<h1 class="page-title">Reconcile</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message="Check the connection and try again."
-				onRetry={retry}
-			/>
-		</div>
+		<DesktopOnly
+			title="Reconcile"
+			links={[]}
+			note={
+				failed ? (
+					<LoadStatus
+						state="error"
+						title="Couldn't load the page"
+						message="Check the connection and try again."
+						onRetry={retry}
+					/>
+				) : null
+			}
+		>
+			<div class="route-note">
+				<h1 class="page-title">Reconcile</h1>
+				<LoadStatus
+					state={state.kind}
+					title="Couldn't load the page"
+					message="Check the connection and try again."
+					onRetry={retry}
+				/>
+			</div>
+		</DesktopOnly>
 	);
 }
 
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
-	return <HelpPage load={loadFacts} />;
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <HelpPage load={loadFacts} loadRole={loadWho} />;
 }
 
 /** Emergency: what to do when the admin can't be reached (the same facts as Help). */
 export function EmergencyRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
-	return <EmergencyPage load={loadFacts} />;
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <EmergencyPage load={loadFacts} loadRole={loadWho} />;
 }
 
 export const routes: readonly Route[] = [

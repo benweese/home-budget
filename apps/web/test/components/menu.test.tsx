@@ -252,6 +252,29 @@ test("the card shows the page's name and the links it is given", async () => {
 	);
 });
 
+test("a card with no links leaves out the 'pages you can use' words and the list, and shows its note (phone only)", async () => {
+	await page.viewport(390, 844);
+	const root = mount(
+		<DesktopOnly title="Some page" links={[]} note={<p>Something to say</p>}>
+			<p>Wide content</p>
+		</DesktopOnly>,
+	);
+	expect(root.querySelector(".desktop-only-card ul")).toBeNull();
+	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
+	expect(root.querySelector(".desktop-only-card")?.textContent).toContain("Something to say");
+	// The page's own content is not built on a phone.
+	expect(root.textContent).not.toContain("Wide content");
+	root.remove();
+	await page.viewport(1280, 900);
+	const wide = mount(
+		<DesktopOnly title="Some page" links={[]} note={<p>Something to say</p>}>
+			<p>Wide content</p>
+		</DesktopOnly>,
+	);
+	expect(wide.textContent).toContain("Wide content");
+	expect(wide.textContent).not.toContain("Something to say");
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // The link between the two layouts
 
