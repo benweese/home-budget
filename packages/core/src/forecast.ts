@@ -1,0 +1,375 @@
+/**
+ * The rolling forecast: the next 90 days of the checking balance, from today. Computed from what's known, never
+ * stored: no month tabs, no placeholder rows.
+ *
+ * Each day's ending balance is the opening balance (the bank's posted balance at the end of today) plus everything
+ * that hasn't hit it yet:
+ * - **Entries** of any status. A Posted entry dated today or earlier is already in the bank's balance, so it
+ *   isn't counted again; everything else counts on its day. An entry dated before today that hasn't posted
+ *   (Planned, Charged or Pending that never rolled) counts today and is marked past due.
+ * - **Recurring items** on their schedule (after the weekend / holiday shift), except an occurrence an entry
+ *   already stands for (the entry names the item and the scheduled date, so a rolled entry still counts once).
+ *   A set-aside item takes its amount from the `set_aside` setting in force on the day it's paid (after the
+ *   shift), not from the item and not on its scheduled date.
+ * - **Envelope reserves** ({@link envelopeReserve}): each period's reserve lands on the period's first day, or
+ *   today when that day has passed. It holds what's left as of today (charges dated after today don't reduce
+ *   it), so a planned charge dated later this week or in a future week counts on top of the reserve: the
+ *   forecast leans cautious there, as the Sheet's placeholders did.
+ *
+ * The result carries the balances in the shape the spend check reads ({@link DailyBalance}) and the mortgage
+ * facts it needs, so `checkCashFlow` runs over it unchanged.
+ */
+
+import { bankHolidayName } from "./bank-calendar.ts";
+import { addDays, daysBetween, parseIsoDate, weekday, type IsoDate } from "./dates.ts";
+import {
+	envelopeReserve,
+	envelopeSummary,
+	type Envelope,
+	type EnvelopeEntry,
+	type EnvelopeMove,
+} from "./envelopes.ts";
+import { envelopeWeek } from "./weeks.ts";
+import { mortgagePaydayShifts, type MortgageEntry, type MortgageKind } from "./mortgage.ts";
+import { scheduledDates, type Occurrence, type Schedule } from "./schedule.ts";
+import { spendHorizon, type DailyBalance, type MortgageFacts } from "./spend.ts";
+import type { EntryStatus } from "./entries.ts";
+
+/** How many days the forecast covers, today included. */
+export const FORECAST_DAYS = 90;
+
+/** What a paycheck is: any paycheck sets a payday, a mortgage paycheck also moves the lock window. */
+export type PaycheckKind = "paycheck" | "mortgage paycheck";
+
+/** The occurrence of a recurring item an entry stands for. */
+export interface RecurringLink {
+	readonly itemId: string;
+	/** The date the schedule put it on, before the shift (and before any rolling). */
+	readonly scheduled: IsoDate;
+}
+
+/** An entry as the forecast reads it. `amountCents` is signed: negative = money out. */
+export interface ForecastEntry extends EnvelopeEntry {
+	readonly id: string;
+	readonly status: EntryStatus;
+	readonly note: string;
+	/** Set when the entry stands for an occurrence of a recurring item: the forecast won't add that one again. */
+	readonly recurring?: RecurringLink;
+	/** Set when the entry is a mortgage pot entry (a set-aside, borrow or payback). */
+	readonly mortgage?: MortgageKind;
+}
+
+/** A recurring item as the forecast reads it. `amountCents` is signed. */
+export interface ForecastRecurring {
+	readonly id: string;
+	readonly name: string;
+	readonly amountCents: number;
+	readonly schedule: Schedule;
+	readonly paycheck?: PaycheckKind;
+	/** The mortgage set-aside: its amount comes from the set-aside setting in force on the day. */
+	readonly setAside?: boolean;
+}
+
+/** The set-aside setting from a day on (inclusive), a positive amount. The setting in force is the latest `from`. */
+export interface SetAsideAmount {
+	readonly from: IsoDate;
+	readonly cents: number;
+}
+
+export interface ForecastInput {
+	/** The first day of the forecast, in the household time zone. */
+	readonly today: IsoDate;
+	/** The bank's posted checking balance at the end of today, in cents. */
+	readonly openingCents: number;
+	/** Every entry that isn't archived, from before today as well (their envelope and pot facts count). */
+	readonly entries: readonly ForecastEntry[];
+	readonly recurring: readonly ForecastRecurring[];
+	readonly envelopes: readonly Envelope[];
+	readonly moves: readonly EnvelopeMove[];
+	readonly setAside: readonly SetAsideAmount[];
+}
+
+/** An entry that counts on a day. */
+export interface EntryLine {
+	readonly kind: "entry";
+	readonly entryId: string;
+	readonly note: string;
+	readonly status: EntryStatus;
+	readonly amountCents: number;
+	/** The day the entry sits on. Differs from the line's day only when it's past due. */
+	readonly entryDate: IsoDate;
+	/** Dated before today and not posted: counted today. */
+	readonly pastDue: boolean;
+	readonly paycheck?: PaycheckKind;
+}
+
+/** A recurring occurrence no entry stands for yet. */
+export interface RecurringLine {
+	readonly kind: "recurring";
+	readonly itemId: string;
+	readonly name: string;
+	readonly scheduled: IsoDate;
+	readonly amountCents: number;
+	readonly paycheck?: PaycheckKind;
+}
+
+/** An envelope's reserve (negative: money held back). */
+export interface ReserveLine {
+	readonly kind: "reserve";
+	readonly envelopeId: string;
+	readonly periodStart: IsoDate;
+	readonly amountCents: number;
+}
+
+export type ForecastLine = EntryLine | RecurringLine | ReserveLine;
+
+export interface DayFlags {
+	readonly today: boolean;
+	readonly payday: boolean;
+	readonly mortgagePayday: boolean;
+	readonly weekend: boolean;
+	/** The bank holiday's name. */
+	readonly holiday?: string;
+}
+
+export interface ForecastDay {
+	readonly date: IsoDate;
+	/** The balance at the end of the day, in cents. */
+	readonly endingCents: number;
+	/** The sum of the day's lines. */
+	readonly changeCents: number;
+	readonly flags: DayFlags;
+	/** What makes up the day: entries first, then recurring items, then reserves. */
+	readonly lines: readonly ForecastLine[];
+}
+
+export interface Forecast {
+	readonly today: IsoDate;
+	/** The last day: today + 89. */
+	readonly last: IsoDate;
+	readonly openingCents: number;
+	readonly days: readonly ForecastDay[];
+	/** Each day's ending balance, as the spend check reads them. */
+	readonly balances: readonly DailyBalance[];
+	/** Pot entries (all dates, plus the forecast's set-asides), shifted paydays and mortgage paydays. */
+	readonly mortgage: MortgageFacts;
+}
+
+function assertCents(cents: number, what: string): void {
+	if (!Number.isSafeInteger(cents)) throw new RangeError(`${what} must be whole cents: ${String(cents)}`);
+}
+
+const monthStart = (date: IsoDate): IsoDate => parseIsoDate(`${date.slice(0, 8)}01`);
+const monthEnd = (date: IsoDate): IsoDate => addDays(monthStart(addDays(monthStart(date), 31)), -1);
+
+/** The set-aside in force on `day`: the latest `from` on or before it. */
+function setAsideOn(setAside: readonly SetAsideAmount[], day: IsoDate): number | undefined {
+	let best: SetAsideAmount | undefined;
+	for (const amount of setAside) {
+		if (daysBetween(amount.from, day) >= 0 && (!best || daysBetween(best.from, amount.from) > 0)) {
+			best = amount;
+		}
+	}
+	return best?.cents;
+}
+
+const occurrenceKey = (itemId: string, scheduled: IsoDate): string => `${itemId}|${scheduled}`;
+
+/**
+ * The 90 days from `input.today`. Pure: the same input always gives the same forecast. Throws on amounts that
+ * aren't whole cents.
+ */
+export function buildForecast(input: ForecastInput): Forecast {
+	const { today } = input;
+	assertCents(input.openingCents, "openingCents");
+	for (const amount of input.setAside) {
+		assertCents(amount.cents, "set-aside cents");
+		if (amount.cents < 0) throw new RangeError("A set-aside can't be below $0");
+	}
+	const last = addDays(today, FORECAST_DAYS - 1);
+	const lines: ForecastLine[][] = Array.from({ length: FORECAST_DAYS }, () => []);
+	const paydays = new Set<number>();
+	const mortgagePaydays = new Set<number>();
+	const index = (date: IsoDate): number => daysBetween(today, date);
+	const put = (i: number, line: ForecastLine): void => {
+		// Past the window: nothing to show. (Negative never comes in, but `.at` would wrap it.)
+		if (i >= 0) lines.at(i)?.push(line);
+	};
+	const mark = (date: IsoDate, paycheck: PaycheckKind | undefined): void => {
+		if (paycheck === undefined) return;
+		// Days outside the window are never read.
+		paydays.add(index(date));
+		if (paycheck === "mortgage paycheck") mortgagePaydays.add(index(date));
+	};
+
+	const items = new Map(input.recurring.map((item) => [item.id, item]));
+	const represented = new Set<string>();
+	const potEntries: MortgageEntry[] = [];
+
+	for (const entry of input.entries) {
+		assertCents(entry.amountCents, "amountCents");
+		if (entry.recurring) represented.add(occurrenceKey(entry.recurring.itemId, entry.recurring.scheduled));
+		if (entry.mortgage) {
+			potEntries.push({ date: entry.date, amountCents: entry.amountCents, kind: entry.mortgage });
+		}
+		const paycheck = entry.recurring ? items.get(entry.recurring.itemId)?.paycheck : undefined;
+		const postedByToday = entry.status === "posted" && daysBetween(entry.date, today) >= 0;
+		const pastDue = !postedByToday && daysBetween(entry.date, today) > 0;
+		// A past-due paycheck lands today, so today is its payday; one posted before today is no payday here.
+		mark(pastDue ? today : entry.date, paycheck);
+		// Posted by today: the bank's balance already has it.
+		if (postedByToday) continue;
+		const line: EntryLine = {
+			kind: "entry",
+			entryId: entry.id,
+			note: entry.note,
+			status: entry.status,
+			amountCents: entry.amountCents,
+			entryDate: entry.date,
+			pastDue,
+			...(paycheck ? { paycheck } : {}),
+		};
+		put(pastDue ? 0 : index(entry.date), line);
+	}
+
+	const lockFrom = addDays(monthStart(today), -7);
+	const lockTo = monthEnd(last);
+	const mortgageOccurrences: Occurrence[] = [];
+	for (const item of input.recurring) {
+		assertCents(item.amountCents, "amountCents");
+		if (item.paycheck === "mortgage paycheck") {
+			mortgageOccurrences.push(...scheduledDates(item.schedule, lockFrom, lockTo));
+		}
+		for (const { scheduled, actual } of scheduledDates(item.schedule, today, last)) {
+			if (represented.has(occurrenceKey(item.id, scheduled))) continue;
+			const setting = item.setAside ? setAsideOn(input.setAside, actual) : undefined;
+			const amountCents = setting === undefined ? item.amountCents : 0 - setting;
+			mark(actual, item.paycheck);
+			put(index(actual), {
+				kind: "recurring",
+				itemId: item.id,
+				name: item.name,
+				scheduled,
+				amountCents,
+				...(item.paycheck ? { paycheck: item.paycheck } : {}),
+			});
+			if (item.setAside) potEntries.push({ date: actual, amountCents, kind: "set-aside" });
+		}
+	}
+
+	for (const envelope of input.envelopes) {
+		const periods =
+			envelope.cadence.kind === "custom" ? [envelope.cadence.start] : weekStarts(addDays(today, -7), last);
+		for (const date of periods) {
+			const summary = envelopeSummary(envelope, date, today, input.entries, input.moves, input.envelopes);
+			if (!summary) continue;
+			// A period that starts on or after the envelope's closing day never opens.
+			if (envelope.closedOn !== undefined && daysBetween(summary.period.start, envelope.closedOn) <= 0) {
+				continue;
+			}
+			const reserve = envelopeReserve(envelope, summary, today);
+			if (reserve <= 0) continue;
+			const day = daysBetween(summary.period.start, today) > 0 ? today : summary.period.start;
+			put(index(day), {
+				kind: "reserve",
+				envelopeId: envelope.id,
+				periodStart: summary.period.start,
+				amountCents: -reserve,
+			});
+		}
+	}
+
+	const days: ForecastDay[] = [];
+	let balance = input.openingCents;
+	for (let i = 0; i < FORECAST_DAYS; i++) {
+		const date = addDays(today, i);
+		const dayLines = lines.at(i) ?? [];
+		const ordered = [
+			...dayLines.filter((l) => l.kind === "entry"),
+			...dayLines.filter((l) => l.kind === "recurring"),
+			...dayLines.filter((l) => l.kind === "reserve"),
+		];
+		const changeCents = ordered.reduce((sum, l) => sum + l.amountCents, 0);
+		balance += changeCents;
+		const holiday = bankHolidayName(date);
+		days.push({
+			date,
+			endingCents: balance,
+			changeCents,
+			flags: {
+				today: i === 0,
+				payday: paydays.has(i),
+				mortgagePayday: mortgagePaydays.has(i),
+				weekend: weekday(date) === 0 || weekday(date) === 6,
+				...(holiday === undefined ? {} : { holiday }),
+			},
+			lines: ordered,
+		});
+	}
+
+	const paydayDates = [...new Set(mortgageOccurrences.map((o) => o.actual))];
+	return {
+		today,
+		last,
+		openingCents: input.openingCents,
+		days,
+		balances: days.map((day) => ({ date: day.date, cents: day.endingCents })),
+		mortgage: {
+			entries: potEntries,
+			shifts: mortgagePaydayShifts(mortgageOccurrences),
+			paydays: paydayDates,
+		},
+	};
+}
+
+/** The first day of every envelope week from the one holding `from` through `to`. */
+function weekStarts(from: IsoDate, to: IsoDate): IsoDate[] {
+	const out: IsoDate[] = [];
+	for (
+		let week = envelopeWeek(from);
+		daysBetween(week.start, to) >= 0;
+		week = envelopeWeek(addDays(week.end, 1))
+	) {
+		out.push(week.start);
+	}
+	return out;
+}
+
+/** The lowest ending balance from today on; the earliest day when two tie. */
+export function scariestDay(forecast: Forecast): DailyBalance {
+	let low = forecast.balances.at(0);
+	for (const balance of forecast.balances) if (low === undefined || balance.cents < low.cents) low = balance;
+	if (low === undefined) throw new RangeError("A forecast has no days");
+	return low;
+}
+
+/** The first payday after today and what the day's paychecks add up to (today's pay is already in the balance). */
+export function nextPayday(forecast: Forecast): DailyBalance | undefined {
+	const day = forecast.days.find((d) => !d.flags.today && d.flags.payday);
+	if (!day) return undefined;
+	const cents = day.lines.reduce(
+		(sum, l) =>
+			l.kind !== "reserve" && l.paycheck !== undefined && l.amountCents > 0 ? sum + l.amountCents : sum,
+		0,
+	);
+	return { date: day.date, cents };
+}
+
+/** The days that end under `thresholdCents` (strictly), earliest first. Under 0 is the overdraft days. */
+export function daysUnder(forecast: Forecast, thresholdCents: number): DailyBalance[] {
+	assertCents(thresholdCents, "thresholdCents");
+	return forecast.balances.filter((b) => b.cents < thresholdCents);
+}
+
+/**
+ * The latest purchase date the spend check can answer from a forecast starting `today`: its horizon
+ * ({@link spendHorizon}) is the last forecast day or earlier. A purchase today always fits (the horizon is at most
+ * a month and a half out), so the spend check never has to say the month isn't set up.
+ */
+export function latestSpendDate(today: IsoDate): IsoDate {
+	const last = addDays(today, FORECAST_DAYS - 1);
+	for (let day = last; daysBetween(today, day) >= 0; day = addDays(day, -1)) {
+		if (daysBetween(spendHorizon(day), last) >= 0) return day;
+	}
+	throw new RangeError(`The forecast from ${today} doesn't reach a purchase's horizon`);
+}

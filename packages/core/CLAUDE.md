@@ -60,4 +60,10 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
   pulls this week / log for a past week), `envelopeCovers` (what goes around cash flow), `spendAnswer` (stale →
   ask; cash flow first). Nothing here moves money.
+- **Forecast:** `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
+  balance plus entries (Posted by today are already in it; unposted ones dated before today count today, `pastDue`),
+  recurring occurrences no entry stands for (entries name `{ itemId, scheduled }`), the set-aside item at the `set_aside`
+  setting in force, and `envelopeReserve` on each period's first day (today when it has passed). Days carry flags, their
+  lines and `balances` / `mortgage` in the shapes `checkCashFlow` reads. `scariestDay`, `nextPayday`, `daysUnder`;
+  `latestSpendDate(today)` is the last purchase date whose horizon the forecast reaches.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
