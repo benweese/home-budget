@@ -39,6 +39,23 @@ body {
 	align-items: center;
 	column-gap: var(--hb-space-4);
 }
+/* The demo's "Log in as" buttons sit at the end of the header, and wrap below it on a narrow screen. */
+.demo-login {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	margin-inline-start: auto;
+}
+.demo-login-note {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.demo-login-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
 .app-name {
 	margin: 0;
 	font-size: var(--hb-text-lg);

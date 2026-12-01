@@ -16,10 +16,10 @@ import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
-/** Where `/` sends each role: the admin to the dashboard, the member to Partner's page. */
+/** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard with Switch page. */
 export const landingByRole: Readonly<Record<Role, string>> = {
 	member: "/spend",
-	admin: "/dashboard",
+	admin: "/spend",
 };
 
 /** `/`: reads who is using the app, then replaces itself with that person's page (Back doesn't return here). */
