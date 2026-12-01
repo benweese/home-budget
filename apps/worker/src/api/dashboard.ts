@@ -205,7 +205,12 @@ export function dashboardResponse(layout: Layout, input: DashboardInput): Dashbo
 						id: "spend-check",
 						title: "Can I spend this?",
 						onMobile: true,
-						data: { envelopes: envelopes.envelopes.map((e) => ({ id: e.id, name: e.name })) },
+						// Another person's private envelope is never offered (its card shows as Private, its options don't).
+						data: {
+							envelopes: envelopes.envelopes
+								.filter((e) => !e.private || e.mine)
+								.map((e) => ({ id: e.id, name: e.name })),
+						},
 					},
 					{ id: "needs-a-note", title: "Needs a note", onMobile: true, data: { entries: notes } },
 					// The Admin's number is a Settings key only an Admin reads; how a Member gets it is an open question.

@@ -151,7 +151,7 @@ export function filterEntries(household: Household, filters: EntryFilters): Stor
 	);
 }
 
-/** Entries that need a note (core's rule: a Venmo / Zelle payment with no real words), last 45 days, oldest first. */
+/** Entries that need a note (core's rule: a Venmo payment with no real words), last 45 days, oldest first. */
 export function needsNoteEntries(household: Household, today: IsoDate): StoredEntry[] {
 	const byId = new Map(household.entries.map((e) => [e.id, e]));
 	return needsNoteRows(household.entries, today).flatMap((row) => byId.get(row.entryId) ?? []);
