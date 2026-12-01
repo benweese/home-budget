@@ -109,6 +109,12 @@ dl.q dd strong { color:var(--ink); }
 <li><span class="ord">9</span><div><a href="https://github.com/benweese/home-budget/pull/56">https://github.com/benweese/home-budget/pull/56</a><div class="meta"><code>docs/phase-13-exit</code> into <code>feat/dashboard-view-model</code> <span class="tag warn">stacked on 6, carries 2 merged in</span></div><div>Phase 13 exit check plus docs update: money rules, README, folder guides, ADR 0016.</div></div></li>
 <li><span class="ord">10</span><div><a href="https://github.com/benweese/home-budget/pull/57">https://github.com/benweese/home-budget/pull/57</a><div class="meta"><code>feat/api-data-source</code> into <code>feat/dashboard-page</code> <span class="tag warn">stacked on 8, carries 7 merged in</span></div><div>The pages run on the local API instead of the mocks, plus the three thin page write routes (local only).</div></div></li>
 </ol>
+<h3>Parked (not in the merge order)</h3>
+<ul>
+<li><strong>home-budget PR 58</strong> (<code>feat/sheet-compare</code>, stacked on 6): a local script that compares a Sheet export with the app&rsquo;s numbers. Draft.</li>
+<li><strong>nobsbudget PR 307</strong> (<code>302-sheet-export</code>): the Sheet menu item that writes the export file. Draft.</li>
+</ul>
+<p>Both are deferred until Cloudflare go-live. They are only needed if the live app has no way to sync from the Sheet. Nothing else depends on them.</p>
 <h3>Merge order</h3>
 <p>Merge 1 to 10 in the order above. Every PR is stacked on the one before it (or on main), so merging in order and deleting each branch lets GitHub move the next PR&rsquo;s base. The ADR numbers are settled: 0014 is the data model, 0015 the pages and data source, 0016 view models in core.</p>
 </section>

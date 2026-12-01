@@ -6,6 +6,8 @@ Merge order (stacks marked): PR 48 (forecast) → PR 49 (canonical merchants) �
 → PR 52 (Partner's page, stacked on 51) → PR 53 (dashboard view model, stacked on 52) → PR 54 (read API, stacked on 50, carries 48 and 51 merged in)
 → PR 55 (dashboard page, stacked on 53) → docs PR (branch only; stacked on 53, carries 49 merged in) → API data source (branch only; stacked on 55, carries 54 merged in).
 Both late PRs are open as drafts: 56 (Phase 13 docs) and 57 (pages on the local API).
+
+Parked, not in the merge order: home-budget PR 58 (Sheet compare script, stacked on 53) and nobsbudget PR 307 (Sheet export menu item). Deferred until Cloudflare go-live: only needed if there is no live sync then. Both stay drafts.
 The release PR (0.3.0) was left alone.
 
 | # | Task | Status | Branch | PR | Next step |
@@ -21,10 +23,8 @@ The release PR (0.3.0) was left alone.
 | 6b | Phase 14: read routes, roles, now override, API tests | PR open (draft), reviewed. Stacked on 50 (carries 48 and 51 merged in) | feat/api-read-routes | https://github.com/benweese/home-budget/pull/54 | Owner merges |
 | 6c | Data source backed by the local API (+ the three page write routes) | PR 57 (draft), reviewed, browser smoke 15 of 15. Stacked on 55, carries 54 merged in | feat/api-data-source | – | Opened by the owner (base feat/dashboard-page) |
 | 7 | Canonical merchants (core) | PR open (draft), reviewed | feat/canonical-merchants | https://github.com/benweese/home-budget/pull/49 | Owner merges |
-| 8 | Handoff page (this branch) | done: `handoff.html`, `handoff-assets/`, `open-missing-prs.sh` | handoff/overnight | – (no PR, never merge) | Owner reads it |
+| 8 | Handoff page (this branch) | done: `handoff.html`, `handoff-standalone.html`, `handoff-assets/` | handoff/overnight | – (no PR, never merge) | Owner reads it |
 
-Known issues, all listed on the handoff page: ADR number 0014 is taken by two PRs (renumber the second to 0015); three apps/web browser
-test files needed a Chromium workaround in the sandbox (CI covers them); real-device checks (VoiceOver, Smart Invert, Dynamic Type, iOS date
-wheel) not done; Venmo and Zelle are product words in code (decision open).
+Known issues, all listed on the handoff page: three apps/web browser test files needed a Chromium workaround in the sandbox (CI covers them); real-device checks (VoiceOver, Smart Invert, Dynamic Type, iOS date wheel) wait until the app is on Cloudflare. ADR numbers are settled: 0014 data model, 0015 pages, 0016 view models. Venmo is the only payment app (Zelle removed).
 
 Screenshot and video scripts were run from the scratchpad, not committed. The handoff screenshots come from the build of `feat/dashboard-page`.
