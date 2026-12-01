@@ -50,6 +50,11 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   skipped changes (with the entry rules' reason) for a run; `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
   entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+- **Reconcile items and undo** (`reconcile-items.ts`, `undo.ts`; MR-103, MR-104): `reconcileLists` works out Didn't post, Drop this?
+  and Not at bank from entries + roll state + the newest live run; `actionsFor(kind)` says which buttons an item offers
+  (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`
+  checks a press and returns what to write (archive / restart the roll cap / end the recurring item). `canUndo(entry, viewer)`
+  says whether an Add it entry can be taken back and gives the plain-words refusal. The wire shapes are in `wire.ts`.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

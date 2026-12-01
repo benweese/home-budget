@@ -16,8 +16,12 @@ import {
 	moveResultSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
+	reconcileActionBodySchema,
+	reconcileActionResultSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
+	undoBodySchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
 import { dashboardSnapshot, demoAdminPhone, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
 
@@ -207,5 +211,45 @@ describe("the wire schemas refuse what isn't the shape", () => {
 			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: MAX_REQUEST_CENTS + 1 })
 				.success,
 		).toBe(false);
+	});
+});
+
+describe("the undo and Reconcile button wire shapes", () => {
+	it("undo: a strict body with a request id; answers round-trip (undone, and each refusal)", () => {
+		expect(undoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(true);
+		expect(undoBodySchema.safeParse({ requestId: "short" }).success).toBe(false);
+		expect(undoBodySchema.safeParse({ requestId: "request-0001", entryId: "x" }).success).toBe(false);
+		const done = { kind: "undone", entryId: "entry-1", movedBack: true, message: "Undone." };
+		expect(undoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of [
+			"not-found",
+			"already-undone",
+			"not-added-by-person",
+			"not-yours",
+			"locked",
+			"changed",
+		]) {
+			const refused = { kind: "refused", reason, message: "No." };
+			expect(undoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(undoResultSchema.safeParse({ kind: "refused", reason: "because", message: "No." }).success).toBe(
+			false,
+		);
+	});
+
+	it("Reconcile buttons: a strict body naming one of the four buttons; answers round-trip", () => {
+		const body = { itemId: "didnt-post:entry-006", action: "still-coming", requestId: "request-0001" };
+		expect(reconcileActionBodySchema.safeParse(body).success).toBe(true);
+		for (const action of ["skip", "ended", "drop"]) {
+			expect(reconcileActionBodySchema.safeParse({ ...body, action }).success).toBe(true);
+		}
+		expect(reconcileActionBodySchema.safeParse({ ...body, action: "delete" }).success).toBe(false);
+		expect(reconcileActionBodySchema.safeParse({ ...body, by: "gomez" }).success).toBe(false);
+		const done = { kind: "done", itemId: body.itemId, action: "skip", message: "Skipped." };
+		expect(reconcileActionResultSchema.parse(overTheWire(done))).toEqual(done);
+		expect(reconcileActionResultSchema.parse({ kind: "refused", message: "No." })).toEqual({
+			kind: "refused",
+			message: "No.",
+		});
 	});
 });

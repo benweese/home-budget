@@ -3,11 +3,22 @@
  * itself (a later phase) writes these tables. A Member only ever gets {@link jobHealthView}'s short form.
  */
 
-import { daysBetween, parseIsoDate, type AccountRole, type IsoDate } from "@home-budget/core";
+import {
+	parseIsoDate,
+	reconcileLists,
+	type AccountRole,
+	type DidntPostItem,
+	type DropAskItem,
+	type IsoDate,
+	type NotAtBankItem,
+	type ReconcileLists,
+	type RollState,
+} from "@home-budget/core";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
-import type { ReconcileMode } from "../db/settings.ts";
+import type { HouseholdSettings, ReconcileMode } from "../db/settings.ts";
+import type { Household } from "./load.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { jobStatus, memberJobStatus, type JobStatus } from "./job-health.ts";
 import type { EntryView } from "./views.ts";
@@ -169,24 +180,76 @@ export interface ReconcileResponse {
 	readonly needsAdmin: {
 		/** Entries reconcile set the bank's amount on ("was $X"), still Pending or Posted. */
 		readonly amountDiffers: EntryView[];
-		/** Pending items that vanished at the bank a week or more ago: "Drop this?". */
-		readonly dropAsks: { readonly entry: EntryView; readonly vanishedOn: IsoDate; readonly days: number }[];
+		/** Pending items that vanished at the bank a week or more ago: "Drop this?" (`id`, `kind` and `actions` are core's). */
+		readonly dropAsks: (DropAskItem & { readonly entry: EntryView })[];
+		/** Unposted entries that rolled their cap and stay put: Still coming / Skip this one / Ended. */
+		readonly didntPost: (DidntPostItem & { readonly entry: EntryView })[];
+		/** Entries typed as Posted that the last live run couldn't pair with a bank line. A link, no buttons. */
+		readonly notAtBank: (NotAtBankItem & { readonly entry: EntryView })[];
 	};
 }
 
-/** Roll state rows of entries whose pending bank item vanished (still in the record, not archived). */
-export async function loadVanished(db: Db): Promise<{ entryId: string; vanishedOn: IsoDate }[]> {
+/** Every entry's roll state (the day it started rolling, the day its bank item vanished), by entry id. Archived entries are left out. */
+export async function loadRollStates(db: Db): Promise<Map<string, RollState>> {
 	const rows = await db
-		.select({ entryId: t.rollState.entryId, vanishedOn: t.rollState.vanishedOn })
+		.select({ entryId: t.rollState.entryId, origin: t.rollState.origin, vanishedOn: t.rollState.vanishedOn })
 		.from(t.rollState)
 		.innerJoin(t.entries, eq(t.rollState.entryId, t.entries.id))
-		.where(and(isNotNull(t.rollState.vanishedOn), isNull(t.entries.archivedAt)))
+		.where(isNull(t.entries.archivedAt))
 		.orderBy(asc(t.rollState.entryId));
-	return rows.flatMap((r) =>
-		r.vanishedOn === null ? [] : [{ entryId: r.entryId, vanishedOn: parseIsoDate(r.vanishedOn) }],
+	return new Map(
+		rows.map((r) => [
+			r.entryId,
+			{
+				...(r.origin === null ? {} : { origin: parseIsoDate(r.origin) }),
+				...(r.vanishedOn === null ? {} : { vanishedOn: parseIsoDate(r.vanishedOn) }),
+			},
+		]),
 	);
 }
 
-/** Days since a pending item vanished; "Drop this?" is asked from `DROP_ASK_DAYS` on. */
-export const daysSinceVanished = (vanishedOn: IsoDate, today: IsoDate): number =>
-	daysBetween(vanishedOn, today);
+/**
+ * What needs the Admin, worked out from the entries, the roll state a live run kept and the newest live run that
+ * worked (core's `reconcileLists`). One place, so the page and the buttons agree on what is still waiting.
+ */
+export async function loadReconcileLists(
+	db: Db,
+	household: Household,
+	clock: Clock,
+	settings: HouseholdSettings,
+): Promise<ReconcileLists> {
+	const [rollStates, newestLive] = await Promise.all([
+		loadRollStates(db),
+		db
+			.select()
+			.from(t.reconcileRuns)
+			.where(and(eq(t.reconcileRuns.mode, "live"), eq(t.reconcileRuns.outcome, "ok")))
+			.orderBy(desc(t.reconcileRuns.startedAt), desc(t.reconcileRuns.id))
+			.limit(1),
+	]);
+	const live = newestLive.at(0);
+	return reconcileLists({
+		entries: household.entries.map((e) => ({
+			id: e.id,
+			date: e.date,
+			amountCents: e.amountCents,
+			note: e.note,
+			status: e.status,
+			source: e.source,
+			confirmed: e.confirmed,
+			createdAt: e.createdAt,
+		})),
+		rollStates,
+		lastLiveRun:
+			live === undefined
+				? undefined
+				: {
+						startedAt: live.startedAt,
+						windowFrom: parseIsoDate(live.windowFrom),
+						windowTo: parseIsoDate(live.windowTo),
+					},
+		today: clock.today,
+		rollCapDays: settings.rollCapDays,
+		paycheckWords: settings.paycheckWords,
+	});
+}

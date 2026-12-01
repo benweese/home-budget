@@ -74,7 +74,7 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   route but `/api/health`; missing, malformed or unknown token → 401; archived person or no role → 403. Real
   verification replaces `authenticate` in `auth.ts`; the routes and `requireRole` do not change.
   Never set `AUTH_MODE` in demo or production config.
-- **Admin-only writes:** the routes exist as stubs: Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -128,6 +128,20 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   can't see; the stored note comes from the unmasked run. Both writes are one atomic batch, but core's check and the write are
   two steps (two presses at once can both pass a check, e.g. an envelope's last dollar): a known limit. Nothing is replaced or
   deleted. Everything else (Settings, unlock, recurring...) is still an Admin-only 501 stub.
+- **Undo and the Reconcile buttons** (`item-writes.ts`; rules in core: `canUndo`, `reconcileLists`, `planReconcileAction`).
+  `POST /api/entries/:id/undo` (body `{ requestId }`, Member and Admin): archives the entry (and the move an accepted pull
+  made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
+  `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin. A refusal is 200
+  `{ kind: "refused", reason, message }` in plain words and writes nothing; success is `{ kind: "undone", entryId, movedBack, message }`.
+  `POST /api/reconcile/actions` (body `{ itemId, action, requestId }`, Admin only, 403 before the body is read): `itemId` is
+  `<kind>:<entry id>`. Still coming restarts the roll cap (`roll_state.origin` = today); Skip this one / Drop this? archive the
+  entry; Ended archives it and sets the recurring item's `end_date` to the day before the occurrence. Answers `done` / `refused`
+  (200). Both are idempotent on `requestId` (the audit line keeps the id and the answer; a repeat gets the first answer, another
+  person reusing the id is 409), guarded on the entry's `updated_at` (a stale press writes nothing) and write their audit
+  lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
+  beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
+  masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
+  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
 - **Settings the snapshots read** (all optional unless noted; effective-dated like every setting): `admin_phone` (text; the
   Worker turns it into `adminSmsLink`, the ready-made start of the text link `sms:<number>?&body=`, and the bare number is
