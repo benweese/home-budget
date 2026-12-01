@@ -9,6 +9,8 @@ import {
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	MAX_REQUEST_ID_LENGTH,
+	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
 	undoResultSchema,
@@ -146,6 +148,81 @@ describe("Add it answers with the entry's id", () => {
 	});
 });
 
+describe("the longest request id", () => {
+	const body = (era: Era, id: string) => ({
+		kind: "add",
+		amountCents: 400,
+		note: "long id",
+		date: era.day,
+		requestId: id,
+	});
+
+	test("58 characters (the most that fits in an entry id) writes, reads back on both snapshots and answers in the wire's shape", async () => {
+		const era = eraOf(17);
+		const id = "a".repeat(58);
+		const res = await call("/api/entries", {
+			as: "morticia",
+			method: "POST",
+			now: era.at,
+			body: body(era, id),
+		});
+		expect(res.status).toBe(200);
+		const answer = partnerAddAnswerSchema.parse(await res.json());
+		expect(answer).toMatchObject({ kind: "write", entryId: `entry-${id}` });
+		expect(id).toHaveLength(MAX_REQUEST_ID_LENGTH);
+		expect(`entry-${id}`).toHaveLength(64);
+		for (const as of ["morticia", "gomez"] as const) {
+			expect((await factFor(as, era, `entry-${id}`))?.addedBy).toBe("morticia");
+			const dashboard = await call("/api/snapshot/dashboard", { as, now: era.at });
+			expect(dashboard.status).toBe(200);
+		}
+	});
+
+	test("59 and 64 characters are refused as a bad request, and nothing is written", async () => {
+		const era = eraOf(18);
+		for (const length of [59, 64]) {
+			const id = "b".repeat(length);
+			const res = await call("/api/entries", {
+				as: "morticia",
+				method: "POST",
+				now: era.at,
+				body: body(era, id),
+			});
+			expect(res.status).toBe(400);
+			expect(await env.DB.prepare(`SELECT id FROM entries WHERE id = 'entry-${id}'`).all()).toMatchObject({
+				results: [],
+			});
+		}
+		expect((await call("/api/snapshot/partner", { as: "gomez", now: era.at })).status).toBe(200);
+	});
+
+	test("the other write routes hold to the same limit (a move, an undo, a charge)", async () => {
+		const era = eraOf(19);
+		const long = "c".repeat(59);
+		const move = await call("/api/envelope-moves", {
+			as: "morticia",
+			method: "POST",
+			now: era.at,
+			body: { fromEnvelopeId: "groceries", toEnvelopeId: "eatingout", cents: 100, requestId: long },
+		});
+		expect(move.status).toBe(400);
+		const undone = await call("/api/entries/entry-x/undo", {
+			as: "morticia",
+			method: "POST",
+			now: era.at,
+			body: { requestId: long },
+		});
+		expect(undone.status).toBe(400);
+		const charge = await call("/api/entries", {
+			as: "gomez",
+			method: "POST",
+			now: era.at,
+			body: { kind: "charge", amountCents: 100, note: "c", date: era.day, requestId: long },
+		});
+		expect(charge.status).toBe(400);
+	});
+});
+
 describe("the snapshot's added facts", () => {
 	test("an Add it shows as a fact in both snapshots: who, when, untouched, not confirmed", async () => {
 		const era = eraOf(3);
@@ -261,6 +338,18 @@ describe("the snapshot's added facts", () => {
 			canUndo: false,
 			undoReason: "not-yours",
 		});
+	});
+
+	test("a Member viewing the Admin's Posted, confirmed entry gets confirmed: false; the Admin and its creator get the truth", async () => {
+		const era = eraOf(20);
+		const { id } = await add("gomez", era, { note: "admin's, then locked" });
+		await sql(`UPDATE entries SET status = 'posted', confirmed = 1 WHERE id = '${id}'`);
+		expect(await factFor("morticia", era, id)).toMatchObject({ addedBy: "gomez", confirmed: false });
+		expect(await factFor("gomez", era, id)).toMatchObject({ confirmed: true });
+		// Her own confirmed entry shows her the truth.
+		const mine = await add("morticia", era);
+		await sql(`UPDATE entries SET status = 'posted', confirmed = 1 WHERE id = '${mine.id}'`);
+		expect(await factFor("morticia", era, mine.id)).toMatchObject({ confirmed: true });
 	});
 
 	test("a Member keeps the changed-since facts of what she added herself", async () => {

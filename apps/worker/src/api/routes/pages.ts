@@ -20,6 +20,7 @@ import {
 	moveBodySchema,
 	moveResultSchema,
 	noteBodySchema,
+	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
 	dashboardSnapshotSchema,
@@ -74,9 +75,12 @@ async function readInput(
 	};
 }
 
-/** Add it's answer as the page gets it: a write names the entry it made (`entry-<requestId>`, also for a repeat). */
+/**
+ * Add it's answer as the page gets it: a write names the entry it made (`entry-<requestId>`, also for a repeat). Checked on the
+ * way out against the schema the page parses with, so a bad one is a server error here, never a broken page there.
+ */
 const withEntryId = (result: PartnerAddResult, entryId: string): PartnerAddAnswer =>
-	result.kind === "write" ? { ...result, entryId } : result;
+	partnerAddAnswerSchema.parse(result.kind === "write" ? { ...result, entryId } : result);
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 const NOT_AVAILABLE = ["That isn't available right now. Reload the page."];

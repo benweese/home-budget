@@ -9,4 +9,10 @@ describeDataSourceContract("the mock", () => ({
 	failing: () => Promise.resolve(createMockDataSource({ scenario: "error" })),
 	// The mock's household already has Venmo payments that need a note.
 	ensureNeedsNote: () => Promise.resolve(),
+	// The mock's "over" household has Groceries $20 over for the week.
+	openOverspent: () =>
+		Promise.resolve({
+			source: createMockDataSource({ scenario: "over", as: "member", now: demoNow }),
+			envelopeId: "groceries",
+		}),
 }));

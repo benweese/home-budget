@@ -198,6 +198,24 @@ describe("Move between envelopes", () => {
 		expect(server.calls.at(0)?.body).toEqual({ ...base, requestId: "press-move-0001" });
 		const fresh = server.calls.at(1)?.body;
 		expect(fresh).toMatchObject(base);
-		expect(JSON.stringify(fresh)).toMatch(/"requestId":"[A-Za-z0-9_-]{8,64}"/);
+		expect(JSON.stringify(fresh)).toMatch(/"requestId":"[A-Za-z0-9_-]{8,58}"/);
+	});
+});
+
+describe("Needs a note", () => {
+	it("patches the note on the entry's route, with the id URL-encoded and the amount and words in the body", async () => {
+		const saved = { kind: "saved", entryId: "entry/../me", note: "Budget - swim lessons", message: "Saved." };
+		const server = fakeServer(() => json(saved));
+		const source = await server.open();
+		expect(
+			await source.saveNote({ entryId: "entry/../me", amountCents: -2_000, text: "swim lessons" }),
+		).toEqual(saved);
+		expect(server.calls).toEqual([
+			{
+				method: "PATCH",
+				path: "/api/entries/entry%2F..%2Fme/note",
+				body: { amountCents: -2_000, text: "swim lessons" },
+			},
+		]);
 	});
 });

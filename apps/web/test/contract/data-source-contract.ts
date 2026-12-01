@@ -8,7 +8,7 @@
  * it asserts what a write does, what a read shows afterwards, who sees what, and how failures read.
  */
 
-import { dashboardHome, dateInZone, partnerHome, recentlyAdded } from "@home-budget/core";
+import { dashboardHome, dateInZone, partnerCheck, partnerHome, recentlyAdded } from "@home-budget/core";
 import { dashboardSnapshotSchema, partnerSnapshotSchema } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
@@ -23,11 +23,16 @@ export interface ContractWorld {
 	readonly failing: () => Promise<DataSource>;
 	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
+	/**
+	 * A source for Morticia on a household where one weekly envelope (`envelopeId`) is over for the week and another has
+	 * room, so a $30 spend on it offers a pull. The API makes it by adding a posted bank entry to the store.
+	 */
+	readonly openOverspent: () => Promise<{ readonly source: DataSource; readonly envelopeId: string }>;
 }
 
 let counter = 0;
 const unique = (prefix: string): string => `${prefix}${String((counter += 1)).padStart(4, "0")}`;
-/** A request id the API accepts (8 to 64 letters, digits, - or _). */
+/** A request id the API accepts (8 to 58 letters, digits, - or _). */
 const requestId = (): string => unique("contract-request-");
 
 const noteCount = (snapshot: { ledger: { entries: readonly { note: string }[] } }, note: string): number =>
@@ -337,21 +342,29 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 
 			it("an accepted pull's move goes back with the entry", async () => {
-				const source = await world.open("morticia");
-				const before = (await source.partnerSnapshot()).ledger.moves.length;
-				const added = await source.addEntry({
-					amountCents: 200,
+				const over = await world.openOverspent();
+				const source = over.source;
+				const request = {
+					amountCents: 3_000,
 					note: unique("contract pull "),
 					date: "2026-12-03",
-					envelopeId: "shopping",
-					pull: { fromEnvelopeId: "eatingout", cents: 100 },
+					envelopeId: over.envelopeId,
+				};
+				const check = partnerCheck(await source.partnerSnapshot(), request, source.now());
+				const offer = check.ok ? check.pulls.at(0) : undefined;
+				if (offer === undefined) throw new Error("this household should offer a pull from another envelope");
+				const before = (await source.partnerSnapshot()).ledger.moves.length;
+				const added = await source.addEntry({
+					...request,
+					pull: { fromEnvelopeId: offer.fromEnvelopeId, cents: offer.cents },
 					requestId: requestId(),
 				});
-				// Whether this household offers the pull is its own business; the contract is that a move goes back.
-				if (added.kind !== "write" || added.entryId === undefined) return;
-				const wrote = (await source.partnerSnapshot()).ledger.moves.length;
-				const undone = await source.undo(added.entryId, requestId());
-				expect(undone).toMatchObject({ kind: "undone", movedBack: wrote > before });
+				if (added.kind !== "write" || added.entryId === undefined) throw new Error("the Add it should write");
+				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before + 1);
+				expect(await source.undo(added.entryId, requestId())).toMatchObject({
+					kind: "undone",
+					movedBack: true,
+				});
 				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before);
 			});
 		});

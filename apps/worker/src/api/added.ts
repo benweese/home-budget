@@ -5,9 +5,11 @@
  * log (`loadChangedEntryIds`).
  *
  * Who sees what: every typed entry is already in the viewer's ledger (private envelopes masked there), so its fact says
- * nothing new. What comes from the audit log, and the row's own change stamp, is kept for the people who may act on the
- * entry (its creator, and the Admin). For anyone else the fact reads "untouched since it was added": a Member's undo
- * answer for somebody else's entry is "not yours" whatever the facts say, so nothing about its history needs to reach her.
+ * nothing new. What comes from the audit log, the row's own change stamp and whether reconcile confirmed it are kept for
+ * the people who may act on the entry (its creator, and the Admin). For anyone else the fact reads "untouched since it was
+ * added, not confirmed": a Member's undo answer for somebody else's entry is "not yours" whatever the facts say, so nothing
+ * about its history or its place in the bank reconcile needs to reach her. The Admin does see these for every entry,
+ * including one in a Member's private envelope: that matches the undo refusal he would get (the reason is the entry's state).
  */
 
 import { RECENT_ADDS_DAYS, RECENT_ADDS_LIMIT, type AddedFact } from "@home-budget/core";
@@ -72,7 +74,7 @@ export function addedFactsOf(input: AddedInput): AddedFact[] {
 					addedBy: entry.createdBy,
 					addedAt,
 					updatedAt: mayAct ? entry.updatedAt : addedAt,
-					confirmed: entry.confirmed,
+					confirmed: mayAct && entry.confirmed,
 					...(mayAct && changed.has(entry.id) ? { changedSince: true } : {}),
 				},
 			},

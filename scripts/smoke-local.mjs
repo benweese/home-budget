@@ -121,7 +121,17 @@ async function main() {
 		await shot(page, "phone-spend-answer.png");
 		await page.getByRole("button", { name: "Add it" }).click();
 		await page.getByText(/^Added \$15/).waitFor({ timeout: 10_000 });
-		check(true, "Check a purchase, then Add it: the page says it was added");
+		const addedWords =
+			(
+				await page
+					.getByText(/^Added \$15/)
+					.first()
+					.textContent()
+			)?.trim() ?? "";
+		check(
+			/^Added \$15\.00 for "wool socks"/.test(addedWords),
+			`Check a purchase, then Add it: the page says "${addedWords}"`,
+		);
 		const row = page.locator(".spend-recent li").filter({ hasText: "wool socks" });
 		await row.waitFor({ timeout: 10_000 });
 		check((await row.count()) === 1, "Recently added shows the new row (from the API's snapshot)");
@@ -157,6 +167,7 @@ async function main() {
 		await p2.getByRole("button", { name: "Add it" }).click();
 		await p2.getByText(/^Added \$12/).waitFor({ timeout: 10_000 });
 
+		const cardsUnmoved = await p2.locator(".spend-envelopes").first().innerText();
 		const moveCard = p2.locator(".spend-move");
 		await moveCard.scrollIntoViewIfNeeded();
 		await moveCard.getByLabel("From envelope").selectOption({ index: 1 });
@@ -171,8 +182,10 @@ async function main() {
 					.first()
 					.textContent()
 			)?.trim() ?? "";
-		check(moved !== "", `Move money between two envelopes: "${moved}"`);
+		const words = /^Moved \$10\.00 from (.+) to (.+)\.$/.exec(moved);
+		check(words !== null && words[1] !== words[2], `Move money between two different envelopes: "${moved}"`);
 		const cardsBefore = await p2.locator(".spend-envelopes").first().innerText();
+		check(cardsBefore !== cardsUnmoved, "the envelope cards changed when the money moved");
 		await shot(p2, "phone-spend-moved.png");
 
 		await p2.reload();

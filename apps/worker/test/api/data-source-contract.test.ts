@@ -32,6 +32,7 @@ const urlOf = (input: RequestInfo | URL): string =>
 	typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 let payments = 0;
+let overspent = 0;
 
 // The API source against the same contract the mock passes (apps/web/test/contract).
 describeDataSourceContract("the API", () => ({
@@ -41,6 +42,18 @@ describeDataSourceContract("the API", () => ({
 		const source = await open("morticia", { fetch: toWorker(down) });
 		down.value = true;
 		return source;
+	},
+	openOverspent: async () => {
+		// A posted $120 at a restaurant: Eating out is well over for the week; Groceries and Shopping have room.
+		overspent += 1;
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-over-${String(overspent)}', '2026-12-02', -12000, 'posted', 'bank', 1, 'Raven Roost', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		await sql(
+			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-over-${String(overspent)}', 0, 'eatingout', 12000)`,
+		);
+		return { source: await open("morticia"), envelopeId: "eatingout" };
 	},
 	ensureNeedsNote: async () => {
 		payments += 1;
