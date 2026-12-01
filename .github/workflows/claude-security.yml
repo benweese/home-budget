@@ -4,7 +4,8 @@
 # Auth: the repository secret ANTHROPIC_API_KEY (a Claude API key from a standalone Console workspace with a
 # monthly spend limit; scope the key to that workspace or the job fails with HTTP 400). It takes no subscription
 # token, so it is a different credential from claude-review.yml's CLAUDE_CODE_OAUTH_TOKEN.
-# The action is pinned to a full commit SHA (the plugin's v0.13.0). Dependabot proposes bumps.
+# The action is pinned to a full commit SHA (the plugin's v0.13.0). It warns of no new release: when bumping, take the
+# latest commit from https://code.claude.com/docs/en/claude-security (check Dependabot picks it up; unverified).
 # Fork PRs fail the job by design (dangerously_scan_external_branches stays off) and get no secrets anyway.
 # Not a required check yet: read "Blocking the merge" in the guide first. Keep unrelated jobs out of this file.
 name: Claude Security plugin
