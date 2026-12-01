@@ -76,14 +76,18 @@ async function openAtPhoneWidth(options: MockOptions = {}) {
 	await page.viewport(390, 844);
 	const source = createMockDataSource(options);
 	const root = mount(<SpendPage source={source} />);
-	root.style.width = "327.6px";
 	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	// Whatever padding the harness's cards have (it differs by what the app shell stylesheet adds), the card row gets
+	// the 327.6px it has on a real 390px phone.
+	root.style.width = "327.6px";
+	const row = root.querySelector(".spend-envelopes");
+	if (row) root.style.width = `${String(327.6 + root.clientWidth - row.clientWidth)}px`;
 	return root;
 }
 
 test("on a phone width the three weekly envelopes sit side by side in one row", async () => {
-	// The harness has no app shell, so give the cards the width they really get on a 390px phone: the screen less the
-	// shell's side gutters and the section card's padding (4vw, 15.6px, four times).
+	// The cards get the width they really get on a 390px phone: the screen less the shell's side gutters and the
+	// section card's padding (4vw, 15.6px, four times).
 	const root = await openAtPhoneWidth();
 	const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
 	expect(cards).toHaveLength(3);
