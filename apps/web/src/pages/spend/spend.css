@@ -11,6 +11,7 @@
 .spend > * {
 	min-width: 0;
 }
+.spend-top,
 .spend-main,
 .spend-side {
 	display: grid;
@@ -26,6 +27,7 @@
 	.spend > .page-title,
 	.spend > .hb-banner,
 	.spend > .spend-updated,
+	.spend > .spend-top,
 	.spend > .load-status {
 		grid-column: 1 / -1;
 	}
@@ -103,19 +105,21 @@
 	outline-offset: 2px;
 }
 
-/* Envelope cards: one sentence each, in reading order. */
+/* Envelope cards: one sentence each, in reading order. Side by side in a row, as on the Sheet; the track minimum is
+   in rem, so with larger text the row wraps to two and then one instead of squeezing the amounts. */
 .spend-envelopes {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr));
+	gap: var(--hb-space-2);
 }
 .spend-envelope {
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
-	padding: var(--hb-gutter-s, var(--hb-space-3));
+	padding: var(--hb-space-2);
+	overflow-wrap: break-word;
 }
 .spend-envelope p {
 	display: grid;
@@ -132,6 +136,7 @@
 }
 .spend-over {
 	display: inline-flex;
+	flex-wrap: wrap; /* in a narrow card the icon sits above the amount instead of pushing past the edge */
 	align-items: baseline;
 	gap: var(--hb-space-2);
 	color: var(--hb-color-bad);
