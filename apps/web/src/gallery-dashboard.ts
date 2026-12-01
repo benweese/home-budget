@@ -103,7 +103,10 @@ export type GalleryDashboard =
 	| "bad"
 	| "two-stretches"
 	| "no-paycheck"
+	| "no-paycheck-overdrawn"
 	| "never-read"
+	| "dry-run-only"
+	| "member-never-read"
 	| "stale"
 	| "member"
 	| "dry-run"
@@ -148,8 +151,24 @@ function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 			};
 		case "no-paycheck":
 			return { ...BASE, ledger: { ...ledger, recurring: [] } };
+		case "no-paycheck-overdrawn":
+			// No paycheck is set up, but the account is already below zero today: a fact, so it keeps its verdict.
+			return { ...BASE, ledger: { ...ledger, openingCents: -200_000, recurring: [] } };
 		case "never-read":
 			return { ...BASE, freshness: { mode: "live", needsReauth: false } };
+		case "dry-run-only":
+			// Pulls work, but only as a dry run, so no live run has ever updated the numbers.
+			return {
+				...BASE,
+				freshness: {
+					mode: "dry-run",
+					needsReauth: false,
+					lastGoodPullAt: GALLERY_NOW.getTime() - 2 * HOUR,
+				},
+			};
+		case "member-never-read":
+			// Partner's small facts: she can't tell a dry run from a bank that was never read.
+			return { ...BASE, viewerId: "sample-b", freshness: { trouble: false } };
 		case "stale":
 			return { ...BASE, freshness: { ...fresh, lastLiveOkAt: GALLERY_NOW.getTime() - 40 * HOUR } };
 		case "member":

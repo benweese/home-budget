@@ -463,8 +463,12 @@ describe("placeLabel", () => {
 			{ x: 267.5, y: area.top },
 			{ x: 267.5, y: area.bottom },
 		];
-		const { box } = placeLabel({ ...spec, near: { from: 349, to: 349 }, stepX: 1 }, [wall], []);
+		const { box, clear } = placeLabel({ ...spec, near: { from: 349, to: 349 }, stepX: 1 }, [wall], []);
+		expect(clear).toBe(true);
 		expect(box.x + box.width).toBeLessThanOrEqual(area.right - 1);
+		// The nearest clear spot is the one just left of the line: its padded right edge (2 px of margin) stays left of
+		// 267.5, and no spot to the right of the line is on offer (that would poke out of the plot).
+		expect(box.x).toBe(185);
 	});
 
 	it("when nothing is free it reports so, and picks the spot that touches the fewest", () => {
@@ -498,6 +502,14 @@ describe("placeLabel", () => {
 		// Rows 136 and 146 are both 2.5 px from this anchor; 141 would be too but is walled off.
 		const { box } = placeLabel({ ...spec, anchorY: 147.5, near: { from: 51, to: 400 } }, [], []);
 		expect(box.y).toBe(136);
+	});
+
+	it("a step of nothing, or less, is a pixel (the search always ends)", () => {
+		const { box, clear } = placeLabel({ ...spec, stepX: 0, stepY: -5, near: { from: 349, to: 349 } }, [], []);
+		expect(clear).toBe(true);
+		expect(box.x).toBe(269);
+		expect(box.y + box.height / 2).toBeCloseTo(150, 0);
+		expect(placeLabel({ ...spec, stepX: 0.2, stepY: 0.2 }, [], []).box.x).toBe(51);
 	});
 
 	it("answers the same every time (the first of equal spots wins)", () => {

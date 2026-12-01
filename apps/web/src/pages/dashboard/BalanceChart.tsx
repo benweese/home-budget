@@ -1,26 +1,16 @@
 import type { BalanceChart as ChartData } from "@home-budget/core";
 import type { RefObject } from "preact";
-import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
 	bandSpan,
 	belowZeroArea,
-	belowZeroRuns,
-	clampCentre,
 	frameFor,
-	labelPx,
 	linePath,
-	makeScale,
 	moneyTick,
-	monthTicks,
-	niceTicks,
-	placeLabel,
-	plotArea,
 	round2,
-	textWidth,
-	thinLabels,
-	type Box,
 	type Frame,
 } from "./chart-geometry.ts";
+import { layoutOf } from "./chart-layout.ts";
 import { dayRows } from "./chart-rows.ts";
 
 /** Until the page has measured itself (and where there is no layout at all) the chart is drawn at a phone's width. */
@@ -59,89 +49,24 @@ function useFrame(): {
 
 /** The day columns of the picture: bands, grid, zero, cushion, line, markers, labels. */
 function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: string }) {
-	const font = labelPx(frame.rem);
-	const cents = chart.points.map((p) => p.cents);
-	// Ticks first (their labels decide the left margin), then the plot, then the scale.
-	const roomy = Math.max(2, Math.floor((frame.height - font * 5.6) / (font * 2.6)));
-	const ticks = niceTicks(chart.yMinCents, chart.yMaxCents, Math.min(roomy, 6));
-	const plot = plotArea(frame, ticks.map(moneyTick));
-	const scale = makeScale(plot, chart.points.length, chart.yMinCents, chart.yMaxCents);
-	const zeroY = scale.y(0);
-	const cushionY = scale.y(chart.cushionCents);
-	const cushionText = `Cushion ${moneyTick(chart.cushionCents)}`;
-	const todayX = scale.x(chart.todayIndex);
-	const todayY = scale.y(cents.at(chart.todayIndex) ?? 0);
-
-	const months = thinLabels(
-		monthTicks(chart.points.map((p) => p.date)).map((t) => ({
-			label: t.label,
-			x: clampCentre(scale.x(t.index), textWidth(t.label, font), 0, frame.width),
-			at: scale.x(t.index),
-		})),
-		font * 5,
-	);
-
-	// Below-zero stretches: the hatched area, the line over it, and a label with a cross. Each label goes where it
-	// touches nothing (not the balance line, the zero, cushion or today lines, or another label), nearest its run.
-	// Its words are dropped (the cross stays) only when no free spot is big enough for them.
-	const runs = belowZeroRuns(cents);
-	const balance = cents.map((c, i) => ({ x: scale.x(i), y: scale.y(c) }));
-	const lines = [
-		balance,
-		[
-			{ x: plot.left, y: zeroY },
-			{ x: plot.right, y: zeroY },
-		],
-		[
-			{ x: plot.left, y: cushionY },
-			{ x: plot.right, y: cushionY },
-		],
-		[
-			{ x: todayX, y: plot.top },
-			{ x: todayX, y: plot.bottom },
-		],
-	];
-	const taken: Box[] = [];
-	const labelWidth = textWidth("Below zero", font) + font * 1.4;
-	const runLabels = runs.map((run) => {
-		const spec = {
-			plot,
-			near: { from: scale.x(run.first), to: scale.x(run.last) },
-			anchorY: zeroY,
-			margin: round2(font * 0.2),
-			stepX: round2(font * 0.5),
-			stepY: round2(font * 0.5),
-			height: round2(font * 1.4),
-		};
-		const full = placeLabel({ ...spec, width: round2(labelWidth + font * 0.2) }, lines, taken);
-		const placed = full.clear ? full : placeLabel({ ...spec, width: round2(font * 1.0) }, lines, taken);
-		taken.push(placed.box);
-		return { run, box: placed.box, withText: full.clear };
-	});
-
-	// The cushion's words hug their line, above it or just below, at the right end unless something is in the way.
-	// When no free spot is wide enough (a narrow plot at large text) the amount alone is tried, and when even that
-	// has no room the words are left off: the legend, the caption and the table name the cushion.
-	const cushionHeight = round2(font * 1.3);
-	const cushionLabel = [cushionText, moneyTick(chart.cushionCents)].flatMap((text) => {
-		const width = textWidth(text, font);
-		const spot = placeLabel(
-			{
-				plot,
-				width,
-				height: cushionHeight,
-				near: { from: plot.right - width, to: plot.right },
-				anchorY: cushionY,
-				margin: round2(font * 0.1),
-				stepX: round2(font * 0.5),
-				stepY: round2(font * 0.5),
-				rows: [round2(cushionY - cushionHeight - font * 0.15), round2(cushionY + font * 0.15)],
-			},
-			lines,
-			taken,
-		);
-		return spot.clear ? [{ text, box: spot.box }] : [];
-	})[0];
+	// The label search is the costly part and depends only on the data and the size, so a re-render keeps its answer.
+	const { width, height, rem } = frame;
+	const layout = useMemo(() => layoutOf(chart, { width, height, rem }), [chart, width, height, rem]);
+	const {
+		font,
+		cents,
+		ticks,
+		plot,
+		scale,
+		zeroY,
+		cushionY,
+		todayX,
+		todayY,
+		months,
+		runs,
+		runLabels,
+		cushionLabel,
+	} = layout;
 
 	return (
 		<>

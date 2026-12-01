@@ -74,16 +74,7 @@ const withoutSavings: DashboardSnapshot = {
 	ledger: {
 		openingCents: 1_000_000,
 		entries: [],
-		// A paycheck is set up, but it starts after the 90 days: the forecast has no payday, and the verdict has a basis.
-		recurring: [
-			{
-				id: "pay-later",
-				name: "Later pay",
-				amountCents: 100_000,
-				paycheck: "paycheck",
-				schedule: { unit: "month", every: 1, day: 1, start: d("2027-09-01"), shift: "none" },
-			},
-		],
+		recurring: [],
 		moves: [],
 		setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		envelopes: [],
@@ -101,6 +92,19 @@ const withLedger = (
 	...extra,
 	ledger: { ...base.ledger, ...ledger },
 });
+/**
+ * `withLedger` plus a paycheck of nothing on the 20th: it only makes a payday in the forecast (so there is a verdict to
+ * judge) without moving any balance, so the verdict tests keep their own numbers.
+ */
+const payday: ForecastRecurring = {
+	id: "pay-marker",
+	name: "Pay marker",
+	amountCents: 0,
+	paycheck: "paycheck",
+	schedule: { unit: "month", every: 1, day: 20, start: d("2026-01-01"), shift: "none" },
+};
+const withPay = (ledger: Partial<DashboardSnapshot["ledger"]> = {}, extra: Partial<DashboardSnapshot> = {}) =>
+	withLedger({ recurring: [payday], ...ledger }, extra);
 const home = (s: DashboardSnapshot = base, at = now): DashboardHome => dashboardHome(s, at);
 const tile = (h: DashboardHome, id: string) => h.tiles.find((t) => t.id === id);
 
@@ -162,7 +166,7 @@ describe("the verdict", () => {
 	});
 
 	it("good: never below zero through the last forecast day", () => {
-		const { verdict } = home();
+		const { verdict } = home(withPay());
 		expect(verdict).toEqual({
 			tone: "good",
 			headline: "You're okay",
@@ -175,7 +179,7 @@ describe("the verdict", () => {
 
 	it("good, but it names the cushion when the balance dips under it", () => {
 		// Down to $200 for two days (Dec 5 and 6), then back: under the $500 cushion, never below zero.
-		const s = withLedger({
+		const s = withPay({
 			entries: [planned("dip", "2026-12-05", -980_000), planned("back", "2026-12-07", 980_000)],
 		});
 		expect(home(s).verdict).toMatchObject({
@@ -183,20 +187,20 @@ describe("the verdict", () => {
 			reason: "Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days.",
 			underCushionDays: 2,
 		});
-		const one = withLedger({
+		const one = withPay({
 			entries: [planned("dip", "2026-12-05", -960_000), planned("back", "2026-12-06", 960_000)],
 		});
 		expect(home(one).verdict.reason).toContain("on 1 day.");
 	});
 
 	it("counts the cushion's own balance as fine (strictly under)", () => {
-		const s = withLedger({ openingCents: 50_000 });
+		const s = withPay({ openingCents: 50_000 });
 		expect(home(s).verdict).toMatchObject({ tone: "good", underCushionDays: 0 });
-		expect(home(withLedger({ openingCents: 49_999 })).verdict).toMatchObject({ underCushionDays: 90 });
+		expect(home(withPay({ openingCents: 49_999 })).verdict).toMatchObject({ underCushionDays: 90 });
 	});
 
 	it("tight: one day below zero, worded in the singular, with the lowest day", () => {
-		const s = withLedger({
+		const s = withPay({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
 		});
 		expect(home(s).verdict).toMatchObject({
@@ -209,18 +213,18 @@ describe("the verdict", () => {
 	});
 
 	it("tight: two days below zero (a balance of exactly zero is not below)", () => {
-		const s = withLedger({
+		const s = withPay({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
 		});
 		expect(home(s).verdict).toMatchObject({ tone: "tight", belowZeroDays: 2 });
-		const zero = withLedger({
+		const zero = withPay({
 			entries: [planned("big", "2026-12-05", -1_000_000), planned("pay", "2026-12-06", 1_000_000)],
 		});
 		expect(home(zero).verdict.belowZeroDays).toBe(0);
 	});
 
 	it("bad: three days below zero, worded in the plural", () => {
-		const s = withLedger({
+		const s = withPay({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-08", 1_300_000)],
 		});
 		expect(home(s).verdict).toMatchObject({
@@ -234,7 +238,15 @@ describe("the verdict", () => {
 
 	describe("nothing to judge yet", () => {
 		const noPaycheck = withLedger({ recurring: [] });
-		const neverRead = withLedger({}, { freshness: { mode: "live", needsReauth: false } });
+		const neverRead = withLedger(
+			{ recurring: mortgagePaydays },
+			{ freshness: { mode: "live", needsReauth: false } },
+		);
+		const dryRunOnly = withLedger(
+			{ recurring: mortgagePaydays },
+			{ freshness: { mode: "dry-run", needsReauth: false, lastGoodPullAt: now.getTime() - 2 * HOUR } },
+		);
+		const CAUSES = ["no-paycheck", "never-read", "no-live-pull"] as const;
 
 		it("has words, a question mark and no word that claims a verdict", () => {
 			expect(NO_VERDICT).toEqual({ tone: "neutral", headline: "Nothing to judge yet", icon: "question" });
@@ -244,8 +256,10 @@ describe("the verdict", () => {
 			expect(noVerdictReason("never-read")).toBe(
 				"The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull.",
 			);
-			for (const cause of ["no-paycheck", "never-read"] as const)
-				expect(noVerdictReason(cause)).not.toMatch(/okay|tight|below zero/i);
+			expect(noVerdictReason("no-live-pull")).toBe(
+				"No live bank pull has worked yet, so there is nothing to judge. A pull that only reports (dry-run) doesn't update the numbers.",
+			);
+			for (const cause of CAUSES) expect(noVerdictReason(cause)).not.toMatch(/okay|tight|below zero/i);
 		});
 
 		it("no paycheck set up: says so, even when the bills alone would end below zero (never 'Not okay')", () => {
@@ -265,6 +279,30 @@ describe("the verdict", () => {
 			expect(home(noPaycheck).verdict).toMatchObject({ tone: "neutral", noVerdict: "no-paycheck" });
 		});
 
+		it("no paycheck but overdrawn today: the real verdict, with its usual reason", () => {
+			const overdrawn = withLedger({ recurring: [], openingCents: -250_000 });
+			const v = home(overdrawn).verdict;
+			expect(v).toMatchObject({ tone: "bad", headline: "Not okay", icon: "cross", belowZeroDays: 90 });
+			expect(v.reason).toMatch(/^Below zero 90 days from today on\. Lowest is -\$2,500\.00/);
+			expect("noVerdict" in v).toBe(false);
+			// Overdrawn by a planned charge today (the tile's "Checking today"), not just by the bank's balance.
+			const today = withLedger({ recurring: [], entries: [planned("fee", "2026-12-03", -1_050_000)] });
+			expect(home(today).numbers.checkingCents).toBe(-50_000);
+			expect(home(today).verdict.tone).toBe("bad");
+			// Exactly zero today is not overdrawn.
+			const zero = withLedger({ recurring: [], openingCents: 0 });
+			expect(home(zero).verdict.noVerdict).toBe("no-paycheck");
+		});
+
+		it("no paycheck and a dip later: still nothing to judge (today's balance is fine)", () => {
+			const later = withLedger({
+				recurring: [],
+				entries: [planned("big", "2026-12-20", -1_500_000)],
+			});
+			expect(home(later).numbers.checkingCents).toBeGreaterThanOrEqual(0);
+			expect(home(later).verdict).toMatchObject({ tone: "neutral", noVerdict: "no-paycheck" });
+		});
+
 		it("never read from the bank: says so, even with a paycheck set up", () => {
 			expect(home(neverRead).verdict).toMatchObject({
 				tone: "neutral",
@@ -273,17 +311,80 @@ describe("the verdict", () => {
 			});
 		});
 
+		it("never read with a negative opening balance is still nothing to judge (the number was never the bank's)", () => {
+			const seeded = withLedger(
+				{ recurring: mortgagePaydays, openingCents: -300_000 },
+				{ freshness: { mode: "live", needsReauth: false } },
+			);
+			expect(home(seeded).verdict).toMatchObject({ tone: "neutral", noVerdict: "never-read" });
+		});
+
+		it("dry-run with pulls that worked but no live run yet: its own words, not 'never read'", () => {
+			expect(home(dryRunOnly).verdict).toMatchObject({
+				tone: "neutral",
+				noVerdict: "no-live-pull",
+				reason: noVerdictReason("no-live-pull"),
+			});
+			// Once a live run has worked, the dry-run mode no longer hides the verdict.
+			const later = withLedger(
+				{ recurring: mortgagePaydays },
+				{
+					freshness: {
+						mode: "dry-run",
+						needsReauth: false,
+						lastLiveOkAt: now.getTime() - 5 * HOUR,
+						lastGoodPullAt: now.getTime() - 2 * HOUR,
+					},
+				},
+			);
+			expect(home(later).verdict.noVerdict).toBeUndefined();
+		});
+
+		it("Partner's small freshness facts with no live run: never read (her page can't tell more)", () => {
+			const small: MemberFreshnessFacts = { trouble: false };
+			const member = {
+				...withLedger({ recurring: mortgagePaydays }, { freshness: small }),
+				viewerId: "morticia",
+			};
+			expect(home(member).verdict).toMatchObject({ tone: "neutral", noVerdict: "never-read" });
+		});
+
 		it("never read and no paycheck: the bank is the first thing missing", () => {
 			const both = withLedger({ recurring: [] }, { freshness: { mode: "live", needsReauth: false } });
 			expect(home(both).verdict.noVerdict).toBe("never-read");
 		});
 
-		it("is gone as soon as a paycheck is set up and the bank has been read (even one that starts later)", () => {
-			expect(home().verdict).toMatchObject({ tone: "good" });
-			expect(home().verdict.noVerdict).toBeUndefined();
-			expect("noVerdict" in home().verdict).toBe(false);
-			const noPaychecksButMortgage = withLedger({ recurring: mortgagePaydays });
-			expect(home(noPaychecksButMortgage).verdict.tone).not.toBe("neutral");
+		it("is gone as soon as a paycheck is set up and the bank has been read", () => {
+			const paid = withLedger({ recurring: mortgagePaydays });
+			expect(home(paid).verdict).toMatchObject({ tone: "good" });
+			expect("noVerdict" in home(paid).verdict).toBe(false);
+		});
+
+		it("counts a paycheck as set up only when the Next payday tile has a payday (the same rule)", () => {
+			const starts = (start: string, end?: string): ForecastRecurring => ({
+				id: "pay",
+				name: "Pay",
+				amountCents: 100_000,
+				paycheck: "paycheck",
+				schedule: {
+					unit: "month",
+					every: 1,
+					day: 1,
+					start: d(start),
+					shift: "none",
+					...(end === undefined ? {} : { end: d(end) }),
+				},
+			});
+			// Starts beyond the 90 days, or ended before today: no payday in the forecast, so none.
+			for (const r of [starts("2027-09-01"), starts("2026-01-01", "2026-11-01")]) {
+				const h = home(withLedger({ recurring: [r] }));
+				expect(h.numbers.nextPayday).toBeUndefined();
+				expect(h.verdict.noVerdict).toBe("no-paycheck");
+			}
+			// Starts inside the 90 days: a payday, so a verdict.
+			const soon = home(withLedger({ recurring: [starts("2026-12-20")] }));
+			expect(soon.numbers.nextPayday).toBeDefined();
+			expect(soon.verdict.noVerdict).toBeUndefined();
 		});
 
 		it("a plain recurring bill is not a paycheck", () => {
@@ -913,7 +1014,7 @@ describe("stale numbers", () => {
 	it("has no banner when fresh, and the verdict still comes from the numbers", () => {
 		expect(home().banner).toBeUndefined();
 		expect(home().freshness).toMatchObject({ stale: false, reasons: [] });
-		expect(home(withLedger({}, { freshness: stale })).verdict.tone).toBe("good");
+		expect(home(withPay({}, { freshness: stale })).verdict.tone).toBe("good");
 	});
 
 	it("also says Updated for the last live run, as data", () => {

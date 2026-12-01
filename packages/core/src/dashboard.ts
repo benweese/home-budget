@@ -157,22 +157,31 @@ export const NO_VERDICT: {
 	readonly icon: "question";
 } = { tone: "neutral", headline: "Nothing to judge yet", icon: "question" };
 
-/** Why there is no verdict: the bank was never read, or no paycheck is set up (a forecast of bills alone says nothing). */
-export type NoVerdictCause = "never-read" | "no-paycheck";
+/**
+ * Why there is no verdict: the bank was never read, no live pull has worked yet (only dry-run pulls have), or no
+ * paycheck is set up (a forecast of bills alone says nothing).
+ */
+export type NoVerdictCause = "never-read" | "no-live-pull" | "no-paycheck";
 
 /** The plain words for {@link NoVerdictCause}: what is missing and what to do about it. */
 export function noVerdictReason(cause: NoVerdictCause): string {
-	return cause === "never-read"
-		? "The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull."
-		: "No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.";
+	switch (cause) {
+		case "never-read":
+			return "The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull.";
+		case "no-live-pull":
+			return "No live bank pull has worked yet, so there is nothing to judge. A pull that only reports (dry-run) doesn't update the numbers.";
+		case "no-paycheck":
+			return "No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.";
+	}
 }
 
 /** The tone, the words and the icon for the number of days the balance ends below zero. Words and icon, never colour alone. */
-export function dashboardVerdict(belowZeroDays: number): {
-	readonly tone: VerdictTone;
-	readonly headline: string;
-	readonly icon: VerdictIcon;
-} {
+export function dashboardVerdict(
+	belowZeroDays: number,
+):
+	| { readonly tone: "good"; readonly headline: string; readonly icon: "check" }
+	| { readonly tone: "tight"; readonly headline: string; readonly icon: "alert" }
+	| { readonly tone: "bad"; readonly headline: string; readonly icon: "cross" } {
 	if (belowZeroDays === 0) return { tone: "good", headline: "You're okay", icon: "check" };
 	if (belowZeroDays <= TIGHT_MAX_DAYS) return { tone: "tight", headline: "It's tight", icon: "alert" };
 	return { tone: "bad", headline: "Not okay", icon: "cross" };
@@ -674,6 +683,23 @@ export interface DashboardHome {
 	readonly addCharge: AddChargeForm;
 }
 
+/**
+ * Whether there is nothing to judge (MR-101). The bank comes first: no live run has ever worked ("no-live-pull" when
+ * only dry-run pulls have, else "never-read"; Partner's small facts can't tell them apart). Then a household with no
+ * payday in the forecast (the Next payday tile's own rule) and money in the bank today. One that is already
+ * overdrawn today keeps its real verdict, whatever its income.
+ */
+function noVerdictOf(
+	liveRead: boolean,
+	facts: JobHealthFacts | MemberFreshnessFacts,
+	hasPayday: boolean,
+	checkingCents: number,
+): NoVerdictCause | undefined {
+	if (!liveRead)
+		return !isMemberFreshness(facts) && facts.lastGoodPullAt !== undefined ? "no-live-pull" : "never-read";
+	return !hasPayday && checkingCents >= 0 ? "no-paycheck" : undefined;
+}
+
 /** Everything the dashboard shows, at `now`. Throws when the snapshot's viewer or admin isn't among its people. */
 export function dashboardHome(snapshot: DashboardSnapshot, now: Date): DashboardHome {
 	// Partner's home already knows who the viewer and admin are, the envelope cards and the freshness.
@@ -693,14 +719,12 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		mortgage: mortgageFacts(forecast, snapshot.escrow),
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");
-	// Nothing to judge: the bank has never been read, or there is no paycheck to count on. A verdict from bills alone
-	// ("Not okay") or from a balance that was never read ("You're okay") would claim more than the numbers know.
-	const noVerdict: NoVerdictCause | undefined =
-		home.freshness.updated === undefined
-			? "never-read"
-			: snapshot.ledger.recurring.some((r) => r.paycheck !== undefined)
-				? undefined
-				: "no-paycheck";
+	const noVerdict = noVerdictOf(
+		home.freshness.updated !== undefined,
+		snapshot.freshness,
+		payDay !== undefined,
+		numbers.checkingCents,
+	);
 	return {
 		today,
 		viewer,

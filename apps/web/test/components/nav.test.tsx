@@ -237,25 +237,59 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 	return { promise, resolve };
 }
 
-test("/reconcile on a phone: the desktop-only card is there while the role is still being read, never a Loading… line", async () => {
+test("/reconcile on a phone: the desktop-only card is there while the role is still being read, never a Loading… line, with no links yet", async () => {
 	await page.viewport(390, 844);
 	const { promise, resolve: answer } = deferred<DataSource>();
+	const source = createMockDataSource({ as: "admin" });
+	const read = vi.spyOn(source, "reconcileSnapshot");
 	const root = mount(<ReconcileRoute load={() => promise} />);
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
 		.toBeVisible();
 	const shown = (el: Element | null) => el?.checkVisibility({ checkVisibilityCSS: true }) === true;
-	expect(shown(root.querySelector(".load-status"))).toBe(false);
+	expect(root.querySelector(".load-status")).toBeNull();
+	expect(root.textContent).not.toContain("Loading");
 	expect([...root.querySelectorAll("h1")].filter((h) => shown(h)).map((h) => h.textContent)).toEqual([
 		"Reconcile",
 	]);
-	// The admin's session arrives: still the card, and no flash of anything else.
-	answer(createMockDataSource({ as: "admin" }));
-	await expect.poll(() => root.querySelector(".rec-last, .rec-none") !== null).toBe(true);
+	// The admin's pages are not offered until the role is known (they are the admin's).
+	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
+	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
+	// The admin's session arrives: still the card, now with its links, and the page itself is never built or read.
+	answer(source);
+	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
 		.toBeVisible();
-	expect(shown(root.querySelector(".rec"))).toBe(false);
+	expect(root.querySelector(".rec")).toBeNull();
+	expect(root.querySelector(".desktop-only-page")?.childElementCount).toBe(0);
+	expect(read).not.toHaveBeenCalled();
+});
+
+test("/reconcile on a phone when the role can't be read: the card says so and has its own Try again", async () => {
+	await page.viewport(390, 844);
+	const load = flaky(1);
+	const root = mount(<ReconcileRoute load={load} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	const retry = page.getByRole("button", { name: "Try again" });
+	await expect.element(retry).toBeVisible();
+	expect(root.querySelector(".desktop-only-card button")).not.toBeNull();
+	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
+	await retry.click();
+	// The admin's card, with its links.
+	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	expect(root.querySelector(".rec")).toBeNull();
+});
+
+test("/reconcile: the page is built when the screen is widened to 56rem, and not before", async () => {
+	await page.viewport(800, 900);
+	const root = mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
+	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	expect(root.querySelector(".rec")).toBeNull();
+	await page.viewport(1000, 900);
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	await page.viewport(800, 900);
+	await expect.poll(() => root.querySelector(".rec")).toBeNull();
 });
 
 test("/reconcile on a phone, for someone else: the card gives way to 'This page is for the admin', and the page's data is never read", async () => {

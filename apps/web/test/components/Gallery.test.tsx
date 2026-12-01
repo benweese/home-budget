@@ -50,7 +50,10 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"Not okay: a long stretch below zero",
 		"Not okay: two stretches below zero",
 		"Nothing to judge yet: no paycheck is set up",
+		"Not okay: no paycheck is set up, but the account is below zero today",
 		"Nothing to judge yet: the bank was never read",
+		"Nothing to judge yet: only dry-run pulls have worked",
+		"Nothing to judge yet: Partner's variant, the bank was never read",
 		"Numbers that may be out of date",
 		"Partner's variant (Reconcile unavailable)",
 		"A dry-run setting with a failed pull",
@@ -63,6 +66,9 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"Not okay",
 		"Not okay",
 		"Nothing to judge yet",
+		"Not okay",
+		"Nothing to judge yet",
+		"Nothing to judge yet",
 		"Nothing to judge yet",
 		"You're okay",
 		"You're okay",
@@ -71,7 +77,13 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 	]);
 	// The below-zero labels: one for the long stretch, two for the two stretches, none where it never goes below zero.
 	const labels = states.map((s) => s.querySelectorAll(".dash-below-label").length);
-	expect(labels).toEqual([0, 1, 1, 2, 0, 0, 0, 0, 0, 0]);
+	expect(labels).toEqual([0, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+	// Each neutral state says what is missing, and an overdrawn account with no paycheck keeps its real reason.
+	expect(states[4]?.textContent).toContain("No paycheck is set up yet");
+	expect(states[5]?.textContent).toContain("Below zero 90 days from today on");
+	expect(states[6]?.textContent).toContain("The bank hasn't been read yet");
+	expect(states[7]?.textContent).toContain("No live bank pull has worked yet");
+	expect(states[8]?.textContent).toContain("The bank hasn't been read yet");
 	// Groceries is over its week in the first state, in words.
 	expect(states[0]?.textContent).toContain("over");
 });
@@ -84,5 +96,5 @@ test("the gallery names every state of the three pages it holds (Recently added,
 	expect(count("g-recent")).toBe(7);
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
-	expect(count("g-dash")).toBe(10);
+	expect(count("g-dash")).toBe(13);
 });

@@ -8,8 +8,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
-import { boxesOverlap, lineHitsBox } from "../../src/pages/dashboard/chart-geometry.ts";
-import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
+import { boxesOverlap, lineHitsBox, type Box } from "../../src/pages/dashboard/chart-geometry.ts";
+import { galleryDashboard } from "../../src/gallery-dashboard.ts";
+import { DashboardPage, DashboardReady } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { mount } from "./render.tsx";
 
 afterEach(async () => {
@@ -506,6 +507,13 @@ function pathPoints(d: string | null | undefined): { x: number; y: number }[] {
 }
 const num = (el: Element | null | undefined, name: string): number => Number(el?.getAttribute(name));
 
+/** The box the browser gives a drawn SVG element, in the picture's own pixels (its viewBox is 1:1 with them). */
+function bboxOf(el: Element | null | undefined): Box | undefined {
+	if (!(el instanceof SVGGraphicsElement)) return undefined;
+	const { x, y, width, height } = el.getBBox();
+	return { x, y, width, height };
+}
+
 /** The chart's labels and lines as the page drew them, for the placement checks. */
 function chartParts(root: Element) {
 	const svg = root.querySelector("svg[role='img']");
@@ -513,20 +521,12 @@ function chartParts(root: Element) {
 	const cushion = svg?.querySelector("line.dash-cushion");
 	const today = svg?.querySelector("line.dash-today-line");
 	const cushionText = svg?.querySelector("text.dash-text--cushion");
-	const size = num(cushionText, "font-size");
-	const cushionBox =
-		cushionText === null || cushionText === undefined
-			? undefined
-			: (() => {
-					const w = cushionText.textContent.length * size * 0.6;
-					const right = num(cushionText, "x");
-					const baseline = num(cushionText, "y");
-					return { x: right - w, y: baseline - size * 0.95, width: w, height: size * 1.3 };
-				})();
+	const cushionBox = bboxOf(cushionText);
 	const plates = [...(svg?.querySelectorAll(".dash-below-label") ?? [])].map((g) => {
 		const rect = g.querySelector("rect.dash-label-plate");
 		return {
 			words: g.querySelector("text") !== null,
+			wordsBox: bboxOf(g.querySelector("text")),
 			box: { x: num(rect, "x"), y: num(rect, "y"), width: num(rect, "width"), height: num(rect, "height") },
 			g,
 		};
@@ -545,6 +545,59 @@ function chartParts(root: Element) {
 	};
 }
 
+/** Waits until the chart has measured itself: drawn at its box's width and at the page's text size. */
+async function chartSettled(root: Element, rootSize: string | undefined) {
+	if (rootSize !== undefined) document.documentElement.style.setProperty("font-size", rootSize, "important");
+	await expect
+		.poll(() => root.querySelector("svg[role='img']")?.getAttribute("width"))
+		.toBe(String(root.querySelector(".dash-chart-box")?.clientWidth));
+	await expect
+		.poll(() => root.querySelector("text.dash-text--axis")?.getAttribute("font-size"))
+		.toBe(rootSize === undefined ? "13" : "26");
+}
+
+/**
+ * Every label the page drew, measured by the browser (the plate's rectangle, the words' own box), touches no line and
+ * no other label and stays inside the plot.
+ */
+function expectLabelsClear(root: Element, rootSize: string | undefined, expectPlates: boolean) {
+	const { balance, lines, plot, cushionBox, plates } = chartParts(root);
+	expect(balance.length).toBe(90);
+	if (expectPlates) expect(plates.length).toBeGreaterThan(0);
+	const taken: Box[] = [];
+	for (const { box, wordsBox, words } of plates) {
+		const padded = { x: box.x - 1, y: box.y - 1, width: box.width + 2, height: box.height + 2 };
+		expect(lineHitsBox(balance, padded), "the balance line").toBe(false);
+		expect(lineHitsBox(lines.zero, padded), "the zero line").toBe(false);
+		expect(lineHitsBox(lines.cushion, padded), "the cushion line").toBe(false);
+		expect(lineHitsBox(lines.today, padded), "the today line").toBe(false);
+		for (const other of taken) expect(boxesOverlap(box, other), "another label").toBe(false);
+		if (cushionBox !== undefined) expect(boxesOverlap(box, cushionBox), "the cushion's words").toBe(false);
+		expect(box.x).toBeGreaterThanOrEqual(plot.left);
+		expect(box.x + box.width).toBeLessThanOrEqual(plot.right);
+		taken.push(box);
+		// The words themselves (their real box, not an estimate) sit inside the plate.
+		if (words) {
+			expect(wordsBox).toBeDefined();
+			expect(wordsBox?.x).toBeGreaterThanOrEqual(box.x - 1);
+			expect((wordsBox?.x ?? 0) + (wordsBox?.width ?? 0)).toBeLessThanOrEqual(box.x + box.width + 1);
+			expect(wordsBox?.y).toBeGreaterThanOrEqual(box.y - 1);
+			expect((wordsBox?.y ?? 0) + (wordsBox?.height ?? 0)).toBeLessThanOrEqual(box.y + box.height + 1);
+		}
+	}
+	// The cushion's words (or just their amount, or nothing when there is no room) touch no line either.
+	if (cushionBox !== undefined) {
+		expect(lineHitsBox(balance, cushionBox), "the cushion's words sit on the balance line").toBe(false);
+		expect(lineHitsBox(lines.zero, cushionBox), "the cushion's words sit on the zero line").toBe(false);
+		expect(lineHitsBox(lines.cushion, cushionBox), "the cushion's words sit on their own line").toBe(false);
+		expect(lineHitsBox(lines.today, cushionBox), "the cushion's words sit on the today line").toBe(false);
+		for (const box of taken)
+			expect(boxesOverlap(box, cushionBox), "a label over the cushion's words").toBe(false);
+	} else {
+		expect(rootSize, "the words are only left off when there is no room").toBeDefined();
+	}
+}
+
 for (const [label, width, rootSize] of [
 	["a phone", 390, undefined],
 	["a desktop", 1280, undefined],
@@ -554,41 +607,24 @@ for (const [label, width, rootSize] of [
 		test(`the below-zero label touches no line and no other label (${scenario}, ${label})`, async () => {
 			await page.viewport(width, 900);
 			const { root } = await open({ as: "admin", scenario });
-			if (rootSize !== undefined)
-				document.documentElement.style.setProperty("font-size", rootSize, "important");
-			// The chart has measured itself: drawn at its box's width and at the page's text size.
-			await expect
-				.poll(() => root.querySelector("svg[role='img']")?.getAttribute("width"))
-				.toBe(String(root.querySelector(".dash-chart-box")?.clientWidth));
-			await expect
-				.poll(() => root.querySelector("text.dash-text--axis")?.getAttribute("font-size"))
-				.toBe(rootSize === undefined ? "13" : "26");
-			const { balance, lines, plot, cushionBox, plates } = chartParts(root);
-			expect(plates.length).toBeGreaterThan(0);
-			expect(balance.length).toBe(90);
-			for (const { box } of plates) {
-				const padded = { x: box.x - 1, y: box.y - 1, width: box.width + 2, height: box.height + 2 };
-				expect(lineHitsBox(balance, padded), "the balance line").toBe(false);
-				expect(lineHitsBox(lines.zero, padded), "the zero line").toBe(false);
-				expect(lineHitsBox(lines.cushion, padded), "the cushion line").toBe(false);
-				expect(lineHitsBox(lines.today, padded), "the today line").toBe(false);
-				if (cushionBox !== undefined)
-					expect(boxesOverlap(box, cushionBox), "the cushion's words").toBe(false);
-				expect(box.x).toBeGreaterThanOrEqual(plot.left);
-				expect(box.x + box.width).toBeLessThanOrEqual(plot.right);
-			}
-			// The cushion's words (or just their amount, or nothing when there is no room) touch no line either.
-			if (cushionBox !== undefined) {
-				expect(lineHitsBox(balance, cushionBox), "the cushion's words sit on the balance line").toBe(false);
-				expect(lineHitsBox(lines.zero, cushionBox), "the cushion's words sit on the zero line").toBe(false);
-				expect(lineHitsBox(lines.cushion, cushionBox), "the cushion's words sit on their own line").toBe(
-					false,
-				);
-			} else {
-				expect(rootSize, "the words are only left off when there is no room").toBeDefined();
-			}
+			await chartSettled(root, rootSize);
+			expectLabelsClear(root, rootSize, true);
 		});
 	}
+	test(`the labels of two stretches below zero touch no line and no other label (${label})`, async () => {
+		await page.viewport(width, 900);
+		const root = mount(
+			<div class="dash">
+				<DashboardReady home={galleryDashboard("two-stretches")} />
+			</div>,
+		);
+		await expect.element(page.getByRole("heading", { name: "Checking balance, next 90 days" })).toBeVisible();
+		await chartSettled(root, rootSize);
+		expect(chartParts(root).plates.length).toBeLessThanOrEqual(2);
+		expectLabelsClear(root, rootSize, true);
+		// At a phone's normal size and wider both stretches are labelled.
+		if (rootSize === undefined) expect(chartParts(root).plates).toHaveLength(2);
+	});
 }
 
 test("the below-zero label keeps its cross and its words on the plate, one label per stretch", async () => {

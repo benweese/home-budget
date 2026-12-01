@@ -1,9 +1,10 @@
 /* Component kit. Colours, type, spacing, radius, focus and target size all come from @home-budget/ui-tokens.
    No animations; nothing depends on colour alone (every state has words, most have an icon). */
 
-/* The icon's bottom edge sits a little below the text's baseline, both inline and as a flex item with
-   `align-items: baseline` (a flex item's baseline is its bottom margin edge, so the margin does what vertical-align
-   does inline). Drawn in currentColor, so forced colours give it the text's system colour. */
+/* The icon sits on the text's baseline: inline, `vertical-align: baseline` with a small negative bottom margin lets its
+   bottom edge drop a little below the baseline (like a letter's descender); as a flex item with
+   `align-items: baseline` (a banner's title) its bottom edge is on the baseline. Drawn in currentColor, so forced
+   colours give it the text's system colour. Checked in a browser test (Icon.test.tsx), Chromium only. */
 .hb-icon {
 	flex: none;
 	vertical-align: baseline;

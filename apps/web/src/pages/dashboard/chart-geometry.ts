@@ -335,16 +335,19 @@ export function placeLabel(
 	boxes: readonly Box[],
 ): Placed {
 	const { plot, width, height, margin } = spec;
+	// A step of nothing (or less) would never end: a pixel is the finest the search goes.
+	const stepX = Math.max(spec.stepX, 1);
+	const stepY = Math.max(spec.stepY, 1);
 	const minX = plot.left + 1;
 	const maxX = Math.max(minX, plot.right - width - 1);
 	const minY = plot.top + 1;
 	const maxY = Math.max(minY, plot.bottom - height - 1);
 	const ys: number[] = [];
-	if (spec.rows === undefined) for (let y = minY; y <= maxY + 0.001; y += spec.stepY) ys.push(y);
+	if (spec.rows === undefined) for (let y = minY; y <= maxY + 0.001; y += stepY) ys.push(y);
 	else ys.push(...spec.rows.map((y) => Math.min(Math.max(y, minY), maxY)));
 	let best: { box: Box; hits: number; cost: number } | undefined;
 	for (const y of ys) {
-		for (let x = minX; x <= maxX + 0.001; x += spec.stepX) {
+		for (let x = minX; x <= maxX + 0.001; x += stepX) {
 			const box: Box = { x: round2(x), y: round2(y), width, height };
 			const padded = grow(box, margin);
 			const hits =

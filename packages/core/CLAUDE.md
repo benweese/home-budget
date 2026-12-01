@@ -93,7 +93,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   The admin's number is never in a snapshot: `adminSmsLink` is `smsLinkFor(phone)`, `sms:<number>?&body=`, and `smsHref`
   puts the encoded message on the end. `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
   (no `Intl`, no floats).
-- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict (good / tight / bad, or neutral "Nothing to judge yet" with `noVerdict` = `never-read` / `no-paycheck` when the bank was never read or no paycheck is set up: `NO_VERDICT`, `noVerdictReason`; MR-101), tiles, the balance chart as data,
+- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict (good / tight / bad, or neutral "Nothing to judge yet" with `noVerdict` = `never-read` / `no-live-pull` / `no-paycheck` when the bank was never read, only dry-run pulls have worked, or no payday is in the forecast and the account is not below zero today: `NO_VERDICT`, `noVerdictReason`; MR-101), tiles, the balance chart as data,
   job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
   `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
