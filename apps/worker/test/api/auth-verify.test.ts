@@ -20,8 +20,11 @@ const accessToken = (signer: TestKey, sub: string | undefined, overrides: Record
 
 let fetched: string[];
 
-/** Replaces the network: Access's key list answers with `published`, anything else fails the test. */
-function publishKeys(...published: TestKey[]): void {
+/** What the key endpoint sends back. */
+type KeyAnswer = () => Response;
+
+/** Replaces the network: Access's key list answers with `answer`, anything else fails the test. */
+function stubKeyEndpoint(answer: KeyAnswer): void {
 	fetched = [];
 	vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
 		const url = input instanceof Request ? input.url : String(input);
@@ -29,9 +32,14 @@ function publishKeys(...published: TestKey[]): void {
 		// Any team's key list answers, so a wrongly accepted TEAM_DOMAIN would show up as a signed-in person.
 		if (!url.endsWith("/cdn-cgi/access/certs"))
 			return Promise.reject(new Error(`unexpected request to ${url}`));
-		return Promise.resolve(Response.json(jwks(...published)));
+		return Promise.resolve(answer());
 	});
 }
+
+/** Access's key list answers with `published`. */
+const publishKeys = (...published: TestKey[]): void => {
+	stubKeyEndpoint(() => Response.json(jwks(...published)));
+};
 
 beforeEach(() => {
 	clearKeyCache();
@@ -123,19 +131,82 @@ describe("deployed sign-in (no AUTH_MODE): the Access token is verified", () => 
 		expect((await refused(await me(await accessToken(key, "access-wednesday")))).status).toBe(403);
 	});
 
-	test("an unknown kid refetches the keys once, then stays quiet (no fetch storm)", async () => {
-		await me(await accessToken(key, "dev-gomez"));
-		expect(fetched).toHaveLength(1);
-		const stranger = await makeKey("not-published");
-		for (let i = 0; i < 6; i++) {
+	test("an unknown kid inside the cooldown does not refetch; after it, exactly one refetch, then quiet again", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			await me(await accessToken(key, "dev-gomez"));
+			expect(fetched).toHaveLength(1);
+			const stranger = await makeKey("not-published");
+			// Inside the 30 s cooldown: refused, and no new request however many come.
+			for (let i = 0; i < 6; i++) {
+				expect((await me(await accessToken(stranger, "dev-gomez"))).status).toBe(401);
+			}
+			expect(fetched).toHaveLength(1);
+			vi.setSystemTime(Date.now() + 20_000);
 			expect((await me(await accessToken(stranger, "dev-gomez"))).status).toBe(401);
+			expect(fetched).toHaveLength(1);
+			// Past the cooldown: the first unknown kid refetches (the keys may have rotated), the rest do not.
+			vi.setSystemTime(Date.now() + 11_000);
+			for (let i = 0; i < 6; i++) {
+				expect((await me(await accessToken(stranger, "dev-gomez"))).status).toBe(401);
+			}
+			expect(fetched).toHaveLength(2);
+			// A rotated-in key is picked up by that refetch.
+			publishKeys(key, stranger);
+			vi.setSystemTime(Date.now() + 31_000);
+			expect((await me(await accessToken(stranger, "dev-gomez"))).status).toBe(200);
+			expect(fetched).toHaveLength(1);
+		} finally {
+			vi.useRealTimers();
 		}
-		expect(fetched.length).toBeLessThanOrEqual(2);
 	});
 
-	test("a key list that cannot be fetched refuses the sign-in", async () => {
+	test.each<[string, KeyAnswer]>([
+		["the network failing", () => Response.error()],
+		["a 500", () => new Response("down", { status: 500 })],
+		["a 404", () => new Response("{}", { status: 404 })],
+		["a 403", () => new Response("{}", { status: 403 })],
+		["a body that is not JSON", () => new Response("<html>maintenance</html>", { status: 200 })],
+		["an empty body", () => new Response("", { status: 200 })],
+		["an empty key list", () => Response.json({ keys: [] })],
+		["JSON with no keys", () => Response.json({ public_cert: "x" })],
+		["a key list that is not a list", () => Response.json({ keys: "nope" })],
+		["a key set with a broken key", () => Response.json({ keys: [{ kty: "RSA", kid: "route-key" }] })],
+		[
+			"a redirect",
+			() => new Response(null, { status: 302, headers: { location: "https://evil.example/keys" } }),
+		],
+	])(
+		"a key endpoint answering with %s refuses the sign-in, the same 401 as any refusal",
+		async (_what, answer) => {
+			stubKeyEndpoint(answer);
+			const res = await me(await accessToken(key, "dev-gomez"));
+			expect(await refused(res)).toEqual({
+				status: 401,
+				code: "unauthorized",
+				message: "Sign in to use the budget.",
+				issues: undefined,
+			});
+			expect(fetched).toEqual([KEYS_URL]);
+		},
+	);
+
+	test("a key endpoint that rejects (offline) refuses the sign-in", async () => {
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
 		expect((await me(await accessToken(key, "dev-gomez"))).status).toBe(401);
+	});
+
+	test("after a failed key fetch, the next sign-in tries again once the cooldown allows it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			stubKeyEndpoint(() => new Response("down", { status: 500 }));
+			expect((await me(await accessToken(key, "dev-gomez"))).status).toBe(401);
+			publishKeys(key);
+			expect((await me(await accessToken(key, "dev-gomez"))).status).toBe(200);
+			expect(fetched).toEqual([KEYS_URL]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test("the keys URL never comes from the token", async () => {
