@@ -5,7 +5,8 @@
 //
 // What it drives, as Morticia (phone, 390px): Check a purchase, Add it, see it in Recently added, Undo it, Add it again,
 // Move money between two envelopes, reload and see both persisted. Then as Gomez (desktop): the dashboard and
-// Partner's page with the Member's row. The clock is pinned (`now=`, the seed's Thursday) so every run reads the same.
+// Partner's page with the Member's row, and the Reconcile page (local demo rows): Skip this one, Still coming, Drop this?
+// asking first, a reload, the desktop-only card on a phone, and "This page is for the admin" for Morticia. The clock is pinned (`now=`, the seed's Thursday) so every run reads the same.
 //
 // Output: screenshots and one silent .webm of Add it -> Undo into SMOKE_OUT (default: a folder in the OS temp dir),
 // a ✓ / ✗ line per check, exit code 1 when any check fails. Other scripts (and the end-to-end tests' own run) can
@@ -25,14 +26,24 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 /** The seed's Thursday, 10:00 in the household's zone. */
 export const SMOKE_NOW = "2026-12-03T15:00:00Z";
 
-/** Resets the local D1 (wipe, migrate, seed) and starts `wrangler dev` on `port`. Returns `{ origin, stop }`. */
-export async function startLocalWorker({ port = PORT, reset = true } = {}) {
+/**
+ * Resets the local D1 (wipe, migrate, seed) and starts `wrangler dev` on `port`. Returns `{ origin, stop }`. `demo` also adds
+ * the local Reconcile demo rows (Didn't post, Drop this?, Not at bank: `apps/worker/src/dev/demo-reconcile.ts`); the ordinary
+ * seed has none, so end-to-end tests of Partner's page can leave it off.
+ */
+export async function startLocalWorker({ port = PORT, reset = true, demo = false } = {}) {
 	const origin = `http://127.0.0.1:${port}`;
 	if (reset) {
 		execFileSync("npm", ["run", "db:reset:local", "-w", "@home-budget/worker"], {
 			cwd: root,
 			stdio: "ignore",
 		});
+		if (demo) {
+			execFileSync("npm", ["run", "db:seed:demo:local", "-w", "@home-budget/worker"], {
+				cwd: root,
+				stdio: "ignore",
+			});
+		}
 	}
 	const wrangler = spawn(
 		"npx",
@@ -89,7 +100,7 @@ async function main() {
 	const server =
 		process.env.SMOKE_NO_SERVER === "1"
 			? { origin: ORIGIN, stop: () => undefined }
-			: await startLocalWorker({ reset: process.env.SMOKE_SKIP_RESET !== "1" });
+			: await startLocalWorker({ reset: process.env.SMOKE_SKIP_RESET !== "1", demo: true });
 	const { chromium } = await import("playwright");
 	const browser = await chromium.launch();
 	const url = (page, who) => `${server.origin}/${page}?login=${who}&now=${SMOKE_NOW}`;
@@ -218,6 +229,139 @@ async function main() {
 		await d.waitForLoadState("networkidle");
 		await shot(d, "desktop-spend-admin.png");
 		await desk.close();
+
+		// ---- Reconcile, as Gomez on a desktop (recorded): Skip this one, Still coming, Drop this? asks first.
+		const recDir = path.join(out, "video-tmp");
+		rmSync(recDir, { recursive: true, force: true });
+		const recCtx = await browser.newContext({
+			viewport: { width: 1280, height: 900 },
+			recordVideo: { dir: recDir, size: { width: 1280, height: 900 } },
+		});
+		const r = await recCtx.newPage();
+		const pauseR = (ms) => r.waitForTimeout(ms);
+		await r.goto(url("reconcile", "gomez"));
+		await r.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		const group = (name) =>
+			r.locator("section.rec-group").filter({ has: r.getByRole("heading", { level: 3, name }) });
+		const countOf = async (name) => {
+			const text = (await group(name).getByRole("heading", { level: 3 }).textContent()) ?? "";
+			return Number(/\((\d+)\)/.exec(text)?.[1] ?? Number.NaN);
+		};
+		await group("Didn't post").waitFor({ timeout: 10_000 });
+		await pauseR(1200);
+		const status = r.locator(".rec-status");
+		check((await countOf("Didn't post")) === 3, "Reconcile lists three Didn't post items");
+		check((await group("Drop this?").count()) === 1, "Reconcile lists the Drop this? item");
+		check(
+			(await group("Not at bank").count()) === 1,
+			"Reconcile lists the Not at bank item (read only, no buttons)",
+		);
+		check(
+			(await group("Not at bank").getByRole("button").count()) === 0,
+			"the Not at bank item has no buttons",
+		);
+		await shot(r, "desktop-reconcile-start.png");
+
+		await r.getByRole("button", { name: /^Skip this one: Cauldron repair/ }).click();
+		await status.getByText("Skipped. It's archived, not deleted").waitFor({ timeout: 10_000 });
+		const skipWords = ((await status.innerText()) ?? "").trim();
+		check(
+			skipWords.includes("Skipped. It's archived, not deleted, and the item it came from carries on."),
+			`Skip this one says: "${skipWords}"`,
+		);
+		check((await r.getByText("Cauldron repair").count()) === 0, "the skipped item is gone from the list");
+		check((await countOf("Didn't post")) === 2, "the Didn't post count went from 3 to 2");
+		await pauseR(1800);
+		await r.getByRole("button", { name: /^Still coming: Bat feed delivery/ }).click();
+		await status.getByText("Okay, it's still coming.").waitFor({ timeout: 10_000 });
+		check(
+			(await r.getByText("Bat feed delivery").count()) === 0,
+			"Still coming takes the item off the list (the cap starts over)",
+		);
+		check((await countOf("Didn't post")) === 1, "the Didn't post count went from 2 to 1");
+		await pauseR(1800);
+		await shot(r, "desktop-reconcile-after-presses.png");
+
+		await r.getByRole("button", { name: /^Drop this\?: Wolfsbane Wholesale/ }).click();
+		await r.getByText("Drop this? It is archived, not deleted.").waitFor({ timeout: 5_000 });
+		check(
+			(await r.getByRole("button", { name: /^Yes, drop it/ }).count()) === 1,
+			"Drop this? asks first (Yes, drop it)",
+		);
+		await shot(r, "desktop-reconcile-drop-asks.png");
+		await r.getByRole("button", { name: /^No, keep it/ }).click();
+		await r
+			.getByText("Drop this? It is archived, not deleted.")
+			.waitFor({ state: "detached", timeout: 5_000 });
+		check(
+			(await r.getByText("Wolfsbane Wholesale").count()) >= 1,
+			"No, keep it leaves the item where it was",
+		);
+		await pauseR(1200);
+		const recVideo = r.video();
+		await recCtx.close();
+		renameSync(await recVideo.path(), path.join(out, "desktop-reconcile-skip-then-still-coming.webm"));
+		rmSync(recDir, { recursive: true, force: true });
+
+		const after = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const ra = await after.newPage();
+		await ra.goto(url("reconcile", "gomez"));
+		await ra.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await ra.locator("section.rec-group").first().waitFor({ timeout: 10_000 });
+		check(
+			(await ra.getByText("Cauldron repair").count()) === 0 &&
+				(await ra.getByText("Bat feed delivery").count()) === 0,
+			"after a reload the skipped and still-coming items stay off the list",
+		);
+		check(
+			(await ra.getByText("Wolfsbane Wholesale").count()) >= 1,
+			"after a reload the kept item is still listed",
+		);
+		const reloaded = ra
+			.locator("section.rec-group")
+			.filter({ has: ra.getByRole("heading", { level: 3, name: "Didn't post" }) });
+		check(
+			/\(1\)/.test((await reloaded.getByRole("heading", { level: 3 }).textContent()) ?? ""),
+			"after a reload one Didn't post item is left",
+		);
+		await shot(ra, "desktop-reconcile-after-reload.png");
+		await after.close();
+
+		// Forced colours (what Windows high contrast does), the same page.
+		const forced = await browser.newContext({
+			viewport: { width: 1280, height: 900 },
+			forcedColors: "active",
+		});
+		const fp = await forced.newPage();
+		await fp.goto(url("reconcile", "gomez"));
+		await fp.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		await fp.locator("section.rec-group").first().waitFor({ timeout: 10_000 });
+		await shot(fp, "desktop-reconcile-forced-colours.png");
+		await forced.close();
+
+		// A phone: the admin gets the desktop-only card; Morticia gets "This page is for the admin".
+		const small = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const sp = await small.newPage();
+		await sp.goto(url("reconcile", "gomez"));
+		await sp.getByRole("heading", { level: 1, name: "Reconcile" }).waitFor({ timeout: 15_000 });
+		// The heading shows while the session is still being read; the card follows once the role is known.
+		const card = sp.getByText("This screen is desktop only").first();
+		await card.waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+		check(await card.isVisible(), "on a phone the admin sees the desktop-only card");
+		await shot(sp, "phone-reconcile-desktop-only.png");
+		await small.close();
+		const member = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const mp = await member.newPage();
+		await mp.goto(url("reconcile", "morticia"));
+		await mp
+			.getByRole("heading", { level: 1, name: "This page is for the admin" })
+			.waitFor({ timeout: 15_000 });
+		check(
+			(await mp.locator(".rec-group").count()) === 0,
+			'Morticia sees none of the page, only "This page is for the admin"',
+		);
+		await shot(mp, "phone-reconcile-member.png");
+		await member.close();
 	} finally {
 		await browser.close();
 		server.stop();

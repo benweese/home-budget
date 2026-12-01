@@ -154,6 +154,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
   dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`.
+- **Reconcile demo rows (local only, opt-in):** the Addams seed has a live run and one amount that differs but nothing waiting on the Admin. `npm run db:seed:demo:local -w @home-budget/worker`
+  (after `db:reset:local`) adds made-up rows from `src/dev/demo-reconcile.ts`: three Didn't post (one is Thing's manicure, so Ended has a schedule), one Drop this?, one Not at bank, none with an
+  envelope or a creator (they stay out of Partner's envelopes and Recently added). Each statement is guarded by a "row isn't there yet" check (the guard triggers refuse an insert over an existing key, so
+  `OR IGNORE` doesn't work), so applying it twice changes nothing. It is never part of `seedSql()`; `npm run smoke:local` applies it.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
 - **Settings the snapshots read** (all optional unless noted; effective-dated like every setting): `admin_phone` (text; the
   Worker turns it into `adminSmsLink`, the ready-made start of the text link `sms:<number>?&body=`, and the bare number is

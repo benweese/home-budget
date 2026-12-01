@@ -70,7 +70,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   core's `UndoResult` with the wire schema; a refusal (locked, changed, not yours, already undone) is an answer, a reused request id (409), an odd answer or no connection is a `DataSourceError` in words.
   "Recently added" needs nothing of its own: the Worker fills `snapshot.added` and the page's `recentlyAdded(snapshot, now)` builds the rows, so the mock and the API show the same list. A move sends the press's
   `requestId` (or makes one). Tests: `test/api-data-source.test.ts` (fake `fetch`: what is sent, how answers and failures read), the shared contract (`test/contract`, "Undo and Recently added", mock and API) and
-  `apps/worker/test/api/data-source-contract.test.ts` (one store, two people). Smoke it in a real browser against the local Worker: `npm run smoke:local` (see the root README / `scripts/smoke-local.mjs`).
+  `apps/worker/test/api/data-source-contract.test.ts` (one store, two people). The Reconcile reads and buttons are covered the same way (fake-fetch tests in the same file: the people come from the session, a Member's 403, a reused request id, odd answers). Smoke it in a real browser against the local Worker: `npm run smoke:local` (see the root README / `scripts/smoke-local.mjs`).
 - **Recently added and Undo** (`pages/spend/RecentlyAdded.tsx`, controller `undo` / `recentLoading` / `recentError` / `listNotice`): under the
   Add-it form. The rows come from core's `recentlyAdded(snapshot, now)` (in the controller's ready state as `recent`); the page decides nothing about who may
   undo what: a row has an Undo button only when core says `canUndo`, else the reason is visible text. `RecentList` is the pure component (props: rows, loading,
