@@ -92,8 +92,12 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/entries", access: "any" },
 	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
+	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
+	{ method: "POST", path: "/api/entries/:id/undo", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
+	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
+	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },

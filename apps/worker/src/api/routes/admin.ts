@@ -6,7 +6,12 @@
  * guard is covered now and nothing is written.
  */
 
-import { DROP_ASK_DAYS, parseIsoDate } from "@home-budget/core";
+import { isLocked, parseIsoDate, parseReconcileItemId, planReconcileAction } from "@home-budget/core";
+import {
+	reconcileActionBodySchema,
+	reconcileActionResultSchema,
+	type ReconcileActionResult,
+} from "@home-budget/core/wire";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
@@ -14,12 +19,13 @@ import { API_ROUTES } from "../access.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
+import { smallBody } from "./pages.ts";
 import {
-	daysSinceVanished,
 	jobHealthView,
 	loadJobHealth,
-	loadVanished,
+	loadReconcileLists,
 	runView,
 	type PullView,
 	type ReconcileResponse,
@@ -80,7 +86,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		const clock = c.get("clock");
 		const viewer = c.get("viewer");
 		const db = c.get("db");
-		const [household, record, runs, pulls, vanished] = await Promise.all([
+		const [household, record, runs, pulls] = await Promise.all([
 			loadHousehold(db),
 			loadJobHealth(db),
 			db.select().from(t.reconcileRuns).orderBy(desc(t.reconcileRuns.startedAt), desc(t.reconcileRuns.id)),
@@ -89,12 +95,12 @@ export const adminRoutes = new Hono<AppEnv>()
 				.from(t.pullLog)
 				.innerJoin(t.accounts, eq(t.pullLog.accountId, t.accounts.id))
 				.orderBy(desc(t.pullLog.pulledAt), asc(t.accounts.role)),
-			loadVanished(db),
 		]);
 		if (run !== undefined && !runs.some((r) => r.id === run)) {
 			throw new ApiError(404, "not_found", "There is no reconcile run with that id.");
 		}
 		const settings = settingsOn(household, clock);
+		const lists = await loadReconcileLists(db, household, clock, settings);
 		const chosenRuns = runs.filter((r) => run === undefined || r.id === run).map(runView);
 		const pullViews: PullView[] = pulls
 			.filter(({ pull }) => run === undefined || pull.runId === run)
@@ -110,19 +116,16 @@ export const adminRoutes = new Hono<AppEnv>()
 				bankUpdatedOn: pull.bankUpdatedOn === null ? null : parseIsoDate(pull.bankUpdatedOn),
 			}));
 		const amountChanged = household.entries.filter((e) => e.previousAmountCents !== undefined);
-		const dropAsks = vanished
-			.map((v) => ({ ...v, days: daysSinceVanished(v.vanishedOn, clock.today) }))
-			.filter((v) => v.days >= DROP_ASK_DAYS)
-			.flatMap((v) => {
-				const entry = household.entries.find((e) => e.id === v.entryId);
-				return entry === undefined ? [] : [{ entry, vanishedOn: v.vanishedOn, days: v.days }];
+		// Each item carries its entry, built once through the viewer's privacy (notes and envelope names masked).
+		const withEntry = <T extends { readonly entryId: string }>(items: readonly T[]) => {
+			const byId = new Map(household.entries.map((e) => [e.id, e]));
+			const entries = items.flatMap((i) => byId.get(i.entryId) ?? []);
+			const views = new Map(entryViews(household, clock, viewer, entries).map((v) => [v.id, v]));
+			return items.flatMap((item) => {
+				const entry = views.get(item.entryId);
+				return entry === undefined ? [] : [{ ...item, entry }];
 			});
-		const dropViews = entryViews(
-			household,
-			clock,
-			viewer,
-			dropAsks.map((d) => d.entry),
-		);
+		};
 		const newest = runs.at(0);
 		const body: ReconcileResponse = {
 			mode: settings.reconcileMode,
@@ -132,14 +135,99 @@ export const adminRoutes = new Hono<AppEnv>()
 			pulls: pullViews,
 			needsAdmin: {
 				amountDiffers: entryViews(household, clock, viewer, amountChanged),
-				dropAsks: dropAsks.flatMap((d, i) => {
-					const entry = dropViews.at(i);
-					return entry === undefined ? [] : [{ entry, vanishedOn: d.vanishedOn, days: d.days }];
-				}),
+				dropAsks: withEntry(lists.dropAsks),
+				didntPost: withEntry(lists.didntPost),
+				notAtBank: withEntry(lists.notAtBank),
 			},
 		};
 		return c.json(body);
 	})
+
+	// A button on one item. Admin only (checked before the body is read). The item must still be waiting; core's plan says
+	// what is written (archive, or start the roll cap over, or end the recurring item); the answer is kept with the audit
+	// line so a repeat of the request id gets it back.
+	.post(
+		"/reconcile/actions",
+		requireAdmin("reconcile"),
+		smallBody,
+		validate("json", reconcileActionBodySchema),
+		async (c) => {
+			const { itemId, action, requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const refuse = (message: string): ReconcileActionResult => ({ kind: "refused", message });
+			const parsed = parseReconcileItemId(itemId);
+			if (parsed === undefined)
+				return c.json(refuse("That item isn't waiting on you any more. Reload the page."));
+			const first = await replayByRequest(db, parsed.entryId, requestId, viewer, reconcileActionResultSchema);
+			if (first !== undefined) return c.json(first);
+			const household = await loadHousehold(db);
+			const settings = settingsOn(household, clock);
+			const lists = await loadReconcileLists(db, household, clock, settings);
+			const entry = household.entries.find((e) => e.id === parsed.entryId);
+			const item = lists.didntPost.find((i) => i.entryId === parsed.entryId);
+			const recurringItem = household.recurring.find((r) => r.id === entry?.recurringId);
+			const plan = planReconcileAction({
+				itemId,
+				action,
+				lists,
+				entry:
+					entry === undefined
+						? undefined
+						: {
+								id: entry.id,
+								date: entry.date,
+								...(entry.scheduledDate === undefined ? {} : { scheduledDate: entry.scheduledDate }),
+								locked: isLocked(entry),
+								...(recurringItem === undefined
+									? {}
+									: {
+											recurring: {
+												id: recurringItem.id,
+												start: recurringItem.schedule.start,
+												...(recurringItem.schedule.end === undefined
+													? {}
+													: { end: recurringItem.schedule.end }),
+											},
+										}),
+							},
+				today: clock.today,
+			});
+			if (!plan.ok || entry === undefined)
+				return c.json(
+					refuse(plan.ok ? "That item isn't waiting on you any more. Reload the page." : plan.message),
+				);
+			const answer: ReconcileActionResult = { kind: "done", itemId, action, message: plan.message };
+			const done = await persistReconcileAction(db, {
+				entryId: entry.id,
+				updatedAt: entry.updatedAt,
+				requestId,
+				itemId,
+				action,
+				viewer,
+				clock,
+				archive: plan.archive,
+				...(plan.restartRollOn === undefined || item === undefined
+					? {}
+					: { restartRoll: { on: plan.restartRollOn, from: item.origin } }),
+				...(plan.endRecurring === undefined
+					? {}
+					: {
+							endRecurring: {
+								id: plan.endRecurring.id,
+								on: plan.endRecurring.on,
+								before: recurringItem?.schedule.end ?? null,
+							},
+						}),
+				answer,
+			});
+			if (done) return c.json(answer);
+			const raced = await replayByRequest(db, entry.id, requestId, viewer, reconcileActionResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			return c.json(refuse("That item changed while you were saving. Reload the page."));
+		},
+	)
 
 	.get("/recurring", requireAdmin("recurring"), validate("query", emptyQuery), async (c) => {
 		const rows = await c

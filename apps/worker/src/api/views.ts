@@ -65,7 +65,11 @@ export interface EntryView {
 	readonly movementKind: string | null;
 	readonly recurringId: string | null;
 	readonly scheduledDate: IsoDate | null;
+	/** Who added it through the app (a person id), or null for entries from the bank or the forecast. */
 	readonly createdBy: string | null;
+	/** When it was added and when it last changed (ISO moments); equal means untouched since (see Undo). */
+	readonly createdAt: string;
+	readonly updatedAt: string;
 	readonly parts: EntryPartView[];
 }
 
@@ -123,6 +127,8 @@ export function entryViews(
 		recurringId: entry.recurringId ?? null,
 		scheduledDate: entry.scheduledDate ?? null,
 		createdBy: entry.createdBy ?? null,
+		createdAt: entry.createdAt,
+		updatedAt: entry.updatedAt,
 		parts: entry.parts.map((part) => {
 			const envelope = envelopes.get(part.envelopeId);
 			return {

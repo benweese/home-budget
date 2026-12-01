@@ -35,7 +35,9 @@ import type {
 	SaveNoteResult,
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
+import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { Schedule } from "./schedule.ts";
+import { UNDO_REFUSALS, type UndoRefusal } from "./undo.ts";
 import type { TagVocabulary } from "./tags.ts";
 
 // No generated code: the app's CSP forbids `eval`, and Zod would otherwise probe for it with a caught `new Function("")`
@@ -380,4 +382,51 @@ export const saveNoteResultSchema: z.ZodType<SaveNoteResult> = z.union([
 export const moveResultSchema: z.ZodType<MoveResult> = z.union([
 	z.object({ kind: z.literal("write"), move: envelopeMove, message: text }),
 	problemResult,
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Undo after Add it, and the Reconcile page's buttons
+
+/** `POST /api/entries/:id/undo`: the entry is in the path; the request id makes a retry of one press write once. */
+export const undoBodySchema = z.object({ requestId: requestIdSchema }).strict();
+
+/** What an undo answers: it is undone (and whether the pull's move went back too), or why not, in words. */
+export type UndoResult =
+	| {
+			readonly kind: "undone";
+			readonly entryId: string;
+			readonly movedBack: boolean;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly reason: UndoRefusal; readonly message: string };
+
+export const undoResultSchema: z.ZodType<UndoResult> = z.union([
+	z.object({ kind: z.literal("undone"), entryId: id, movedBack: z.boolean(), message: text }),
+	z.object({ kind: z.literal("refused"), reason: z.enum(UNDO_REFUSALS), message: text }),
+]);
+
+/** A Reconcile item kind, as the page names it. */
+export const reconcileItemKindSchema = z.enum(RECONCILE_ITEM_KINDS);
+
+/** A Reconcile button. */
+export const reconcileActionSchema = z.enum(RECONCILE_ACTIONS);
+
+/** `POST /api/reconcile/actions`: one button on one item (`itemId` is `<kind>:<entry id>`), with its request id. */
+export const reconcileActionBodySchema = z
+	.object({ itemId: z.string().min(3).max(100), action: reconcileActionSchema, requestId: requestIdSchema })
+	.strict();
+
+/** What a button answers: done (with the words to show), or why it can't be, in words. */
+export type ReconcileActionResult =
+	| {
+			readonly kind: "done";
+			readonly itemId: string;
+			readonly action: ReconcileAction;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly message: string };
+
+export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.union([
+	z.object({ kind: z.literal("done"), itemId: z.string(), action: reconcileActionSchema, message: text }),
+	z.object({ kind: z.literal("refused"), message: text }),
 ]);
