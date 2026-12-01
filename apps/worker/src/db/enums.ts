@@ -1,0 +1,57 @@
+/**
+ * The fixed choices stored in the database. Each list is checked against the matching core type at compile time
+ * (a missing member is a type error), and the same words become CHECK constraints in the migration, so the database
+ * refuses anything else. A new member means a new migration; `test/db/migrations.test.ts` fails until there is one.
+ */
+
+import type {
+	AccountRole,
+	EntrySource,
+	EntryStatus,
+	EnvelopeKind,
+	MovementKind,
+	Shift,
+	Cadence,
+} from "@home-budget/core";
+import { MOVEMENT_KINDS } from "@home-budget/core";
+
+/** Returns the list unchanged, but only compiles when it names every member of `T`. */
+export function allOf<T extends string>(): <const L extends readonly T[]>(
+	list: L & ([T] extends [L[number]] ? unknown : never),
+) => L {
+	return (list) => list;
+}
+
+export const ENTRY_STATUSES = allOf<EntryStatus>()(["planned", "charged", "pending", "posted"]);
+export const ENTRY_SOURCES = allOf<EntrySource>()(["typed", "bank"]);
+export const ENVELOPE_KINDS = allOf<EnvelopeKind>()(["budget", "fund"]);
+export const CADENCE_KINDS = allOf<Cadence["kind"]>()(["weekly", "custom"]);
+export const SHIFTS = allOf<Shift>()(["before", "after", "none"]);
+export const ACCOUNT_ROLES = allOf<AccountRole>()(["checking", "savings", "trust"]);
+export const SCHEDULE_UNITS = allOf<"week" | "month" | "year">()(["week", "month", "year"]);
+
+/** The movement kinds are fixed in code (core); the table holds only the words that match them. */
+export { MOVEMENT_KINDS };
+export type { MovementKind };
+
+/** What a person can do in the app (release 1.0). A person with no role has no login (a child). */
+export const ROLES = ["admin", "member"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** What a recurring item is. Envelope placeholders are gone: the envelope reserve is computed. */
+export const RECURRING_KINDS = ["fixed", "variable bill", "flex", "transfer", "income"] as const;
+export type RecurringKind = (typeof RECURRING_KINDS)[number];
+
+/** Paycheck flag on a recurring item; a mortgage paycheck also moves the lock window. */
+export const PAYCHECK_FLAGS = ["paycheck", "mortgage paycheck"] as const;
+export type PaycheckFlag = (typeof PAYCHECK_FLAGS)[number];
+
+/** A reconcile run's mode (`reconcile_mode` in Settings; "off" never runs) and how it ended. */
+export const RUN_MODES = ["live", "dry-run"] as const;
+export type RunMode = (typeof RUN_MODES)[number];
+export const RUN_OUTCOMES = ["ok", "error", "needs-relogin"] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+
+/** Who or what wrote an audit line. */
+export const ACTOR_KINDS = ["person", "reconcile", "system"] as const;
+export type ActorKind = (typeof ACTOR_KINDS)[number];
