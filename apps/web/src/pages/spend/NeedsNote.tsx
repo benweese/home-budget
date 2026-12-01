@@ -8,7 +8,7 @@ import { noteRowLabel, noteRowSaveName } from "./words.ts";
 
 const errorOf = (text: string | undefined): string | undefined => (text === "" ? undefined : text);
 
-/** Venmo and Zelle payments that still need a note: a labelled box and Save on each row. A saved row leaves. */
+/** Venmo payments that still need a note: a labelled box and Save on each row. A saved row leaves. */
 export function NeedsNote({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
 	const rows = home.needsNote;
 	const notice = ctrl.noteNotice.value;
@@ -21,7 +21,7 @@ export function NeedsNote({ ctrl, home }: { ctrl: SpendController; home: Partner
 	return (
 		<section class="card spend-notes" aria-labelledby="spend-notes-title">
 			<h2 id="spend-notes-title">Needs a note</h2>
-			<p>What were these Venmo and Zelle payments for?</p>
+			<p>What were these Venmo payments for?</p>
 			<div ref={noticeBox} tabIndex={-1} role="status" class="spend-notice-box">
 				{notice !== undefined && <Banner tone="good" title={notice} />}
 			</div>

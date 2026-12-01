@@ -465,7 +465,7 @@ function jobHealthOf(
 
 export interface NeedsNoteLine {
 	readonly count: number;
-	/** "2 Venmo/Zelle payments need a note — Morticia can add them on their own page."; "" when none. */
+	/** "2 Venmo payments need a note — Morticia can add them on their own page."; "" when none. */
 	readonly text: string;
 	/** Who adds them: the household's member; none when there is no member. */
 	readonly partnerName?: string;
@@ -474,7 +474,7 @@ export interface NeedsNoteLine {
 function needsNoteOf(count: number, viewerIsAdmin: boolean, partnerName: string | undefined): NeedsNoteLine {
 	if (count === 0) return { count, text: "" };
 	const one = count === 1;
-	const head = `${String(count)} Venmo/Zelle ${one ? "payment needs" : "payments need"} a note`;
+	const head = `${String(count)} Venmo ${one ? "payment needs" : "payments need"} a note`;
 	const tail = !viewerIsAdmin
 		? ` — add ${one ? "it" : "them"} on your own page.`
 		: partnerName === undefined

@@ -178,6 +178,20 @@ describe("home cards", () => {
 		expect(home.envelopes.cards.map((c) => c.name)).toEqual(["Groceries", "Shopping", "Surprise"]);
 	});
 
+	it("offers another person's private envelope on its card but not in the envelope dropdown", () => {
+		const labels = (s: PartnerSnapshot) => partnerHome(s, now).envelopeOptions.map((o) => o.label);
+		expect(labels(base)).toEqual(["No envelope", "Groceries", "Shopping", "Gift fund", "Ski trip"]);
+		expect(partnerHome(base, now).envelopeOptions.map((o) => o.value)).not.toContain("secret");
+		expect(labels(asAdmin)).toEqual([
+			"No envelope",
+			"Groceries",
+			"Shopping",
+			"Surprise",
+			"Gift fund",
+			"Ski trip",
+		]);
+	});
+
 	it("says over, and not set up, in words", () => {
 		const s: PartnerSnapshot = {
 			...base,
@@ -341,7 +355,10 @@ describe("what can be checked", () => {
 		expect(problems({ amountCents: 100, envelopeId: "gift", date: "2027-01-01" })).toEqual([
 			"Gift fund doesn't cover Fri, Jan 1.",
 		]);
-		expect(problems({ amountCents: 100, envelopeId: "secret" })).toEqual([]);
+		expect(problems({ amountCents: 100, envelopeId: "secret" })).toEqual([
+			"Pick one of the envelopes, or No envelope.",
+		]);
+		expect(problems({ amountCents: 100, envelopeId: "secret" }, asAdmin)).toEqual([]);
 		// A problem with the day alone isn't doubled by the envelope check.
 		expect(problems({ amountCents: 100, envelopeId: "gift", date: "bad" })).toEqual(["Pick a valid day."]);
 	});
@@ -405,10 +422,18 @@ describe("the check with an envelope", () => {
 		]);
 	});
 
-	it("can pick another person's private envelope: it's called Private", () => {
-		const a = check({ amountCents: 1_000, envelopeId: "secret" });
-		expect(a.reason).toBe("Private: $290.00 left after this.");
-		expect(a.add?.summary).toBe('Add $10.00 for "shoes" on Thu, Dec 3 to Private.');
+	it("refuses another person's private envelope as if it weren't there", () => {
+		const unknown = ["Pick one of the envelopes, or No envelope."];
+		const request = { note: "shoes", date: "2026-12-03", amountCents: 1_000, envelopeId: "secret" };
+		expect(partnerCheck(base, request, now)).toEqual({ ok: false, problems: unknown });
+		expect(partnerAdd(base, request, now)).toEqual({ kind: "problem", problems: unknown });
+		// The card still shows, as Private, with its amount.
+		expect(partnerHome(base, now).envelopes.cards.map((c) => c.name)).toContain("Private");
+	});
+
+	it("lets its creator pick it, by name", () => {
+		const a = check({ amountCents: 1_000, envelopeId: "secret" }, asAdmin);
+		expect(a.reason).toBe("Surprise: $290.00 left after this.");
 	});
 
 	it("leaves the empty quotes out of the summary when there is no note yet (Add it is blocked until there is)", () => {
