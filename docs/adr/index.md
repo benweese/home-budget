@@ -20,4 +20,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0012](./0012-component-kit)                              | Accessible component kit; Vitest browser mode + gallery checks       | Accepted |
 | [0013](./0013-pwa-manifest-no-service-worker)             | Installable PWA: manifest + icons, no service worker yet             | Accepted |
 | [0014](./0014-d1-data-model)                              | D1 data model: CHECKed cents and dates, archive-only, computed locks | Accepted |
-| [0015](./0015-pages-routing-and-data-source)              | Pages, a tiny router, and one data-source module                    | Accepted |
+| [0015](./0015-pages-routing-and-data-source)              | Pages, a tiny router, and one data-source module                     | Accepted |
