@@ -200,6 +200,27 @@ export {
 	type RollState,
 } from "./roll.ts";
 export {
+	canonicalizeAll,
+	canonicalKey,
+	canonicalOf,
+	fallbackNoteWords,
+	nameProblem,
+	resolveMerchant,
+	sameCanonical,
+	withCanonical,
+	type Canonicalized,
+	type CanonicalizeContext,
+	type CleanupGroup,
+	type CleanupReason,
+	type ItemResolution,
+	type MerchantSource,
+	type NameProblem,
+	type NamedBankLine,
+	type NamedEntry,
+	type Resolution,
+	type ResolveContext,
+} from "./merchants.ts";
+export {
 	amountInForce,
 	buildForecast,
 	daysUnder,
