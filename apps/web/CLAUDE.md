@@ -36,8 +36,8 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   the role comes from the session read in `App`, and an unknown role gets nothing admin-only); `desktopOnly: true` (Reconcile) drops it from the phone's row. A desktop-only page is wrapped
   in `DesktopOnly` where the role is known (`ReconcileRoute`, admin only; a Member gets "Not available" on any screen): the page and the card are both in the DOM and CSS picks one at 56rem
   (`display: none`, so no flash, nothing doubled for a screen reader). The page-level `h1` shows on both. `LayoutLink`: "Open the dashboard" on Partner's page (admin only) and "Open Can I spend
-  this?" on the dashboard. Tests: `test/components/menu.test.tsx`, `test/route-match.test.ts`, `test/desktop-only-css.test.ts`. `resetDataSource()` (data/index.ts) is for tests that open the whole shell as
-  different people.
+  this?" on the dashboard. Tests: `test/components/menu.test.tsx`, `test/route-match.test.ts`, `test/desktop-only-css.test.ts`. `getDataSource` keeps one source per query on the mock (a link keeps the query, so it is one per visit), so tests can open the shell as different people.
+  The shell's session read (`useSession` in `App.tsx`) retries once after 2 s and on the next page change; while it fails the menu has nothing admin-only and a quiet line says so (`test/components/menu-session.test.tsx`).
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
   table in `chart-rows.ts`). Geometry only through SVG attributes, never `style=` (the CSP). Desktop-only widgets
   (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%.

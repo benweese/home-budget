@@ -13,7 +13,7 @@ export interface Route {
 	/** Why this page is deliberately not in the navigation (a footer link, a redirect, a developer page). */
 	readonly navExcluded?: string;
 	/** "admin": only the admin is offered this page in the navigation (the page itself still checks the role). */
-	readonly audience?: Role;
+	readonly audience?: Extract<Role, "admin">;
 	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
 	readonly desktopOnly?: true;
 	readonly render: () => ComponentChild;

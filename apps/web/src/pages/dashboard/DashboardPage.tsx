@@ -37,7 +37,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 				<span>{jobHealth.text}</span>
 			</p>
 			{reconcile.enabled ? (
-				<LinkButton href="/reconcile" internal>
+				<LinkButton href={PATHS.reconcile} internal>
 					{reconcile.label}
 				</LinkButton>
 			) : (

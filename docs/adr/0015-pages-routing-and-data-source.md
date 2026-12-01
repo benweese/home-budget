@@ -31,6 +31,13 @@ Partner's page is the first real screen. It needs a path per page, and it must r
   from 56rem the page. No script measures the screen, so nothing flashes. The 56rem is the same width the menu and
   the dashboard's desktop-only widgets use. Only the admin ever gets the card: a Member opening `/reconcile` is told
   "Not available" on any screen.
+  Because the line is drawn in rem, a tablet held upright and a desktop browser zoomed in or set to large text both fall
+  below it, so the card's words don't just say "use a computer": it says to turn a tablet sideways, or zoom out or make
+  the text smaller, and then offers the pages that fit. (A page's own root font size doesn't move a rem media query, only
+  the browser's setting and zoom do.) On paper the page is shown, not the card.
+- **The shell's session read:** the header and the menu need the person and their role. If that read fails the page still
+  opens, the menu offers nothing admin-only and a quiet line says the name couldn't be loaded; it is asked again once after
+  a couple of seconds and on the next page change.
 - **Between the two layouts:** Partner's page has "Open the dashboard" for the admin only (a Member has no dashboard
   link there), and the dashboard has "Open Can I spend this?" (`LayoutLink`). Addresses come from `paths.ts`.
 - **A page = a controller + components.** The controller (`createSpendController`) holds the page's signals and

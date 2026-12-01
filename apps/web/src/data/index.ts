@@ -16,7 +16,8 @@ export const MOCK_MODE: boolean = configured !== "api";
 /** True only in a `--mode localdev` build (set in `vite.config.ts`, which forces it off in every other mode). */
 const LOCAL_LOGIN: boolean = import.meta.env.VITE_LOCAL_LOGIN === "1";
 
-let shared: Promise<DataSource> | undefined;
+/** The source made for one page load, with the query it was made for (see `getDataSource`). */
+let shared: { readonly key: string; readonly source: Promise<DataSource> } | undefined;
 
 async function makeDataSource(search: string): Promise<DataSource> {
 	if (MOCK_MODE) {
@@ -32,20 +33,21 @@ async function makeDataSource(search: string): Promise<DataSource> {
 	return createApiDataSource();
 }
 
-/** The data source for this page load: made once, so the mock's in-memory writes survive a change of route. */
+/**
+ * The data source for this page load: made once, so the mock's in-memory writes survive a change of route (a link
+ * keeps the query, so the key stays the same). On the mock the query picks the household and scenario, so a different
+ * query is a different source (a test opening the app as another person); on the API nothing depends on it.
+ */
 export function getDataSource(search: string = location.search): Promise<DataSource> {
-	if (shared === undefined) {
+	const key = MOCK_MODE ? search : "";
+	if (shared?.key !== key) {
 		const made = makeDataSource(search);
-		shared = made;
+		const entry = { key, source: made };
+		shared = entry;
 		// A failed start (the chunk didn't download, the login was refused) must not stick: the next try asks again.
 		made.catch(() => {
-			if (shared === made) shared = undefined;
+			if (shared === entry) shared = undefined;
 		});
 	}
-	return shared;
-}
-
-/** Forgets the shared source, as a fresh page load would (tests that open the whole app as different people). */
-export function resetDataSource(): void {
-	shared = undefined;
+	return shared.source;
 }
