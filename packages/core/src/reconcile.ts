@@ -15,6 +15,7 @@ import {
 	type BankLineWords,
 	type MovementRow,
 } from "./matching.ts";
+import { fallbackNoteWords, resolveMerchant, sameCanonical } from "./merchants.ts";
 import { purchaseDate } from "./placement.ts";
 import { stripNoteTags } from "./tags.ts";
 
@@ -28,6 +29,8 @@ export interface BankItem {
 	readonly id: string;
 	readonly amountCents: number;
 	readonly description: string;
+	/** The canonical merchant this line resolved to (`canonicalizeAll` + `withCanonical`), when it did. */
+	readonly canonical?: string;
 	/**
 	 * The day the bank posted it (missing while pending). The bank's "transacted" date isn't used: it's often just the
 	 * posted date, so a card line's own purchase date ({@link purchaseDate}) stands in for when it happened.
@@ -42,6 +45,8 @@ export interface RecordEntry {
 	readonly date: IsoDate;
 	readonly amountCents: number;
 	readonly note: string;
+	/** The canonical merchant this note resolved to (`canonicalizeAll` + `withCanonical`), when it did. */
+	readonly canonical?: string;
 }
 
 /** The household's matching tables and words. */
@@ -131,17 +136,34 @@ function bankKey(item: BankItem, ctx: MatchContext): string {
 	return textKey(item.description, item.amountCents, ctx);
 }
 
+/** Whether an alias or a money movement says what a note is. */
+function resolvesToTable(note: string, amountCents: number, ctx: MatchContext): boolean {
+	return resolveMerchant(note, ctx.aliases, ctx.movements, {
+		amountCents,
+		words: ctx.words,
+		accounts: ctx.accounts,
+		mortgageWords: ctx.mortgageWords,
+	}).resolved;
+}
+
 /**
- * Same merchant? The canonical names agree; or, whether the names differ or are missing, the note's words (2+
- * characters, tags left out) appear as one unbroken run of the bank line's words, with or without its one-character
- * words. The bank may cut the note's last word short only where its line ends (trailing one-character words
- * aside).
+ * Same merchant? When both sides carry a canonical merchant, only that decides: equal is the same, different is
+ * not. When either is missing (it resolved to nothing), the old way: the names agree as read here; or the note's
+ * words (2+ characters, tags left out) appear as one unbroken run of the bank line's words, with or without its
+ * one-character words. The bank may cut the note's last word short only where its line ends (trailing
+ * one-character words aside). A note whose name is useless (a lone "&", just "Card", one letter) never pairs by
+ * words, and a note like "H&M", whose only 2+ character word is "and", has to match all its words.
  */
 function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): boolean {
+	const canonical = sameCanonical(item.canonical, entry.canonical);
+	if (canonical !== undefined) return canonical;
 	const note = stripNoteTags(entry.note);
+	const noteWords = fallbackNoteWords(note, ctx.words);
+	// A useless name (a lone "&", just "Card") never pairs by words, unless an alias or a movement says what it is.
+	if (noteWords === undefined && !resolvesToTable(note, entry.amountCents, ctx)) return false;
 	const key = textKey(note, entry.amountCents, ctx);
 	if (key !== "" && bankKey(item, ctx) === key) return true;
-	const noteWords = matchWords(note).filter((w) => w.length >= 2);
+	if (noteWords === undefined) return false;
 	const bankWords = matchWords(item.description);
 	return (
 		wordsMatch(
