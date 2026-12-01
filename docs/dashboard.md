@@ -1,0 +1,129 @@
+# The dashboard
+
+The page that answers "are we okay for the next three months?" at a glance. It is built for the admin, and the
+member can open it too (what changes for them is in [What a Member sees](#what-a-member-sees)). It lives at
+`/dashboard` and is in the **Switch page** menu. The admin also gets an "Open the dashboard" link on Partner's page.
+
+Everything on it is worked out by the app's money rules (see [Money rules](./money-rules)) from the same snapshot the
+other pages read. The page decides nothing: it only shows the answer, in words and an icon, never in colour alone.
+
+## From the top
+
+1. **A link to Partner's page.** "Open Can I spend this?" jumps to the page the member uses.
+2. **An amber notice, only when the numbers may be old.** It says "Numbers may be out of date." and "The numbers below show
+   the last ones we have." The tiles are dimmed while it shows.
+3. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
+4. **The verdict.** One headline with an icon and a sentence of why.
+5. **The bank line and the Reconcile button.**
+6. **A line about payments that need a note,** only when there are some.
+7. **The four tiles** (below), then **Savings**, **Owed to family**, **the balance chart** and **Envelopes this week**.
+8. **Add a charge.**
+9. **Help and Emergency links** at the very end.
+
+On a phone every part is there except **Owed to family**, which needs a wider screen.
+
+## The verdict
+
+It counts the days from today on when checking would **end the day below zero** in the 90-day forecast.
+
+| Days below zero | Headline                 | What it means                                                    |
+| --------------- | ------------------------ | ---------------------------------------------------------------- |
+| None            | **You're okay**          | "Never below zero through" the last day of the forecast.         |
+| One or two      | **It's tight**           | It says how many days, the lowest balance and which day.         |
+| Three or more   | **Not okay**             | Says the same: how many days, the lowest balance and which day.  |
+| Not known       | **Nothing to judge yet** | A question mark, not a verdict. The reason says what is missing. |
+
+Days that dip under the cushion are mentioned next to a good verdict ("It dips under the cushion on 2 days.") but they
+do not change it.
+
+**Nothing to judge yet** shows when the bank has never been read, when only dry-run pulls have worked (a dry run reports
+but writes nothing, so it does not update the numbers), or when no paycheck is set up so the forecast has only bills in it.
+The app would rather say it does not know than say "You're okay" about numbers it cannot back up.
+
+## The bank line
+
+"Bank: last good pull today, 9:02 AM" with a check mark means all is well. When something is off the line lists what, in
+this order, with an alert icon:
+
+- Bank pulls are off (the reconcile mode in Settings is off).
+- Reconcile is in dry-run: it reports but writes nothing.
+- The bank connection needs a new login.
+- No bank pull has worked yet.
+- No bank pull has worked in a number of hours (from 26 hours on).
+- The latest bank pull failed.
+- A Settings problem, such as the mortgage set-aside amount not being filled in.
+
+The **Reconcile** button next to it opens [the Reconcile page](./reconcile-page), which is where you decide what to do
+about entries the bank did not match. The details of why a pull failed stay on the server; the page only says that it did.
+
+## The four tiles
+
+| Tile               | What it shows                                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Checking today** | Where checking is expected to end today, and under it "In the bank:" the bank's own posted balance. The first is lower when something has not posted yet or an envelope's money is held back. |
+| **Scariest day**   | The lowest end-of-day balance in the forecast, and the day it happens.                                                                                                                        |
+| **Next payday**    | The day, and what comes in ("+" the amount, and "(2 checks)" when more than one lands that day).                                                                                              |
+| **Mortgage**       | Either "Locked until" a day (with a lock icon), or how much is set aside "of" the target, "borrowable".                                                                                       |
+
+The mortgage pot is what has been set aside this month for the mortgage, never the trust account's own balance
+(MR-070). The mortgage is **locked** from the month's last mortgage payday until the day before next month's first (MR-072),
+and the tile says until when. Outside the lock it shows the pot, its target and "borrowable". If the target (the escrow
+amount) isn't in Settings, the tile says so.
+
+## Savings, Owed to family and Envelopes
+
+- **Savings** is the savings account's balance and when the bank last updated it. "Not set up yet" until the account is
+  connected.
+- **Owed to family** is a number typed into Settings by hand. Desktop width only.
+- **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week.
+
+## The balance chart
+
+"Checking balance, next 90 days" is a line chart of the end-of-day balance. It marks:
+
+- the **cushion**, as a line;
+- **zero**, as a line, so a dip below it is plain;
+- **paydays**, with what comes in (a mortgage paycheck is marked, since it moves the lock);
+- **weekends and bank holidays** as shaded bands, because money moves slowly over them.
+
+The chart is never the only way to read it. Above it a sentence gives the first day's balance, the lowest, the highest and
+how many days end below zero or under the cushion. **Show the numbers** opens a table of every day with its balance and
+notes.
+
+## Add a charge
+
+For writing down something that already happened, without asking "Can I spend this?" first.
+
+1. Type the **Amount** (dollars and cents, like 12.50).
+2. Say **What is it?** in a few words.
+3. Pick **Which day?** and **Which envelope?**
+4. Press **Add charge**.
+
+It does not run the spend check and does not pull anything: it writes what you say. The app still refuses a bad amount, a
+day out of range or an envelope that cannot cover it, and says why under "Nothing was added". If the server cannot be
+reached it says nothing was added, so you know to try again. After a charge is added the form clears and the numbers on
+the page are read again.
+
+## Needs a note
+
+"2 Venmo payments need a note — Morticia can add them on their own page." The member adds the notes, so the admin has
+nothing to press here: the line is only a count, to explain why the number of notes is not zero.
+
+## What a Member sees
+
+The same page, with the admin's private parts left out. The member cannot get at them even by asking the server.
+
+- **The trust account's balance is not there.** The mortgage tile shows only the pot built from it.
+- **The bank line is short.** "Bank numbers are up to date.", "a little late" or "may be out of date." No mode, no login
+  state, no failures, no settings problems.
+- **The Reconcile button is switched off,** with the reason in words (it names the admin, for example "Only Gomez can open the
+  Reconcile page.") instead of being left out.
+- **The notice reads "Numbers may be out of date" and asks them to ask the admin,** by name.
+- **A line about notes** tells them to add them on their own page.
+- **Another person's private envelope reads "Private".** The numbers still add up. See
+  [the data model](./data-model#roles).
+
+## Accessibility
+
+The page follows the [accessibility rules](./accessibility): one `h1`, a named region for each card, no animation, targets of
+at least 44px, a text version of the chart and a table for its numbers, and a verdict that is always words plus an icon.

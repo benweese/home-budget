@@ -32,6 +32,13 @@ export default defineConfig({
 				],
 			},
 			{
+				text: "Using the app",
+				items: [
+					{ text: "The dashboard", link: "/dashboard" },
+					{ text: "The Reconcile page", link: "/reconcile-page" },
+				],
+			},
+			{
 				text: "Security",
 				items: [{ text: "Threat model", link: "/security/threat-model" }],
 			},
