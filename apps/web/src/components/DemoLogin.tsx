@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Role } from "../data/data-source.ts";
+import { demoState } from "../data/demo.ts";
 import { Button } from "./Button.tsx";
 
 /** One person the demo can be used as. */
@@ -60,17 +61,8 @@ export interface DemoState {
 	readonly current: Role;
 }
 
-async function loadDemo(): Promise<DemoState> {
-	const [{ demoLogins }, { getDataSource }] = await Promise.all([
-		import("../data/mock-data-source.ts"),
-		import("../data/index.ts"),
-	]);
-	const session = await (await getDataSource()).session();
-	return { people: demoLogins(), current: session.role };
-}
-
 /** The demo login in the app header: nothing until the people are known (and nothing if they can't be read). */
-export function DemoLoginBar({ load = loadDemo }: { load?: () => Promise<DemoState> }) {
+export function DemoLoginBar({ load = demoState }: { load?: () => Promise<DemoState> }) {
 	const [state, setState] = useState<DemoState | undefined>(undefined);
 	useEffect(() => {
 		let live = true;
