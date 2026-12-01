@@ -35,8 +35,8 @@ const row: NeedsNoteRow = {
 describe("needs-a-note row words", () => {
 	it("names the app, what moved and the day in the visible label", () => {
 		expect(noteRowLabel(row)).toBe("What was the Venmo payment for? (sent $20.00 on Sat, Nov 28)");
-		expect(noteRowLabel({ ...row, app: "Zelle", direction: "received", cents: 6500 })).toBe(
-			"What was the Zelle payment for? (received $65.00 on Sat, Nov 28)",
+		expect(noteRowLabel({ ...row, direction: "received", cents: 6500 })).toBe(
+			"What was the Venmo payment for? (received $65.00 on Sat, Nov 28)",
 		);
 	});
 

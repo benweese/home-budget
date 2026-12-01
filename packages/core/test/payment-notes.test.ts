@@ -21,30 +21,42 @@ const vocabulary: TagVocabulary = {
 describe("paymentAppOf", () => {
 	it("finds the app by whole word", () => {
 		expect(paymentAppOf("Venmo")).toBe("Venmo");
-		expect(paymentAppOf("ZELLE payment 123")).toBe("Zelle");
-		expect(paymentAppOf("Zelle to Venmo")).toBe("Venmo");
+		expect(paymentAppOf("VENMO payment 123")).toBe("Venmo");
+		expect(paymentAppOf("Sent via Venmo to the sitter")).toBe("Venmo");
 		expect(paymentAppOf("Venmonster")).toBeUndefined();
 		expect(paymentAppOf("Hemlock & Co.")).toBeUndefined();
+	});
+
+	it("treats another app's name as ordinary text", () => {
+		expect(paymentAppOf("Zelle payment 123")).toBeUndefined();
+		expect(paymentAppOf("ZELLE")).toBeUndefined();
 	});
 });
 
 describe("needsPaymentNote", () => {
 	it.each([
 		"Venmo",
-		"Zelle payment",
+		"Venmo payment",
 		"Venmo cashout",
-		"Zelle payment from 12345",
+		"Venmo payment from 12345",
 		"VENMO #household",
 		"venmo - sent",
 	])("%j needs one", (note) => {
 		expect(needsPaymentNote(note)).toBe(true);
 	});
-	it.each(["Venmo - Wednesday - swim", "Zelle rent", "Hemlock & Co.", "", "Zelle for tutor #groceries"])(
-		"%j doesn't",
-		(note) => {
-			expect(needsPaymentNote(note)).toBe(false);
-		},
-	);
+	it.each([
+		"Venmo - Wednesday - swim",
+		"Venmo rent",
+		"Hemlock & Co.",
+		"",
+		"Venmo for tutor #groceries",
+		"Zelle",
+		"Zelle payment",
+		"Zelle payment from 12345",
+		"Zelle to Venmo",
+	])("%j doesn't", (note) => {
+		expect(needsPaymentNote(note)).toBe(false);
+	});
 });
 
 describe("needsNoteRows", () => {
@@ -59,7 +71,7 @@ describe("needsNoteRows", () => {
 	it("lists the last 45 days through today, both directions, oldest first", () => {
 		const rows = needsNoteRows(
 			[
-				entry("c", "2026-12-03", 500, "Zelle"),
+				entry("c", "2026-12-03", 500, "Venmo payment"),
 				entry("a", "2026-10-19", -900, "Venmo"),
 				entry("b", "2026-11-10", -1_000, "Venmo"),
 				entry("tomorrow", "2026-12-04", -100, "Venmo"),
@@ -75,6 +87,15 @@ describe("needsNoteRows", () => {
 		]);
 	});
 
+	it("leaves a Zelle line out: it is ordinary bank text now", () => {
+		expect(
+			needsNoteRows(
+				[entry("z", "2026-12-01", -500, "Zelle"), entry("w", "2026-12-01", 500, "Zelle payment")],
+				today,
+			),
+		).toEqual([]);
+	});
+
 	it("calls a payment of nothing received", () => {
 		expect(needsNoteRows([entry("z", "2026-12-01", 0, "Venmo")], today).map((r) => r.direction)).toEqual([
 			"received",
@@ -83,7 +104,7 @@ describe("needsNoteRows", () => {
 
 	it("keeps entries on the same day in the order given", () => {
 		const rows = needsNoteRows(
-			[entry("x", "2026-12-01", -1, "Venmo"), entry("y", "2026-12-01", -2, "Zelle")],
+			[entry("x", "2026-12-01", -1, "Venmo"), entry("y", "2026-12-01", -2, "Venmo payment")],
 			today,
 		);
 		expect(rows.map((r) => r.entryId)).toEqual(["x", "y"]);
@@ -93,7 +114,7 @@ describe("needsNoteRows", () => {
 describe("paymentNote", () => {
 	it("writes '<App> - <what>' with spaces tidied", () => {
 		expect(paymentNote("Venmo", "  swim   lessons ", vocabulary)).toEqual({ note: "Venmo - swim lessons" });
-		expect(paymentNote("Zelle payment", "tutor", vocabulary)).toEqual({ note: "Zelle - tutor" });
+		expect(paymentNote("Venmo payment", "tutor", vocabulary)).toEqual({ note: "Venmo - tutor" });
 	});
 
 	it("uses 'Payment' when the old note names no app", () => {
