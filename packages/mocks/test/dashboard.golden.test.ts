@@ -90,9 +90,7 @@ describe("a locked day (Thu Dec 3)", () => {
 			text: "Bank: last good pull today, 5:00 AM",
 			reconcile: { enabled: true },
 		});
-		expect(h.needsNote.text).toBe(
-			"2 Venmo/Zelle payments need a note — Morticia can add them on their own page.",
-		);
+		expect(h.needsNote.text).toBe("2 Venmo payments need a note — Morticia can add them on their own page.");
 		expect(h.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
 		expect(h.owedToFamily.text).toBe("Owed to family: $13,000.00");
 		expect(h.envelopes.cards.map((c) => c.big)).toEqual(["$127.60 left", "$58.00 left", "$48.50 left"]);
@@ -228,13 +226,28 @@ describe("Partner opening the dashboard (the Member variant)", () => {
 		});
 	});
 
-	it("is asked to add the Venmo / Zelle notes on her own page, and never sees Gomez's private envelope", () => {
-		expect(h.needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your own page.");
+	it("is asked to add the Venmo notes on her own page, and never sees Gomez's private envelope", () => {
+		expect(h.needsNote.text).toBe("2 Venmo payments need a note — add them on your own page.");
 		expect(JSON.stringify(h)).not.toContain("train set");
 		expect(h.envelopes.more.map((c) => c.name)).toEqual(["Private", "Uncle Fester's gift"]);
 		expect(JSON.stringify(morticia)).not.toMatch(/trust/i);
 		const g = dashboardHome(gomez, demoNow);
 		expect(g.envelopes.more.map((c) => c.name)).toEqual(["Gomez's train set", "Uncle Fester's gift"]);
+	});
+
+	it("keeps Gomez's private envelope out of Morticia's add-a-charge options and refuses it", () => {
+		const labels = (v: ReturnType<typeof dashboardHome>) => v.addCharge.envelopeOptions.map((o) => o.label);
+		expect(labels(h)).toEqual(["No envelope", "Groceries", "Shopping", "Eating out", "Uncle Fester's gift"]);
+		expect(labels(dashboardHome(gomez, demoNow))).toContain("Gomez's train set");
+		for (const envelopeId of ["private-1", "trains"]) {
+			expect(
+				dashboardAddCharge(
+					morticia,
+					{ amountCents: 1_500, note: "paint", date: "2026-12-03", envelopeId },
+					demoNow,
+				),
+			).toEqual({ kind: "problem", problems: ["Pick one of the envelopes, or No envelope."] });
+		}
 	});
 
 	it("adds a charge as Morticia", () => {

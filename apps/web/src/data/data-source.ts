@@ -69,7 +69,7 @@ export interface DataSource {
 	 * Nothing is written when the answer changed: the result says so and carries the new answer.
 	 */
 	addEntry(request: AddEntryRequest): Promise<AddEntryResult>;
-	/** Needs a note: saves "<App> - <what>" into a Venmo / Zelle entry's note. */
+	/** Needs a note: saves "<App> - <what>" into a Venmo entry's note. */
 	saveNote(request: SaveNoteRequest): Promise<SaveNoteResult>;
 	/**
 	 * A plain move between two weekly envelopes this week (a pull rides along with `addEntry` instead). Hand in the

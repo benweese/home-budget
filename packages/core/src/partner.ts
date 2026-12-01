@@ -122,6 +122,10 @@ const nameOf = (ctx: Context, envelope: Envelope): string =>
 const isForeignPrivate = (ctx: Context, envelope: Envelope): boolean =>
 	envelope.private && envelope.createdBy !== ctx.viewer.id;
 
+/** An open envelope this viewer may use by id: never another person's private one (it reads as "not there"). */
+const findUsable = (ctx: Context, id: string): Envelope | undefined =>
+	ctx.open.find((e) => e.id === id && !isForeignPrivate(ctx, e));
+
 const summaryOf = (ctx: Context, envelope: Envelope, date: IsoDate): EnvelopeSummary | undefined => {
 	const { entries, moves, envelopes } = ctx.snapshot.ledger;
 	return envelopeSummary(envelope, date, ctx.today, entries, moves, envelopes);
@@ -209,7 +213,7 @@ export interface PartnerHome {
 		/** Open custom envelopes, behind an expand control. */
 		readonly more: readonly EnvelopeCard[];
 	};
-	/** "No envelope" first, then every open envelope in the cards' order. */
+	/** "No envelope" first, then every open envelope in the cards' order, except another person's private one. */
 	readonly envelopeOptions: readonly EnvelopeOption[];
 	readonly needsNote: readonly NeedsNoteRow[];
 	/** "Pick a day" limits. */
@@ -255,6 +259,7 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			: `As of ${formatDay(freshness.asOf)}`
 		: undefined;
 	const cards = ctx.open.flatMap((e) => cardOf(ctx, e, asOfText) ?? []);
+	const usable = new Set(ctx.open.filter((e) => !isForeignPrivate(ctx, e)).map((e) => e.id));
 	return {
 		today,
 		viewer: { id: viewer.id, name: viewer.name, isAdmin: viewer.id === admin.id },
@@ -277,7 +282,7 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		},
 		envelopeOptions: [
 			{ value: "", label: "No envelope" },
-			...cards.map((c) => ({ value: c.id, label: c.name })),
+			...cards.filter((c) => usable.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
 		],
 		needsNote: needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
@@ -435,7 +440,7 @@ function clean(ctx: Context, request: SpendRequest): Clean | { readonly problems
 	let envelope: Envelope | undefined;
 	let summary: EnvelopeSummary | undefined;
 	if (request.envelopeId !== undefined && request.envelopeId !== "") {
-		envelope = ctx.open.find((e) => e.id === request.envelopeId);
+		envelope = findUsable(ctx, request.envelopeId);
 		if (envelope === undefined) problems.push("Pick one of the envelopes, or No envelope.");
 		else if (date !== undefined) {
 			// A weekly envelope's week holds any day; a custom one only covers its own dates.
@@ -893,7 +898,7 @@ export type SaveNoteResult =
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
 /**
- * Saves what a Venmo / Zelle payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
+ * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
  * entry must still hold the same amount and still need a note (someone may have changed it).
  */
 export function partnerSaveNote(
@@ -944,10 +949,8 @@ export function partnerMove(snapshot: PartnerSnapshot, request: MoveRequest, now
 		return { kind: "problem", problems: ["Numbers may be out of date, so nothing was moved."] };
 	}
 	const { envelopes } = snapshot.ledger;
-	const find = (id: string): Envelope | undefined =>
-		ctx.open.find((e) => e.id === id && !isForeignPrivate(ctx, e));
-	const from = find(request.fromEnvelopeId);
-	const to = find(request.toEnvelopeId);
+	const from = findUsable(ctx, request.fromEnvelopeId);
+	const to = findUsable(ctx, request.toEnvelopeId);
 	if (from === undefined || to === undefined) {
 		return { kind: "problem", problems: ["Pick two of the envelopes."] };
 	}

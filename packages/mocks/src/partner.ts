@@ -23,7 +23,7 @@ export const demoNow = new Date("2026-12-03T15:00:00Z");
 /** Gomez's number for "Text Gomez", built from parts: made up, not a real line. */
 export const demoAdminPhone = ["+1", "555", "010", "0199"].join("");
 
-/** Venmo and Zelle payments: some need a note, some have one, and one is too old to list. */
+/** Venmo payments: some need a note, some have one, and one is too old to list. */
 export const paymentEntries: readonly ForecastEntry[] = [
 	{
 		id: "pay-1",
@@ -38,7 +38,7 @@ export const paymentEntries: readonly ForecastEntry[] = [
 		date: d("2026-12-01"),
 		amountCents: 6_500,
 		status: "posted",
-		note: "Zelle payment #household",
+		note: "Venmo payment #household",
 		parts: [],
 	},
 	{
@@ -54,7 +54,7 @@ export const paymentEntries: readonly ForecastEntry[] = [
 		date: d("2026-10-02"),
 		amountCents: -900,
 		status: "posted",
-		note: "Zelle",
+		note: "Venmo",
 		parts: [],
 	},
 ];
@@ -138,7 +138,7 @@ export function staleSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
-/** Nothing to catch up on: no Venmo / Zelle payments, no custom envelopes and no paychecks set up yet. */
+/** Nothing to catch up on: no Venmo payments, no custom envelopes and no paychecks set up yet. */
 export function emptySnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	const { entries, recurring, envelopes } = snapshot.ledger;
 	return {
