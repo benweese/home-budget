@@ -1,7 +1,8 @@
 # packages/core
 
 Pure money rules: no platform APIs (no D1, no fetch, no `Date.now()`), so the Worker, scripts and tests share
-them. Integer cents, `'YYYY-MM-DD'` calendar dates.
+them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `docs/money-rules.md` (MR-###), and
+`packages/mocks/test/golden.test.ts` runs its worked example; a new rule needs both.
 
 - **Dates:** an `IsoDate` is a calendar date with no time and no time zone; all day math works on it, so a
   daylight-saving change can never shift a day. The only place a moment in time becomes a date is
@@ -35,7 +36,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   amount, a 2–3 part split from one source, then amount differs), one-to-one, closest dates first (the split
   pass goes in record order), within `RECONCILE_TOLERANCE_DAYS`. Entries are any `RecordEntry` (id, date, cents,
   note). `postedThrough`, `balanceCheck` and `reconcileWindowStart` set up a run. Nothing here writes.
-- **Canonical merchants:** `resolveMerchant(text, aliases, movements, ctx)` gives one canonical name (an alias's merchant,
+- **Canonical merchants** (MR-098): `resolveMerchant(text, aliases, movements, ctx)` gives one canonical name (an alias's merchant,
   or a movement kind / `set-aside`) or why not; `canonicalizeAll(bankLines, entries, aliases, movements, ctx)` does
   every line and note and returns `cleanupList` (unresolved or suspect names grouped by name: `no-match`,
   `suspect-name`, `boilerplate`, `ambiguous-alias`) for the future cleanup wizard; `withCanonical` sets
@@ -60,31 +61,27 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
   pulls this week / log for a past week), `envelopeCovers` (what goes around cash flow), `spendAnswer` (stale →
   ask; cash flow first). Nothing here moves money.
-- **Forecast:** `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
+- **Forecast** (MR-100): `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
   balance plus entries (Posted by today are already in it; unposted ones dated before today count today, `pastDue`),
   recurring occurrences no entry stands for (entries name `{ itemId, scheduled }`), the set-aside item at the `set_aside`
   setting in force, and `envelopeReserve` on each period's first day (today when it has passed). Days carry flags, their
   lines and `balances` / `mortgage` in the shapes `checkCashFlow` reads. `scariestDay`, `nextPayday`, `daysUnder`;
   `latestSpendDate(today)` is the last purchase date whose horizon the forecast reaches.
-- **Partner's page:** `partnerHome(snapshot, now)` (next payday, envelope cards with left / over / of, the "Which
-  envelope?" options, needs-a-note rows, the Updated line and stale banner, Text <admin>), `partnerCheck` (the answer
-  yes / ask / no / unknown, or a pull offer, with the reason in words and exactly what Add it writes), `partnerAdd`
-  (re-checks an accepted pull before writing it), `partnerSaveNote`, `partnerMove`. A `PartnerSnapshot` is plain JSON
-  (the API returns it); `now` is passed in. Stale (`judgeFreshness`): reconcile off, bank re-login, no live reconcile
-  in 36 hours, or the bank date before the previous business day. Composes the other modules and only adds or subtracts cents.
-  `format.ts` has `formatMoney` / `formatDay` / `parseAmountText` (no `Intl`, no floats).
-- **The admin's dashboard:** `dashboardHome(snapshot, now)` (verdict header, tiles, the balance chart as data, job-health line,
-  needs-a-note line, Savings and Owed to family widgets, envelope cards, the Add a charge form) and `dashboardAddCharge`
-  (Partner's Add it with no spend check and no pull). A `DashboardSnapshot` is a `PartnerSnapshot` plus `escrow`,
-  `savings`, `familyLoanOwed` (effective-dated, `amountInForce`) and the pull facts; the trust's balance is never in it.
-  Verdict = days from today the balance ends below zero (0 good, 1-2 tight, 3+ bad), words + icon id. Checking today =
-  today's end-of-day forecast balance (the Sheet's cell; the bank's posted balance is `numbers.inBankCents`). Next payday
-  adds "(N checks)". Mortgage tile: in the lock window "Locked until <next mortgage payday>", else "pot of escrow ·
-  borrowable". Chart: per-day cents, clearing-weekend (Sat, Sun, Mon) and holiday bands with names, payday
-  markers, the cushion, a y-domain in whole cents (8% room above, and below only when a balance is negative), and a text summary; pixels are the page's job. Job health
-  warns at 26 hours, on a re-login, off, dry-run or a failed pull; the Reconcile link is on for Admin, off for Member.
-  `dashboardLayout(role)` is the widget order with an on-mobile flag (Owed to family desktop only; flags and Ask Bob are
-  reserved spots, `shown: false`).
+- **Partner's page** (`partner.ts`, with `freshness.ts`, `payment-notes.ts`, `format.ts`): `partnerHome(snapshot, now)`
+  (next payday, envelope cards left / over / of, the "Which envelope?" options, needs-a-note rows, Updated line, stale
+  banner, Text <admin>), `partnerCheck` (yes / ask / no / unknown, or a pull offer, with the reason in words and exactly
+  what Add it writes), `partnerAdd` (re-checks an accepted pull before writing it), `partnerSaveNote`, `partnerMove`.
+  A `PartnerSnapshot` is plain JSON (the API returns it); `now` is passed in. Composes the other modules and only adds
+  or subtracts cents. Stale = `judgeFreshness` (MR-102). `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
+  (no `Intl`, no floats).
+- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict, tiles, the balance chart as data,
+  job-health line, needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
+  `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
+  an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`). A `DashboardSnapshot` is a `PartnerSnapshot`
+  plus escrow, savings and family-loan facts; the trust's balance is never in it. Rules: MR-101 (verdict), MR-102 (job
+  health), MR-070 / MR-072 (mortgage tile). "Checking today" is the forecast's end-of-day balance (the Sheet's cell);
+  the bank's posted balance is `numbers.inBankCents`. The chart is data (per-day cents, bands, paydays, cushion, a
+  y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.

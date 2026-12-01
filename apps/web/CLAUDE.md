@@ -22,8 +22,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
   `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
-  only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it. Mock switches on the address:
-  `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`, `?as=member|admin`, `?now=<ISO instant>`.
+  only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it (switches: see Data source).
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
   table in `chart-rows.ts`). Geometry only through SVG attributes, never `style=` (the CSP). Desktop-only widgets
   (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%.
@@ -34,7 +33,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
-- **Data source** (`src/data/`): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
+- **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
   `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
   tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,

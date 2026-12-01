@@ -6,7 +6,16 @@
 
 A simple family cash-flow app: forecast what's safe to spend, weekly envelopes, bank sync. Cloudflare Workers + D1, accessible by default.
 
-**Status: early — not ready to use.** The project is being set up; there is no app yet.
+**Status: early — not ready to use.** There is no live data yet. What exists:
+
+- **Money rules** (`packages/core`): the Sheet's rules in TypeScript, each with an id and a worked example in
+  [docs/money-rules.md](docs/money-rules.md), checked by golden fixtures. They cover weeks and the bank calendar,
+  schedules, entries and locks, owners, envelopes, the mortgage pot, the spend check, reconcile, canonical
+  merchants, the rolling 90-day forecast, and the view models for Partner's page and the admin's dashboard.
+- **Partner's page** (`/spend`, "Can I spend this?"): runs on the fictional Addams household behind a small
+  data-source interface. Nothing is saved; writes stay in memory.
+- **Not yet:** history import and real bank data. The dashboard page, the Worker's D1 schema and the read API
+  come in separate pull requests.
 
 End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e).
 
@@ -24,7 +33,13 @@ npm run format:check   # Prettier
 ```
 
 Run the app locally (two terminals): `npm run dev:web` (rebuilds the front end on save) and `npm run dev:worker`
-(serves it with the API at http://localhost:8787). Checks: `npm run app:build && npm run app:a11y`.
+(serves it at http://localhost:8787). Checks: `npm run app:build && npm run app:a11y`.
+
+The pages run on mock data (the Addams household). Open `/spend` and put a state on the address:
+`?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`, `?as=member|admin` (Morticia or Gomez)
+and `?now=<ISO instant>` to move the clock, e.g. `/spend?mock=stale&as=admin`. The switches only work on the mock.
+The worker serves `GET /api/health` only so far; the D1 schema, local database commands and read routes are
+coming in separate pull requests, and this section gets their commands then.
 
 Workspaces: `packages/core` (pure money rules), `packages/mocks` (the fictional Addams household),
 `packages/ui-tokens`, `apps/worker`, `apps/web`, `docs` (the VitePress docs site: `npm run docs:build`, then

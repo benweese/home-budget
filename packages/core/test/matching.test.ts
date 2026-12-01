@@ -27,7 +27,7 @@ const aliases: AliasRow[] = [
 	{ match: "Hemlock & Co", merchant: "Hemlock & Co.", envelopeId: "shopping", owner: "morticia" },
 	{ match: "Raven's Roost", merchant: "The Raven's Roost", envelopeId: "eatingout" },
 	{ match: "Crypt Card", merchant: "Crypt Card", cardPayment: true },
-	{ match: "Wal-Mart", merchant: "Walmart" },
+	{ match: "Moon-Mart", merchant: "Moonmart" },
 ];
 const movements: MovementRow[] = [
 	{ match: "borrow mortgage", moneyIn: "mortgage borrow" },
@@ -41,7 +41,7 @@ const read = (text: string, cents = -1_000) => matchLine(text, cents, aliases, m
 describe("matchWords", () => {
 	it("lower-cases, drops apostrophes, joins hyphenated words and reads & as and", () => {
 		expect(matchWords("The Raven's Roost")).toEqual(["the", "ravens", "roost"]);
-		expect(matchWords("Wal-Mart #1313")).toEqual(["walmart", "1313"]);
+		expect(matchWords("Moon-Mart #1313")).toEqual(["moonmart", "1313"]);
 		expect(matchWords("Hemlock&Co.")).toEqual(["hemlock", "and", "co"]);
 	});
 });
@@ -61,7 +61,7 @@ describe("wordsMatch", () => {
 	});
 
 	it("ignores spaces between words", () => {
-		expect(wordsMatch(["walmart"], ["wal", "mart"], false)).toBe(true);
+		expect(wordsMatch(["moonmart"], ["moon", "mart"], false)).toBe(true);
 	});
 });
 
