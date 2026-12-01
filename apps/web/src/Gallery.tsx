@@ -4,10 +4,21 @@ import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
 import { DateField } from "./components/DateField.tsx";
+import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
+
+const ICONS: readonly (readonly [IconName, string])[] = [
+	["check", "Okay"],
+	["alert", "Careful"],
+	["cross", "Not okay"],
+	["info", "Note"],
+	["question", "Unknown"],
+	["lock", "Locked"],
+];
 
 /**
  * Every component in every state, on one page, so the app CI job checks them all (axe, 44px targets, CSP,
@@ -138,6 +149,29 @@ export function Gallery() {
 			<section class="card gallery-section" aria-labelledby="g-links">
 				<h2 id="g-links">Footer link</h2>
 				<FooterLink href="/">Back to home</FooterLink>
+				<div class="gallery-row">
+					<AppLink href="/gallery" current class="hb-footer-link">
+						Link to this page
+					</AppLink>
+					<AppLink href="/dashboard" class="hb-footer-link">
+						Link inside the app
+					</AppLink>
+					<LinkButton href="/dashboard" internal>
+						Link button inside the app
+					</LinkButton>
+				</div>
+			</section>
+
+			<section class="card gallery-section" aria-labelledby="g-icons">
+				<h2 id="g-icons">Icons</h2>
+				<p>Every icon is decorative: the words next to it say the same thing.</p>
+				<ul class="gallery-row">
+					{ICONS.map(([name, words]) => (
+						<li key={name}>
+							<Icon name={name} /> {words}
+						</li>
+					))}
+				</ul>
 			</section>
 		</>
 	);

@@ -244,6 +244,77 @@ const interactions = [
 	},
 ];
 
+// The admin's dashboard (/dashboard) in every state it can show, and the pages around it (Switch page, /reconcile).
+const DASH = "dashboard?as=admin";
+const onDash =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add charge" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const addCharge =
+	(amount, note, { day } = {}) =>
+	async (page) => {
+		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("What is it?").fill(note);
+		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
+		await page.getByRole("button", { name: "Add charge" }).click();
+	};
+interactions.push(
+	{
+		name: "dashboard: Show the numbers open",
+		path: DASH,
+		forced: true,
+		run: onDash((p) => p.getByText("Show the numbers").click()),
+	},
+	{
+		name: "dashboard: Show the numbers open (below zero)",
+		path: `${DASH}&mock=bad`,
+		run: onDash((p) => p.getByText("Show the numbers").click()),
+	},
+	{
+		name: "dashboard: more envelopes open",
+		path: DASH,
+		run: onDash((p) => p.getByText(/^More envelopes/).click()),
+	},
+	{
+		name: "dashboard: charge added",
+		path: DASH,
+		forced: true,
+		run: onDash(addCharge("12.50", "lunch"), (p) => p.getByText(/^Added \$12\.50/).waitFor()),
+	},
+	{
+		name: "dashboard: a bad amount",
+		path: DASH,
+		run: onDash(addCharge("abc", "lunch"), (p) => p.getByText(/^Enter an amount/).waitFor()),
+	},
+	{
+		name: "dashboard: no day",
+		path: DASH,
+		run: onDash(addCharge("5", "lunch", { day: "" }), (p) => p.getByText("Pick a day.").waitFor()),
+	},
+	{
+		name: "dashboard: a charge the core refuses",
+		path: DASH,
+		run: onDash(addCharge("5", "lunch", { day: "2020-01-01" }), (p) =>
+			p.getByText("Nothing was added").waitFor(),
+		),
+	},
+	{
+		name: "dashboard: Switch page menu open (desktop width)",
+		path: DASH,
+		run: onDash(async (p) => {
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) await menu.click();
+		}),
+	},
+	{
+		name: "dashboard: error, Try again",
+		path: `${DASH}&mock=error`,
+		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),
+	},
+);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -257,14 +328,38 @@ const result = await runA11yChecks({
 		"spend?mock=loading",
 		"spend?mock=error",
 		"spend?as=admin",
+		DASH,
+		`${DASH}&mock=tight`,
+		`${DASH}&mock=bad`,
+		`${DASH}&mock=stale`,
+		`${DASH}&mock=empty`,
+		`${DASH}&mock=locked`,
+		`${DASH}&mock=unlocked`,
+		`${DASH}&mock=loading`,
+		`${DASH}&mock=error`,
+		"dashboard",
+		"dashboard?mock=stale",
+		"reconcile?as=admin",
+		"reconcile",
 		"some/unknown/page",
 	],
-	forcedPages: ["", "gallery", "spend", "spend?mock=stale", "spend?mock=error"],
+	forcedPages: [
+		"",
+		"gallery",
+		"spend",
+		"spend?mock=stale",
+		"spend?mock=error",
+		DASH,
+		`${DASH}&mock=bad`,
+		`${DASH}&mock=stale`,
+		"dashboard",
+		"reconcile?as=admin",
+	],
 	interactions,
 	inlineLinks: "main p",
 	exemptTargets: ".skip-link",
 	textSelector:
-		"main h1, main h2, main h3, main p, main label, main button, main li, .site-header p, .site-footer p",
+		"main h1, main h2, main h3, main p, main label, main button, main li, main dt, main dd, main td, main th, main figcaption, .site-header p, .site-footer p",
 	chromeSelector: ".site-header *, .site-footer *",
 	requireCsp: true,
 });
