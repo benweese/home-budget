@@ -14,8 +14,8 @@ Partner's page is the first real screen. It needs a path per page, and it must r
   are one list in `routes.tsx` (`route-match.ts` is the pure matching, tested in Node). No library: there are a
   handful of exact paths, no nested routes. The query string is kept on `navigate`, so the mock switches survive.
 - **`/` is a landing:** it reads the session and replaces itself with that role's page (`landingByRole`). Both roles
-  land on their own page: the admin on the dashboard (`/dashboard`), the member on Partner's page (`/spend`). Either
-  can open the other's page by its address.
+  land on Partner's page (`/spend`); the admin reaches the dashboard (`/dashboard`) with Switch page, and either
+  role can open the other's page by its address.
 - **Switch page:** a route with a `nav` label is listed in the header's "Switch page" navigation, driven by the
   registry (`navLinks`). Phone width: a compact row of plain links. From 56rem: a native `<details>` menu (Escape and
   leaving it close it). Links are real `<a href>` (they keep the query string); a plain click changes the page
