@@ -58,6 +58,21 @@ const plan = (
 const RH = ["Name", "Amount", "Unit", "Every", "Day", "Shift", "Start", "End", "Kind", "Paycheck"];
 const SH = ["Key", "Value", "Label", "Effective from"];
 
+describe("formulas without saved values", () => {
+	const notice = (n: number | undefined): string[] =>
+		plan([], { workbook: n === undefined ? {} : { formulasWithoutValues: n } }).notices.filter((x) =>
+			x.startsWith("The file has formulas"),
+		);
+	it("is said once, with the count, only when there are some", () => {
+		expect(notice(undefined)).toEqual([]);
+		expect(notice(0)).toEqual([]);
+		expect(notice(1)).toEqual([
+			"The file has formulas without saved values (1 cell): open and re-save it, or the balances can't be read.",
+		]);
+		expect(notice(5)[0]).toContain("(5 cells)");
+	});
+});
+
 describe("people", () => {
 	it("adds a person the database has no one of the same id or the same tag for, and keeps one that matches either", () => {
 		const hh: HouseholdFacts = {

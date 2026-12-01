@@ -246,6 +246,13 @@ describe("amounts that aren't amounts", () => {
 		expect(t.outside.map((o) => o.address)).toEqual(["CL3"]);
 	});
 
+	it("gives a cell that isn't an amount no cents, only the reason", () => {
+		const t = readMonthTab(tab({ extra: [[3, 2, num(1.005)]] }));
+		if (!isMonthTab(t)) throw new Error(t.reason);
+		expect(t.cells[0]?.cents).toBeUndefined();
+		expect(t.cells[0]?.problem).toContain("whole cents");
+	});
+
 	it("reads a balance that isn't whole cents as no balance", () => {
 		const t = readMonthTab(tab({ extra: [[11, 3, num(1.005)]] }));
 		if (!isMonthTab(t)) throw new Error(t.reason);
