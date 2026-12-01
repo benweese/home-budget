@@ -14,7 +14,7 @@ through. Expect the answers' wording, the button names and the messages to chang
 1. **"Open the dashboard"** (the admin only) jumps to [the dashboard](./dashboard).
 2. **An amber notice, only when the numbers may be old:** "Numbers may be out of date" and "The cards below show the last
    numbers we have." See [When the numbers are old](#when-the-numbers-are-old).
-3. **The "Updated" line:** when the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
+3. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
 4. **Next payday** and **Envelopes this week**, a card for each envelope with what is left.
 5. **The question form,** then the answer, then the "Added" message and **Recently added**.
 6. **Move money** and **Needs a note** beside it (below it on a phone).
@@ -52,16 +52,18 @@ The page offers buttons such as "Yes, take $5.00 from Shopping ($40.00 left)", o
 and **No thanks**.
 
 - **Yes, take ...** moves that money into the envelope as part of **Add it**. It is saved together, so Undo takes both back.
-- **No thanks** leaves the other envelopes alone. If the household's cash flow can cover the extra anyway, the answer
-  becomes **Yes**.
+- **No thanks** leaves the other envelopes alone, and the answer becomes **Yes**.
 
 ## Add it
 
-**Add it** puts the purchase on the household's list. It is only offered when the answer allows it, and it needs a note.
+**Add it** puts the purchase on the household's list. It is there after every answer except **Over the envelope**, where
+it waits until you choose an offer or **No thanks**. It never stops you: on an **Ask** or **Unknown**, wait for the admin
+before pressing it. It needs a note.
 
 - After it works the page says **Added** with an **Undo** button beside it.
-- If the amount is at or above the household's spending limit for the app (an optional Settings value), the page says so
-  and asks you to ask the admin to add it. An amount that large is better written down by a person.
+- If the amount is at or above the household's spending limit for the app (an optional Settings value), **Check** and
+  **Add it** both refuse: "Can't check that yet" says so and asks you to ask the admin to add it. An amount that large is
+  better written down by a person.
 - If the connection drops and the same press is sent again, it is saved once, not twice.
 
 ### Log it anyway
@@ -72,8 +74,8 @@ answer. The question is there so nobody saves a "No" purchase by accident.
 
 ## Text and Copy message
 
-On an **Ask**, an **Unknown** or an old-numbers answer, the card has a ready message such as "Can I spend that?", with the
-amount and day in it.
+On an **Ask**, an **Unknown** or an old-numbers answer, the card has a ready message such as "Can I spend that?" with the
+amount and what it is for. Only an **Unknown** message also has the day.
 
 - **Text (the admin's name)** is a link that opens your messages with the words filled in. You press send. The app never
   sends anything itself. It is there only when the household has set the admin's number, and the page never shows the number.
@@ -122,13 +124,15 @@ the row leaves the list. When none are left the card says "That's all of them." 
 
 ## When the numbers are old
 
-If the numbers may be out of date (no good live bank pull in 36 hours, the bank needs a new login, or bank pulls are off), the page shows the amber notice and:
+If the numbers may be out of date (no good live bank pull in 36 hours or more, no live pull ever, the bank needs a new login, bank pulls are off, or the
+bank's own day for checking is older than the previous business day), the page shows the amber notice and:
 
 - **Check** answers **Ask** (the admin's name), with no offer to take money from another envelope.
 - **Move money** doesn't work.
 - **Add it** still saves what you buy.
 
-Wait for the numbers to catch up, or ask the admin. [Help](./help-and-emergency) says the same in the app's own words.
+The scheduled bank pull that keeps the numbers fresh is not built yet (only seeded rows exist today), so the page only
+reads how old the last pull on record is. Wait for the numbers to catch up, or ask the admin. [Help](./help-and-emergency) says the same in the app's own words.
 
 ## What the admin sees differently
 

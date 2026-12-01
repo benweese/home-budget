@@ -58,8 +58,8 @@ data (core's `partnerHelp`):
 
 - The name is the admin's name from settings. If the household has no named admin, or the name is blank, the pages say
   **"the admin"** (and capitalise it at the start of a sentence).
-- The link is the ready-made `sms:` link the server builds from the admin's phone setting. Neither role ever receives
-  the bare number. Any admin has no one to text, so an admin's pages show no link.
+- The link is the ready-made `sms:` link the server builds from the admin's phone setting. The number is never sent as a
+  field of its own: it appears only inside the ready-made link (and, for the Admin, in Settings). Any admin has no one to text, so an admin's pages show no link.
 - The pages show every word at once, with "the admin" until the name arrives, then swap the name in. If the data can't
   be read at all they keep "the admin" and add a "Try again" button. A help page that needs the app to work would help
   nobody.
