@@ -37,7 +37,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** a bug in the Worker leaks data across roles, corrupts money values or exposes errors with data in them.
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
-  and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
+  and security headers proven in CI (ADR 0011), Claude review on the owner's PRs, Claude Security plugin scan on PRs.
 - **Gap:** authorization tests per endpoint and role, error responses that never carry data, encrypted
   backups with a tested restore.
 

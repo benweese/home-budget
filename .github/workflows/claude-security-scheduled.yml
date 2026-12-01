@@ -1,0 +1,33 @@
+# Whole-repository Claude Security scan, started by hand from the Actions tab (workflow_dispatch). No cron on
+# purpose: this repo is public, and the report lands in the job summary, which anyone can read. Add a schedule
+# only after deciding that is acceptable. A whole-repository scan can take hours and cost far more than a PR review.
+# Same auth, pin and rules as claude-security.yml. Guide:
+# https://github.com/anthropics/claude-plugins-official/blob/main/plugins/claude-security/CI.md
+name: Claude Security plugin (scheduled)
+
+on:
+  workflow_dispatch: # A manual run, on a branch that you choose.
+  # schedule:
+  #   - cron: "23 4 * * 1" # Mondays at 04:23 UTC, on the default branch.
+
+permissions: {}
+
+jobs:
+  # A different job name from claude-security.yml's, so a manual run can never satisfy a required check.
+  claude-security-scheduled:
+    runs-on: ubuntu-24.04 # Only GitHub-hosted Linux runners work.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Opus here: the default model costs several times as much on a whole-repository scan.
+          model: opus
+          # scan_effort: low  # low, medium (the default) or high.
