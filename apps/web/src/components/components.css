@@ -123,6 +123,14 @@
 .hb-answer-body {
 	margin-top: var(--hb-space-2);
 }
+/* A card that only shows what an answer looks like (Help): a plain, visible word above the heading. */
+.hb-answer-example {
+	margin: 0 0 var(--hb-space-1);
+	font-weight: 700;
+	color: var(--hb-color-text);
+	border-bottom: 1px dashed var(--hb-color-text-muted);
+	display: inline-block;
+}
 
 /* Banner */
 .hb-banner {

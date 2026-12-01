@@ -27,6 +27,14 @@
 .help-intro {
 	color: var(--hb-color-text);
 }
+/* Not for life-or-death trouble: the line is plain but heavier than the words around it. */
+.help-safety {
+	font-weight: 700;
+}
+/* A link under a step, on its own line (never inside the running text). */
+.help-step-link {
+	margin: var(--hb-space-1) 0 0;
+}
 .help-section,
 .help-breaks {
 	display: grid;
