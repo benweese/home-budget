@@ -85,7 +85,8 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   new view that carries an envelope id, name, tag or note through `privacyFor(household, viewer)`.
   `test/api/masking.test.ts` scans every route's answer for the other person's private name, tag and id. Notes are
   masked by the tag pattern and by the tag's exact text (a tag with digits). A private envelope is never offered to
-  another person to add to: the spend check's envelope list leaves it out. Bank-balance trust and job-health detail
+  another person to add to: the spend check's envelope list leaves it out, and a write naming it (by `private-N` or
+  its real id) is refused as an unknown envelope. Bank-balance trust and job-health detail
   (`lastGoodPullAt`, mode, errors) are Admin-only.
 - **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo with no real words; filler
   words and digits don't count; last 45 days). The API never keeps its own copy.
@@ -126,4 +127,4 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Running it with the app** (API source, seeded local D1, stub login): `npm run db:reset:local -w @home-budget/worker`,
   `npm run app:build:local` (repo root), `npm run dev:worker`, open `http://localhost:8787/dashboard?login=gomez`
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
-  the seed has no Venmo / Zelle payment, so Needs a note is empty until you add one).
+  the seed has no Venmo payment, so Needs a note is empty until you add one).

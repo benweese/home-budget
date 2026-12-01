@@ -21,7 +21,7 @@ export interface ContractWorld {
 	readonly open: (who: Person) => Promise<DataSource>;
 	/** A data source that has started and then lost the server: every read and write fails. */
 	readonly failing: () => Promise<DataSource>;
-	/** Puts one Venmo / Zelle payment that needs a note into the store a source for `who` reads (the mock has them already). */
+	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
 }
 

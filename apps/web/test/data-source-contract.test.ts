@@ -7,6 +7,6 @@ describeDataSourceContract("the mock", () => ({
 	open: (who) =>
 		Promise.resolve(createMockDataSource({ as: who === "gomez" ? "admin" : "member", now: demoNow })),
 	failing: () => Promise.resolve(createMockDataSource({ scenario: "error" })),
-	// The mock's household already has Venmo / Zelle payments that need a note.
+	// The mock's household already has Venmo payments that need a note.
 	ensureNeedsNote: () => Promise.resolve(),
 }));

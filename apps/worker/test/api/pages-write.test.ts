@@ -193,17 +193,42 @@ describe("POST /api/entries: Add it", () => {
 
 	test("another person's private envelope can't be picked, by its real id or its opaque one", async () => {
 		const before = await count("entries");
-		for (const envelopeId of ["trains", "private-1"]) {
-			const res = await post("/api/entries", "morticia", {
-				kind: "add",
-				...shoes,
-				envelopeId,
-				requestId: requestId(),
-			});
-			const body = await answerOf(res);
-			expect(body.kind, envelopeId).toBe("problem");
+		for (const kind of ["add", "charge"] as const) {
+			for (const envelopeId of ["trains", "private-1"]) {
+				const res = await post("/api/entries", "morticia", {
+					kind,
+					...shoes,
+					envelopeId,
+					requestId: requestId(),
+				});
+				const body = await answerOf(res);
+				expect(body, `${kind} ${envelopeId}`).toMatchObject({
+					kind: "problem",
+					problems: ["Pick one of the envelopes, or No envelope."],
+				});
+			}
 		}
 		expect(await count("entries")).toBe(before);
+		// An envelope that doesn't exist is answered the same way: she can't tell them apart.
+		const nope = await answerOf(
+			await post("/api/entries", "morticia", {
+				kind: "add",
+				...shoes,
+				envelopeId: "nope",
+				requestId: requestId(),
+			}),
+		);
+		expect(nope.problems).toEqual(["Pick one of the envelopes, or No envelope."]);
+	});
+
+	test("its creator can still pick it", async () => {
+		const res = await post("/api/entries", "gomez", {
+			kind: "add",
+			...shoes,
+			envelopeId: "trains",
+			requestId: requestId(),
+		});
+		expect((await answerOf(res)).kind).toBe("write");
 	});
 });
 
@@ -314,7 +339,7 @@ describe("PATCH /api/entries/:id/note", () => {
 		);
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
-			 VALUES ('entry-911', '2026-11-29', -1500, 'posted', 'bank', 1, 'Zelle #trains', 'gomez', '2026-11-29T12:00:00Z', '2026-11-29T12:00:00Z')`,
+			 VALUES ('entry-911', '2026-11-29', -1500, 'posted', 'bank', 1, 'Venmo #trains', 'gomez', '2026-11-29T12:00:00Z', '2026-11-29T12:00:00Z')`,
 		);
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-911', 0, 'trains', 1500)`,
@@ -389,16 +414,16 @@ describe("PATCH /api/entries/:id/note", () => {
 		);
 		const body = await answerOf(res);
 		expect(body.kind).toBe("saved");
-		expect(body.note).toBe("Zelle - track #private");
+		expect(body.note).toBe("Venmo - track #private");
 		expect((await all(`SELECT note FROM entries WHERE id = 'entry-911'`)).at(0)?.note).toBe(
-			"Zelle - track #trains",
+			"Venmo - track #trains",
 		);
 	});
 
 	test("an entry that changed since it was read is refused and leaves no audit line", async () => {
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
-			 VALUES ('entry-912', '2026-11-30', -700, 'posted', 'bank', 1, 'Zelle', 'morticia', '2026-11-30T12:00:00Z', '2026-11-30T12:00:00Z')`,
+			 VALUES ('entry-912', '2026-11-30', -700, 'posted', 'bank', 1, 'Venmo', 'morticia', '2026-11-30T12:00:00Z', '2026-11-30T12:00:00Z')`,
 		);
 		const viewer = { id: "morticia", name: "Morticia", role: "member" as const };
 		const clock = {
@@ -411,9 +436,9 @@ describe("PATCH /api/entries/:id/note", () => {
 			entryId: "entry-912",
 			viewer,
 			clock,
-			oldNote: "Zelle ",
+			oldNote: "Venmo ",
 			amountCents: -700,
-			newNote: "Zelle - x",
+			newNote: "Venmo - x",
 		});
 		expect(stale).toBe(false);
 		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(0);
@@ -422,20 +447,20 @@ describe("PATCH /api/entries/:id/note", () => {
 			entryId: "entry-912",
 			viewer,
 			clock,
-			oldNote: "Zelle",
+			oldNote: "Venmo",
 			amountCents: -701,
-			newNote: "Zelle - x",
+			newNote: "Venmo - x",
 		});
 		expect(moved).toBe(false);
 		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(0);
-		expect((await all(`SELECT note FROM entries WHERE id = 'entry-912'`)).at(0)?.note).toBe("Zelle");
+		expect((await all(`SELECT note FROM entries WHERE id = 'entry-912'`)).at(0)?.note).toBe("Venmo");
 		const fresh = await persistNote(createDb(env.DB), {
 			entryId: "entry-912",
 			viewer,
 			clock,
-			oldNote: "Zelle",
+			oldNote: "Venmo",
 			amountCents: -700,
-			newNote: "Zelle - x",
+			newNote: "Venmo - x",
 		});
 		expect(fresh).toBe(true);
 		expect(await count("audit_log", `record_id = 'entry-912'`)).toBe(1);
@@ -445,7 +470,7 @@ describe("PATCH /api/entries/:id/note", () => {
 		const res = await post(
 			"/api/entries/entry-912/note",
 			"morticia",
-			{ amountCents: -700, text: "x", note: "Zelle - hacked" },
+			{ amountCents: -700, text: "x", note: "Venmo - hacked" },
 			"PATCH",
 		);
 		expect((await refused(res)).status).toBe(400);
@@ -487,6 +512,8 @@ describe("POST /api/envelope-moves", () => {
 			{ toEnvelopeId: "shopping" },
 			{ toEnvelopeId: "trains" },
 			{ toEnvelopeId: "private-1" },
+			{ fromEnvelopeId: "trains" },
+			{ fromEnvelopeId: "private-1" },
 			{ cents: 0 },
 		]) {
 			const res = await post("/api/envelope-moves", "morticia", {
@@ -495,6 +522,21 @@ describe("POST /api/envelope-moves", () => {
 				requestId: requestId(),
 			});
 			expect((await answerOf(res)).kind, JSON.stringify(change)).toBe("problem");
+		}
+		for (const change of [
+			{ toEnvelopeId: "trains" },
+			{ toEnvelopeId: "private-1" },
+			{ fromEnvelopeId: "trains" },
+			{ fromEnvelopeId: "private-1" },
+		]) {
+			const res = await post("/api/envelope-moves", "morticia", {
+				...move,
+				...change,
+				requestId: requestId(),
+			});
+			expect(await answerOf(res), JSON.stringify(change)).toMatchObject({
+				problems: ["Pick two of the envelopes."],
+			});
 		}
 		expect(await count("envelope_moves")).toBe(before);
 	});
