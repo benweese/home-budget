@@ -10,5 +10,10 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
 - `test/golden.test.ts` runs each worked example in docs/money-rules.md (one test per MR id). A new rule needs a
   fixture there, or an entry in `NOT_COVERED` with the reason.
 - No real values ever: invent new names, merchants and amounts in the same spirit.
+- `forecastInput` (with `openingBalanceCents`) is the forecast's input; `test/forecast.golden.test.ts` holds the golden
+  90-day series (`test/forecast-golden.ts`).
 - `partnerSnapshot()` is what Partner's page reads (as Morticia, or Gomez); `staleSnapshot`, `emptySnapshot`, `overSnapshot`
   and `lockSnapshot` put it in each state. `test/partner.golden.test.ts` holds one worked example per answer.
+- `dashboardSnapshot()` is Partner's snapshot plus the dashboard's facts (`withDashboardFacts`); `tightSnapshot`,
+  `badSnapshot` and `unlockedSnapshot` add the verdict and mortgage-window states. `test/dashboard.golden.test.ts`
+  holds one worked example per state. The demo clock is `demoNow` (Thu Dec 3); `unlockedNow` is Tue Dec 8.

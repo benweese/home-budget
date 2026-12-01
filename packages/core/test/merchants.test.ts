@@ -295,14 +295,14 @@ describe("canonicalOf", () => {
 
 describe("matchLine: tied aliases with spellings of one merchant", () => {
 	const rows: AliasRow[] = [
-		{ match: "Wal Mart", merchant: "Wal Mart" },
-		{ match: "Mart Wal", merchant: "Walmart" },
+		{ match: "Moon Mart", merchant: "Moon Mart" },
+		{ match: "Mart Moon", merchant: "Moonmart" },
 	];
-	it('is not tied when the merchants differ only in spaces ("Wal Mart" = "Walmart")', () => {
-		const text = "Wal Mart Mart Wal";
-		expect(matchLine("Wal Mart", -100, rows.slice(0, 1), [], words)).not.toHaveProperty("tied");
+	it('is not tied when the merchants differ only in spaces ("Moon Mart" = "Moonmart")', () => {
+		const text = "Moon Mart Mart Moon";
+		expect(matchLine("Moon Mart", -100, rows.slice(0, 1), [], words)).not.toHaveProperty("tied");
 		expect(matchLine(text, -100, rows, [], words)).not.toHaveProperty("tied");
-		expect(resolve(text, -100, rows)).toMatchObject({ resolved: true, canonical: "Wal Mart" });
+		expect(resolve(text, -100, rows)).toMatchObject({ resolved: true, canonical: "Moon Mart" });
 	});
 });
 

@@ -69,8 +69,8 @@ export interface BankLineWords {
 const PREFIX_MIN = 3;
 
 /**
- * Text as words for matching: lower case; apostrophes dropped; a hyphen inside a word joins it (`wal-mart` =
- * `walmart`); `&` becomes `and`; any other punctuation separates words.
+ * Text as words for matching: lower case; apostrophes dropped; a hyphen inside a word joins it (`moon-mart` =
+ * `moonmart`); `&` becomes `and`; any other punctuation separates words.
  */
 export function matchWords(text: string): string[] {
 	return text
@@ -162,7 +162,7 @@ export function cardLast4(line: string, words: BankLineWords): string | undefine
 /**
  * Whether `match` words occur in `text` words, whole and in order. When `truncated`, the text's last word may be the
  * start (3+ letters) of the alias's last word. Spaces don't matter: a run of whole words joined may equal the
- * match joined (`wal mart` = `walmart`).
+ * match joined (`moon mart` = `moonmart`).
  */
 export function wordsMatch(match: readonly string[], text: readonly string[], truncated: boolean): boolean {
 	const n = match.length;

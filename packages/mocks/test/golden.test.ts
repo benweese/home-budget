@@ -9,10 +9,12 @@ import { describe, expect, it } from "vitest";
 import {
 	addDays,
 	bankHolidayName,
+	buildForecast,
 	canonicalizeAll,
 	changeStatus,
 	checkEnvelope,
 	confirmByReconcile,
+	dashboardHome,
 	dateInZone,
 	envelopeNameFor,
 	envelopeReserve,
@@ -27,6 +29,7 @@ import {
 	isLocked,
 	isLockedDay,
 	isOpenOn,
+	judgeFreshness,
 	matchLine,
 	mortgageNoteKind,
 	mortgagePaydayShifts,
@@ -63,13 +66,18 @@ import {
 import {
 	accounts,
 	aliases,
+	badSnapshot,
 	bankLineWords,
 	cards,
 	checkingBankItems,
 	checkingTransferLines,
+	dashboardSnapshot,
+	demoNow,
 	demoToday,
 	entries,
 	envelopes,
+	forecastInput,
+	freshFacts,
 	mondayBankItems,
 	mortgageEntries,
 	moves,
@@ -78,7 +86,10 @@ import {
 	recurring,
 	savingsAccountLines,
 	settings,
+	staleSnapshot,
 	tagVocabulary,
+	tightSnapshot,
+	withDashboardFacts,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -374,7 +385,7 @@ describe("Spend check", () => {
 		},
 	);
 
-	rule("MR-063", "stale numbers → Ask (the 36-hour timing isn't built)", () => {
+	rule("MR-063", "stale numbers → Ask", () => {
 		const yes: CashFlowResult = { status: "yes", horizon: d("2026-12-15") };
 		expect(spendAnswer(yes, undefined, true)).toMatchObject({ answer: "ask", reason: "stale data" });
 		expect(spendAnswer(yes, undefined, false).answer).toBe("yes");
@@ -710,6 +721,66 @@ describe("Money movement", () => {
 			expect(match.extra.map((e) => e.id)).toEqual(["e2"]);
 		},
 	);
+});
+
+describe("Forecast, verdict and freshness", () => {
+	const gomez = dashboardSnapshot("gomez");
+	const hour = 3_600_000;
+
+	rule(
+		"MR-100",
+		"Dec 3 ends at $5,213.40 from the bank's $6,124.00; the series runs 90 days to Mar 2",
+		() => {
+			const forecast = buildForecast(forecastInput);
+			expect(forecast.days).toHaveLength(90);
+			expect([forecast.days.at(0)?.date, forecast.last]).toEqual(["2026-12-03", "2027-03-02"]);
+			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the envelopes' reserves (127.60, 58.00,
+			// 48.50, 271.00 and 250.00 dollars).
+			expect(forecast.openingCents).toBe(612_400);
+			expect(forecast.days.at(0)?.endingCents).toBe(
+				612_400 - 2_650 - 12_900 - 12_760 - 5_800 - 4_850 - 27_100 - 25_000,
+			);
+			expect(forecast.days.at(0)?.endingCents).toBe(521_340);
+		},
+	);
+
+	rule("MR-101", "no day below zero is okay; one is tight; fifteen is not okay", () => {
+		const verdict = (snapshot: typeof gomez) => dashboardHome(snapshot, demoNow).verdict;
+		expect(verdict(gomez)).toMatchObject({ tone: "good", belowZeroDays: 0, underCushionDays: 0 });
+		expect(verdict(withDashboardFacts(tightSnapshot(gomez)))).toMatchObject({
+			tone: "tight",
+			belowZeroDays: 1,
+			underCushionDays: 1,
+		});
+		expect(verdict(withDashboardFacts(badSnapshot(gomez)))).toMatchObject({ tone: "bad", belowZeroDays: 15 });
+	});
+
+	rule("MR-102", "stale at 36 hours (not 35), and a dry run doesn't count; job health warns at 26", () => {
+		const today = dateInZone(demoNow, settings.timeZone);
+		const judge = (hoursAgo: number, mode: "live" | "dry-run" = "live") =>
+			judgeFreshness(
+				{ ...freshFacts, mode, lastLiveOkAt: demoNow.getTime() - hoursAgo * hour },
+				demoNow,
+				today,
+				settings.timeZone,
+			);
+		expect(judge(35).stale).toBe(false);
+		expect(judge(36)).toMatchObject({ stale: true, reasons: ["live reconcile too old"] });
+		expect(judgeFreshness({ ...freshFacts, mode: "off" }, demoNow, today, settings.timeZone).reasons).toEqual(
+			["reconcile off"],
+		);
+		const jobHealth = (hoursAgo: number) =>
+			dashboardHome(
+				withDashboardFacts({
+					...gomez,
+					freshness: { ...gomez.freshness, lastLiveOkAt: demoNow.getTime() - hoursAgo * hour },
+				}),
+				demoNow,
+			).jobHealth;
+		expect(jobHealth(25).ok).toBe(true);
+		expect(jobHealth(26)).toMatchObject({ ok: false, warnings: ["No bank pull has worked in 26 hours."] });
+		expect(dashboardHome(withDashboardFacts(staleSnapshot(gomez)), demoNow).freshness.stale).toBe(true);
+	});
 });
 
 describe("money rules guard", () => {
