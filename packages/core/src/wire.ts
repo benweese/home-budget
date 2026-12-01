@@ -390,6 +390,21 @@ export const partnerAddResultSchema: z.ZodType<PartnerAddResult> = z.union([
 	problemResult,
 ]);
 
+/**
+ * What `POST /api/entries` answers when it wrote an Add it: core's `write` result plus the id of the entry it made
+ * (`entry-<requestId>`), so the page can offer Undo straight away. The stored answer (what a repeat gets back) has no id:
+ * the Worker adds it on the way out, the same for the first answer and a repeat.
+ */
+export type PartnerAddAnswer =
+	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
+	| Exclude<PartnerAddResult, { kind: "write" }>;
+
+export const partnerAddAnswerSchema: z.ZodType<PartnerAddAnswer> = z.union([
+	z.object({ kind: z.literal("write"), plan: addPlan, message: text, entryId: opt(id) }),
+	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
+	problemResult,
+]);
+
 export const addChargeResultSchema: z.ZodType<AddChargeResult> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
 	problemResult,

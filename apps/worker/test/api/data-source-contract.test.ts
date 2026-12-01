@@ -1,9 +1,10 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
 import { dashboardSnapshotSchema } from "@home-budget/core/wire";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
-import { DataSourceError } from "../../../web/src/data/data-source.ts";
+import { DataSourceError, type DataSource } from "../../../web/src/data/data-source.ts";
 import { LOCAL_LOGINS, stubToken } from "../../../web/src/data/stub-token.ts";
 import { describeDataSourceContract, type Person } from "../../../web/test/contract/data-source-contract.ts";
 import { localBindings, NOW, seedApi, sql } from "./helpers.ts";
@@ -189,6 +190,133 @@ describe("the API source, beyond the contract", () => {
 		);
 		expect(ids.slice(0, 2)).toEqual(["press-move-0001", "press-move-0001"]);
 		expect(new Set(ids.slice(2)).size).toBe(2);
+	});
+
+	it("Recently added through the API: Add it's entry id, the list's rows from the snapshot, and who may undo what", async () => {
+		// Later than every other test's Add it (which all sit at NOW), so these are the newest on the list.
+		const later = new Date(Date.parse(NOW) + 3_600_000);
+		const member = await open("morticia", { now: later });
+		const admin = await open("gomez", { now: later });
+		const rowFor = async (source: DataSource, id: string) =>
+			recentlyAdded(await source.partnerSnapshot(), source.now()).rows.find((r) => r.entryId === id);
+		const added = await member.addEntry({
+			amountCents: 2_345,
+			note: "recent list check",
+			date: "2026-12-03",
+			envelopeId: "shopping",
+			requestId: "recent-list-0001",
+		});
+		if (added.kind !== "write") throw new Error("the Add it should write");
+		expect(added.entryId).toBe("entry-recent-list-0001");
+		const fromAdmin = await admin.addEntry({
+			amountCents: 1_111,
+			note: "admin recent check",
+			date: "2026-12-03",
+			requestId: "recent-list-0002",
+		});
+		if (fromAdmin.kind !== "write" || fromAdmin.entryId === undefined) throw new Error("should write");
+
+		// One store, two people: each sees both rows, with who added them and who may undo.
+		expect(await rowFor(admin, "entry-recent-list-0001")).toMatchObject({
+			label: "recent list check",
+			envelope: "Shopping",
+			addedBy: { id: "morticia", name: "Morticia" },
+			canUndo: true,
+		});
+		expect(await rowFor(member, fromAdmin.entryId)).toMatchObject({
+			addedBy: { id: "gomez", name: "Gomez" },
+			canUndo: false,
+			undoReason: "not-yours",
+		});
+		expect(await member.undo(fromAdmin.entryId, "recent-undo-0001")).toMatchObject({
+			kind: "refused",
+			reason: "not-yours",
+		});
+		expect(await rowFor(admin, fromAdmin.entryId)).toBeDefined();
+		// The Admin takes the Member's back; it is gone for the Member's next read.
+		expect(await admin.undo("entry-recent-list-0001", "recent-undo-0002")).toMatchObject({ kind: "undone" });
+		expect(await rowFor(member, "entry-recent-list-0001")).toBeUndefined();
+	});
+
+	it("Undo's refusals read in words through the source: locked, and changed after a note was saved", async () => {
+		const member = await open("morticia", { now: new Date(Date.parse(NOW) + 7_200_000) });
+		const make = async (id: string) => {
+			const added = await member.addEntry({
+				amountCents: 500,
+				note: `refusal ${id}`,
+				date: "2026-12-03",
+				requestId: `refusal-add-${id}`,
+			});
+			if (added.kind !== "write" || added.entryId === undefined) throw new Error("should write");
+			return added.entryId;
+		};
+		const locked = await make("0001");
+		await sql(`UPDATE entries SET status = 'posted', confirmed = 1 WHERE id = '${locked}'`);
+		expect(await member.undo(locked, "refusal-undo-0001")).toEqual({
+			kind: "refused",
+			reason: "locked",
+			message: UNDO_MESSAGES.locked,
+		});
+		const changed = await make("0002");
+		await sql(
+			`INSERT INTO audit_log (at, actor_kind, actor_id, action, table_name, record_id) VALUES ('2026-12-03T15:30:00.000Z', 'person', 'gomez', 'update', 'entries', '${changed}')`,
+		);
+		expect(await member.undo(changed, "refusal-undo-0002")).toEqual({
+			kind: "refused",
+			reason: "changed",
+			message: UNDO_MESSAGES.changed,
+		});
+		// Neither was archived.
+		const rows = await env.DB.prepare(
+			`SELECT archived_at FROM entries WHERE id IN ('${locked}', '${changed}')`,
+		).all();
+		expect(rows.results).toEqual([{ archived_at: null }, { archived_at: null }]);
+	});
+
+	it("Undo posts the press's request id to the entry's route; a retry of one press writes once", async () => {
+		const seen: { url: string; body: unknown }[] = [];
+		const spy: typeof fetch = async (input, init) => {
+			if (urlOf(input).includes("/undo"))
+				seen.push({
+					url: urlOf(input),
+					body: JSON.parse(typeof init?.body === "string" ? init.body : "null"),
+				});
+			return app.request(input, init, localBindings());
+		};
+		const source = await open("morticia", { fetch: spy });
+		const added = await source.addEntry({
+			amountCents: 300,
+			note: "undo body spy",
+			date: "2026-12-03",
+			requestId: "undo-spy-add-0001",
+		});
+		if (added.kind !== "write" || added.entryId === undefined) throw new Error("should write");
+		const first = await source.undo(added.entryId, "undo-spy-0001");
+		const lines = async () =>
+			(await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_log").first<{ n: number }>())?.n;
+		const before = await lines();
+		expect(await source.undo(added.entryId, "undo-spy-0001")).toEqual(first);
+		expect(await lines()).toBe(before);
+		expect(seen.map((s) => [new URL(s.url).pathname, s.body])).toEqual([
+			["/api/entries/entry-undo-spy-add-0001/undo", { requestId: "undo-spy-0001" }],
+			["/api/entries/entry-undo-spy-add-0001/undo", { requestId: "undo-spy-0001" }],
+		]);
+	});
+
+	it("an envelope move shows in both people's next read", async () => {
+		const member = await open("morticia");
+		const admin = await open("gomez");
+		const before = (await admin.partnerSnapshot()).ledger.moves.length;
+		const moved = await member.moveBetweenEnvelopes({
+			fromEnvelopeId: "groceries",
+			toEnvelopeId: "eatingout",
+			cents: 250,
+			requestId: "move-shared-0001",
+		});
+		expect(moved).toMatchObject({ kind: "write", move: { from: "groceries", to: "eatingout", cents: 250 } });
+		const after = await admin.partnerSnapshot();
+		expect(after.ledger.moves.length).toBe(before + 1);
+		expect(after.ledger.moves.some((m) => m.cents === 250 && m.by === "morticia")).toBe(true);
 	});
 
 	it("a pinned clock stays pinned however long the page sits", async () => {

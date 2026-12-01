@@ -13,13 +13,13 @@ import type {
 	MoveRequest,
 	MoveResult,
 	PartnerAddRequest,
-	PartnerAddResult,
 	PartnerSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
 	UndoResult,
 } from "@home-budget/core";
+import type { PartnerAddAnswer } from "@home-budget/core/wire";
 
 export type Role = "admin" | "member";
 
@@ -46,11 +46,10 @@ export interface AddEntryRequest extends PartnerAddRequest {
 }
 /**
  * What Add it answers. A write names the entry it made (`entryId`) when the source knows it, so the page can offer Undo
- * for that entry straight away; without it the entry still shows (with its Undo button) in "Recently added".
+ * for that entry straight away; without it the entry still shows (with its Undo button) in "Recently added". The mock
+ * and the API both set it; the type is the wire's own (`PartnerAddAnswer`).
  */
-export type AddEntryResult =
-	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
-	| Exclude<PartnerAddResult, { kind: "write" }>;
+export type AddEntryResult = PartnerAddAnswer;
 
 /** Add a charge from the dashboard. `requestId` makes a double tap or a retry write once, as for {@link AddEntryRequest}. */
 export interface AddChargeRequest extends SpendRequest {

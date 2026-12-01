@@ -109,8 +109,18 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   pull facts are the small shape** (`memberFreshness`: `{ trouble, lastLiveOkAt? }`): no mode, login state, bank day, last
   good pull or last failure, and no Settings problems; the Admin's are unchanged. Both snapshots' `people` carry
   `avatar` (a built-in key, or null: a stored value core doesn't know reads as null) and both roles get `adminSmsLink`.
+  **`added`** (`added.ts`, both snapshots, the two page reads only): the facts core's `recentlyAdded` / `canUndo` read. One
+  `AddedFact` per entry a person typed in (`source: typed`, `created_by` set, not archived), added no earlier than
+  `RECENT_ADDS_DAYS + 2` days ago (a margin for the time zone: core cuts the exact day) and not after the clock's moment, newest first,
+  at most `RECENT_ADDS_LIMIT`. `changedSince` comes from the audit log (one `SELECT DISTINCT` of entries with a non-create line since the
+  window start, `loadChangedEntryIds`); `confirmed` from the row. **Who gets what:** every typed entry is already in the viewer's ledger
+  (private envelopes masked there), so a fact adds only who and when. The row's change stamp and the audit-log flag go to the Admin and the
+  entry's creator only; for anyone else the fact reads "untouched" (`updatedAt` = `addedAt`, no `changedSince`): their undo answer is "not
+  yours" whatever the facts say, and a Member learns nothing about somebody else's entry's history. A write's own check (Add it, move, note)
+  builds the snapshot without `added` (it doesn't need it).
 - **Page writes** (`writes.ts`; Member and Admin): `POST /api/entries` (`kind: "add"` with an optional accepted pull, or
-  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
+  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. **Add it's answer names the entry**: a `write` carries `entryId` (`entry-<requestId>`, also on a repeat; it is not stored
+  in the audit line, it is derived), so the page can offer Undo at once. Each loads fresh rows, runs core
   (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
   `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
   that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. A body over 16 KB is a 413

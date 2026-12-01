@@ -14,6 +14,7 @@ import {
 	type PartnerAddResult,
 	type SpendRequest,
 } from "@home-budget/core";
+import type { PartnerAddAnswer } from "@home-budget/core/wire";
 import {
 	entryRequestSchema,
 	moveBodySchema,
@@ -33,6 +34,7 @@ import type { Db } from "../../db/index.ts";
 import * as t from "../../db/schema.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
+import { addedSince, loadChangedEntryIds } from "../added.ts";
 import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
 import { loadJobHealth } from "../reconcile-data.ts";
@@ -51,10 +53,30 @@ import {
 } from "../writes.ts";
 
 /** Everything a snapshot needs, read fresh. */
-async function readInput(db: Db, clock: Clock, viewer: Viewer): Promise<SnapshotInput> {
-	const [household, jobHealth] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
-	return { household, clock, viewer, settings: settingsOn(household, clock), jobHealth };
+async function readInput(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	options: { readonly withAdded?: boolean } = {},
+): Promise<SnapshotInput> {
+	const [household, jobHealth, changedEntryIds] = await Promise.all([
+		loadHousehold(db),
+		loadJobHealth(db),
+		options.withAdded === true ? loadChangedEntryIds(db, addedSince(clock.now)) : undefined,
+	]);
+	return {
+		household,
+		clock,
+		viewer,
+		settings: settingsOn(household, clock),
+		jobHealth,
+		...(changedEntryIds === undefined ? {} : { changedEntryIds }),
+	};
 }
+
+/** Add it's answer as the page gets it: a write names the entry it made (`entry-<requestId>`, also for a repeat). */
+const withEntryId = (result: PartnerAddResult, entryId: string): PartnerAddAnswer =>
+	result.kind === "write" ? { ...result, entryId } : result;
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 const NOT_AVAILABLE = ["That isn't available right now. Reload the page."];
@@ -84,13 +106,13 @@ export const smallBody = bodyLimit({
 
 export const pageRoutes = new Hono<AppEnv>()
 	.get("/snapshot/partner", validate("query", emptyQuery), async (c) => {
-		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
 		// Checked on the way out: the page parses the same schema, so what leaves is what it accepts.
 		return c.json(partnerSnapshotSchema.parse(partnerSnapshotOf(input)));
 	})
 
 	.get("/snapshot/dashboard", validate("query", emptyQuery), async (c) => {
-		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
 		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
 	})
 
@@ -103,7 +125,7 @@ export const pageRoutes = new Hono<AppEnv>()
 		const clock = c.get("clock");
 		const id = entryIdFor(body.requestId);
 		const first = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-		if (first !== undefined) return c.json(first);
+		if (first !== undefined) return c.json(withEntryId(first, id));
 		if (await usedByOtherRoute(db, "envelope_moves", moveIdFor(body.requestId))) throw USED;
 
 		const input = await readInput(db, clock, viewer);
@@ -125,10 +147,10 @@ export const pageRoutes = new Hono<AppEnv>()
 		} catch (error) {
 			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
 			const raced = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-			if (raced !== undefined) return c.json(raced);
+			if (raced !== undefined) return c.json(withEntryId(raced, id));
 			throw error;
 		}
-		return c.json(result);
+		return c.json(withEntryId(result, id));
 	})
 
 	// Needs a note: only the note changes. The note core builds is re-made from the real (unmasked) row so another
