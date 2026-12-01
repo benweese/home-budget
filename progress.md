@@ -11,15 +11,15 @@ Stack order (merge in this order): #60 → #61 → #63 → #64 → track A (3 �
 | 3 Undo + Recently added | PR open, reviewed + fixed | #65 | feat/undo-recently-added | |
 | 4 Envelope move form | PR open, reviewed + fixed | #66 | feat/envelope-move-form | |
 | 5 Help / Emergency | PR open, self-review | #68 | feat/help-emergency | independent review |
-| 6 Desktop menu | in progress | | | |
-| 7 Reconcile page | todo | | | |
+| 6 Desktop menu | PR open, reviewed + fixed | #72 | feat/desktop-menu | |
+| 7 Reconcile page | PR open (draft), independent review running | #74 | feat/reconcile-page | fix review findings |
 | 8 States + a11y pass | todo | | | |
 | 9 Server (Reconcile lists, action routes, undo, who-added) | PR open, reviewed + fixed | #63 | feat/server-reconcile-undo | |
 | 10 Import + compare report | PR open, self-review | #67 | feat/history-import | independent review; Ben's real run |
 | 11 Hourly dispatcher | PR open, reviewed + fixed | #62 | feat/hourly-dispatcher | |
-| 12 e2e Partner's page | todo (after 14 wiring) | | | |
+| 12 e2e Partner's page | PR open (home-budget-e2e), review findings being fixed | e2e #15 | feat/partner-page-e2e | CI for these tests only after the stack merges |
 | 13 e2e dashboard + Reconcile | todo | | | |
-| 14 Local API data source + smoke | todo | | | |
+| 14 Local API data source + smoke | part A PR open, reviewed + fixed (undo, recent, moves); part B (Reconcile actions via API, import demo) todo | #73 | feat/api-undo-recent-moves | part B |
 | 15 Exit checks + docs PRs | todo | | | |
 
 Halfway handoff: `handoff.html` (pictures and recordings from `handoff-assets/`) and `handoff-standalone.html` (pictures inlined). Rebuilt from a data file at the end of the night.
