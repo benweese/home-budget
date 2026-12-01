@@ -14,7 +14,7 @@
 // Environment: SMOKE_PORT (default 8791), SMOKE_OUT, SMOKE_SKIP_RESET=1 (keep the local D1 as it is),
 // SMOKE_NO_SERVER=1 (use a Worker already running at SMOKE_PORT), PLAYWRIGHT_BROWSERS_PATH (where the browsers are).
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
