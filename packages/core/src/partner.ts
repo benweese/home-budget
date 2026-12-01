@@ -27,6 +27,7 @@ import { newTypedEntry, type EntryStatus } from "./entries.ts";
 import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./forecast.ts";
 import { judgeFreshness, type Freshness, type FreshnessInput, type UpdatedAt } from "./freshness.ts";
 import type { AvatarKey } from "./avatars.ts";
+import type { AddedFact } from "./recently-added.ts";
 import { formatDay, formatMoney } from "./format.ts";
 import {
 	needsNoteRows,
@@ -84,6 +85,11 @@ export interface PartnerSnapshot {
 	readonly freshness: FreshnessInput;
 	/** The envelope and owner tags a note may use. */
 	readonly tagVocabulary: TagVocabulary;
+	/**
+	 * The entries people added through the app lately (who, when, untouched since?): what "Recently added" and Undo
+	 * read. Left out when the source has none.
+	 */
+	readonly added?: readonly AddedFact[];
 	readonly ledger: Omit<ForecastInput, "today">;
 }
 

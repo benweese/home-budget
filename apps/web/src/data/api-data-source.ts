@@ -20,6 +20,7 @@ import {
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
 	saveNoteResultSchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
@@ -28,6 +29,7 @@ import type {
 	MoveResult,
 	SaveNoteRequest,
 	SaveNoteResult,
+	UndoResult,
 } from "@home-budget/core";
 import type { AppType } from "@home-budget/worker";
 import { hc } from "hono/client";
@@ -238,6 +240,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						},
 					}),
 					moveResultSchema,
+				),
+			),
+
+		undo: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].undo.$post({ param: { id: entryId }, json: { requestId } }),
+					undoResultSchema,
 				),
 			),
 

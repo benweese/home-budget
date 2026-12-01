@@ -206,3 +206,58 @@
 .spend-note-row .hb-field {
 	justify-self: stretch;
 }
+
+/* Recently added: a native list, one row per entry. Everything is words first; the avatar only sits beside a name. */
+.spend-recent h2 {
+	margin-bottom: var(--hb-space-2);
+}
+.spend-recent-intro,
+.spend-recent-empty {
+	margin: 0 0 var(--hb-space-3);
+	color: var(--hb-color-text-muted);
+}
+.spend-recent-rows {
+	list-style: none;
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.spend-recent-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	justify-items: start;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: var(--hb-space-3);
+	overflow-wrap: anywhere;
+}
+.spend-recent-row > * {
+	margin: 0;
+	max-width: 100%;
+}
+.spend-recent-main {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	align-items: baseline;
+}
+.spend-recent-label,
+.spend-recent-amount {
+	font-weight: 700;
+}
+.spend-recent-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--hb-space-2);
+	color: var(--hb-color-text-muted);
+}
+.spend-recent-reason {
+	margin-top: var(--hb-space-1);
+}
+.spend-recent-row .hb-button-wrap {
+	margin-top: var(--hb-space-2);
+}

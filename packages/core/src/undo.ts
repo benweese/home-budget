@@ -80,3 +80,13 @@ export function canUndo(entry: UndoFacts | undefined, viewer: UndoViewer): UndoV
 		entry.changedSince !== true;
 	return untouched ? { ok: true } : refuse("changed");
 }
+
+/** What an undo answers: it is undone (and whether the pull's move went back too), or why not, in words. */
+export type UndoResult =
+	| {
+			readonly kind: "undone";
+			readonly entryId: string;
+			readonly movedBack: boolean;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly reason: UndoRefusal; readonly message: string };

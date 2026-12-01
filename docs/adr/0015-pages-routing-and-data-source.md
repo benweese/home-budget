@@ -64,3 +64,12 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   written under the same condition as the change. No schema change: "who added it" is the `entries.created_by` column the
   Add it routes already write. The Reconcile page's "Not at bank" and "Didn't post" lists are worked out from the entries
   and the roll state the last live run kept, since the bank's lines are not stored.
+- **Recently added and the data source's `undo`.** The data source gets one more call, `undo(entryId, requestId)`, that answers
+  core's `UndoResult` (a refusal is an answer with words, not an error). Partner's snapshot gains an optional `added` list
+  (`AddedFact`: entry id, who added it, when, when it last changed, confirmed by reconcile, a later audit line) for the
+  entries people added through the app, because the ledger's entries carry none of that. Core's `recentlyAdded(snapshot, now)`
+  turns it into the "Recently added" rows (last 14 days, newest first, at most 10) with `canUndo` and the plain-words reason for
+  the viewer; an undone entry is archived, so it drops off by itself. `addEntry` may name the entry it wrote (`entryId`) so the
+  "Added" message can offer Undo for it; a source that doesn't say still shows the entry, with its Undo, in the list. The API
+  source sends the call; the Worker filling `added` (and `entryId`) from its rows is the one piece of wiring left for the
+  local-server step, so an API-backed page shows an empty list until then.

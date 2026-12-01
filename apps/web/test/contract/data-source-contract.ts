@@ -280,6 +280,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					addCharge: () =>
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
+					undo: () => source.undo("entry-x", requestId()),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
 				};

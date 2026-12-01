@@ -42,10 +42,10 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
 - **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
-  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
+  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `undo(entryId, requestId)` (answers core's `UndoResult`; a refusal is an answer, not an error), `now`). `addEntry`'s write may carry the new `entryId`. `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
   tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
-  `?as=member|admin`, `?now=<instant>`, `?avatars=none` (everyone shows initials). `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
+  `?as=member|admin`, `?now=<instant>`, `?avatars=none` (everyone shows initials), `recent` (five seeded "Recently added" rows: undoable, not yours, locked, changed, private). `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
   ordinary Thursday is already locked (`locked` names it). Partner's page and the dashboard share one in-memory store.
   `suggestedCheck` is a request that reaches the scenario's answer. Pages call
   core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.
@@ -59,3 +59,11 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   both and looks). The `?mock=` / `?as=` switches are inert in an API build. Run both sources through
   `test/contract/data-source-contract.ts` (mock: `test/data-source-contract.test.ts`; API: `apps/worker/test/api/data-source-contract.test.ts`).
   Local run: `npm run db:reset:local -w @home-budget/worker`, `npm run app:build:local`, `npm run dev:worker`, open `/dashboard?login=gomez`.
+- **Recently added and Undo** (`pages/spend/RecentlyAdded.tsx`, controller `undo` / `recentLoading` / `recentError` / `listNotice`): under the
+  Add-it form. The rows come from core's `recentlyAdded(snapshot, now)` (in the controller's ready state as `recent`); the page decides nothing about who may
+  undo what: a row has an Undo button only when core says `canUndo`, else the reason is visible text. `RecentList` is the pure component (props: rows, loading,
+  error, undoing, notice) so `/gallery` and the tests can show every state; `RecentlyAdded` wires it to the controller. After Add it the "Added" message offers
+  Undo for the entry just written only if the list read after the write says it can be undone. Undo uses its own request id per press; the words after it
+  (undone / refused / couldn't reach the server) go into a `role="status"` box that exists first and takes focus (the pressed button leaves with its row): the
+  box under the form for the message's Undo, the list's own box for a row's. The list reloads after every Undo; if it can't, the rows stay with a "may be out of date" banner and Try again.
+  The admin's Add-a-charge page doesn't show the list yet (it would need its own copy of this wiring).

@@ -40,6 +40,7 @@ import {
 	parseIsoDate,
 	placementDates,
 	readNoteTags,
+	recentlyAdded,
 	readTransferLine,
 	reconcileMatch,
 	reconcilePlan,
@@ -86,6 +87,8 @@ import {
 	moves,
 	movementRows,
 	ownerSettings,
+	partnerSnapshot,
+	recentSnapshot,
 	recurring,
 	savingsAccountLines,
 	settings,
@@ -908,6 +911,42 @@ describe("reconcile items and undo (MR-103, MR-104)", () => {
 			reason: "not-yours",
 		});
 	});
+});
+
+describe("recently added (MR-105)", () => {
+	rule(
+		"MR-105",
+		"Morticia sees the socks with Undo, and the tea, locked lunch and changed bus pass without it",
+		() => {
+			const rows = recentlyAdded(recentSnapshot(partnerSnapshot("morticia")), demoNow).rows;
+			expect(
+				rows.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+			).toEqual([
+				["socks", "$15.00", "Morticia", "today, 9:00 AM", true, undefined],
+				["tea", "$7.00", "Gomez", "yesterday, 2:00 PM", false, "not-yours"],
+				["lunch", "$12.50", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+				["bus pass", "$30.00", "Morticia", "Sun, Nov 29, 10:00 AM", false, "changed"],
+				["track", "$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
+			]);
+			expect(rows.map((r) => r.envelope)).toEqual([
+				"Shopping",
+				"Groceries",
+				"Eating out",
+				"Shopping",
+				"Private",
+			]);
+			// The admin may undo anything that isn't locked or changed.
+			const gomez = recentlyAdded(recentSnapshot(partnerSnapshot("gomez")), demoNow).rows;
+			expect(gomez.map((r) => [r.label, r.canUndo])).toEqual([
+				["socks", true],
+				["tea", true],
+				["lunch", false],
+				["bus pass", false],
+				["track", true],
+			]);
+			expect(gomez.at(4)?.envelope).toBe("Gomez's train set");
+		},
+	);
 });
 
 describe("money rules guard", () => {
