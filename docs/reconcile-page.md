@@ -2,7 +2,7 @@
 
 The admin's page for what the bank pulls and reconcile found. It is **admin only** and **desktop width only** (`/reconcile`):
 it is in the admin's "Switch page" menu from 56rem up, and a phone shows the "This screen is desktop only" card with links to
-the pages that fit a phone. Anyone else who opens it sees "This page is for the admin" and none of the data.
+the pages that fit a phone. Anyone else who opens it sees "This page is for the admin" and none of the data. On a phone the card is there from the first paint, while the app is still finding out who is using it (no "Loading…" line first); a Member who lands there sees the card for that moment and then "This page is for the admin", and the page's data is never read.
 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.

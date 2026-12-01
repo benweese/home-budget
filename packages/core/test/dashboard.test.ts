@@ -7,6 +7,8 @@ import {
 	dashboardLayout,
 	dashboardVerdict,
 	JOB_HEALTH_MAX_HOURS,
+	NO_VERDICT,
+	noVerdictReason,
 	parseIsoDate,
 	TIGHT_MAX_DAYS,
 	type DashboardHome,
@@ -72,7 +74,16 @@ const withoutSavings: DashboardSnapshot = {
 	ledger: {
 		openingCents: 1_000_000,
 		entries: [],
-		recurring: [],
+		// A paycheck is set up, but it starts after the 90 days: the forecast has no payday, and the verdict has a basis.
+		recurring: [
+			{
+				id: "pay-later",
+				name: "Later pay",
+				amountCents: 100_000,
+				paycheck: "paycheck",
+				schedule: { unit: "month", every: 1, day: 1, start: d("2027-09-01"), shift: "none" },
+			},
+		],
 		moves: [],
 		setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		envelopes: [],
@@ -218,6 +229,82 @@ describe("the verdict", () => {
 			icon: "cross",
 			belowZeroDays: 3,
 			reason: "Below zero 3 days from today on. Lowest is -$2,000.00 on Sat, Dec 5.",
+		});
+	});
+
+	describe("nothing to judge yet", () => {
+		const noPaycheck = withLedger({ recurring: [] });
+		const neverRead = withLedger({}, { freshness: { mode: "live", needsReauth: false } });
+
+		it("has words, a question mark and no word that claims a verdict", () => {
+			expect(NO_VERDICT).toEqual({ tone: "neutral", headline: "Nothing to judge yet", icon: "question" });
+			expect(noVerdictReason("no-paycheck")).toBe(
+				"No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.",
+			);
+			expect(noVerdictReason("never-read")).toBe(
+				"The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull.",
+			);
+			for (const cause of ["no-paycheck", "never-read"] as const)
+				expect(noVerdictReason(cause)).not.toMatch(/okay|tight|below zero/i);
+		});
+
+		it("no paycheck set up: says so, even when the bills alone would end below zero (never 'Not okay')", () => {
+			const bills = withLedger({
+				recurring: [],
+				entries: [planned("big", "2026-12-05", -1_200_000)],
+			});
+			expect(home(bills).verdict).toEqual({
+				tone: "neutral",
+				headline: "Nothing to judge yet",
+				icon: "question",
+				reason: noVerdictReason("no-paycheck"),
+				noVerdict: "no-paycheck",
+				belowZeroDays: 88,
+				underCushionDays: 88,
+			});
+			expect(home(noPaycheck).verdict).toMatchObject({ tone: "neutral", noVerdict: "no-paycheck" });
+		});
+
+		it("never read from the bank: says so, even with a paycheck set up", () => {
+			expect(home(neverRead).verdict).toMatchObject({
+				tone: "neutral",
+				noVerdict: "never-read",
+				reason: noVerdictReason("never-read"),
+			});
+		});
+
+		it("never read and no paycheck: the bank is the first thing missing", () => {
+			const both = withLedger({ recurring: [] }, { freshness: { mode: "live", needsReauth: false } });
+			expect(home(both).verdict.noVerdict).toBe("never-read");
+		});
+
+		it("is gone as soon as a paycheck is set up and the bank has been read (even one that starts later)", () => {
+			expect(home().verdict).toMatchObject({ tone: "good" });
+			expect(home().verdict.noVerdict).toBeUndefined();
+			expect("noVerdict" in home().verdict).toBe(false);
+			const noPaychecksButMortgage = withLedger({ recurring: mortgagePaydays });
+			expect(home(noPaychecksButMortgage).verdict.tone).not.toBe("neutral");
+		});
+
+		it("a plain recurring bill is not a paycheck", () => {
+			const bill: ForecastRecurring = {
+				id: "bill",
+				name: "Bill",
+				amountCents: -50_000,
+				schedule: { unit: "month", every: 1, day: 4, start: d("2026-01-01"), shift: "none" },
+			};
+			expect(home(withLedger({ recurring: [bill] })).verdict.noVerdict).toBe("no-paycheck");
+		});
+
+		it("the rest of the page still has its numbers", () => {
+			const h = home(noPaycheck);
+			expect(h.tiles).toHaveLength(4);
+			expect(h.chart.points).toHaveLength(90);
+			expect(tile(h, "next-payday")?.value).toBe("None set up yet");
+		});
+
+		it("Partner's variant says the same (the verdict is one for both roles)", () => {
+			expect(home({ ...noPaycheck, viewerId: "morticia" }).verdict.tone).toBe("neutral");
 		});
 	});
 });

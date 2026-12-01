@@ -612,6 +612,8 @@ const result = await runA11yChecks({
 	textSelector:
 		"main h1, main h2, main h3, main p, main label, main button, main li, main dt, main dd, main td, main th, main figcaption, .site-header p, .site-footer p",
 	chromeSelector: ".site-header *, .site-footer *",
+	// The app's own pages also meet axe's best-practice rules (a gallery with several landmarks of one name failed in e2e).
+	bestPractice: true,
 	requireCsp: true,
 });
 stop();

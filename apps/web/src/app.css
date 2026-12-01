@@ -135,6 +135,16 @@ ul.gallery-row {
 	margin: 0;
 	padding: 0;
 }
+/* One state of a view the gallery shows several times: its caption, then the view. */
+.gallery-state {
+	display: grid;
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.gallery-state-title {
+	margin: 0;
+	font-weight: 700;
+}
 
 /* Text for screen readers only (a comma between parts of one sentence, say). */
 .visually-hidden {

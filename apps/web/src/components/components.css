@@ -1,9 +1,13 @@
 /* Component kit. Colours, type, spacing, radius, focus and target size all come from @home-budget/ui-tokens.
    No animations; nothing depends on colour alone (every state has words, most have an icon). */
 
+/* The icon's bottom edge sits a little below the text's baseline, both inline and as a flex item with
+   `align-items: baseline` (a flex item's baseline is its bottom margin edge, so the margin does what vertical-align
+   does inline). Drawn in currentColor, so forced colours give it the text's system colour. */
 .hb-icon {
 	flex: none;
-	vertical-align: -0.125em;
+	vertical-align: baseline;
+	margin-block-end: -0.2em;
 }
 
 /* Buttons */
@@ -263,10 +267,12 @@
 	.hb-choice-mark {
 		border-color: ButtonText;
 	}
+	/* Selected = a ring with a dot, as it is outside forced colours (never a solid fill: that reads as a button), in
+	   system colours only. The background image is a gradient, which forced colours leave alone. */
 	.hb-choice:has(input:checked) .hb-choice-mark {
 		forced-color-adjust: none;
-		border-color: Highlight;
-		background: Highlight;
+		border-color: ButtonText;
+		background: radial-gradient(circle, CanvasText 0 45%, Canvas 50%);
 	}
 }
 

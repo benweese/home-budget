@@ -144,8 +144,28 @@ export function dashboardLayout(role: "admin" | "member"): readonly DashboardWid
 // ---------------------------------------------------------------------------------------------------------------
 // Verdict
 
-export type VerdictTone = "good" | "tight" | "bad";
-export type VerdictIcon = "check" | "alert" | "cross";
+export type VerdictTone = "good" | "tight" | "bad" | "neutral";
+export type VerdictIcon = "check" | "alert" | "cross" | "question";
+
+/**
+ * The headline when there is nothing to judge yet: no word that claims a verdict (neither "okay" nor "not okay"), a
+ * question mark, and the reason says what is missing. See {@link noVerdictReason}.
+ */
+export const NO_VERDICT: {
+	readonly tone: "neutral";
+	readonly headline: string;
+	readonly icon: "question";
+} = { tone: "neutral", headline: "Nothing to judge yet", icon: "question" };
+
+/** Why there is no verdict: the bank was never read, or no paycheck is set up (a forecast of bills alone says nothing). */
+export type NoVerdictCause = "never-read" | "no-paycheck";
+
+/** The plain words for {@link NoVerdictCause}: what is missing and what to do about it. */
+export function noVerdictReason(cause: NoVerdictCause): string {
+	return cause === "never-read"
+		? "The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull."
+		: "No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.";
+}
 
 /** The tone, the words and the icon for the number of days the balance ends below zero. Words and icon, never colour alone. */
 export function dashboardVerdict(belowZeroDays: number): {
@@ -164,6 +184,8 @@ export interface DashboardVerdictView {
 	readonly icon: VerdictIcon;
 	/** In plain words: why. */
 	readonly reason: string;
+	/** Set when the tone is "neutral": what is missing. The two day counts below are then only facts, not a verdict. */
+	readonly noVerdict?: NoVerdictCause;
 	/** Days from today on that end below zero. */
 	readonly belowZeroDays: number;
 	/** Days from today on that end under the cushion (strictly). */
@@ -172,9 +194,15 @@ export interface DashboardVerdictView {
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
-function verdictOf(forecast: Forecast, cushionCents: number): DashboardVerdictView {
+function verdictOf(
+	forecast: Forecast,
+	cushionCents: number,
+	noVerdict: NoVerdictCause | undefined,
+): DashboardVerdictView {
 	const belowZeroDays = daysUnder(forecast, 0).length;
 	const underCushionDays = daysUnder(forecast, cushionCents).length;
+	if (noVerdict !== undefined)
+		return { ...NO_VERDICT, reason: noVerdictReason(noVerdict), noVerdict, belowZeroDays, underCushionDays };
 	const low = scariestDay(forecast);
 	const reason =
 		belowZeroDays === 0
@@ -665,12 +693,20 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		mortgage: mortgageFacts(forecast, snapshot.escrow),
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");
+	// Nothing to judge: the bank has never been read, or there is no paycheck to count on. A verdict from bills alone
+	// ("Not okay") or from a balance that was never read ("You're okay") would claim more than the numbers know.
+	const noVerdict: NoVerdictCause | undefined =
+		home.freshness.updated === undefined
+			? "never-read"
+			: snapshot.ledger.recurring.some((r) => r.paycheck !== undefined)
+				? undefined
+				: "no-paycheck";
 	return {
 		today,
 		viewer,
 		admin,
 		layout: dashboardLayout(viewer.isAdmin ? "admin" : "member"),
-		verdict: verdictOf(forecast, snapshot.cushionCents),
+		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
 		...(stale
 			? {

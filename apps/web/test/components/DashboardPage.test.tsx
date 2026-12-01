@@ -1,8 +1,14 @@
-import { dashboardHome } from "@home-budget/core";
+import {
+	dashboardHome,
+	SET_ASIDE_MISSING,
+	type DashboardSnapshot,
+	type JobHealthFacts,
+} from "@home-budget/core";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
+import { boxesOverlap, lineHitsBox } from "../../src/pages/dashboard/chart-geometry.ts";
 import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { mount } from "./render.tsx";
 
@@ -216,7 +222,89 @@ test("empty: no payday set up says so, no needs-a-note line, and the chart is st
 	expect(root.textContent).not.toContain("Venmo");
 	expect(root.querySelector("svg[role='img']")).not.toBeNull();
 	expect(root.querySelectorAll(".dash-payday").length).toBe(0);
-	await expect.element(heading("Not okay")).toBeVisible();
+	// No paycheck to count on: no word that claims a verdict, only what is missing.
+	await expect.element(heading("Nothing to judge yet")).toBeVisible();
+	expect(root.textContent).not.toMatch(/Not okay|You're okay|It's tight/);
+	await expect
+		.element(
+			page.getByText(
+				"No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.",
+			),
+		)
+		.toBeVisible();
+	const card = root.querySelector(".hb-answer--neutral");
+	expect(card?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector(".hb-answer--bad")).toBeNull();
+});
+
+test("nothing to judge yet because the bank has never been read: the same words say what is missing", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	const snapshot = await source.dashboardSnapshot();
+	// The admin's facts with no live run that ever worked.
+	const freshness: JobHealthFacts = { mode: "live", needsReauth: false };
+	source.dashboardSnapshot = () => Promise.resolve({ ...snapshot, freshness });
+	mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	await expect.element(heading("Nothing to judge yet")).toBeVisible();
+	await expect.element(page.getByText(/^The bank hasn't been read yet/)).toBeVisible();
+	await expect.element(page.getByText("Not updated yet").first()).toBeVisible();
+});
+
+/** Mounts the page with the snapshot changed on its way in, and returns the view model core built from it. */
+async function openChanged(change: (snapshot: DashboardSnapshot) => DashboardSnapshot) {
+	const source = createMockDataSource({ as: "admin" });
+	const changedSnapshot = change(await source.dashboardSnapshot());
+	source.dashboardSnapshot = () => Promise.resolve(changedSnapshot);
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	return { root, home: dashboardHome(changedSnapshot, source.now()) };
+}
+
+test("job health ok: a check icon and the last good pull, in a line that is not marked as a warning", async () => {
+	const { root } = await open();
+	const line = root.querySelector(".dash-health-line");
+	expect(line?.classList.contains("dash-health-line--warn")).toBe(false);
+	expect(line?.textContent).toMatch(/^Bank: last good pull today, /);
+	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+});
+
+test("job health: a dry-run setting and a failed pull are said in words, bold, with a warning icon (never colour alone)", async () => {
+	const { root, home } = await openChanged((snapshot) => ({
+		...snapshot,
+		freshness: {
+			mode: "dry-run",
+			needsReauth: false,
+			lastLiveOkAt: Date.parse("2026-12-03T10:00:00Z"),
+			lastFailedAt: Date.parse("2026-12-03T14:00:00Z"),
+		},
+	}));
+	expect(home.jobHealth.ok).toBe(false);
+	expect(home.jobHealth.warnings.length).toBeGreaterThanOrEqual(2);
+	const line = root.querySelector(".dash-health-line");
+	expect(line?.classList.contains("dash-health-line--warn")).toBe(true);
+	expect(line?.textContent.replace(/\s+/g, " ").trim()).toBe(home.jobHealth.text);
+	expect(home.jobHealth.text.toLowerCase()).toContain("dry");
+	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(getComputedStyle(line ?? root).fontWeight).toBe("700");
+});
+
+test("job health: the Settings warning (no set-aside amount) is in the line, in words", async () => {
+	const { root, home } = await openChanged((snapshot) => ({
+		...snapshot,
+		ledger: { ...snapshot.ledger, setAside: [] },
+	}));
+	expect(home.jobHealth.warnings).toContain(SET_ASIDE_MISSING);
+	await expect.element(page.getByText(SET_ASIDE_MISSING, { exact: false }).first()).toBeVisible();
+	expect(root.querySelector(".dash-health-line--warn")).not.toBeNull();
+});
+
+test("a bank that needs a new login is said in words on the admin's line", async () => {
+	const { root, home } = await openChanged((snapshot) => ({
+		...snapshot,
+		freshness: { mode: "live", needsReauth: true, lastLiveOkAt: Date.parse("2026-12-03T10:00:00Z") },
+	}));
+	expect(home.jobHealth.ok).toBe(false);
+	expect(root.querySelector(".dash-health-line")?.textContent.toLowerCase()).toContain("login");
 });
 
 test("savings and owed to family not set up say so instead of an amount", async () => {
@@ -407,6 +495,115 @@ test("below zero: a hatched area, a cross and the words 'Below zero' on the char
 	expect(svg?.querySelector("text.dash-text--below")?.textContent).toBe("Below zero");
 	expect(svg?.querySelectorAll("path.dash-line--below").length).toBe(1);
 	expect(root.querySelector(".dash-legend")?.textContent).toContain("Below zero");
+});
+
+/** "M x,y L x,y ..." as points. */
+function pathPoints(d: string | null | undefined): { x: number; y: number }[] {
+	return [...(d ?? "").matchAll(/(-?\d+\.?\d*),(-?\d+\.?\d*)/g)].map((m) => ({
+		x: Number(m[1]),
+		y: Number(m[2]),
+	}));
+}
+const num = (el: Element | null | undefined, name: string): number => Number(el?.getAttribute(name));
+
+/** The chart's labels and lines as the page drew them, for the placement checks. */
+function chartParts(root: Element) {
+	const svg = root.querySelector("svg[role='img']");
+	const zero = svg?.querySelector("line.dash-zero");
+	const cushion = svg?.querySelector("line.dash-cushion");
+	const today = svg?.querySelector("line.dash-today-line");
+	const cushionText = svg?.querySelector("text.dash-text--cushion");
+	const size = num(cushionText, "font-size");
+	const cushionBox =
+		cushionText === null || cushionText === undefined
+			? undefined
+			: (() => {
+					const w = cushionText.textContent.length * size * 0.6;
+					const right = num(cushionText, "x");
+					const baseline = num(cushionText, "y");
+					return { x: right - w, y: baseline - size * 0.95, width: w, height: size * 1.3 };
+				})();
+	const plates = [...(svg?.querySelectorAll(".dash-below-label") ?? [])].map((g) => {
+		const rect = g.querySelector("rect.dash-label-plate");
+		return {
+			words: g.querySelector("text") !== null,
+			box: { x: num(rect, "x"), y: num(rect, "y"), width: num(rect, "width"), height: num(rect, "height") },
+			g,
+		};
+	});
+	const flat = (el: Element | null | undefined) => [
+		{ x: num(el, "x1"), y: num(el, "y1") },
+		{ x: num(el, "x2"), y: num(el, "y2") },
+	];
+	return {
+		svg,
+		balance: pathPoints(svg?.querySelector("path.dash-line:not(.dash-line--below)")?.getAttribute("d")),
+		lines: { zero: flat(zero), cushion: flat(cushion), today: flat(today) },
+		plot: { left: num(zero, "x1"), right: num(zero, "x2") },
+		cushionBox,
+		plates,
+	};
+}
+
+for (const [label, width, rootSize] of [
+	["a phone", 390, undefined],
+	["a desktop", 1280, undefined],
+	["a phone with text at 200%", 390, "32px"],
+] as const) {
+	for (const scenario of ["bad", "tight", "empty"] as const) {
+		test(`the below-zero label touches no line and no other label (${scenario}, ${label})`, async () => {
+			await page.viewport(width, 900);
+			const { root } = await open({ as: "admin", scenario });
+			if (rootSize !== undefined)
+				document.documentElement.style.setProperty("font-size", rootSize, "important");
+			// The chart has measured itself: drawn at its box's width and at the page's text size.
+			await expect
+				.poll(() => root.querySelector("svg[role='img']")?.getAttribute("width"))
+				.toBe(String(root.querySelector(".dash-chart-box")?.clientWidth));
+			await expect
+				.poll(() => root.querySelector("text.dash-text--axis")?.getAttribute("font-size"))
+				.toBe(rootSize === undefined ? "13" : "26");
+			const { balance, lines, plot, cushionBox, plates } = chartParts(root);
+			expect(plates.length).toBeGreaterThan(0);
+			expect(balance.length).toBe(90);
+			for (const { box } of plates) {
+				const padded = { x: box.x - 1, y: box.y - 1, width: box.width + 2, height: box.height + 2 };
+				expect(lineHitsBox(balance, padded), "the balance line").toBe(false);
+				expect(lineHitsBox(lines.zero, padded), "the zero line").toBe(false);
+				expect(lineHitsBox(lines.cushion, padded), "the cushion line").toBe(false);
+				expect(lineHitsBox(lines.today, padded), "the today line").toBe(false);
+				if (cushionBox !== undefined)
+					expect(boxesOverlap(box, cushionBox), "the cushion's words").toBe(false);
+				expect(box.x).toBeGreaterThanOrEqual(plot.left);
+				expect(box.x + box.width).toBeLessThanOrEqual(plot.right);
+			}
+			// The cushion's words (or just their amount, or nothing when there is no room) touch no line either.
+			if (cushionBox !== undefined) {
+				expect(lineHitsBox(balance, cushionBox), "the cushion's words sit on the balance line").toBe(false);
+				expect(lineHitsBox(lines.zero, cushionBox), "the cushion's words sit on the zero line").toBe(false);
+				expect(lineHitsBox(lines.cushion, cushionBox), "the cushion's words sit on their own line").toBe(
+					false,
+				);
+			} else {
+				expect(rootSize, "the words are only left off when there is no room").toBeDefined();
+			}
+		});
+	}
+}
+
+test("the below-zero label keeps its cross and its words on the plate, one label per stretch", async () => {
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const { plates } = chartParts(root);
+	expect(plates).toHaveLength(1);
+	const [only] = plates;
+	expect(only?.words).toBe(true);
+	const g = only?.g;
+	expect(g?.querySelector("path.dash-below-cross")).not.toBeNull();
+	const text = g?.querySelector("text");
+	expect(text?.textContent).toBe("Below zero");
+	// The words sit inside their plate.
+	expect(num(text ?? null, "x")).toBeGreaterThan(only?.box.x ?? Infinity);
+	expect(num(text ?? null, "y")).toBeLessThan((only?.box.y ?? 0) + (only?.box.height ?? 0));
 });
 
 test("a chart that never goes below zero draws no below-zero marks", async () => {

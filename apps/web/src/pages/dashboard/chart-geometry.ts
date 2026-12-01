@@ -227,3 +227,135 @@ export function clampCentre(centre: number, width: number, min: number, max: num
 	const half = width / 2;
 	return round2(Math.min(Math.max(centre, min + half), Math.max(min + half, max - half)));
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where a label goes: the "Below zero" label must never sit on the balance line, a reference line or another label.
+
+export interface Point {
+	readonly x: number;
+	readonly y: number;
+}
+
+/** A rectangle in px: its top-left corner and size. */
+export interface Box {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** Whether the segment `a`-`b` touches `box` (Liang-Barsky clipping; a segment that only grazes an edge counts). */
+export function segmentHitsBox(a: Point, b: Point, box: Box): boolean {
+	// Quick no: the segment's own bounding box is clear of the box (most segments of a long line are).
+	if (Math.max(a.x, b.x) < box.x || Math.min(a.x, b.x) > box.x + box.width) return false;
+	if (Math.max(a.y, b.y) < box.y || Math.min(a.y, b.y) > box.y + box.height) return false;
+	const dx = b.x - a.x;
+	const dy = b.y - a.y;
+	let t0 = 0;
+	let t1 = 1;
+	const sides: readonly (readonly [number, number])[] = [
+		[-dx, a.x - box.x],
+		[dx, box.x + box.width - a.x],
+		[-dy, a.y - box.y],
+		[dy, box.y + box.height - a.y],
+	];
+	for (const [p, q] of sides) {
+		if (p === 0) {
+			if (q < 0) return false;
+		} else {
+			const t = q / p;
+			if (p < 0) {
+				if (t > t1) return false;
+				t0 = Math.max(t0, t);
+			} else {
+				if (t < t0) return false;
+				t1 = Math.min(t1, t);
+			}
+		}
+	}
+	return true;
+}
+
+/** Whether any segment of the polyline touches `box`. */
+export function lineHitsBox(line: readonly Point[], box: Box): boolean {
+	return line.some((p, i) => {
+		const next = line.at(i + 1);
+		return next !== undefined && segmentHitsBox(p, next, box);
+	});
+}
+
+/** Whether two boxes overlap (boxes that only share an edge do not). */
+export function boxesOverlap(a: Box, b: Box): boolean {
+	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** A box grown by `pad` on every side. */
+export function grow(box: Box, pad: number): Box {
+	return {
+		x: round2(box.x - pad),
+		y: round2(box.y - pad),
+		width: round2(box.width + pad * 2),
+		height: round2(box.height + pad * 2),
+	};
+}
+
+export interface LabelSpec {
+	/** The label's size in px (its plate, with a little room round the words). */
+	readonly width: number;
+	readonly height: number;
+	/** Where it may go: the plot's edges. */
+	readonly plot: Plot;
+	/** The run it belongs to: its x range in px; the nearer the label is to it, the better. */
+	readonly near: { readonly from: number; readonly to: number };
+	/** The y of the line the label hangs from (the zero line); the nearer, the better. */
+	readonly anchorY: number;
+	/** Room kept clear round the label, in px. */
+	readonly margin: number;
+	/** The search steps in px. */
+	readonly stepX: number;
+	readonly stepY: number;
+	/** Only these tops (y, in px) are tried, instead of every row of the plot: a label that must hug its line. */
+	readonly rows?: readonly number[];
+}
+
+export interface Placed {
+	readonly box: Box;
+	/** Nothing touches it: no line, no box. */
+	readonly clear: boolean;
+}
+
+/**
+ * The best place for a label inside the plot: the spot touching none of the `lines` (the balance, zero, cushion and
+ * today lines) or `boxes` (other labels, the cushion words), nearest to its run and to the zero line, else the spot
+ * touching the fewest. Ties go to the first spot found (top to bottom, left to right), so the answer never flickers.
+ */
+export function placeLabel(
+	spec: LabelSpec,
+	lines: readonly (readonly Point[])[],
+	boxes: readonly Box[],
+): Placed {
+	const { plot, width, height, margin } = spec;
+	const minX = plot.left + 1;
+	const maxX = Math.max(minX, plot.right - width - 1);
+	const minY = plot.top + 1;
+	const maxY = Math.max(minY, plot.bottom - height - 1);
+	const ys: number[] = [];
+	if (spec.rows === undefined) for (let y = minY; y <= maxY + 0.001; y += spec.stepY) ys.push(y);
+	else ys.push(...spec.rows.map((y) => Math.min(Math.max(y, minY), maxY)));
+	let best: { box: Box; hits: number; cost: number } | undefined;
+	for (const y of ys) {
+		for (let x = minX; x <= maxX + 0.001; x += spec.stepX) {
+			const box: Box = { x: round2(x), y: round2(y), width, height };
+			const padded = grow(box, margin);
+			const hits =
+				lines.filter((line) => lineHitsBox(line, padded)).length +
+				boxes.filter((other) => boxesOverlap(padded, other)).length;
+			const gapX = Math.max(0, spec.near.from - (x + width), x - spec.near.to);
+			const cost = gapX + Math.abs(y + height / 2 - spec.anchorY) * 1.5;
+			if (best === undefined || hits < best.hits || (hits === best.hits && cost < best.cost - 1e-9))
+				best = { box, hits, cost };
+		}
+	}
+	const box = best?.box ?? { x: minX, y: minY, width, height };
+	return { box, clear: best !== undefined && best.hits === 0 };
+}

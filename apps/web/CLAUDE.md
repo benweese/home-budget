@@ -34,13 +34,17 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **The menu and desktop-only pages** (`routes.tsx`, `route-match.ts`, `components/DesktopOnly.tsx`, `LayoutLink.tsx`): the routes table is the one source of the "Switch page" menu. Every route has
   a `nav` label or a `navExcluded` reason (a test enforces it, and that every menu entry matches a real route); `audience: "admin"` keeps a page out of a Member's menu (`navLinks(routes, path, role)`;
   the role comes from the session read in `App`, and an unknown role gets nothing admin-only); `desktopOnly: true` (Reconcile) drops it from the phone's row. A desktop-only page is wrapped
-  in `DesktopOnly` where the role is known (`ReconcileRoute`, admin only; a Member gets "This page is for the admin" on any screen, never the card): the page and the card are both in the DOM and CSS picks one at 56rem
+  in `DesktopOnly` from the first paint, also while the role is read (`ReconcileRoute`, so a phone never shows "Loading…" before the card; a Member then gets "This page is for the admin" on any screen and the page's data is never read): the page and the card are both in the DOM and CSS picks one at 56rem
   (`display: none`, so no flash, nothing doubled for a screen reader). The page-level `h1` shows on both. `LayoutLink`: "Open the dashboard" on Partner's page (admin only) and "Open Can I spend
   this?" on the dashboard. Tests: `test/components/menu.test.tsx`, `test/route-match.test.ts`, `test/desktop-only-css.test.ts`. `getDataSource` keeps one source per query on the mock (a link keeps the query, so it is one per visit), so tests can open the shell as different people.
   The shell's session read (`useSession` in `App.tsx`) retries once after 2 s and on the next page change; while it fails the menu has nothing admin-only and a quiet line says so (`test/components/menu-session.test.tsx`).
+- **Gallery and states** (`Gallery.tsx`, `gallery-dashboard.ts`, `components/StateScope.tsx`): `/gallery` shows every state of Recently added, Move money, the Reconcile page and the dashboard (the dashboard's through core's `dashboardHome` on made-up facts, `DashboardReady` without the form). A view shown several times needs a name for each landmark (axe `landmark-unique`): wrap each copy in `State` (a visible caption plus a `StateScope`), and give a landmark `aria-labelledby={useLabelledBy(titleId)}`, which adds the caption's id to its heading's. `npm run app:a11y` runs axe's best-practice rules too. Add a state to the gallery when you add one to a page, and to `test/components/Gallery.test.tsx`'s counts.
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
   table in `chart-rows.ts`). Geometry only through SVG attributes, never `style=` (the CSP). Desktop-only widgets
-  (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%.
+  (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%. Its labels are placed by `placeLabel` in
+  `chart-geometry.ts` (a search over the plot for the spot touching no line or other label, nearest the zero line and its run; the cushion's words hug their line, and are
+  shortened to the amount or left off when there is no room); a test checks the drawn labels against the drawn lines at a phone, a desktop and 200% text. The verdict
+  card can be neutral ("Nothing to judge yet", core's `noVerdict`): no paycheck set up (`?mock=empty`) or the bank never read.
 - Tests: pure helpers in Node (`test/*.test.ts`); components in a real browser via Vitest browser mode
   (`test/components/`, `vitest.components.config.ts`). Grid tracks use `minmax(0, 1fr)` (large text).
 - Dev: `npm run dev:web` (vite build --watch) + `npm run dev:worker` (wrangler dev) in two terminals.

@@ -4,19 +4,25 @@ import {
 	bandSpan,
 	belowZeroArea,
 	belowZeroRuns,
+	boxesOverlap,
 	chartRem,
 	clampCentre,
 	frameFor,
+	grow,
 	labelPx,
 	linePath,
+	lineHitsBox,
 	makeScale,
 	moneyTick,
 	monthTicks,
 	niceTicks,
+	placeLabel,
 	plotArea,
 	round2,
+	segmentHitsBox,
 	textWidth,
 	thinLabels,
+	type LabelSpec,
 } from "../src/pages/dashboard/chart-geometry.ts";
 
 const plot = { left: 50, top: 40, right: 350, bottom: 240, width: 300, height: 200 };
@@ -242,5 +248,259 @@ describe("clampCentre", () => {
 	});
 	it("pins to the left when the label is wider than the range", () => {
 		expect(clampCentre(50, 500, 0, 300)).toBe(250);
+	});
+});
+
+describe("segmentHitsBox", () => {
+	const box = { x: 10, y: 10, width: 20, height: 10 };
+	it("hits when the segment passes through, starts inside or ends inside", () => {
+		expect(segmentHitsBox({ x: 0, y: 15 }, { x: 40, y: 15 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 15, y: 12 }, { x: 18, y: 14 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 0, y: 0 }, { x: 15, y: 15 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 25, y: 15 }, { x: 60, y: 90 }, box)).toBe(true);
+	});
+	it("hits on a slant that crosses a corner region, and misses one that goes round it", () => {
+		expect(segmentHitsBox({ x: 5, y: 17 }, { x: 15, y: 7 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 5, y: 17 }, { x: 15, y: 27 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 40, y: 0 }, { x: 50, y: 30 }, box)).toBe(false);
+	});
+	it("misses a segment above, below, left or right of it", () => {
+		expect(segmentHitsBox({ x: 0, y: 5 }, { x: 40, y: 5 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 0, y: 25 }, { x: 40, y: 25 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 5, y: 0 }, { x: 5, y: 40 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 35, y: 0 }, { x: 35, y: 40 }, box)).toBe(false);
+	});
+	it("counts a segment that only touches an edge", () => {
+		expect(segmentHitsBox({ x: 0, y: 10 }, { x: 40, y: 10 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 30, y: 0 }, { x: 30, y: 40 }, box)).toBe(true);
+	});
+	it("counts a segment that ends exactly on an edge, from outside, on every side", () => {
+		expect(segmentHitsBox({ x: 0, y: 15 }, { x: 10, y: 15 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 40, y: 15 }, { x: 30, y: 15 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 20, y: 0 }, { x: 20, y: 10 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 20, y: 40 }, { x: 20, y: 20 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 0, y: 20 }, { x: 40, y: 20 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 10, y: 0 }, { x: 10, y: 40 }, box)).toBe(true);
+	});
+	it("counts a slant that touches only a corner, from each direction", () => {
+		expect(segmentHitsBox({ x: 0, y: 0 }, { x: 10, y: 10 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 40, y: 30 }, { x: 30, y: 20 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 40, y: 10 }, { x: 20, y: 30 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 0, y: 30 }, { x: 20, y: 10 }, box)).toBe(true);
+	});
+	it("misses a slant that passes just outside a corner, whichever way it runs", () => {
+		// Over the top-right corner, down-right; then the same path mirrored and reversed.
+		expect(segmentHitsBox({ x: 25, y: 0 }, { x: 60, y: 20 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 60, y: 20 }, { x: 25, y: 0 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 15, y: 0 }, { x: -20, y: 20 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 25, y: 30 }, { x: 60, y: 10 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 15, y: 30 }, { x: -20, y: 10 }, box)).toBe(false);
+	});
+	it("handles a point (a segment of no length) and vertical and horizontal segments", () => {
+		expect(segmentHitsBox({ x: 15, y: 15 }, { x: 15, y: 15 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 5, y: 5 }, { x: 5, y: 5 }, box)).toBe(false);
+		expect(segmentHitsBox({ x: 15, y: 0 }, { x: 15, y: 30 }, box)).toBe(true);
+		expect(segmentHitsBox({ x: 0, y: 12 }, { x: 9.5, y: 12 }, box)).toBe(false);
+	});
+});
+
+describe("lineHitsBox, boxesOverlap and grow", () => {
+	const box = { x: 10, y: 10, width: 20, height: 10 };
+	it("a polyline hits when any of its segments does, and a single point is no line", () => {
+		expect(
+			lineHitsBox(
+				[
+					{ x: 0, y: 0 },
+					{ x: 5, y: 0 },
+					{ x: 15, y: 15 },
+				],
+				box,
+			),
+		).toBe(true);
+		expect(
+			lineHitsBox(
+				[
+					{ x: 0, y: 0 },
+					{ x: 5, y: 0 },
+					{ x: 9, y: 5 },
+				],
+				box,
+			),
+		).toBe(false);
+		expect(lineHitsBox([{ x: 15, y: 15 }], box)).toBe(false);
+		expect(lineHitsBox([], box)).toBe(false);
+	});
+	it("boxes overlap only when they share area (a shared edge is not an overlap)", () => {
+		expect(boxesOverlap(box, { x: 25, y: 15, width: 10, height: 10 })).toBe(true);
+		expect(boxesOverlap(box, { x: 30, y: 10, width: 10, height: 10 })).toBe(false);
+		expect(boxesOverlap(box, { x: 10, y: 20, width: 10, height: 10 })).toBe(false);
+		expect(boxesOverlap(box, { x: 0, y: 0, width: 10, height: 10 })).toBe(false);
+		expect(boxesOverlap(box, { x: 12, y: 12, width: 2, height: 2 })).toBe(true);
+	});
+	it("a shared edge is no overlap on any side, even where the other axis overlaps", () => {
+		expect(boxesOverlap(box, { x: 0, y: 12, width: 10, height: 3 })).toBe(false); // left of it
+		expect(boxesOverlap(box, { x: 30, y: 12, width: 5, height: 3 })).toBe(false); // right of it
+		expect(boxesOverlap(box, { x: 12, y: 0, width: 3, height: 10 })).toBe(false); // above it
+		expect(boxesOverlap(box, { x: 12, y: 20, width: 3, height: 5 })).toBe(false); // below it
+		expect(boxesOverlap({ x: 0, y: 12, width: 10.5, height: 3 }, box)).toBe(true);
+	});
+	it("grow adds the same room on every side", () => {
+		expect(grow(box, 2)).toEqual({ x: 8, y: 8, width: 24, height: 14 });
+	});
+});
+
+describe("placeLabel", () => {
+	const area = { left: 50, top: 40, right: 350, bottom: 240, width: 300, height: 200 };
+	const spec: LabelSpec = {
+		width: 80,
+		height: 18,
+		plot: area,
+		near: { from: 100, to: 140 },
+		anchorY: 150,
+		margin: 2,
+		stepX: 5,
+		stepY: 5,
+	};
+	const flat = (y: number) => [
+		{ x: area.left, y },
+		{ x: area.right, y },
+	];
+
+	it("with nothing in the way it sits on its run, as near the anchor line as it can get", () => {
+		const { box, clear } = placeLabel(spec, [], []);
+		expect(clear).toBe(true);
+		// Over the run's x range (any start that overlaps it costs nothing) and centred at the anchor, to a step.
+		expect(box.x + box.width).toBeGreaterThanOrEqual(100);
+		expect(box.x).toBeLessThanOrEqual(140);
+		expect(Math.abs(box.y + box.height / 2 - 150)).toBeLessThanOrEqual(2.5);
+		expect(box.width).toBe(80);
+		expect(box.height).toBe(18);
+	});
+
+	it("moves off a line through its first choice, above or below it, and never touches that line", () => {
+		const { box, clear } = placeLabel(spec, [flat(150)], []);
+		expect(clear).toBe(true);
+		expect(lineHitsBox(flat(150), grow(box, spec.margin))).toBe(false);
+		// Right next to the line, not across the plot.
+		expect(Math.abs(box.y + box.height / 2 - 150)).toBeLessThan(18);
+	});
+
+	it("keeps clear of a slanted balance line and of the lines either side of it", () => {
+		const balance = [
+			{ x: 50, y: 200 },
+			{ x: 120, y: 160 },
+			{ x: 200, y: 100 },
+			{ x: 350, y: 60 },
+		];
+		const lines = [balance, flat(150)];
+		const { box, clear } = placeLabel(spec, lines, []);
+		expect(clear).toBe(true);
+		for (const line of lines) expect(lineHitsBox(line, grow(box, spec.margin))).toBe(false);
+	});
+
+	it("keeps clear of boxes already taken (other labels), and stays inside the plot", () => {
+		const taken = [{ x: 100, y: 141, width: 80, height: 18 }];
+		const { box, clear } = placeLabel(spec, [], taken);
+		expect(clear).toBe(true);
+		expect(boxesOverlap(grow(box, spec.margin), taken[0] ?? box)).toBe(false);
+		expect(box.x).toBeGreaterThanOrEqual(area.left);
+		expect(box.x + box.width).toBeLessThanOrEqual(area.right);
+		expect(box.y).toBeGreaterThanOrEqual(area.top);
+		expect(box.y + box.height).toBeLessThanOrEqual(area.bottom);
+	});
+
+	it("prefers the spot nearer its run when two are free", () => {
+		const left = placeLabel({ ...spec, near: { from: 55, to: 60 } }, [], []).box;
+		const right = placeLabel({ ...spec, near: { from: 330, to: 340 } }, [], []).box;
+		expect(left.x).toBeLessThan(right.x);
+		expect(left.x).toBeLessThanOrEqual(60);
+		expect(right.x + right.width).toBeGreaterThanOrEqual(330);
+	});
+
+	it("weighs the distance to the anchor line more than the distance along it", () => {
+		// A wall from the plot's top to its bottom on the run: going round it along the row costs 70 px, going up
+		// to the free rows above it costs about 70 px of height (centred 79), and height counts more.
+		const wall = [{ x: 60, y: 90, width: 130, height: 150 }];
+		const { box, clear } = placeLabel({ ...spec, near: { from: 100, to: 120 } }, [], wall);
+		expect(clear).toBe(true);
+		expect(box.x).toBeGreaterThanOrEqual(190);
+		expect(Math.abs(box.y + box.height / 2 - 150)).toBeLessThan(8);
+	});
+
+	it("a label on the far side of its run costs the distance from the run's end", () => {
+		const { box } = placeLabel({ ...spec, near: { from: 300, to: 340 } }, [], []);
+		// Its right edge has to reach the run (not its left edge): the first x whose right edge is at 300.
+		expect(box.x).toBe(221);
+		const toTheLeft = placeLabel({ ...spec, near: { from: 55, to: 60 } }, [], []).box;
+		expect(toTheLeft.x).toBe(51);
+	});
+
+	it("only counts the gap past the run's end, so any spot over a wide run is as good", () => {
+		// The row nearest the anchor is walled off up to x 230; a long run (60-300) makes every x equal, so the
+		// nearer row wins even though its spot is far from where the run begins.
+		const wall = [{ x: 0, y: 130, width: 230, height: 40 }];
+		const { box } = placeLabel({ ...spec, near: { from: 60, to: 300 }, rows: [100, 140] }, [], wall);
+		expect(box.y).toBe(140);
+		expect(box.x).toBeGreaterThanOrEqual(232);
+	});
+
+	it("can use the plot's very last column and row, and keeps a pixel clear of its edges", () => {
+		const bottomRight = placeLabel(
+			{ ...spec, near: { from: 349, to: 349 }, anchorY: 236, stepX: 1, stepY: 1 },
+			[],
+			[],
+		).box;
+		expect(bottomRight.x + bottomRight.width).toBe(area.right - 1);
+		expect(bottomRight.y + bottomRight.height).toBe(area.bottom - 1);
+		const topLeft = placeLabel({ ...spec, near: { from: 50, to: 55 }, anchorY: 40, stepX: 1 }, [], []).box;
+		expect(topLeft.x).toBe(area.left + 1);
+		expect(topLeft.y).toBe(area.top + 1);
+	});
+
+	it("never goes past the plot's right edge, even when that is the only clear spot", () => {
+		// A line just inside the edge: only a label poking out beyond the plot would clear it.
+		const wall = [
+			{ x: 267.5, y: area.top },
+			{ x: 267.5, y: area.bottom },
+		];
+		const { box } = placeLabel({ ...spec, near: { from: 349, to: 349 }, stepX: 1 }, [wall], []);
+		expect(box.x + box.width).toBeLessThanOrEqual(area.right - 1);
+	});
+
+	it("when nothing is free it reports so, and picks the spot that touches the fewest", () => {
+		const walls = [flat(60), flat(100), flat(140), flat(180), flat(220)];
+		const { clear } = placeLabel({ ...spec, width: 80, height: 60 }, walls, []);
+		expect(clear).toBe(false);
+		const one = placeLabel({ ...spec, height: 18 }, [flat(100)], [{ x: 50, y: 40, width: 300, height: 200 }]);
+		expect(one.clear).toBe(false);
+	});
+
+	it("only tries the rows it is given", () => {
+		const { box } = placeLabel({ ...spec, rows: [60, 200] }, [], []);
+		expect([60, 200]).toContain(box.y);
+		// Nearer the anchor (150): 200 + 9 = 209 is 59 away, 60 + 9 = 69 is 81 away.
+		expect(box.y).toBe(200);
+	});
+
+	it("keeps a given row inside the plot", () => {
+		expect(placeLabel({ ...spec, rows: [-500] }, [], []).box.y).toBe(41);
+		expect(placeLabel({ ...spec, rows: [900] }, [], []).box.y).toBe(221);
+	});
+
+	it("a plot too small for the label still answers, pinned to its corner", () => {
+		const tiny = { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 };
+		const { box, clear } = placeLabel({ ...spec, plot: tiny }, [flat(5)], []);
+		expect(box).toEqual({ x: 1, y: 1, width: 80, height: 18 });
+		expect(clear).toBe(false);
+	});
+
+	it("of two spots that cost the same, the first (higher) one wins", () => {
+		// Rows 136 and 146 are both 2.5 px from this anchor; 141 would be too but is walled off.
+		const { box } = placeLabel({ ...spec, anchorY: 147.5, near: { from: 51, to: 400 } }, [], []);
+		expect(box.y).toBe(136);
+	});
+
+	it("answers the same every time (the first of equal spots wins)", () => {
+		expect(placeLabel(spec, [flat(150)], [])).toEqual(placeLabel(spec, [flat(150)], []));
 	});
 });

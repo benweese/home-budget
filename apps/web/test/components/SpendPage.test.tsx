@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { partnerCheck } from "@home-budget/core";
+import { demoNow, partnerSnapshot } from "@home-budget/mocks";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { SpendPage } from "../../src/pages/spend/SpendPage.tsx";
@@ -334,6 +336,39 @@ test("a past day is logged where it happened: the answer says which week", async
 
 // ---------------------------------------------------------------------------------------------------------------
 // Problems, Add it, needs a note
+
+test("the numbers changed while the pull offer was open: nothing is added, a caution banner says so, and the new answer is shown", async () => {
+	const source = createMockDataSource({ scenario: "over" });
+	const answer = partnerCheck(
+		partnerSnapshot(),
+		{ amountCents: 2_000, note: "snacks", date: "2026-12-03" },
+		demoNow,
+	);
+	if (!answer.ok) throw new Error("no answer");
+	source.addEntry = () =>
+		Promise.resolve({
+			kind: "changed",
+			message: "The envelopes changed, so nothing was added.",
+			check: answer,
+		});
+	const writes = vi.spyOn(source, "moveBetweenEnvelopes");
+	const root = mount(<SpendPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	await check("30", "snacks", { envelope: "Groceries" });
+	await expect.element(heading("Over the envelope")).toBeVisible();
+	await page
+		.getByRole("button", { name: /^Yes, take/ })
+		.first()
+		.click();
+	await page.getByRole("button", { name: "Add it" }).click();
+	await expect.poll(() => root.querySelector(".hb-banner--caution")).not.toBeNull();
+	const caution = root.querySelector(".hb-banner--caution");
+	expect(caution?.textContent).toContain("The envelopes changed, so nothing was added.");
+	// Words and an icon, not colour alone; the new answer is on the page.
+	expect(caution?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector(".hb-answer")).not.toBeNull();
+	expect(writes).not.toHaveBeenCalled();
+});
 
 test("a bad amount is said on the field, with an icon, and nothing is answered", async () => {
 	const { root } = await open();

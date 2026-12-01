@@ -1,0 +1,88 @@
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { Gallery } from "../../src/Gallery.tsx";
+import { mount } from "./render.tsx";
+
+/** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
+function nameOf(el: Element, doc: Document): string {
+	return (el.getAttribute("aria-labelledby") ?? "")
+		.split(/\s+/)
+		.map((id) => (doc.getElementById(id)?.textContent ?? "").trim())
+		.join(" ")
+		.trim();
+}
+
+const LANDMARKS = "section[aria-labelledby], form[aria-labelledby], [role='region'][aria-labelledby]";
+
+test("every named landmark on the gallery has its own name (axe: landmark-unique), though a view is shown many times", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const names = [...root.querySelectorAll(LANDMARKS)].map(
+		(el) => `${el.tagName.toLowerCase()}:${nameOf(el, document)}`,
+	);
+	expect(names.length).toBeGreaterThan(60);
+	const seen = new Set<string>();
+	for (const name of names) {
+		expect(seen.has(name), `two landmarks are named "${name}"`).toBe(false);
+		seen.add(name);
+	}
+	// Every name is made of the view's own heading and then the state's caption.
+	expect(names.some((n) => n.includes("Recently added Nothing added lately"))).toBe(true);
+	expect(names.some((n) => n.includes("Needs you Items waiting, every kind"))).toBe(true);
+});
+
+test("every id on the gallery is used once (the repeated views must not share ids)", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const ids = [...root.querySelectorAll("[id]")].map((el) => el.id);
+	const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+	expect(dupes).toEqual([]);
+});
+
+test("each state of the dashboard has a visible caption, and its verdict in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-dash']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
+		"You're okay, with Groceries over its week",
+		"It's tight: one day below zero",
+		"Not okay: a long stretch below zero",
+		"Not okay: two stretches below zero",
+		"Nothing to judge yet: no paycheck is set up",
+		"Nothing to judge yet: the bank was never read",
+		"Numbers that may be out of date",
+		"Partner's variant (Reconcile unavailable)",
+		"A dry-run setting with a failed pull",
+		"Savings, Owed to family and the escrow target not set up",
+	]);
+	const verdicts = states.map((s) => s.querySelector(".hb-answer-heading")?.textContent.trim());
+	expect(verdicts).toEqual([
+		"You're okay",
+		"It's tight",
+		"Not okay",
+		"Not okay",
+		"Nothing to judge yet",
+		"Nothing to judge yet",
+		"You're okay",
+		"You're okay",
+		"You're okay",
+		"You're okay",
+	]);
+	// The below-zero labels: one for the long stretch, two for the two stretches, none where it never goes below zero.
+	const labels = states.map((s) => s.querySelectorAll(".dash-below-label").length);
+	expect(labels).toEqual([0, 1, 1, 2, 0, 0, 0, 0, 0, 0]);
+	// Groceries is over its week in the first state, in words.
+	expect(states[0]?.textContent).toContain("over");
+});
+
+test("the gallery names every state of the three pages it holds (Recently added, Move money, Reconcile, dashboard)", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const count = (heading: string) =>
+		root.querySelector(`section[aria-labelledby='${heading}']`)?.querySelectorAll(".gallery-state").length;
+	expect(count("g-recent")).toBe(7);
+	expect(count("g-move")).toBe(8);
+	expect(count("g-reconcile")).toBe(17);
+	expect(count("g-dash")).toBe(10);
+});

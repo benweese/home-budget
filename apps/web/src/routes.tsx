@@ -83,7 +83,7 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 
 /**
  * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
- * screen is desktop only" instead); anyone else gets a plain "This page is for the admin" note on any screen, never the page or the card.
+ * screen is desktop only" instead, from the first paint, even while the role is still being read); anyone else gets a plain "This page is for the admin" note on any screen, never the page or its data.
  */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadWho = useCallback(
@@ -101,16 +101,21 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 			</DesktopOnly>
 		);
 	}
+	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
+	// replaces: the wrapper is there from the first paint, and its page half holds the loading line for a wide screen.
+	// (If the role then isn't the admin's, the card gives way to "This page is for the admin".)
 	return (
-		<div class="route-note">
-			<h1 class="page-title">Reconcile</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message="Check the connection and try again."
-				onRetry={retry}
-			/>
-		</div>
+		<DesktopOnly title="Reconcile" links={ADMIN_PHONE_LINKS}>
+			<div class="route-note">
+				<h1 class="page-title">Reconcile</h1>
+				<LoadStatus
+					state={state.kind}
+					title="Couldn't load the page"
+					message="Check the connection and try again."
+					onRetry={retry}
+				/>
+			</div>
+		</DesktopOnly>
 	);
 }
 

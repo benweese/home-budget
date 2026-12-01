@@ -13,10 +13,12 @@ import {
 	moneyTick,
 	monthTicks,
 	niceTicks,
+	placeLabel,
 	plotArea,
 	round2,
 	textWidth,
 	thinLabels,
+	type Box,
 	type Frame,
 } from "./chart-geometry.ts";
 import { dayRows } from "./chart-rows.ts";
@@ -67,8 +69,6 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 	const zeroY = scale.y(0);
 	const cushionY = scale.y(chart.cushionCents);
 	const cushionText = `Cushion ${moneyTick(chart.cushionCents)}`;
-	// Cushion label sits above its line, or below when the line is too near the top.
-	const cushionAbove = cushionY - font * 1.2 >= plot.top;
 	const todayX = scale.x(chart.todayIndex);
 	const todayY = scale.y(cents.at(chart.todayIndex) ?? 0);
 
@@ -81,20 +81,67 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 		font * 5,
 	);
 
-	// Below-zero stretches: the hatched area, the line over it, and a label with a cross (the label's text is
-	// dropped when it would sit on the one before).
+	// Below-zero stretches: the hatched area, the line over it, and a label with a cross. Each label goes where it
+	// touches nothing (not the balance line, the zero, cushion or today lines, or another label), nearest its run.
+	// Its words are dropped (the cross stays) only when no free spot is big enough for them.
 	const runs = belowZeroRuns(cents);
+	const balance = cents.map((c, i) => ({ x: scale.x(i), y: scale.y(c) }));
+	const lines = [
+		balance,
+		[
+			{ x: plot.left, y: zeroY },
+			{ x: plot.right, y: zeroY },
+		],
+		[
+			{ x: plot.left, y: cushionY },
+			{ x: plot.right, y: cushionY },
+		],
+		[
+			{ x: todayX, y: plot.top },
+			{ x: todayX, y: plot.bottom },
+		],
+	];
+	const taken: Box[] = [];
 	const labelWidth = textWidth("Below zero", font) + font * 1.4;
-	// The labels sit above both the zero line and the cushion line, which can be close together.
-	const labelBase = round2(Math.min(zeroY, cushionY) - font * 0.45);
-	let lastRight = -Infinity;
 	const runLabels = runs.map((run) => {
-		const mid = (scale.x(run.first) + scale.x(run.last)) / 2;
-		const x = clampCentre(mid, labelWidth, plot.left, plot.right);
-		const withText = x - labelWidth / 2 >= lastRight;
-		if (withText) lastRight = x + labelWidth / 2;
-		return { run, x, withText };
+		const spec = {
+			plot,
+			near: { from: scale.x(run.first), to: scale.x(run.last) },
+			anchorY: zeroY,
+			margin: round2(font * 0.2),
+			stepX: round2(font * 0.5),
+			stepY: round2(font * 0.5),
+			height: round2(font * 1.4),
+		};
+		const full = placeLabel({ ...spec, width: round2(labelWidth + font * 0.2) }, lines, taken);
+		const placed = full.clear ? full : placeLabel({ ...spec, width: round2(font * 1.0) }, lines, taken);
+		taken.push(placed.box);
+		return { run, box: placed.box, withText: full.clear };
 	});
+
+	// The cushion's words hug their line, above it or just below, at the right end unless something is in the way.
+	// When no free spot is wide enough (a narrow plot at large text) the amount alone is tried, and when even that
+	// has no room the words are left off: the legend, the caption and the table name the cushion.
+	const cushionHeight = round2(font * 1.3);
+	const cushionLabel = [cushionText, moneyTick(chart.cushionCents)].flatMap((text) => {
+		const width = textWidth(text, font);
+		const spot = placeLabel(
+			{
+				plot,
+				width,
+				height: cushionHeight,
+				near: { from: plot.right - width, to: plot.right },
+				anchorY: cushionY,
+				margin: round2(font * 0.1),
+				stepX: round2(font * 0.5),
+				stepY: round2(font * 0.5),
+				rows: [round2(cushionY - cushionHeight - font * 0.15), round2(cushionY + font * 0.15)],
+			},
+			lines,
+			taken,
+		);
+		return spot.clear ? [{ text, box: spot.box }] : [];
+	})[0];
 
 	return (
 		<>
@@ -150,16 +197,18 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 				class="dash-cushion"
 				stroke-dasharray="6 4"
 			/>
-			<text
-				x={plot.right}
-				y={round2(cushionAbove ? cushionY - font * 0.35 : cushionY + font * 1.05)}
-				text-anchor="end"
-				font-size={font}
-				class="dash-text dash-text--cushion"
-				paint-order="stroke"
-			>
-				{cushionText}
-			</text>
+			{cushionLabel !== undefined && (
+				<text
+					x={round2(cushionLabel.box.x + cushionLabel.box.width)}
+					y={round2(cushionLabel.box.y + font * 0.95)}
+					text-anchor="end"
+					font-size={font}
+					class="dash-text dash-text--cushion"
+					paint-order="stroke"
+				>
+					{cushionLabel.text}
+				</text>
+			)}
 
 			{chart.paydays.map((p) => (
 				<g key={p.date} class="dash-payday">
@@ -178,25 +227,25 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 				</g>
 			))}
 
-			{/* Under the line: the plate and the words never hide a day of the balance. */}
-			{runLabels.map(({ run, x, withText }) => (
+			{/* The plate hides the hatching behind the words; it is placed clear of every line (see placeLabel). */}
+			{runLabels.map(({ run, box, withText }) => (
 				<g key={run.first} class="dash-below-label">
 					<rect
-						x={round2(x - labelWidth / 2 - font * 0.1)}
-						y={round2(labelBase - font * 1.0)}
-						width={round2(withText ? labelWidth + font * 0.2 : font * 1.0)}
-						height={round2(font * 1.4)}
+						x={box.x}
+						y={box.y}
+						width={box.width}
+						height={box.height}
 						rx={round2(font * 0.25)}
 						class="dash-label-plate"
 					/>
 					<path
-						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(labelBase - font * 0.55))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
+						d={`M${String(round2(box.x + font * 0.2))},${String(round2(box.y + font * 0.45))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
 						class="dash-below-cross"
 					/>
 					{withText && (
 						<text
-							x={round2(x - labelWidth / 2 + font * 1.1)}
-							y={labelBase}
+							x={round2(box.x + font * 1.2)}
+							y={round2(box.y + font * 1.0)}
 							font-size={font}
 							class="dash-text dash-text--below"
 							paint-order="stroke"
