@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/benweese/home-budget/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* **core:** Partner's page view model and mock data source ([#51](https://github.com/benweese/home-budget/issues/51)) ([571e77b](https://github.com/benweese/home-budget/commit/571e77b50825b251c8ed1de6814f68522d8287c9))
+* **core:** reconcile matching ([#43](https://github.com/benweese/home-budget/issues/43)) ([e351d2c](https://github.com/benweese/home-budget/commit/e351d2c8bf7d2319a1cfcb3d2d4d60ff93b75e21))
+* **core:** reconcile roll forward and the pending lifecycle ([#47](https://github.com/benweese/home-budget/issues/47)) ([f5833ba](https://github.com/benweese/home-budget/commit/f5833ba68f7aa93eb8dd5d5edd02f27c82a931a0))
+* **core:** reconcile weekend placement ([#45](https://github.com/benweese/home-budget/issues/45)) ([639e7fc](https://github.com/benweese/home-budget/commit/639e7fce5fa3f947bd0a07ddc1b30ff36644fffa))
+* **core:** reconcile write plan ([#46](https://github.com/benweese/home-budget/issues/46)) ([13484fe](https://github.com/benweese/home-budget/commit/13484fe5c3b625f2504098e9f6ca2be16b87d28f))
+* **core:** resolve bank lines and notes to canonical merchants ([#49](https://github.com/benweese/home-budget/issues/49)) ([1a12f76](https://github.com/benweese/home-budget/commit/1a12f76200ad29f5197bad7c58fa18eab1036ed9))
+* **web:** data source backed by the local API, with the page write routes ([#57](https://github.com/benweese/home-budget/issues/57)) ([f27af48](https://github.com/benweese/home-budget/commit/f27af4804fca58fcec2079ab49a7d0a84b6c662a))
+* **web:** Partner's page ([#52](https://github.com/benweese/home-budget/issues/52)) ([61471e2](https://github.com/benweese/home-budget/commit/61471e29674d2a0f0ec24ab1f07bcf64d2e0cd95))
+* **web:** the admin dashboard (verdict, tiles, balance chart, add a charge, Switch page) ([#55](https://github.com/benweese/home-budget/issues/55)) ([c70b702](https://github.com/benweese/home-budget/commit/c70b702d45fdb0ab7feed49b4f5c6363ab13aada))
+* **worker:** D1 schema, migrations and mock seed ([#50](https://github.com/benweese/home-budget/issues/50)) ([a8a6000](https://github.com/benweese/home-budget/commit/a8a6000874b346349aacd885b603ba5455965e87))
+* **worker:** read API with roles and a server clock override ([#54](https://github.com/benweese/home-budget/issues/54)) ([243f7ce](https://github.com/benweese/home-budget/commit/243f7ce3c430ed5f514405ced98e77f8d7cc06d1))
+
+
+### Documentation
+
+* Phase 13 exit check and docs update ([#56](https://github.com/benweese/home-budget/issues/56)) ([c548632](https://github.com/benweese/home-budget/commit/c548632bb60b96b1221f3f192579c56a5f0bbf2d))
+
 ## [0.2.0](https://github.com/benweese/home-budget/compare/v0.1.1...v0.2.0) (2026-11-29)
 
 
