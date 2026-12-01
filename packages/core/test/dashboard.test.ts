@@ -706,11 +706,11 @@ describe("the needs-a-note line", () => {
 		const one = home(withLedger({ entries: [venmo("a", "2026-11-28")] })).needsNote;
 		expect(one).toEqual({
 			count: 1,
-			text: "1 Venmo/Zelle payment needs a note — Morticia can add it on their own page.",
+			text: "1 Venmo payment needs a note — Morticia can add it on their own page.",
 			partnerName: "Morticia",
 		});
 		const two = home(withLedger({ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] })).needsNote;
-		expect(two.text).toBe("2 Venmo/Zelle payments need a note — Morticia can add them on their own page.");
+		expect(two.text).toBe("2 Venmo payments need a note — Morticia can add them on their own page.");
 	});
 
 	it("looks back 45 days, like Partner's page", () => {
@@ -723,9 +723,9 @@ describe("the needs-a-note line", () => {
 			{ entries: [venmo("a", "2026-11-28"), venmo("b", "2026-12-01")] },
 			{ viewerId: "morticia" },
 		);
-		expect(home(s).needsNote.text).toBe("2 Venmo/Zelle payments need a note — add them on your own page.");
+		expect(home(s).needsNote.text).toBe("2 Venmo payments need a note — add them on your own page.");
 		const one = withLedger({ entries: [venmo("a", "2026-11-28")] }, { viewerId: "morticia" });
-		expect(home(one).needsNote.text).toBe("1 Venmo/Zelle payment needs a note — add it on your own page.");
+		expect(home(one).needsNote.text).toBe("1 Venmo payment needs a note — add it on your own page.");
 	});
 
 	it("doesn't name a partner when the household has none", () => {
@@ -733,7 +733,7 @@ describe("the needs-a-note line", () => {
 			{ entries: [venmo("a", "2026-11-28")] },
 			{ people: [{ id: "gomez", name: "Gomez", role: "admin" }] },
 		);
-		expect(home(s).needsNote).toEqual({ count: 1, text: "1 Venmo/Zelle payment needs a note." });
+		expect(home(s).needsNote).toEqual({ count: 1, text: "1 Venmo payment needs a note." });
 	});
 });
 
@@ -829,6 +829,28 @@ describe("the envelopes and the Add a charge form", () => {
 		});
 		expect(home(s).admin).toEqual({ id: "gomez", name: "Gomez" });
 		expect(home(s).today).toBe("2026-12-03");
+	});
+});
+
+describe("private envelopes in the Add a charge form", () => {
+	const secret: Envelope = { ...weekly("secret", "Surprise", 5_000), private: true, builtIn: false };
+	const s = withLedger({ envelopes: [weekly("groceries", "Groceries", 22_500), secret] });
+	const charge = { amountCents: 1_000, note: "shoes", date: "2026-12-03", envelopeId: "secret" };
+
+	it("offers another person's private envelope to no one but its creator", () => {
+		const labels = (v: DashboardSnapshot) => home(v).addCharge.envelopeOptions.map((o) => o.label);
+		expect(labels({ ...s, viewerId: "morticia" })).toEqual(["No envelope", "Groceries"]);
+		expect(labels(s)).toEqual(["No envelope", "Groceries", "Surprise"]);
+		// Its card still shows for the other person, as Private.
+		expect(home({ ...s, viewerId: "morticia" }).envelopes.cards.map((c) => c.name)).toContain("Private");
+	});
+
+	it("refuses to add a charge to it for anyone else, as an unknown envelope", () => {
+		expect(dashboardAddCharge({ ...s, viewerId: "morticia" }, charge, now)).toEqual({
+			kind: "problem",
+			problems: ["Pick one of the envelopes, or No envelope."],
+		});
+		expect(dashboardAddCharge(s, charge, now)).toMatchObject({ kind: "write" });
 	});
 });
 
