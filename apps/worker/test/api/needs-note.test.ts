@@ -17,19 +17,21 @@ describe("the needs-a-note list", () => {
 
 	beforeAll(async () => {
 		await add("entry-v1", "2026-12-01", -2_500, "Venmo");
-		await add("entry-v2", "2026-11-20", 4_000, "Zelle #groceries");
+		await add("entry-v2", "2026-11-20", 4_000, "Venmo #groceries");
 		await add("entry-v3", "2026-11-28", -1_000, "Venmo pizza night");
 		await add("entry-v4", "2026-10-19", -700, "Venmo");
 		await add("entry-v5", "2026-10-18", -800, "Venmo");
-		await add("entry-v6", "2026-12-05", -900, "Zelle", "planned");
+		await add("entry-v6", "2026-12-05", -900, "Venmo", "planned");
 		// Filler words say nothing about what it was for, so these need a note too (core's rule).
-		await add("entry-v7", "2026-11-25", -1_100, "Zelle payment");
+		await add("entry-v7", "2026-11-25", -1_100, "Venmo payment");
 		await add("entry-v8", "2026-11-26", 2_200, "Venmo cashout");
 		await add("entry-v9", "2026-11-27", -300, "Venmo 1234 #groceries");
-		await add("entry-v10", "2026-11-29", -400, "Zelle payment to the landlord");
+		await add("entry-v10", "2026-11-29", -400, "Venmo payment to the landlord");
+		// Zelle is no special app: a bank line that says so is ordinary text.
+		await add("entry-v11", "2026-12-01", -600, "Zelle");
 	});
 
-	test("entries flag themselves: Venmo or Zelle and nothing else", async () => {
+	test("entries flag themselves: Venmo and nothing else", async () => {
 		const res = await client("gomez").api.entries.$get({ query: { from: "2026-10-01", to: "2026-12-06" } });
 		const flags = Object.fromEntries(ok(res, await res.json()).entries.map((e) => [e.id, e.needsNote]));
 		expect(flags).toMatchObject({
@@ -43,6 +45,7 @@ describe("the needs-a-note list", () => {
 			"entry-v8": true,
 			"entry-v9": true,
 			"entry-v10": false,
+			"entry-v11": false,
 			"entry-001": false,
 		});
 	});

@@ -159,7 +159,6 @@ describe("a widget's data matches its own route", () => {
 				{ id: "fester", name: "Uncle Fester's gift" },
 				{ id: "groceries", name: "Groceries" },
 				{ id: "shopping", name: "Shopping" },
-				{ id: "private-1", name: "Private" },
 			],
 		});
 		// The Admin's number for Text is a Settings key only an Admin reads: not available to her yet.

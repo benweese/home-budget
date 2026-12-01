@@ -84,9 +84,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   the numbers stay. It is built from EVERY envelope row, archived ones too, so archiving never un-hides one. Build every
   new view that carries an envelope id, name, tag or note through `privacyFor(household, viewer)`.
   `test/api/masking.test.ts` scans every route's answer for the other person's private name, tag and id. Notes are
-  masked by the tag pattern and by the tag's exact text (a tag with digits). Bank-balance trust and job-health detail
+  masked by the tag pattern and by the tag's exact text (a tag with digits). A private envelope is never offered to
+  another person to add to: the spend check's envelope list leaves it out. Bank-balance trust and job-health detail
   (`lastGoodPullAt`, mode, errors) are Admin-only.
-- **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo / Zelle with no real words; filler
+- **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo with no real words; filler
   words and digits don't count; last 45 days). The API never keeps its own copy.
 - **Days:** a date in a query, path or `X-Now` must be a real day from 2000-01-01 through 2100-12-31 (`limits.ts`),
   else 400. A known path with the wrong method is a 405 with `Allow`. `/api/health` ignores `X-Now`.

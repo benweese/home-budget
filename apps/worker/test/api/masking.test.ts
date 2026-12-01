@@ -110,13 +110,26 @@ describe("a private envelope", () => {
 		expect(admin.find((e) => e.id === "entry-004")?.note).toBe("Model Rail Emporium #trains");
 	});
 
-	test("the Member layout's spend check lists it by the name the viewer may see", async () => {
+	test("the Member layout's spend check offers her own private envelope, never the other person's", async () => {
 		const res = await client("morticia").api.dashboard.$get({ query: {} });
 		const body = ok(res, await res.json());
 		const widget = body.widgets.find((w) => w.id === "spend-check");
 		if (widget?.id !== "spend-check") throw new Error("no spend check");
-		expect(widget.data.envelopes).toContainEqual({ id: "private-1", name: "Private" });
 		expect(widget.data.envelopes).toContainEqual({ id: "surprise", name: "Fester surprise" });
+		expect(widget.data.envelopes.map((e) => e.id)).not.toContain("private-1");
+		expect(widget.data.envelopes.map((e) => e.id)).not.toContain("trains");
+		expect(JSON.stringify(widget.data)).not.toContain("Private");
+	});
+
+	test("the Admin's spend check offers his own private envelope, not hers", async () => {
+		const res = await client("gomez").api.dashboard.$get({ query: { layout: "member" } });
+		const widget = ok(res, await res.json()).widgets.find((w) => w.id === "spend-check");
+		if (widget?.id !== "spend-check") throw new Error("no spend check");
+		const ids = widget.data.envelopes.map((e) => e.id);
+		expect(ids).toContain("trains");
+		expect(ids).not.toContain("surprise");
+		expect(ids).not.toContain("private-1");
+		expect(ids).not.toContain("private-2");
 	});
 
 	test("the weekly amounts of an envelope carry no name to leak", async () => {
