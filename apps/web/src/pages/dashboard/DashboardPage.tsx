@@ -46,7 +46,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 	);
 }
 
-/** "2 Venmo/Zelle payments need a note": nothing at all when there are none. */
+/** "2 Venmo payments need a note": nothing at all when there are none. */
 function NeedsNoteLine({ home }: { home: DashboardHome }) {
 	if (home.needsNote.count === 0) return null;
 	return (

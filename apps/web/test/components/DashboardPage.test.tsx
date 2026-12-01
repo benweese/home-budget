@@ -64,7 +64,7 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 		"MortgageLocked until Fri, Dec 4",
 	]);
 	await expect.element(page.getByText(/^Bank: last good pull today, /)).toBeVisible();
-	await expect.element(page.getByText(/^2 Venmo\/Zelle payments need a note/)).toBeVisible();
+	await expect.element(page.getByText(/^2 Venmo payments need a note/)).toBeVisible();
 	await expect.element(heading("Savings")).toBeVisible();
 	await expect.element(page.getByText("$8,400.00")).toBeVisible();
 	await expect.element(page.getByText(/^As of today, 7:00 AM$/)).toBeVisible();
@@ -213,7 +213,7 @@ test("a member sees the stale banner asking her to ask the admin", async () => {
 test("empty: no payday set up says so, no needs-a-note line, and the chart is still there", async () => {
 	const { root } = await open({ as: "admin", scenario: "empty" });
 	await expect.element(page.getByText("None set up yet")).toBeVisible();
-	expect(root.textContent).not.toContain("Venmo/Zelle");
+	expect(root.textContent).not.toContain("Venmo");
 	expect(root.querySelector("svg[role='img']")).not.toBeNull();
 	expect(root.querySelectorAll(".dash-payday").length).toBe(0);
 	await expect.element(heading("Not okay")).toBeVisible();
@@ -502,6 +502,26 @@ test("the table marks a below-zero day in words, not only in colour", async () =
 // ---------------------------------------------------------------------------------------------------------------
 // Add a charge
 
+test("the form's envelope options leave out another person's private envelope, and keep the admin's own", async () => {
+	const optionsIn = (root: HTMLElement): string[] =>
+		[...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.text);
+	const member = await open({ as: "member" });
+	expect(optionsIn(member.root)).toEqual([
+		"No envelope",
+		"Groceries",
+		"Shopping",
+		"Eating out",
+		"Uncle Fester's gift",
+	]);
+	expect(optionsIn(member.root)).not.toContain("Private");
+});
+
+test("the admin's form offers his own private envelope by name", async () => {
+	const { root } = await open({ as: "admin" });
+	const labels = [...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.text);
+	expect(labels).toContain("Gomez's train set");
+});
+
 test("the form's fields all have visible labels that are their names, native controls, and a decimal keypad", async () => {
 	await open();
 	await expect.element(page.getByLabelText("Amount")).toHaveAttribute("inputmode", "decimal");
@@ -675,12 +695,12 @@ test("the needs-a-note line has no icon-only meaning and is gone when nothing ne
 			...snapshot,
 			ledger: {
 				...snapshot.ledger,
-				entries: snapshot.ledger.entries.filter((e) => !/venmo|zelle/i.test(e.note)),
+				entries: snapshot.ledger.entries.filter((e) => !/venmo/i.test(e.note)),
 			},
 		};
 	});
 	const root = mount(<DashboardPage source={source} />);
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
 	expect(root.querySelector(".dash-needs-note")).toBeNull();
-	expect(root.textContent).not.toContain("Venmo/Zelle");
+	expect(root.textContent).not.toContain("Venmo");
 });
