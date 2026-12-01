@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 8799;
+// APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
+const PORT = Number(process.env.APP_A11Y_PORT ?? 8799);
 const origin = `http://127.0.0.1:${PORT}`;
 
 const wrangler = spawn(
@@ -28,7 +29,8 @@ let ready = false;
 for (let i = 0; i < 120 && !ready; i++) {
 	try {
 		const res = await fetch(`${origin}/api/health`);
-		ready = res.ok;
+		// Only the Worker answers {status:"ok"}; a stray server on the port would send HTML.
+		ready = res.ok && (res.headers.get("content-type") ?? "").includes("json");
 	} catch {
 		await new Promise((r) => setTimeout(r, 500));
 	}
@@ -109,14 +111,160 @@ console.log(
 		: `✗ not installable:\n    ${installProblems.join("\n    ")}`,
 );
 
+// Partner's page (/spend) in every state it can show. The ?mock= / ?as= switches work because the app runs on the
+// mock data source (apps/web/src/data/index.ts). Pages are checked as loaded; "interactions" are states reached by
+// using the form: each answer, a pull offer, problems, a saved entry, a saved note.
+const SPEND = "spend";
+/** Fills the form and presses Check. */
+const check =
+	(amount, note, { day, envelope } = {}) =>
+	async (page) => {
+		await page.getByLabel("Amount").fill(amount);
+		await page.getByLabel("What is it?").fill(note);
+		if (day) {
+			await page.getByRole("radio", { name: "Pick a day" }).check();
+			await page.getByLabel("Which day?").fill(day);
+		}
+		if (envelope) await page.getByLabel("Which envelope?").selectOption({ label: envelope });
+		await page.getByRole("button", { name: "Check" }).click();
+	};
+/** Waits for the page to load, then runs the steps. */
+const onSpend =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const seeHeading = (name) => (page) =>
+	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
+const press = (name) => (page) => page.getByRole("button", { name }).click();
+const interactions = [
+	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
+	{
+		name: "spend: Yes with an envelope",
+		path: SPEND,
+		run: onSpend(check("12.50", "lunch", { envelope: "Eating out" }), seeHeading("Yes")),
+	},
+	{
+		name: "spend: Ask",
+		path: SPEND,
+		forced: true,
+		run: onSpend(check("7100", "car repair", { day: "2026-12-05" }), seeHeading("Ask Gomez")),
+	},
+	{
+		name: "spend: Ask (stale numbers)",
+		path: `${SPEND}?mock=stale`,
+		run: onSpend(check("40", "shoes"), seeHeading("Ask Gomez")),
+	},
+	{ name: "spend: No", path: `${SPEND}?mock=lock`, run: onSpend(check("20", "shoes"), seeHeading("No")) },
+	{
+		name: "spend: No, Log it anyway?",
+		path: `${SPEND}?mock=lock`,
+		run: onSpend(check("20", "shoes"), seeHeading("No"), press("Add it"), (p) =>
+			p.getByText("Already spent it?").waitFor(),
+		),
+	},
+	{
+		name: "spend: Unknown",
+		path: `${SPEND}?mock=unknown`,
+		run: onSpend(check("30", "gift", { day: "2027-03-20" }), seeHeading("Unknown")),
+	},
+	{
+		name: "spend: pull offer",
+		path: `${SPEND}?mock=over`,
+		forced: true,
+		run: onSpend(check("30", "snacks", { envelope: "Groceries" }), seeHeading("Over the envelope")),
+	},
+	{
+		name: "spend: pull accepted",
+		path: `${SPEND}?mock=over`,
+		run: onSpend(
+			check("30", "snacks", { envelope: "Groceries" }),
+			seeHeading("Over the envelope"),
+			(p) =>
+				p
+					.getByRole("button", { name: /^Yes, take/ })
+					.first()
+					.click(),
+			(p) => p.getByText(/^Okay: /).waitFor(),
+		),
+	},
+	{
+		name: "spend: pull declined",
+		path: `${SPEND}?mock=over`,
+		run: onSpend(check("30", "snacks", { envelope: "Groceries" }), press("No thanks"), seeHeading("Yes")),
+	},
+	{
+		name: "spend: a bad amount",
+		path: SPEND,
+		run: onSpend(check("abc", "shoes"), (p) => p.getByText(/^Enter an amount/).waitFor()),
+	},
+	{
+		name: "spend: a day the core refuses",
+		path: SPEND,
+		run: onSpend(check("10", "lunch", { day: "2020-01-01" }), (p) => p.getByText(/too far back/).waitFor()),
+	},
+	{
+		name: "spend: Add it blocked (no note)",
+		path: SPEND,
+		run: onSpend(check("40", ""), (p) => p.getByText(/^Add a short note first/).waitFor()),
+	},
+	{
+		name: "spend: entry added",
+		path: SPEND,
+		forced: true,
+		run: onSpend(check("40", "shoes"), press("Add it"), (p) => p.getByText(/^Added \$40/).waitFor()),
+	},
+	{
+		name: "spend: note saved",
+		path: SPEND,
+		run: onSpend(
+			(p) => p.getByLabel(/^What was the Venmo payment for\? \(sent /).fill("swim lessons"),
+			(p) => p.getByRole("button", { name: /^Save note for Venmo, sent / }).click(),
+			(p) => p.getByText(/^Saved: Venmo/).waitFor(),
+		),
+	},
+	{
+		name: "spend: note needs words",
+		path: SPEND,
+		run: onSpend(
+			(p) => p.getByRole("button", { name: /^Save note for Venmo, sent / }).click(),
+			(p) => p.getByText("Type what it was for.").waitFor(),
+		),
+	},
+	{
+		name: "spend: more envelopes open",
+		path: SPEND,
+		run: onSpend((p) => p.getByText(/^More envelopes/).click()),
+	},
+	{
+		name: "spend: error, Try again",
+		path: `${SPEND}?mock=error`,
+		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),
+	},
+];
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
-	pages: ["", "gallery", "some/unknown/page"],
-	forcedPages: ["", "gallery"],
+	pages: [
+		"",
+		"gallery",
+		"spend",
+		"spend?mock=stale",
+		"spend?mock=empty",
+		"spend?mock=over",
+		"spend?mock=loading",
+		"spend?mock=error",
+		"spend?as=admin",
+		"some/unknown/page",
+	],
+	forcedPages: ["", "gallery", "spend", "spend?mock=stale", "spend?mock=error"],
+	interactions,
 	inlineLinks: "main p",
 	exemptTargets: ".skip-link",
-	textSelector: "main h1, main h2, main h3, main p, main label, .site-header p, .site-footer p",
+	textSelector:
+		"main h1, main h2, main h3, main p, main label, main button, main li, .site-header p, .site-footer p",
 	chromeSelector: ".site-header *, .site-footer *",
 	requireCsp: true,
 });

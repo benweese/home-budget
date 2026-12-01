@@ -7,6 +7,9 @@ import { defineProject } from "vitest/config";
 export default defineProject({
 	plugins: [preact({ prefreshEnabled: false })],
 	resolve: { dedupe: ["preact"] },
+	// Dependencies the page tests import for the first time are pre-bundled up front: finding them mid-run reloads the
+	// browser in the middle of a test file.
+	optimizeDeps: { include: ["@preact/signals"] },
 	test: {
 		name: "web-components",
 		include: ["test/components/**/*.test.tsx"],

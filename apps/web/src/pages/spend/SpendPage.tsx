@@ -1,0 +1,108 @@
+import { formatDay, formatMoney, type PartnerHome } from "@home-budget/core";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { Banner } from "../../components/Banner.tsx";
+import { LoadStatus } from "../../components/LoadStatus.tsx";
+import type { DataSource } from "../../data/data-source.ts";
+import { CheckForm } from "./CheckForm.tsx";
+import { EnvelopeCards } from "./EnvelopeCards.tsx";
+import { NeedsNote } from "./NeedsNote.tsx";
+import { Result } from "./Result.tsx";
+import { createSpendController, type SpendController } from "./spend-controller.ts";
+import { updatedLine } from "./words.ts";
+
+/** What happened to the last Add it: said in words, in a status region that exists before the words arrive. */
+function Notice({ ctrl }: { ctrl: SpendController }) {
+	const notice = ctrl.notice.value;
+	const box = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		// Add it's button is gone once the entry is written: keep the keyboard where the news is.
+		if (ctrl.noticeSeq.value > 0) box.current?.focus();
+	}, [ctrl.noticeSeq.value]);
+	return (
+		<div ref={box} tabIndex={-1} role="status" class="spend-notice-box">
+			{notice?.kind === "added" && <Banner tone="good" title={notice.text} />}
+			{notice?.kind === "changed" && <Banner tone="caution" title={notice.text} />}
+			{notice?.kind === "problem" && (
+				<Banner tone="bad" title="Nothing was added">
+					<ul class="spend-problems">
+						{notice.problems.map((p) => (
+							<li key={p}>{p}</li>
+						))}
+					</ul>
+				</Banner>
+			)}
+		</div>
+	);
+}
+
+function Payday({ home }: { home: PartnerHome }) {
+	return (
+		<section class="card spend-payday" aria-labelledby="spend-payday-title">
+			<h2 id="spend-payday-title">Next payday</h2>
+			{home.nextPayday === undefined ? (
+				<p>Not set up yet.</p>
+			) : (
+				<p class="hb-amount">
+					{formatDay(home.nextPayday.date)},{" "}
+					<span class="spend-payday-amount">+{formatMoney(home.nextPayday.cents)}</span>
+				</p>
+			)}
+		</section>
+	);
+}
+
+function Ready({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
+	const checked = ctrl.checked.value;
+	return (
+		<>
+			{home.banner !== undefined && (
+				<Banner tone="caution" title={home.banner.text}>
+					<p>The cards below show the last numbers we have.</p>
+				</Banner>
+			)}
+			<p class="spend-updated">{updatedLine(home.freshness.updated)}</p>
+			<div class="spend-top">
+				<Payday home={home} />
+				<section class="card spend-envelopes-card" aria-labelledby="spend-envelopes-title">
+					<h2 id="spend-envelopes-title">Envelopes this week</h2>
+					{home.freshness.asOfText !== undefined && <p class="spend-asof">{home.freshness.asOfText}</p>}
+					<EnvelopeCards home={home} />
+				</section>
+			</div>
+			<div class="spend-main">
+				<CheckForm ctrl={ctrl} home={home} />
+				{checked !== undefined && <Result ctrl={ctrl} checked={checked} />}
+				<Notice ctrl={ctrl} />
+			</div>
+			<div class="spend-side">
+				<NeedsNote ctrl={ctrl} home={home} />
+			</div>
+		</>
+	);
+}
+
+/**
+ * Partner's page: "Can I spend this?", the envelopes, the next payday and the payments that need a note. It reads
+ * and writes only through the `source` it is given (the mock now, the API later).
+ */
+export function SpendPage({ source }: { source: DataSource }) {
+	const [ctrl] = useState(() => createSpendController(source));
+	useEffect(() => {
+		void ctrl.start();
+	}, [ctrl]);
+	const state = ctrl.load.value;
+	return (
+		<div class="spend">
+			<h1 class="page-title">Can I spend this?</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message={state.kind === "error" ? state.message : ""}
+				onRetry={() => {
+					void ctrl.start();
+				}}
+			/>
+			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} />}
+		</div>
+	);
+}

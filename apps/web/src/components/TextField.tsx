@@ -1,3 +1,4 @@
+import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
@@ -8,12 +9,26 @@ export interface TextFieldProps {
 	/** Extra help under the label, read out with the field. */
 	hint?: string;
 	/** An error in words. Sets aria-invalid; the message sits in a live region so it's announced when it appears. */
-	error?: string;
+	error?: string | undefined;
 	inputMode?: "text" | "decimal" | "numeric" | "email" | "search";
 	autoComplete?: string;
+	/** The longest text the field takes (the browser stops typing there). */
+	maxLength?: number;
+	/** Lets the page move focus to the field (e.g. to the one that has an error). */
+	inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
-export function TextField({ label, value, onInput, hint, error, inputMode, autoComplete }: TextFieldProps) {
+export function TextField({
+	label,
+	value,
+	onInput,
+	hint,
+	error,
+	inputMode,
+	autoComplete,
+	maxLength,
+	inputRef,
+}: TextFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
@@ -30,6 +45,7 @@ export function TextField({ label, value, onInput, hint, error, inputMode, autoC
 			)}
 			<input
 				id={id}
+				{...(inputRef === undefined ? {} : { ref: inputRef })}
 				class="hb-input"
 				type="text"
 				value={value}
@@ -38,6 +54,7 @@ export function TextField({ label, value, onInput, hint, error, inputMode, autoC
 				}}
 				inputMode={inputMode}
 				autoComplete={autoComplete}
+				maxLength={maxLength}
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
 			/>

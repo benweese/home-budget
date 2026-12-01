@@ -2,7 +2,10 @@ import { useEffect, useState } from "preact/hooks";
 import { AnswerCard } from "./components/AnswerCard.tsx";
 import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
+import { ChoiceField } from "./components/ChoiceField.tsx";
+import { DateField } from "./components/DateField.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { LinkButton } from "./components/LinkButton.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
 
@@ -14,6 +17,8 @@ export function Gallery() {
 	const [name, setName] = useState("Weekend market");
 	const [note, setNote] = useState("");
 	const [choice, setChoice] = useState("weekly");
+	const [when, setWhen] = useState("today");
+	const [day, setDay] = useState("2026-12-03");
 	const [presses, setPresses] = useState(0);
 
 	useEffect(() => {
@@ -50,6 +55,12 @@ export function Gallery() {
 						Add it
 					</Button>
 				</div>
+				<div class="gallery-row">
+					<LinkButton href="sms:?&body=Hello">Text a friend</LinkButton>
+					<LinkButton href="/" variant="primary">
+						Go home
+					</LinkButton>
+				</div>
 				<p>Pressed {presses} times.</p>
 			</section>
 
@@ -64,6 +75,18 @@ export function Gallery() {
 					autoComplete="off"
 				/>
 				<TextField label="Store" value="" onInput={() => {}} error="Type a store name." autoComplete="off" />
+				<ChoiceField
+					legend="When?"
+					value={when}
+					onChange={setWhen}
+					options={[
+						{ value: "today", label: "Today" },
+						{ value: "pick", label: "Pick a day" },
+					]}
+				/>
+				<DateField label="Which day?" value={day} onInput={setDay} min="2026-11-05" max="2027-04-02" />
+				<DateField label="Another day" value="" onInput={() => {}} error="Pick a day." />
+				<TextField label="Short note" value="" onInput={() => {}} maxLength={20} autoComplete="off" />
 				<SelectField
 					label="How often"
 					hint="Pick the closest."
@@ -88,12 +111,21 @@ export function Gallery() {
 				<AnswerCard tone="bad" heading="Not right now" level={3}>
 					<p>Try again after the next payday.</p>
 				</AnswerCard>
+				<AnswerCard tone="neutral" heading="Not sure" level={3}>
+					<p>It's too far ahead to say.</p>
+				</AnswerCard>
+				<AnswerCard tone="tight" icon="question" heading="Ask someone" level={3}>
+					<p>Same colour as a warning, with a question mark.</p>
+				</AnswerCard>
 			</section>
 
 			<section class="card gallery-section" aria-labelledby="g-banners">
 				<h2 id="g-banners">Banners</h2>
 				<Banner tone="info" title="New: weekly summary">
 					<p>It's on the home page.</p>
+				</Banner>
+				<Banner tone="good" title="Saved">
+					<p>It's in the list now.</p>
 				</Banner>
 				<Banner tone="caution" title="Numbers may be out of date">
 					<p>The last update was a while ago.</p>
