@@ -17,6 +17,7 @@ import { Button } from "../../components/Button.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
 import {
@@ -62,8 +63,9 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 
 function LastRun({ last }: { last: LastRunView }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="card rec-last" aria-labelledby={titleId}>
+		<section class="card rec-last" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>Last run</h2>
 			<p class={`rec-outcome rec-outcome--${last.tone}`}>
 				<Icon name={last.icon} />
@@ -169,8 +171,9 @@ function Item({ item, ui }: { item: ItemView; ui: ReconcileUi }) {
 
 function Group({ group, ui }: { group: ItemGroup; ui: ReconcileUi }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="rec-group" aria-labelledby={titleId}>
+		<section class="rec-group" aria-labelledby={labelledBy}>
 			<h3 id={titleId}>
 				{group.heading} <span class="rec-group-count">({group.items.length})</span>
 			</h3>
@@ -187,9 +190,10 @@ function Group({ group, ui }: { group: ItemGroup; ui: ReconcileUi }) {
 /** Needs you: the status box first (it exists before any words), then the groups or "Nothing needs you." */
 function Needs({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const { needs } = view;
 	return (
-		<section class="card rec-needs" aria-labelledby={titleId}>
+		<section class="card rec-needs" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>Needs you</h2>
 			<p class="rec-needs-count">{needs.text}</p>
 			<div tabIndex={-1} role="status" class="rec-status" data-rec-focus="status">
@@ -212,9 +216,10 @@ function Needs({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 /** For your information: entries with no button. Listed to read, never counted as needing the admin. */
 function Info({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const { info } = view;
 	return (
-		<section class="card rec-info" aria-labelledby={titleId}>
+		<section class="card rec-info" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{info.heading}</h2>
 			<p class="rec-info-intro">
 				These have no button: nothing to press here. They don't count as needing you.
@@ -246,13 +251,14 @@ function RunItem({ row }: { row: RunRow }) {
 /** One line per account per pull: a real table, so a screen reader can read it by column. */
 function Pulls({ pulls, emptyText }: { pulls: readonly PullRow[]; emptyText: string | undefined }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
 		<div class="rec-pulls">
 			<h3 id={titleId}>Bank pulls</h3>
 			{pulls.length === 0 ? (
 				<p>{emptyText}</p>
 			) : (
-				<div class="rec-table-wrap" role="region" aria-labelledby={titleId} tabIndex={0}>
+				<div class="rec-table-wrap" role="region" aria-labelledby={labelledBy} tabIndex={0}>
 					<table class="rec-table">
 						<caption class="visually-hidden">
 							Bank pulls, newest first: one line for each account in each pull
@@ -291,9 +297,10 @@ function Pulls({ pulls, emptyText }: { pulls: readonly PullRow[]; emptyText: str
 
 function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const { history } = view;
 	return (
-		<section class="card rec-history" aria-labelledby={titleId}>
+		<section class="card rec-history" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>History</h2>
 			<p class="rec-intro">Every run and every bank pull, newest first. Nothing is deleted.</p>
 			<ChoiceField
@@ -333,6 +340,7 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 
 function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const noneId = useId();
+	const noneLabelledBy = useLabelledBy(noneId);
 	return (
 		<>
 			<p class="rec-mode">
@@ -340,7 +348,7 @@ function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 				<span>{view.modeText}</span>
 			</p>
 			{view.lastRun === undefined ? (
-				<section class="card rec-none" aria-labelledby={noneId}>
+				<section class="card rec-none" aria-labelledby={noneLabelledBy}>
 					<h2 id={noneId}>Last run</h2>
 					<p>{view.noRunsText}</p>
 				</section>

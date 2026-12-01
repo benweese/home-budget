@@ -25,6 +25,7 @@ const VIEWPORTS = [
  * @property {string} exemptTargets selector for targets exempt from the 44px rule (skip links, heading anchors)
  * @property {string} textSelector text that must not be cut off at the largest size
  * @property {string} chromeSelector fixed-height chrome (nav bars, sidebars) checked for clipping
+ * @property {boolean} [bestPractice] also run axe's best-practice rules (landmark-unique, region, heading-order...)
  * @property {boolean} [requireCsp] fail if the page response has no Content-Security-Policy header
  * @property {Interaction[]} [interactions] states reached by using a page (typing, pressing), each checked like a page
  */
@@ -100,7 +101,10 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 
 	async function report(where, page, skipRules = []) {
 		checks++;
-		const { violations } = await new AxeBuilder({ page }).withTags(TAGS).disableRules(skipRules).analyze();
+		const { violations } = await new AxeBuilder({ page })
+			.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
+			.disableRules(skipRules)
+			.analyze();
 		const small = await smallTargets(page);
 		if (violations.length === 0 && small.length === 0) return console.log(`✓ ${where}`);
 		for (const v of violations) {

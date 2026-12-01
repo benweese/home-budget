@@ -23,12 +23,11 @@ export function BreaksCard({ help, here }: { help: PartnerHelp; here: "help" | "
 						<strong>{step.title}</strong> {step.body}
 						{step.id === "text" && text !== undefined && <TextAdmin text={text} />}
 						{step.id === "plan" && here === "help" && (
-							<>
-								{" "}
+							<p class="help-step-link">
 								<AppLink href="/emergency" class="hb-footer-link">
 									{words.emergencyLink}
 								</AppLink>
-							</>
+							</p>
 						)}
 					</li>
 				))}

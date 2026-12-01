@@ -120,7 +120,7 @@ describe("partnerHelp", () => {
 		expect(blankFirst.admin).toEqual({ id: undefined, name: "the admin", known: false });
 	});
 
-	it("a second admin counts as an admin by role, and may text the first", () => {
+	it("a second admin counts as an admin by role, and has no one to text either (no link is promised)", () => {
 		const help = partnerHelp({
 			...base,
 			viewerId: "ada",
@@ -130,7 +130,8 @@ describe("partnerHelp", () => {
 			],
 		});
 		expect(help.viewer.isAdmin).toBe(true);
-		expect(help.textAdmin?.label).toBe("Text Gomez");
+		expect(help.admin.name).toBe("Gomez");
+		expect(help.textAdmin).toBeUndefined();
 	});
 
 	it("names the same person as Partner's page, trimmed the same way", () => {
