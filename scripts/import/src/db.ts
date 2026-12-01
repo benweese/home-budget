@@ -1,0 +1,532 @@
+/**
+ * The local database side of the import: read what the household already has, replace the previous import's rows with
+ * this run's, and read the counts back for the check. Only a SQLite file on this computer (the one `wrangler dev`
+ * keeps under `.wrangler/state`, or a path the env file names) is ever opened.
+ *
+ * Replace, without deleting (the database refuses deletes): every row an import writes has an id that starts with
+ * `imp-<run>-<kind>-`. A re-run archives every active `imp-` row and writes new ones under the next run number, so
+ * nothing is doubled and nothing the app made (ids of its own) is touched. Settings and weekly amounts have no id:
+ * a setting an import wrote carries `[import imp-<run>]` in its notes; a weekly amount an import wrote has an audit
+ * line. Only those are changed on a re-run; one the app or the owner made is kept and listed.
+ */
+
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseCounts, ExistingFacts, ImportPlan } from "@home-budget/core/import";
+
+export class ImportConflict extends Error {}
+
+/** The tables the import writes: all must exist (the database is migrated). */
+export const TABLES_NEEDED = [
+	"people",
+	"settings",
+	"recurring",
+	"envelopes",
+	"envelope_weekly_amounts",
+	"envelope_moves",
+	"entries",
+	"entry_parts",
+	"aliases",
+	"money_movements",
+	"cards",
+	"accounts",
+	"audit_log",
+] as const;
+
+const RUN_TABLE = "import_run";
+const WEEKLY_TABLE = "envelope_weekly_amounts";
+const MARK = /\[import imp-(\d+)\]/;
+
+type Value = string | number | null;
+type Row = Record<string, unknown>;
+
+const num = (row: Row | undefined, key: string): number => {
+	const v = row?.[key];
+	if (typeof v === "number") return v;
+	if (typeof v === "bigint") return Number(v);
+	throw new Error(`The database gave no number for ${key}.`);
+};
+const str = (row: Row | undefined, key: string): string => {
+	const v = row?.[key];
+	if (typeof v === "string") return v;
+	throw new Error(`The database gave no text for ${key}.`);
+};
+const optStr = (row: Row | undefined, key: string): string | undefined => {
+	const v = row?.[key];
+	return typeof v === "string" ? v : undefined;
+};
+
+/** The one local database file: an explicit path, or the single D1 file the Worker's local state holds. */
+export function findLocalDb(repoRoot: string, explicit?: string): string {
+	if (explicit !== undefined) {
+		if (!existsSync(explicit) || !statSync(explicit).isFile())
+			throw new Error(`The database file ${explicit} doesn't exist.`);
+		if (!/\.(sqlite|sqlite3|db)$/.test(explicit))
+			throw new Error("LOCAL_DB_FILE must be a .sqlite file on this computer.");
+		return explicit;
+	}
+	const dir = join(
+		repoRoot,
+		"apps",
+		"worker",
+		".wrangler",
+		"state",
+		"v3",
+		"d1",
+		"miniflare-D1DatabaseObject",
+	);
+	if (!existsSync(dir)) {
+		throw new Error(
+			"There is no local database yet. Create it first: npm run db:migrate:local -w @home-budget/worker (see docs/import.md).",
+		);
+	}
+	const files = readdirSync(dir).filter((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
+	if (files.length === 0)
+		throw new Error(
+			"The local database folder has no database file. Run npm run db:migrate:local -w @home-budget/worker.",
+		);
+	if (files.length > 1)
+		throw new Error(
+			`The local state holds ${String(files.length)} database files; set LOCAL_DB_FILE in the env file to the one to use.`,
+		);
+	return join(dir, files[0] ?? "");
+}
+
+export function openDb(file: string): DatabaseSync {
+	const db = new DatabaseSync(file);
+	db.exec("PRAGMA foreign_keys = ON");
+	return db;
+}
+
+/** Names of the tables the import needs that the database lacks (empty = migrated). */
+export function missingTables(db: DatabaseSync): string[] {
+	const have = new Set(
+		db
+			.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+			.all()
+			.map((r) => str(r, "name")),
+	);
+	return TABLES_NEEDED.filter((t) => !have.has(t));
+}
+
+const all = (db: DatabaseSync, sql: string, ...params: SQLInputValue[]): Row[] =>
+	db.prepare(sql).all(...params);
+const one = (db: DatabaseSync, sql: string, ...params: SQLInputValue[]): Row | undefined =>
+	db.prepare(sql).get(...params);
+
+/** The people and envelopes the database has now (archived ones too: a tag is unique across all of them). */
+export function readExisting(db: DatabaseSync): ExistingFacts {
+	return {
+		people: all(db, "SELECT id, name, tag, role FROM people ORDER BY id").map((r) => {
+			const role = optStr(r, "role");
+			return {
+				id: str(r, "id"),
+				name: str(r, "name"),
+				tag: str(r, "tag"),
+				...(role === "admin" || role === "member" ? { role } : {}),
+			};
+		}),
+		envelopes: all(db, "SELECT id, tag, name FROM envelopes ORDER BY id").map((r) => ({
+			id: str(r, "id"),
+			tag: str(r, "tag"),
+			name: str(r, "name"),
+		})),
+	};
+}
+
+/** The number of the latest import run (0 = none yet). */
+export function latestRun(db: DatabaseSync): number {
+	let max = 0;
+	for (const r of all(db, "SELECT record_id FROM audit_log WHERE table_name = ?", RUN_TABLE)) {
+		const m = /^imp-(\d+)$/.exec(str(r, "record_id"));
+		if (m?.[1] !== undefined) max = Math.max(max, Number(m[1]));
+	}
+	return max;
+}
+
+const KINDS = {
+	entries: { table: "entries", part: "entry" },
+	recurring: { table: "recurring", part: "recurring" },
+	aliases: { table: "aliases", part: "alias" },
+	cards: { table: "cards", part: "card" },
+	accounts: { table: "accounts", part: "account" },
+	moves: { table: "envelope_moves", part: "move" },
+	movements: { table: "money_movements", part: "movement" },
+} as const;
+
+const KIND_NAMES: readonly (keyof typeof KINDS)[] = [
+	"entries",
+	"recurring",
+	"aliases",
+	"cards",
+	"accounts",
+	"moves",
+	"movements",
+];
+
+/** What this run's rows are in the database (not archived), by kind, and the entries' amounts added up. */
+export function readCounts(db: DatabaseSync, run: number): DatabaseCounts {
+	const count = (k: keyof typeof KINDS): number =>
+		num(
+			one(
+				db,
+				`SELECT count(*) AS c FROM ${KINDS[k].table} WHERE id LIKE ? AND archived_at IS NULL`,
+				`imp-${String(run)}-${KINDS[k].part}-%`,
+			),
+			"c",
+		);
+	return {
+		entries: count("entries"),
+		entryCents: num(
+			one(
+				db,
+				"SELECT ifnull(sum(amount_cents), 0) AS s FROM entries WHERE id LIKE ? AND archived_at IS NULL",
+				`imp-${String(run)}-entry-%`,
+			),
+			"s",
+		),
+		aliases: count("aliases"),
+		recurring: count("recurring"),
+		cards: count("cards"),
+		accounts: count("accounts"),
+		moves: count("moves"),
+		movements: count("movements"),
+	};
+}
+
+export interface ApplyResult {
+	readonly run: number;
+	readonly runId: string;
+	/** Rows of an earlier import archived, by table. */
+	readonly archived: Readonly<Record<string, number>>;
+	/** Settings and weekly amounts written (new or updated). */
+	readonly settingsWritten: number;
+	readonly weeklyWritten: number;
+	readonly peopleAdded: number;
+	readonly envelopesAdded: number;
+	/** In words: things kept as they were because the app or the owner made them. */
+	readonly kept: readonly string[];
+	/** In words: rows an earlier import wrote that this file no longer has and that can't be deleted. */
+	readonly stale: readonly string[];
+}
+
+function insert(db: DatabaseSync, table: string, row: Readonly<Record<string, Value>>): void {
+	const cols = Object.keys(row);
+	const values: SQLInputValue[] = cols.map((c) => row[c] ?? null);
+	db.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(
+		...values,
+	);
+}
+
+/**
+ * Writes the plan in one transaction (all or nothing). `now` is the moment the rows are stamped with: passed in, so
+ * a test can fix it.
+ */
+export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyResult {
+	const stamp = now.toISOString();
+	const run = latestRun(db) + 1;
+	const runId = `imp-${String(run)}`;
+	const id = (kind: keyof typeof KINDS, i: number): string => `${runId}-${KINDS[kind].part}-${String(i)}`;
+	const kept: string[] = [];
+	const stale: string[] = [];
+	const archived: Record<string, number> = {};
+	db.exec("BEGIN IMMEDIATE");
+	try {
+		// 1. Archive the previous import's rows (never anyone else's).
+		for (const k of KIND_NAMES) {
+			const t = KINDS[k].table;
+			const set = t === "entries" ? "archived_at = ?, updated_at = ?" : "archived_at = ?";
+			const params: SQLInputValue[] = t === "entries" ? [stamp, stamp] : [stamp];
+			const r = db
+				.prepare(`UPDATE ${t} SET ${set} WHERE id LIKE 'imp-%' AND archived_at IS NULL`)
+				.run(...params);
+			archived[t] = Number(r.changes);
+		}
+
+		// 2. People the household file names and the database lacks.
+		for (const p of plan.peopleToAdd) {
+			insert(db, "people", { id: p.id, name: p.name, role: p.role ?? null, tag: p.tag, created_at: stamp });
+		}
+		const creator = plan.people.find((p) => "role" in p && p.role === "admin")?.id ?? plan.people[0]?.id;
+
+		// 3. Envelopes the plan creates; every envelope's id for the rows below.
+		const envelopeId = new Map<string, string>();
+		let envelopesAdded = 0;
+		for (const e of plan.envelopes) {
+			if (e.existingId !== undefined) {
+				envelopeId.set(e.tag, e.existingId);
+				continue;
+			}
+			if (creator === undefined)
+				throw new ImportConflict(
+					"There is no person to own the new envelopes: the household file needs at least one person.",
+				);
+			const newId = `${runId}-envelope-${e.tag}`;
+			insert(db, "envelopes", {
+				id: newId,
+				name: e.name,
+				tag: e.tag,
+				kind: "budget",
+				cadence: "weekly",
+				created_by: creator,
+				created_at: stamp,
+			});
+			envelopeId.set(e.tag, newId);
+			envelopesAdded++;
+		}
+		const byKey = new Map(plan.envelopes.map((e) => [e.sheetKey, envelopeId.get(e.tag)]));
+		const resolve = (planned: string): string => {
+			const found = planned.startsWith("new:") ? envelopeId.get(planned.slice(4)) : planned;
+			if (found === undefined)
+				throw new ImportConflict(`An envelope the file names ("${planned}") isn't in the plan.`);
+			return found;
+		};
+
+		// 4. Weekly amounts: new ones are written; one an earlier import wrote may change; any other is kept.
+		let weeklyWritten = 0;
+		const weeklyKeys = new Set<string>();
+		for (const w of plan.weeklyAmounts) {
+			const eid = byKey.get(w.sheetKey);
+			if (eid === undefined) continue;
+			const rec = `${eid}|${w.from}`;
+			weeklyKeys.add(rec);
+			const have = one(
+				db,
+				"SELECT cents FROM envelope_weekly_amounts WHERE envelope_id = ? AND effective_from = ?",
+				eid,
+				w.from,
+			);
+			if (have === undefined) {
+				insert(db, "envelope_weekly_amounts", { envelope_id: eid, effective_from: w.from, cents: w.cents });
+				insert(db, "audit_log", {
+					at: stamp,
+					actor_kind: "system",
+					action: "import-create",
+					table_name: WEEKLY_TABLE,
+					record_id: rec,
+				});
+				weeklyWritten++;
+			} else if (num(have, "cents") !== w.cents) {
+				const mine = one(
+					db,
+					"SELECT id FROM audit_log WHERE table_name = ? AND record_id = ?",
+					WEEKLY_TABLE,
+					rec,
+				);
+				if (mine === undefined)
+					kept.push(
+						`The weekly amount for ${w.sheetKey} from ${w.from} was already there and isn't from an import: kept as it is.`,
+					);
+				else {
+					db.prepare(
+						"UPDATE envelope_weekly_amounts SET cents = ? WHERE envelope_id = ? AND effective_from = ?",
+					).run(w.cents, eid, w.from);
+					weeklyWritten++;
+				}
+			}
+		}
+		for (const r of all(
+			db,
+			"SELECT record_id FROM audit_log WHERE table_name = ? AND action = 'import-create'",
+			WEEKLY_TABLE,
+		)) {
+			const rec = str(r, "record_id");
+			if (!weeklyKeys.has(rec))
+				stale.push(
+					`A weekly amount an earlier import wrote (${rec.split("|")[1] ?? "?"}) isn't in this file any more; it can't be deleted, so it stays.`,
+				);
+		}
+
+		// 5. Settings: same idea, marked in the notes.
+		let settingsWritten = 0;
+		const settingKeys = new Set<string>();
+		for (const s of plan.settings) {
+			settingKeys.add(`${s.key}|${s.from}`);
+			const notes = `${s.notes === "" ? "" : `${s.notes} `}[import ${runId}]`;
+			const label = s.label === "" ? s.key : s.label;
+			const have = one(db, "SELECT notes FROM settings WHERE key = ? AND effective_from = ?", s.key, s.from);
+			if (have === undefined) {
+				insert(db, "settings", { key: s.key, effective_from: s.from, value: s.value, label, notes });
+				settingsWritten++;
+			} else if (MARK.test(str(have, "notes"))) {
+				db.prepare(
+					"UPDATE settings SET value = ?, label = ?, notes = ? WHERE key = ? AND effective_from = ?",
+				).run(s.value, label, notes, s.key, s.from);
+				settingsWritten++;
+			} else {
+				kept.push(
+					`The setting ${s.key} from ${s.from} was already there and isn't from an import: kept as it is.`,
+				);
+			}
+		}
+		for (const r of all(db, "SELECT key, effective_from, notes FROM settings")) {
+			const m = MARK.exec(str(r, "notes"));
+			const key = `${str(r, "key")}|${str(r, "effective_from")}`;
+			if (m && m[1] !== String(run) && !settingKeys.has(key)) {
+				stale.push(
+					`The setting ${str(r, "key")} from ${str(r, "effective_from")} was written by an earlier import and isn't in this file any more; it can't be deleted, so it stays.`,
+				);
+			}
+		}
+
+		// 6. Rows with ids of this run.
+		plan.recurring.forEach((r, i) => {
+			insert(db, "recurring", {
+				id: id("recurring", i),
+				name: r.name,
+				amount_cents: r.amountCents,
+				kind: r.kind,
+				paycheck: r.paycheck ?? null,
+				unit: r.unit,
+				every: r.every,
+				weekday: r.unit === "week" ? (r.weekday ?? null) : null,
+				day_of_month: r.unit === "week" || r.lastDay ? null : (r.dayOfMonth ?? null),
+				last_day: r.unit !== "week" && r.lastDay ? 1 : 0,
+				start_date: r.start,
+				end_date: r.end ?? null,
+				shift: r.shift,
+				created_at: stamp,
+			});
+		});
+		plan.aliases.forEach((a, i) => {
+			const core = plan.aliasRows[i];
+			insert(db, "aliases", {
+				id: id("aliases", i),
+				match: a.match,
+				merchant: a.merchant,
+				envelope_id: core?.envelopeId === undefined ? null : resolve(core.envelopeId),
+				owner: core?.owner ?? null,
+				card_payment: core?.cardPayment === true ? 1 : 0,
+				notes: a.notes,
+				created_at: stamp,
+			});
+		});
+		plan.movements.forEach((m, i) => {
+			insert(db, "money_movements", {
+				id: id("movements", i),
+				match: m.match,
+				money_in: m.moneyIn ?? null,
+				money_out: m.moneyOut ?? null,
+				person_id: m.personId ?? null,
+				created_at: stamp,
+			});
+		});
+		plan.cards.forEach((c, i) => {
+			insert(db, "cards", {
+				id: id("cards", i),
+				last4: c.last4,
+				owner: c.owner,
+				from_date: c.from ?? null,
+				to_date: c.to ?? null,
+				notes: c.notes,
+				created_at: stamp,
+			});
+		});
+		for (const a of plan.accounts) {
+			const clash = one(
+				db,
+				"SELECT role, last4 FROM accounts WHERE archived_at IS NULL AND (role = ? OR last4 = ?)",
+				a.role,
+				a.last4,
+			);
+			if (clash !== undefined)
+				throw new ImportConflict(
+					`The database already has an active ${str(clash, "role")} account that isn't from an import. Start from a fresh migrated database (see docs/import.md).`,
+				);
+		}
+		plan.accounts.forEach((a, i) => {
+			insert(db, "accounts", {
+				id: id("accounts", i),
+				role: a.role,
+				last4: a.last4,
+				bank_account_id: `import-${a.role}`,
+				words: JSON.stringify(a.words),
+				balance_cents: a.balanceCents ?? null,
+				available_cents: a.availableCents ?? null,
+				balance_as_of: a.asOf ?? null,
+				created_at: stamp,
+			});
+		});
+		plan.moves.forEach((m, i) => {
+			const from = byKey.get(m.fromKey);
+			const to = byKey.get(m.toKey);
+			if (from === undefined || to === undefined)
+				throw new ImportConflict(
+					`Envelope move row ${String(m.row)} names an envelope that isn't in the plan.`,
+				);
+			insert(db, "envelope_moves", {
+				id: id("moves", i),
+				period_start: m.week,
+				from_envelope_id: from,
+				to_envelope_id: to,
+				cents: m.cents,
+				by_person_id: m.by,
+				made_on: m.madeOn,
+				created_at: stamp,
+			});
+		});
+		for (const e of plan.entries) {
+			const entryId = id("entries", e.seq);
+			insert(db, "entries", {
+				id: entryId,
+				date: e.date,
+				amount_cents: e.cents,
+				status: e.status,
+				source: e.source,
+				confirmed: e.confirmed ? 1 : 0,
+				note: e.note,
+				owner: e.owner,
+				merchant: e.merchant ?? null,
+				movement_kind: e.movementKind ?? null,
+				recurring_id: e.recurringSeq === undefined ? null : id("recurring", e.recurringSeq),
+				scheduled_date: e.scheduledDate ?? null,
+				created_at: stamp,
+				updated_at: stamp,
+			});
+			e.parts.forEach((p, position) => {
+				insert(db, "entry_parts", {
+					entry_id: entryId,
+					position,
+					envelope_id: resolve(p.envelopeId),
+					cents: p.cents,
+				});
+			});
+		}
+
+		// 7. The run itself, so the next one numbers after it.
+		insert(db, "audit_log", {
+			at: stamp,
+			actor_kind: "system",
+			action: "import",
+			table_name: RUN_TABLE,
+			record_id: runId,
+			after: JSON.stringify({
+				entries: plan.entries.length,
+				recurring: plan.recurring.length,
+				aliases: plan.aliases.length,
+				asOf: plan.asOf,
+			}),
+		});
+		const bad = db.prepare("PRAGMA foreign_key_check").all();
+		if (bad.length > 0)
+			throw new ImportConflict(
+				`The rows written don't point at each other correctly (${String(bad.length)} broken link${bad.length === 1 ? "" : "s"}); nothing was saved.`,
+			);
+		db.exec("COMMIT");
+		return {
+			run,
+			runId,
+			archived,
+			settingsWritten,
+			weeklyWritten,
+			peopleAdded: plan.peopleToAdd.length,
+			envelopesAdded,
+			kept,
+			stale,
+		};
+	} catch (e) {
+		db.exec("ROLLBACK");
+		throw e;
+	}
+}

@@ -1,0 +1,395 @@
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { runCommand, type Command, type Outcome } from "../src/run.ts";
+import { count, fakeRepo, migrate, tempDir, write } from "./helpers.ts";
+
+const NOW = new Date("2026-12-04T10:20:30.456Z");
+
+interface World {
+	readonly dir: string;
+	readonly env: string;
+	readonly db: string;
+	readonly reports: string;
+	readonly files: string;
+}
+
+/** A folder with the fake files, a migrated local database and an env file naming them. */
+function world(
+	over: { mismatch?: boolean; extraEnv?: string; skipBank?: boolean; skipDb?: boolean } = {},
+): World {
+	const dir = tempDir();
+	const files = join(dir, "files");
+	const fx = runCommand("fixture", {
+		repoRoot: dir,
+		argv: ["--out", files, ...(over.mismatch ? ["--mismatch"] : [])],
+		shellEnv: {},
+		now: NOW,
+	});
+	expect(fx.exitCode).toBe(0);
+	const db = join(dir, "local.sqlite");
+	if (over.skipDb !== true) {
+		const raw = new DatabaseSync(db);
+		migrate(raw);
+		raw.close();
+	}
+	const reports = join(dir, "reports");
+	const env = join(dir, "import.env");
+	write(
+		env,
+		[
+			`IMPORT_FILE=${join(files, over.mismatch ? "fake-download-mismatch.xlsx" : "fake-download.xlsx")}`,
+			`HOUSEHOLD_FILE=${join(files, "fake-household.json")}`,
+			...(over.skipBank ? [] : [`BANK_LINES_FILE=${join(files, "fake-bank-lines.csv")}`]),
+			`REPORT_DIR=${reports}`,
+			`LOCAL_DB_FILE=${db}`,
+			over.extraEnv ?? "",
+		].join("\n"),
+	);
+	return { dir, env, db, reports, files };
+}
+
+const run = (cmd: Command, w: World, argv: string[] = [], shellEnv: Record<string, string> = {}): Outcome =>
+	runCommand(cmd, { repoRoot: w.dir, envFile: w.env, argv, shellEnv, now: NOW });
+const text = (o: Outcome): string => o.lines.join("\n");
+const rows = (w: World, sql: string): number => {
+	const db = new DatabaseSync(w.db);
+	try {
+		return count(db, sql);
+	} finally {
+		db.close();
+	}
+};
+
+describe("the fixture command", () => {
+	it("writes the fake download, household file and bank lines file, and a mismatch variant", () => {
+		const dir = tempDir();
+		const out = runCommand("fixture", {
+			repoRoot: dir,
+			argv: ["--out", join(dir, "f")],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(out.exitCode).toBe(0);
+		expect(readdirSync(join(dir, "f")).sort()).toEqual([
+			"fake-bank-lines.csv",
+			"fake-download.xlsx",
+			"fake-household.json",
+		]);
+		runCommand("fixture", {
+			repoRoot: dir,
+			argv: ["--out", join(dir, "f"), "--mismatch"],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(existsSync(join(dir, "f", "fake-download-mismatch.xlsx"))).toBe(true);
+		// Same bytes every time: the fixture is built by a script, not by hand.
+		const again = runCommand("fixture", {
+			repoRoot: dir,
+			argv: ["--out", join(dir, "g")],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(
+			readFileSync(join(dir, "g", "fake-download.xlsx")).equals(
+				readFileSync(join(dir, "f", "fake-download.xlsx")),
+			),
+		).toBe(true);
+		expect(again.files).toHaveLength(3);
+	});
+	it("needs a folder, and refuses one inside a repo", () => {
+		expect(runCommand("fixture", { repoRoot: "/", argv: [], shellEnv: {}, now: NOW })).toMatchObject({
+			exitCode: 2,
+		});
+		const repo = fakeRepo();
+		const out = runCommand("fixture", {
+			repoRoot: repo,
+			argv: ["--out", join(repo, "f")],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("inside a git repository");
+		expect(existsSync(join(repo, "f"))).toBe(false);
+	});
+});
+
+describe("run: the fake download passes", () => {
+	const w = world();
+	const out = run("run", w);
+
+	it("loads the local database and ends with PASS and exit code 0", () => {
+		expect(out.exitCode).toBe(0);
+		expect(text(out)).toContain("Import run 1 written to the local database.");
+		expect(text(out)).toContain("PASS: every row is accounted for and every balance agrees.");
+		expect(text(out)).toContain("ok   entries: expected 33, found 33");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+	});
+
+	it("prints the review list and the compare after every run", () => {
+		expect(text(out)).toContain("Review list (10 items to look at");
+		expect(text(out)).toContain("Reconcile compare (a dry run");
+		expect(text(out)).toContain("DIFFERENT: 1 line differs from the Sheet's marks.");
+	});
+
+	it("writes the three reports to the outside folder, readable only by its owner", () => {
+		expect(out.files.map((f) => f.replace(/-\d{4}-.*$/, ""))).toEqual([
+			join(w.reports, "import-report"),
+			join(w.reports, "review-list"),
+			join(w.reports, "compare-report"),
+		]);
+		expect(statSync(w.reports).mode & 0o777).toBe(0o700);
+		for (const f of out.files) {
+			expect(statSync(f).mode & 0o777).toBe(0o600);
+			expect(f).toContain("2026-12-04T10-20-30Z");
+		}
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS: every row");
+		expect(readFileSync(out.files[1] ?? "", "utf8")).toContain("Review list");
+	});
+
+	it("keeps the screen short and the files whole", () => {
+		const screen = text(out).split("\n").length;
+		const file = readFileSync(out.files[2] ?? "", "utf8");
+		expect(file).toContain("Matched: -$725.00");
+		expect(text(out)).toContain("… and 3 more (the full list is in the report file)");
+		expect(screen).toBeLessThan(260);
+	});
+
+	it("says the run can be repeated: a second run archives the first and doubles nothing", () => {
+		const second = run("run", w);
+		expect(second.exitCode).toBe(0);
+		expect(text(second)).toContain("Import run 2 written");
+		expect(text(second)).toContain("33 in entries");
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NULL")).toBe(33);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(66);
+	});
+
+	it("check: the same file against the last run passes, and writes a report", () => {
+		const c = run("check", w);
+		expect(c.exitCode).toBe(0);
+		expect(text(c)).toContain("Checking the file against import run 2.");
+		expect(text(c)).toContain("PASS");
+		expect(c.files[0]).toContain("check-report-");
+	});
+});
+
+describe("run: the mismatch case fails", () => {
+	const w = world({ mismatch: true });
+	const out = run("run", w);
+
+	it("ends with FAIL, the day, the cents and the entries behind it, and exits 1", () => {
+		expect(out.exitCode).toBe(1);
+		const t = text(out);
+		expect(t).toContain(
+			"FAIL: November 2026: 1 day where the balance in the file isn't the balance of the loaded entries.",
+		);
+		expect(t).toContain("2026-11-20: the file says");
+		expect(t).toContain("1234 cents");
+		expect(t).toContain("T2 -$221.35");
+		expect(t).not.toContain("PASS");
+	});
+
+	it("still loads the rows (the check reports; it doesn't decide what to keep) and writes the reports", () => {
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("FAIL: November 2026");
+	});
+
+	it("check exits 1 too", () => {
+		expect(run("check", w).exitCode).toBe(1);
+	});
+});
+
+describe("run: preview and the check on an empty database", () => {
+	it("--no-write loads nothing, even with no database at all", () => {
+		const w = world({ skipDb: true });
+		const out = run("run", w, ["--no-write"]);
+		expect(out.exitCode).toBe(0);
+		expect(text(out)).toContain("Preview only (--no-write): nothing was written to the database.");
+		expect(text(out)).toContain("not checked (no database read-back in this report)");
+		expect(existsSync(w.db)).toBe(false);
+	});
+	it("check before any import skips the database part, in words", () => {
+		const w = world();
+		const out = run("check", w);
+		expect(text(out)).toContain("No import has been loaded yet: the database part of the check is skipped.");
+		expect(out.exitCode).toBe(0);
+	});
+});
+
+describe("compare", () => {
+	it("writes nothing to the database, reports to the folder, and exits 1 on the deliberate difference", () => {
+		const w = world();
+		const out = run("compare", w);
+		expect(out.exitCode).toBe(1);
+		expect(text(out)).toContain("Reconcile compare (a dry run of the app's reconcile; nothing was written)");
+		expect(text(out)).toContain("the bank has -$36.00");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM audit_log")).toBe(0);
+		expect(out.files).toHaveLength(1);
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("Matched: -$725.00");
+	});
+	it("needs the bank lines file, because the Sheet keeps no bank lines", () => {
+		const out = run("compare", world({ skipBank: true }));
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("the Sheet keeps no bank lines");
+	});
+	it("run without bank lines still loads, and says the compare was not run", () => {
+		const out = run("run", world({ skipBank: true }));
+		expect(out.exitCode).toBe(0);
+		expect(text(out)).toContain("No BANK_LINES_FILE: the reconcile compare was not run");
+		expect(text(out)).not.toContain("Reconcile compare (a dry run");
+	});
+	it("reports bank lines it couldn't read, by line number, and goes on", () => {
+		const w = world();
+		write(
+			join(w.files, "fake-bank-lines.csv"),
+			`${readFileSync(join(w.files, "fake-bank-lines.csv"), "utf8")}not a date,thing,-5,posted\n`,
+		);
+		const out = run("compare", w);
+		expect(text(out)).toContain("Note: Bank lines row 29: the date");
+		expect(out.exitCode).toBe(1);
+	});
+});
+
+describe("the guards", () => {
+	it.each(["--remote", "--preview", "--database=x", "--env=prod"])(
+		"refuses %s before reading anything",
+		(flag) => {
+			const w = world();
+			const out = run("run", w, [flag]);
+			expect(out.exitCode).toBe(2);
+			expect(text(out)).toContain("only writes to the local database");
+			expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+			expect(existsSync(w.reports)).toBe(false);
+		},
+	);
+	it("refuses while Cloudflare credentials are set in the shell, for every command", () => {
+		const w = world();
+		for (const cmd of ["run", "check", "compare"] as const) {
+			const out = run(cmd, w, [], { CLOUDFLARE_API_TOKEN: "t0ken-value" });
+			expect(out.exitCode).toBe(2);
+			expect(text(out)).toContain("CLOUDFLARE_API_TOKEN");
+			expect(text(out)).not.toContain("t0ken-value");
+		}
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+		const fx = runCommand("fixture", {
+			repoRoot: w.dir,
+			argv: ["--out", join(w.dir, "z")],
+			shellEnv: { CF_API_TOKEN: "x" },
+			now: NOW,
+		});
+		expect(fx.exitCode).toBe(2);
+	});
+	it("refuses a report folder inside a repo", () => {
+		const repo = fakeRepo();
+		const w = world({ extraEnv: `REPORT_DIR=${join(repo, "reports")}` });
+		const out = run("run", w);
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("The report folder");
+		expect(text(out)).toContain("is inside a git repository");
+		expect(existsSync(join(repo, "reports"))).toBe(false);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+	});
+	it.each([
+		["IMPORT_FILE", "The import file", "x.xlsx"],
+		["HOUSEHOLD_FILE", "The household file", "h.json"],
+		["BANK_LINES_FILE", "The bank lines file", "b.csv"],
+	])("refuses %s inside a repo", (key, what, name) => {
+		const repo = fakeRepo();
+		write(join(repo, name), "x");
+		const w = world({ extraEnv: `${key}=${join(repo, name)}` });
+		const out = run("run", w);
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain(`${what} (`);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+	});
+	it("never opens anything but a local database file", () => {
+		const w = world({ extraEnv: "LOCAL_DB_FILE=postgres://somewhere/db" });
+		const out = run("run", w);
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("doesn't exist");
+	});
+});
+
+describe("problems come back in words, with exit code 2", () => {
+	it("no env file", () => {
+		const out = runCommand("run", {
+			repoRoot: "/",
+			envFile: join(tempDir(), "missing.env"),
+			argv: [],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("There is no env file at");
+		expect(text(out)).toContain("import.env.example");
+	});
+	it("no IMPORT_FILE, or one that doesn't exist", () => {
+		const dir = tempDir();
+		write(join(dir, "a.env"), "REPORT_DIR=" + join(dir, "r"));
+		expect(
+			runCommand("run", {
+				repoRoot: dir,
+				envFile: join(dir, "a.env"),
+				argv: [],
+				shellEnv: {},
+				now: NOW,
+			}).lines.join(" "),
+		).toContain("IMPORT_FILE isn't set");
+		write(join(dir, "b.env"), `IMPORT_FILE=${join(dir, "nope.xlsx")}\nREPORT_DIR=${join(dir, "r")}`);
+		expect(
+			runCommand("run", {
+				repoRoot: dir,
+				envFile: join(dir, "b.env"),
+				argv: [],
+				shellEnv: {},
+				now: NOW,
+			}).lines.join(" "),
+		).toContain("doesn't exist");
+	});
+	it("a file that isn't a spreadsheet", () => {
+		const w = world();
+		write(join(w.files, "fake-download.xlsx"), "not a zip");
+		const out = run("run", w);
+		expect(out.exitCode).toBe(2);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+	});
+	it("a bad household file", () => {
+		const w = world();
+		write(join(w.files, "fake-household.json"), "{oops");
+		expect(text(run("run", w))).toContain("The household file isn't valid JSON.");
+	});
+	it("a bad IMPORT_AS_OF", () => {
+		expect(text(run("run", world({ extraEnv: "IMPORT_AS_OF=yesterday" })))).toContain(
+			"IMPORT_AS_OF in the env file must be a day written YYYY-MM-DD.",
+		);
+	});
+	it("an IMPORT_AS_OF changes the day the statuses are read on", () => {
+		const w = world({ extraEnv: "IMPORT_AS_OF=2026-12-01" });
+		expect(text(run("run", w, ["--no-write"]))).toContain("Download taken on 2026-12-01 (from given)");
+	});
+	it("a database that isn't migrated", () => {
+		const w = world({ skipDb: true });
+		write(w.db, "");
+		new DatabaseSync(w.db).close();
+		const out = run("run", w);
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("isn't migrated");
+	});
+	it("no household file: it still runs, and says what can't be read", () => {
+		const w = world();
+		write(w.env, readFileSync(w.env, "utf8").replace(/HOUSEHOLD_FILE=.*\n/, ""));
+		const out = run("run", w, ["--no-write"]);
+		expect(text(out)).toContain("No HOUSEHOLD_FILE in the env file");
+	});
+});
+
+describe("nothing real in what it prints", () => {
+	it("keeps account digits out of the reports (the fake last 4s are only on the accounts rows)", () => {
+		const w = world();
+		const out = run("run", w);
+		const everything = [text(out), ...out.files.map((f) => readFileSync(f, "utf8"))].join("\n");
+		expect(everything).not.toMatch(/\b(4401|7702|9903)\b/);
+	});
+});

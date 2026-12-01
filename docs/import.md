@@ -1,0 +1,151 @@
+# Importing the spreadsheet history
+
+A one-time tool that reads a download of the old spreadsheet and fills the **local** database with its history, then
+proves nothing was lost on the way and shows what the app's reconcile would have done with the same bank lines.
+
+::: danger Never run on a real download
+This tool has only ever been run on the fictional download that `npm run import:fixture` builds (the Addams
+household). It has **not** been run on a real spreadsheet. The layout rules below came from reading the
+spreadsheet's structure, not from running against its data, so expect surprises on the first real run: that is what
+the review list, the check and the dry-run flag are for. Read the output before you trust any of it.
+:::
+
+## What it does, and what it never does
+
+- **Reads** one `.xlsx` file, plus (optionally) a household file and a bank lines file. Nothing is sent anywhere.
+- **Writes** only to the local D1 database on this computer (the file `wrangler dev` keeps under
+  `apps/worker/.wrangler`). It refuses `--remote` and the like, and refuses to run while Cloudflare credentials are set in
+  the shell. There is no switch to turn that off.
+- **Keeps real files out of git.** The download, the household file and every report must live outside every
+  repository (the script refuses a path inside one), and `.gitignore` also covers the usual names.
+- **Never writes to the spreadsheet, the bank or the live app.** The compare is a dry run.
+- **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017).
+
+## Steps
+
+1. **Download the spreadsheet as Excel.** In the spreadsheet, choose **File > Download > Microsoft Excel (.xlsx)**.
+   Pick this one on purpose: it is the only download that keeps every tab in one file _and_ the look of each cell
+   (dark fill, yellow fill, underline), the notes on cells and the formulas. CSV and PDF downloads lose all of that,
+   and CSV is one tab at a time.
+2. **Move the file out of Downloads** to a folder that is not inside any git repository, for example
+   `~/.config/budget-bob/`. Do not put it in this repository, even temporarily.
+3. **Make the env file.** Copy `scripts/import/import.env.example` to `~/.config/budget-bob/import.env` and fill it in:
+   `IMPORT_FILE` (the download), `HOUSEHOLD_FILE`, and, for the compare, `BANK_LINES_FILE`. `REPORT_DIR` defaults to
+   `~/.config/budget-bob/reports` (created with mode 0700; every report is mode 0600).
+4. **Make the household file.** Copy `scripts/import/household.example.json` to
+   `~/.config/budget-bob/household.json` and fill in what the spreadsheet keeps in its script and not on a tab: the
+   people (id, name, owner tag, role; a child has no role), the bank's words on a statement line, the money movement
+   words, the last 4 of the checking account, the time zone. What is missing is reported, never guessed.
+5. **Make the bank lines file** (only for the compare). The spreadsheet keeps no bank transactions, so this is a CSV
+   from the bank's own download with a header row naming `date`, `description` and `amount`, and optionally `status`
+   (`posted` or `pending`; blank means posted) and `id`. Dates are `YYYY-MM-DD` or `MM/DD/YYYY`; amounts are signed
+   (money out is negative; `(20.00)` and `$1,234.50` are fine). A line that can't be read is listed by row number and
+   skipped.
+6. **Start from a fresh migrated database.** The seed script puts the Addams household in; do not load that and then
+   import over it. Wipe and migrate only:
+
+   ```sh
+   rm -rf apps/worker/.wrangler/state/v3/d1
+   npm run db:migrate:local -w @home-budget/worker
+   ```
+
+7. **Preview first.** Stop `wrangler dev` if it is running (it holds the local database open). The preview reads
+   everything, runs the check, review and compare and writes the reports, but writes nothing to the database:
+
+   ```sh
+   npm run import:run -- --no-write
+   ```
+
+8. **Load it.**
+
+   ```sh
+   npm run import:run
+   ```
+
+9. **Read the result** (below). The screen shows the first 25 items of each list; the full lists are in the report
+   files in the report folder.
+
+Other commands: `npm run import:check` (the file against the last load, writes nothing to the database),
+`npm run import:compare` (only the compare), and `npm run import:fixture -- --out <folder> [--mismatch]` (writes the
+fictional download, household file and bank lines file, to try the whole thing on).
+
+## What you get
+
+**The import report**: every tab, rows in the file = loaded + rejected + left out on purpose, and each rejected or
+left-out row with its reason. Nothing disappears silently.
+
+**The one-time check** ends in one line, `PASS` or `FAIL`, and the exit code is non-zero on `FAIL`:
+
+1. Every row of every tab is accounted for, and the counts add up to what the file has.
+2. What the database holds from this run (counts per kind, and the entries' amounts added up) is what the plan loaded.
+3. For each month tab, the end-of-day balance on every day (the opening balance plus every entry up to that day,
+   envelope placeholders included because the spreadsheet counts them) is compared with the balance the file shows. A
+   difference is printed in cents with the entries behind that day. A month that doesn't open where the one before
+   closed is said, but is not a failure by itself.
+
+**The review list** is what needs a person's eye, printed after every run: tags that look like a known tag, splits
+that don't add up, two owner tags on one entry, notes and bank lines that match no merchant (or a suspect one such as a
+lone "and"), and cells with a fill colour it doesn't know. Nothing in it was changed or guessed.
+
+**The reconcile compare** runs the app's own bank reconcile once, as a dry run, over the imported entries and the bank
+lines, and says what it would do with every one in plain words: matched, added, amount differs, not at bank, or didn't
+post. Where the download kept the cell marks, each outcome is set beside the mark the spreadsheet gave the cell
+(dark fill = cleared, underline = added by reconcile, yellow = amount changed to the bank's) and every difference is
+listed; where it did not, the outcomes come in month-tab order to compare by eye. `npm run import:compare` exits
+non-zero if it found a difference; `npm run import:run` prints the compare but its exit code follows the check alone.
+
+Exit codes: `0` fine, `1` the check failed (or the compare found a difference), `2` it could not run (a guard, a
+missing file, a database that isn't migrated).
+
+## Running it again
+
+Re-running is safe. Every row an import writes has an id starting `imp-<run>-`. A re-run archives every active `imp-`
+row (never deleting) and writes the new file's rows under the next run number, so nothing is doubled and a changed
+file replaces the old one. Rows the app or you made have other ids and are never touched. The same holds for the pieces
+that have no id: a setting an import wrote is marked `[import imp-N]` in its notes and a weekly envelope amount it wrote
+has an audit line; those are updated, and one you made yourself is kept and listed. A setting or weekly amount an
+earlier import wrote that the new file no longer has can't be deleted (Settings and weekly amounts are never deleted);
+the run lists it.
+
+The whole load is one transaction: if the database refuses any row, nothing is saved.
+
+## How it reads the download
+
+- **Month tabs** (named like "December 2026") are a grid with one column per day of the month, the day numbers in row
+  1, one amount per cell below, and a few summary rows under the amounts: a markers row, the opening balance plus
+  money in, money out, and the end-of-day balance. The first amount cell of the first column is the balance carried
+  over, not an entry. The summary rows are found by their formulas; if the download kept values only, at the old
+  fixed rows; if neither, the tab is listed as unreadable and counted as rejected.
+- **A cell's note** is the entry's note. Its look gives the status: a dark fill is cleared (posted), a dark fill with
+  an underline is cleared and added by reconcile (posted, from the bank, confirmed), an underline alone is pending, a
+  yellow fill means the amount was changed to the bank's (posted, confirmed), and no mark is charged, or planned if
+  the day is after the day the file was saved.
+- **Envelope placeholders** (amounts the spreadsheet puts in the grid to hold back an envelope's weekly money) are left
+  out on purpose: the app works out the envelope reserve itself. The check still counts them in the balances.
+- **List tabs** (aliases, recurring items, settings, cards, accounts, envelope moves) are found by their header names
+  wherever they sit on the tab. The settings that live in the spreadsheet's script, not on a tab, come from the
+  household file; the settings the app needs that neither gave are listed.
+- **Reconcile mode:** the app always starts in `dry-run`, whatever the spreadsheet says. The import never switches
+  anything on.
+- **The day of the download** is the day the file says it was saved (in the household time zone), or `IMPORT_AS_OF`
+  in the env file, and decides which unmarked cells are planned and which are charged.
+
+## Known limits
+
+- **Never run on a real download** (see the top of this page).
+- A yellow cell becomes "amount changed" without the earlier amount: the download keeps the new amount only.
+- Colours other than plain, dark and yellow (theme or indexed colours, other fills) are ignored and counted in the
+  review list. A pale yellow is read as yellow; if the real marks are another shade, the review list says how many
+  cells have an unknown fill.
+- Note author prefixes added by a spreadsheet's comment threads are not stripped; if they appear, the review list shows
+  the notes that match nothing.
+- A setting or weekly amount that an earlier import wrote can be changed but never removed.
+- Imported accounts carry a placeholder bank account id (`import-<role>`) until the bank is connected and the real one is set.
+- The app's pages open only for a person whose login matches `people.access_subject`, and the import adds people
+  without one. The local stub login knows two subjects, `dev-gomez` (an Admin) and `dev-morticia` (a Member), so to
+  look at imported data locally, give an Admin and a Member of the household those subjects from `apps/worker`:
+  `npx wrangler d1 execute DB --local --command "UPDATE people SET access_subject = 'dev-gomez' WHERE id = '<admin id>'"`
+  (and `dev-morticia` for the Member), then follow the local steps in `apps/worker/CLAUDE.md`. Local only; never in
+  production, where real subjects are set.
+- Only xlsx files that Excel and the spreadsheet's download produce are supported: no encrypted files, no macros, no zip64,
+  and the reader refuses a file that unpacks past its size limits.

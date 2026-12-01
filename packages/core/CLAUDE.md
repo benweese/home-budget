@@ -95,3 +95,4 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
+- **History import** (`import.ts`, `import/`; `@home-budget/core/import`): the pure part of the one-time spreadsheet import (a read workbook in, a plan, the one-time check, the review list and the reconcile compare out). See `import/CLAUDE.md` and `docs/import.md`.

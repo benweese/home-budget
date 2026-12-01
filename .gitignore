@@ -185,3 +185,12 @@ apps/*/.vitest/
 *.xls
 *.ods
 exports/
+
+# The history import (scripts/import): its env file, household file and reports live outside the repo (see
+# docs/import.md); these keep a stray copy from being committed. The .example files are the only ones kept.
+import.env
+household.json
+import-report-*.txt
+review-list-*.txt
+compare-report-*.txt
+check-report-*.txt

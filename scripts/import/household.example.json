@@ -1,0 +1,26 @@
+{
+	"timeZone": "America/New_York",
+	"people": [
+		{ "id": "person-one", "name": "Person One", "tag": "one", "role": "admin" },
+		{ "id": "person-two", "name": "Person Two", "tag": "two", "role": "member" },
+		{ "id": "child-one", "name": "Child One", "tag": "kid" }
+	],
+	"ownerNames": { "P1": "person-one", "P2": "person-two" },
+	"virtualCardOwner": "person-one",
+	"familyLoanOwedCents": 0,
+	"checkingLast4": "0000",
+	"mortgageWords": ["mortgage"],
+	"paycheckWords": ["payroll"],
+	"bankLineWords": {
+		"virtualCard": { "start": "Virtual card", "marker": "at" },
+		"debitLeads": ["Purchase authorized on"],
+		"cardWord": "Card",
+		"placeCodes": ["XX"],
+		"transferWords": ["Transfer"]
+	},
+	"moneyMovements": [
+		{ "match": "savings transfer", "in": "savings in", "out": "savings out" },
+		{ "match": "allowance", "out": "allowance", "person": "child-one" }
+	],
+	"tagAliases": { "groc": ["grocery"] }
+}
