@@ -8,9 +8,27 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Account takeover
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
-- **Current control:** none at runtime yet (no deployed app).
-- **Gap:** sign-in through Cloudflare Access with MFA, the Access token checked on every request, server-side
+- **Current control:** none at runtime yet (no deployed app). In code, every API route but `/api/health` needs a
+  login, and the role is read from the database on every request (never from the token).
+- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), server-side
   role checks per endpoint, rate limits on sign-in and money endpoints, recovery codes for each user.
+
+## Forged or unsigned login token
+
+- **Risk:** someone calls the API directly with a made-up `Cf-Access-Jwt-Assertion` token (unsigned, signed with the
+  wrong key, another team's or application's token, expired, or with a swapped algorithm such as `none` or HS256) and
+  is treated as a household user.
+- **Current control:** the Worker verifies the token on every request outside local development: RS256 signature
+  against the keys Access publishes for the team domain (picked by `kid`, never from a URL in the token), issuer
+  equal to the team domain, audience containing this application's tag, `exp` and `nbf` with a 60 second tolerance,
+  and a `sub` that matches a known, unarchived person. Anything else is the same 401. A deployment without the two
+  settings (`TEAM_DOMAIN`, `POLICY_AUD`) refuses every sign-in. The unsigned stub login is only on with
+  `AUTH_MODE=stub`, which only the local config and tests set. Unit and route tests cover each check, with
+  generated keys and no network.
+- **Gap:** the Access application's policy and MFA live in Cloudflare and are set by hand; nothing here checks that
+  `AUTH_MODE` is absent from the generated demo and production configs (a CI check for it is still to do); the
+  Worker is also reachable on its own URL if that is left switched on, though without a valid Access token it only
+  answers 401; a stolen valid token works until it expires; no per-person revocation beyond archiving the person.
 
 ## Leaked deploy token
 
