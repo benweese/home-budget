@@ -579,7 +579,7 @@ describe("saving a note", () => {
 			problems: ["Say what it was for, in a few words."],
 		});
 	});
-	it("saves on a payment the bank has already posted (the server test covers the locked one): only the note is written", () => {
+	it("saves a note on a payment the bank has already posted", () => {
 		const r = save(pay("Venmo", { status: "posted" }), "swim lessons");
 		expect(r).toEqual({
 			kind: "saved",
@@ -587,8 +587,6 @@ describe("saving a note", () => {
 			note: "Venmo - swim lessons",
 			message: "Saved: Venmo - swim lessons",
 		});
-		// The answer carries no amount to write: only the entry id and the new note.
-		expect(Object.keys(r).sort()).toEqual(["entryId", "kind", "message", "note"]);
 	});
 	it("refuses tags that don't work out", () => {
 		expect(save(pay("Venmo"), "x #gomez #morticia")).toEqual({

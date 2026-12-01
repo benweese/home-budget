@@ -116,7 +116,7 @@ export interface HouseholdSettings {
 	readonly virtualCardOwner: string;
 	readonly reconcileMode: ReconcileMode;
 	readonly rollCapDays: number;
-	/** The most one purchase may be (Add it refuses at or above it). Optional: a household without the row has no cap here. */
+	/** The optional spending limit for Add it (it refuses at or above it). Optional: a household without the row has no cap here. */
 	readonly sanityCapCents?: number;
 	readonly bankLineWords: BankLineWords;
 }
