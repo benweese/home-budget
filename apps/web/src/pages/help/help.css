@@ -1,0 +1,117 @@
+/* Help and Emergency: fixed words in short cards. One column, a comfortable line length, and a larger text size than
+   the other pages (these are read, not scanned). Colours, sizes and spacing come from the tokens. */
+
+.help {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 44rem;
+}
+.help > * {
+	min-width: 0;
+	margin: 0;
+}
+.help p,
+.help li,
+.help dt,
+.help dd {
+	font-size: var(--hb-text-lg);
+}
+/* These pages are read, so no automatic hyphens: whole words only (a word wider than the line still breaks). */
+.help .card {
+	hyphens: manual;
+}
+.help-intro {
+	color: var(--hb-color-text);
+}
+.help-section,
+.help-breaks {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.help-section > *,
+.help-breaks > * {
+	min-width: 0;
+}
+.help-section h2,
+.help-breaks h2 {
+	margin: 0;
+	font-size: var(--hb-text-xl);
+}
+.help-breaks h2 {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+}
+/* The answer cards inside "What each answer means": a little air between them, their own heading size. */
+.help-section .hb-answer {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.help-section .hb-answer-body {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.help-terms {
+	display: grid;
+	gap: var(--hb-space-4);
+	margin: 0;
+}
+.help-terms dt {
+	font-weight: 700;
+}
+.help-terms dd {
+	margin: var(--hb-space-1) 0 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.help-steps,
+.help-list {
+	margin: 0;
+	padding-inline-start: var(--hb-space-6);
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.help-steps li::marker {
+	font-weight: 700;
+}
+/* The Emergency steps carry the page: a visible border on the card, not colour alone. */
+.help-emergency {
+	border: 2px solid var(--hb-color-border);
+}
+.help-breaks {
+	border: 2px solid var(--hb-color-border);
+}
+.help-more,
+.help-links {
+	grid-column: 1 / -1;
+}
+.help-more {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-5);
+}
+.help-links ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-5);
+}
+/* A short word ("Help") is still a 44 by 44 target. */
+.help-links .hb-footer-link {
+	min-width: var(--hb-target-min);
+	justify-content: center;
+	padding-inline: var(--hb-space-2);
+}
+@media (forced-colors: active) {
+	.help-emergency,
+	.help-breaks {
+		border-color: CanvasText;
+	}
+}

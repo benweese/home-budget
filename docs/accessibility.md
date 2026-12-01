@@ -47,6 +47,8 @@ part of WCAG, so nothing here is described as "compliant".
 - Adding an entry can be undone (Undo covers entries only). Undo is a native button of at least 44px named for its row ("Undo socks, $15.00"); when an entry can't be undone the reason is written beside it, not hidden behind a greyed-out button. The words after an Undo go in a `role="status"` box that is on the page before the words and takes focus (the pressed button leaves with its row).
 - The Move money form (From, To, How much to move?) uses native selects and a text field with visible labels, each named differently from the Add-it form's fields so a screen reader's field list and Voice Control never meet two of the same name. Every mistake is written on its own field (`aria-invalid`, linked with `aria-describedby`, an icon and words) and focus moves to the first one; a refusal or a lost connection is written in the form's `role="status"` box, which is on the page before the words and takes focus. A move writes at once, with no confirmation step: it only ever counts for the week it is made in (the form says which week), and it is reversed by moving the money back.
 
+- The Help and Emergency pages ([Help and Emergency](./help-and-emergency)) are fixed words in named sections, at a larger text size than the other pages. They open even when the data can't be read (the words say "the admin" and a Try again button waits), and the footer links to them stay on Partner's page and the dashboard in every state, including an error.
+
 ### Content
 
 - Plain language; no puns in verdicts, warnings, errors or screen-reader labels.

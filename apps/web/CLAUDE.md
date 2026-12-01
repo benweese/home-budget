@@ -15,7 +15,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Components** (`src/components/`, ADR 0012): Button (no disabled style: `unavailableReason` → aria-disabled +
   linked visible reason; presses blocked; `submit` for forms), LinkButton, TextField, DateField, SelectField (native),
   ChoiceField (native radios), AnswerCard (good / tight / bad / neutral), Banner (info / good / caution / bad),
-  FooterLink, Icon, Avatar / AvatarName / SignedIn (below), DemoLogin (`DemoLoginButton` is one "Log in as <name>" button: the person's avatar on the left, the words beside it), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
+  FooterLink, HelpLinks (the "Help and emergency" footer nav), TextAdmin ("Text <admin>" link + Copy message, shared by Partner's answers and the Help pages), Icon, Avatar / AvatarName / SignedIn (below), DemoLogin (`DemoLoginButton` is one "Log in as <name>" button: the person's avatar on the left, the words beside it), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
   `<details>` menu from 56rem, from the routes' `nav` labels).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
@@ -28,7 +28,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   system colours with a visible ring (`forced-color-adjust: none`, in `components.css`); Smart Invert has no rule (ADR 0010). Draw a new
   badge in `SHAPES`, add its colour pair to ui-tokens' `pairs`, and put it on `/gallery`.
 - **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
-  `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
+  `/reconcile` a stub, `/help` and `/emergency`, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
   only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it (switches: see Data source).
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
@@ -74,3 +74,10 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `moveFormCheck` checks the form before anything is sent (each mistake on its own field, focus to the first one; stale numbers as a status); the data source's `moveBetweenEnvelopes`
   checks again on its own numbers (a refusal comes back as words in the status box, and the numbers are read again). Every press has a request id that a retry of the _same_ move reuses, so a
   lost answer writes once. After a move the cards and the list are read again and the form clears; a move is not an entry, so it is not in Recently added.
+- **Help and Emergency** (`pages/help/`, `/help` and `/emergency`, docs: `docs/help-and-emergency.md`): fixed words in cards, with the admin's name and the "Text" link read from core's
+  `partnerHelp(snapshot)` (through `loadHelp`, which reads Partner's snapshot: the one read both roles may make). All the words are in `help-words.ts` (pure, so a Node test can hold them: no digits, no links,
+  no sentence over 25 words, names only as arguments); never inline words in a component. The name is the admin's from settings or "the admin" (`ADMIN_FALLBACK_NAME`, capitalised with `upperFirst` where a
+  sentence starts with it). The pages open even when the data can't be read: `HelpPage` / `EmergencyPage` take a `load` and show the words with "the admin" plus Try again on an error (only loading shows nothing
+  yet). They are footer links (`HelpLinks`, always rendered at the end of Partner's page and the dashboard, error states too), not in the Switch page menu (no `nav` label on the routes). `BreaksCard` is the "If
+  <app> breaks" card (five steps; the text step is the Text link, or for the admin "Check the bank pull line"); it uses `APP_NAME`, so it follows a rename. The Emergency page only points to "the household
+  emergency password vault": never put a vault's name, address or any credential in the code. Each section is a `HelpSection` (named region, id from `useId`, so the gallery can show several).

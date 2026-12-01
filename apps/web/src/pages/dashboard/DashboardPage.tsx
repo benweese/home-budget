@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
@@ -214,6 +215,7 @@ export function DashboardPage({ source }: { source: DataSource }) {
 				}}
 			/>
 			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} />}
+			<HelpLinks />
 		</div>
 	);
 }

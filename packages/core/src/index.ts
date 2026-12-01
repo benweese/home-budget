@@ -364,9 +364,11 @@ export {
 } from "./payment-notes.ts";
 export { moveFormCheck, type MoveFormCheck, type MoveFormField, type MoveFormInput } from "./move-form.ts";
 export {
+	ADMIN_FALLBACK_NAME,
 	MOVE_STALE,
 	partnerAdd,
 	partnerCheck,
+	partnerHelp,
 	partnerHome,
 	partnerMove,
 	partnerSaveNote,
@@ -394,6 +396,7 @@ export {
 	type PartnerCheckAnswer,
 	type PartnerCheckProblem,
 	type PartnerCheckResult,
+	type PartnerHelp,
 	type PartnerHome,
 	type PartnerPerson,
 	type PartnerSnapshot,

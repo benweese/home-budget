@@ -185,6 +185,48 @@ function adminText(ctx: Context, message: string): AdminText | undefined {
 	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
 }
 
+/** What the pages say when the household has no named admin (or the name is blank): "the admin". */
+export const ADMIN_FALLBACK_NAME = "the admin";
+
+/**
+ * What the Help and Emergency pages need to know about people: who the admin is (by name, from settings), who is
+ * looking, and the "Text <admin>" link. The pages' own words are fixed text; only these facts vary.
+ */
+export interface PartnerHelp {
+	/** `known` is false when the household names no admin (or a blank one): the name is then {@link ADMIN_FALLBACK_NAME}. */
+	readonly admin: { readonly id: string | undefined; readonly name: string; readonly known: boolean };
+	readonly viewer: { readonly id: string; readonly name: string | undefined; readonly isAdmin: boolean };
+	/** The text-message link for a Member; none for the admin (nobody to text) or when no admin is named. */
+	readonly textAdmin?: AdminText;
+}
+
+/**
+ * The facts for Help and Emergency. Never throws: these are the pages someone opens when things look wrong, so a
+ * snapshot with no admin or an unknown viewer still answers (with "the admin", and no text link).
+ */
+export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
+	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+	const admin = snapshot.people.find((p) => p.role === "admin" && p.name.trim() !== "");
+	const viewerFacts = {
+		id: snapshot.viewerId,
+		name: viewer?.name,
+		isAdmin: admin !== undefined && admin.id === snapshot.viewerId,
+	};
+	if (admin === undefined) {
+		return { admin: { id: undefined, name: ADMIN_FALLBACK_NAME, known: false }, viewer: viewerFacts };
+	}
+	const name = admin.name.trim();
+	const message = `Hi ${name}, I need help with the budget app.`;
+	const href = smsHref(snapshot.adminSmsLink, message);
+	return {
+		admin: { id: admin.id, name, known: true },
+		viewer: viewerFacts,
+		...(viewerFacts.isAdmin
+			? {}
+			: { textAdmin: { label: `Text ${name}`, message, ...(href === undefined ? {} : { smsHref: href }) } }),
+	};
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Home
 
