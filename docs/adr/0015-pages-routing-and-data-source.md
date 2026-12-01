@@ -19,7 +19,20 @@ Partner's page is the first real screen. It needs a path per page, and it must r
 - **Switch page:** a route with a `nav` label is listed in the header's "Switch page" navigation, driven by the
   registry (`navLinks`). Phone width: a compact row of plain links. From 56rem: a native `<details>` menu (Escape and
   leaving it close it). Links are real `<a href>` (they keep the query string); a plain click changes the page
-  without a reload and moves focus to `main`.
+  without a reload and moves focus to `main`. The registry is the one source of the menu: a route has either a `nav`
+  label or a written `navExcluded` reason (the landing, Help and Emergency as footer links, the gallery), and a test
+  holds every route to one or the other. `audience: "admin"` offers a page only to the admin (Reconcile; a role not yet
+  known, or a session that can't be read, is offered nothing admin-only; the page checks the role itself too, so a
+  typed address never opens it for a Member). `desktopOnly` marks a page that needs a wide screen: the phone's row of
+  links leaves it out, and from 56rem the menu lists it. Both Dashboard and Can I spend this? are offered to both roles
+  (the dashboard has a Member variant).
+- **Desktop-only pages:** `DesktopOnly` puts the page and a "This screen is desktop only" card in the page together
+  and CSS shows one: below 56rem the card (what is going on in plain words and links to the pages that fit a phone),
+  from 56rem the page. No script measures the screen, so nothing flashes. The 56rem is the same width the menu and
+  the dashboard's desktop-only widgets use. Only the admin ever gets the card: a Member opening `/reconcile` is told
+  "Not available" on any screen.
+- **Between the two layouts:** Partner's page has "Open the dashboard" for the admin only (a Member has no dashboard
+  link there), and the dashboard has "Open Can I spend this?" (`LayoutLink`). Addresses come from `paths.ts`.
 - **A page = a controller + components.** The controller (`createSpendController`) holds the page's signals and
   talks to the `DataSource`; every money rule is `@home-budget/core` (parse the amount, `partnerHome`,
   `partnerCheck`); components only show signals. Tests drive the controller in Node and the page in a browser.

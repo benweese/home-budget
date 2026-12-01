@@ -1,0 +1,13 @@
+/**
+ * The address of each page a link or a redirect names. `routes.tsx` is where a page is registered; a page's own
+ * component imports its neighbours' addresses from here instead of repeating the strings (a test checks every
+ * address here is a real route).
+ */
+export const PATHS = {
+	home: "/",
+	dashboard: "/dashboard",
+	spend: "/spend",
+	reconcile: "/reconcile",
+	help: "/help",
+	emergency: "/emergency",
+} as const;

@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
+import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { getDataSource } from "./data/index.ts";
 import type { DataSource, Role } from "./data/data-source.ts";
@@ -15,14 +16,15 @@ import { loadHelp } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
+import { PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
 /** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard with Switch page. */
 export const landingByRole: Readonly<Record<Role, string>> = {
-	member: "/spend",
-	admin: "/spend",
+	member: PATHS.spend,
+	admin: PATHS.spend,
 };
 
 /** `/`: reads who is using the app, then replaces itself with that person's page (Back doesn't return here). */
@@ -79,11 +81,22 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
-/** The Reconcile stub: needs to know the role first (the admin sees the stub, anyone else "Not available"). */
+/**
+ * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
+ * screen is desktop only" instead); anyone else gets "Not available" on any screen, with no hint of the page.
+ */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadSession = useCallback(() => load().then((source) => source.session()), [load]);
 	const [state, retry] = useLoaded(loadSession);
-	if (state.kind === "ready") return <ReconcilePage role={state.value.role} />;
+	if (state.kind === "ready") {
+		const page = <ReconcilePage role={state.value.role} />;
+		if (state.value.role !== "admin") return page;
+		return (
+			<DesktopOnly title="Reconcile" links={ADMIN_PHONE_LINKS}>
+				{page}
+			</DesktopOnly>
+		);
+	}
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Reconcile</h1>
@@ -110,11 +123,48 @@ export function EmergencyRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 export const routes: readonly Route[] = [
-	{ path: "/", title: APP_NAME, render: () => <Landing /> },
-	{ path: "/dashboard", title: "Dashboard", nav: "Dashboard", render: () => <DashboardRoute /> },
-	{ path: "/spend", title: "Can I spend this?", nav: "Can I spend this?", render: () => <SpendRoute /> },
-	{ path: "/help", title: "Help", render: () => <HelpRoute /> },
-	{ path: "/emergency", title: "Emergency", render: () => <EmergencyRoute /> },
-	{ path: "/reconcile", title: "Reconcile", render: () => <ReconcileRoute /> },
-	{ path: "/gallery", title: "Component gallery", render: () => <Gallery /> },
+	{
+		path: PATHS.home,
+		title: APP_NAME,
+		navExcluded: "Redirects each person to their landing page",
+		render: () => <Landing />,
+	},
+	{
+		path: PATHS.dashboard,
+		title: "Dashboard",
+		nav: "Dashboard",
+		render: () => <DashboardRoute />,
+	},
+	{
+		path: PATHS.spend,
+		title: "Can I spend this?",
+		nav: "Can I spend this?",
+		render: () => <SpendRoute />,
+	},
+	{
+		path: PATHS.reconcile,
+		title: "Reconcile",
+		nav: "Reconcile",
+		audience: "admin",
+		desktopOnly: true,
+		render: () => <ReconcileRoute />,
+	},
+	{
+		path: PATHS.help,
+		title: "Help",
+		navExcluded: "A footer link on Partner's page and the dashboard (HelpLinks)",
+		render: () => <HelpRoute />,
+	},
+	{
+		path: PATHS.emergency,
+		title: "Emergency",
+		navExcluded: "A footer link on Partner's page and the dashboard (HelpLinks)",
+		render: () => <EmergencyRoute />,
+	},
+	{
+		path: "/gallery",
+		title: "Component gallery",
+		navExcluded: "A developer page: not for the household",
+		render: () => <Gallery />,
+	},
 ];

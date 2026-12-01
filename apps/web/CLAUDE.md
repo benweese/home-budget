@@ -16,7 +16,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   linked visible reason; presses blocked; `submit` for forms), LinkButton, TextField, DateField, SelectField (native),
   ChoiceField (native radios), AnswerCard (good / tight / bad / neutral), Banner (info / good / caution / bad),
   FooterLink, HelpLinks (the "Help and emergency" footer nav), TextAdmin ("Text <admin>" link + Copy message, shared by Partner's answers and the Help pages), Icon, Avatar / AvatarName / SignedIn (below), DemoLogin (`DemoLoginButton` is one "Log in as <name>" button: the person's avatar on the left, the words beside it), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
-  `<details>` menu from 56rem, from the routes' `nav` labels).
+  `<details>` menu from 56rem, from the routes' `nav` labels; the row leaves out `desktopOnly` pages), DesktopOnly (the "This screen is desktop only" card, below), LayoutLink (the link between the two layouts).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
 - **Avatars** (`components/Avatar.tsx`, pure helpers in `src/avatar-model.ts`): `Avatar` draws a person as a round 2rem inline-SVG badge: one of
@@ -28,9 +28,16 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   system colours with a visible ring (`forced-color-adjust: none`, in `components.css`); Smart Invert has no rule (ADR 0010). Draw a new
   badge in `SHAPES`, add its colour pair to ui-tokens' `pairs`, and put it on `/gallery`.
 - **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
-  `/reconcile` a stub, `/help` and `/emergency`, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
+  `/reconcile` a stub, `/help` and `/emergency`, `/gallery`); `src/router.ts` is the path signal; `src/paths.ts` holds the addresses a link names. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
   only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it (switches: see Data source).
+- **The menu and desktop-only pages** (`routes.tsx`, `route-match.ts`, `components/DesktopOnly.tsx`, `LayoutLink.tsx`): the routes table is the one source of the "Switch page" menu. Every route has
+  a `nav` label or a `navExcluded` reason (a test enforces it, and that every menu entry matches a real route); `audience: "admin"` keeps a page out of a Member's menu (`navLinks(routes, path, role)`;
+  the role comes from the session read in `App`, and an unknown role gets nothing admin-only); `desktopOnly: true` (Reconcile) drops it from the phone's row. A desktop-only page is wrapped
+  in `DesktopOnly` where the role is known (`ReconcileRoute`, admin only; a Member gets "Not available" on any screen): the page and the card are both in the DOM and CSS picks one at 56rem
+  (`display: none`, so no flash, nothing doubled for a screen reader). The page-level `h1` shows on both. `LayoutLink`: "Open the dashboard" on Partner's page (admin only) and "Open Can I spend
+  this?" on the dashboard. Tests: `test/components/menu.test.tsx`, `test/route-match.test.ts`, `test/desktop-only-css.test.ts`. `resetDataSource()` (data/index.ts) is for tests that open the whole shell as
+  different people.
 - **Dashboard chart:** hand-drawn SVG (`pages/dashboard/BalanceChart.tsx`; pure geometry in `chart-geometry.ts`, the day
   table in `chart-rows.ts`). Geometry only through SVG attributes, never `style=` (the CSP). Desktop-only widgets
   (`layout[].mobile === false`) are `display: none` below 56rem. The chart follows text size up to 200%.

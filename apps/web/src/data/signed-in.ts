@@ -11,7 +11,11 @@ export function personOfSession(session: Session): AvatarPerson | undefined {
 	return { id: session.personId, name, avatar: session.avatars[session.personId] ?? null };
 }
 
-/** Reads the session and names the person; undefined when it can't be read (the header just shows nothing). */
-export async function signedInPerson(): Promise<AvatarPerson | undefined> {
-	return personOfSession(await (await getDataSource()).session());
+/** Reads the session; undefined when it can't be read (the header shows no name, the menu offers only the common pages). */
+export async function readSession(): Promise<Session | undefined> {
+	try {
+		return await (await getDataSource()).session();
+	} catch {
+		return undefined;
+	}
 }

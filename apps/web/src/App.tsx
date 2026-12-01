@@ -7,7 +7,8 @@ import { DemoLoginBar } from "./components/DemoLogin.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import type { AvatarPerson } from "./avatar-model.ts";
-import { signedInPerson } from "./data/signed-in.ts";
+import type { Role } from "./data/data-source.ts";
+import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE } from "./data/index.ts";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
 import { matchRoute, navLinks } from "./route-match.ts";
@@ -22,14 +23,14 @@ export function App() {
 	const title = route === undefined ? "Page not found" : route.title;
 
 	const [person, setPerson] = useState<AvatarPerson | undefined>(undefined);
+	const [role, setRole] = useState<Role | undefined>(undefined);
 	useEffect(() => {
 		let live = true;
-		signedInPerson().then(
-			(p) => {
-				if (live) setPerson(p);
-			},
-			() => undefined,
-		);
+		void readSession().then((session) => {
+			if (!live || session === undefined) return;
+			setPerson(personOfSession(session));
+			setRole(session.role);
+		});
 		return () => {
 			live = false;
 		};
@@ -51,7 +52,7 @@ export function App() {
 			</a>
 			<header class="site-header">
 				<p class="app-name">{APP_NAME}</p>
-				<SiteNav links={navLinks(routes, currentPath.value)} />
+				<SiteNav links={navLinks(routes, currentPath.value, role)} />
 				{person !== undefined && (
 					<div class="site-person">
 						<SignedIn person={person} />

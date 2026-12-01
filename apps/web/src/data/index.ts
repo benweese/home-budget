@@ -44,3 +44,8 @@ export function getDataSource(search: string = location.search): Promise<DataSou
 	}
 	return shared;
 }
+
+/** Forgets the shared source, as a fresh page load would (tests that open the whole app as different people). */
+export function resetDataSource(): void {
+	shared = undefined;
+}

@@ -638,7 +638,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 	await open();
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 	const stops: string[] = [];
-	for (let i = 0; i < 14; i++) {
+	for (let i = 0; i < 15; i++) {
 		await userEvent.tab();
 		const el = document.activeElement;
 		if (el === null || el === document.body) break;
@@ -649,7 +649,8 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
-	expect(stops.slice(0, 8)).toEqual([
+	expect(stops.slice(0, 9)).toEqual([
+		"Open Can I spend this?",
 		"Reconcile",
 		"Show the numbers",
 		"More envelopes (2)",
