@@ -35,6 +35,13 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   amount, a 2–3 part split from one source, then amount differs), one-to-one, closest dates first (the split
   pass goes in record order), within `RECONCILE_TOLERANCE_DAYS`. Entries are any `RecordEntry` (id, date, cents,
   note). `postedThrough`, `balanceCheck` and `reconcileWindowStart` set up a run. Nothing here writes.
+- **Canonical merchants:** `resolveMerchant(text, aliases, movements, ctx)` gives one canonical name (an alias's merchant,
+  or a movement kind / `set-aside`) or why not; `canonicalizeAll(bankLines, entries, aliases, movements, ctx)` does
+  every line and note and returns `cleanupList` (unresolved or suspect names grouped by name: `no-match`,
+  `suspect-name`, `boilerplate`, `ambiguous-alias`) for the future cleanup wizard; `withCanonical` sets
+  `canonical` on bank items / entries. `reconcileMatch` compares canonical names first (both present: equal =
+  same, different = not); the word fallback runs only when one side has none, and never for a useless note name
+  (`nameProblem`, `fallbackNoteWords`). The word matching itself is not to be made smarter: fix names instead.
 - **Reconcile placement:** `placementDates(bankItems, match, paycheckWords, words)` gives each posted bank item its
   day: weekend / holiday spread by count in bank order, paychecks and splits kept, card lines moved to their purchase
   day when it's in another envelope week (`spreadPostings`, `purchaseDate`, `postingCoveredDays`).
@@ -53,4 +60,10 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
   pulls this week / log for a past week), `envelopeCovers` (what goes around cash flow), `spendAnswer` (stale →
   ask; cash flow first). Nothing here moves money.
+- **Forecast:** `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
+  balance plus entries (Posted by today are already in it; unposted ones dated before today count today, `pastDue`),
+  recurring occurrences no entry stands for (entries name `{ itemId, scheduled }`), the set-aside item at the `set_aside`
+  setting in force, and `envelopeReserve` on each period's first day (today when it has passed). Days carry flags, their
+  lines and `balances` / `mortgage` in the shapes `checkCashFlow` reads. `scariestDay`, `nextPayday`, `daysUnder`;
+  `latestSpendDate(today)` is the last purchase date whose horizon the forecast reaches.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
