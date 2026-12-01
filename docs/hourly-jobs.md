@@ -31,8 +31,12 @@ All three are optional: a key with no value in force uses its default. Like ever
 | `backup_hour`     | one hour, 0–23                           | `4`              |
 
 The household time zone is `time_zone`. `reconcile_mode` gates the pulls: `off` runs none, `dry-run` runs them and
-records them as dry runs, `live` runs them. The health check and the backup run in every mode. A bad value stops the
-tick with a plain message (it is not silently ignored), and the next hour tries again.
+records them as dry runs, `live` runs them. The health check and the backup run in every mode. Switching `off` to `live` (or `dry-run`) within six hours after a pull slot fires one catch-up pull at the next hourly tick.
+
+**A bad value never stops the other jobs.** Each key is read on its own: a bad `reconcile_mode` (missing, or not one
+of the three) means `off` (no pulls), and a bad hour or hour list uses that key's default. A `config-error` line in the
+audit log names the key (never the value), once a day per key. Only a missing or unknown time zone stops the tick, since
+nothing can be scheduled without one.
 
 ## How "due" is decided
 
@@ -46,6 +50,8 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
 - **Fall back:** the repeated hour has the same date and hour both times, so it is the same slot: it runs once.
 - **A missed hour:** the next tick finds the slot still due and runs it, marked as caught up (inside the six hours).
 - **Two ticks in one hour:** the second finds the slot already run.
+- **A slot recorded in the future** (a dev tick at a far-away moment, or a time zone change) is ignored: only slots up to the
+  household's current local slot count as "last run".
 - **Half-hour zones:** the tick's local hour decides, so a tick at :30 local works the same way.
 - **At most four pulls a day:** the schedule is refused with more than four pull hours or a repeated hour.
 
@@ -57,7 +63,8 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
   Settings, runs what is due, records it) and `bodies.ts` (the stubs).
 - **The record is the audit log**, no new table: one system line per run, table `scheduled_job`, record id
   `<job>@<slot>`, details in the line. The newest line per job is what it last ran for. A slot is claimed with a
-  conditional insert before its body runs, so two triggers at once run it once.
+  conditional insert before its body runs, so two triggers at once run it once. A body that throws is recorded as a
+  `failed@<job>@<slot>` line (append-only; the claim line stays) and the rest of the tick still runs.
 
 ## Trying it locally
 
@@ -65,10 +72,11 @@ With the local server running, an Admin can run one tick at any moment. The Work
 POST with an `X-Now` header such as `2026-03-08T14:00:00Z`.
 
 `POST /api/dev/run-jobs` does what the Cron Trigger does at the `X-Now` moment and answers with what ran. It exists
-only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere else it is a 404, even for an Admin.
+only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere else it is a 404 for everyone who is signed in. The
+`X-Now` moment must be within six hours of the real time (else 400), so a far-future slot can't be planted.
 
 ## Known limits
 
-- The bodies are stubs; a failed real run's retry rules are settled when the real bodies land.
+- The bodies are stubs; a failed run is recorded but not retried (the next slot runs as usual); retry rules are settled when the real bodies land.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
 - The Settings page doesn't list the three new keys until it reads them; until then they are set as plain Settings rows.

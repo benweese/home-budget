@@ -19,3 +19,8 @@ export function wouldRun(job: DueJob): string {
 			return "Would write the nightly backup.";
 	}
 }
+
+/** What running a job does. Stubs do nothing; a real body (a pull, a backup) goes here and may throw. */
+export type JobBody = (job: DueJob) => Promise<void>;
+
+export const runStubBody: JobBody = () => Promise.resolve();

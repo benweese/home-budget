@@ -135,7 +135,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
   and runs what is due. The bodies (`bodies.ts`) are stubs that only say what they would do: no SimpleFIN, no network.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
-  `<job>@<slot>`; the newest per job is "last run". A slot is claimed with a conditional insert before it runs.
-- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 unless `NOW_OVERRIDE=allowed`.
+  `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
+  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad
+  Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
+- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role) unless `NOW_OVERRIDE=allowed`;
+  400 when the moment is more than 6 hours from the real time.
 - The Cron Trigger is production wiring and is not in `wrangler.jsonc`; when it is added it is `0 * * * *`.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.

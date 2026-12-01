@@ -7,25 +7,31 @@
  *   `<job>@<slot>` (e.g. `pull@2026-03-08T09`), action `would-run` (a dry-run pull is `dry-run`), the details in
  *   `after`. The newest `record_id` per job is "what it last ran for" (`lastRuns`), so the log is also the memory.
  * - **A slot is claimed before it runs**: the line goes in with a conditional INSERT (only when no line for that slot
- *   exists), so a second trigger in the same hour, or two at once, finds it taken and skips it. A real body that fails
- *   records its own failure; retrying a failed run is its design to settle.
+ *   exists), so a second trigger in the same hour, or two at once, finds it taken and skips it. A body that throws is
+ *   recorded as a `failed` line (`failed@<job>@<slot>`, append-only) and the rest of the tick still runs. A failed slot is
+ *   not retried (a known limit; the next slot runs as usual).
+ * - **Future slots are ignored**: "last ran" only looks at slots up to the household's current local slot, so a dev tick
+ *   at a far-future moment or a time zone change can't switch a job off.
  * - **Settings** (all optional; the default applies when a key has no value in force): `job_pull_hours` (JSON list of 1
  *   to 4 local hours, default `[3, 9, 15, 21]`), `job_health_hour` (default 6), `backup_hour` (default 4). The mode is
- *   `reconcile_mode` (required, like everywhere else).
+ *   `reconcile_mode` (a missing or bad one means `off`: no pulls). A bad Setting never stops the other jobs: it falls
+ *   back and a `config-error` line (`config-error@<key>@<local date>`, the key only, never the value) says so.
  */
 
 import {
 	DEFAULT_JOB_SCHEDULE,
 	dueJobs,
+	momentInZone,
 	parseHour,
 	parsePullHours,
+	slotKey,
 	type DueJob,
 	type IsoDate,
 	type JobKind,
 	type JobSchedule,
 	type LastRuns,
 } from "@home-budget/core";
-import { and, desc, eq, like, sql } from "drizzle-orm";
+import { and, desc, eq, like, lte, sql } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -36,7 +42,7 @@ import {
 	type ReconcileMode,
 	type SettingRow,
 } from "../db/settings.ts";
-import { wouldRun } from "./bodies.ts";
+import { runStubBody, wouldRun, type JobBody } from "./bodies.ts";
 
 /** The Settings keys the dispatcher reads (the reconcile mode is `SETTING_KEYS.reconcileMode`). */
 export const JOB_SETTING_KEYS = {
@@ -48,47 +54,73 @@ export const JOB_SETTING_KEYS = {
 /** The `table_name` of a run's audit line. */
 export const JOB_RECORD_TABLE = "scheduled_job";
 
-/** The household's job schedule in force on a day: Settings, or the default for any key without a value. */
-export function jobScheduleFrom(rows: readonly SettingRow[], day: IsoDate): JobSchedule {
-	const pulls = settingOn(rows, JOB_SETTING_KEYS.pullHours, day);
-	const health = settingOn(rows, JOB_SETTING_KEYS.jobHealthHour, day);
-	const backup = settingOn(rows, JOB_SETTING_KEYS.backupHour, day);
+/**
+ * The household's job schedule in force on a day: Settings, or the default for any key without a value. A key whose
+ * value is bad also gets its default, and `onBad` hears which key (the other keys are read as usual), so one bad Setting
+ * never stops the jobs that don't depend on it.
+ */
+export function jobScheduleFrom(
+	rows: readonly SettingRow[],
+	day: IsoDate,
+	onBad: (key: string) => void = () => undefined,
+): JobSchedule {
+	const read = <T>(key: string, parse: (value: string) => T, fallback: T): T => {
+		const row = settingOn(rows, key, day);
+		if (row === undefined) return fallback;
+		try {
+			return parse(row.value);
+		} catch {
+			onBad(key);
+			return fallback;
+		}
+	};
 	return {
-		pullHours:
-			pulls === undefined
-				? DEFAULT_JOB_SCHEDULE.pullHours
-				: parsePullHours(pulls.value, JOB_SETTING_KEYS.pullHours),
-		jobHealthHour:
-			health === undefined
-				? DEFAULT_JOB_SCHEDULE.jobHealthHour
-				: parseHour(health.value, JOB_SETTING_KEYS.jobHealthHour),
-		backupHour:
-			backup === undefined
-				? DEFAULT_JOB_SCHEDULE.backupHour
-				: parseHour(backup.value, JOB_SETTING_KEYS.backupHour),
+		pullHours: read(
+			JOB_SETTING_KEYS.pullHours,
+			(v) => parsePullHours(v, JOB_SETTING_KEYS.pullHours),
+			DEFAULT_JOB_SCHEDULE.pullHours,
+		),
+		jobHealthHour: read(
+			JOB_SETTING_KEYS.jobHealthHour,
+			(v) => parseHour(v, JOB_SETTING_KEYS.jobHealthHour),
+			DEFAULT_JOB_SCHEDULE.jobHealthHour,
+		),
+		backupHour: read(
+			JOB_SETTING_KEYS.backupHour,
+			(v) => parseHour(v, JOB_SETTING_KEYS.backupHour),
+			DEFAULT_JOB_SCHEDULE.backupHour,
+		),
 	};
 }
 
-function modeFrom(rows: readonly SettingRow[], day: IsoDate): ReconcileMode {
+/** `reconcile_mode` in force, or `off` (no pulls) when it is missing or not live / dry-run / off; `onBad` hears it. */
+function modeOrOff(rows: readonly SettingRow[], day: IsoDate, onBad: (key: string) => void): ReconcileMode {
 	const row = settingOn(rows, SETTING_KEYS.reconcileMode, day);
-	if (row === undefined)
-		throw new RangeError(`Setting "${SETTING_KEYS.reconcileMode}" has no value in force on ${day}`);
-	const mode = RECONCILE_MODES.find((m) => m === row.value);
+	const mode = RECONCILE_MODES.find((m) => m === row?.value);
 	if (mode === undefined) {
-		throw new RangeError(
-			`Setting "${SETTING_KEYS.reconcileMode}" must be live, dry-run or off, got ${JSON.stringify(row.value)}`,
-		);
+		onBad(SETTING_KEYS.reconcileMode);
+		return "off";
 	}
 	return mode;
 }
 
-/** The slot each job last ran for, from the audit log. */
-export async function loadLastRuns(db: Db): Promise<LastRuns> {
+/**
+ * The slot each job last ran for, from the audit log: its newest line at or before `current` (the household's local slot
+ * right now). A slot later than that (a dev tick at a far-future moment, or a time zone change) is ignored, so it can't
+ * switch a job off until that moment arrives.
+ */
+export async function loadLastRuns(db: Db, current: string): Promise<LastRuns> {
 	const newest = async (job: JobKind): Promise<string | undefined> => {
 		const [row] = await db
 			.select({ recordId: t.auditLog.recordId })
 			.from(t.auditLog)
-			.where(and(eq(t.auditLog.tableName, JOB_RECORD_TABLE), like(t.auditLog.recordId, `${job}@%`)))
+			.where(
+				and(
+					eq(t.auditLog.tableName, JOB_RECORD_TABLE),
+					like(t.auditLog.recordId, `${job}@%`),
+					lte(t.auditLog.recordId, `${job}@${current}`),
+				),
+			)
 			.orderBy(desc(t.auditLog.recordId))
 			.limit(1);
 		return row?.recordId.slice(job.length + 1);
@@ -111,22 +143,27 @@ export interface TickResult {
 	readonly date: string;
 	readonly hour: number;
 	readonly timeZone: string;
+	/** The mode the tick used: `off` when `reconcile_mode` was bad. */
 	readonly mode: ReconcileMode;
 	/** The jobs that ran (claimed their slot and ran their body). */
 	readonly ran: readonly RanJob[];
 	/** The jobs that were due but whose slot another trigger had already taken. */
 	readonly taken: readonly DueJob[];
+	/** Settings keys that had a bad (or, for the mode, missing) value and were replaced by their fallback. */
+	readonly configErrors: readonly string[];
 }
 
 export interface RanJob {
 	readonly job: DueJob;
-	readonly action: "would-run" | "dry-run";
+	readonly action: "would-run" | "dry-run" | "failed";
 	readonly message: string;
 }
 
-/** Claims the job's slot in the audit log, unless a line for it exists. True when this call took it. */
-async function claim(db: Db, job: DueJob, action: string, after: string, at: string): Promise<boolean> {
-	const recordId = `${job.job}@${job.slot}`;
+/**
+ * Appends a system line for `recordId`, unless a line for it exists. True when this call wrote it. Lines are append-only:
+ * a claim, a failure or a config error is never changed or removed.
+ */
+async function record(db: Db, recordId: string, action: string, after: string, at: string): Promise<boolean> {
 	const inserted = await db
 		.insert(t.auditLog)
 		.select(
@@ -138,16 +175,34 @@ async function claim(db: Db, job: DueJob, action: string, after: string, at: str
 }
 
 /**
- * One hourly tick at `now`: runs whatever is due at the household's local time and records it. Throws (loudly) on a
- * bad time zone, schedule or mode in Settings; the Worker logs it and the next tick tries again.
+ * One hourly tick at `now`: runs whatever is due at the household's local time and records it.
+ *
+ * A bad value for one Setting (the reconcile mode, or one job hour) never stops the jobs that don't depend on it: that
+ * key falls back (the mode to `off`, so no pulls; an hour to its default) and a `config-error` line names the key, once a
+ * day, never the value. Only a bad time zone throws: nothing can be scheduled without one. A body that throws is recorded
+ * (`failed@<job>@<slot>`) and the rest of the tick still runs; a failed slot is not retried.
  */
-export async function runDueJobs(db: Db, now: Date): Promise<TickResult> {
+export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody): Promise<TickResult> {
 	const rows = await db.select().from(t.settings);
 	const { timeZone, today } = clockAt(now, false, rows);
-	const mode = modeFrom(rows, today);
-	const schedule = jobScheduleFrom(rows, today);
-	const lastRuns = await loadLastRuns(db);
+	const at = now.toISOString();
+	const bad = new Set<string>();
+	const onBad = (key: string): void => void bad.add(key);
+	const mode = modeOrOff(rows, today, onBad);
+	const schedule = jobScheduleFrom(rows, today, onBad);
+	const here = momentInZone(now, timeZone);
+	const lastRuns = await loadLastRuns(db, slotKey(here.date, here.hour));
 	const due = dueJobs({ now, timeZone, schedule, mode, lastRuns });
+	const configErrors = [...bad];
+	for (const key of configErrors) {
+		await record(
+			db,
+			`config-error@${key}@${due.date}`,
+			"config-error",
+			JSON.stringify({ key, fallback: key === SETTING_KEYS.reconcileMode ? "off" : "default" }),
+			at,
+		);
+	}
 	const ran: RanJob[] = [];
 	const taken: DueJob[] = [];
 	for (const job of due.jobs) {
@@ -163,8 +218,24 @@ export async function runDueJobs(db: Db, now: Date): Promise<TickResult> {
 			stub: true,
 			message,
 		});
-		if (await claim(db, job, action, after, now.toISOString())) ran.push({ job, action, message });
-		else taken.push(job);
+		if (!(await record(db, `${job.job}@${job.slot}`, action, after, at))) {
+			taken.push(job);
+			continue;
+		}
+		try {
+			await run(job);
+			ran.push({ job, action, message });
+		} catch (error) {
+			const reason = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+			await record(
+				db,
+				`failed@${job.job}@${job.slot}`,
+				"failed",
+				JSON.stringify({ job: job.job, slot: job.slot, error: reason }),
+				at,
+			);
+			ran.push({ job, action: "failed", message: reason });
+		}
 	}
-	return { date: due.date, hour: due.hour, timeZone, mode, ran, taken };
+	return { date: due.date, hour: due.hour, timeZone, mode, ran, taken, configErrors };
 }

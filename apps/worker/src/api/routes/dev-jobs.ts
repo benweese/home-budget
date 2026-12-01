@@ -7,31 +7,52 @@
  */
 
 import { Hono } from "hono";
-import { NOW_OVERRIDE_ALLOWED } from "../clock.ts";
+import { createMiddleware } from "hono/factory";
+import { NOW_OVERRIDE_ALLOWED, realNow } from "../clock.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { runDueJobs } from "../../jobs/dispatch.ts";
 
-export const devJobRoutes = new Hono<AppEnv>().post("/dev/run-jobs", requireAdmin("reconcile"), async (c) => {
-	if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
-		throw new ApiError(404, "not_found", "There is nothing at that address.");
-	}
-	const tick = await runDueJobs(c.get("db"), c.get("clock").now);
-	return c.json({
-		now: c.get("clock").now.toISOString(),
-		date: tick.date,
-		hour: tick.hour,
-		timeZone: tick.timeZone,
-		mode: tick.mode,
-		ran: tick.ran.map((r) => ({
-			job: r.job.job,
-			slot: r.job.slot,
-			...(r.job.job === "pull" ? { mode: r.job.mode } : {}),
-			caughtUp: r.job.caughtUp,
-			action: r.action,
-			message: r.message,
-		})),
-		alreadyTaken: tick.taken.map((j) => ({ job: j.job, slot: j.slot })),
-	});
-});
+/** A dev tick may be at most this far from the real time, so one can't plant a far-future slot in the record. */
+export const DEV_TICK_MAX_SKEW_HOURS = 6;
+
+export const devJobRoutes = new Hono<AppEnv>().post(
+	"/dev/run-jobs",
+	// First, so the address is a plain 404 for everyone (a Member included) wherever the override isn't allowed.
+	createMiddleware<AppEnv>(async (c, next) => {
+		if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
+			throw new ApiError(404, "not_found", "There is nothing at that address.");
+		}
+		await next();
+	}),
+	requireAdmin("reconcile"),
+	async (c) => {
+		const skewHours = Math.abs(c.get("clock").now.getTime() - realNow().getTime()) / 3_600_000;
+		if (skewHours > DEV_TICK_MAX_SKEW_HOURS) {
+			throw new ApiError(
+				400,
+				"invalid_now",
+				`A dev tick must be within ${String(DEV_TICK_MAX_SKEW_HOURS)} hours of the real time.`,
+			);
+		}
+		const tick = await runDueJobs(c.get("db"), c.get("clock").now);
+		return c.json({
+			now: c.get("clock").now.toISOString(),
+			date: tick.date,
+			hour: tick.hour,
+			timeZone: tick.timeZone,
+			mode: tick.mode,
+			ran: tick.ran.map((r) => ({
+				job: r.job.job,
+				slot: r.job.slot,
+				...(r.job.job === "pull" ? { mode: r.job.mode } : {}),
+				caughtUp: r.job.caughtUp,
+				action: r.action,
+				message: r.message,
+			})),
+			alreadyTaken: tick.taken.map((j) => ({ job: j.job, slot: j.slot })),
+			configErrors: tick.configErrors,
+		});
+	},
+);

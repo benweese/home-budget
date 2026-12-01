@@ -129,7 +129,13 @@ describe("the refusals the plan names, one by one", () => {
 
 describe("an Admin passes the same routes", () => {
 	test.each(adminRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))("%s", async (_name, route) => {
-		const res = await call(fill(route.path), { as: "gomez", method: route.method });
+		// The dev tick only takes a moment near the real time (see routes/dev-jobs.ts).
+		const now = route.path === "/api/dev/run-jobs" ? new Date().toISOString() : undefined;
+		const res = await call(fill(route.path), {
+			as: "gomez",
+			method: route.method,
+			...(now === undefined ? {} : { now }),
+		});
 		// Reads answer; a write that isn't built yet says so (501) and writes nothing.
 		expect(res.status).toBe(route.stub === true ? 501 : 200);
 		if (route.stub === true) {
