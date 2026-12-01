@@ -219,8 +219,8 @@ const interactions = [
 		name: "spend: note saved",
 		path: SPEND,
 		run: onSpend(
-			(p) => p.getByLabel(/^What was the Venmo payment for\?/).fill("swim lessons"),
-			(p) => p.getByRole("button", { name: /^Save note for Venmo/ }).click(),
+			(p) => p.getByLabel(/^What was the Venmo payment for\? \(sent /).fill("swim lessons"),
+			(p) => p.getByRole("button", { name: /^Save note for Venmo, sent / }).click(),
 			(p) => p.getByText(/^Saved: Venmo/).waitFor(),
 		),
 	},
@@ -228,7 +228,7 @@ const interactions = [
 		name: "spend: note needs words",
 		path: SPEND,
 		run: onSpend(
-			(p) => p.getByRole("button", { name: /^Save note for Venmo/ }).click(),
+			(p) => p.getByRole("button", { name: /^Save note for Venmo, sent / }).click(),
 			(p) => p.getByText("Type what it was for.").waitFor(),
 		),
 	},
