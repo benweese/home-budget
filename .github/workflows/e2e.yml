@@ -1,0 +1,79 @@
+# End-to-end tests (home-budget-e2e, Playwright) against THIS pull request's own code, on a local `wrangler dev`:
+# never production, never a remote database. Chromium only, so it stays cheap: the desktop and phone-sized projects
+# on the demo build, and the local-API project (a fresh local D1 and the stub login). The WebKit projects (iPhone,
+# iPad) run nightly in home-budget-e2e. The test code is home-budget-e2e's main.
+# The Chromium download is cached; only runs on main write the cache, never a pull request.
+name: e2e
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# A newer push to the same PR cancels the older run.
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: benweese/home-budget-e2e
+          ref: main
+          path: e2e
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+      # The tests' playwright-test-commons installs from a GitHub tag; their lockfile records it as git+ssh.
+      - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+      - run: npm ci
+      - run: npm run app:build
+      - run: npm ci
+        working-directory: e2e
+      # Restore only: the save step below never runs for a pull request.
+      - name: Restore the browsers
+        id: browser-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}-chromium
+      # System libraries aren't cached, so they go in every time; the browser download is skipped on a cache hit.
+      - run: npx playwright install-deps chromium
+        working-directory: e2e
+      - run: npx playwright install --only-shell chromium
+        working-directory: e2e
+      - name: Save the browsers
+        if: github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Run the tests (Chromium only)
+        run: npx playwright test --project=desktop --project=phone --project=api
+        working-directory: e2e
+        env:
+          APP_DIR: ${{ github.workspace }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
