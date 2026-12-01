@@ -90,7 +90,7 @@ export const SETTING_KEYS = {
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
-	sanityCap: "sanity_cap",
+	sanityCap: "add_sanity_cap",
 	rollCapDays: "roll_cap_days",
 	bankVirtualCardStart: "bank_virtual_card_start",
 	bankVirtualCardMarker: "bank_virtual_card_marker",

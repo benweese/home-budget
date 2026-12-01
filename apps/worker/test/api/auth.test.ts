@@ -73,6 +73,17 @@ describe("signing in", () => {
 		expect(await res.json()).toMatchObject({ person: { id: "morticia" }, role: "member" });
 	});
 
+	test("the login is the token's sub: an email claim is ignored, and an email alone opens nothing", async () => {
+		const withEmail = rawToken({}, { sub: "dev-morticia", email: "dev-gomez" });
+		expect(await (await withToken("/api/me", withEmail)).json()).toMatchObject({
+			person: { id: "morticia" },
+		});
+		for (const payload of [{ email: "dev-gomez" }, { email: "dev-gomez", sub: "dev-stranger" }]) {
+			const res = await withToken("/api/me", rawToken({}, payload));
+			expect([401, 403]).toContain(res.status);
+		}
+	});
+
 	test("an unknown login is 403, not 401: it is known, and has nothing to open", async () => {
 		const answer = await refused(await withToken("/api/me", stubToken("dev-stranger")));
 		expect(answer).toMatchObject({ status: 403, code: "forbidden" });

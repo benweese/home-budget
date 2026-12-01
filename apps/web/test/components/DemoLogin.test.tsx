@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
-import { DemoLogin, loginUrl, type DemoPerson } from "../../src/components/DemoLogin.tsx";
+import { DemoLogin, DemoLoginButton, loginUrl, type DemoPerson } from "../../src/components/DemoLogin.tsx";
 import { demoLogins } from "../../src/data/mock-data-source.ts";
 import { mount } from "./render.tsx";
 
@@ -47,4 +47,12 @@ test("the address goes to / as that person and keeps the other mock switches", (
 		"/?mock=stale&as=admin&now=2026-12-05T15%3A00%3A00Z",
 	);
 	expect(loginUrl({ as: "member", name: "Morticia" }, "")).toBe("/?as=member");
+});
+
+test("one button on its own: the visible text is the name it is announced by, and pressing hands over the person", async () => {
+	const choose = vi.fn();
+	const root = mount(<DemoLoginButton person={{ as: "admin", name: "Gomez" }} onChoose={choose} />);
+	expect(root.querySelector("button")?.textContent).toBe("Log in as Gomez");
+	await page.getByRole("button", { name: "Log in as Gomez" }).click();
+	expect(choose).toHaveBeenCalledExactlyOnceWith({ as: "admin", name: "Gomez" });
 });

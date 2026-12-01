@@ -27,8 +27,8 @@ describe("the needs-a-note list", () => {
 		await add("entry-v8", "2026-11-26", 2_200, "Venmo cashout");
 		await add("entry-v9", "2026-11-27", -300, "Venmo 1234 #groceries");
 		await add("entry-v10", "2026-11-29", -400, "Venmo payment to the landlord");
-		// Zelle is no special app: a bank line that says so is ordinary text.
-		await add("entry-v11", "2026-12-01", -600, "Zelle");
+		// Venmo is the only payment app: any other bank line is ordinary text.
+		await add("entry-v11", "2026-12-01", -600, "Wire");
 	});
 
 	test("entries flag themselves: Venmo and nothing else", async () => {

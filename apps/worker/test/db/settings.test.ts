@@ -114,6 +114,13 @@ describe("householdSettings, read from the seeded database", () => {
 		});
 	});
 
+	test("add_sanity_cap is optional: without the row there is no cap", async () => {
+		const rows = await db.select().from(t.settings);
+		const without = rows.filter((r) => r.key !== "add_sanity_cap");
+		expect(rows.some((r) => r.key === "add_sanity_cap")).toBe(true);
+		expect(householdSettings(without, demoToday)).not.toHaveProperty("sanityCapCents");
+	});
+
 	test("a settings change takes effect on its day and leaves the past as it was", async () => {
 		await db
 			.insert(t.settings)

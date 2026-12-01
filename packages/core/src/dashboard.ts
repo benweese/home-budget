@@ -33,6 +33,7 @@ import {
 import { formatDay, formatMoney, formatMoment } from "./format.ts";
 import { updatedAtOf, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
+import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
 	partnerHome,
@@ -252,7 +253,14 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 				dimmed,
 			};
 	return [
-		{ id: "checking", label: "Checking today", value: formatMoney(numbers.checkingCents), sub: "", dimmed },
+		{
+			id: "checking",
+			label: "Checking today",
+			value: formatMoney(numbers.checkingCents),
+			// The bank's posted balance beside it: today's end-of-day number is that less what hasn't posted and the reserves.
+			sub: `In the bank: ${formatMoney(numbers.inBankCents)}`,
+			dimmed,
+		},
 		{
 			id: "scariest",
 			label: "Scariest day",
@@ -604,7 +612,11 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 				}
 			: {}),
 		jobHealth: jobHealthOf(snapshot, now, today, viewer.isAdmin, admin.name),
-		needsNote: needsNoteOf(home.needsNote.length, viewer.isAdmin, partner?.name),
+		needsNote: needsNoteOf(
+			needsNoteRows(snapshot.ledger.entries, today).length,
+			viewer.isAdmin,
+			partner?.name,
+		),
 		tiles: tilesOf(numbers, stale),
 		numbers,
 		savings: savingsOf(snapshot, today),

@@ -54,6 +54,7 @@ export default defineConfig({
 					{ text: "0013 PWA manifest", link: "/adr/0013-pwa-manifest-no-service-worker" },
 					{ text: "0014 D1 data model", link: "/adr/0014-d1-data-model" },
 					{ text: "0015 Pages, router, data source", link: "/adr/0015-pages-routing-and-data-source" },
+					{ text: "0016 View models in core", link: "/adr/0016-view-models-in-core" },
 				],
 			},
 		],

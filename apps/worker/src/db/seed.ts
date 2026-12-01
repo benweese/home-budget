@@ -84,7 +84,7 @@ const SETTING_LABELS = new Map<string, string>(
 		[SETTING_KEYS.virtualCardOwner]: "Virtual card owner",
 		[SETTING_KEYS.reconcileMode]: "Reconcile mode",
 		[SETTING_KEYS.rollCapDays]: "Roll cap (business days)",
-		[SETTING_KEYS.sanityCap]: "Most one purchase may be (cents)",
+		[SETTING_KEYS.sanityCap]: "Optional spending limit for Add it (cents)",
 		[SETTING_KEYS.bankVirtualCardStart]: "Virtual card line starts with",
 		[SETTING_KEYS.bankVirtualCardMarker]: "Virtual card line marker",
 		[SETTING_KEYS.bankDebitLeads]: "Debit line openers",
