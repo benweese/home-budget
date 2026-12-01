@@ -59,17 +59,20 @@ const refuse = (reason: UndoRefusal): UndoVerdict => ({
 });
 
 /**
- * Whether `viewer` may undo `entry`: only an entry a person typed, only by that person or the admin, and only while it
+ * Whether `viewer` may undo `entry`: only an entry a person typed, only by that person or the admin (anyone else, a
+ * missing entry included, is told only that it isn't theirs), and only while it
  * is still unlocked and unchanged since it was added (not posted, not touched, no later audit line). A missing
  * entry reads as "not found".
  */
 export function canUndo(entry: UndoFacts | undefined, viewer: UndoViewer): UndoVerdict {
+	// A Member who didn't add it learns nothing else about it: no "not found", "already undone" or "from the bank".
+	const mine = entry !== undefined && entry.createdBy === viewer.id;
+	if (viewer.role !== "admin" && !mine) return refuse("not-yours");
 	if (entry === undefined) return refuse("not-found");
 	if (entry.archived) return refuse("already-undone");
 	if (entry.source !== "typed" || entry.createdBy === undefined || entry.createdBy === null) {
 		return refuse("not-added-by-person");
 	}
-	if (viewer.role !== "admin" && viewer.id !== entry.createdBy) return refuse("not-yours");
 	if (entry.status === "posted" && entry.confirmed) return refuse("locked");
 	const untouched =
 		(entry.status === "planned" || entry.status === "charged") &&

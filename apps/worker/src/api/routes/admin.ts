@@ -161,7 +161,17 @@ export const adminRoutes = new Hono<AppEnv>()
 			if (parsed === undefined)
 				return c.json(refuse("That item isn't waiting on you any more. Reload the page."));
 			const first = await replayByRequest(db, parsed.entryId, requestId, viewer, reconcileActionResultSchema);
-			if (first !== undefined) return c.json(first);
+			if (first !== undefined) {
+				// A retry of one press is the same press: the same request id with another item or button is a mistake.
+				if (first.kind === "done" && (first.itemId !== itemId || first.action !== action)) {
+					throw new ApiError(
+						409,
+						"conflict",
+						"That request id was already used for a different button. Make a new request.",
+					);
+				}
+				return c.json(first);
+			}
 			const household = await loadHousehold(db);
 			const settings = settingsOn(household, clock);
 			const lists = await loadReconcileLists(db, household, clock, settings);
@@ -183,13 +193,7 @@ export const adminRoutes = new Hono<AppEnv>()
 								...(recurringItem === undefined
 									? {}
 									: {
-											recurring: {
-												id: recurringItem.id,
-												start: recurringItem.schedule.start,
-												...(recurringItem.schedule.end === undefined
-													? {}
-													: { end: recurringItem.schedule.end }),
-											},
+											recurring: { id: recurringItem.id, schedule: recurringItem.schedule },
 										}),
 							},
 				today: clock.today,
@@ -211,6 +215,7 @@ export const adminRoutes = new Hono<AppEnv>()
 				...(plan.restartRollOn === undefined || item === undefined
 					? {}
 					: { restartRoll: { on: plan.restartRollOn, from: item.origin } }),
+				...(plan.archiveRecurring === undefined ? {} : { archiveRecurring: plan.archiveRecurring }),
 				...(plan.endRecurring === undefined
 					? {}
 					: {

@@ -162,9 +162,16 @@ describe("POST /api/reconcile/actions", () => {
 		const again = await press("gomez", "didnt-post:dp-late", "still-coming", "still-req-01");
 		expect(await again.json()).toMatchObject({ kind: "done", action: "still-coming" });
 		expect(await rows(`SELECT COUNT(*) AS n FROM audit_log`)).toEqual(before);
-		// The same id for a different item or action is still the first press's answer (a retry is the same press).
+		// The same id for another button is a mistake, not a retry: 409, nothing written.
 		const other = await press("gomez", "didnt-post:dp-late", "skip", "still-req-01");
-		expect(await other.json()).toMatchObject({ kind: "done", action: "still-coming" });
+		expect(await refused(other)).toMatchObject({
+			status: 409,
+			code: "conflict",
+			message: "That request id was already used for a different button. Make a new request.",
+		});
+		expect(await rows(`SELECT archived_at FROM entries WHERE id = 'dp-late'`)).toEqual([
+			{ archived_at: null },
+		]);
 	});
 
 	test("an item that hasn't waited long enough isn't listed, so its button is refused in words", async () => {
@@ -229,6 +236,49 @@ describe("POST /api/reconcile/actions", () => {
 			{ table_name: "entries", action: "archive" },
 			{ table_name: "recurring", action: "update" },
 		]);
+	});
+
+	const weeklyItem = (id: string, weekday: number, start: string) =>
+		sql(
+			`INSERT INTO recurring (id, name, amount_cents, kind, unit, every, weekday, last_day, start_date, shift, created_at)
+			 VALUES ('${id}', 'Wednesday thing ${id}', -2000, 'flex', 'week', 1, ${String(weekday)}, 0, '${start}', 'none', '2026-01-01T00:00:00.000Z')`,
+		);
+
+	test("Ended on a rolled entry with no scheduled day ends the item the day before the day it started rolling", async () => {
+		await weeklyItem("r-wed", 3, "2026-01-07");
+		await entry("dp-rolled", { date: "2026-12-01", note: "Rolled thing" });
+		await sql(`UPDATE entries SET recurring_id = 'r-wed' WHERE id = 'dp-rolled'`);
+		await rolled("dp-rolled", "2026-11-25");
+		const res = await press("gomez", "didnt-post:dp-rolled", "ended", "ended-req-0002");
+		expect(await res.json()).toMatchObject({ kind: "done", action: "ended" });
+		// The occurrence was Wed Nov 25 (where it started), not Dec 1 (where it sits).
+		expect(await rows(`SELECT end_date, archived_at FROM recurring WHERE id = 'r-wed'`)).toEqual([
+			{ end_date: "2026-11-24", archived_at: null },
+		]);
+	});
+
+	test("Ended on the item's first occurrence archives the item itself (an audit line, nothing deleted)", async () => {
+		await weeklyItem("r-first", 3, "2026-11-25");
+		await entry("dp-first", { date: "2026-12-01", note: "First thing" });
+		await sql(`UPDATE entries SET recurring_id = 'r-first' WHERE id = 'dp-first'`);
+		await rolled("dp-first", "2026-11-25");
+		const res = await press("gomez", "didnt-post:dp-first", "ended", "ended-req-0003");
+		expect(await res.json()).toMatchObject({
+			kind: "done",
+			message: "Ended. It ended on its first day, so it is gone from the list. Nothing is deleted.",
+		});
+		expect(await rows(`SELECT end_date, archived_at FROM recurring WHERE id = 'r-first'`)).toEqual([
+			{ end_date: null, archived_at: "2026-12-03T15:00:00.000Z" },
+		]);
+		expect(
+			await rows(`SELECT actor_id, action, table_name FROM audit_log WHERE record_id = 'r-first'`),
+		).toEqual([{ actor_id: "gomez", action: "archive", table_name: "recurring" }]);
+		expect(await rows(`SELECT archived_at FROM entries WHERE id = 'dp-first'`)).toEqual([
+			{ archived_at: "2026-12-03T15:00:00.000Z" },
+		]);
+		// An archived item leaves the Admin's recurring list.
+		const list = await call("/api/recurring", { as: "gomez" });
+		expect(await list.text()).not.toContain("r-first");
 	});
 
 	test("Drop this? archives a vanished pending entry", async () => {

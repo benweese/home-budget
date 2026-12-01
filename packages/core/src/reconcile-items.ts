@@ -19,6 +19,7 @@ import type { EntrySource, EntryStatus } from "./entries.ts";
 import { hasPaycheckWord } from "./placement.ts";
 import { RECONCILE_TOLERANCE_DAYS } from "./reconcile.ts";
 import { DROP_ASK_DAYS, type RollState } from "./roll.ts";
+import { scheduledDates, type Schedule } from "./schedule.ts";
 
 export const RECONCILE_ITEM_KINDS = ["amount-differs", "not-at-bank", "didnt-post", "drop-ask"] as const;
 export type ReconcileItemKind = (typeof RECONCILE_ITEM_KINDS)[number];
@@ -209,7 +210,7 @@ export function reconcileLists(input: ReconcileListsInput): ReconcileLists {
 		for (const e of [...entries].sort(oldestFirst)) {
 			const inWindow = e.date >= lastLiveRun.windowFrom && e.date <= latest;
 			if (e.status !== "posted" || e.confirmed || e.source !== "typed" || !inWindow) continue;
-			if (e.createdAt >= lastLiveRun.startedAt) continue;
+			if (Date.parse(e.createdAt) >= Date.parse(lastLiveRun.startedAt)) continue;
 			notAtBank.push({
 				id: reconcileItemId("not-at-bank", e.id),
 				kind: "not-at-bank",
@@ -228,10 +229,8 @@ export function reconcileLists(input: ReconcileListsInput): ReconcileLists {
 /** The recurring item an entry came from, as far as "Ended" needs it. */
 export interface RecurringFacts {
 	readonly id: string;
-	/** The schedule's first day. */
-	readonly start: IsoDate;
-	/** The schedule's last day, when it has one. */
-	readonly end?: IsoDate;
+	/** Its schedule: the first and last day, and the shifts that move an occurrence off its scheduled day. */
+	readonly schedule: Schedule;
 }
 
 export interface ReconcileActionInput {
@@ -265,9 +264,26 @@ export type ReconcileActionPlan =
 			readonly restartRollOn?: IsoDate;
 			/** End the recurring item on this day (its last day), so no later occurrence is expected. */
 			readonly endRecurring?: { readonly id: string; readonly on: IsoDate };
+			/** The item ended on its first occurrence, so it has no earlier day to end on: archive the item itself. */
+			readonly archiveRecurring?: { readonly id: string };
 			/** What the page tells the admin. */
 			readonly message: string;
 	  };
+
+/**
+ * The day a recurring entry's occurrence was scheduled for: the entry's own scheduled day, else the occurrence of its
+ * schedule that landed on the day the entry started rolling (a shift can move it off its scheduled day), else that
+ * day.
+ */
+function occurrenceDay(
+	entry: { readonly date: IsoDate; readonly scheduledDate?: IsoDate },
+	schedule: Schedule,
+	origin: IsoDate | undefined,
+): IsoDate {
+	if (entry.scheduledDate !== undefined) return entry.scheduledDate;
+	const landed = origin ?? entry.date;
+	return scheduledDates(schedule, landed, landed).find((o) => o.actual === landed)?.scheduled ?? landed;
+}
 
 const GONE = "That item isn't waiting on you any more. Reload the page.";
 
@@ -283,8 +299,10 @@ const stillOpen = (lists: ReconcileLists, kind: ReconcileItemKind, entryId: stri
  *
  * - **Still coming:** the roll cap starts over from today.
  * - **Skip this one:** the entry is archived; the recurring item it came from carries on.
- * - **Ended:** the entry is archived, and the recurring item it came from ends the day before the occurrence (never
- *   before its own first day), unless it already ends sooner.
+ * - **Ended:** the entry is archived, and the recurring item it came from ends the day before the occurrence it
+ *   stands for, unless it already ends sooner. The occurrence is the entry's scheduled day, else the schedule's
+ *   occurrence that landed on the day the entry started rolling (so a shifted day still counts); an item that ended on
+ *   its first occurrence has no earlier day to end on, so the item itself is archived.
  * - **Drop this?:** the entry is archived.
  */
 export function planReconcileAction(input: ReconcileActionInput): ReconcileActionPlan {
@@ -324,15 +342,26 @@ export function planReconcileAction(input: ReconcileActionInput): ReconcileActio
 			if (recurring === undefined) {
 				return { ok: true, kind, entryId, archive: true, message: "Ended. It's archived, not deleted." };
 			}
-			const lastDay = addDays(entry.scheduledDate ?? entry.date, -1);
-			const on = lastDay < recurring.start ? recurring.start : lastDay;
-			const already = recurring.end !== undefined && recurring.end <= on;
+			const { schedule } = recurring;
+			const origin = lists.didntPost.find((i) => i.entryId === entryId)?.origin;
+			const lastDay = addDays(occurrenceDay(entry, schedule, origin), -1);
+			if (lastDay < schedule.start) {
+				return {
+					ok: true,
+					kind,
+					entryId,
+					archive: true,
+					archiveRecurring: { id: recurring.id },
+					message: "Ended. It ended on its first day, so it is gone from the list. Nothing is deleted.",
+				};
+			}
+			const already = schedule.end !== undefined && schedule.end <= lastDay;
 			return {
 				ok: true,
 				kind,
 				entryId,
 				archive: true,
-				...(already ? {} : { endRecurring: { id: recurring.id, on } }),
+				...(already ? {} : { endRecurring: { id: recurring.id, on: lastDay } }),
 				message: already
 					? "Ended. It's archived, not deleted."
 					: "Ended. It's archived, and the item it came from ends here.",

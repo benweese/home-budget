@@ -31,9 +31,23 @@ describe("canUndo", () => {
 	});
 
 	it("refuses an entry that isn't there or is already archived", () => {
-		refused(undefined, morticia, "not-found");
+		refused(undefined, gomez, "not-found");
 		refused({ ...added, archived: true }, morticia, "already-undone");
 		refused({ ...added, archived: true }, gomez, "already-undone");
+	});
+
+	it("a Member who didn't add it is told only 'not yours', whatever the entry is (nothing to probe)", () => {
+		const rows: (UndoFacts | undefined)[] = [
+			undefined,
+			{ ...added, createdBy: "gomez" },
+			{ ...added, createdBy: "gomez", archived: true },
+			{ ...added, createdBy: "gomez", source: "bank" },
+			{ ...added, createdBy: null },
+			{ ...added, createdBy: "gomez", status: "posted", confirmed: true },
+		];
+		for (const row of rows) refused(row, morticia, "not-yours");
+		// Her own, though, still reads as it is.
+		refused({ ...added, archived: true }, morticia, "already-undone");
 	});
 
 	it("refuses an entry no person added, even for the admin", () => {
