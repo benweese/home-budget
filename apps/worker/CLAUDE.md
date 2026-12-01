@@ -14,6 +14,9 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - Unknown `/api/*` paths are JSON 404s. `GET /api/health` → `{ "status": "ok" }`, `no-store`.
 - `npm run app:a11y` (repo root) runs this under `wrangler dev` and checks the real responses.
 
+Plain-language tour of the tables, roles, stub sign-in and clock override: `docs/data-model.md` (ADR 0017 for why).
+Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
+
 ## Database (D1 + Drizzle; ADR 0014)
 
 - **Layout:** `src/db/schema.ts` (tables) · `enums.ts` (fixed choices, checked against core types) · `checks.ts` (shared

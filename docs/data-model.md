@@ -1,0 +1,212 @@
+# The data model, roles and the clock
+
+What the Worker stores, who may read and change it, how sign-in works for now, and how a local run pretends it is another
+day. This page describes the code as it is. If the two ever disagree, the code wins: fix this page.
+
+::: warning Local only for now
+Nothing is deployed. Sign-in is a local stub (below), and every example uses the made-up **Addams** household (Gomez is
+the admin, Morticia the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
+[ADR 0017](./adr/0017-roles-stub-sign-in-and-the-clock).
+:::
+
+## Where it lives
+
+- **One database,** Cloudflare D1 (SQLite), described in `apps/worker/src/db/schema.ts` with Drizzle. SQL migrations in
+  `apps/worker/migrations/` build it; a test fails if the schema and the migrations drift apart.
+- **No money math in the database or the Worker.** The Worker loads rows, hands them to `packages/core`, and shapes the
+  answer. Money is whole cents ([ADR 0006](./adr/0006-money-integer-cents)); dates are `YYYY-MM-DD` days on the household's
+  clock; moments are ISO times in UTC.
+- **The database refuses bad rows** even if a route forgets to check: a cents column holds only whole numbers, a flag
+  only 0 or 1, a date only a real date, and a fixed choice (an entry's status, say) only one of its listed words.
+
+## The tables
+
+Seventeen tables, grouped by what they are for.
+
+### People and Settings
+
+| Table      | What it holds                                                                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the sign-in name. |
+| `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                          |
+
+Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
+the optional spending limit for Add it, and the admin's phone number. The phone number never leaves the database:
+pages get only a ready-made text-message link.
+
+### The plan and the ledger
+
+| Table                     | What it holds                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.   |
+| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                 |
+| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                              |
+| `envelope_moves`          | Money moved from one envelope to another inside one period.                                               |
+| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note.       |
+| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).            |
+| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished. |
+
+### Matching words
+
+| Table             | What it holds                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `aliases`         | Words that pick out a merchant, with its usual envelope and owner.                  |
+| `money_movements` | Words that mean a kind of money movement (the kinds themselves are fixed in code).  |
+| `cards`           | A card's last four digits and whose it is, with dates.                              |
+| `accounts`        | Which bank account is checking, savings or the trust, and the bank's last balances. |
+
+### The bank and what reconcile did
+
+| Table            | What it holds                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `reconcile_runs` | One row per run: when, live or dry run, how it ended, its counts and the balance check.                       |
+| `pull_log`       | One row per account per bank pull. Never changed after it is written.                                         |
+| `job_health`     | A single row the "is the bank data fresh?" line reads.                                                        |
+| `audit_log`      | Who changed what and when, with the row before and after, for every write. Never changed after it is written. |
+
+### What is computed, never stored
+
+- **Locks.** An entry stores only whether reconcile confirmed it. A Posted, confirmed entry is locked; a day locks from
+  its entries and the bank's balance. Both are worked out when asked.
+- **Balances.** The only balances kept are the ones the bank last reported (on `accounts`). Every other balance is
+  worked out from the entries.
+- **The grid and envelope placeholders.** The forecast builds them each time.
+
+## Nothing is deleted
+
+Rows are archived (they get an `archived_at` time), never removed.
+
+- Database triggers refuse a `DELETE` on every history table, and `audit_log` and `pull_log` refuse `UPDATE` too.
+- A second set of triggers refuses an `INSERT` that would replace a row, because SQLite's replace deletes the old row
+  without a trace. A row's id (and a setting's key and day) never changes.
+- Only `settings` and `job_health` may be replaced on purpose. `entry_parts` and `roll_state` are working data and can
+  be deleted. The Worker's own code never uses replace or upsert, and a test checks its source for them.
+- Triggers stop a stray query. They do not stop someone who has the right to change the database's structure.
+
+Undo, Skip this one, Ended and Drop this? all work by archiving. See [the Reconcile page](./reconcile-page).
+
+## Roles
+
+The app has two roles, set on the person's row in `people`. A person with no role has no login.
+
+| Role   | Who in the Addams household |
+| ------ | --------------------------- |
+| Admin  | Gomez                       |
+| Member | Morticia                    |
+| none   | Wednesday and Pugsley       |
+
+### What each role may do
+
+| Area                                                                           | Admin | Member |
+| ------------------------------------------------------------------------------ | ----- | ------ |
+| Read the entries, envelopes, forecast, mortgage pot, people and a role summary | Yes   | Yes    |
+| Open Partner's page and the dashboard (each is built for the person asking)    | Yes   | Yes    |
+| Add it, Add a charge, save a note, Move money                                  | Yes   | Yes    |
+| Undo an entry they added                                                       | Yes   | Yes    |
+| Undo an entry somebody else added                                              | Yes   | No     |
+| Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
+| Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
+| Open the Reconcile page and press its buttons                                  | Yes   | No     |
+| See the trust account's balance                                                | Yes   | No     |
+| See the reconcile mode, last good pull and errors                              | Yes   | No     |
+
+A Member is refused with a 403 in plain words ("Only an Admin can ..."), before the request's inputs are even read, so a
+refusal teaches them nothing about the route.
+
+### What a Member never sees
+
+The Worker removes these before an answer leaves it, so the page never has them to hide:
+
+- **The trust account.** A Member sees only the mortgage pot built from it.
+- **Reconcile detail.** A Member's "is the data fresh?" answer is the small version: whether there is trouble and the last
+  good live run. No mode, login state, bank day or error text. The Reconcile link is there but disabled.
+- **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
+- **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
+  else, the Admin too, sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
+  so the totals still add up. Archiving never un-hides one.
+- **How someone else's entry has changed.** Whether an entry was edited or confirmed by reconcile goes to the Admin and
+  the person who added it. For anyone else, an entry reads as untouched, and Undo says it isn't theirs.
+
+### The table that keeps it honest
+
+`apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
+route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
+recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
+those are stubs for now: a Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
+
+## Sign-in is a stub
+
+Real sign-in (Cloudflare Access with its token checked on every request) is not built yet. Until it is, the Worker
+accepts a **stub**:
+
+1. The request carries a `Cf-Access-Jwt-Assertion` header holding a token of three parts.
+2. The Worker reads the token's `sub` (who it is) **without checking its signature**.
+3. It finds the person whose sign-in name matches. That person's role is the role of the request.
+
+It **fails closed**:
+
+| What arrives                                                  | What happens                         |
+| ------------------------------------------------------------- | ------------------------------------ |
+| The variable `AUTH_MODE` is missing or is anything but `stub` | 401 on every route but `/api/health` |
+| No token, or a token that isn't shaped like one               | 401                                  |
+| A token naming nobody                                         | 403                                  |
+| A person who is archived or has no role                       | 403                                  |
+
+`AUTH_MODE=stub` is set only in the local `wrangler.jsonc` and the test setup. The demo and production configs are made
+elsewhere and must never set it, so a deployment that forgets about it is locked, not open. Real checking replaces one
+function (`authenticate`); the routes and the role checks do not change.
+
+## The clock and the `now` override
+
+Every route gets the same "now" from one place (`api/clock.ts`), and no other file asks the computer for the time. That is
+what lets a test or a demo pin the day.
+
+- **Today** is the calendar day in the household's time zone (the `time_zone` setting), not in UTC.
+- **The override** is the `X-Now` request header, a full moment with a zone, like `2026-12-03T15:00:00Z`.
+- **Only when allowed.** The override works only while the variable `NOW_OVERRIDE` is exactly `allowed`. Otherwise the
+  request is refused with 400 `now_override_not_allowed`. The header is never quietly ignored and never used. The check
+  comes before sign-in, so everyone gets the same answer.
+- **A bad value** (not a full moment, or a day outside 2000 to 2100) is a 400 `invalid_now`, everywhere.
+- **Every signed-in answer** carries an `X-Server-Now` header with the moment the request used, so the app keeps time from
+  the server and never from the device. `/api/health` ignores `X-Now`.
+
+Like `AUTH_MODE`, `NOW_OVERRIDE=allowed` lives only in the local config. The app's own `?now=` address option (and
+`?login=gomez` or `?login=morticia`) exist only in a build made for local work, `npm run app:build:local`; the real build
+has neither, and a test looks for them in its output.
+
+## Try it locally
+
+The local database is a SQLite file made by Wrangler. Nothing here touches Cloudflare. Run these from the repo root:
+
+| Command                                             | What it does                                                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `npm run db:reset:local -w @home-budget/worker`     | Wipes the local database, applies the migrations and loads the Addams household.                        |
+| `npm run db:seed:demo:local -w @home-budget/worker` | Adds the Reconcile demo rows (below). Run it after a reset.                                             |
+| `npm run app:build:local`                           | Builds the app for the local Worker (API data, stub login).                                             |
+| `npm run dev:worker`                                | Starts the Worker and the built app at `http://localhost:8787`.                                         |
+| `npm run dev:token -- gomez`                        | Prints a stub token for the Admin (`morticia` for the Member). Add `--curl /api/me` for a ready `curl`. |
+
+Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=morticia` for Partner's page. Add
+`&now=2026-12-03T15:00:00Z` to pin the clock to the seed's Thursday.
+
+### The seed and the demo rows
+
+- **The seed** is every table's rows from `packages/mocks`, written as SQL. The Worker has no route that seeds anything. It
+  starts the reconcile mode at `dry-run`, and gives Gomez and Morticia their stub sign-in names. Running it twice fails
+  on the first duplicate: use `db:reset:local` to start over.
+- **The demo rows** are opt-in and local only. The seed has a live reconcile run and one amount that differs, but nothing
+  waiting on the Admin, so the Reconcile page's lists would all be empty. `db:seed:demo:local` adds a few made-up entries:
+  three that **Didn't post** (one is Thing's manicure, so Ended has a schedule to end), one **Drop this?** and one **Not at
+  bank**. None has an envelope or an adder, so they stay out of Partner's envelopes and Recently added.
+- **Safe to run twice.** Each row is inserted only if it isn't there yet (the no-replace triggers would refuse a plain
+  insert over a row).
+- **Never part of the tests' seed.** `npm run smoke:local` applies them, then drives the app in a real browser.
+
+## Not built yet
+
+- Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
+- Writes for Settings, recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts: Admin
+  only, and an Admin gets "not implemented" for now.
+- The list of tag spellings has no editor; it is a Settings row.
+- Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The
+  write is one atomic batch, but the check and the write are two steps.

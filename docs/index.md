@@ -15,6 +15,7 @@ these pages record the rules and why the app is built the way it is.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app.
 - [The Reconcile page](./reconcile-page): the admin's page for the last run, what needs a decision and the run history.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
+- [Data model and roles](./data-model): the tables, what an Admin and a Member may read and do, the stub sign-in and the `now` override.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 

@@ -8,9 +8,11 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Account takeover
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
-- **Current control:** none at runtime yet (no deployed app).
-- **Gap:** sign-in through Cloudflare Access with MFA, the Access token checked on every request, server-side
-  role checks per endpoint, rate limits on sign-in and money endpoints, recovery codes for each user.
+- **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
+  an unlisted route) and a local stub sign-in that fails closed (ADR 0017, [data model](../data-model)). Nothing is
+  deployed, so there is no runtime sign-in yet.
+- **Gap:** sign-in through Cloudflare Access with MFA and the Access token checked on every request (the stub decodes
+  a token without verifying it), rate limits on sign-in and money endpoints, recovery codes for each user.
 
 ## Leaked deploy token
 
