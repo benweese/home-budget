@@ -94,15 +94,13 @@ function everyTag(household: Household): TagVocabulary {
 
 /**
  * The tags a note may use: every envelope the viewer may see, and each person's tag and the household's, with the
- * other spellings from the `tag_aliases` Setting beside their tags (a spelling of a hidden envelope's tag never gets here).
+ * other spellings from the `tag_aliases` Setting beside their tags (a hidden envelope's tag, and any spelling of it, never gets here).
  */
 function vocabularyFor(household: Household, privacy: Privacy, settings: HouseholdSettings): TagVocabulary {
-	const own = everyTag(household);
-	const seen: TagVocabulary = {
-		envelopes: own.envelopes.filter((e) => !privacy.hides(e.envelopeId)),
-		owners: own.owners,
-	};
-	return withTagAliases(seen, settings.tagAliases).vocabulary;
+	// The spellings go onto the whole vocabulary first: a spelling that repeats a hidden envelope's tag is then a clash and
+	// is skipped, so it can't put that tag's text in the viewer's list. Only then do hidden envelopes drop out.
+	const all = withTagAliases(everyTag(household), settings.tagAliases).vocabulary;
+	return { envelopes: all.envelopes.filter((e) => !privacy.hides(e.envelopeId)), owners: all.owners };
 }
 
 const peopleOf = (household: Household): PartnerPerson[] =>

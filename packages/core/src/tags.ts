@@ -196,6 +196,9 @@ const SPELLING = /^[a-z][a-z_-]*$/i;
 const UNREADABLE =
 	'The tag spellings in Settings can\'t be read. Use a JSON list like {"tag": ["spelling"]}.';
 
+const isStringList = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((word) => typeof word === "string");
+
 /**
  * Reads the stored list of other tag spellings (JSON text). A list that can't be read gives no spellings and one
  * problem in plain words; a spelling that couldn't be a tag is left out with a problem naming it. Never throws.
@@ -210,22 +213,20 @@ export function parseTagAliases(json: string): { aliases: TagAliases; problems: 
 	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
 		return { aliases: {}, problems: [UNREADABLE] };
 	}
-	const entries = Object.entries(parsed);
-	if (!entries.every(([, list]) => Array.isArray(list) && list.every((word) => typeof word === "string"))) {
-		return { aliases: {}, problems: [UNREADABLE] };
-	}
+	const entries: [string, unknown][] = Object.entries(parsed);
+	const kept: [string, string[]][] = [];
 	const problems: string[] = [];
-	const kept = entries.map(([tag, list]): [string, string[]] => {
-		const words = (list as unknown[]).filter((word): word is string => typeof word === "string");
-		return [
+	for (const [tag, list] of entries) {
+		if (!isStringList(list)) return { aliases: {}, problems: [UNREADABLE] };
+		kept.push([
 			tag,
-			words.filter((word) => {
+			list.filter((word) => {
 				if (SPELLING.test(word)) return true;
 				problems.push(`"${word}" can't be a tag spelling: use letters, "_" or "-", starting with a letter.`);
 				return false;
 			}),
-		];
-	});
+		]);
+	}
 	return { aliases: Object.fromEntries(kept), problems };
 }
 

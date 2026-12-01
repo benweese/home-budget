@@ -137,6 +137,9 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); `set_aside` (`householdSettings`
   no longer throws without it: the Admin's dashboard line warns "The mortgage set-aside amount isn't filled in"). The
   Admin's warnings (`DashboardSnapshot.settingsProblems`, from `settings.settingsProblems` and the alias check) never reach a Member.
+  Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
+  only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
+  before hidden envelopes drop out.
 - **Avatars:** `people.avatar` (migration 0003) holds one of core's `AVATAR_KEYS` or nothing; no CHECK, so the list changes
   in code alone. Never an image.
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with

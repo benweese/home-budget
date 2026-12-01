@@ -157,10 +157,12 @@ export const SMS_LINK_START = /^sms:\+?\d{7,15}\?&body=$/;
 
 /**
  * The start of a text-message link for a phone number (`sms:<number>?&body=`), or none when the value isn't a phone
- * number: 7 to 15 digits, a leading + allowed, spaces and punctuation ignored. The Worker makes it from the Settings
- * row, so the page data never carries the bare number.
+ * number: 7 to 15 digits, a leading + allowed, spaces and punctuation ignored, no letters. The Worker makes it from
+ * the Settings row, so the page data never carries the bare number.
  */
 export function smsLinkFor(phone: string | undefined): string | undefined {
+	// Letters (an "ext", a word) mean it isn't just a number: stripping them would run an extension into the digits.
+	if (/[a-z]/i.test(phone ?? "")) return undefined;
 	const digits = (phone ?? "").replace(/[^\d+]/g, "");
 	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=` : undefined;
 }

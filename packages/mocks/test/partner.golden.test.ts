@@ -115,6 +115,19 @@ describe("Partner's home", () => {
 		expect(home.textAdmin?.smsHref?.startsWith(`sms:${demoAdminPhone}`)).toBe(true);
 	});
 
+	it("sends a Member only the small pull facts, and the Admin all of them", () => {
+		expect(Object.keys(partnerSnapshot("morticia").freshness).sort()).toEqual(["lastLiveOkAt", "trouble"]);
+		expect(snap.freshness).toEqual({ trouble: false, lastLiveOkAt: demoNow.getTime() - 5 * 3_600_000 });
+		expect(Object.keys(partnerSnapshot("gomez").freshness).sort()).toEqual([
+			"bankDate",
+			"lastLiveOkAt",
+			"mode",
+			"needsReauth",
+		]);
+		// A Member's stale snapshot keeps the small shape.
+		expect(Object.keys(staleSnapshot(snap).freshness).sort()).toEqual(["lastLiveOkAt", "trouble"]);
+	});
+
 	it("is stale after 40 hours: banner, dimmed cards with As of, and still an Updated line", () => {
 		const stale = partnerHome(staleSnapshot(snap), demoNow);
 		expect(stale.banner?.text).toBe("Numbers may be out of date — ask Gomez.");

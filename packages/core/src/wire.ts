@@ -169,6 +169,8 @@ const memberFreshnessFacts = {
 	lastLiveOkAt: opt(z.number().int()),
 };
 
+// The Member shape can't be forced by this union: the wire doesn't know the viewer's role, so an Admin-shaped object is
+// valid for anyone. The Worker tests pin what each role is actually sent.
 const freshness: z.ZodType<FreshnessInput> = z.union([
 	z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
 	z.object(freshnessFacts) satisfies z.ZodType<FreshnessFacts>,

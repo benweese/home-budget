@@ -171,6 +171,26 @@ describe("tag spellings as data", () => {
 	});
 });
 
+describe("tag spellings never carry another person's private tag", () => {
+	test("a spelling typed as a private tag is ignored for a Member, and still warns the Admin", async () => {
+		await put("tag_aliases", JSON.stringify({ groceries: ["trains"] }));
+		try {
+			const tags = (await dashboardOf("morticia")).tagVocabulary.envelopes.map((e) => e.tag);
+			expect(tags).not.toContain("trains");
+			expect(tags).toContain("groceries");
+			for (const path of ["/api/snapshot/dashboard", "/api/snapshot/partner"]) {
+				expect((await read(path, "morticia")).text, path).not.toMatch(/trains/);
+			}
+			expect(await warningsFor("gomez")).toEqual([
+				"#trains is already a tag or another tag's spelling, so it is ignored.",
+			]);
+			expect(await warningsFor("morticia")).toEqual([]);
+		} finally {
+			await put("tag_aliases", JSON.stringify(mockSettings.tagAliases));
+		}
+	});
+});
+
 describe("the set-aside check", () => {
 	test("is quiet while the amount is filled in", async () => {
 		expect(await warningsFor("gomez")).toEqual([]);

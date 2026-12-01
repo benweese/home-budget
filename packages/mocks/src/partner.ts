@@ -10,6 +10,8 @@ import {
 	smsLinkFor,
 	type ForecastEntry,
 	type FreshnessFacts,
+	type FreshnessInput,
+	memberFreshness,
 	type PartnerSnapshot,
 } from "@home-budget/core";
 import { people, settings, tagVocabulary } from "./addams.ts";
@@ -113,6 +115,13 @@ const adminLink = (() => {
 	return link === undefined ? {} : { adminSmsLink: link };
 })();
 
+/** What each viewer's snapshot carries about the bank pulls: the Admin all of it, a Member the small shape. */
+function freshnessFor(viewerId: string): FreshnessInput {
+	return viewerId === "gomez"
+		? freshFacts
+		: memberFreshness(freshFacts, demoNow, d("2026-12-03"), settings.timeZone);
+}
+
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
 	return redactPrivate({
@@ -123,7 +132,7 @@ export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): Pa
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
 		...adminLink,
-		freshness: freshFacts,
+		freshness: freshnessFor(viewerId),
 		tagVocabulary,
 		ledger: {
 			openingCents: forecastInput.openingCents,

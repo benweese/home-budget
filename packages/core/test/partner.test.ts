@@ -125,6 +125,9 @@ describe("smsLinkFor and smsHref", () => {
 		expect(smsLinkFor(`+${digits(15)}`)).toBe(`sms:+${digits(15)}?&body=`);
 		expect(smsLinkFor(`+${digits(16)}`)).toBeUndefined();
 		expect(smsLinkFor("call me")).toBeUndefined();
+		// Letters mean it isn't just a number (an extension would run into the digits).
+		expect(smsLinkFor(`${digits(3)}-${digits(3)}-${digits(4)} ext 12`)).toBeUndefined();
+		expect(smsLinkFor(`${digits(10)}x`)).toBeUndefined();
 	});
 	it("makes starts that match the pattern the wire checks", () => {
 		expect(SMS_LINK_START.test(smsLinkFor(digits(7)) ?? "")).toBe(true);
