@@ -16,7 +16,7 @@
 		"db:reset:local": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate:local && npm run db:seed:local"
 	},
 	"devDependencies": {
-		"@cloudflare/vitest-plugin": "1.9.2",
+		"@cloudflare/vitest-plugin": "1.10.0",
 		"@home-budget/mocks": "*",
 		"drizzle-kit": "0.31.11",
 		"wrangler": "4.168.0"
@@ -25,7 +25,7 @@
 		"@home-budget/core": "*",
 		"@hono/zod-validator": "0.9.1",
 		"drizzle-orm": "0.45.4",
-		"hono": "4.13.22",
-		"zod": "4.6.6"
+		"hono": "4.13.23",
+		"zod": "4.6.7"
 	}
 }
