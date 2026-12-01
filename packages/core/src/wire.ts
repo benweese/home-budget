@@ -194,11 +194,14 @@ const person: z.ZodType<PartnerPerson> = z.object({
 	avatar: z.enum(AVATAR_KEYS).nullable(),
 });
 
+/** A moment as the Worker writes it: an ISO date and time with its zone. */
+const momentSchema = z.iso.datetime({ offset: true });
+
 const addedFact: z.ZodType<AddedFact> = z.object({
 	entryId: id,
 	addedBy: id,
-	addedAt: text,
-	updatedAt: text,
+	addedAt: momentSchema,
+	updatedAt: momentSchema,
 	confirmed: z.boolean(),
 	changedSince: opt(z.boolean()),
 });
@@ -211,7 +214,11 @@ const partnerFields = {
 	sanityCapCents: opt(centsSchema),
 	adminSmsLink: opt(z.string().regex(SMS_LINK_START)),
 	tagVocabulary,
-	added: opt(z.array(addedFact)),
+	added: opt(
+		z.array(addedFact).refine((facts) => new Set(facts.map((f) => f.entryId)).size === facts.length, {
+			error: "Each entry may appear once in the added list.",
+		}),
+	),
 	ledger: z.object({
 		openingCents: centsSchema,
 		entries: z.array(forecastEntry),

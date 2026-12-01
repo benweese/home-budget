@@ -926,7 +926,7 @@ describe("recently added (MR-105)", () => {
 				["tea", "$7.00", "Gomez", "yesterday, 2:00 PM", false, "not-yours"],
 				["lunch", "$12.50", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
 				["bus pass", "$30.00", "Morticia", "Sun, Nov 29, 10:00 AM", false, "changed"],
-				["track", "$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
+				["Private", "$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
 			]);
 			expect(rows.map((r) => r.envelope)).toEqual([
 				"Shopping",

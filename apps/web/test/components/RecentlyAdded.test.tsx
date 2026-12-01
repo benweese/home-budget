@@ -54,7 +54,7 @@ test("many: a native list, newest first, each row with its words, who added it a
 		"tea",
 		"lunch",
 		"bus pass",
-		"track",
+		"Private",
 	]);
 	const first = items.at(0);
 	expect(first?.textContent).toContain("$15.00");
@@ -123,14 +123,16 @@ test("loading: says the list is updating inside the status box, and the rows sta
 	const props = await baseProps();
 	const root = mount(<RecentList {...props} loading={true} />);
 	await expect.element(page.getByText("Updating the list…")).toBeVisible();
-	expect(box(root).textContent).toBe("Updating the list…");
+	// Not announced: the status box stays empty (it would read out on every refresh, Add it's included).
+	expect(box(root).textContent).toBe("");
+	expect(box(root).contains(page.getByText("Updating the list…").element())).toBe(false);
 	expect(rows(root)).toHaveLength(5);
 });
 
 test("error: says it couldn't update, that the list may be out of date, and Try again works", async () => {
 	const props = await baseProps();
 	const onRetry = vi.fn();
-	mount(
+	const root = mount(
 		<RecentList
 			{...props}
 			error="Couldn't reload the list. Check the connection and try again."
@@ -138,6 +140,8 @@ test("error: says it couldn't update, that the list may be out of date, and Try 
 		/>,
 	);
 	await expect.element(page.getByText("Couldn't update the list")).toBeVisible();
+	// Announced: the banner sits inside the status box.
+	expect(box(root).textContent).toContain("Couldn't update the list");
 	await expect.element(page.getByText(/The list below may be out of date\./)).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
 	expect(onRetry).toHaveBeenCalledOnce();
@@ -163,14 +167,16 @@ test("Add it offers Undo in its message; pressing it takes the entry back, says 
 	const { root } = await open();
 	await addSocks();
 	await expect.element(page.getByText(/^Added \$15\.00 for "socks"/)).toBeVisible();
-	await page.getByRole("button", { name: "Undo adding this" }).click();
+	await page.getByRole("button", { name: "Undo adding socks, $15.00" }).click();
 	const message = page.getByText("Undone. The entry is archived, not deleted.");
 	await expect.element(message).toBeVisible();
 	const status = root.querySelector<HTMLElement>(".spend-main > .spend-notice-box");
 	expect(document.activeElement).toBe(status);
 	expect(status?.getAttribute("role")).toBe("status");
 	// The button is gone with the message that held it, and the list is empty again.
-	await expect.element(page.getByRole("button", { name: "Undo adding this" })).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole("button", { name: "Undo adding socks, $15.00" }))
+		.not.toBeInTheDocument();
 	await expect.element(page.getByText(/^Nothing added lately\./)).toBeVisible();
 });
 
@@ -183,7 +189,7 @@ test("Undo in the list: works, moves focus to the list's status box, and the row
 		"tea",
 		"lunch",
 		"bus pass",
-		"track",
+		"Private",
 	]);
 });
 
@@ -249,4 +255,56 @@ test("the page after a failed read has no list, only the retry", async () => {
 	const failed = mount(<SpendPage source={createMockDataSource({ scenario: "error" })} />);
 	await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
 	expect(failed.querySelector(".spend-recent")).toBeNull();
+});
+
+test("many: a private envelope's entry reads as Private, with no note or tag that could name it", async () => {
+	const { root } = await open({ scenario: "recent" });
+	const row = rows(root).at(4);
+	expect(row?.querySelector(".spend-recent-label")?.textContent).toBe("Private");
+	expect(row?.textContent).not.toContain("track");
+});
+
+test("the dot between the day and the envelope is hidden from screen readers", async () => {
+	const { root } = await open({ scenario: "recent" });
+	const dot = list(root).querySelector(".spend-recent-meta [aria-hidden=true]");
+	expect(dot?.textContent).toBe(" · ");
+});
+
+test("the Undo in the Added message goes away once the list says the entry can't be undone any more", async () => {
+	const mock = createMockDataSource({ scenario: "recent" });
+	let changed = false;
+	const source = {
+		...mock,
+		partnerSnapshot: async () => {
+			const snapshot = await mock.partnerSnapshot();
+			return changed
+				? {
+						...snapshot,
+						added: (snapshot.added ?? []).map((a) =>
+							a.entryId === "new-1" ? { ...a, changedSince: true } : a,
+						),
+					}
+				: snapshot;
+		},
+	};
+	mount(<SpendPage source={source} />);
+	await expect.element(page.getByRole("heading", { level: 2, name: "Recently added" })).toBeVisible();
+	await addSocks();
+	await expect.element(page.getByRole("button", { name: "Undo adding socks, $15.00" })).toBeVisible();
+	changed = true;
+	// Any reload of the list (here, an Undo of another row) shows the entry has changed.
+	await page.getByRole("button", { name: "Undo socks, $15.00" }).first().click();
+	await expect.element(page.getByText("Undone. The entry is archived, not deleted.")).toBeVisible();
+	await expect
+		.element(page.getByRole("button", { name: "Undo adding socks, $15.00" }))
+		.not.toBeInTheDocument();
+	await expect.element(page.getByText(/^Added \$15\.00/)).toBeVisible();
+});
+
+test("a new Check clears what the list's status box said about the last Undo", async () => {
+	const { root } = await open({ scenario: "recent" });
+	await page.getByRole("button", { name: "Undo socks, $15.00" }).click();
+	await expect.element(page.getByText("Undone. The entry is archived, not deleted.")).toBeVisible();
+	await page.getByLabelText("Amount").fill("5");
+	expect(box(root).textContent).toBe("");
 });

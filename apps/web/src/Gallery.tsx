@@ -307,16 +307,18 @@ export function Gallery() {
 					Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error, and
 					the words after an Undo.
 				</p>
-				<RecentList recent={RECENT_NONE} {...RECENT_PROPS} />
-				<RecentList recent={RECENT_ONE} {...RECENT_PROPS} />
-				<RecentList recent={RECENT_MANY} {...RECENT_PROPS} />
-				<RecentList recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
+				<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
 				<RecentList
+					headingLevel={3}
 					recent={RECENT_MANY}
 					{...RECENT_PROPS}
 					error="Couldn't reload the list. Check the connection and try again."
 				/>
 				<RecentList
+					headingLevel={3}
 					recent={RECENT_ONE}
 					{...RECENT_PROPS}
 					undoing="sample-1"
@@ -326,6 +328,7 @@ export function Gallery() {
 					}}
 				/>
 				<RecentList
+					headingLevel={3}
 					recent={RECENT_NONE}
 					{...RECENT_PROPS}
 					notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}

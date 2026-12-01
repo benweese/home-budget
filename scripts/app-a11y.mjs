@@ -223,7 +223,7 @@ const interactions = [
 			check("15", "socks"),
 			press("Add it"),
 			(p) => p.getByText(/^Added \$15/).waitFor(),
-			press("Undo adding this"),
+			press("Undo adding socks, $15.00"),
 			(p) => p.getByText("Undone. The entry is archived, not deleted.").waitFor(),
 		),
 	},
