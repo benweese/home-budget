@@ -1,4 +1,4 @@
-import { ADMIN_FALLBACK_NAME, partnerHelp, type PartnerHelp } from "@home-budget/core";
+import { ADMIN_FALLBACK_NAME, partnerHelp, type PartnerHelp, type PartnerSnapshot } from "@home-budget/core";
 import { partnerSnapshot } from "@home-budget/mocks";
 import { cdp, page } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
@@ -29,8 +29,20 @@ const noAdmin = (): Promise<PartnerHelp> => {
 	);
 };
 
-/** Waits until the page has its words (the first section heading), not just its title. */
-const loaded = () => expect.element(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+/** Facts for a household with no phone number set: the Member gets a message to copy, no Text link. */
+const noLink = (): Promise<PartnerHelp> => {
+	const snapshot: { -readonly [K in keyof PartnerSnapshot]: PartnerSnapshot[K] } = {
+		...partnerSnapshot("morticia"),
+	};
+	delete snapshot.adminSmsLink;
+	return Promise.resolve(partnerHelp(snapshot));
+};
+
+/** Waits until the page has its words and the name has been read (no "Loading…" any more). */
+const loaded = async () => {
+	await expect.element(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+	await expect.element(page.getByText("Loading…")).not.toBeInTheDocument();
+};
 
 const PAGES = [
 	{ name: "Help", Page: HelpPage },
@@ -61,7 +73,8 @@ for (const { name, Page } of PAGES) {
 		await loaded();
 		expect(root.querySelector("a[href^='sms:']")).toBeNull();
 		await expect.element(page.getByRole("link", { name: /^Text / })).not.toBeInTheDocument();
-		expect(root.textContent).toContain("Gomez");
+		await expect.element(page.getByRole("link", { name: /^Back to the dashboard$/ })).toBeVisible();
+		expect(root.querySelector("a[href^='/dashboard']")).not.toBeNull();
 	});
 
 	test(`${name}: with no admin named it says "the admin", with no text link`, async () => {
@@ -74,10 +87,36 @@ for (const { name, Page } of PAGES) {
 		expect(root.textContent).not.toMatch(/(^|[.?] )the admin/);
 	});
 
-	test(`${name}: loading says Loading… and nothing else yet`, async () => {
+	test(`${name}: while loading it says Loading… and already shows the words, with "the admin"`, async () => {
 		const root = mount(<Page load={() => new Promise<PartnerHelp>(() => undefined)} />);
 		await expect.element(page.getByText("Loading…")).toBeVisible();
-		expect(headings(root)).toEqual([{ level: 1, text: name }]);
+		await expect.element(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+		expect(headings(root)[0]).toEqual({ level: 1, text: name });
+		expect(root.textContent).toContain("the admin");
+		expect(root.textContent).not.toContain("Gomez");
+		expect(root.querySelector("a[href^='sms:']")).toBeNull();
+	});
+
+	test(`${name}: the name swaps in when it arrives`, async () => {
+		const gate = new Promise<PartnerHelp>((resolve) => {
+			setTimeout(() => {
+				void factsFor()().then(resolve);
+			}, 300);
+		});
+		const root = mount(<Page load={() => gate} />);
+		await expect.element(page.getByText("Loading…")).toBeVisible();
+		expect(root.textContent).toContain("the admin");
+		await loaded();
+		expect(root.textContent).toContain("Gomez");
+		expect(root.textContent).not.toContain("the admin");
+	});
+
+	test(`${name}: with no phone number set there is no Text link, and a message to copy`, async () => {
+		const root = mount(<Page load={noLink} />);
+		await loaded();
+		expect(root.querySelector("a[href^='sms:']")).toBeNull();
+		await expect.element(page.getByRole("button", { name: "Copy message" }).first()).toBeVisible();
+		expect(root.textContent).not.toContain("the Text button opens");
 	});
 
 	test(`${name}: when the data can't be read the words still show ("the admin"), with Try again that works`, async () => {
@@ -170,6 +209,7 @@ for (const { name, Page } of PAGES) {
 
 test("Help: what each answer means, in the app's own words", async () => {
 	const root = mount(<HelpPage load={factsFor()} />);
+	await loaded();
 	await expect.element(page.getByRole("heading", { level: 2, name: "What each answer means" })).toBeVisible();
 	const answers = [...root.querySelectorAll("h3")].map((h) => h.textContent);
 	expect(answers).toEqual(["Yes", "Ask Gomez", "No", "Unknown", "Over the envelope"]);
@@ -187,9 +227,17 @@ test("Help: explains Add it, Log it anyway, Undo and Move money, the out-of-date
 	await expect.element(page.getByRole("heading", { level: 2, name: "Who to ask" })).toBeVisible();
 });
 
+test("Help: with no phone number set, Who to ask says to copy the message, not that a button opens it", async () => {
+	const root = mount(<HelpPage load={noLink} />);
+	await loaded();
+	expect(root.textContent).toContain("Copy the message and send it the way you usually do");
+	expect(root.textContent).not.toContain("On a phone, the Text button opens your messages");
+});
+
 test("Help: the admin is told they are the admin, and the Member is told who to ask", async () => {
 	const member = mount(<HelpPage load={factsFor()} />);
 	await expect.element(page.getByText("Gomez is the person to ask.", { exact: false })).toBeVisible();
+	expect(member.textContent).toContain("On a phone, the Text button opens your messages");
 	expect(member.textContent).not.toContain("You are the admin");
 });
 
@@ -205,7 +253,7 @@ test("Help: the card's last step opens the Emergency page; the Emergency page's 
 	expect(help.querySelectorAll("a[href^='/emergency']").length).toBeGreaterThanOrEqual(2);
 });
 
-test("Emergency: three things to do in order, pointing to the household emergency password vault and naming nothing", async () => {
+test("Emergency (member): four steps in order, pointing to the household emergency password vault and naming nothing", async () => {
 	const root = mount(<EmergencyPage load={factsFor()} />);
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "If Gomez cannot be reached" }))
@@ -220,6 +268,7 @@ test("Emergency: three things to do in order, pointing to the household emergenc
 
 test("the card: five steps in order, and the text step holds the Text link for a Member", async () => {
 	const root = mount(<HelpPage load={factsFor()} />);
+	await loaded();
 	await expect.element(page.getByRole("region", { name: `If ${APP_NAME} breaks` })).toBeVisible();
 	const steps = [...root.querySelectorAll(".help-breaks ol > li")].map(
 		(li) => li.querySelector("strong")?.textContent,
@@ -234,8 +283,27 @@ test("the card: five steps in order, and the text step holds the Text link for a
 	expect(root.querySelector(".help-breaks a[href^='sms:']")).not.toBeNull();
 });
 
+test("Emergency (admin): its own heading and three steps, not 'try the admin again'", async () => {
+	const root = mount(<EmergencyPage load={factsFor({ as: "admin" })} />);
+	await loaded();
+	await expect
+		.element(page.getByRole("heading", { level: 2, name: "If you need the household emergency plan" }))
+		.toBeVisible();
+	const steps = [...root.querySelectorAll(".help-emergency ol > li")].map((li) => li.textContent);
+	expect(steps).toHaveLength(3);
+	expect(root.textContent).not.toContain("Try Gomez");
+	await expect.element(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
+});
+
+test("Help (member): the back link goes to Can I spend this?, and the admin's goes to the dashboard", async () => {
+	const member = mount(<HelpPage load={factsFor()} />);
+	await loaded();
+	expect(member.querySelector(".help-more a[href^='/spend']")?.textContent).toBe("Back to Can I spend this?");
+});
+
 test("the card for the admin has no one to text", async () => {
 	const root = mount(<EmergencyPage load={factsFor({ as: "admin" })} />);
+	await loaded();
 	await expect.element(page.getByRole("region", { name: `If ${APP_NAME} breaks` })).toBeVisible();
 	const steps = [...root.querySelectorAll(".help-breaks ol > li")].map(
 		(li) => li.querySelector("strong")?.textContent,

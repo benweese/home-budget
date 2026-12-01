@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_FALLBACK_NAME, partnerHelp, type PartnerSnapshot } from "../src/index.ts";
+import { ADMIN_FALLBACK_NAME, partnerHelp, partnerHome, type PartnerSnapshot } from "../src/index.ts";
 
 // Made-up household: the admin's name is a setting, never code; the text link is the ready-made start only.
 const noLink: PartnerSnapshot = {
@@ -101,5 +101,48 @@ describe("partnerHelp", () => {
 		const help = partnerHelp({ ...base, viewerId: "nobody" });
 		expect(help.viewer).toEqual({ id: "nobody", name: undefined, isAdmin: false });
 		expect(help.textAdmin?.label).toBe("Text Gomez");
+	});
+
+	it("two admins: names the first one, as Partner's page does, and a blank first name is not skipped for the second", () => {
+		const two: PartnerSnapshot = {
+			...base,
+			people: [
+				{ id: "gomez", name: "Gomez", role: "admin", avatar: null },
+				{ id: "ada", name: "Ada", role: "admin", avatar: null },
+				{ id: "morticia", name: "Morticia", role: "member", avatar: null },
+			],
+		};
+		expect(partnerHelp(two).admin.name).toBe("Gomez");
+		const blankFirst = partnerHelp({
+			...two,
+			people: [{ id: "gomez", name: " ", role: "admin", avatar: null }, ...two.people.slice(1)],
+		});
+		expect(blankFirst.admin).toEqual({ id: undefined, name: "the admin", known: false });
+	});
+
+	it("a second admin counts as an admin by role, and may text the first", () => {
+		const help = partnerHelp({
+			...base,
+			viewerId: "ada",
+			people: [
+				{ id: "gomez", name: "Gomez", role: "admin", avatar: null },
+				{ id: "ada", name: "Ada", role: "admin", avatar: null },
+			],
+		});
+		expect(help.viewer.isAdmin).toBe(true);
+		expect(help.textAdmin?.label).toBe("Text Gomez");
+	});
+
+	it("names the same person as Partner's page, trimmed the same way", () => {
+		const padded: PartnerSnapshot = {
+			...base,
+			people: [
+				{ id: "gomez", name: "  Gomez ", role: "admin", avatar: null },
+				{ id: "morticia", name: "Morticia", role: "member", avatar: null },
+			],
+		};
+		const home = partnerHome(padded, new Date("2026-12-03T15:00:00Z"));
+		expect(home.admin.name).toBe(partnerHelp(padded).admin.name);
+		expect(home.admin.name).toBe("Gomez");
 	});
 });

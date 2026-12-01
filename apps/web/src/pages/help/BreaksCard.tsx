@@ -1,30 +1,32 @@
 import type { PartnerHelp } from "@home-budget/core";
+import { APP_NAME } from "../../app-name.ts";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { TextAdmin } from "../../components/TextAdmin.tsx";
-import { APP_NAME } from "../../app-name.ts";
 import { HelpSection } from "./HelpSection.tsx";
-import { breaksSteps } from "./help-words.ts";
+import { breaksWords, factsOf } from "./help-words.ts";
 
 /**
  * "If <app> breaks": the same five steps, in order, on the Help page and the Emergency page. The text step carries
  * the admin's text link when there is one; the last step points to the Emergency page, except on that page.
  */
 export function BreaksCard({ help, here }: { help: PartnerHelp; here: "help" | "emergency" }) {
-	const steps = breaksSteps(help.admin.name, help.viewer.isAdmin);
+	const words = breaksWords(factsOf(help, APP_NAME));
+	// The admin has no one to text (the card says what to check instead).
+	const text = help.viewer.isAdmin ? undefined : help.textAdmin;
 	return (
-		<HelpSection title={`If ${APP_NAME} breaks`} className="help-breaks" icon={<Icon name="alert" />}>
-			<p>If the page will not load, or it looks wrong, do these in order.</p>
+		<HelpSection title={words.title} className="help-breaks" icon={<Icon name="alert" />}>
+			<p>{words.intro}</p>
 			<ol class="help-steps">
-				{steps.map((step) => (
+				{words.steps.map((step) => (
 					<li key={step.id}>
 						<strong>{step.title}</strong> {step.body}
-						{step.id === "text" && help.textAdmin !== undefined && <TextAdmin text={help.textAdmin} />}
+						{step.id === "text" && text !== undefined && <TextAdmin text={text} />}
 						{step.id === "plan" && here === "help" && (
 							<>
 								{" "}
 								<AppLink href="/emergency" class="hb-footer-link">
-									Open the Emergency page
+									{words.emergencyLink}
 								</AppLink>
 							</>
 						)}

@@ -42,14 +42,18 @@ data (core's `partnerHelp`):
   **"the admin"** (and capitalise it at the start of a sentence).
 - The link is the ready-made `sms:` link the server builds from the admin's phone setting. Neither role ever receives
   the bare number. The admin has no one to text, so the admin's pages show no link.
-- If the data can't be read at all, the pages still show every word, with "the admin" and a "Try again" button. A help
-  page that needs the app to work would help nobody.
+- The pages show every word at once, with "the admin" until the name arrives, then swap the name in. If the data can't
+  be read at all they keep "the admin" and add a "Try again" button. A help page that needs the app to work would help
+  nobody.
+- The admin is the first person with the admin role (trimmed name), the same person Partner's page names. The words also
+  depend on who is looking (member or admin) and how they can reach the admin: a Text button (a number is set), a
+  message to copy (no number), or neither (no admin named). A second admin counts as an admin and may text the first.
 
 ## Writing rules
 
 - Short sentences, plain words, no puns, no exclamation marks. A test checks that no sentence runs past 25 words and
   that none holds a digit, a link or an emoji.
-- Put new words in `apps/web/src/pages/help/help-words.ts`, never inline in a component, so the test sees them.
+- Put every word (headings, links and load messages too) in `apps/web/src/pages/help/help-words.ts`, never inline in a component, so the test sees all of them for every role and contact kind. No capitalised word mid-sentence except the app's own button and answer words, and no digits, addresses or links.
 - The page may name the vault only as "the household emergency password vault".
 
 ## Accessibility
