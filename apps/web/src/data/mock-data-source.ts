@@ -8,9 +8,11 @@ import {
 	canUndo,
 	checkUndo,
 	dashboardAddCharge,
+	dateInZone,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
+	planReconcileAction,
 	UNDONE_MESSAGES,
 	undoFactsOf,
 	type AddChargeResult,
@@ -20,11 +22,14 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type MoveResult,
+	type ReconcileLists,
+	type ReconcileSnapshot,
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
 	type UndoResult,
 } from "@home-budget/core";
+import type { ReconcileActionResult } from "@home-budget/core/wire";
 import {
 	badSnapshot,
 	demoNow,
@@ -34,6 +39,9 @@ import {
 	partnerSnapshot,
 	people,
 	recentSnapshot,
+	reconcileRecurring,
+	reconcileSnapshot,
+	type ReconcileScenario,
 	staleSnapshot,
 	tightSnapshot,
 	unlockedNow,
@@ -47,6 +55,7 @@ import {
 	type AddEntryResult,
 	type DataSource,
 	type MoveEnvelopesRequest,
+	type ReconcileActionRequest,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
@@ -87,7 +96,19 @@ const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
 	locked: SHOES,
 	unlocked: { ...SHOES, date: "2026-12-08" },
 	recent: SHOES,
+	noruns: SHOES,
+	cleanrun: SHOES,
+	failedpull: SHOES,
 };
+
+/** Which Reconcile page state each scenario shows; every other one shows the page with items waiting. */
+const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
+	noruns: "none",
+	cleanrun: "clean",
+	failedpull: "failed",
+};
+
+const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 
 const UNREACHABLE = "Can't reach the server right now.";
 
@@ -115,6 +136,29 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenUndos = new Map<string, UndoResult>();
 	/** Entries taken back (Undo archives, never deletes): gone from the next read, whoever wrote them. */
 	const archived = new Set<string>();
+
+	// The Reconcile page's store: what each button did shows on the next read.
+	const reconcileStart = reconcileSnapshot(RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items");
+	/** Entries a Reconcile button archived (never deleted): off every list. */
+	const reconcileArchived = new Set<string>();
+	/** Items whose roll cap "Still coming" started over: not waiting on the admin again until they wait out the cap. */
+	const reconcileRestarted = new Set<string>();
+	const seenReconcile = new Map<string, ReconcileActionResult>();
+
+	const reconcileRead = (): ReconcileSnapshot => {
+		const { needsAdmin } = reconcileStart;
+		const waiting = <T extends { readonly entryId: string }>(items: readonly T[]): T[] =>
+			items.filter((i) => !reconcileArchived.has(i.entryId) && !reconcileRestarted.has(i.entryId));
+		return {
+			...reconcileStart,
+			needsAdmin: {
+				amountDiffers: needsAdmin.amountDiffers.filter((e) => !reconcileArchived.has(e.id)),
+				dropAsks: waiting(needsAdmin.dropAsks),
+				didntPost: waiting(needsAdmin.didntPost),
+				notAtBank: waiting(needsAdmin.notAtBank),
+			},
+		};
+	};
 
 	const readAll = (): Snapshot => {
 		const start = partnerSnapshot(personId);
@@ -292,6 +336,66 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				result = { kind: "refused", reason: verdict.reason, message: verdict.message };
 			}
 			seenUndos.set(key, result);
+			return Promise.resolve(result);
+		},
+		reconcileSnapshot: (): Promise<ReconcileSnapshot> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			return Promise.resolve(reconcileRead());
+		},
+		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const { itemId, action, requestId } = request;
+			const first = seenReconcile.get(requestId);
+			if (first !== undefined) {
+				// A retry of one press is the same press: the same request id with another item or button is a mistake.
+				if (first.kind === "done" && (first.itemId !== itemId || first.action !== action)) {
+					return Promise.reject(
+						new DataSourceError(
+							"That request id was already used for a different button. Make a new request.",
+							{ status: 409 },
+						),
+					);
+				}
+				return Promise.resolve(first);
+			}
+			const { needsAdmin } = reconcileRead();
+			const lists: ReconcileLists = {
+				didntPost: [...needsAdmin.didntPost],
+				dropAsks: [...needsAdmin.dropAsks],
+				notAtBank: [...needsAdmin.notAtBank],
+			};
+			const entryId = itemId.slice(itemId.indexOf(":") + 1);
+			const found = [...needsAdmin.didntPost, ...needsAdmin.dropAsks, ...needsAdmin.notAtBank].find(
+				(i) => i.entryId === entryId,
+			)?.entry;
+			const recurring = reconcileRecurring.get(entryId);
+			const plan = planReconcileAction({
+				itemId,
+				action,
+				lists,
+				entry:
+					found === undefined
+						? undefined
+						: {
+								id: found.id,
+								date: found.date,
+								locked: false,
+								...(recurring === undefined ? {} : { recurring }),
+							},
+				today: dateInZone(clock, reconcileStart.timeZone),
+			});
+			let result: ReconcileActionResult;
+			if (plan.ok) {
+				if (plan.archive) reconcileArchived.add(plan.entryId);
+				if (plan.restartRollOn !== undefined) reconcileRestarted.add(plan.entryId);
+				result = { kind: "done", itemId, action, message: plan.message };
+			} else {
+				result = { kind: "refused", message: plan.message };
+			}
+			// Only a press that worked is kept: a refused one can be pressed again with the same id once things change.
+			if (result.kind === "done") seenReconcile.set(requestId, result);
 			return Promise.resolve(result);
 		},
 		now: () => clock,

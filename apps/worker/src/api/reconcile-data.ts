@@ -171,6 +171,8 @@ export function jobHealthView(
 
 export interface ReconcileResponse {
 	readonly mode: ReconcileMode;
+	/** The household's time zone: the page shows run times on its clock. */
+	readonly timeZone: string;
 	readonly health: JobHealthView;
 	readonly lastRun: RunView | null;
 	/** Newest first; one run when `run` was asked for. */

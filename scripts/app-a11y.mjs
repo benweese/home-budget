@@ -335,6 +335,18 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
+// Reconcile (admin, desktop width only): on a phone the "desktop only" card is all there is, so a step that needs the page
+// is skipped there. The page and the card are both in the document, and CSS shows one.
+const RECON = "reconcile?as=admin";
+const onReconcile =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+		if (await page.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible())
+			return;
+		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
 interactions.push(
 	{
 		name: "dashboard: Show the numbers open",
@@ -382,6 +394,69 @@ interactions.push(
 			const menu = p.getByText("Switch page", { exact: true });
 			if (await menu.isVisible()) await menu.click();
 		}),
+	},
+	{
+		name: "reconcile: Skip this one (the item leaves, the status says so)",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Skip this one: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Skipped\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Still coming",
+		path: RECON,
+		run: onReconcile(press("Still coming: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Okay, it's still coming/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Ended",
+		path: RECON,
+		run: onReconcile(press("Ended: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Ended\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Drop this? asks first",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Drop this?: Cobweb subscription box, Fri, Nov 20"), (p) =>
+			p.getByRole("button", { name: /^Yes, drop it/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Drop this? then Yes, drop it",
+		path: RECON,
+		run: onReconcile(press("Drop this?: Cobweb subscription box, Fri, Nov 20"), press(/^Yes, drop it/), (p) =>
+			p.getByText(/^Dropped\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the run filter (Dry runs)",
+		path: RECON,
+		run: onReconcile(
+			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
+			(p) => p.getByText(/^Showing 2 of 5 runs\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: a filter with nothing in it",
+		path: `${RECON}&mock=cleanrun`,
+		run: onReconcile(
+			(p) => p.getByRole("radio", { name: /^Failed runs/ }).check(),
+			(p) => p.getByText("No runs match this filter.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: error, Try again",
+		path: `${RECON}&mock=error`,
+		run: async (p) => {
+			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			// On a phone the card is all there is (the page is not shown), so there is no Try again to reach.
+			if (await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible()) return;
+			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
+		},
 	},
 	{
 		name: "reconcile: the Switch page menu lists Reconcile and marks it (admin, desktop width)",
@@ -498,6 +573,11 @@ const result = await runA11yChecks({
 		"dashboard",
 		"dashboard?mock=stale",
 		"reconcile?as=admin",
+		"reconcile?as=admin&mock=noruns",
+		"reconcile?as=admin&mock=cleanrun",
+		"reconcile?as=admin&mock=failedpull",
+		"reconcile?as=admin&mock=loading",
+		"reconcile?as=admin&mock=error",
 		"reconcile",
 		"help",
 		"help?as=admin",
@@ -520,6 +600,8 @@ const result = await runA11yChecks({
 		`${DASH}&mock=stale`,
 		"dashboard",
 		"reconcile?as=admin",
+		"reconcile?as=admin&mock=failedpull",
+		"reconcile",
 		"help",
 		"help?mock=error",
 		"emergency",

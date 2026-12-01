@@ -31,6 +31,7 @@ const urlOf = (input: RequestInfo | URL): string =>
 	typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
 let payments = 0;
+let waiting = 0;
 
 // The API source against the same contract the mock passes (apps/web/test/contract).
 describeDataSourceContract("the API", () => ({
@@ -47,6 +48,16 @@ describeDataSourceContract("the API", () => ({
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
 			 VALUES ('entry-pay-${String(payments)}', '2026-11-28', -2000, 'posted', 'bank', 1, 'Venmo', 'morticia', '2026-11-28T12:00:00Z', '2026-11-28T12:00:00Z')`,
 		);
+	},
+	ensureDidntPost: async () => {
+		waiting += 1;
+		const id = `entry-waiting-${String(waiting)}`;
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+			 VALUES ('${id}', '2026-11-27', -3500, 'charged', 'typed', 0, 'Late bill', 'gomez', 'gomez', '2026-11-20T12:00:00.000Z', '2026-11-20T12:00:00.000Z')`,
+		);
+		await sql(`INSERT INTO roll_state (entry_id, origin) VALUES ('${id}', '2026-11-25')`);
+		return id;
 	},
 }));
 

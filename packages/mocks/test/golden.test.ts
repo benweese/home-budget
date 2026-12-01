@@ -15,6 +15,7 @@ import {
 	checkEnvelope,
 	confirmByReconcile,
 	dashboardHome,
+	reconcilePage,
 	dateInZone,
 	envelopeNameFor,
 	envelopeReserve,
@@ -77,6 +78,7 @@ import {
 	checkingTransferLines,
 	dashboardSnapshot,
 	demoNow,
+	reconcileSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -947,6 +949,61 @@ describe("recently added (MR-105)", () => {
 			expect(gomez.at(4)?.envelope).toBe("Gomez's train set");
 		},
 	);
+});
+
+describe("the Reconcile page (MR-106)", () => {
+	rule("MR-106", "a live run, a dry run and each item of the Addams page read as the rule says", () => {
+		const items = reconcilePage(reconcileSnapshot("items"), demoNow);
+		expect(items.lastRun).toMatchObject({
+			whenText: "today, 3:00 AM",
+			modeLabel: "Live run",
+			outcomeText: "It worked.",
+			tone: "good",
+		});
+		expect(items.history.rows.map((r) => [r.whenText, r.modeLabel, r.outcomeText, r.balanceText])).toEqual([
+			["today, 3:00 AM", "Live run", "Worked.", "The bank's balance and the record match."],
+			["yesterday, 3:00 PM", "Dry run", "Worked.", "The bank's balance and the record match."],
+			["yesterday, 9:00 AM", "Live run", "The latest bank pull failed.", "The balance check couldn't run."],
+			["yesterday, 3:00 AM", "Live run", "Worked.", "The bank is $12.50 lower than the record."],
+			["Tue, Dec 1, 9:00 AM", "Dry run", "Worked.", "The bank's balance and the record match."],
+		]);
+		expect(
+			items.needs.groups.flatMap((g) =>
+				g.items.map((i) => [i.kindLabel, i.label, i.amountText, i.ageText, i.actions.map((a) => a.label)]),
+			),
+		).toEqual([
+			[
+				"Didn't post",
+				"Thing's manicure",
+				"$35.00",
+				"Waiting 6 business days.",
+				["Still coming", "Skip this one", "Ended"],
+			],
+			[
+				"Didn't post",
+				"Gomez's dividends",
+				"+$1,250.00",
+				"Waiting 5 business days.",
+				["Still coming", "Skip this one", "Ended"],
+			],
+			["Drop this?", "Cobweb subscription box", "$18.00", "Gone for 9 days.", ["Drop this?"]],
+			["Not at bank", "Hardware store", "$27.60", "Dated 8 days ago.", []],
+			["Amount differs", "Electric company", "$142.18", "Dated 2 days ago.", []],
+		]);
+		expect(items.needs.groups.at(3)?.items.at(0)?.amounts).toEqual({
+			nowText: "$142.18",
+			wasText: "$140.00",
+		});
+		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "dry-run").history.rows).toHaveLength(2);
+		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "failed").history.rows).toHaveLength(1);
+		// A clean run, no runs, and a failed latest pull.
+		expect(reconcilePage(reconcileSnapshot("clean"), demoNow).needs.text).toBe("Nothing needs you.");
+		expect(reconcilePage(reconcileSnapshot("none"), demoNow).noRuns).toBe(true);
+		expect(reconcilePage(reconcileSnapshot("failed"), demoNow).lastRun).toMatchObject({
+			tone: "bad",
+			outcomeText: "The latest bank pull failed.",
+		});
+	});
 });
 
 describe("money rules guard", () => {

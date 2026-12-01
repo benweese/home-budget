@@ -263,7 +263,7 @@ test("member: the Reconcile control is there but unavailable, with its reason in
 	const button = page.getByRole("button", { name: "Reconcile" });
 	await expect.element(button).toHaveAttribute("aria-disabled", "true");
 	await expect.element(page.getByText("Only Gomez can open the Reconcile page.")).toBeVisible();
-	expect(root.querySelector("a[href*='reconcile']")).toBeNull();
+	expect(root.querySelector("a[href^='/reconcile']")).toBeNull();
 	html(button.element()).click();
 	expect(location.pathname).not.toBe("/reconcile");
 	expect(root.textContent.toLowerCase()).not.toContain("trust");

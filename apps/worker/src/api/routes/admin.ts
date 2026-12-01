@@ -129,6 +129,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		const newest = runs.at(0);
 		const body: ReconcileResponse = {
 			mode: settings.reconcileMode,
+			timeZone: settings.timeZone,
 			health: jobHealthView(record, settings.reconcileMode, clock, viewer),
 			lastRun: newest === undefined ? null : runView(newest),
 			runs: chosenRuns,

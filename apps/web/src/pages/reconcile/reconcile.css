@@ -1,0 +1,343 @@
+/* The Reconcile page (admin, desktop). One column in reading order; from 64rem the history sits beside the last run and
+   the list of what needs the admin, still after them in the reading order. Colours, sizes and spacing come from the tokens. */
+
+.rec {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.rec > * {
+	min-width: 0;
+	max-width: 100%;
+}
+.rec-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+}
+.rec-body > * {
+	min-width: 0;
+}
+@media (min-width: 64rem) {
+	.rec-body {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		/* The last row takes the spare height, so the history can be taller than the two cards beside it without gaps. */
+		grid-template-rows: auto auto auto auto 1fr;
+		grid-template-areas:
+			"status status"
+			"mode mode"
+			"last history"
+			"needs history"
+			"spare history";
+		align-items: start;
+	}
+	.rec-body > .load-status {
+		grid-area: status;
+	}
+	.rec-mode {
+		grid-area: mode;
+	}
+	.rec-last,
+	.rec-none {
+		grid-area: last;
+	}
+	.rec-needs {
+		grid-area: needs;
+	}
+	.rec-history {
+		grid-area: history;
+	}
+}
+
+.rec-mode {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	margin: 0;
+	font-weight: 700;
+}
+.rec-mode .hb-icon {
+	color: var(--hb-color-good);
+}
+
+/* Last run. */
+.rec-outcome {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+}
+.rec-outcome .hb-icon {
+	flex: none;
+}
+.rec-outcome--good .hb-icon {
+	color: var(--hb-color-good);
+}
+.rec-outcome--caution .hb-icon {
+	color: var(--hb-color-tight);
+}
+.rec-outcome--bad .hb-icon {
+	color: var(--hb-color-bad);
+}
+.rec .rec-balance {
+	margin-top: var(--hb-space-1);
+	color: var(--hb-color-text-muted);
+}
+.rec-counts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: var(--hb-space-3) 0 0;
+}
+.rec-count {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+.rec-count dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.rec-count dd {
+	margin: 0;
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+}
+
+/* Needs you. */
+.rec-needs-count {
+	font-weight: 700;
+}
+.rec .rec-needs-note,
+.rec .rec-intro,
+.rec .rec-group-intro {
+	margin-top: var(--hb-space-1);
+	color: var(--hb-color-text-muted);
+}
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.rec-status {
+	margin-top: var(--hb-space-2);
+}
+.rec-status:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+	margin: 0;
+}
+.rec-status:focus {
+	outline: none;
+}
+.rec-status:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rec-working {
+	color: var(--hb-color-text-muted);
+}
+.rec-group {
+	margin-top: var(--hb-space-4);
+}
+.rec-group h3 {
+	margin: 0;
+	font-size: var(--hb-text-md, 1.0625rem);
+}
+.rec-group-count {
+	font-weight: 400;
+}
+.rec-items {
+	list-style: none;
+	margin: var(--hb-space-3) 0 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.rec-item {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	justify-items: start;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: var(--hb-space-3);
+	overflow-wrap: anywhere;
+}
+.rec-item > * {
+	margin: 0;
+	max-width: 100%;
+}
+.rec-item:focus {
+	outline: none;
+}
+.rec-item:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rec-item-main {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	align-items: baseline;
+}
+.rec-item-label,
+.rec-item-amount {
+	font-weight: 700;
+}
+.rec-item-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--hb-space-2);
+	color: var(--hb-color-text-muted);
+}
+.rec-amounts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2) var(--hb-space-5);
+	margin: 0;
+}
+.rec-amounts dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.rec-amounts dd {
+	margin: 0;
+	font-weight: 700;
+}
+.rec-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+	margin-top: var(--hb-space-2);
+}
+.rec-confirm {
+	margin-top: var(--hb-space-2);
+	display: grid;
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.rec-confirm > * {
+	margin: 0;
+}
+.rec-confirm .rec-actions {
+	margin-top: 0;
+}
+.rec-no {
+	display: inline-flex;
+}
+
+/* History and pulls. */
+.rec-history .hb-choice-group {
+	margin-top: var(--hb-space-3);
+}
+.rec .rec-filter-status {
+	margin: var(--hb-space-2) 0 var(--hb-space-3);
+	color: var(--hb-color-text-muted);
+	min-height: 1lh;
+}
+.rec-runs {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.rec-run {
+	border-bottom: 1px solid var(--hb-color-divider);
+	padding-bottom: var(--hb-space-3);
+	overflow-wrap: anywhere;
+}
+.rec-run > * {
+	margin: 0;
+}
+.rec-run-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--hb-space-3);
+}
+.rec-run-when {
+	font-weight: 700;
+}
+.rec-run-summary {
+	color: var(--hb-color-text-muted);
+}
+/* A dry run is marked in words and with a border: never colour alone. */
+.rec-tag {
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	padding: 0 var(--hb-space-2);
+	font-size: var(--hb-text-sm);
+}
+.rec-tag--dry {
+	border-style: dashed;
+	border-width: 2px;
+	font-weight: 700;
+}
+.rec-run-failed {
+	font-weight: 700;
+}
+.rec-run-failed .hb-icon {
+	margin-right: var(--hb-space-1);
+	color: var(--hb-color-bad);
+}
+.rec-pulls {
+	margin-top: var(--hb-space-4);
+}
+.rec-pulls h3 {
+	margin: 0 0 var(--hb-space-2);
+	font-size: var(--hb-text-md, 1.0625rem);
+}
+/* A table with six columns can be wider than the card at the largest text: it scrolls inside its own region (focusable, named),
+   never the page. */
+.rec-table-wrap {
+	overflow-x: auto;
+	max-width: 100%;
+}
+.rec-table-wrap:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rec-table {
+	width: 100%;
+	border-collapse: collapse;
+	hyphens: manual;
+}
+.rec-table th,
+.rec-table td {
+	text-align: start;
+	padding: var(--hb-space-2);
+	border-bottom: 1px solid var(--hb-color-divider);
+	vertical-align: top;
+	overflow-wrap: break-word;
+	font-size: var(--hb-text-sm);
+}
+.rec-table thead th {
+	color: var(--hb-color-text-muted);
+	font-weight: 700;
+}
+.rec-table tbody th {
+	font-weight: 400;
+}
+
+@media (forced-colors: active) {
+	.rec-outcome .hb-icon,
+	.rec-mode .hb-icon,
+	.rec-run-failed .hb-icon {
+		color: CanvasText;
+		forced-color-adjust: auto;
+	}
+	.rec-item,
+	.rec-tag {
+		border-color: CanvasText;
+	}
+	.rec-confirm {
+		border-top-color: Highlight;
+	}
+}

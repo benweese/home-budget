@@ -9,4 +9,6 @@ describeDataSourceContract("the mock", () => ({
 	failing: () => Promise.resolve(createMockDataSource({ scenario: "error" })),
 	// The mock's household already has Venmo payments that need a note.
 	ensureNeedsNote: () => Promise.resolve(),
+	// The mock's Reconcile page already has a Didn't post item (the manicure).
+	ensureDidntPost: () => Promise.resolve("entry-006"),
 }));

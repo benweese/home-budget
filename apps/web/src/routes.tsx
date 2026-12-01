@@ -83,14 +83,18 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 
 /**
  * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
- * screen is desktop only" instead); anyone else gets "Not available" on any screen, with no hint of the page.
+ * screen is desktop only" instead); anyone else gets a plain "This page is for the admin" note on any screen, never the page or the card.
  */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
-	const loadSession = useCallback(() => load().then((source) => source.session()), [load]);
-	const [state, retry] = useLoaded(loadSession);
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
 	if (state.kind === "ready") {
-		const page = <ReconcilePage role={state.value.role} />;
-		if (state.value.role !== "admin") return page;
+		const { source, role } = state.value;
+		const page = <ReconcilePage role={role} source={source} />;
+		if (role !== "admin") return page;
 		return (
 			<DesktopOnly title="Reconcile" links={ADMIN_PHONE_LINKS}>
 				{page}

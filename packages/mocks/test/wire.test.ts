@@ -18,6 +18,7 @@ import {
 	partnerSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	reconcileSnapshotSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
 	undoBodySchema,
@@ -30,6 +31,7 @@ import {
 	overSnapshot,
 	partnerSnapshot,
 	recentSnapshot,
+	reconcileSnapshot,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -285,5 +287,20 @@ describe("the undo and Reconcile button wire shapes", () => {
 			kind: "refused",
 			message: "No.",
 		});
+	});
+
+	it("the Reconcile page's data survives JSON unchanged in every state, and drops what the page never reads", () => {
+		for (const scenario of ["items", "clean", "none", "failed"] as const) {
+			const snapshot = reconcileSnapshot(scenario);
+			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		const withExtras = overTheWire(reconcileSnapshot("clean"));
+		expect(
+			reconcileSnapshotSchema.safeParse({ ...(withExtras as object), note: "the server may say more" })
+				.success,
+		).toBe(true);
+		expect(reconcileSnapshotSchema.safeParse({ ...(withExtras as object), mode: "paused" }).success).toBe(
+			false,
+		);
 	});
 });
