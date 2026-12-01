@@ -23,6 +23,7 @@
 		"docs:a11y": "npm run a11y -w @home-budget/docs",
 		"app:build": "npm run build -w @home-budget/web",
 		"app:a11y": "node scripts/app-a11y.mjs",
+		"sheet:compare": "node scripts/sheet-compare.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
 		"prepare": "git config core.hooksPath .githooks || true"

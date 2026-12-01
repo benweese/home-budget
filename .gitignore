@@ -185,3 +185,6 @@ apps/*/.vitest/
 *.xls
 *.ods
 exports/
+
+# Local-only real data (a Sheet export for `npm run sheet:compare`): never committed.
+.private/

@@ -316,3 +316,22 @@ export {
 	type SaveNoteResult,
 	type SpendRequest,
 } from "./partner.ts";
+export {
+	compareExitCode,
+	compareSheetToApp,
+	exportPathProblem,
+	formatCompareTable,
+	LINK_WINDOW_DAYS,
+	parseCompareArgs,
+	type CompareArgs,
+	type CompareResult,
+	type CompareRow,
+	type CompareStatus,
+} from "./sheet-compare.ts";
+export {
+	parseSheetSnapshot,
+	sheetSnapshotSchema,
+	type SheetEntry,
+	type SheetRecurringItem,
+	type SheetSnapshot,
+} from "./sheet-snapshot.ts";

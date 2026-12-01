@@ -78,4 +78,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates.
   warns at 26 hours, on a re-login, off, dry-run or a failed pull; the Reconcile link is on for Admin, off for Member.
   `dashboardLayout(role)` is the widget order with an on-mobile flag (Owed to family desktop only; flags and Ask Bob are
   reserved spots, `shown: false`).
+- **Sheet compare:** `sheetSnapshotSchema` (Zod, strict, version 1) is the wire format of the Sheet's export file; `compareSheetToApp(export, now)`
+  runs `dashboardHome` / `partnerHome` / the forecast at the export's day and returns one row per number (PASS / FAIL / N/A, cents
+  difference, what's behind it). The forecast is cut off at the Sheet's last month; entries are tied to recurring items by name.
+  `scripts/sheet-compare.mjs` is the local runner (`docs/sheet-compare.md`); exports are real data and never enter a repo.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).
