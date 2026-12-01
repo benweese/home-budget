@@ -29,11 +29,13 @@ export default defineConfig({
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "Help and Emergency", link: "/help-and-emergency" },
 				],
 			},
 			{
 				text: "Using the app",
 				items: [
+					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 				],

@@ -4,6 +4,16 @@ Two plain-language pages for the people who use the app, linked from the end of 
 dashboard. They are not in the "Switch page" menu: they are footer links, so they stay out of the way until someone needs
 them.
 
+## In plain words
+
+- **Where they are.** Two small links, **Help** and **Emergency**, sit at the very end of [Partner's page](./partner-page)
+  and of [the dashboard](./dashboard). They show even when the page itself can't load, which is when someone needs them.
+- **Who reads them.** Everyone with a login. The words change a little for the admin and the member (for example, the
+  member is told to ask the admin, and the admin is not).
+- **They always open.** If the app can't read the admin's name, the pages say "the admin" and add a **Try again** button.
+- **The words are a draft.** Like Partner's page, the wording of both pages is a first draft for the household to read
+  through, and it may change after they have. What each page is for will not.
+
 ## Help (`/help`)
 
 What someone reads when the page leaves them unsure. It covers, in this order:
