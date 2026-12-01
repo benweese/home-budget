@@ -11,7 +11,7 @@ import type { DataSource, Role } from "./data/data-source.ts";
 import { Gallery } from "./Gallery.tsx";
 import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
 import { HelpPage } from "./pages/help/HelpPage.tsx";
-import { loadHelp } from "./pages/help/load.ts";
+import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
@@ -100,13 +100,15 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
-	return <HelpPage load={loadFacts} />;
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <HelpPage load={loadFacts} loadRole={loadWho} />;
 }
 
 /** Emergency: what to do when the admin can't be reached (the same facts as Help). */
 export function EmergencyRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
-	return <EmergencyPage load={loadFacts} />;
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <EmergencyPage load={loadFacts} loadRole={loadWho} />;
 }
 
 export const routes: readonly Route[] = [

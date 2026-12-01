@@ -1,19 +1,14 @@
 import { ADMIN_FALLBACK_NAME, type PartnerHelp } from "@home-budget/core";
+import type { Role } from "../../data/data-source.ts";
 import { APP_NAME } from "../../app-name.ts";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { AppLink } from "../../components/AppLink.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { TextAdmin } from "../../components/TextAdmin.tsx";
-import { useLoaded } from "../../use-loaded.ts";
 import { BreaksCard } from "./BreaksCard.tsx";
 import { HelpSection } from "./HelpSection.tsx";
 import { answerMeanings, buttonMeanings, factsOf, helpWords, linkWords, loadWords } from "./help-words.ts";
-
-/** What the pages show until the admin's name is read, or when it can't be: the same words, "the admin", no text link. */
-export const FALLBACK_HELP: PartnerHelp = {
-	admin: { id: undefined, name: ADMIN_FALLBACK_NAME, known: false },
-	viewer: { id: "", name: undefined, isAdmin: false },
-};
+import { useHelp } from "./use-help.ts";
 
 export function Lines({ lines }: { lines: readonly string[] }) {
 	return (
@@ -25,15 +20,16 @@ export function Lines({ lines }: { lines: readonly string[] }) {
 	);
 }
 
-export function HelpBody({ help }: { help: PartnerHelp }) {
+export function HelpBody({ help, role }: { help: PartnerHelp; role: Role | undefined }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = helpWords(facts);
-	const links = linkWords(facts.role);
+	const links = linkWords(role);
 	return (
 		<>
 			<p class="help-intro">{words.intro}</p>
 
 			<HelpSection title={words.answers.heading}>
+				<p>{words.answers.intro}</p>
 				{answerMeanings(facts).map((answer) => (
 					<AnswerCard
 						key={answer.id}
@@ -41,6 +37,7 @@ export function HelpBody({ help }: { help: PartnerHelp }) {
 						icon={answer.icon}
 						heading={answer.heading}
 						level={3}
+						example={words.answers.exampleLabel}
 					>
 						<Lines lines={answer.body} />
 					</AnswerCard>
@@ -97,19 +94,25 @@ export function HelpBody({ help }: { help: PartnerHelp }) {
 }
 
 /**
- * The Help page. It reads the admin's name (and the text link) through `load`; the rest is fixed words, shown at once
- * with "the admin" until the name arrives. If the name can't be read the words stay, with a Try again (a Help page that
- * needs the app to be working would help nobody).
+ * The Help page. It reads the admin's name (and the text link) through `load` and who is looking through `loadRole`; the
+ * rest is fixed words, shown at once with "the admin" until the name arrives. If the name can't be read the words stay,
+ * with a Try again (a Help page that needs the app to be working would help nobody). The admin's words and Back link
+ * come from the session, so they hold while the name is loading or failed.
  */
-export function HelpPage({ load }: { load: () => Promise<PartnerHelp> }) {
-	const [state, retry] = useLoaded(load);
-	const help = state.kind === "ready" ? state.value : FALLBACK_HELP;
+export function HelpPage({
+	load,
+	loadRole,
+}: {
+	load: () => Promise<PartnerHelp>;
+	loadRole: () => Promise<Role>;
+}) {
+	const { status, retry, help, role } = useHelp(load, loadRole);
 	const text = loadWords(ADMIN_FALLBACK_NAME);
 	return (
 		<div class="help">
 			<h1 class="page-title">{helpWords(factsOf(help, APP_NAME)).title}</h1>
-			<LoadStatus state={state.kind} title={text.errorTitle} message={text.errorMessage} onRetry={retry} />
-			<HelpBody help={help} />
+			<LoadStatus state={status} title={text.errorTitle} message={text.errorMessage} onRetry={retry} />
+			<HelpBody help={help} role={role} />
 		</div>
 	);
 }

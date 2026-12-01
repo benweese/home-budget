@@ -205,7 +205,7 @@ export interface PartnerHelp {
 	/** `known` is false when the household names no admin (or a blank one): the name is then {@link ADMIN_FALLBACK_NAME}. */
 	readonly admin: { readonly id: string | undefined; readonly name: string; readonly known: boolean };
 	readonly viewer: { readonly id: string; readonly name: string | undefined; readonly isAdmin: boolean };
-	/** The text-message link for a Member; none for the admin (nobody to text) or when no admin is named. */
+	/** The text-message link for a Member; none for any admin (nobody to text) or when no admin is named. */
 	readonly textAdmin?: AdminText;
 }
 
@@ -226,8 +226,8 @@ export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
 	return {
 		admin: { id: admin.id, name, known: true },
 		viewer: viewerFacts,
-		// The admin asks nobody (the same rule as "Text <admin>" on Partner's page).
-		...(snapshot.viewerId === admin.id
+		// The Help pages promise no Text button to any admin, so none is given (a second admin asks the first in person).
+		...(viewerFacts.isAdmin
 			? {}
 			: { textAdmin: { label: `Text ${name}`, message, ...(href === undefined ? {} : { smsHref: href }) } }),
 	};
