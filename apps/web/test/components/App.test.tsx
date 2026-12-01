@@ -23,14 +23,14 @@ test("/ sends a member to Partner's page, replacing the entry and keeping the mo
 	await expect.poll(() => document.title).toBe("Can I spend this? – Budget Ben");
 });
 
-test("the landing page for each role: the admin's dashboard, Partner's page for the member", () => {
-	expect(landingByRole).toEqual({ member: "/spend", admin: "/dashboard" });
+test("everyone lands on Partner's page; the admin reaches the dashboard with Switch page", () => {
+	expect(landingByRole).toEqual({ member: "/spend", admin: "/spend" });
 });
 
-test("/ sends the admin to the dashboard, replacing the entry and keeping the query", async () => {
+test("/ sends the admin to Partner's page too, replacing the entry and keeping the query", async () => {
 	history.replaceState(null, "", "/?as=admin");
 	mount(<Landing load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
-	await expect.poll(() => location.pathname).toBe("/dashboard");
+	await expect.poll(() => location.pathname).toBe("/spend");
 	expect(location.search).toBe("?as=admin");
 });
 

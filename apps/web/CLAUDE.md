@@ -19,7 +19,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `<details>` menu from 56rem, from the routes' `nav` labels).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
-- **Pages and routes** (ADR 0014): `src/routes.tsx` is the list of pages (`/` landing by role, `/dashboard` the admin's dashboard, `/spend` Partner's page,
+- **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` landing by role, `/dashboard` the admin's dashboard, `/spend` Partner's page,
   `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
   only through `src/data/index.ts` (`getDataSource()`): the mock by default, the API when built for it. Mock switches on the address:
@@ -42,7 +42,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   ordinary Thursday is already locked (`locked` names it). Partner's page and the dashboard share one in-memory store.
   `suggestedCheck` is a request that reaches the scenario's answer. Pages call
   core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.
-- **API data source** (`src/data/api-data-source.ts`, ADR 0014 addendum): the same `DataSource`, through `hc<AppType>` (type-only
+- **API data source** (`src/data/api-data-source.ts`, ADR 0015 addendum): the same `DataSource`, through `hc<AppType>` (type-only
   import of `@home-budget/worker`; `src/worker-types.d.ts` is the one-line `D1Database` stand-in that lets tsc read it). Answers are parsed
   with the wire schemas (`@home-budget/core/wire`); any failure is a `DataSourceError` (`status`, `code` when known). `now()` is the
   server's moment (`X-Server-Now`, carried on by a monotonic timer). Build it with `VITE_DATA_SOURCE=api npm run app:build` (Access
