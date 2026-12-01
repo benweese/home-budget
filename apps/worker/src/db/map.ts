@@ -1,0 +1,467 @@
+/**
+ * Pure mapping between database rows and the core types (Entry, Envelope, Schedule, the matching tables…), in both
+ * directions, with no database access: each pair is lossless (`test/db/map.test.ts` round-trips the whole Addams
+ * household). Reading a row checks it again (dates through `parseIsoDate`), so a corrupt row throws instead of
+ * flowing into the money rules. Optional core fields are absent, never `undefined` or `null`.
+ */
+
+import {
+	parseIsoDate,
+	type AccountRow,
+	type AliasRow,
+	type CardRow,
+	type Entry,
+	type Envelope,
+	type EnvelopeMove,
+	type EnvelopePart,
+	type IsoDate,
+	type MovementRow,
+	type RollState,
+	type Schedule,
+	type Weekday,
+} from "@home-budget/core";
+import type { MovementKind, PaycheckFlag, RecurringKind } from "./enums.ts";
+import type {
+	accounts,
+	aliases,
+	cards,
+	entries,
+	entryParts,
+	envelopeMoves,
+	envelopeWeeklyAmounts,
+	envelopes,
+	moneyMovements,
+	recurring,
+	rollState,
+} from "./schema.ts";
+
+type Row<T extends { $inferSelect: unknown }> = T["$inferSelect"];
+type Insert<T extends { $inferInsert: unknown }> = T["$inferInsert"];
+
+const date = (value: string): IsoDate => parseIsoDate(value);
+
+function weekday(value: number | null): Weekday {
+	if (value === 0 || value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6) {
+		return value;
+	}
+	throw new RangeError(`Not a weekday (0 = Sunday … 6 = Saturday): ${String(value)}`);
+}
+
+/** The money in a row is whole cents, or the row is corrupt. */
+function cents(value: number, what: string): number {
+	if (!Number.isSafeInteger(value)) throw new RangeError(`${what} must be whole cents: ${String(value)}`);
+	return value;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Recurring items and their schedules
+
+/** A recurring item as the Worker uses it: the row's name, amount, kind and paycheck flag, and its `Schedule`. */
+export interface RecurringItem {
+	readonly id: string;
+	readonly name: string;
+	/** Negative = money out. */
+	readonly amountCents: number;
+	readonly kind: RecurringKind;
+	readonly paycheck?: PaycheckFlag;
+	readonly schedule: Schedule;
+	readonly archivedAt?: string;
+}
+
+type ScheduleColumns = Pick<
+	Insert<typeof recurring>,
+	"unit" | "every" | "weekday" | "dayOfMonth" | "lastDay" | "startDate" | "endDate" | "shift"
+>;
+
+/** A schedule as the recurring table's columns. */
+export function scheduleColumns(schedule: Schedule): ScheduleColumns {
+	const common = {
+		every: schedule.every,
+		startDate: schedule.start,
+		endDate: schedule.end ?? null,
+		shift: schedule.shift,
+	};
+	if (schedule.unit === "week") {
+		return { ...common, unit: "week", weekday: schedule.weekday, dayOfMonth: null, lastDay: false };
+	}
+	return {
+		...common,
+		unit: schedule.unit,
+		weekday: null,
+		dayOfMonth: schedule.day === "last" ? null : schedule.day,
+		lastDay: schedule.day === "last",
+	};
+}
+
+/** The schedule a recurring row holds. */
+export function scheduleFromRow(row: Row<typeof recurring>): Schedule {
+	const common = {
+		every: row.every,
+		start: date(row.startDate),
+		shift: row.shift,
+		...(row.endDate === null ? {} : { end: date(row.endDate) }),
+	};
+	if (row.unit === "week") return { ...common, unit: "week", weekday: weekday(row.weekday) };
+	if (row.lastDay) return { ...common, unit: row.unit, day: "last" };
+	if (row.dayOfMonth === null) throw new RangeError(`Recurring ${row.id} has no day of the month`);
+	return { ...common, unit: row.unit, day: row.dayOfMonth };
+}
+
+export function recurringRow(item: RecurringItem, createdAt: string): Insert<typeof recurring> {
+	return {
+		id: item.id,
+		name: item.name,
+		amountCents: item.amountCents,
+		kind: item.kind,
+		paycheck: item.paycheck ?? null,
+		...scheduleColumns(item.schedule),
+		createdAt,
+		archivedAt: item.archivedAt ?? null,
+	};
+}
+
+export function recurringFromRow(row: Row<typeof recurring>): RecurringItem {
+	return {
+		id: row.id,
+		name: row.name,
+		amountCents: cents(row.amountCents, `Recurring ${row.id} amount`),
+		kind: row.kind,
+		...(row.paycheck === null ? {} : { paycheck: row.paycheck }),
+		schedule: scheduleFromRow(row),
+		...(row.archivedAt === null ? {} : { archivedAt: row.archivedAt }),
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Envelopes, their weekly amounts and moves
+
+export interface EnvelopeRows {
+	readonly envelope: Insert<typeof envelopes>;
+	readonly amounts: Insert<typeof envelopeWeeklyAmounts>[];
+}
+
+/** An envelope as its row plus (for a weekly one) its effective-dated amounts. */
+export function envelopeRows(envelope: Envelope, createdAt: string, archivedAt?: string): EnvelopeRows {
+	const { cadence } = envelope;
+	return {
+		envelope: {
+			id: envelope.id,
+			name: envelope.name,
+			tag: envelope.tag,
+			kind: envelope.kind,
+			cadence: cadence.kind,
+			customStart: cadence.kind === "custom" ? cadence.start : null,
+			customEnd: cadence.kind === "custom" ? cadence.end : null,
+			customCents: cadence.kind === "custom" ? cadence.cents : null,
+			closedOn: envelope.closedOn ?? null,
+			private: envelope.private,
+			builtIn: envelope.builtIn,
+			createdBy: envelope.createdBy,
+			createdAt,
+			archivedAt: archivedAt ?? null,
+		},
+		amounts:
+			cadence.kind === "weekly"
+				? cadence.amounts.map((a) => ({ envelopeId: envelope.id, effectiveFrom: a.from, cents: a.cents }))
+				: [],
+	};
+}
+
+/** The envelope a row and its amounts make, with the amounts in date order. */
+export function envelopeFromRows(
+	row: Row<typeof envelopes>,
+	amounts: readonly Row<typeof envelopeWeeklyAmounts>[],
+): Envelope {
+	const base = {
+		id: row.id,
+		name: row.name,
+		tag: row.tag,
+		kind: row.kind,
+		private: row.private,
+		createdBy: row.createdBy,
+		builtIn: row.builtIn,
+		...(row.closedOn === null ? {} : { closedOn: date(row.closedOn) }),
+	};
+	if (row.cadence === "weekly") {
+		const own = amounts
+			.filter((a) => a.envelopeId === row.id)
+			.map((a) => ({ from: date(a.effectiveFrom), cents: cents(a.cents, `Envelope ${row.id} amount`) }))
+			.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+		return { ...base, cadence: { kind: "weekly", amounts: own } };
+	}
+	if (row.customStart === null || row.customEnd === null || row.customCents === null) {
+		throw new RangeError(`Custom envelope ${row.id} is missing its dates or amount`);
+	}
+	return {
+		...base,
+		cadence: {
+			kind: "custom",
+			start: date(row.customStart),
+			end: date(row.customEnd),
+			cents: cents(row.customCents, `Envelope ${row.id} amount`),
+		},
+	};
+}
+
+export function moveRow(
+	move: EnvelopeMove,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof envelopeMoves> {
+	return {
+		id,
+		periodStart: move.periodStart,
+		fromEnvelopeId: move.from,
+		toEnvelopeId: move.to,
+		cents: move.cents,
+		byPersonId: move.by,
+		madeOn: move.madeOn,
+		createdAt,
+		archivedAt: archivedAt ?? null,
+	};
+}
+
+export function moveFromRow(row: Row<typeof envelopeMoves>): EnvelopeMove {
+	return {
+		periodStart: date(row.periodStart),
+		from: row.fromEnvelopeId,
+		to: row.toEnvelopeId,
+		cents: cents(row.cents, `Move ${row.id} amount`),
+		by: row.byPersonId,
+		madeOn: date(row.madeOn),
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Entries
+
+/** An entry as stored: core's `Entry` plus what the record keeps around it. */
+export interface StoredEntry extends Entry {
+	readonly id: string;
+	readonly note: string;
+	/** A person id, or 'household'. */
+	readonly owner: string;
+	/** The tip-style expected final amount; only on a Pending entry. */
+	readonly expectedFinalCents?: number;
+	readonly merchant?: string;
+	readonly movementKind?: MovementKind;
+	readonly recurringId?: string;
+	/** The day its schedule said, before a shift moved it. */
+	readonly scheduledDate?: IsoDate;
+	readonly createdBy?: string;
+	/** Envelope parts in order; empty = no envelope. */
+	readonly parts: readonly EnvelopePart[];
+	readonly createdAt: string;
+	readonly updatedAt: string;
+	readonly archivedAt?: string;
+}
+
+export interface EntryRows {
+	readonly entry: Insert<typeof entries>;
+	readonly parts: Insert<typeof entryParts>[];
+}
+
+export function entryRows(stored: StoredEntry): EntryRows {
+	return {
+		entry: {
+			id: stored.id,
+			date: stored.date,
+			amountCents: stored.amountCents,
+			previousAmountCents: stored.previousAmountCents ?? null,
+			expectedFinalCents: stored.expectedFinalCents ?? null,
+			status: stored.status,
+			source: stored.source,
+			confirmed: stored.confirmed,
+			note: stored.note,
+			owner: stored.owner,
+			merchant: stored.merchant ?? null,
+			movementKind: stored.movementKind ?? null,
+			recurringId: stored.recurringId ?? null,
+			scheduledDate: stored.scheduledDate ?? null,
+			createdBy: stored.createdBy ?? null,
+			createdAt: stored.createdAt,
+			updatedAt: stored.updatedAt,
+			archivedAt: stored.archivedAt ?? null,
+		},
+		parts: stored.parts.map((p, position) => ({
+			entryId: stored.id,
+			position,
+			envelopeId: p.envelopeId,
+			cents: p.cents,
+		})),
+	};
+}
+
+export function entryFromRows(
+	row: Row<typeof entries>,
+	partRows: readonly Row<typeof entryParts>[],
+): StoredEntry {
+	return {
+		id: row.id,
+		date: date(row.date),
+		amountCents: cents(row.amountCents, `Entry ${row.id} amount`),
+		status: row.status,
+		source: row.source,
+		confirmed: row.confirmed,
+		...(row.previousAmountCents === null
+			? {}
+			: { previousAmountCents: cents(row.previousAmountCents, `Entry ${row.id} previous amount`) }),
+		...(row.expectedFinalCents === null
+			? {}
+			: { expectedFinalCents: cents(row.expectedFinalCents, `Entry ${row.id} expected final`) }),
+		note: row.note,
+		owner: row.owner,
+		...(row.merchant === null ? {} : { merchant: row.merchant }),
+		...(row.movementKind === null ? {} : { movementKind: row.movementKind }),
+		...(row.recurringId === null ? {} : { recurringId: row.recurringId }),
+		...(row.scheduledDate === null ? {} : { scheduledDate: date(row.scheduledDate) }),
+		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
+		parts: partRows
+			.filter((p) => p.entryId === row.id)
+			.sort((a, b) => a.position - b.position)
+			.map((p) => ({ envelopeId: p.envelopeId, cents: cents(p.cents, `Entry ${row.id} part`) })),
+		createdAt: row.createdAt,
+		updatedAt: row.updatedAt,
+		...(row.archivedAt === null ? {} : { archivedAt: row.archivedAt }),
+	};
+}
+
+/** The part of a stored entry the lock, status and amount rules in core read. */
+export function coreEntry(stored: StoredEntry): Entry {
+	return {
+		date: stored.date,
+		amountCents: stored.amountCents,
+		status: stored.status,
+		source: stored.source,
+		confirmed: stored.confirmed,
+		...(stored.previousAmountCents === undefined ? {} : { previousAmountCents: stored.previousAmountCents }),
+	};
+}
+
+/** Roll state for one entry (core's `RollState` keyed by entry id). */
+export function rollStateRow(entryId: string, state: RollState): Insert<typeof rollState> {
+	return { entryId, origin: state.origin ?? null, vanishedOn: state.vanishedOn ?? null };
+}
+
+export function rollStateFromRow(row: Row<typeof rollState>): RollState {
+	return {
+		...(row.origin === null ? {} : { origin: date(row.origin) }),
+		...(row.vanishedOn === null ? {} : { vanishedOn: date(row.vanishedOn) }),
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The matching tables: aliases, money movements, cards, accounts
+
+export function aliasRow(
+	alias: AliasRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof aliases> {
+	return {
+		id,
+		match: alias.match,
+		merchant: alias.merchant,
+		envelopeId: alias.envelopeId ?? null,
+		owner: alias.owner ?? null,
+		cardPayment: alias.cardPayment ?? false,
+		createdAt,
+		archivedAt: archivedAt ?? null,
+	};
+}
+
+/** An alias as the matching rules read it: `cardPayment` is present only when true. */
+export function aliasFromRow(row: Row<typeof aliases>): AliasRow {
+	return {
+		match: row.match,
+		merchant: row.merchant,
+		...(row.envelopeId === null ? {} : { envelopeId: row.envelopeId }),
+		...(row.owner === null ? {} : { owner: row.owner }),
+		...(row.cardPayment ? { cardPayment: true } : {}),
+	};
+}
+
+export function movementRow(
+	movement: MovementRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof moneyMovements> {
+	return {
+		id,
+		match: movement.match,
+		moneyIn: movement.moneyIn ?? null,
+		moneyOut: movement.moneyOut ?? null,
+		personId: movement.personId ?? null,
+		createdAt,
+		archivedAt: archivedAt ?? null,
+	};
+}
+
+export function movementFromRow(row: Row<typeof moneyMovements>): MovementRow {
+	return {
+		match: row.match,
+		...(row.moneyIn === null ? {} : { moneyIn: row.moneyIn }),
+		...(row.moneyOut === null ? {} : { moneyOut: row.moneyOut }),
+		...(row.personId === null ? {} : { personId: row.personId }),
+	};
+}
+
+export function cardRow(
+	card: CardRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof cards> {
+	return {
+		id,
+		last4: card.last4,
+		owner: card.owner,
+		fromDate: card.from ?? null,
+		toDate: card.to ?? null,
+		createdAt,
+		archivedAt: archivedAt ?? null,
+	};
+}
+
+export function cardFromRow(row: Row<typeof cards>): CardRow {
+	return {
+		last4: row.last4,
+		owner: row.owner,
+		...(row.fromDate === null ? {} : { from: date(row.fromDate) }),
+		...(row.toDate === null ? {} : { to: date(row.toDate) }),
+	};
+}
+
+export function accountRow(
+	account: AccountRow,
+	id: string,
+	createdAt: string,
+	archivedAt?: string,
+): Insert<typeof accounts> {
+	return {
+		id,
+		role: account.role,
+		last4: account.last4,
+		bankAccountId: account.bankAccountId,
+		words: JSON.stringify(account.words ?? []),
+		createdAt,
+		archivedAt: archivedAt ?? null,
+	};
+}
+
+/** An account as the transfer rules read it: `words` is present only when the list isn't empty. */
+export function accountFromRow(row: Row<typeof accounts>): AccountRow {
+	const parsed: unknown = JSON.parse(row.words);
+	if (!Array.isArray(parsed) || !parsed.every((w): w is string => typeof w === "string")) {
+		throw new RangeError(`Account ${row.id} words must be a JSON list of words`);
+	}
+	return {
+		role: row.role,
+		last4: row.last4,
+		bankAccountId: row.bankAccountId,
+		...(parsed.length === 0 ? {} : { words: parsed }),
+	};
+}
