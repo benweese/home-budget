@@ -8,6 +8,7 @@
 
 import type {
 	AddChargeResult,
+	AvatarKey,
 	DashboardSnapshot,
 	MoveRequest,
 	MoveResult,
@@ -21,11 +22,15 @@ import type {
 
 export type Role = "admin" | "member";
 
-/** Who is using the app. `displayNames` maps every person id to the name shown (never hard-coded in a page). */
+/**
+ * Who is using the app. `displayNames` maps every person id to the name shown (never hard-coded in a page);
+ * `avatars` maps every person id to their built-in avatar key, or null for "show initials".
+ */
 export interface Session {
 	readonly role: Role;
 	readonly personId: string;
 	readonly displayNames: Readonly<Record<string, string>>;
+	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
 }
 
 /**

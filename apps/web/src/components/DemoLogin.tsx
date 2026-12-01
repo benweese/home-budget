@@ -1,12 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Role } from "../data/data-source.ts";
 import { demoState } from "../data/demo.ts";
+import type { AvatarPerson } from "../avatar-model.ts";
+import { AvatarName } from "./Avatar.tsx";
 import { Button } from "./Button.tsx";
 
 /** One person the demo can be used as. */
-export interface DemoPerson {
+export interface DemoPerson extends AvatarPerson {
 	readonly as: Role;
-	readonly name: string;
 }
 
 /** The address that starts the demo as `person`: the home page (which picks the page), other mock switches kept. */
@@ -22,8 +23,8 @@ export function loginAs(person: DemoPerson): void {
 }
 
 /**
- * One "Log in as <name>" button. Its own component so what sits beside the name (a badge, later an avatar) changes
- * in one place; the visible name is always the button's text.
+ * One "Log in as <name>" button: the person's avatar (or initials) on the left, the words beside it. The visible words
+ * are the button's name (the avatar is decoration and hidden from screen readers), and the button is at least 44px tall.
  */
 export function DemoLoginButton({
 	person,
@@ -39,7 +40,7 @@ export function DemoLoginButton({
 				onChoose(person);
 			}}
 		>
-			{`Log in as ${person.name}`}
+			<AvatarName person={person}>{`Log in as ${person.name}`}</AvatarName>
 		</Button>
 	);
 }

@@ -86,7 +86,9 @@ const UNREACHABLE = "Can't reach the server right now.";
 /** The Addams household behind the data-source interface. Each call to this starts a fresh in-memory store. */
 /** The two people the demo can be used as, named from the mock household: the admin and the member. */
 export function demoLogins(): readonly DemoPerson[] {
-	return people.flatMap((p) => (p.role === "kid" ? [] : [{ as: p.role, name: p.name }]));
+	return people.flatMap((p) =>
+		p.role === "kid" ? [] : [{ as: p.role, id: p.id, name: p.name, avatar: p.avatar ?? null }],
+	);
 }
 
 export function createMockDataSource(options: MockOptions = {}): MockDataSource {
@@ -172,6 +174,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				role,
 				personId,
 				displayNames: Object.fromEntries(people.map((p) => [p.id, p.name])),
+				avatars: Object.fromEntries(
+					people.map((p) => [p.id, options.noAvatars === true ? null : (p.avatar ?? null)]),
+				),
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),

@@ -4,7 +4,7 @@
  * detail.
  */
 
-import { addDays, daysBetween, type IsoDate } from "@home-budget/core";
+import { addDays, avatarOf, daysBetween, type IsoDate } from "@home-budget/core";
 import { Hono } from "hono";
 import { permissionsFor } from "../access.ts";
 import type { AppEnv } from "../env.ts";
@@ -60,6 +60,8 @@ export const readRoutes = new Hono<AppEnv>()
 			people: household.people.map((p) => ({
 				id: p.id,
 				name: p.name,
+				// One of the built-in avatar keys, or null (show initials). Never an image.
+				avatar: avatarOf(p.avatar),
 				// No role = no login (a child). The login's identity never leaves the database.
 				role: p.role,
 				tag: p.tag,
