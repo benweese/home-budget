@@ -10,6 +10,8 @@ export interface ButtonProps {
 	/** A longer name for screen readers when the visible words repeat (e.g. "Save"). It must start with the visible words. */
 	label?: string;
 	variant?: "primary" | "secondary";
+	/** A press is being handled: the button says so to assistive tech (`aria-disabled`) and ignores presses, with no reason shown. */
+	busy?: boolean;
 	/**
 	 * Why the button can't act yet. When set, the button stays focusable but is `aria-disabled`, the reason is
 	 * shown next to it (linked with aria-describedby), and presses do nothing. There's no greyed-out disabled
@@ -26,6 +28,7 @@ export function Button({
 	submit = false,
 	label,
 	variant = "primary",
+	busy = false,
 	unavailableReason,
 	buttonRef,
 }: ButtonProps) {
@@ -38,10 +41,10 @@ export function Button({
 				class={`hb-button hb-button--${variant}`}
 				aria-label={label}
 				{...(buttonRef === undefined ? {} : { ref: buttonRef })}
-				aria-disabled={unavailable ? "true" : undefined}
+				aria-disabled={unavailable || busy ? "true" : undefined}
 				aria-describedby={unavailable ? reasonId : undefined}
 				onClick={(event) => {
-					if (unavailable) {
+					if (unavailable || busy) {
 						event.preventDefault();
 						return;
 					}

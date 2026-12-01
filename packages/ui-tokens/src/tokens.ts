@@ -31,6 +31,10 @@ export const color = {
 	borderStrong: "#9aa3ad",
 	/** Decorative dividers only: never the only sign of a control or a state. */
 	divider: "#2c3039",
+	/** The balance chart's weekend shading: the card colour with a little of the text colour in it (opaque, so contrast is checkable). */
+	bandWeekend: "#313339",
+	/** The chart's bank-holiday shading, a step lighter than the weekend's (the holiday also has a mark under it). */
+	bandHoliday: "#3f4246",
 	/** Focus ring colour (drawn 3px wide). */
 	focus: "#8b9cf4",
 } as const;

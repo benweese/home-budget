@@ -1,0 +1,119 @@
+/**
+ * Reading the household out of D1: every table the money rules need, archived rows left out, mapped to the core
+ * types by `db/map.ts` (a corrupt row throws there instead of reaching a money rule). One batch of reads per
+ * request; the data is household-sized, so the routes filter in memory.
+ */
+
+import type { AccountRole, EnvelopeMove, MovementRow } from "@home-budget/core";
+import { asc, isNull } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import {
+	entryFromRows,
+	envelopeFromRows,
+	moveFromRow,
+	movementFromRow,
+	recurringFromRow,
+	type RecurringItem,
+	type StoredEntry,
+} from "../db/map.ts";
+import type { SettingRow } from "../db/settings.ts";
+import type { Envelope } from "@home-budget/core";
+
+type Row<T extends { $inferSelect: unknown }> = T["$inferSelect"];
+
+/** An account's bank-reported balances (the only stored balances). */
+export interface AccountBalances {
+	readonly role: AccountRole;
+	readonly balanceCents: number | null;
+	readonly availableCents: number | null;
+	/** When the bank reported them (ISO moment). */
+	readonly asOf: string | null;
+}
+
+/** One envelope move with its id (the core move has none). */
+export interface MoveRecord {
+	readonly id: string;
+	readonly move: EnvelopeMove;
+}
+
+/** Everything the read routes build their answers from. */
+export interface Household {
+	readonly people: readonly Row<typeof t.people>[];
+	readonly settingRows: readonly SettingRow[];
+	readonly recurring: readonly RecurringItem[];
+	readonly envelopes: readonly Envelope[];
+	/** Every envelope, archived ones too: only for deciding what a viewer may not see (see `privacy.ts`). */
+	readonly everyEnvelope: readonly Envelope[];
+	readonly moves: readonly MoveRecord[];
+	readonly entries: readonly StoredEntry[];
+	readonly movementRows: readonly MovementRow[];
+	readonly accounts: readonly AccountBalances[];
+}
+
+/** Groups rows by a key, keeping their order. */
+export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> {
+	const groups = new Map<string, T[]>();
+	for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
+	return groups;
+}
+
+export async function loadHousehold(db: Db): Promise<Household> {
+	const [
+		people,
+		settingRows,
+		recurringRows,
+		envelopeRows,
+		amountRows,
+		moveRows,
+		entryRows,
+		partRows,
+		movementRows,
+		accountRows,
+	] = await db.batch([
+		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
+		db.select().from(t.settings),
+		db.select().from(t.recurring).where(isNull(t.recurring.archivedAt)).orderBy(asc(t.recurring.id)),
+		db.select().from(t.envelopes).orderBy(asc(t.envelopes.id)),
+		db.select().from(t.envelopeWeeklyAmounts),
+		db
+			.select()
+			.from(t.envelopeMoves)
+			.where(isNull(t.envelopeMoves.archivedAt))
+			.orderBy(asc(t.envelopeMoves.id)),
+		db
+			.select()
+			.from(t.entries)
+			.where(isNull(t.entries.archivedAt))
+			.orderBy(asc(t.entries.date), asc(t.entries.id)),
+		db.select().from(t.entryParts).orderBy(asc(t.entryParts.entryId), asc(t.entryParts.position)),
+		db
+			.select()
+			.from(t.moneyMovements)
+			.where(isNull(t.moneyMovements.archivedAt))
+			.orderBy(asc(t.moneyMovements.id)),
+		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
+	]);
+	const partsByEntry = groupBy(partRows, (p) => p.entryId);
+	const amountsByEnvelope = groupBy(amountRows, (a) => a.envelopeId);
+	const every = envelopeRows.map((row) => ({
+		archived: row.archivedAt !== null,
+		envelope: envelopeFromRows(row, amountsByEnvelope.get(row.id) ?? []),
+	}));
+	return {
+		people,
+		settingRows,
+		recurring: recurringRows.map(recurringFromRow),
+		envelopes: every.filter((e) => !e.archived).map((e) => e.envelope),
+		everyEnvelope: every.map((e) => e.envelope),
+		moves: moveRows.map((row) => ({ id: row.id, move: moveFromRow(row) })),
+		entries: entryRows.map((row) => entryFromRows(row, partsByEntry.get(row.id) ?? [])),
+		movementRows: movementRows.map(movementFromRow),
+		accounts: accountRows.map((a) => ({
+			role: a.role,
+			balanceCents: a.balanceCents,
+			availableCents: a.availableCents,
+			asOf: a.balanceAsOf,
+		})),
+	};
+}

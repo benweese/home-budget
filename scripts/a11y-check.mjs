@@ -205,6 +205,8 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 				if (doc.scrollWidth > doc.clientWidth + 1)
 					out.push(`page scrolls sideways (${doc.scrollWidth}px > ${doc.clientWidth}px)`);
 				for (const el of document.querySelectorAll(textSelector)) {
+					// Screen-reader-only text is clipped on purpose.
+					if (el.matches(".visually-hidden, .sr-only")) continue;
 					const style = getComputedStyle(el);
 					const clips = ["hidden", "clip"].includes(style.overflowX) || style.textOverflow === "ellipsis";
 					if (clips && el.scrollWidth > el.clientWidth + 1)
@@ -269,6 +271,24 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		await context.close();
 	}
 
+	/** SVG text a reader can't see in forced colours: its outline painted over its letters, or outline and letters one colour. */
+	async function forcedTextProblems(page) {
+		return page.evaluate(() => {
+			const out = [];
+			for (const el of document.querySelectorAll("svg text")) {
+				const r = el.getBoundingClientRect();
+				if (r.width === 0 || r.height === 0) continue;
+				const style = getComputedStyle(el);
+				const outlined = style.stroke !== "none" && parseFloat(style.strokeWidth) > 0;
+				if (!outlined) continue;
+				const label = (el.textContent ?? "").trim().slice(0, 30);
+				if (!style.paintOrder.startsWith("stroke")) out.push(`outline painted over the letters: "${label}"`);
+				else if (style.stroke === style.fill) out.push(`outline and letters are one colour: "${label}"`);
+			}
+			return out;
+		});
+	}
+
 	// Forced colours (Windows High Contrast and similar).
 	{
 		const context = await browser.newContext({
@@ -281,6 +301,27 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 			// draws (e.g. LinkText on Canvas), so it reports false failures here. In forced colours the system sets
 			// contrast; every other rule still runs.
 			await report(`[forced colours] ${site.base}${p}`, page, ["color-contrast"]);
+			extra(`[forced colours] ${site.base}${p} svg text`, await forcedTextProblems(page));
+			await page.close();
+		}
+		await context.close();
+	}
+
+	{
+		const forced = (site.interactions ?? []).filter((i) => i.forced);
+		const context = await browser.newContext({
+			forcedColors: "active",
+			viewport: { width: 1280, height: 900 },
+		});
+		for (const i of forced) {
+			const { page } = await open(context, i.path);
+			try {
+				await i.run(page);
+				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
+				extra(`[forced colours] ${i.name} svg text`, await forcedTextProblems(page));
+			} catch (error) {
+				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
+			}
 			await page.close();
 		}
 		await context.close();

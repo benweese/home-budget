@@ -2,9 +2,12 @@ import { signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
-import { FooterLink } from "./components/FooterLink.tsx";
+import { AppLink } from "./components/AppLink.tsx";
+import { DemoLoginBar } from "./components/DemoLogin.tsx";
+import { SiteNav } from "./components/SiteNav.tsx";
+import { MOCK_MODE } from "./data/index.ts";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
-import { matchRoute } from "./route-match.ts";
+import { matchRoute, navLinks } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -31,6 +34,8 @@ export function App() {
 			</a>
 			<header class="site-header">
 				<p class="app-name">{APP_NAME}</p>
+				<SiteNav links={navLinks(routes, currentPath.value)} />
+				{MOCK_MODE && <DemoLoginBar />}
 			</header>
 			<main id="main" tabIndex={-1} class="layout">
 				{route === undefined ? (
@@ -39,7 +44,9 @@ export function App() {
 						<Banner tone="info" title="There's nothing at this address.">
 							<p>Check the link, or start again from the home page.</p>
 						</Banner>
-						<FooterLink href="/">Go to the home page</FooterLink>
+						<AppLink href="/" class="hb-footer-link">
+							Go to the home page
+						</AppLink>
 					</div>
 				) : (
 					route.render()

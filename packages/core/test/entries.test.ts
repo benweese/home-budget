@@ -8,6 +8,7 @@ import {
 	isLockedDay,
 	newTypedEntry,
 	parseIsoDate,
+	recordBalanceOnDay,
 	setBankAmount,
 	unlock,
 	type Entry,
@@ -168,6 +169,52 @@ describe("bankBalanceOnDay", () => {
 		const later = [...items, { date: d("2026-12-11"), amountCents: -9_999 }];
 		expect(bankBalanceOnDay(d("2026-12-09"), today, 100_000, later)).toBe(50_000);
 		expect(() => bankBalanceOnDay(d("2026-12-11"), today, 100_000, items)).toThrow(RangeError);
+	});
+});
+
+describe("recordBalanceOnDay", () => {
+	const row = (date: string, amountCents: number, status: EntryStatus) => ({
+		date: d(date),
+		amountCents,
+		status,
+	});
+	const rows = [
+		row("2026-12-08", -1_000, "posted"),
+		row("2026-12-09", -2_000, "posted"),
+		row("2026-12-10", 50_000, "posted"),
+		row("2026-12-09", -700, "charged"), // hasn't posted: the record has it from the 9th, the bank doesn't yet
+		row("2026-12-10", -300, "pending"),
+		row("2026-12-12", -9_999, "planned"), // after today: in neither
+	];
+
+	it("equals today's posted balance plus what hasn't posted, less the posted entries after the day", () => {
+		// Today: 100,000 posted + (-700 charged, -300 pending) the record already counts.
+		expect(recordBalanceOnDay(d("2026-12-10"), today, 100_000, rows)).toBe(99_000);
+		// The 9th: the 10th's posted +50,000 comes off, and the pending -300 isn't there yet.
+		expect(recordBalanceOnDay(d("2026-12-09"), today, 100_000, rows)).toBe(100_000 - 50_000 - 700);
+		// The 7th: the 8th and 9th's posted entries come off too; the charged entry hasn't happened.
+		expect(recordBalanceOnDay(d("2026-12-07"), today, 100_000, rows)).toBe(100_000 + 1_000 + 2_000 - 50_000);
+	});
+
+	it("matches the bank's balance when everything on or before the day posted and the bank's items are the posted ones", () => {
+		const posted = rows.filter((r) => r.status === "posted");
+		for (const day of ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]) {
+			expect(recordBalanceOnDay(d(day), today, 100_000, posted)).toBe(
+				bankBalanceOnDay(d(day), today, 100_000, posted),
+			);
+		}
+		// An unposted entry on or before the day is where they part.
+		expect(recordBalanceOnDay(d("2026-12-09"), today, 100_000, rows)).not.toBe(
+			bankBalanceOnDay(d("2026-12-09"), today, 100_000, posted),
+		);
+	});
+
+	it("refuses a day after today and money that isn't whole cents", () => {
+		expect(() => recordBalanceOnDay(d("2026-12-11"), today, 100_000, rows)).toThrow(RangeError);
+		expect(() => recordBalanceOnDay(d("2026-12-10"), today, 100_000.5, rows)).toThrow(RangeError);
+		expect(() =>
+			recordBalanceOnDay(d("2026-12-10"), today, 100_000, [row("2026-12-10", 1.5, "planned")]),
+		).toThrow(RangeError);
 	});
 });
 

@@ -23,8 +23,15 @@ test("/ sends a member to Partner's page, replacing the entry and keeping the mo
 	await expect.poll(() => document.title).toBe("Can I spend this? – Budget Ben");
 });
 
-test("the landing page for each role: both reach Partner's page until the admin's dashboard exists", () => {
+test("everyone lands on Partner's page; the admin reaches the dashboard with Switch page", () => {
 	expect(landingByRole).toEqual({ member: "/spend", admin: "/spend" });
+});
+
+test("/ sends the admin to Partner's page too, replacing the entry and keeping the query", async () => {
+	history.replaceState(null, "", "/?as=admin");
+	mount(<Landing load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
+	await expect.poll(() => location.pathname).toBe("/spend");
+	expect(location.search).toBe("?as=admin");
 });
 
 test("the shell has the skip link, the app name, one main, a footer and the connection line", async () => {
@@ -33,7 +40,7 @@ test("the shell has the skip link, the app name, one main, a footer and the conn
 	const root = mount(<App />);
 	await expect.element(page.getByRole("link", { name: "Skip to main content" })).toBeInTheDocument();
 	expect(root.querySelectorAll("main").length).toBe(1);
-	expect(root.querySelector("header")?.textContent).toBe("Budget Ben");
+	expect(root.querySelector("header .app-name")?.textContent).toBe("Budget Ben");
 	expect(root.querySelector("footer [data-api-status]")).not.toBeNull();
 });
 

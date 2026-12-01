@@ -2,7 +2,9 @@
 // Run from apps/worker (the npm script does). Node 24 runs the TypeScript sources directly.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { seedSql } from "../src/db/seed-sql.ts";
+import { devLoginSql } from "../src/dev/logins.ts";
 
 mkdirSync(".wrangler", { recursive: true });
-writeFileSync(".wrangler/seed.sql", seedSql());
+// The seed leaves access_subject empty; the local database adds the stub logins (see `npm run dev:token`).
+writeFileSync(".wrangler/seed.sql", seedSql() + devLoginSql());
 console.log("Wrote .wrangler/seed.sql");

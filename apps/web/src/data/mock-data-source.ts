@@ -43,6 +43,7 @@ import {
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
+import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 
 /** What a write left in the store, for tests to look at. */
@@ -83,6 +84,11 @@ const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
 const UNREACHABLE = "Can't reach the server right now.";
 
 /** The Addams household behind the data-source interface. Each call to this starts a fresh in-memory store. */
+/** The two people the demo can be used as, named from the mock household: the admin and the member. */
+export function demoLogins(): readonly DemoPerson[] {
+	return people.flatMap((p) => (p.role === "kid" ? [] : [{ as: p.role, name: p.name }]));
+}
+
 export function createMockDataSource(options: MockOptions = {}): MockDataSource {
 	const scenario = options.scenario;
 	const role = options.as ?? "member";
