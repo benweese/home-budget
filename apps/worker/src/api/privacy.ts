@@ -5,7 +5,8 @@
  * archiving a private envelope never un-hides it. Every route builds its answer through one `Privacy`.
  */
 
-import { envelopeNameFor, type Envelope } from "@home-budget/core";
+import { envelopeNameFor, tagSpellings, type Envelope } from "@home-budget/core";
+import { everyTagAlias } from "../db/settings.ts";
 import type { Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 
@@ -47,12 +48,18 @@ export interface Privacy {
 }
 
 /** The privacy rules for one viewer, from every envelope row (archived included). */
-export function privacyFor(household: Pick<Household, "everyEnvelope">, viewer: Viewer): Privacy {
+export function privacyFor(
+	household: Pick<Household, "everyEnvelope" | "settingRows">,
+	viewer: Viewer,
+): Privacy {
 	const hidden: Envelope[] = household.everyEnvelope.filter(
 		(e) => envelopeNameFor(e, viewer.id) === undefined,
 	);
 	const opaque = new Map(hidden.map((e, i) => [e.id, `private-${String(i + 1)}`]));
-	const names = new Set(hidden.map((e) => normalizeTag(e.tag)));
+	// Another spelling of a hidden envelope's tag (a Settings row) hides it just the same.
+	const aliases = everyTagAlias(household.settingRows);
+	const hiddenTags = hidden.flatMap((e) => [e.tag, ...tagSpellings(aliases, e.tag)]);
+	const names = new Set(hiddenTags.map(normalizeTag));
 	return {
 		hides: (envelopeId) => opaque.has(envelopeId),
 		id: (envelopeId) => opaque.get(envelopeId) ?? envelopeId,
@@ -64,10 +71,7 @@ export function privacyFor(household: Pick<Household, "everyEnvelope">, viewer: 
 					names.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
 			);
 			// A tag the pattern can't read (digits, say) is still masked, by its exact text.
-			return maskLiteral(
-				read,
-				hidden.map((e) => e.tag),
-			);
+			return maskLiteral(read, hiddenTags);
 		},
 	};
 }

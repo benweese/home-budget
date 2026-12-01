@@ -57,6 +57,11 @@ export const people = sqliteTable(
 		tag: text("tag").notNull().unique(),
 		/** What the login service calls this person (Access identity). Set by the owner; never in git. */
 		accessSubject: text("access_subject").unique(),
+		/**
+		 * One of the app's built-in avatar keys (`AVATAR_KEYS` in core), never an image. Empty = show initials. Not
+		 * CHECKed on purpose: a key the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
+		 */
+		avatar: text("avatar"),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 	},

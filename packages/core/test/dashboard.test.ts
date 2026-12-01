@@ -15,6 +15,7 @@ import {
 	type ForecastEntry,
 	type ForecastRecurring,
 	type JobHealthFacts,
+	type MemberFreshnessFacts,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -59,8 +60,8 @@ const freshFacts: JobHealthFacts = {
 const withoutSavings: DashboardSnapshot = {
 	viewerId: "gomez",
 	people: [
-		{ id: "gomez", name: "Gomez", role: "admin" },
-		{ id: "morticia", name: "Morticia", role: "member" },
+		{ id: "gomez", name: "Gomez", role: "admin", avatar: "badge-1" },
+		{ id: "morticia", name: "Morticia", role: "member", avatar: null },
 	],
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
@@ -73,7 +74,7 @@ const withoutSavings: DashboardSnapshot = {
 		entries: [],
 		recurring: [],
 		moves: [],
-		setAside: [],
+		setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
 		envelopes: [],
 	},
 };
@@ -670,6 +671,143 @@ describe("the job-health line", () => {
 	});
 });
 
+describe("the job-health line for a Member", () => {
+	const member = (facts: MemberFreshnessFacts, at = now) =>
+		home({ ...base, viewerId: "morticia", freshness: facts }, at).jobHealth;
+	const line = (hours: number, trouble = false) =>
+		member({ trouble, lastLiveOkAt: now.getTime() - hours * HOUR });
+
+	it("is a plain good line with nothing about when, how or why", () => {
+		expect(line(5)).toEqual({
+			ok: true,
+			icon: "check",
+			text: "Bank numbers are up to date.",
+			warnings: [],
+			reconcile: {
+				label: "Reconcile",
+				enabled: false,
+				disabledReason: "Only Gomez can open the Reconcile page.",
+			},
+		});
+	});
+	it("says late from 26 hours, and stale from 36, and not a word more", () => {
+		expect(line(25.9).ok).toBe(true);
+		expect(line(26)).toMatchObject({
+			ok: false,
+			icon: "alert",
+			text: "Bank numbers are a little late.",
+			warnings: ["Bank numbers are a little late."],
+		});
+		expect(line(35.9).text).toBe("Bank numbers are a little late.");
+		expect(line(36)).toMatchObject({
+			ok: false,
+			text: "Bank numbers may be out of date.",
+			warnings: ["Bank numbers may be out of date."],
+		});
+	});
+	it("says stale for trouble the server saw, or when no live run has worked yet", () => {
+		expect(line(1, true).text).toBe("Bank numbers may be out of date.");
+		expect(member({ trouble: false }).text).toBe("Bank numbers may be out of date.");
+	});
+	it("shows the same words when the Member is handed the full facts (the Admin's snapshot shape)", () => {
+		const full: JobHealthFacts = {
+			...freshFacts,
+			mode: "dry-run",
+			needsReauth: true,
+			lastFailedAt: now.getTime(),
+		};
+		const shown = home({ ...base, viewerId: "morticia", freshness: full }).jobHealth;
+		expect(shown.text).toBe("Bank numbers may be out of date.");
+		expect(JSON.stringify(shown)).not.toMatch(/dry-run|login|failed|last good pull/i);
+		expect(shown.lastGood).toBeUndefined();
+		expect(shown.hoursAgo).toBeUndefined();
+	});
+	it("gives the Admin the same plain words when handed the small facts, with Reconcile on", () => {
+		const line = home({
+			...base,
+			freshness: { trouble: false, lastLiveOkAt: now.getTime() - 30 * HOUR },
+		}).jobHealth;
+		expect(line).toEqual({
+			ok: false,
+			icon: "alert",
+			text: "Bank numbers are a little late.",
+			warnings: ["Bank numbers are a little late."],
+			reconcile: { label: "Reconcile", enabled: true },
+		});
+	});
+	it("never shows a Member the Settings problems", () => {
+		const broken = {
+			...base,
+			viewerId: "morticia",
+			freshness: { trouble: false, lastLiveOkAt: now.getTime() - HOUR },
+		};
+		const shown = home({
+			...broken,
+			ledger: { ...base.ledger, setAside: [] },
+			settingsProblems: ["x"],
+		}).jobHealth;
+		expect(shown.ok).toBe(true);
+		expect(shown.warnings).toEqual([]);
+	});
+	it("keeps the Updated line and the stale banner working from the small facts", () => {
+		const h = home({
+			...base,
+			viewerId: "morticia",
+			freshness: { trouble: false, lastLiveOkAt: now.getTime() - 5 * HOUR },
+		});
+		expect(h.freshness.updated).toMatchObject({ date: "2026-12-03", hour: 5 });
+		expect(h.banner).toBeUndefined();
+		const old = home({
+			...base,
+			viewerId: "morticia",
+			freshness: { trouble: false, lastLiveOkAt: now.getTime() - 40 * HOUR },
+		});
+		expect(old.banner).toEqual({ text: "Numbers may be out of date — ask Gomez." });
+	});
+});
+
+describe("Settings problems on the Admin's job-health line", () => {
+	const admin = (extra: Partial<DashboardSnapshot>, setAside = base.ledger.setAside) =>
+		home({ ...base, ...extra, ledger: { ...base.ledger, setAside } }).jobHealth;
+	const MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+
+	it("is quiet when the set-aside amount is a positive number of cents in force today", () => {
+		expect(admin({}).warnings).toEqual([]);
+		expect(admin({}, [{ from: d("2026-12-03"), cents: 1 }]).ok).toBe(true);
+	});
+	it("warns when there is no set-aside row at all", () => {
+		const line = admin({}, []);
+		expect(line).toMatchObject({ ok: false, icon: "alert", warnings: [MISSING] });
+		expect(line.text).toBe(`${MISSING} The last good pull today, 5:00 AM.`);
+	});
+	it("warns when the amount is zero, or its row starts after today", () => {
+		expect(admin({}, [{ from: d("2026-01-01"), cents: 0 }]).warnings).toEqual([MISSING]);
+		expect(admin({}, [{ from: d("2026-12-04"), cents: 72_500 }]).warnings).toEqual([MISSING]);
+	});
+	it("judges the row in force today, not an older or a later one", () => {
+		const rows = [
+			{ from: d("2026-01-01"), cents: 72_500 },
+			{ from: d("2026-12-01"), cents: 0 },
+		];
+		expect(admin({}, rows).warnings).toEqual([MISSING]);
+		expect(admin({}, [...rows, { from: d("2026-12-03"), cents: 80_000 }]).warnings).toEqual([]);
+	});
+	it("adds the server's own Settings problems after it, and keeps the bank's warnings first", () => {
+		const line = admin(
+			{
+				freshness: { ...freshFacts, mode: "off" },
+				settingsProblems: ["The tag spellings list can't be read."],
+			},
+			[],
+		);
+		expect(line.warnings).toEqual([
+			"Bank pulls are off (reconcile mode is off in Settings).",
+			MISSING,
+			"The tag spellings list can't be read.",
+		]);
+	});
+});
+
 describe("stale numbers", () => {
 	const stale = { ...freshFacts, lastLiveOkAt: now.getTime() - 40 * HOUR };
 
@@ -741,7 +879,7 @@ describe("the needs-a-note line", () => {
 	it("doesn't name a partner when the household has none", () => {
 		const s = withLedger(
 			{ entries: [venmo("a", "2026-11-28")] },
-			{ people: [{ id: "gomez", name: "Gomez", role: "admin" }] },
+			{ people: [{ id: "gomez", name: "Gomez", role: "admin", avatar: null }] },
 		);
 		expect(home(s).needsNote).toEqual({ count: 1, text: "1 Venmo payment needs a note." });
 	});

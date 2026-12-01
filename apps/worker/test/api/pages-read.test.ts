@@ -1,6 +1,12 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
-import { partnerHome, dashboardHome } from "@home-budget/core";
+import {
+	dashboardHome,
+	isMemberFreshness,
+	partnerHome,
+	type JobHealthFacts,
+	type MemberFreshnessFacts,
+} from "@home-budget/core";
 import { dashboardSnapshotSchema, partnerSnapshotSchema } from "@home-budget/core/wire";
 import { accountBalances, demoNow, partnerSnapshot as mockSnapshot } from "@home-budget/mocks";
 import { call, NOW, seedApi, sql } from "./helpers.ts";
@@ -22,6 +28,17 @@ beforeAll(async () => {
 	);
 });
 
+/** The Admin's full facts: the test fails when the snapshot carries the Member's small shape instead. */
+const full = (facts: JobHealthFacts | MemberFreshnessFacts): JobHealthFacts => {
+	if (isMemberFreshness(facts)) throw new Error("expected the Admin's full pull facts");
+	return facts;
+};
+/** The Member's small facts: the test fails when the snapshot carries more. */
+const small = (facts: JobHealthFacts | MemberFreshnessFacts): MemberFreshnessFacts => {
+	if (!isMemberFreshness(facts)) throw new Error("expected the Member's small pull facts");
+	return facts;
+};
+
 const read = async (path: string, as: "gomez" | "morticia"): Promise<{ text: string; json: unknown }> => {
 	const res = await call(path, { as });
 	expect(res.status).toBe(200);
@@ -35,9 +52,9 @@ describe("GET /api/snapshot/partner", () => {
 			const { json } = await read("/api/snapshot/partner", as);
 			const snapshot = partnerSnapshotSchema.parse(json);
 			expect(snapshot.viewerId).toBe(as);
-			expect(snapshot.people.map((p) => [p.id, p.role])).toEqual([
-				["gomez", "admin"],
-				["morticia", "member"],
+			expect(snapshot.people.map((p) => [p.id, p.role, p.avatar])).toEqual([
+				["gomez", "admin", "badge-1"],
+				["morticia", "member", "badge-2"],
 			]);
 			expect(partnerHome(snapshot, new Date(NOW)).viewer.id).toBe(as);
 		}
@@ -93,17 +110,18 @@ describe("GET /api/snapshot/partner", () => {
 		}
 	});
 
-	test("a Member's snapshot has no bank-pull detail; an Admin's has it", async () => {
+	test("a Member's snapshot has only the small pull facts; an Admin's has all of them", async () => {
 		const member = partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "morticia")).json);
-		expect(member.freshness.lastGoodPullAt).toBeUndefined();
-		expect(member.freshness.lastLiveOkAt).toBeTypeOf("number");
+		const facts = small(member.freshness);
+		expect(Object.keys(facts).sort()).toEqual(["lastLiveOkAt", "trouble"]);
+		expect(facts.trouble).toBe(false);
+		expect(facts.lastLiveOkAt).toBeTypeOf("number");
 		const admin = dashboardSnapshotSchema.parse((await read("/api/snapshot/dashboard", "gomez")).json);
-		expect(admin.freshness.lastGoodPullAt).toBeTypeOf("number");
+		expect(full(admin.freshness).lastGoodPullAt).toBeTypeOf("number");
 		const memberDash = dashboardSnapshotSchema.parse(
 			(await read("/api/snapshot/dashboard", "morticia")).json,
 		);
-		expect(memberDash.freshness.lastGoodPullAt).toBeUndefined();
-		expect(memberDash.freshness.lastFailedAt).toBeUndefined();
+		expect(Object.keys(small(memberDash.freshness)).sort()).toEqual(["lastLiveOkAt", "trouble"]);
 	});
 });
 
@@ -150,17 +168,72 @@ describe("what the snapshots say about the bank pulls and the accounts", () => {
 		expect(member.sanityCapCents).toBe(10_000_000);
 	});
 
-	test("the pull facts are the Settings mode, the bank's date and the job's re-login flag", async () => {
-		const member = partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "morticia")).json);
-		expect(member.freshness.mode).toBe("dry-run");
-		expect(member.freshness.needsReauth).toBe(false);
-		expect(member.freshness.bankDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	test("the Admin's pull facts are the Settings mode, the bank's date and the job's re-login flag", async () => {
+		const admin = full((await dashboardOf("gomez")).freshness);
+		expect(admin.mode).toBe("dry-run");
+		expect(admin.needsReauth).toBe(false);
+		expect(admin.bankDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		await sql(`UPDATE job_health SET needs_relogin = 1 WHERE id = 1`);
 		try {
-			const flagged = partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "morticia")).json);
-			expect(flagged.freshness.needsReauth).toBe(true);
+			expect(
+				full(partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "gomez")).json).freshness)
+					.needsReauth,
+			).toBe(true);
 		} finally {
 			await sql(`UPDATE job_health SET needs_relogin = 0 WHERE id = 1`);
+		}
+	});
+
+	test("a Member only learns that something is wrong with the pulls, never what", async () => {
+		const memberOf = async () =>
+			small(partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "morticia")).json).freshness);
+		expect((await memberOf()).trouble).toBe(false);
+		// The login needed, reconcile off and an old bank day each read as the one flag.
+		await sql(`UPDATE job_health SET needs_relogin = 1 WHERE id = 1`);
+		try {
+			expect(await memberOf()).toMatchObject({ trouble: true });
+			const text = (await read("/api/snapshot/partner", "morticia")).text;
+			expect(text).not.toMatch(/needsReauth|relogin|dry-run|bankDate|lastGoodPullAt|lastFailedAt/);
+		} finally {
+			await sql(`UPDATE job_health SET needs_relogin = 0 WHERE id = 1`);
+		}
+		await sql(`UPDATE settings SET value = 'off' WHERE key = 'reconcile_mode'`);
+		try {
+			expect((await memberOf()).trouble).toBe(true);
+			const text = (await read("/api/snapshot/dashboard", "morticia")).text;
+			expect(text).not.toMatch(/"mode"|dry-run/);
+		} finally {
+			await sql(`UPDATE settings SET value = 'dry-run' WHERE key = 'reconcile_mode'`);
+		}
+		expect((await memberOf()).trouble).toBe(false);
+	});
+
+	test("a Member's snapshots carry no error, count, mode or last good pull anywhere, in either shape", async () => {
+		await sql(
+			`UPDATE job_health SET last_error = 'Bank said no', last_error_at = '2026-12-03T10:00:00Z' WHERE id = 1`,
+		);
+		try {
+			for (const path of ["/api/snapshot/partner", "/api/snapshot/dashboard"]) {
+				const { text } = await read(path, "morticia");
+				for (const word of [
+					"Bank said no",
+					"lastFailedAt",
+					"lastGoodPullAt",
+					"needsReauth",
+					"bankDate",
+					'"mode"',
+					"dry-run",
+					"settingsProblems",
+				]) {
+					expect(text, `${path} must not carry ${word}`).not.toContain(word);
+				}
+				const { freshness } = path.endsWith("partner")
+					? partnerSnapshotSchema.parse(JSON.parse(text))
+					: dashboardSnapshotSchema.parse(JSON.parse(text));
+				expect(Object.keys(small(freshness)).sort()).toEqual(["lastLiveOkAt", "trouble"]);
+			}
+		} finally {
+			await sql(`UPDATE job_health SET last_error = NULL, last_error_at = NULL WHERE id = 1`);
 		}
 	});
 
@@ -169,9 +242,11 @@ describe("what the snapshots say about the bank pulls and the accounts", () => {
 			`UPDATE job_health SET last_error = 'Bank said no', last_error_at = '2026-12-03T10:00:00Z' WHERE id = 1`,
 		);
 		try {
-			expect((await dashboardOf("gomez")).freshness.lastFailedAt).toBe(Date.parse("2026-12-03T10:00:00Z"));
-			expect((await dashboardOf("morticia")).freshness.lastFailedAt).toBeUndefined();
+			expect(full((await dashboardOf("gomez")).freshness).lastFailedAt).toBe(
+				Date.parse("2026-12-03T10:00:00Z"),
+			);
 			expect((await read("/api/snapshot/partner", "gomez")).text).not.toContain("lastFailedAt");
+			expect((await read("/api/snapshot/dashboard", "morticia")).text).not.toContain("lastFailedAt");
 		} finally {
 			await sql(`UPDATE job_health SET last_error = NULL, last_error_at = NULL WHERE id = 1`);
 		}

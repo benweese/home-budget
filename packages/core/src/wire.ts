@@ -15,7 +15,8 @@ import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
-import type { FreshnessFacts } from "./freshness.ts";
+import { AVATAR_KEYS } from "./avatars.ts";
+import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
 import type {
 	AddPlan,
 	AdminText,
@@ -33,6 +34,7 @@ import type {
 	SaveNoteRequest,
 	SaveNoteResult,
 } from "./partner.ts";
+import { SMS_LINK_START } from "./partner.ts";
 import type { Schedule } from "./schedule.ts";
 import type { TagVocabulary } from "./tags.ts";
 
@@ -161,7 +163,16 @@ const freshnessFacts = {
 	bankDate: opt(isoDateSchema),
 };
 
-const freshness: z.ZodType<FreshnessFacts> = z.object(freshnessFacts);
+/** What a Member's snapshot carries about the bank pulls: one flag and the last live run. Nothing else is allowed. */
+const memberFreshnessFacts = {
+	trouble: z.boolean(),
+	lastLiveOkAt: opt(z.number().int()),
+};
+
+const freshness: z.ZodType<FreshnessInput> = z.union([
+	z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
+	z.object(freshnessFacts) satisfies z.ZodType<FreshnessFacts>,
+]);
 
 const tagVocabulary: z.ZodType<TagVocabulary> = z.object({
 	envelopes: z.array(z.object({ tag: text, envelopeId: id })),
@@ -172,6 +183,7 @@ const person: z.ZodType<PartnerPerson> = z.object({
 	id,
 	name: text,
 	role: z.enum(["admin", "member"]),
+	avatar: z.enum(AVATAR_KEYS).nullable(),
 });
 
 const partnerFields = {
@@ -180,7 +192,7 @@ const partnerFields = {
 	timeZone: text,
 	cushionCents: centsSchema,
 	sanityCapCents: opt(centsSchema),
-	adminPhone: opt(text),
+	adminSmsLink: opt(z.string().regex(SMS_LINK_START)),
 	tagVocabulary,
 	ledger: z.object({
 		openingCents: centsSchema,
@@ -201,10 +213,14 @@ export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
 /** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
 export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
 	...partnerFields,
-	freshness: z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
+	freshness: z.union([
+		z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
+		z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
+	]),
 	escrow: z.array(setAsideAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
+	settingsProblems: opt(z.array(text)),
 });
 
 // ---------------------------------------------------------------------------------------------------------------

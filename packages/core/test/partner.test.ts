@@ -9,7 +9,9 @@ import {
 	partnerSaveNote,
 	PICK_DAY_AHEAD_DAYS,
 	PICK_DAY_BACK_DAYS,
+	SMS_LINK_START,
 	smsHref,
+	smsLinkFor,
 	type Envelope,
 	type PartnerAddRequest,
 	type PartnerCheckAnswer,
@@ -47,8 +49,8 @@ const custom = (id: string, name: string, start: string, end: string, cents: num
 const base: PartnerSnapshot = {
 	viewerId: "morticia",
 	people: [
-		{ id: "gomez", name: "Gomez", role: "admin" },
-		{ id: "morticia", name: "Morticia", role: "member" },
+		{ id: "gomez", name: "Gomez", role: "admin", avatar: null },
+		{ id: "morticia", name: "Morticia", role: "member", avatar: null },
 	],
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
@@ -110,21 +112,39 @@ describe("the snapshot", () => {
 /** A made-up number of `n` digits, built so no real-looking number is written out. */
 const digits = (n: number): string => Array.from({ length: n }, (_, i) => String((i + 1) % 10)).join("");
 
-describe("smsHref", () => {
-	it("builds an sms link from a number with punctuation, and encodes the message", () => {
+describe("smsLinkFor and smsHref", () => {
+	it("builds the start of an sms link from a number with punctuation", () => {
 		const typed = `+${digits(1)} (${digits(3)}) ${digits(3)}-${digits(4)}`;
-		expect(smsHref(typed, "Can I spend $5?")).toBe(
-			`sms:+${digits(1)}${digits(3)}${digits(3)}${digits(4)}?&body=Can%20I%20spend%20%245%3F`,
-		);
+		expect(smsLinkFor(typed)).toBe(`sms:+${digits(1)}${digits(3)}${digits(3)}${digits(4)}?&body=`);
 	});
 	it("gives nothing without a usable number", () => {
+		expect(smsLinkFor(undefined)).toBeUndefined();
+		expect(smsLinkFor("")).toBeUndefined();
+		expect(smsLinkFor(digits(6))).toBeUndefined();
+		expect(smsLinkFor(digits(7))).toBe(`sms:${digits(7)}?&body=`);
+		expect(smsLinkFor(`+${digits(15)}`)).toBe(`sms:+${digits(15)}?&body=`);
+		expect(smsLinkFor(`+${digits(16)}`)).toBeUndefined();
+		expect(smsLinkFor("call me")).toBeUndefined();
+	});
+	it("makes starts that match the pattern the wire checks", () => {
+		expect(SMS_LINK_START.test(smsLinkFor(digits(7)) ?? "")).toBe(true);
+		expect(SMS_LINK_START.test(smsLinkFor(`+${digits(15)}`) ?? "")).toBe(true);
+		expect(SMS_LINK_START.test("sms:?&body=")).toBe(false);
+		expect(SMS_LINK_START.test(`sms:${digits(7)}?&body=hi`)).toBe(false);
+		expect(SMS_LINK_START.test(`tel:${digits(7)}?&body=`)).toBe(false);
+	});
+	it("puts the encoded message on the end of the ready-made link", () => {
+		const link = smsLinkFor(`+${digits(11)}`);
+		expect(smsHref(link, "Can I spend $5?")).toBe(`sms:+${digits(11)}?&body=Can%20I%20spend%20%245%3F`);
 		expect(smsHref(undefined, "hi")).toBeUndefined();
-		expect(smsHref("", "hi")).toBeUndefined();
-		expect(smsHref(digits(6), "hi")).toBeUndefined();
-		expect(smsHref(digits(7), "hi")).toBe(`sms:${digits(7)}?&body=hi`);
-		expect(smsHref(`+${digits(15)}`, "hi")).toBe(`sms:+${digits(15)}?&body=hi`);
-		expect(smsHref(`+${digits(16)}`, "hi")).toBeUndefined();
-		expect(smsHref("call me", "hi")).toBeUndefined();
+	});
+	it("takes Text <admin>'s link from the snapshot's ready-made start and never from a number", () => {
+		const withLink = { ...base, adminSmsLink: smsLinkFor(digits(10)) ?? "" };
+		const home = partnerHome(withLink, now);
+		expect(home.textAdmin?.smsHref).toBe(
+			`sms:${digits(10)}?&body=${encodeURIComponent(home.textAdmin?.message ?? "")}`,
+		);
+		expect(JSON.stringify(withLink)).not.toContain("adminPhone");
 	});
 	it("leaves the link off Text <admin> when there's no number, but still gives the message", () => {
 		expect(partnerHome(base, now).textAdmin).toEqual({
@@ -623,7 +643,7 @@ describe("Venmo notes are Partner's job", () => {
 	it("says it plainly when the household has no member", () => {
 		const alone: PartnerSnapshot = {
 			...withVenmo(asAdmin),
-			people: [{ id: "gomez", name: "Gomez", role: "admin" }],
+			people: [{ id: "gomez", name: "Gomez", role: "admin", avatar: null }],
 		};
 		expect(partnerSaveNote(alone, { entryId: "p1", amountCents: -2_000, text: "tutor" }, now)).toEqual({
 			kind: "problem",

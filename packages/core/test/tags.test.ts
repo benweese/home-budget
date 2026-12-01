@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { editDistance, noteTags, readNoteTags, type TagVocabulary } from "../src/index.ts";
+import {
+	editDistance,
+	noteTags,
+	parseTagAliases,
+	readNoteTags,
+	tagSpellings,
+	withTagAliases,
+	type TagVocabulary,
+} from "../src/index.ts";
 
 const vocabulary: TagVocabulary = {
 	envelopes: [
@@ -148,5 +156,131 @@ describe("readNoteTags: look-alikes", () => {
 		const tags = read("#snacks #houshold");
 		expect(tags.envelopeParts).toEqual([{ envelopeId: "env-snacks", cents: 10_000 }]);
 		expect(tags.splitProblems).toEqual([]);
+	});
+});
+
+describe("parseTagAliases", () => {
+	it("reads a JSON object of tag -> other spellings", () => {
+		expect(parseTagAliases('{"groceries":["grocery","grocer"],"pat":["patrick"]}')).toEqual({
+			aliases: { groceries: ["grocery", "grocer"], pat: ["patrick"] },
+			problems: [],
+		});
+		expect(parseTagAliases("{}")).toEqual({ aliases: {}, problems: [] });
+	});
+	it("says in plain words when the list can't be read, and then has no spellings", () => {
+		const unreadable =
+			'The tag spellings in Settings can\'t be read. Use a JSON list like {"tag": ["spelling"]}.';
+		for (const bad of ["", "nope", "[]", "null", "3", '{"a":"b"}', '{"a":[1]}', '{"a":["ok",2]}']) {
+			expect(parseTagAliases(bad)).toEqual({ aliases: {}, problems: [unreadable] });
+		}
+	});
+	it("accepts spellings with letters, '_' and '-' in any case", () => {
+		expect(parseTagAliases('{"eatingout":["dining-out","Dining_Out","a"]}')).toEqual({
+			aliases: { eatingout: ["dining-out", "Dining_Out", "a"] },
+			problems: [],
+		});
+	});
+	it("refuses spellings that couldn't be a tag, naming the spelling", () => {
+		const out = parseTagAliases('{"groceries":["fine","two words","#hash","","9lives"]}');
+		expect(out.aliases).toEqual({ groceries: ["fine"] });
+		expect(out.problems).toEqual([
+			'"two words" can\'t be a tag spelling: use letters, "_" or "-", starting with a letter.',
+			'"#hash" can\'t be a tag spelling: use letters, "_" or "-", starting with a letter.',
+			'"" can\'t be a tag spelling: use letters, "_" or "-", starting with a letter.',
+			'"9lives" can\'t be a tag spelling: use letters, "_" or "-", starting with a letter.',
+		]);
+	});
+});
+
+describe("withTagAliases", () => {
+	const add = (aliases: Record<string, string[]>) => withTagAliases(vocabulary, aliases);
+
+	it("adds each spelling next to its tag: an envelope's or an owner's", () => {
+		const { vocabulary: out, problems } = add({ eatingout: ["restaurants"], pat: ["patrick"] });
+		expect(problems).toEqual([]);
+		expect(out.envelopes).toContainEqual({ tag: "restaurants", envelopeId: "env-out" });
+		expect(out.owners).toContainEqual({ tag: "patrick", ownerId: "p1" });
+		expect(out.envelopes).toHaveLength(vocabulary.envelopes.length + 1);
+		expect(out.owners).toHaveLength(vocabulary.owners.length + 1);
+	});
+	it("lets the parser read a note with the other spelling, as the envelope's tag", () => {
+		const { vocabulary: out } = add({ eatingout: ["dining_out", "restaurants"], pat: ["patrick"] });
+		const read = (note: string) => readNoteTags(note, -10_000, out);
+		expect(read("Cafe #restaurants").envelopeParts).toEqual([{ envelopeId: "env-out", cents: 10_000 }]);
+		expect(read("Cafe #Dining-Out").envelopeParts).toEqual([{ envelopeId: "env-out", cents: 10_000 }]);
+		expect(read("Cafe #eatingout:40 #restaurants").envelopeParts).toEqual([
+			{ envelopeId: "env-out", cents: 10_000 },
+		]);
+		expect(read("Cafe #patrick").owner).toBe("p1");
+		expect(read("Cafe #restaurants").lookAlikes).toEqual([]);
+	});
+	it("without the spelling the same note is a look-alike or nothing: it needs the data", () => {
+		expect(read("Cafe #restaurants").envelopeParts).toBeUndefined();
+	});
+	it("finds a tag the way a note does: ignoring case, '_' and '-' for envelopes, case only for owners", () => {
+		const { vocabulary: out, problems } = add({ "Eating-Out": ["dining"], PAT: ["paddy"] });
+		expect(problems).toEqual([]);
+		expect(out.envelopes).toContainEqual({ tag: "dining", envelopeId: "env-out" });
+		expect(out.owners).toContainEqual({ tag: "paddy", ownerId: "p1" });
+	});
+	it("ignores a spelling that only repeats its own tag or another spelling of it, without a problem", () => {
+		const { vocabulary: out, problems } = add({ snacks: ["snacks", "SNACK", "Snacks", "treats", "treats"] });
+		expect(problems).toEqual([]);
+		expect(out.envelopes.filter((e) => e.envelopeId === "env-snacks").map((e) => e.tag)).toEqual([
+			"snacks",
+			"snack",
+			"treats",
+		]);
+	});
+	it("ignores and reports a spelling already used for a different tag, without naming that tag", () => {
+		const { vocabulary: out, problems } = add({ games: ["snacks", "pat", "household", "none", "fun"] });
+		expect(problems).toEqual([
+			"#snacks is already a tag or another tag's spelling, so it is ignored.",
+			"#pat is already a tag or another tag's spelling, so it is ignored.",
+			"#household is already a tag or another tag's spelling, so it is ignored.",
+			"#none is already a tag or another tag's spelling, so it is ignored.",
+		]);
+		expect(out.envelopes.filter((e) => e.envelopeId === "env-games").map((e) => e.tag)).toEqual([
+			"games",
+			"fun",
+		]);
+		expect(out.envelopes.find((e) => e.tag === "snacks")?.envelopeId).toBe("env-snacks");
+	});
+	it("compares an owner's spelling ignoring case only", () => {
+		const { vocabulary: out, problems } = add({ games: ["PAT", "Sam"], pat: ["Patty"] });
+		expect(problems).toEqual([
+			"#PAT is already a tag or another tag's spelling, so it is ignored.",
+			"#Sam is already a tag or another tag's spelling, so it is ignored.",
+		]);
+		expect(out.owners.map((o) => o.tag)).toEqual(["pat", "sam", "household", "Patty"]);
+	});
+	it("reports a tag nothing uses, and skips its spellings", () => {
+		const { vocabulary: out, problems } = add({ ghosts: ["boo"] });
+		expect(problems).toEqual(["Nothing is tagged #ghosts, so its spellings are ignored."]);
+		expect(out).toEqual(vocabulary);
+	});
+	it("keeps the list in order and leaves the input alone", () => {
+		const before = JSON.stringify(vocabulary);
+		const { vocabulary: out } = add({ snacks: ["treats"], games: ["fun"] });
+		expect(out.envelopes.map((e) => e.tag)).toEqual([
+			"snacks",
+			"snack",
+			"games",
+			"eatingout",
+			"treats",
+			"fun",
+		]);
+		expect(JSON.stringify(vocabulary)).toBe(before);
+	});
+});
+
+describe("tagSpellings", () => {
+	it("lists the other spellings of a tag, found the way notes read tags", () => {
+		const aliases = { "Eating-Out": ["dining", "restaurants"], pat: ["patrick"] };
+		expect(tagSpellings(aliases, "eatingout")).toEqual(["dining", "restaurants"]);
+		expect(tagSpellings(aliases, "PAT")).toEqual(["patrick"]);
+		expect(tagSpellings(aliases, "p-a-t")).toEqual(["patrick"]);
+		expect(tagSpellings(aliases, "pa")).toEqual([]);
+		expect(tagSpellings(aliases, "games")).toEqual([]);
 	});
 });

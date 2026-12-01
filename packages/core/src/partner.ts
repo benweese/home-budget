@@ -25,7 +25,8 @@ import {
 import { envelopeWeek } from "./weeks.ts";
 import { newTypedEntry, type EntryStatus } from "./entries.ts";
 import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./forecast.ts";
-import { judgeFreshness, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import { judgeFreshness, type Freshness, type FreshnessInput, type UpdatedAt } from "./freshness.ts";
+import type { AvatarKey } from "./avatars.ts";
 import { formatDay, formatMoney } from "./format.ts";
 import {
 	needsNoteRows,
@@ -57,6 +58,8 @@ export interface PartnerPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly role: "admin" | "member";
+	/** One of the built-in avatar keys; null = show the person's initials. Never an image. */
+	readonly avatar: AvatarKey | null;
 }
 
 /**
@@ -72,9 +75,13 @@ export interface PartnerSnapshot {
 	readonly cushionCents: number;
 	/** A purchase this size or bigger can't be added from the page; none = no limit. */
 	readonly sanityCapCents?: number;
-	/** The admin's number for "Text <admin>"; none = no sms link (the message can still be copied). */
-	readonly adminPhone?: string;
-	readonly freshness: FreshnessFacts;
+	/**
+	 * The ready-made start of the text-message link for "Text <admin>": `sms:<number>?&body=`, with the message put on the
+	 * end (`smsHref`). The number is never a field of its own. None = no link (the message can still be copied).
+	 */
+	readonly adminSmsLink?: string;
+	/** A Member gets the small shape (`MemberFreshnessFacts`): no mode, errors or last good pull. */
+	readonly freshness: FreshnessInput;
 	/** The envelope and owner tags a note may use. */
 	readonly tagVocabulary: TagVocabulary;
 	readonly ledger: Omit<ForecastInput, "today">;
@@ -145,16 +152,28 @@ export interface AdminText {
 	readonly smsHref?: string;
 }
 
-/** An sms link for a number and a message; none when the number isn't a phone number. */
-export function smsHref(phone: string | undefined, message: string): string | undefined {
+/** What a link made by {@link smsLinkFor} looks like: the page data is checked against it. */
+export const SMS_LINK_START = /^sms:\+?\d{7,15}\?&body=$/;
+
+/**
+ * The start of a text-message link for a phone number (`sms:<number>?&body=`), or none when the value isn't a phone
+ * number: 7 to 15 digits, a leading + allowed, spaces and punctuation ignored. The Worker makes it from the Settings
+ * row, so the page data never carries the bare number.
+ */
+export function smsLinkFor(phone: string | undefined): string | undefined {
 	const digits = (phone ?? "").replace(/[^\d+]/g, "");
-	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=${encodeURIComponent(message)}` : undefined;
+	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=` : undefined;
+}
+
+/** A finished sms link: the ready-made start with the message (URL-encoded) on the end; none without a start. */
+export function smsHref(link: string | undefined, message: string): string | undefined {
+	return link === undefined ? undefined : `${link}${encodeURIComponent(message)}`;
 }
 
 function adminText(ctx: Context, message: string): AdminText | undefined {
 	// The admin on Partner's page is asking themselves: nobody to text.
 	if (ctx.viewer.id === ctx.admin.id) return undefined;
-	const href = smsHref(ctx.snapshot.adminPhone, message);
+	const href = smsHref(ctx.snapshot.adminSmsLink, message);
 	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
 }
 

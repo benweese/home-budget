@@ -7,6 +7,7 @@
 import {
 	noteTags,
 	parseIsoDate,
+	smsLinkFor,
 	type ForecastEntry,
 	type FreshnessFacts,
 	type PartnerSnapshot,
@@ -21,7 +22,7 @@ const HOUR = 3_600_000;
 export const demoNow = new Date("2026-12-03T15:00:00Z");
 
 /** Gomez's number for "Text Gomez", built from parts: made up, not a real line. */
-export const demoAdminPhone = ["+1", "555", "010", "0199"].join("");
+export const demoAdminPhone = settings.adminPhone;
 
 /** Venmo payments: some need a note, some have one, and one is too old to list. */
 export const paymentEntries: readonly ForecastEntry[] = [
@@ -106,14 +107,22 @@ function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
+/** The ready-made start of the text-message link: the snapshot never carries the bare number. */
+const adminLink = (() => {
+	const link = smsLinkFor(demoAdminPhone);
+	return link === undefined ? {} : { adminSmsLink: link };
+})();
+
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
 	return redactPrivate({
 		viewerId,
-		people: people.flatMap((p) => (p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role }])),
+		people: people.flatMap((p) =>
+			p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role, avatar: p.avatar ?? null }],
+		),
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
-		adminPhone: demoAdminPhone,
+		...adminLink,
 		freshness: freshFacts,
 		tagVocabulary,
 		ledger: {

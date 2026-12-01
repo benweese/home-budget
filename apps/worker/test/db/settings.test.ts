@@ -10,6 +10,7 @@ import {
 	settingList,
 	settingOn,
 	settingText,
+	everyTagAlias,
 	type SettingRow,
 } from "../../src/db/settings.ts";
 import { testDb } from "./helpers.ts";
@@ -50,6 +51,19 @@ describe("settingOn: the value in force on a day", () => {
 
 	test("never mixes keys", () => {
 		expect(settingOn(rows, "escrow", d("2026-12-31"))?.value).toBe("150000");
+	});
+});
+
+describe("everyTagAlias: every spelling the rows ever listed", () => {
+	test("joins the spellings of old and new rows for the same tag, and skips unreadable rows and other keys", () => {
+		const rows = [
+			row("tag_aliases", "2026-01-01", '{"groceries":["grocery"],"games":["fun"]}'),
+			row("tag_aliases", "2026-06-01", '{"groceries":["grocer"]}'),
+			row("tag_aliases", "2026-07-01", "nope"),
+			row("cushion", "2026-01-01", '{"groceries":["nope"]}'),
+		];
+		expect(everyTagAlias(rows)).toEqual({ groceries: ["grocery", "grocer"], games: ["fun"] });
+		expect(everyTagAlias([])).toEqual({});
 	});
 });
 
@@ -110,8 +124,78 @@ describe("householdSettings, read from the seeded database", () => {
 			reconcileMode: "dry-run",
 			rollCapDays: 3,
 			sanityCapCents: 10_000_000,
+			adminSmsLink: `sms:${mockSettings.adminPhone}?&body=`,
+			tagAliases: mockSettings.tagAliases,
+			settingsProblems: [],
 			bankLineWords,
 		});
+	});
+
+	test("admin_phone is optional and only ever becomes the ready-made link, never a field of its own", async () => {
+		const rows = await db.select().from(t.settings);
+		const phone = rows.find((r) => r.key === "admin_phone");
+		expect(phone?.value).toBe(mockSettings.adminPhone);
+		const read = householdSettings(rows, demoToday);
+		expect(read).not.toHaveProperty("adminPhone");
+		const without = householdSettings(
+			rows.filter((r) => r.key !== "admin_phone"),
+			demoToday,
+		);
+		expect(without).not.toHaveProperty("adminSmsLink");
+		expect(without.settingsProblems).toEqual([]);
+	});
+
+	test("an admin_phone that isn't a phone number gives no link and a plain-words problem", async () => {
+		const rows = (await db.select().from(t.settings)).map((r) =>
+			r.key === "admin_phone" ? { ...r, value: "call me maybe" } : r,
+		);
+		const read = householdSettings(rows, demoToday);
+		expect(read).not.toHaveProperty("adminSmsLink");
+		expect(read.settingsProblems).toEqual([
+			"The admin's phone number in Settings isn't a phone number, so there is no Text link.",
+		]);
+	});
+
+	test("admin_phone changes take effect on their day, like every setting", async () => {
+		const rows = await db.select().from(t.settings);
+		const later = [...rows, row("admin_phone", "2027-03-01", ["+1", "555", "010", "0123"].join(""))];
+		expect(householdSettings(later, d("2027-02-28")).adminSmsLink).toBe(
+			`sms:${mockSettings.adminPhone}?&body=`,
+		);
+		expect(householdSettings(later, d("2027-03-01")).adminSmsLink).toBe(
+			`sms:${["+1", "555", "010", "0123"].join("")}?&body=`,
+		);
+	});
+
+	test("tag_aliases is optional JSON of tag -> other spellings; unreadable text means none, with a problem", async () => {
+		const rows = await db.select().from(t.settings);
+		const aliases = (value: string) =>
+			householdSettings(
+				rows.map((r) => (r.key === "tag_aliases" ? { ...r, value } : r)),
+				demoToday,
+			);
+		expect(aliases('{"groceries":["grocery"]}').tagAliases).toEqual({ groceries: ["grocery"] });
+		const none = householdSettings(
+			rows.filter((r) => r.key !== "tag_aliases"),
+			demoToday,
+		);
+		expect(none.tagAliases).toEqual({});
+		expect(none.settingsProblems).toEqual([]);
+		const broken = aliases("nope");
+		expect(broken.tagAliases).toEqual({});
+		expect(broken.settingsProblems).toEqual([
+			'The tag spellings in Settings can\'t be read. Use a JSON list like {"tag": ["spelling"]}.',
+		]);
+	});
+
+	test("set_aside is optional here: without a row the check reports it, nothing throws", async () => {
+		const rows = await db.select().from(t.settings);
+		const read = householdSettings(
+			rows.filter((r) => r.key !== "set_aside"),
+			demoToday,
+		);
+		expect(read).not.toHaveProperty("setAsideCents");
+		expect(householdSettings(rows, demoToday).setAsideCents).toBe(mockSettings.setAsideCents);
 	});
 
 	test("add_sanity_cap is optional: without the row there is no cap", async () => {

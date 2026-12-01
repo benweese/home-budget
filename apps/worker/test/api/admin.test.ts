@@ -13,6 +13,7 @@ describe("GET /api/settings (Admin)", () => {
 		expect(body.today).toBe("2026-12-03");
 		expect(body.settings.map((s) => s.key)).toEqual([
 			"add_sanity_cap",
+			"admin_phone",
 			"bank_card_word",
 			"bank_debit_leads",
 			"bank_place_codes",
@@ -27,6 +28,7 @@ describe("GET /api/settings (Admin)", () => {
 			"reconcile_mode",
 			"roll_cap_days",
 			"set_aside",
+			"tag_aliases",
 			"time_zone",
 			"virtual_card_owner",
 		]);

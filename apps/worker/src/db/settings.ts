@@ -4,7 +4,14 @@
  * nothing guesses: a key with no value in force is an error, never a hidden default.
  */
 
-import { parseIsoDate, type BankLineWords, type IsoDate } from "@home-budget/core";
+import {
+	parseIsoDate,
+	parseTagAliases,
+	smsLinkFor,
+	type BankLineWords,
+	type IsoDate,
+	type TagAliases,
+} from "@home-budget/core";
 import type { settings } from "./schema.ts";
 
 export type SettingRow = typeof settings.$inferSelect;
@@ -91,6 +98,8 @@ export const SETTING_KEYS = {
 	virtualCardOwner: "virtual_card_owner",
 	reconcileMode: "reconcile_mode",
 	sanityCap: "add_sanity_cap",
+	adminPhone: "admin_phone",
+	tagAliases: "tag_aliases",
 	rollCapDays: "roll_cap_days",
 	bankVirtualCardStart: "bank_virtual_card_start",
 	bankVirtualCardMarker: "bank_virtual_card_marker",
@@ -109,7 +118,8 @@ export interface HouseholdSettings {
 	readonly timeZone: string;
 	readonly cushionCents: number;
 	readonly escrowCents: number;
-	readonly setAsideCents: number;
+	/** The mortgage set-aside amount in force; left out when no row is in force (the dashboard's check reports it). */
+	readonly setAsideCents?: number;
 	readonly familyLoanOwedCents: number;
 	readonly mortgageWords: readonly string[];
 	readonly paycheckWords: readonly string[];
@@ -118,6 +128,15 @@ export interface HouseholdSettings {
 	readonly rollCapDays: number;
 	/** The optional spending limit for Add it (it refuses at or above it). Optional: a household without the row has no cap here. */
 	readonly sanityCapCents?: number;
+	/**
+	 * The ready-made start of the "Text <admin>" link (`sms:<number>?&body=`) made from the `admin_phone` row; left out
+	 * when there is no row or it isn't a phone number. The bare number never leaves the Settings row.
+	 */
+	readonly adminSmsLink?: string;
+	/** Other spellings of note tags from the `tag_aliases` row; none when there is no row or it can't be read. */
+	readonly tagAliases: TagAliases;
+	/** Plain-words problems found while reading the optional rows above (shown to the Admin only). */
+	readonly settingsProblems: readonly string[];
 	readonly bankLineWords: BankLineWords;
 }
 
@@ -130,11 +149,16 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 			`Setting "${SETTING_KEYS.reconcileMode}" must be live, dry-run or off, got ${JSON.stringify(mode)}`,
 		);
 	}
+	const phone = settingOn(rows, SETTING_KEYS.adminPhone, day);
+	const adminSmsLink = phone === undefined ? undefined : smsLinkFor(phone.value);
+	const aliasRow = settingOn(rows, SETTING_KEYS.tagAliases, day);
+	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
+	const setAside = settingOn(rows, SETTING_KEYS.setAside, day);
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
-		setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day),
+		...(setAside === undefined ? {} : { setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day) }),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
 		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
@@ -144,6 +168,14 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		...(settingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
 			? {}
 			: { sanityCapCents: settingCents(rows, SETTING_KEYS.sanityCap, day) }),
+		...(adminSmsLink === undefined ? {} : { adminSmsLink }),
+		tagAliases: aliases.aliases,
+		settingsProblems: [
+			...(phone !== undefined && adminSmsLink === undefined
+				? ["The admin's phone number in Settings isn't a phone number, so there is no Text link."]
+				: []),
+			...aliases.problems,
+		],
 		bankLineWords: {
 			virtualCard: {
 				start: settingText(rows, SETTING_KEYS.bankVirtualCardStart, day),
@@ -155,4 +187,20 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 			transferWords: settingList(rows, SETTING_KEYS.bankTransferWords, day),
 		},
 	};
+}
+
+/**
+ * Every other spelling the `tag_aliases` rows have ever listed for each tag, old rows included. Privacy reads this (a
+ * spelling of a hidden envelope's tag must be masked wherever it appears, whichever day's list it came from); an
+ * unreadable row adds nothing.
+ */
+export function everyTagAlias(rows: readonly SettingRow[]): TagAliases {
+	const merged = new Map<string, string[]>();
+	for (const row of rows) {
+		if (row.key !== SETTING_KEYS.tagAliases) continue;
+		for (const [tag, words] of Object.entries(parseTagAliases(row.value).aliases)) {
+			merged.set(tag, [...(merged.get(tag) ?? []), ...words]);
+		}
+	}
+	return Object.fromEntries(merged);
 }

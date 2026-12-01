@@ -17,6 +17,12 @@ export interface TagVocabulary {
 	readonly owners: readonly { readonly tag: string; readonly ownerId: OwnerId }[];
 }
 
+/**
+ * Other spellings of tags, as data (a Settings row, never code): each key is a tag a household already uses (an
+ * envelope's or a person's) and its value is the other ways people type it, such as `grocery` for `groceries`.
+ */
+export type TagAliases = Readonly<Record<string, readonly string[]>>;
+
 /** A tag that looks like a known one but isn't, with the tag it probably meant. */
 export interface LookAlikeTag {
 	readonly text: string;
@@ -181,4 +187,93 @@ export function readNoteTags(note: string, amountCents: number, vocabulary: TagV
 		ownerProblems,
 		lookAlikes,
 	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Other spellings of tags (data)
+
+const SPELLING = /^[a-z][a-z_-]*$/i;
+const UNREADABLE =
+	'The tag spellings in Settings can\'t be read. Use a JSON list like {"tag": ["spelling"]}.';
+
+/**
+ * Reads the stored list of other tag spellings (JSON text). A list that can't be read gives no spellings and one
+ * problem in plain words; a spelling that couldn't be a tag is left out with a problem naming it. Never throws.
+ */
+export function parseTagAliases(json: string): { aliases: TagAliases; problems: string[] } {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		return { aliases: {}, problems: [UNREADABLE] };
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		return { aliases: {}, problems: [UNREADABLE] };
+	}
+	const entries = Object.entries(parsed);
+	if (!entries.every(([, list]) => Array.isArray(list) && list.every((word) => typeof word === "string"))) {
+		return { aliases: {}, problems: [UNREADABLE] };
+	}
+	const problems: string[] = [];
+	const kept = entries.map(([tag, list]): [string, string[]] => {
+		const words = (list as unknown[]).filter((word): word is string => typeof word === "string");
+		return [
+			tag,
+			words.filter((word) => {
+				if (SPELLING.test(word)) return true;
+				problems.push(`"${word}" can't be a tag spelling: use letters, "_" or "-", starting with a letter.`);
+				return false;
+			}),
+		];
+	});
+	return { aliases: Object.fromEntries(kept), problems };
+}
+
+/** The other spellings of an envelope tag (found ignoring case, `_` and `-`, like a note's tags), in list order. */
+export function tagSpellings(aliases: TagAliases, tag: string): string[] {
+	const key = normalize(tag);
+	return Object.entries(aliases).flatMap(([name, words]) => (normalize(name) === key ? [...words] : []));
+}
+
+/**
+ * The vocabulary with each other spelling added beside its tag, so `readNoteTags` reads `#grocery` as the groceries
+ * envelope. A spelling that repeats its tag (or one already listed for it) is skipped quietly; one already used for a
+ * different tag, or a tag nothing uses, is skipped with a problem in plain words (the problem never names the other tag,
+ * which may be a private envelope's). The input is left alone.
+ */
+export function withTagAliases(
+	vocabulary: TagVocabulary,
+	aliases: TagAliases,
+): { vocabulary: TagVocabulary; problems: string[] } {
+	const envelopes = [...vocabulary.envelopes];
+	const owners = [...vocabulary.owners];
+	const problems: string[] = [];
+	for (const [tag, words] of Object.entries(aliases)) {
+		const envelopeIds = new Set(
+			envelopes.filter((e) => normalize(e.tag) === normalize(tag)).map((e) => e.envelopeId),
+		);
+		const ownerIds = new Set(
+			owners.filter((o) => o.tag.toLowerCase() === tag.toLowerCase()).map((o) => o.ownerId),
+		);
+		if (envelopeIds.size === 0 && ownerIds.size === 0) {
+			problems.push(`Nothing is tagged #${tag}, so its spellings are ignored.`);
+			continue;
+		}
+		for (const word of words) {
+			const sameEnvelope = envelopes.filter((e) => normalize(e.tag) === normalize(word));
+			const sameOwner = owners.filter((o) => o.tag.toLowerCase() === word.toLowerCase());
+			const mine =
+				sameEnvelope.every((e) => envelopeIds.has(e.envelopeId)) &&
+				sameOwner.every((o) => ownerIds.has(o.ownerId)) &&
+				normalize(word) !== NO_ENVELOPE_TAG;
+			if (!mine) {
+				problems.push(`#${word} is already a tag or another tag's spelling, so it is ignored.`);
+			} else if (sameEnvelope.length === 0 && sameOwner.length === 0) {
+				// Added to every kind the tag belongs to, so a spelling reads the same as the tag.
+				for (const envelopeId of envelopeIds) envelopes.push({ tag: word, envelopeId });
+				for (const ownerId of ownerIds) owners.push({ tag: word, ownerId });
+			}
+		}
+	}
+	return { vocabulary: { envelopes, owners }, problems };
 }
