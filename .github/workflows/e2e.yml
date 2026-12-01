@@ -38,10 +38,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            e2e/package-lock.json
+          # No npm cache: this job runs pull-request code, and a cache it wrote could be restored by a later run.
       # The tests' playwright-test-commons installs from a GitHub tag; their lockfile records it as git+ssh.
       - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
       - run: npm ci

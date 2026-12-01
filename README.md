@@ -17,7 +17,8 @@ A simple family cash-flow app: forecast what's safe to spend, weekly envelopes, 
 - **Not yet:** history import and real bank data. The dashboard page, the Worker's D1 schema and the read API
   come in separate pull requests.
 
-End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e); the `e2e` workflow runs them (Chromium only) against every pull request's own code.
+End-to-end and accessibility tests live in [home-budget-e2e](https://github.com/benweese/home-budget-e2e);
+the `e2e` workflow runs them (Chromium only) against every pull request's own code.
 
 ## Develop
 
