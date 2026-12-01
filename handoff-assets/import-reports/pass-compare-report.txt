@@ -1,0 +1,40 @@
+Reconcile compare (a dry run of the app's reconcile; nothing was written)
+Days covered: 2026-10-02 to 2026-12-03, run on 2026-12-03.
+
+Matched 26, added 0, amount differs 1, not at bank 0, didn't post 1. Entries outside those days: 5.
+Bank lines: 27 in the file, 27 accounted for.
+
+Compared with the Sheet's own marks, line by line: 1 difference.
+  DIFFERENT: Amount differs: -$35.00 "Thing's manicure" on Wed, Oct 28 (October 2026 AB2) is -$35.00 but the bank has -$36.00 (the bank's amount is $1.00 lower); the app would set it to the bank's amount. The app sees a different amount at the bank, but the Sheet shows cleared (dark fill).
+
+Every outcome, in month-tab order:
+  Matched: -$87.40 "Graveside Grocer" on Fri, Oct 2 (October 2026 B2) with the bank's "Purchase authorized on 10/01 Graveside Grocer Gloomsville NJ S········· Card ····" for -$87.40 posted Fri, Oct 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$42.00 "Hemlock & Co. #groceries:30 #shopping" on Fri, Oct 2 (October 2026 B3) with the bank's "Purchase authorized on 10/02 Hemlock & Co Gloomsville NJ S········· Card ····" for -$42.00 posted Fri, Oct 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: $3,100.00 "Gomez's dividends" on Mon, Oct 5 (October 2026 E2) with the bank's "NIGHTSHADE HOLDINGS DIVIDEND 100526 REF 0001" for $3,100.00 posted Mon, Oct 5 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$26.50 "The Raven's Roost" on Fri, Oct 9 (October 2026 I2) with the bank's "Purchase authorized on 10/09 Ravens Roost Gloomsville NJ Card ····" for -$26.50 posted Fri, Oct 9 (same amount and merchant). [Sheet: cleared (dark fill) and added by reconcile (underlined)]
+  Matched: -$55.00 "Graveside Grocer #grocries" on Mon, Oct 12 (October 2026 L2) with the bank's "Purchase authorized on 10/12 Graveside Grocer Gloomsville NJ S········· Card ····" for -$55.00 posted Mon, Oct 12 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: $1,450.00 "Morticia's gallery" on Thu, Oct 15 (October 2026 O2) with the bank's "NIGHTSHADE HOLDINGS GALLERY PAYOUT 101526 REF 0002" for $1,450.00 posted Thu, Oct 15 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$213.50 "Electric (Fester's light bulbs)" on Tue, Oct 20 (October 2026 T2) with the bank's "Recurring payment authorized on 10/20 Fester Electric Gloomsville NJ Card ····" for -$213.50 posted Tue, Oct 20 (same amount). [Sheet: amount changed to the bank's (yellow)]
+  Matched: -$9.99 "and" on Tue, Oct 20 (October 2026 T3) with the bank's "Purchase authorized on 10/20 Gloomsville Bakery Gloomsville NJ Card ····" for -$9.99 posted Tue, Oct 20 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$100.00 "Overdraft protection" on Thu, Oct 22 (October 2026 V2) with the bank's "Online transfer to Vault Savings xxxxxx····" for -$100.00 posted Thu, Oct 22 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$61.20 "Graveside Grocer #gomez #morticia" on Sat, Oct 24 (October 2026 X2) with the bank's "Purchase authorized on 10/24 Graveside Grocer Gloomsville NJ S········· Card ····" for -$61.20 posted Sat, Oct 24 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$48.00 "Hemlock & Co. #groceries:80 #shopping:50" on Mon, Oct 26 (October 2026 Z2) with the bank's "Purchase authorized on 10/26 Hemlock & Co Gloomsville NJ S········· Card ····" for -$48.00 posted Mon, Oct 26 (same amount and merchant). [Sheet: cleared (dark fill)]
+  DIFFERENT Amount differs: -$35.00 "Thing's manicure" on Wed, Oct 28 (October 2026 AB2) is -$35.00 but the bank has -$36.00 (the bank's amount is $1.00 lower); the app would set it to the bank's amount.
+  Matched: -$10.00 "Coffin Cash for Pugsley" on Wed, Oct 28 (October 2026 AB3) with the bank's "Purchase authorized on 10/28 Coffin Cash Gloomsville NJ Card ····" for -$10.00 posted Wed, Oct 28 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$98.00 "Crypt insurance" on Sat, Oct 31 (October 2026 AE2) with the bank's "Recurring payment authorized on 10/31 Crypt Insurance Gloomsville NJ Card ····" for -$98.00 posted Sat, Oct 31 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$64.80 "Graveside Grocer" on Sun, Nov 1 (November 2026 A3) with the bank's "Purchase authorized on 11/01 Graveside Grocer Gloomsville NJ S········· Card ····" for -$64.80 posted Mon, Nov 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$19.95 "Cryptic Cafe" on Fri, Nov 6 (November 2026 F2) with the bank's "Purchase authorized on 11/06 Cryptic Cafe Gloomsville NJ Card ····" for -$19.95 posted Fri, Nov 6 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: $3,100.00 "Gomez's dividends" on Fri, Nov 6 (November 2026 F3) with the bank's "NIGHTSHADE HOLDINGS DIVIDEND 110626 REF 0003" for $3,100.00 posted Fri, Nov 6 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$34.10 "The Raven's Roost #eatingout" on Wed, Nov 11 (November 2026 K2) with the bank's "Purchase authorized on 11/11 Ravens Roost Gloomsville NJ Card ····" for -$34.10 posted Wed, Nov 11 (same amount and merchant). [Sheet: cleared (dark fill) and added by reconcile (underlined)]
+  Matched: $20.00 "Fester loan" on Fri, Nov 13 (November 2026 M2) with the bank's "Fester loan repayment" for $20.00 posted Fri, Nov 13 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: $1,450.00 "Morticia's gallery" on Sun, Nov 15 (November 2026 O2) with the bank's "NIGHTSHADE HOLDINGS GALLERY PAYOUT 111526 REF 0004" for $1,450.00 posted Sun, Nov 15 (same amount). [Sheet: cleared (dark fill)]
+  Matched: -$221.35 "Electric (Fester's light bulbs)" on Fri, Nov 20 (November 2026 T2) with the bank's "Recurring payment authorized on 11/20 Fester Electric Gloomsville NJ Card ····" for -$221.35 posted Fri, Nov 20 (same amount). [Sheet: cleared (dark fill)]
+  Didn't post: -$72.50 "Graveside Fuel" on Fri, Nov 20 (November 2026 T3) has no bank line and is past the limit for rolling it forward (3 business days); the app would ask what to do. [Sheet: no mark]
+  Matched: -$35.00 "Thing's manicure" on Fri, Nov 27 (November 2026 AA2) with the bank's "Purchase authorized on 11/27 Thing's Manicure Gloomsville NJ Card ····" for -$35.00 posted Fri, Nov 27 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$98.00 "Crypt insurance" on Mon, Nov 30 (November 2026 AD2) with the bank's "Recurring payment authorized on 11/30 Crypt Insurance Gloomsville NJ Card ····" for -$98.00 posted Mon, Nov 30 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$725.00 "Mortgage" on Mon, Nov 30 (November 2026 AD3) with the bank's "Online transfer to Vault Savings xxxxxx···· Mortgage" for -$725.00 posted Mon, Nov 30 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$87.40 "Graveside Grocer" on Tue, Dec 1 (December 2026 A3) with the bank's "Purchase authorized on 12/01 Graveside Grocer Gloomsville NJ S········· Card ····" for -$87.40 posted Wed, Dec 2 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$129.00 "Model Rail Emporium" on Wed, Dec 2 (December 2026 B2) with the bank's "Purchase authorized on 12/02 Model Rail Gloomsville NJ Card ····" for -$129.00 posted Thu, Dec 3 (same amount and merchant). [Sheet: cleared (dark fill)]
+  Matched: -$26.50 "The Raven's Roost" on Thu, Dec 3 (December 2026 C2) with the bank's "Purchase authorized on 12/03 Ravens Roost Gloomsville NJ Card ····" for -$26.50 (pending) (same amount and merchant; still pending at the bank). [Sheet: added by reconcile (underlined)]
+
+DIFFERENT: 1 line differs from the Sheet's marks.

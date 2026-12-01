@@ -1,0 +1,23 @@
+Review list (10 items to look at; nothing here was changed or guessed)
+
+Tags that look like a known tag (kept as plain note text) (1):
+  October 2026 L2 (2026-10-12): -$55.00 "Graveside Grocer #grocries": #grocries looks like #groceries
+
+Splits that don't work out (no envelope set; the note is kept) (1):
+  October 2026 Z2 (2026-10-26): -$48.00 "Hemlock & Co. #groceries:80 #shopping:50": the parts add up to $130.00 but the entry is $48.00
+
+Owner tag problems, such as two owners on one entry (the owner is the household until fixed) (1):
+  October 2026 X2 (2026-10-24): -$61.20 "Graveside Grocer #gomez #morticia": two owners in one note: keep one
+
+Notes that match no known merchant, or a suspect name (1):
+  October 2026 T3 (2026-10-20): "and" isn't a usable merchant name (joining words only) (1 time)
+
+Bank lines that match no known merchant, or a suspect name (5):
+  bank lines: "NIGHTSHADE HOLDINGS DIVIDEND 100526 REF 0001" matches no known merchant (2 times)
+  bank lines: "NIGHTSHADE HOLDINGS GALLERY PAYOUT 101526 REF 0002" matches no known merchant (2 times)
+  bank lines: "Fester Electric Gloomsville" matches no known merchant (2 times)
+  bank lines: "Gloomsville Bakery Gloomsville" matches no known merchant (1 time)
+  bank lines: "Online transfer to Vault Savings xxxxxx····" matches no known merchant (1 time)
+
+Other things to look at (1):
+  month tabs: 1 cell has a fill colour (B3E5FC) that is neither cleared nor changed; the import ignored it

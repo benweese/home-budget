@@ -1,0 +1,84 @@
+Download taken on 2026-12-03 (from the day the file was saved).
+
+Tab by tab (rows in the file = loaded + rejected + left out on purpose):
+  October 2026: 21 rows = 14 loaded + 4 rejected + 3 left out
+  November 2026: 11 rows = 11 loaded + 0 rejected + 0 left out
+  December 2026: 8 rows = 8 loaded + 0 rejected + 0 left out
+  Aliases: 10 rows = 8 loaded + 2 rejected + 0 left out
+  Recurring: 12 rows = 7 loaded + 2 rejected + 3 left out
+  Settings: 21 rows = 19 loaded + 1 rejected + 1 left out
+  Cards: 2 rows = 2 loaded + 0 rejected + 0 left out
+  Accounts: 4 rows = 3 loaded + 1 rejected + 0 left out
+  Envelopes: 6 rows = 1 loaded + 1 rejected + 4 left out
+  Reconcile: 2 rows = 0 loaded + 0 rejected + 2 left out
+
+Loaded: 33 entries, 8 aliases, 7 recurring items, 25 settings, 4 weekly envelope amounts, 2 cards, 3 accounts, 1 envelope move, 4 money movement rows.
+
+Rejected (11), each with its reason:
+  October 2026 row 2 (AC2 (2026-10-29)): text where an amount goes
+  October 2026 row 3 (AC3 (2026-10-29)): a note with no amount
+  October 2026 row 4 (AC4 (2026-10-29)): a zero amount
+  October 2026 row 13 (C13 (2026-10-03)): below the totals: the Sheet's own balances don't count it
+  Aliases row 10 (Skeleton Pets): unknown default envelope "envelope_pets"
+  Aliases row 11 (Fester Feed): owner "Fester" isn't a person in the app yet
+  Accounts row 7 (other): kind "other": the app tracks checking, savings and the trust
+  Envelopes row 11 (move row 11): From and To are the same envelope
+  Recurring row 12 (Old gym): Unit must be week, month or year
+  Recurring row 13 (Retired boat loan): End is before Start
+  Settings row 22 (cake_budget): a setting key the app doesn't know
+
+Left out on purpose (11), each with its reason:
+  October 2026 row 2 (C2 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  October 2026 row 3 (C3 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  October 2026 row 4 (C4 (2026-10-03)): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 9 (Groceries): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 10 (Shopping): an envelope placeholder: the app works out the envelope reserve itself
+  Recurring row 11 (Eating out): an envelope placeholder: the app works out the envelope reserve itself
+  Settings row 21 (mortgage_paycheck_min): a retired setting
+  Envelopes row 4 (Groceries): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 5 (Shopping): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 6 (Eating out): a table the Sheet works out (spent and left): checked against the settings, not loaded
+  Envelopes row 4 (counted row 4): a list the Sheet works out from the month tabs: not loaded
+
+Notices:
+  The Sheet's reconcile mode is live; the app starts in dry-run (the import never goes live).
+  1 amount cell has a fill colour (1 colour) that the import doesn't read as cleared or as changed to the bank's: it loads with no mark, so a cell the Sheet showed as cleared would load as charged. The review list names them.
+  The tab "Reconcile" (2 rows) isn't one the import reads: it is the Sheet's own run report, which the app keeps in its own tables.
+
+One-time check
+
+1. Row counts per tab (the file's rows must all be accounted for):
+  ok   October 2026: 21 in the file, 21 accounted for
+  ok   November 2026: 11 in the file, 11 accounted for
+  ok   December 2026: 8 in the file, 8 accounted for
+  ok   Aliases: 10 in the file, 10 accounted for
+  ok   Recurring: 12 in the file, 12 accounted for
+  ok   Settings: 21 in the file, 21 accounted for
+  ok   Cards: 2 in the file, 2 accounted for
+  ok   Accounts: 4 in the file, 4 accounted for
+  ok   Envelopes: 6 in the file, 6 accounted for
+  ok   Reconcile: 2 in the file, 2 accounted for
+
+2. What the database holds from this run:
+  ok   entries: expected 33, found 33
+  ok   cents in the entries' amounts: expected 1101546, found 1101546
+  ok   aliases: expected 8, found 8
+  ok   recurring items: expected 7, found 7
+  ok   cards: expected 2, found 2
+  ok   accounts: expected 3, found 3
+  ok   envelope moves: expected 1, found 1
+  ok   money movements: expected 4, found 4
+  ok   every entry one by one: day, amount, owner, status and envelope parts are the file's
+  ok   October 2026: 31 days worked out again from the database's rows, all agree with the file
+  ok   November 2026: 30 days worked out again from the database's rows, all agree with the file
+  ok   December 2026: 31 days worked out again from the database's rows, all agree with the file
+
+3. Balances, day by day, against the month tabs:
+  ok   October 2026: 31 days compared, all agree
+  ok   November 2026: 30 days compared, all agree
+  ok   December 2026: 31 days compared, all agree
+
+Notes (said, not counted as a failure):
+  1 amount cell has a fill colour (1 colour) that the import doesn't read as cleared or as changed to the bank's: it loads with no mark, so a cell the Sheet showed as cleared would load as charged. The review list names them.
+
+PASS: 97 rows on 10 tabs are all accounted for; the 6 list tabs (settings, aliases, recurring, cards, accounts, envelopes) were found and read; 3 month tabs (October 2026 to December 2026) with no month missing, 92 end-of-day balances agree with the loaded entries; the database holds what the plan loaded (8 counts, every entry one by one, and 92 balances worked out again from its rows).
