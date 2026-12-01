@@ -13,6 +13,22 @@ const read = async (now: string = NOW) => {
 	return ok(res, await res.json());
 };
 
+const snapshotOfDemoRows = async () => {
+	const count = async (table: string, column: string) =>
+		(
+			await env.DB.prepare(
+				`SELECT COUNT(*) AS n FROM "${table}" WHERE "${column}" LIKE 'entry-demo-%'`,
+			).first<{
+				n: number;
+			}>()
+		)?.n;
+	return {
+		entries: await count("entries", "id"),
+		rollRows: await count("roll_state", "entry_id"),
+		didntPost: ids((await read()).needsAdmin.didntPost),
+	};
+};
+
 describe("the local Reconcile demo rows (never part of the ordinary seed)", () => {
 	test("is one statement per line and writes only inserts, each guarded by a check that the row is not there yet", () => {
 		const lines = demoReconcileSql()
@@ -26,15 +42,8 @@ describe("the local Reconcile demo rows (never part of the ordinary seed)", () =
 		expect(demoReconcileSql()).not.toMatch(/\b(DELETE|DROP|UPDATE|ALTER|REPLACE)\b/);
 	});
 
-	test("without them the seeded household has no Didn't post, Drop this? or Not at bank items", async () => {
-		const needs = (await read()).needsAdmin;
-		expect(needs.didntPost).toEqual([]);
-		expect(needs.dropAsks).toEqual([]);
-		expect(needs.notAtBank).toEqual([]);
-	});
-
 	test("with them the Admin's Reconcile page lists each group, with the buttons each one offers", async () => {
-		await apply();
+		await env.DB.exec(demoReconcileSql());
 		const body = await read();
 		const needs = body.needsAdmin;
 		expect(needs.didntPost.length).toBeGreaterThanOrEqual(3);
@@ -51,18 +60,14 @@ describe("the local Reconcile demo rows (never part of the ordinary seed)", () =
 		expect(reconcileSnapshotSchema.safeParse({ ...body, people }).success).toBe(true);
 	});
 
-	test("applying them twice changes nothing", async () => {
-		const before = ids((await read()).needsAdmin.didntPost);
+	test("applying them twice changes nothing (alone or in any order)", async () => {
+		await apply();
+		const before = await snapshotOfDemoRows();
+		expect(before.entries).toBe(5);
+		expect(before.rollRows).toBe(4);
 		await apply();
 		await apply();
-		const after = ids((await read()).needsAdmin.didntPost);
-		expect(after).toEqual(before);
-		const count = await env.DB.prepare(
-			"SELECT COUNT(*) AS n FROM entries WHERE id LIKE 'entry-demo-%'",
-		).first<{
-			n: number;
-		}>();
-		expect(count?.n).toBe(5);
+		expect(await snapshotOfDemoRows()).toEqual(before);
 	});
 
 	test("a Member still can't read the page", async () => {

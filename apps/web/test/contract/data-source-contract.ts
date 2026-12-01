@@ -37,6 +37,19 @@ export interface ContractWorld {
 	 * two already: ask for `nth` 0, then 1, for two different items).
 	 */
 	readonly ensureDidntPost: (nth?: number) => Promise<string>;
+	/**
+	 * Puts one "Didn't post" item that came from a scheduled (recurring) item into the store the admin reads: its entry
+	 * id, the schedule's id, the last day the schedule should keep (the day before the occurrence the entry stands for),
+	 * and a way to read the schedule's end date back from the store.
+	 */
+	readonly ensureScheduledDidntPost: () => Promise<{
+		readonly entryId: string;
+		readonly recurringId: string;
+		readonly lastDay: string;
+		readonly endDate: () => Promise<string | null>;
+	}>;
+	/** Puts one "Drop this?" item (a pending bank item that vanished from the bank) into the store the admin reads, and gives its entry id. */
+	readonly ensureDropAsk: () => Promise<string>;
 }
 
 let counter = 0;
@@ -439,6 +452,50 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				// A second press with a new id finds nothing waiting: refused in words.
 				const again = await source.reconcileAction({ itemId, action: "skip", requestId: requestId() });
 				expect(again.kind).toBe("refused");
+			});
+
+			it("Still coming answers in words, takes the item off the list, and a retry answers the same", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${entryId}`;
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "still-coming", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "still-coming" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await source.reconcileAction({ itemId, action: "still-coming", requestId: id })).toEqual(done);
+			});
+
+			it("Ended on a scheduled item answers in words, takes it off the list, ends the schedule the day before, and a retry answers the same", async () => {
+				const item = await world.ensureScheduledDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${item.entryId}`;
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "ended", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "ended" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await item.endDate()).toBe(item.lastDay);
+				expect(await source.reconcileAction({ itemId, action: "ended", requestId: id })).toEqual(done);
+				expect(await item.endDate()).toBe(item.lastDay);
+			});
+
+			it("Drop on a Drop this? item answers in words, takes it off the list, and a retry answers the same", async () => {
+				const entryId = await world.ensureDropAsk();
+				const source = await world.open("gomez");
+				const itemId = `drop-ask:${entryId}`;
+				expect((await source.reconcileSnapshot()).needsAdmin.dropAsks.map((i) => i.id)).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "drop", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "drop" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.dropAsks.map((i) => i.id)).not.toContain(itemId);
+				expect(await source.reconcileAction({ itemId, action: "drop", requestId: id })).toEqual(done);
 			});
 
 			it("a request id belongs to its item: the same id on a different item is a new press, and on the same item with another button it is refused", async () => {

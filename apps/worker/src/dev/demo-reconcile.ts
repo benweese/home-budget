@@ -13,7 +13,15 @@
  * started that day at 14:00 and covered 2026-11-19 to 2026-12-03.
  */
 
+import { addamsSeedRows } from "../db/seed.ts";
 import { sqlLiteral } from "../db/seed-sql.ts";
+
+/** The seed's id for Thing's manicure (it comes from the seed's order, so ask the seed rather than count). */
+export function manicureRecurringId(): string {
+	const row = addamsSeedRows().recurring.find((r) => r.name === "Thing's manicure");
+	if (row === undefined) throw new Error("The seed has no recurring item named Thing's manicure");
+	return row.id;
+}
 
 const ADDED_AT = "2026-11-27T15:00:00.000Z";
 
@@ -30,6 +38,8 @@ interface DemoEntry {
 	/** The day it started rolling, and (a pending bank item that vanished) the day it disappeared. */
 	readonly roll?: { readonly origin?: string; readonly vanishedOn?: string };
 }
+
+const MANICURE = manicureRecurringId();
 
 const ENTRIES: readonly DemoEntry[] = [
 	{
@@ -59,7 +69,7 @@ const ENTRIES: readonly DemoEntry[] = [
 		status: "planned",
 		source: "typed",
 		note: "Thing's manicure",
-		recurringId: "recurring-006",
+		recurringId: MANICURE,
 		scheduledDate: "2026-11-21",
 		roll: { origin: "2026-11-21" },
 	},
@@ -93,14 +103,15 @@ const insert = (
 	table: string,
 	key: string,
 	row: Readonly<Record<string, string | number | boolean | null>>,
-): string =>
-	`INSERT INTO "${table}" (${Object.keys(row)
+): string => {
+	const keyValue = Object.entries(row).find(([k]) => k === key);
+	if (keyValue === undefined) throw new Error(`demo row for "${table}" has no "${key}" to check on`);
+	return `INSERT INTO "${table}" (${Object.keys(row)
 		.map((k) => `"${k}"`)
 		.join(", ")}) SELECT ${Object.values(row)
 		.map((v) => sqlLiteral(v))
-		.join(
-			", ",
-		)} WHERE NOT EXISTS (SELECT 1 FROM "${table}" WHERE "${key}" = ${sqlLiteral(Object.entries(row).find(([k]) => k === key)?.[1] ?? null)});`;
+		.join(", ")} WHERE NOT EXISTS (SELECT 1 FROM "${table}" WHERE "${key}" = ${sqlLiteral(keyValue[1])});`;
+};
 
 /** The demo rows as SQL, one statement per line (the shape `wrangler d1 execute --file` and D1's `exec` both read). */
 export function demoReconcileSql(): string {

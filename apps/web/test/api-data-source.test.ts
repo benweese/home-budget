@@ -290,13 +290,17 @@ describe("the Reconcile page", () => {
 		expect(await other.reconcileAction(request)).toEqual(refused);
 	});
 
-	it("each button is sent as its own action word", async () => {
-		const server = admin(() => json({ kind: "done", itemId: "x:y", action: "skip", message: "ok" }));
+	it("each button is sent as its own action word, and each reply is read as that button's answer", async () => {
+		const itemId = "didnt-post:entry-006";
+		const server = admin((call) => {
+			const sent = typeof call.body === "object" && call.body !== null ? call.body : {};
+			const action = "action" in sent ? sent.action : undefined;
+			return json({ kind: "done", itemId, action, message: `Reply for ${String(action)}.` });
+		});
 		const source = await server.open();
 		for (const action of RECONCILE_ACTIONS) {
-			await source
-				.reconcileAction({ itemId: "didnt-post:entry-006", action, requestId: "press-each-0001" })
-				.catch(() => undefined);
+			const result = await source.reconcileAction({ itemId, action, requestId: "press-each-0001" });
+			expect(result).toEqual({ kind: "done", itemId, action, message: `Reply for ${action}.` });
 		}
 		const sent = server.calls.map((c) => (typeof c.body === "object" && c.body !== null ? c.body : {}));
 		expect(sent.map((b) => ("action" in b ? b.action : undefined))).toEqual([...RECONCILE_ACTIONS]);

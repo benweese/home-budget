@@ -8,12 +8,16 @@
 // Partner's page with the Member's row, and the Reconcile page (local demo rows): Skip this one, Still coming, Drop this?
 // asking first, a reload, the desktop-only card on a phone, and "This page is for the admin" for Morticia. The clock is pinned (`now=`, the seed's Thursday) so every run reads the same.
 //
-// Output: screenshots and one silent .webm of Add it -> Undo into SMOKE_OUT (default: a folder in the OS temp dir),
+// Output: screenshots and two silent .webm files (Add it -> Undo on a phone; Skip -> Still coming on the Reconcile page)
+// into SMOKE_OUT (default: a folder in the OS temp dir),
 // a ✓ / ✗ line per check, exit code 1 when any check fails. Other scripts (and the end-to-end tests' own run) can
 // import `startLocalWorker` to get the same server.
 //
 // Environment: SMOKE_PORT (default 8791), SMOKE_OUT, SMOKE_SKIP_RESET=1 (keep the local D1 as it is),
 // SMOKE_NO_SERVER=1 (use a Worker already running at SMOKE_PORT), PLAYWRIGHT_BROWSERS_PATH (where the browsers are).
+// The Reconcile demo rows are applied on every start (they only add what is missing). A database that was not reset may
+// already have those rows pressed; the run then stops and says so instead of waiting on buttons that are gone.
+// It refuses to start when something already answers on the port, and stops the Worker on Ctrl+C or a kill.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -26,25 +30,44 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 /** The seed's Thursday, 10:00 in the household's zone. */
 export const SMOKE_NOW = "2026-12-03T15:00:00Z";
 
+/** Is anything answering HTTP on this origin? */
+async function answers(origin) {
+	try {
+		await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(2_000) });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Adds the local Reconcile demo rows to the local D1. Safe to repeat: it only adds what is not there. */
+export function seedDemoRows() {
+	execFileSync("npm", ["run", "db:seed:demo:local", "-w", "@home-budget/worker"], {
+		cwd: root,
+		stdio: "ignore",
+	});
+}
+
 /**
- * Resets the local D1 (wipe, migrate, seed) and starts `wrangler dev` on `port`. Returns `{ origin, stop }`. `demo` also adds
+ * Refuses when something already answers on the port. Resets the local D1 (wipe, migrate, seed; unless `reset` is off) and starts `wrangler dev` on `port`. Returns `{ origin, stop }`. `demo` also adds (on every start, reset or not)
  * the local Reconcile demo rows (Didn't post, Drop this?, Not at bank: `apps/worker/src/dev/demo-reconcile.ts`); the ordinary
  * seed has none, so end-to-end tests of Partner's page can leave it off.
  */
 export async function startLocalWorker({ port = PORT, reset = true, demo = false } = {}) {
 	const origin = `http://127.0.0.1:${port}`;
+	// Never reset a database (or start a second Worker) under something that is already running on this port.
+	if (await answers(origin)) {
+		throw new Error(
+			`Something already answers on ${origin}. Stop it, or set SMOKE_PORT to a free port (SMOKE_NO_SERVER=1 uses a running Worker as it is).`,
+		);
+	}
 	if (reset) {
 		execFileSync("npm", ["run", "db:reset:local", "-w", "@home-budget/worker"], {
 			cwd: root,
 			stdio: "ignore",
 		});
-		if (demo) {
-			execFileSync("npm", ["run", "db:seed:demo:local", "-w", "@home-budget/worker"], {
-				cwd: root,
-				stdio: "ignore",
-			});
-		}
 	}
+	if (demo) seedDemoRows();
 	const wrangler = spawn(
 		"npx",
 		[
@@ -67,6 +90,13 @@ export async function startLocalWorker({ port = PORT, reset = true, demo = false
 			detached: true,
 		},
 	);
+	let startFailure;
+	wrangler.on("error", (error) => {
+		startFailure = `Couldn't start wrangler dev: ${error.message}`;
+	});
+	wrangler.on("exit", (code, signal) => {
+		startFailure ??= `wrangler dev stopped before it was ready (${signal ?? `exit code ${String(code)}`}).`;
+	});
 	const stop = () => {
 		try {
 			process.kill(-wrangler.pid, "SIGTERM");
@@ -75,7 +105,21 @@ export async function startLocalWorker({ port = PORT, reset = true, demo = false
 		}
 	};
 	process.on("exit", stop);
+	// Ctrl+C or a kill leaves no Worker behind.
+	for (const [signal, code] of [
+		["SIGINT", 130],
+		["SIGTERM", 143],
+	]) {
+		process.once(signal, () => {
+			stop();
+			process.exit(code);
+		});
+	}
 	for (let i = 0; i < 120; i++) {
+		if (startFailure !== undefined) {
+			stop();
+			throw new Error(startFailure);
+		}
 		try {
 			const res = await fetch(`${origin}/api/health`);
 			if (res.ok && (res.headers.get("content-type") ?? "").includes("json")) return { origin, stop };
@@ -97,10 +141,18 @@ async function main() {
 		if (!ok) failed += 1;
 	};
 
-	const server =
-		process.env.SMOKE_NO_SERVER === "1"
-			? { origin: ORIGIN, stop: () => undefined }
-			: await startLocalWorker({ reset: process.env.SMOKE_SKIP_RESET !== "1", demo: true });
+	let server;
+	if (process.env.SMOKE_NO_SERVER === "1") {
+		if (!(await answers(ORIGIN))) {
+			throw new Error(
+				`SMOKE_NO_SERVER=1 but nothing answers on ${ORIGIN}. Start the local Worker first, or unset it.`,
+			);
+		}
+		seedDemoRows();
+		server = { origin: ORIGIN, stop: () => undefined };
+	} else {
+		server = await startLocalWorker({ reset: process.env.SMOKE_SKIP_RESET !== "1", demo: true });
+	}
 	const { chromium } = await import("playwright");
 	const browser = await chromium.launch();
 	const url = (page, who) => `${server.origin}/${page}?login=${who}&now=${SMOKE_NOW}`;
@@ -247,8 +299,17 @@ async function main() {
 			const text = (await group(name).getByRole("heading", { level: 3 }).textContent()) ?? "";
 			return Number(/\((\d+)\)/.exec(text)?.[1] ?? Number.NaN);
 		};
-		await group("Didn't post").waitFor({ timeout: 10_000 });
+		const startingState =
+			"The Reconcile demo rows aren't in their starting state (three Didn't post, one Drop this?, one Not at bank): a database that was not reset has them pressed already. Run again without SMOKE_SKIP_RESET.";
+		await group("Didn't post")
+			.waitFor({ timeout: 10_000 })
+			.catch(() => {
+				throw new Error(startingState);
+			});
 		await pauseR(1200);
+		if ((await countOf("Didn't post")) !== 3 || (await group("Drop this?").count()) !== 1) {
+			throw new Error(startingState);
+		}
 		const status = r.locator(".rec-status");
 		check((await countOf("Didn't post")) === 3, "Reconcile lists three Didn't post items");
 		check((await group("Drop this?").count()) === 1, "Reconcile lists the Drop this? item");
@@ -375,6 +436,11 @@ async function main() {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	main().catch((error) => {
 		console.error(error);
+		if (process.env.SMOKE_SKIP_RESET === "1" || process.env.SMOKE_NO_SERVER === "1") {
+			console.error(
+				"\nThe local database was not reset for this run, so rows from an earlier run (the entries it added, the demo rows it pressed) can be in the way. Run it again without SMOKE_SKIP_RESET / SMOKE_NO_SERVER.",
+			);
+		}
 		process.exit(1);
 	});
 }

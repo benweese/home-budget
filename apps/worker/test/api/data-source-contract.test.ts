@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
 import { dashboardSnapshotSchema } from "@home-budget/core/wire";
+import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
 import { DataSourceError, type DataSource } from "../../../web/src/data/data-source.ts";
@@ -34,6 +35,8 @@ const urlOf = (input: RequestInfo | URL): string =>
 let payments = 0;
 let overspent = 0;
 let waiting = 0;
+let scheduled = 0;
+let vanished = 0;
 
 // The API source against the same contract the mock passes (apps/web/test/contract).
 describeDataSourceContract("the API", () => ({
@@ -71,6 +74,41 @@ describeDataSourceContract("the API", () => ({
 			 VALUES ('${id}', '2026-11-27', -3500, 'charged', 'typed', 0, 'Late bill', 'gomez', 'gomez', '2026-11-20T12:00:00.000Z', '2026-11-20T12:00:00.000Z')`,
 		);
 		await sql(`INSERT INTO roll_state (entry_id, origin) VALUES ('${id}', '2026-11-25')`);
+		return id;
+	},
+	ensureScheduledDidntPost: async () => {
+		// Thing's manicure, planned for Sat Nov 21 and never posted: Ended should end the schedule on Fri Nov 20.
+		scheduled += 1;
+		const id = `entry-scheduled-${String(scheduled)}`;
+		const recurringId = manicureRecurringId();
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, recurring_id, scheduled_date, created_at, updated_at)
+			 VALUES ('${id}', '2026-11-21', -3000, 'planned', 'typed', 0, 'Manicure', 'household', '${recurringId}', '2026-11-21', '2026-11-20T12:00:00.000Z', '2026-11-20T12:00:00.000Z')`,
+		);
+		await sql(`INSERT INTO roll_state (entry_id, origin) VALUES ('${id}', '2026-11-21')`);
+		return {
+			entryId: id,
+			recurringId,
+			lastDay: "2026-11-20",
+			endDate: async () =>
+				(
+					await env.DB.prepare("SELECT end_date FROM recurring WHERE id = ?").bind(recurringId).first<{
+						end_date: string | null;
+					}>()
+				)?.end_date ?? null,
+		};
+	},
+	ensureDropAsk: async () => {
+		// A pending bank item that vanished from the bank almost two weeks ago.
+		vanished += 1;
+		const id = `entry-vanished-${String(vanished)}`;
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, merchant, created_at, updated_at)
+			 VALUES ('${id}', '2026-11-18', -3900, 'pending', 'bank', 0, 'Wolfsbane', 'household', 'Wolfsbane', '2026-11-18T12:00:00.000Z', '2026-11-18T12:00:00.000Z')`,
+		);
+		await sql(
+			`INSERT INTO roll_state (entry_id, origin, vanished_on) VALUES ('${id}', '2026-11-18', '2026-11-20')`,
+		);
 		return id;
 	},
 }));
