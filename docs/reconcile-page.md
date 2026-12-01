@@ -9,11 +9,13 @@ It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `r
 
 ## In plain words
 
-On a schedule the app pulls the bank's list and tries to match it to what the household has written down. Most of it
-matches by itself. This page is for the few things that don't, and it is the only place the admin has to decide anything.
+This page shows what the last bank pull and reconcile run found: how the bank's list lined up with what the household has
+written down. Most of it matches by itself. (The scheduled pull that makes those runs is not built yet; today the page
+reads seeded runs.) This page is for the few things that don't, and it is the only place the admin has to decide anything.
 
 The **Reconcile** button on the [dashboard](./dashboard) opens it. Nothing here moves money at the bank, and nothing here
-deletes anything: every button **archives** (the entry stays in the record, hidden from the lists).
+deletes anything. **Skip this one**, **Ended** and **Drop this?** archive the entry (it stays in the record, hidden from
+the lists), and **Still coming** keeps it waiting.
 
 ### Which button, and when
 
