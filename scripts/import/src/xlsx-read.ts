@@ -1,8 +1,11 @@
 /**
  * Reads a spreadsheet download (.xlsx) into the import's `Workbook`: every tab in file order, each cell's value
  * (shared strings, numbers, booleans, dates by their number format), its formula, its note (the file's comments) and
- * its look (fill colour, underline, italic, bold, font colour). Colours are read when the file gives them as RGB;
- * theme and indexed colours aren't resolved (the cell reads as having no colour).
+ * its look (fill colour, underline, italic, bold, font colour). Fill colours are worked out to six hex digits: an RGB
+ * colour as it is, an indexed colour from the palette (the standard one, or the file's own), a theme colour from the
+ * file's theme, each with its tint; a colour that can't be worked out is named in words so the review list says so.
+ * (Font colours are read as RGB only.) A cell with no usable address is counted, and a cell far outside anything a
+ * budget sheet holds is refused with a message: neither is dropped silently.
  */
 
 import { columnNumber, makeSheet, type Cell, type Sheet, type Workbook } from "@home-budget/core/import";
@@ -24,6 +27,15 @@ interface Font {
 /** A list item by a position read from the file (a missing or odd position gives nothing). */
 const at = <T>(list: readonly T[], i: number): T | undefined =>
 	Number.isInteger(i) && i >= 0 ? list.at(i) : undefined;
+
+/** The biggest tab the import will read. A stray far-off cell would make every loop over the tab run for hours. */
+const MAX_ROWS = 50_000;
+const MAX_COLS = 1_000;
+
+const farCell = (tab: string, ref: string): Error =>
+	new Error(
+		`The tab "${tab}" has a cell (${ref}) far outside anything a budget sheet holds (past row ${String(MAX_ROWS)} or column ${String(MAX_COLS)}). Clear the stray cell in the spreadsheet (select the empty rows and columns after your data and delete them), then download the file again.`,
+	);
 
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
@@ -324,7 +336,7 @@ function readSheet(
 	part: string,
 	shared: readonly string[],
 	styles: ReturnType<typeof readStyles>,
-	counters: { formulasWithoutValues: number },
+	counters: { formulasWithoutValues: number; cellsWithoutAddress: number },
 ): Sheet {
 	const root = xmlOf(files, part);
 	if (!root) throw new Error(`The file lists a tab "${name}" but has no data for it.`);
@@ -336,9 +348,13 @@ function readSheet(
 		for (const c of kids(row, "c")) {
 			const ref = c.attrs["r"] ?? "";
 			const m = /^([A-Z]+)(\d+)$/.exec(ref);
-			if (!m) continue;
+			if (!m) {
+				counters.cellsWithoutAddress++;
+				continue;
+			}
 			const col = columnNumber(m[1] ?? "");
 			const r = Number(m[2]);
+			if (r > MAX_ROWS || col > MAX_COLS) throw farCell(name, ref);
 			const style = Number(c.attrs["s"] ?? 0);
 			const xf = at(styles.xfs, style);
 			const font = xf ? at(styles.fonts, xf.fontId) : undefined;
@@ -407,7 +423,14 @@ function readSheet(
 	for (const [ref, note] of notes) {
 		if (seen.has(ref)) continue;
 		const m = /^([A-Z]+)(\d+)$/.exec(ref);
-		if (m) cells.push([Number(m[2]), columnNumber(m[1] ?? ""), { kind: "text", value: "", note }]);
+		if (!m) {
+			counters.cellsWithoutAddress++;
+			continue;
+		}
+		const r = Number(m[2]);
+		const col = columnNumber(m[1] ?? "");
+		if (r > MAX_ROWS || col > MAX_COLS) throw farCell(name, ref);
+		cells.push([r, col, { kind: "text", value: "", note }]);
 	}
 	return makeSheet(name, cells);
 }
@@ -421,7 +444,7 @@ export function readWorkbook(buf: Buffer): Workbook {
 	const shared = readSharedStrings(files);
 	const styles = readStyles(files);
 	const sheets: Sheet[] = [];
-	const counters = { formulasWithoutValues: 0 };
+	const counters = { formulasWithoutValues: 0, cellsWithoutAddress: 0 };
 	for (const s of kids(kid(book, "sheets"), "sheet")) {
 		const rel = rels.get(s.attrs["r:id"] ?? "");
 		if (!rel) throw new Error(`The tab "${s.attrs["name"] ?? ""}" has no data part in the file.`);
@@ -434,6 +457,7 @@ export function readWorkbook(buf: Buffer): Workbook {
 		sheets,
 		...(modified === "" ? {} : { savedAt: modified }),
 		...(counters.formulasWithoutValues > 0 ? { formulasWithoutValues: counters.formulasWithoutValues } : {}),
+		...(counters.cellsWithoutAddress > 0 ? { cellsWithoutAddress: counters.cellsWithoutAddress } : {}),
 		...(d1904 === "1" || d1904 === "true" ? { dates1904: true } : {}),
 	};
 }

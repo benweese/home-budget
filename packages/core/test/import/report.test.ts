@@ -86,6 +86,8 @@ const check = (over: Partial<CheckResult> = {}): CheckResult => ({
 	counts: [],
 	database: [],
 	balances: [],
+	databaseEntries: [],
+	databaseBalances: [],
 	continuity: [],
 	notes: [],
 	problems: [],
@@ -124,16 +126,44 @@ describe("checkText", () => {
 		).not.toContain("not checked");
 	});
 
+	it("shows the entry-by-entry result and each month's balances from the database's rows", () => {
+		const database = [{ what: "entries", expected: 2, found: 2, ok: true }];
+		const day = { tab: "T", compared: 3, blankDays: [], differences: [] };
+		const good = checkText(check({ database, databaseBalances: [day] })).join("\n");
+		expect(good).toContain(
+			"  ok   every entry one by one: day, amount, owner, status and envelope parts are the file's",
+		);
+		expect(good).toContain(
+			"  ok   T: 3 days worked out again from the database's rows, all agree with the file",
+		);
+		expect(good.match(/FAIL/g)).toBeNull();
+		const bad = checkText(
+			check({
+				pass: false,
+				database,
+				databaseEntries: ["T A2: the database has the day x, the file's is y", "T A3: z"],
+				databaseBalances: [{ ...day, differences: [diff(5)] }],
+			}),
+		).join("\n");
+		expect(bad).toContain("  FAIL 2 entries differ, entry by entry:\n    T A2: the database has the day x");
+		expect(bad).toContain("  FAIL T: 1 day differs when worked out again from the database's rows");
+		expect(bad).toContain("    2026-03-05: the file says $10.00, the database's rows give $9.00 (100 cents)");
+		expect(bad).not.toContain("every entry one by one");
+		expect(checkText(check({ databaseEntries: ["x"] })).join("\n")).not.toContain("entry by entry");
+	});
+
 	it("lists a continuity note even when it is the only one, and ends in PASS or FAIL", () => {
 		const one = checkText(check({ continuity: ["X opens with $1.00 but Y closes with $2.00."] })).join("\n");
 		expect(one).toContain("Months that don't open where the one before closed");
 		expect(one).toContain("  X opens with $1.00");
 		expect(checkText(check()).join("\n")).not.toContain("Months that don't open");
-		expect(checkText(check()).at(-1)).toBe("PASS: every row is accounted for and every balance agrees.");
+		expect(checkText(check()).at(-1)).toBe(
+			"PASS (database not checked): 0 rows on 0 tabs are all accounted for; the 6 list tabs (settings, aliases, recurring, cards, accounts, envelopes) were found and read; 0 month tabs () with no month missing, 0 end-of-day balances agree with the loaded entries; the database was not checked.",
+		);
 		expect(checkText(check({ pass: false, problems: ["a.", "b."] })).at(-1)).toBe("FAIL: a. b.");
 		const noted = checkText(check({ notes: ["Something to know."] }));
 		expect(noted.join("\n")).toContain("Notes (said, not counted as a failure):\n  Something to know.");
-		expect(noted.at(-1)).toBe("PASS: every row is accounted for and every balance agrees.");
+		expect(noted.at(-1)).toContain("PASS (database not checked): ");
 		expect(checkText(check()).join("\n")).not.toContain("Notes (said");
 	});
 
@@ -214,6 +244,8 @@ const cmp = (over: Partial<CompareResult>): CompareResult => ({
 	counts: { matched: 0, added: 0, "amount differs": 0, "not at bank": 0, "didn't post": 0 },
 	differences: [],
 	outsideWindow: 0,
+	bankLines: { inFile: 0, accounted: 0 },
+	reconciled: true,
 	problems: [],
 	...over,
 });

@@ -9,6 +9,7 @@ import {
 	plannedCounts,
 	reviewList,
 	type DatabaseCounts,
+	type DatabaseEntry,
 	type HouseholdFacts,
 	type ImportPlan,
 	type MonthTab,
@@ -16,11 +17,16 @@ import {
 } from "../../src/import.ts";
 
 const day = parseIsoDate;
-const empty = buildImportPlan({
-	workbook: { sheets: [] },
-	household: { people: [] },
-	existing: { people: [], envelopes: [] },
-});
+// A plan with nothing wrong with its tabs, so each test can break one thing (the list tabs are covered in coverage.test.ts).
+const empty: ImportPlan = {
+	...buildImportPlan({
+		workbook: { sheets: [] },
+		household: { people: [] },
+		existing: { people: [], envelopes: [] },
+	}),
+	listProblems: [],
+	missingSettings: [],
+};
 const words = {
 	virtualCard: { start: "", marker: "" },
 	debitLeads: [],
@@ -106,6 +112,26 @@ describe("plannedCounts", () => {
 	it("counts the rows of each kind and adds the entries' cents, negative and positive", () => {
 		const p = planOf({ entries: [entry(0, "2026-03-02", "A", -250), entry(1, "2026-03-03", "B", 1000)] });
 		expect(plannedCounts(p)).toEqual({
+			entryRows: [
+				{
+					seq: 0,
+					date: "2026-03-02",
+					cents: -250,
+					owner: "gomez",
+					status: "charged",
+					partsCount: 0,
+					partsCents: 0,
+				},
+				{
+					seq: 1,
+					date: "2026-03-03",
+					cents: 1000,
+					owner: "gomez",
+					status: "charged",
+					partsCount: 0,
+					partsCents: 0,
+				},
+			],
 			entries: 2,
 			entryCents: 750,
 			aliases: 0,
@@ -259,6 +285,170 @@ describe("oneTimeCheck counts, database and continuity", () => {
 			"The database holds -251 for cents in the entries' amounts from this run but the file gave -250.",
 		]);
 		expect(oneTimeCheck(p).database).toEqual([]);
+	});
+
+	describe("entry by entry, and the balances worked out again from the database's own rows", () => {
+		const two = (): ImportPlan =>
+			planOf({
+				monthTabs: [tab({ eodCents: eods({}, { moves: { 2: -250, 5: -100 } }) })],
+				entries: [
+					entry(0, "2026-03-02", "A", -250, { parts: [{ envelopeId: "e1", cents: 250 }] }),
+					entry(1, "2026-03-05", "B", -100),
+				],
+			});
+		const rows = (p: ImportPlan): DatabaseEntry[] => [...plannedCounts(p).entryRows];
+		const withRows = (
+			p: ImportPlan,
+			edit: (r: DatabaseEntry[]) => DatabaseEntry[],
+		): ReturnType<typeof oneTimeCheck> => oneTimeCheck(p, { ...plannedCounts(p), entryRows: edit(rows(p)) });
+
+		it("passes when the rows are the plan's, and reports the balances it worked out again", () => {
+			const p = two();
+			const r = oneTimeCheck(p, plannedCounts(p));
+			expect(r.problems).toEqual([]);
+			expect(r.databaseEntries).toEqual([]);
+			expect(r.databaseBalances).toEqual([
+				{ tab: "March 2026", compared: 31, blankDays: [], differences: [] },
+			]);
+			expect(oneTimeCheck(p).databaseBalances).toEqual([]);
+		});
+
+		it("catches an entry written on the wrong day, which the totals can't see, in both ways", () => {
+			const p = two();
+			const r = withRows(p, (all) => all.map((x) => (x.seq === 1 ? { ...x, date: "2026-03-06" } : x)));
+			expect(r.database.every((d) => d.ok)).toBe(true);
+			expect(r.databaseEntries).toEqual([
+				"March 2026 A1: the database has the day 2026-03-06, the file's is 2026-03-05",
+			]);
+			expect(r.databaseBalances[0]?.differences.map((d) => d.date)).toEqual(["2026-03-05"]);
+			expect(r.pass).toBe(false);
+			expect(r.problems).toHaveLength(2);
+		});
+
+		it.each([
+			["the amount", { cents: -240 }, "the database has -240 cents, the file's is -250"],
+			["the owner", { owner: "morticia" }, 'the database has the owner "morticia", the file\'s is "gomez"'],
+			["the status", { status: "posted" }, 'the database has the status "posted", the file\'s is "charged"'],
+		])("catches a wrong %s", (_what, edit, words) => {
+			const p = two();
+			const r = withRows(p, (all) => all.map((x) => (x.seq === 0 ? { ...x, ...edit } : x)));
+			expect(r.databaseEntries.join(" ")).toContain(words);
+			expect(r.pass).toBe(false);
+		});
+
+		it("catches missing envelope parts, and parts that don't add up to minus the amount", () => {
+			const p = two();
+			const lost = withRows(p, (all) =>
+				all.map((x) => (x.seq === 0 ? { ...x, partsCount: 0, partsCents: 0 } : x)),
+			);
+			expect(lost.databaseEntries).toEqual([
+				"March 2026 A0: the database has 0 envelope parts adding to 0 cents, the file's give 1 adding to 250",
+			]);
+			const off = withRows(p, (all) => all.map((x) => (x.seq === 0 ? { ...x, partsCents: 200 } : x)));
+			expect(off.databaseEntries).toEqual([
+				"March 2026 A0: the database has 1 envelope parts adding to 200 cents, the file's give 1 adding to 250",
+				"March 2026 A0: the database's envelope parts add up to 200 cents but the amount is -250",
+			]);
+			// A rule of the database's own: parts that exist add up to minus the amount, whatever the plan says.
+			const bad = oneTimeCheck(p, {
+				...plannedCounts(p),
+				entryRows: rows(p).map((x) => (x.seq === 0 ? { ...x, partsCents: 100 } : x)),
+			});
+			expect(bad.pass).toBe(false);
+		});
+
+		it("catches the number of envelope parts alone, when the cents still add up", () => {
+			const p = planOf({
+				monthTabs: [tab({ eodCents: eods({}, { moves: { 2: -250 } }) })],
+				entries: [
+					entry(0, "2026-03-02", "A", -250, {
+						parts: [
+							{ envelopeId: "e1", cents: 100 },
+							{ envelopeId: "e2", cents: 150 },
+						],
+					}),
+				],
+			});
+			const one = withRows(p, (all) => all.map((x) => ({ ...x, partsCount: 1, partsCents: 250 })));
+			expect(one.databaseEntries).toEqual([
+				"March 2026 A0: the database has 1 envelope parts adding to 250 cents, the file's give 2 adding to 250",
+			]);
+		});
+
+		it("works each month out from that month's rows only, and leaves out a month with no balances", () => {
+			const april = tab({
+				tab: "April 2026",
+				monthIndex: 3,
+				days: 30,
+				openingCents: 750,
+				eodCents: eods({}, { opening: 750, days: 30, moves: { 4: -50 } }),
+			});
+			const p = planOf({
+				monthTabs: [tab({ eodCents: eods({}, { moves: { 2: -250 } }) }), april],
+				entries: [entry(0, "2026-03-02", "A", -250), entry(1, "2026-04-04", "B", -50, { tab: "April 2026" })],
+			});
+			const r = oneTimeCheck(p, plannedCounts(p));
+			expect(r.databaseBalances.map((b) => [b.tab, b.compared, b.differences.length])).toEqual([
+				["March 2026", 31, 0],
+				["April 2026", 30, 0],
+			]);
+			expect(r.problems).toEqual([]);
+			const blank = planOf({ ...p, monthTabs: [tab(), april] });
+			expect(oneTimeCheck(blank, plannedCounts(blank)).databaseBalances.map((b) => b.tab)).toEqual([
+				"April 2026",
+			]);
+		});
+
+		it("catches an entry that is missing, one that is extra and one that is there twice", () => {
+			const p = two();
+			expect(withRows(p, (all) => all.filter((x) => x.seq !== 1)).databaseEntries).toEqual([
+				"March 2026 A1 is not in the database",
+			]);
+			expect(
+				withRows(p, (all) => [
+					...all,
+					{
+						seq: 9,
+						date: "2026-03-09",
+						cents: -1,
+						owner: "gomez",
+						status: "charged",
+						partsCount: 0,
+						partsCents: 0,
+					},
+				]).databaseEntries,
+			).toEqual(["the database has an entry (number 9) the file didn't give"]);
+			expect(withRows(p, (all) => [...all, ...all.slice(0, 1)]).databaseEntries).toEqual([
+				"the database has entry number 0 twice",
+			]);
+		});
+
+		it("says how many differences there are and shows the first, singular and plural", () => {
+			const p = two();
+			const one = withRows(p, (all) => all.filter((x) => x.seq !== 1));
+			expect(one.problems.join(" ")).toContain(
+				"1 difference between the entries in the database and the file's, entry by entry (the first: March 2026 A1 is not in the database).",
+			);
+			expect(withRows(p, () => []).problems.join(" ")).toContain("2 differences between");
+		});
+
+		it("names a day's rows by what the plan knows, and by the number when the plan lacks the entry", () => {
+			const p = two();
+			const r = withRows(p, (all) => [
+				...all,
+				{
+					seq: 7,
+					date: "2026-03-09",
+					cents: -1,
+					owner: "x",
+					status: "charged",
+					partsCount: 0,
+					partsCents: 0,
+				},
+			]);
+			const day = r.databaseBalances[0]?.differences.find((d) => d.date === "2026-03-09");
+			expect(day?.entries).toEqual([{ address: "entry 7", cents: -1, note: "", how: "in the database" }]);
+		});
 	});
 
 	it("says, but does not fail on, a month that opens somewhere other than where the month before closed", () => {

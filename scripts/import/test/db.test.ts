@@ -10,7 +10,9 @@ import {
 	findLocalDb,
 	ImportConflict,
 	latestRun,
+	RerunRefused,
 	missingTables,
+	openDb,
 	readCounts,
 	readExisting,
 	TABLES_NEEDED,
@@ -322,6 +324,12 @@ describe("running it again", () => {
 		expect(
 			db.prepare("SELECT cents FROM envelope_weekly_amounts WHERE effective_from = '2026-11-24'").get(),
 		).toEqual({ cents: 25000 });
+		expect(
+			count(
+				db,
+				"SELECT count(*) FROM audit_log WHERE action = 'import-update' AND table_name = 'envelope_weekly_amounts'",
+			),
+		).toBe(1);
 	});
 });
 
@@ -473,5 +481,246 @@ describe("what the database itself refuses", () => {
 		refuses(
 			"INSERT INTO entries (id, date, amount_cents, status, source, note, owner, created_at, updated_at) VALUES ('imp-1-entry-0', '2026-02-01', 1, 'posted', 'typed', '', 'a', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
 		);
+	});
+});
+
+describe("a re-run never discards what was done in the app since the import", () => {
+	const loaded = (): DatabaseSync => {
+		const db = migratedMemoryDb();
+		applyPlan(db, planOf(), NOW);
+		return db;
+	};
+	const again = (db: DatabaseSync, force = false) =>
+		applyPlan(db, planOf(fakeSheetDownload(), readExisting(db)), LATER, force ? { forceRerun: true } : {});
+	const untouched = (db: DatabaseSync): void => {
+		expect(latestRun(db)).toBe(1);
+		expect(count(db, "SELECT count(*) FROM entries WHERE archived_at IS NULL AND id LIKE 'imp-%'")).toBe(33);
+		expect(count(db, "SELECT count(*) FROM entries WHERE id LIKE 'imp-%'")).toBe(33);
+	};
+	const refusal = (db: DatabaseSync): RerunRefused => {
+		try {
+			again(db);
+		} catch (e) {
+			if (e instanceof RerunRefused) return e;
+			throw e;
+		}
+		throw new Error("the re-run was not refused");
+	};
+	const otherPerson = (db: DatabaseSync): string => {
+		const row = db.prepare("SELECT id FROM people ORDER BY id LIMIT 1").get();
+		return String(row?.["id"]);
+	};
+	const appEntry = (db: DatabaseSync, recurring: string | null): void => {
+		db.prepare(
+			"INSERT INTO entries (id, date, amount_cents, status, source, note, owner, recurring_id, created_at, updated_at) VALUES ('app-1', '2026-12-01', -100, 'charged', 'typed', 'x', ?, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')",
+		).run(otherPerson(db), recurring);
+	};
+
+	it("runs again as before when nothing was changed in the app", () => {
+		const db = loaded();
+		expect(again(db).run).toBe(2);
+	});
+
+	it("refuses when an imported entry was edited, says how many, and changes nothing", () => {
+		const db = loaded();
+		db.exec(
+			"UPDATE entries SET note = 'changed in the app', updated_at = '2026-12-03T17:00:00.000Z' WHERE id IN ('imp-1-entry-0', 'imp-1-entry-1')",
+		);
+		const r = refusal(db);
+		expect(r.reasons).toEqual(["2 imported entries were changed in the app after the import."]);
+		expect(r.message).toContain("--force-rerun");
+		expect(r.message).toContain("Nothing was changed");
+		untouched(db);
+		expect(db.prepare("SELECT note FROM entries WHERE id = 'imp-1-entry-0'").get()).toEqual({
+			note: "changed in the app",
+		});
+	});
+
+	it("refuses when an entry the app made points at an imported recurring item", () => {
+		const db = loaded();
+		appEntry(db, "imp-1-recurring-0");
+		const r = refusal(db);
+		expect(r.reasons).toEqual(["1 entry made in the app points at an imported recurring item."]);
+		untouched(db);
+	});
+
+	it("does not mind an app entry that points at nothing imported", () => {
+		const db = loaded();
+		appEntry(db, null);
+		expect(again(db).run).toBe(2);
+	});
+
+	it("refuses when the app's roll state or a bank pull points at imported rows", () => {
+		const db = loaded();
+		db.exec("INSERT INTO roll_state (entry_id, origin) VALUES ('imp-1-entry-0', '2026-11-01')");
+		expect(refusal(db).reasons).toEqual(["1 roll state of the app points at an imported entry."]);
+		db.exec("DELETE FROM roll_state");
+		db.exec(
+			"INSERT INTO reconcile_runs (id, started_at, mode, outcome, window_from, window_to, today) VALUES ('run-1', '2026-12-03T17:00:00.000Z', 'dry-run', 'ok', '2026-11-01', '2026-12-03', '2026-12-03')",
+		);
+		db.exec(
+			"INSERT INTO pull_log (id, run_id, account_id, pulled_at, ok) SELECT 'pull-1', 'run-1', id, '2026-12-03T17:00:00.000Z', 1 FROM accounts WHERE role = 'checking'",
+		);
+		expect(refusal(db).reasons).toEqual(["1 bank pull log line points at an imported account."]);
+		untouched(db);
+	});
+
+	it("refuses when an imported setting's value was changed in the app", () => {
+		const db = loaded();
+		db.exec("UPDATE settings SET value = '99999' WHERE key = 'cushion'");
+		const r = refusal(db);
+		expect(r.reasons).toEqual([
+			"1 imported setting was changed in the app after the import (cushion from 2025-09-01).",
+		]);
+		expect(db.prepare("SELECT value FROM settings WHERE key = 'cushion'").get()).toEqual({ value: "99999" });
+	});
+
+	it("refuses when a weekly envelope amount an import wrote was changed in the app", () => {
+		const db = loaded();
+		db.exec("UPDATE envelope_weekly_amounts SET cents = 1 WHERE effective_from = '2026-11-24'");
+		const r = refusal(db);
+		expect(r.reasons.join(" ")).toContain("weekly envelope amount");
+		expect(r.reasons.join(" ")).toContain("2026-11-24");
+	});
+
+	it("refuses a marked setting it can't tell was left alone (no record of what the import wrote)", () => {
+		const db = loaded();
+		db.exec(
+			"INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('cushion', '2026-06-01', '1', 'x', '[import imp-1]')",
+		);
+		expect(refusal(db).reasons).toEqual([
+			"1 imported setting was changed in the app after the import (cushion from 2026-06-01).",
+		]);
+	});
+
+	it("goes ahead with --force-rerun, and says what it set aside", () => {
+		const db = loaded();
+		db.exec("UPDATE entries SET updated_at = '2026-12-03T17:00:00.000Z' WHERE id = 'imp-1-entry-0'");
+		db.exec("UPDATE settings SET value = '99999' WHERE key = 'cushion'");
+		appEntry(db, "imp-1-recurring-0");
+		const r = again(db, true);
+		expect(r.run).toBe(2);
+		expect(r.forced).toEqual([
+			"1 imported entry was changed in the app after the import.",
+			"1 entry made in the app points at an imported recurring item.",
+			"1 imported setting was changed in the app after the import (cushion from 2025-09-01).",
+		]);
+		expect(count(db, "SELECT count(*) FROM entries WHERE archived_at IS NULL AND id LIKE 'imp-2-%'")).toBe(
+			33,
+		);
+		expect(db.prepare("SELECT value FROM settings WHERE key = 'cushion'").get()).toEqual({ value: "50000" });
+	});
+
+	it("says nothing was forced when nothing needed it", () => {
+		const db = loaded();
+		expect(again(db, true).forced).toEqual([]);
+	});
+
+	it("a later run after a clean re-run is not refused for its own settings", () => {
+		const db = loaded();
+		again(db);
+		expect(applyPlan(db, planOf(fakeSheetDownload(), readExisting(db)), LATER).run).toBe(3);
+	});
+});
+
+describe("the check reads the rows back one by one", () => {
+	it("gives each entry as the database holds it, with its envelope parts", () => {
+		const db = migratedMemoryDb();
+		const plan = planOf();
+		applyPlan(db, plan, NOW);
+		const rows = readCounts(db, 1).entryRows;
+		expect(rows).toHaveLength(33);
+		const split = plan.entries.find((e) => e.parts.length === 2);
+		expect(rows.find((r) => r.seq === split?.seq)).toMatchObject({
+			cents: split?.cents,
+			partsCount: 2,
+			partsCents: -(split?.cents ?? 0),
+		});
+		expect(oneTimeCheck(plan, readCounts(db, 1)).databaseEntries).toEqual([]);
+	});
+
+	it("catches a row the database holds differently, though every total still agrees", () => {
+		const db = migratedMemoryDb();
+		const plan = planOf();
+		applyPlan(db, plan, NOW);
+		// Two entries swap days: the counts and the sum of cents are the same, the balances and the days are not.
+		const a = plan.entries.at(0);
+		const b = plan.entries.at(5);
+		db.prepare("UPDATE entries SET date = ? WHERE id = ?").run(b?.date ?? "", "imp-1-entry-0");
+		db.prepare("UPDATE entries SET date = ? WHERE id = ?").run(a?.date ?? "", "imp-1-entry-5");
+		const r = oneTimeCheck(plan, readCounts(db, 1));
+		expect(r.database.every((d) => d.ok)).toBe(true);
+		expect(r.pass).toBe(false);
+		expect(r.databaseEntries).toHaveLength(2);
+		expect(r.databaseBalances.some((x) => x.differences.length > 0)).toBe(true);
+	});
+
+	it("catches a lost owner and lost envelope parts", () => {
+		const db = migratedMemoryDb();
+		const plan = planOf();
+		applyPlan(db, plan, NOW);
+		const split = plan.entries.find((e) => e.parts.length === 2);
+		db.prepare("DELETE FROM entry_parts WHERE entry_id = ?").run(`imp-1-entry-${String(split?.seq)}`);
+		db.prepare(
+			"UPDATE entries SET owner = 'household' WHERE id = 'imp-1-entry-0' AND owner <> 'household'",
+		).run();
+		const r = oneTimeCheck(plan, readCounts(db, 1));
+		expect(r.pass).toBe(false);
+		expect(r.databaseEntries.join(" ")).toContain("envelope parts");
+	});
+});
+
+describe("the transaction covers every read", () => {
+	it("builds the plan from what the database holds at the moment it has the write lock", () => {
+		const db = migratedMemoryDb();
+		let sawTransaction = false;
+		let sawRun = -1;
+		const r = applyPlan(
+			db,
+			(existing) => {
+				sawTransaction = db.isTransaction;
+				sawRun = latestRun(db);
+				return planOf(fakeSheetDownload(), existing);
+			},
+			NOW,
+		);
+		expect(sawTransaction).toBe(true);
+		expect(sawRun).toBe(0);
+		expect(r.run).toBe(1);
+		expect(r.plan.entries).toHaveLength(33);
+	});
+
+	it("rolls back when building the plan fails", () => {
+		const db = migratedMemoryDb();
+		expect(() =>
+			applyPlan(
+				db,
+				() => {
+					throw new Error("no plan");
+				},
+				NOW,
+			),
+		).toThrow("no plan");
+		expect(db.isTransaction).toBe(false);
+	});
+});
+
+describe("openDb", () => {
+	it("waits for a lock for the time it is given, five seconds when none is", () => {
+		const dir = tempDir();
+		const file = join(dir, "x.sqlite");
+		const wait = (db: DatabaseSync): unknown => db.prepare("PRAGMA busy_timeout").get();
+		const a = openDb(file);
+		const b = openDb(file, 1234.9);
+		const c = openDb(file, -5);
+		try {
+			expect(wait(a)).toEqual({ timeout: 5000 });
+			expect(wait(b)).toEqual({ timeout: 1234 });
+			expect(wait(c)).toEqual({ timeout: 0 });
+		} finally {
+			a.close();
+			b.close();
+			c.close();
+		}
 	});
 });

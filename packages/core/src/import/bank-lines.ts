@@ -7,6 +7,7 @@
 
 import { isIsoDate, type IsoDate } from "../dates.ts";
 import type { BankItem } from "../reconcile.ts";
+import { moneyText } from "./workbook.ts";
 
 export interface BankLinesResult {
 	readonly items: BankItem[];
@@ -16,6 +17,11 @@ export interface BankLinesResult {
 
 /** Splits CSV text into rows of fields: quotes, doubled quotes inside them, commas and line breaks in them. */
 export function parseCsv(text: string): string[][] {
+	return scanCsv(text).rows;
+}
+
+/** The rows, and whether the text ends inside a quote that was never closed (the last row then holds the rest). */
+function scanCsv(text: string): { rows: string[][]; unterminated: boolean } {
 	const rows: string[][] = [];
 	let row: string[] = [];
 	let field = "";
@@ -43,7 +49,7 @@ export function parseCsv(text: string): string[][] {
 	}
 	row.push(field);
 	if (row.some((f) => f.trim() !== "")) rows.push(row);
-	return rows;
+	return { rows, unterminated: quoted };
 }
 
 function dayOf(text: string): IsoDate | undefined {
@@ -58,28 +64,21 @@ function dayOf(text: string): IsoDate | undefined {
 }
 
 function centsOf(text: string): number | undefined {
-	let t = text.trim().replace(/[$,\s]/g, "");
-	let negative = false;
-	const paren = /^\((.*)\)$/.exec(t);
-	if (paren?.[1] !== undefined) {
-		t = paren[1];
-		negative = true;
-	}
-	if (t.startsWith("-")) {
-		negative = !negative;
-		t = t.slice(1);
-	}
+	const money = moneyText(text);
+	if (money === undefined) return undefined;
 	// eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short amount
-	const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(t);
+	const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(money.plain);
 	if (!m) return undefined;
 	const cents = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 	if (!Number.isSafeInteger(cents)) return undefined;
-	return negative ? -cents : cents;
+	return money.negative ? -cents : cents;
 }
 
 /** Reads the CSV. Lines come out in file order, with ids `bank-1`, `bank-2`, … unless the file has an `id` column. */
 export function parseBankLines(text: string): BankLinesResult {
-	const rows = parseCsv(text);
+	const scanned = scanCsv(text);
+	// A quote that never closes swallows the rest of the file into the last row: that row is not read.
+	const rows = scanned.unterminated ? scanned.rows.slice(0, -1) : scanned.rows;
 	const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
 	const col = (name: string): number => header.indexOf(name);
 	const [cDate, cDesc, cAmount, cStatus, cId] = [
@@ -97,7 +96,18 @@ export function parseBankLines(text: string): BankLinesResult {
 	}
 	const items: BankItem[] = [];
 	const problems: string[] = [];
+	const explicit = new Set(
+		cId === -1
+			? []
+			: rows.slice(1).flatMap((r) => ((r.at(cId) ?? "").trim() === "" ? [] : [(r.at(cId) ?? "").trim()])),
+	);
 	const used = new Set<string>();
+	const fallbackFor = (position: number): string => {
+		const base = `bank-${String(position)}`;
+		let id = base;
+		for (let n = 2; used.has(id) || explicit.has(id); n++) id = `${base}-${String(n)}`;
+		return id;
+	};
 	rows.slice(1).forEach((r, i) => {
 		const line = i + 2;
 		const date = dayOf(r.at(cDate) ?? "");
@@ -117,10 +127,14 @@ export function parseBankLines(text: string): BankLinesResult {
 			return;
 		}
 		const wanted = cId === -1 ? "" : (r.at(cId) ?? "").trim();
-		const id = wanted !== "" && !used.has(wanted) ? wanted : `bank-${String(i + 1)}`;
+		const id = wanted !== "" && !used.has(wanted) ? wanted : fallbackFor(i + 1);
 		used.add(id);
 		const pending = status === "pending";
 		items.push({ id, amountCents: cents, description, ...(pending ? {} : { posted: date }), pending });
 	});
+	if (scanned.unterminated)
+		problems.push(
+			`Bank lines row ${String(rows.length + 1)}: a quote opened here is never closed, so this row and everything after it was not read.`,
+		);
 	return { items, problems };
 }

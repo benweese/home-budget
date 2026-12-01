@@ -28,7 +28,16 @@ import {
 	type TagAliases,
 	type TagVocabulary,
 } from "../tags.ts";
-import { isMonthTab, monthDay, monthOfTabName, readMonthTab, type FillKind, type MonthTab } from "./grid.ts";
+import {
+	isMonthTab,
+	looksLikeMonthTab,
+	monthDay,
+	monthLabel,
+	monthOfTabName,
+	readMonthTab,
+	type FillKind,
+	type MonthTab,
+} from "./grid.ts";
 import {
 	HOUSEHOLD_OWNER,
 	ownerFor,
@@ -78,6 +87,8 @@ export interface PlanInput {
 	readonly existing: ExistingFacts;
 	/** The day the download was taken; default: the day the file says it was saved. */
 	readonly asOf?: IsoDate;
+	/** The months the download should have a tab for (`YYYY-MM`, first and last); default: first to last tab found. */
+	readonly expectedMonths?: { readonly from: string; readonly to: string };
 }
 
 export type EntryStatusName = "planned" | "charged" | "pending" | "posted";
@@ -199,6 +210,12 @@ export interface ImportPlan {
 	readonly notices: readonly string[];
 	/** Settings the app needs that neither the download nor the household file gave. */
 	readonly missingSettings: readonly string[];
+	/** List tabs (or tables on them) that are missing, in words: nothing from them was read, so the check fails. */
+	readonly listProblems: readonly string[];
+	/** Months with no tab between the first and last month tab (or in the expected months), as "March 2026". */
+	readonly missingMonths: readonly string[];
+	/** Where the missing months were looked for, in words ("between the first month tab (…) and the last (…)"). */
+	readonly monthRangeNote: string;
 	/** Entries' amounts seen under each look, for the review list. */
 	readonly otherFills: ReadonlyMap<string, number>;
 	readonly tagAliasProblems: readonly string[];
@@ -255,9 +272,19 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		notices.push(
 			`The file has formulas without saved values (${count(workbook.formulasWithoutValues, "cell", "cells")}): open and re-save it, or the balances can't be read.`,
 		);
+	const listProblems: string[] = [];
 	const rejected: Outcome[] = [];
 	const skipped: Outcome[] = [];
 	const tabs: TabCount[] = [];
+	if (workbook.cellsWithoutAddress !== undefined && workbook.cellsWithoutAddress > 0) {
+		const n = workbook.cellsWithoutAddress;
+		notices.push(
+			`The file has ${count(n, "cell", "cells")} with no usable address, so the reader couldn't place them: open and re-save it.`,
+		);
+		listProblems.push(
+			`The file has ${count(n, "cell", "cells")} with no usable address, so nothing from them was read.`,
+		);
+	}
 
 	// People: the household file's, then those the database already has.
 	const peopleToAdd = household.people.filter(
@@ -266,11 +293,24 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const people: PersonRef[] = [...existing.people, ...peopleToAdd];
 	const names = household.ownerNames ?? {};
 
+	/** A list tab the check needs: missing, or there but with no table found in it, is a failure (nothing was read). */
+	const listTabProblem = (
+		name: string,
+		sheet: Sheet | undefined,
+		parsed: { missing?: string } | undefined,
+	): void => {
+		if (sheet === undefined)
+			listProblems.push(`There is no ${name} tab in the file, so none of its rows were read.`);
+		else if (parsed?.missing !== undefined)
+			listProblems.push(`${name}: ${parsed.missing}, so none of its rows were read.`);
+	};
+
 	// Settings first: they name the envelopes and the accounts' last 4s.
 	const settingsSheet = findSheet(workbook, "Settings");
 	const settingsParsed = settingsSheet ? parseSettings(settingsSheet, d1904) : undefined;
 	if (!settingsSheet) notices.push("There is no Settings tab in the file.");
 	else if (settingsParsed?.missing) notices.push(`Settings: ${settingsParsed.missing}.`);
+	listTabProblem("Settings", settingsSheet, settingsParsed);
 	const sheetSettings = settingsParsed?.rows ?? [];
 	const envelopeKeys = [
 		...new Set([
@@ -331,6 +371,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const aliasParsed = aliasSheet ? parseAliases(aliasSheet, people, names, envelopeKeys) : undefined;
 	if (!aliasSheet) notices.push("There is no Aliases tab in the file.");
 	else if (aliasParsed?.missing) notices.push(`Aliases: ${aliasParsed.missing}.`);
+	listTabProblem("Aliases", aliasSheet, aliasParsed);
 	const aliasRows = aliasParsed?.rows ?? [];
 	const aliasCore: AliasRow[] = aliasRows.map((a) => {
 		const id = a.envelopeKey === undefined || a.envelopeKey === "none" ? undefined : keyToId(a.envelopeKey);
@@ -382,6 +423,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const cardsSheet = findSheet(workbook, "Cards");
 	const cardsParsed = cardsSheet ? parseCards(cardsSheet, people, names, d1904) : undefined;
 	if (cardsParsed?.missing) notices.push(`Cards: ${cardsParsed.missing}.`);
+	listTabProblem("Cards", cardsSheet, cardsParsed);
 	const cardProblems = cardRowProblems(
 		(cardsParsed?.rows ?? []).map((c) => ({
 			last4: c.last4,
@@ -409,12 +451,18 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const recurringParsed = recurringSheet ? parseRecurring(recurringSheet, d1904) : undefined;
 	if (!recurringSheet) notices.push("There is no Recurring tab in the file.");
 	else if (recurringParsed?.missing) notices.push(`Recurring: ${recurringParsed.missing}.`);
+	listTabProblem("Recurring", recurringSheet, recurringParsed);
 	const recurring = recurringParsed?.rows ?? [];
 
 	// Accounts.
 	const accountsSheet = findSheet(workbook, "Accounts");
-	const accountsParsed = accountsSheet ? parseAccounts(accountsSheet, d1904) : undefined;
+	const accountsParsed = accountsSheet ? parseAccounts(accountsSheet, d1904, household.timeZone) : undefined;
 	if (accountsParsed?.missing) notices.push(`Accounts: ${accountsParsed.missing}.`);
+	listTabProblem("Accounts", accountsSheet, accountsParsed);
+	if (household.timeZone === undefined && accountsParsed?.rows.some((a) => a.asOf !== undefined))
+		notices.push(
+			'No time zone in the household file: an account\'s "as of" is read as UTC (a day with no time of day as noon).',
+		);
 	const accountRejected: Outcome[] = [...(accountsParsed?.rejected ?? [])];
 	const accountsOk: PlanAccount[] = [];
 	for (const a of accountsParsed?.rows ?? []) {
@@ -455,6 +503,12 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const envSheet = findSheet(workbook, "Envelopes");
 	const envParsed = envSheet ? parseEnvelopes(envSheet, d1904) : undefined;
 	if (envParsed?.missing.length) notices.push(`Envelopes: not found: ${envParsed.missing.join(", ")}.`);
+	if (envSheet === undefined)
+		listProblems.push("There is no Envelopes tab in the file, so none of its rows were read.");
+	else if (envParsed?.missing.length)
+		listProblems.push(
+			`Envelopes: not found: ${envParsed.missing.join(", ")}, so none of those rows were read.`,
+		);
 	const nameToKey = new Map<string, string>();
 	for (const e of envelopes) {
 		nameToKey.set(e.name.toLowerCase(), e.sheetKey);
@@ -521,7 +575,14 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const monthSeen = new Map<number, string>();
 	for (const sheet of workbook.sheets) {
 		const month = monthOfTabName(sheet.name);
-		if (month === undefined) continue;
+		if (month === undefined) {
+			if (looksLikeMonthTab(sheet.name))
+				rejectTab(
+					sheet,
+					'the name looks like a month tab but isn\'t written "Month YYYY" (like "March 2026"), so its entries were not loaded: rename the tab and download again',
+				);
+			continue;
+		}
 		const monthKey = month.year * 12 + month.monthIndex;
 		const twin = monthSeen.get(monthKey);
 		if (twin !== undefined) {
@@ -534,6 +595,8 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		else rejectTab(sheet, read.reason);
 	}
 	monthTabs.sort((a, b) => a.year * 12 + a.monthIndex - (b.year * 12 + b.monthIndex));
+	const coverage = monthCoverage([...monthSeen], input.expectedMonths);
+	notices.push(...coverage.notices);
 
 	// The day the download was taken.
 	let asOf: IsoDate | undefined = input.asOf;
@@ -829,8 +892,53 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		unreadableTabs,
 		notices,
 		missingSettings,
+		listProblems,
+		missingMonths: coverage.missing,
+		monthRangeNote: coverage.rangeNote,
 		otherFills,
 		tagAliasProblems: tagged.problems,
+	};
+}
+
+const KEY_OF_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const monthKeyOf = (text: string): number | undefined => {
+	const m = KEY_OF_MONTH.exec(text);
+	return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : undefined;
+};
+const labelOfKey = (key: number): string => monthLabel(Math.floor(key / 12), key % 12);
+
+/**
+ * The months that should have a tab and don't: those between the first and last month tab, or, when the household
+ * says which months the download should hold, every month in that range (a tab outside it is only said).
+ */
+function monthCoverage(
+	seen: readonly (readonly [number, string])[],
+	expected: { readonly from: string; readonly to: string } | undefined,
+): { missing: string[]; notices: string[]; rangeNote: string } {
+	const keys = seen.map(([k]) => k).sort((a, b) => a - b);
+	const from = expected === undefined ? undefined : monthKeyOf(expected.from);
+	const to = expected === undefined ? undefined : monthKeyOf(expected.to);
+	if (from !== undefined && to !== undefined && to >= from && to - from <= 600) {
+		const present = new Set(keys);
+		const range = `${labelOfKey(from)} to ${labelOfKey(to)}`;
+		const missing: string[] = [];
+		for (let k = from; k <= to; k++) if (!present.has(k)) missing.push(labelOfKey(k));
+		const outside = seen
+			.filter(([k]) => k < from || k > to)
+			.sort((a, b) => a[0] - b[0])
+			.map(([, name]) => `The tab "${name}" is outside the expected months (${range}).`);
+		return { missing, notices: outside, rangeNote: `in the expected months (${range})` };
+	}
+	const first = keys[0];
+	const last = keys.at(-1);
+	if (first === undefined || last === undefined) return { missing: [], notices: [], rangeNote: "" };
+	const present = new Set(keys);
+	const missing: string[] = [];
+	for (let k = first; k <= last; k++) if (!present.has(k)) missing.push(labelOfKey(k));
+	return {
+		missing,
+		notices: [],
+		rangeNote: `between the first month tab (${labelOfKey(first)}) and the last (${labelOfKey(last)})`,
 	};
 }
 

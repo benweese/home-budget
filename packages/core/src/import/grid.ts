@@ -38,6 +38,24 @@ export function monthOfTabName(name: string): { year: number; monthIndex: number
 	return { year: Number(match[2]), monthIndex };
 }
 
+/** "March 2026": a month as a tab is named. */
+export const monthLabel = (year: number, monthIndex: number): string => {
+	const word = MONTHS.at(monthIndex) ?? "";
+	return `${word.charAt(0).toUpperCase()}${word.slice(1)} ${String(year)}`;
+};
+
+const MONTH_WORD =
+	/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+const YEAR = /\b(?:19|20)\d{2}\b/;
+const NUMERIC_MONTH_YEAR = /\b\d{1,2}\s*[/-]\s*(?:19|20)\d{2}\b/;
+
+/**
+ * True when a tab's name looks like it names a month and a year ("Oct 2025 (old)", "Dec-2026", "12/2026") whether or
+ * not {@link monthOfTabName} reads it. A tab that looks like one and isn't read must be said, never ignored.
+ */
+export const looksLikeMonthTab = (name: string): boolean =>
+	(MONTH_WORD.test(name) && YEAR.test(name)) || NUMERIC_MONTH_YEAR.test(name);
+
 /** How many days a month has. */
 export function daysInMonth(year: number, monthIndex: number): number {
 	return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();

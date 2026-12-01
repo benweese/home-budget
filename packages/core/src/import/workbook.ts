@@ -41,6 +41,8 @@ export interface Workbook {
 	readonly dates1904?: boolean;
 	/** How many formula cells have no saved value (a download that was never opened and saved again). */
 	readonly formulasWithoutValues?: number;
+	/** How many cells had no usable address, so the reader couldn't place them (they were not read). */
+	readonly cellsWithoutAddress?: number;
 }
 
 const ROW_STRIDE = 100_000;
@@ -145,4 +147,33 @@ export function exactCents(dollars: number): number | undefined {
 	if (!Number.isFinite(scaled) || Math.abs(scaled - cents) > 1e-6 || !Number.isSafeInteger(cents))
 		return undefined;
 	return cents;
+}
+
+/**
+ * The digits of an amount written as text, and whether it is negative. Only the usual spellings: an optional minus
+ * or parentheses (for a negative), an optional `$`, then digits with either no commas or commas that stand for
+ * thousands (`1,234.50`), then an optional decimal part. Anything else ("12,50", "1,2,3", "(-5)") is undefined,
+ * never guessed.
+ */
+export function moneyText(raw: string): { readonly negative: boolean; readonly plain: string } | undefined {
+	let t = raw.trim();
+	let negative = false;
+	const paren = /^\((.*)\)$/.exec(t);
+	if (paren?.[1] !== undefined) {
+		t = paren[1];
+		negative = true;
+	}
+	const signed = (): boolean => {
+		if (!t.startsWith("-")) return true;
+		if (negative) return false;
+		negative = true;
+		t = t.slice(1);
+		return true;
+	};
+	if (!signed()) return undefined;
+	if (t.startsWith("$")) t = t.slice(1);
+	if (!signed()) return undefined;
+	// eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short amount
+	if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(t)) return undefined;
+	return { negative, plain: t.replaceAll(",", "") };
 }

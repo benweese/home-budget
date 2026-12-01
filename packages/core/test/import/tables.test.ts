@@ -98,6 +98,24 @@ describe("findTable and cells", () => {
 		expect(cellCents(t(""))).toBeUndefined();
 		expect(cellCents({ kind: "bool", value: 1 })).toBeUndefined();
 	});
+	it("reads thousands separators only where they belong, and refuses a comma that is something else", () => {
+		expect(cellCents(t("1,234"))).toBe(123400);
+		expect(cellCents(t("-$1,234.50"))).toBe(-123450);
+		expect(cellCents(t("$-1,234.50"))).toBe(-123450);
+		expect(cellCents(t("(1,234.00)"))).toBe(-123400);
+		expect(cellCents(t("12,345,678.90"))).toBe(1234567890);
+		expect(cellCents(t("  12.5  "))).toBe(1250);
+		// "12,50" is a decimal comma, "1,2,3" is a list: neither is an amount, and nothing is guessed.
+		expect(cellCents(t("12,50"))).toBeUndefined();
+		expect(cellCents(t("1,2,3"))).toBeUndefined();
+		expect(cellCents(t("1,23,456"))).toBeUndefined();
+		expect(cellCents(t(",500"))).toBeUndefined();
+		expect(cellCents(t("1234,567"))).toBeUndefined();
+		expect(cellCents(t("(-5)"))).toBeUndefined();
+		expect(cellCents(t("1 2"))).toBeUndefined();
+		expect(cellCents(t(".5"))).toBeUndefined();
+		expect(cellCents(t("5."))).toBeUndefined();
+	});
 	it("finds an owner by id, name, tag or the household file's spelling, in any case, with or without #", () => {
 		expect(ownerFor("Gomez", people)).toBe("gomez");
 		expect(ownerFor("#TISH", people)).toBe("morticia");
@@ -341,7 +359,7 @@ describe("parseCards and parseAccounts", () => {
 		);
 		const r = parseAccounts(s);
 		expect(r.rows.map((a) => [a.role, a.balanceCents, a.availableCents, a.asOf])).toEqual([
-			["checking", 10050, 9000, "2026-03-02T00:00:00Z"],
+			["checking", 10050, 9000, "2026-03-02T12:00:00Z"],
 			["savings", 200000, undefined, "2026-03-02T12:00:00Z"],
 			["trust", -500, -500, undefined],
 		]);
@@ -526,6 +544,16 @@ describe("edges: settings", () => {
 		expect(time(n(1))).toBeUndefined();
 		expect(time(n(-0.1))).toBeUndefined();
 	});
+	it("reads a time-formatted cell (the file reader calls it a date) as a time of day", () => {
+		const time = (v: V): string | undefined => one("quiet_hours_start", v).rows[0]?.value;
+		expect(time({ kind: "date", value: 0.25 })).toBe("06:00");
+		expect(time({ kind: "date", value: 0.9993 })).toBe("23:59");
+		expect(time({ kind: "date", value: 0 })).toBe("00:00");
+		// A real date (a whole day or more) is not a time of day.
+		expect(time({ kind: "date", value: 45000.5 })).toBeUndefined();
+		expect(time({ kind: "date", value: 1 })).toBeUndefined();
+		expect(time({ kind: "date", value: -0.5 })).toBeUndefined();
+	});
 	it("names a row with no key by its row", () => {
 		expect(one("", n(5)).rejected[0]?.label).toBe("row 2");
 		expect(one("zzz", n(5)).rejected[0]?.label).toBe("zzz");
@@ -571,8 +599,9 @@ describe("edges: cards, accounts and envelope moves", () => {
 		expect(at(t("2026-03-02T10:15:00-05:00"))).toBe("2026-03-02T15:15:00Z");
 		expect(at(t("2026-03-02 10:15:00Z"))).toBe("2026-03-02T10:15:00Z");
 		expect(at(t("2026-03-02T10:15:00.250Z"))).toBe("2026-03-02T10:15:00Z");
-		expect(at(t("2026-03-02"))).toBe("2026-03-02T00:00:00Z");
-		expect(at(t("2026-03-02T10:15:00"))).toBe("2026-03-02T00:00:00Z");
+		// A day alone (no time, no zone) is noon of that day, so the day can't move whatever zone is read in later.
+		expect(at(t("2026-03-02"))).toBe("2026-03-02T12:00:00Z");
+		expect(at(t("2026-03-02T10:15:00"))).toBe("2026-03-02T12:00:00Z");
 		expect(at(t("March 2, 2026"))).toBeUndefined();
 		expect(at(undefined)).toBeUndefined();
 		expect(at(n(0))).toBeUndefined();

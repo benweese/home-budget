@@ -62,6 +62,16 @@ describe("zip", () => {
 		}
 		expect(() => readZip(good.subarray(0, good.length - 10))).toThrow(/cut short or damaged|isn't a zip/);
 	});
+	it("refuses a zip that unpacks past a size a spreadsheet could need (100 MB), before unpacking it", () => {
+		const good = writeZip([["a.txt", Buffer.from("x")]]);
+		const big = Buffer.from(good);
+		const central = big.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+		big.writeUInt32LE(101 * 1024 * 1024, central + 24);
+		expect(() => readZip(big)).toThrow(/unpacks to far more than a spreadsheet should/);
+		big.writeUInt32LE(99 * 1024 * 1024, central + 24);
+		// 99 MB declared is under the cap (the entry itself is still read as what it is).
+		expect(() => readZip(big)).not.toThrow(/unpacks to far more/);
+	});
 	it("refuses zip64 and unreasonable sizes", () => {
 		const good = writeZip([["a.txt", Buffer.from("x")]]);
 		const bad = Buffer.from(good);
@@ -78,6 +88,13 @@ describe("xml", () => {
 		expect(n.name).toBe("r");
 		expect(n.attrs["x"]).toBe("1 & 2");
 		expect(n.children).toContain("<raw>");
+	});
+	it("says plainly when a character reference isn't a real character, never with a RangeError", () => {
+		for (const bad of ["&#x110000;", "&#1114112;", "&#99999999999;"]) {
+			expect(() => parseXml(`<a>${bad}</a>`)).toThrow(/isn't a real character/);
+			expect(() => parseXml(`<a x="${bad}"/>`)).toThrow(/isn't a real character/);
+		}
+		expect(parseXml("<a>&#x10FFFF;</a>").children).toHaveLength(1);
 	});
 	it("refuses a DOCTYPE and unbalanced tags", () => {
 		expect(() => parseXml('<!DOCTYPE x [<!ENTITY a "b">]><x/>')).toThrow(/DOCTYPE/);

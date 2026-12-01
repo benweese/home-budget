@@ -8,12 +8,18 @@
  * nothing is doubled and nothing the app made (ids of its own) is touched. Settings and weekly amounts have no id:
  * a setting an import wrote carries `[import imp-<run>]` in its notes; a weekly amount an import wrote has an audit
  * line. Only those are changed on a re-run; one the app or the owner made is kept and listed.
+ *
+ * A re-run never discards what was done in the app since the import: before archiving, it refuses (changing nothing)
+ * when an imported entry was edited, when something the app made points at an imported row, or when an imported
+ * setting or weekly amount no longer has the value the import wrote; `forceRerun` goes ahead anyway and says what it
+ * set aside. Every read (the latest run, the people and envelopes the plan is built from) happens inside the one
+ * transaction that holds the write lock.
  */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { DatabaseCounts, ExistingFacts, ImportPlan } from "@home-budget/core/import";
+import type { DatabaseCounts, DatabaseEntry, ExistingFacts, ImportPlan } from "@home-budget/core/import";
 
 export class ImportConflict extends Error {}
 
@@ -22,6 +28,18 @@ export class ImportRolledBack extends Error {
 	constructor() {
 		super("The check failed, so nothing was saved.");
 		this.name = "ImportRolledBack";
+	}
+}
+
+/** Thrown (nothing changed) when a re-run would set aside work done in the app since the import. */
+export class RerunRefused extends Error {
+	readonly reasons: readonly string[];
+	constructor(reasons: readonly string[]) {
+		super(
+			`Not re-running: ${reasons.join(" ")} A re-run archives the earlier import's rows, so these would no longer be live. Nothing was changed. If that is what you want, run it again with --force-rerun (nothing is deleted: the old rows are archived, and the run says what it set aside).`,
+		);
+		this.name = "RerunRefused";
+		this.reasons = reasons;
 	}
 }
 
@@ -105,11 +123,17 @@ export function findLocalDb(repoRoot: string, explicit?: string): string {
 	return join(dir, files[0] ?? "");
 }
 
-export function openDb(file: string): DatabaseSync {
+/** Opens the file; waits up to `busyMs` for another program that holds it (then the lock is reported in words). */
+export function openDb(file: string, busyMs = 5000): DatabaseSync {
 	const db = new DatabaseSync(file);
 	db.exec("PRAGMA foreign_keys = ON");
+	db.exec(`PRAGMA busy_timeout = ${String(Math.max(0, Math.trunc(busyMs)))}`);
 	return db;
 }
+
+/** True for the error SQLite gives when another program (a running `wrangler dev`) holds the database. */
+export const isLockedError = (e: unknown): boolean =>
+	e instanceof Error && /database is locked|database table is locked|SQLITE_BUSY/i.test(e.message);
 
 /** Names of the tables the import needs that the database lacks (empty = migrated). */
 export function missingTables(db: DatabaseSync): string[] {
@@ -145,6 +169,16 @@ export function readExisting(db: DatabaseSync): ExistingFacts {
 			name: str(r, "name"),
 		})),
 	};
+}
+
+/** Reads inside one read transaction, so every number is from the same moment. */
+export function readConsistent<T>(db: DatabaseSync, read: () => T): T {
+	db.exec("BEGIN");
+	try {
+		return read();
+	} finally {
+		db.exec("ROLLBACK");
+	}
 }
 
 /** The number of the latest import run (0 = none yet). */
@@ -201,6 +235,7 @@ export function readCounts(db: DatabaseSync, run: number): DatabaseCounts {
 			"c",
 		);
 	return {
+		entryRows: readEntryRows(db, run),
 		entries: count("entries"),
 		entryCents: num(
 			one(
@@ -219,6 +254,29 @@ export function readCounts(db: DatabaseSync, run: number): DatabaseCounts {
 	};
 }
 
+/** Every entry of a run as the database holds it, with its envelope parts added up. */
+function readEntryRows(db: DatabaseSync, run: number): DatabaseEntry[] {
+	const prefix = `imp-${String(run)}-entry-`;
+	return all(
+		db,
+		`SELECT e.id AS id, e.date AS date, e.amount_cents AS cents, e.owner AS owner, e.status AS status,
+			(SELECT count(*) FROM entry_parts p WHERE p.entry_id = e.id) AS parts_count,
+			(SELECT ifnull(sum(p.cents), 0) FROM entry_parts p WHERE p.entry_id = e.id) AS parts_cents
+		FROM entries e WHERE e.id LIKE ? AND e.archived_at IS NULL ORDER BY e.id`,
+		`${prefix}%`,
+	)
+		.map((r) => ({
+			seq: Number(str(r, "id").slice(prefix.length)),
+			date: str(r, "date"),
+			cents: num(r, "cents"),
+			owner: str(r, "owner"),
+			status: str(r, "status"),
+			partsCount: num(r, "parts_count"),
+			partsCents: num(r, "parts_cents"),
+		}))
+		.sort((a, b) => a.seq - b.seq);
+}
+
 export interface ApplyResult {
 	readonly run: number;
 	readonly runId: string;
@@ -231,6 +289,10 @@ export interface ApplyResult {
 	readonly envelopesAdded: number;
 	/** In words: things kept as they were because the app or the owner made them. */
 	readonly kept: readonly string[];
+	/** In words: work done in the app since the import that a forced re-run set aside (empty when nothing needed it). */
+	readonly forced: readonly string[];
+	/** The plan that was written (built inside the transaction when a function was given). */
+	readonly plan: ImportPlan;
 	/** In words: rows an earlier import wrote that this file no longer has and that can't be deleted. */
 	readonly stale: readonly string[];
 }
@@ -243,25 +305,148 @@ function insert(db: DatabaseSync, table: string, row: Readonly<Record<string, Va
 	);
 }
 
+/** The plan, or how to make it from what the database holds once the write lock is held. */
+export type PlanSource = ImportPlan | ((existing: ExistingFacts) => ImportPlan);
+
+export interface ApplyOptions {
+	/** Looks at what was written before it is kept (the check, with --rollback-on-fail); false rolls everything back. */
+	readonly keep?: (db: DatabaseSync, applied: ApplyResult) => boolean;
+	/** Go ahead with a re-run even though work done in the app since the import would be set aside. */
+	readonly forceRerun?: boolean;
+}
+
+const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+const listed = (names: readonly string[]): string =>
+	names.length <= 5
+		? names.join(", ")
+		: `${names.slice(0, 5).join(", ")} and ${String(names.length - 5)} more`;
+
+/** One field of a JSON object in text (undefined when the text isn't one, or lacks the field). */
+function jsonField(text: string | undefined, field: string): unknown {
+	if (text === undefined) return undefined;
+	try {
+		const value: unknown = JSON.parse(text);
+		return typeof value === "object" && value !== null
+			? Object.entries(value).find(([k]) => k === field)?.[1]
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The latest value an import wrote for a record, from its audit lines (the last line for the record wins). */
+function writtenValues(
+	db: DatabaseSync,
+	table: string,
+	actions: readonly string[],
+	field: string,
+): Map<string, unknown> {
+	const out = new Map<string, unknown>();
+	for (const r of all(
+		db,
+		`SELECT record_id, after FROM audit_log WHERE table_name = ? AND action IN (${actions.map(() => "?").join(", ")}) ORDER BY id`,
+		table,
+		...actions,
+	))
+		out.set(str(r, "record_id"), jsonField(optStr(r, "after"), field));
+	return out;
+}
+
+/**
+ * What a re-run would set aside that was done in the app since the import, in words (empty = safe to re-run): an
+ * imported entry edited after it was written, rows the app made that point at imported rows, and imported settings
+ * and weekly amounts whose value is no longer the one the import wrote.
+ */
+function editsSinceImport(db: DatabaseSync): string[] {
+	const out: string[] = [];
+	const n = (sql: string): number => num(one(db, sql), "c");
+	const edited = n(
+		"SELECT count(*) AS c FROM entries WHERE id LIKE 'imp-%' AND archived_at IS NULL AND updated_at <> created_at",
+	);
+	if (edited > 0)
+		out.push(
+			`${plural(edited, "imported entry was", "imported entries were")} changed in the app after the import.`,
+		);
+	const entryLinks = n(
+		"SELECT count(*) AS c FROM entries e JOIN recurring r ON r.id = e.recurring_id WHERE e.id NOT LIKE 'imp-%' AND r.id LIKE 'imp-%' AND r.archived_at IS NULL",
+	);
+	if (entryLinks > 0)
+		out.push(
+			entryLinks === 1
+				? "1 entry made in the app points at an imported recurring item."
+				: `${String(entryLinks)} entries made in the app point at imported recurring items.`,
+		);
+	const rolls = n(
+		"SELECT count(*) AS c FROM roll_state s JOIN entries e ON e.id = s.entry_id WHERE e.id LIKE 'imp-%' AND e.archived_at IS NULL",
+	);
+	if (rolls > 0)
+		out.push(
+			rolls === 1
+				? "1 roll state of the app points at an imported entry."
+				: `${String(rolls)} roll states of the app point at imported entries.`,
+		);
+	const pulls = n(
+		"SELECT count(*) AS c FROM pull_log l JOIN accounts a ON a.id = l.account_id WHERE a.id LIKE 'imp-%' AND a.archived_at IS NULL",
+	);
+	if (pulls > 0)
+		out.push(
+			pulls === 1
+				? "1 bank pull log line points at an imported account."
+				: `${String(pulls)} bank pull log lines point at imported accounts.`,
+		);
+	const wroteSetting = writtenValues(db, "settings", ["import-setting"], "value");
+	const changedSettings = all(
+		db,
+		"SELECT key, effective_from, value, notes FROM settings ORDER BY key, effective_from",
+	)
+		.filter((r) => MARK.test(str(r, "notes")))
+		.filter((r) => wroteSetting.get(`${str(r, "key")}|${str(r, "effective_from")}`) !== str(r, "value"))
+		.map((r) => `${str(r, "key")} from ${str(r, "effective_from")}`);
+	if (changedSettings.length > 0)
+		out.push(
+			`${plural(changedSettings.length, "imported setting was", "imported settings were")} changed in the app after the import (${listed(changedSettings)}).`,
+		);
+	const wroteWeekly = writtenValues(db, WEEKLY_TABLE, ["import-create", "import-update"], "cents");
+	const changedWeekly = all(
+		db,
+		"SELECT w.envelope_id AS envelope_id, e.tag AS tag, w.effective_from AS effective_from, w.cents AS cents FROM envelope_weekly_amounts w JOIN envelopes e ON e.id = w.envelope_id ORDER BY w.envelope_id, w.effective_from",
+	)
+		.filter((r) => wroteWeekly.has(`${str(r, "envelope_id")}|${str(r, "effective_from")}`))
+		.filter(
+			(r) => wroteWeekly.get(`${str(r, "envelope_id")}|${str(r, "effective_from")}`) !== num(r, "cents"),
+		)
+		.map((r) => `${str(r, "tag")} from ${str(r, "effective_from")}`);
+	if (changedWeekly.length > 0)
+		out.push(
+			`${plural(changedWeekly.length, "weekly envelope amount an import wrote was", "weekly envelope amounts an import wrote were")} changed in the app after the import (${listed(changedWeekly)}).`,
+		);
+	return out;
+}
+
 /**
  * Writes the plan in one transaction (all or nothing). `now` is the moment the rows are stamped with: passed in, so
- * a test can fix it.
+ * a test can fix it. Everything is read inside the transaction, after it holds the write lock: the latest run, what
+ * a plan function is built from, and what a re-run would set aside.
  */
 export function applyPlan(
 	db: DatabaseSync,
-	plan: ImportPlan,
+	source: PlanSource,
 	now: Date,
-	keep?: (db: DatabaseSync, applied: ApplyResult) => boolean,
+	options: ApplyOptions = {},
 ): ApplyResult {
 	const stamp = now.toISOString();
-	const run = latestRun(db) + 1;
-	const runId = `imp-${String(run)}`;
-	const id = (kind: KindName, i: number): string => `${runId}-${kindOf(kind).part}-${String(i)}`;
 	const kept: string[] = [];
 	const stale: string[] = [];
 	const archivedRows: [string, number][] = [];
 	db.exec("BEGIN IMMEDIATE");
 	try {
+		const run = latestRun(db) + 1;
+		const runId = `imp-${String(run)}`;
+		const id = (kind: KindName, i: number): string => `${runId}-${kindOf(kind).part}-${String(i)}`;
+		const plan = typeof source === "function" ? source(readExisting(db)) : source;
+		const forced = editsSinceImport(db);
+		if (forced.length > 0 && options.forceRerun !== true) throw new RerunRefused(forced);
+
 		// 1. Archive the previous import's rows (never anyone else's).
 		for (const k of KIND_NAMES) {
 			const t = kindOf(k).table;
@@ -334,6 +519,7 @@ export function applyPlan(
 					action: "import-create",
 					table_name: WEEKLY_TABLE,
 					record_id: rec,
+					after: JSON.stringify({ cents: w.cents }),
 				});
 				weeklyWritten++;
 			} else if (num(have, "cents") !== w.cents) {
@@ -351,6 +537,14 @@ export function applyPlan(
 					db.prepare(
 						"UPDATE envelope_weekly_amounts SET cents = ? WHERE envelope_id = ? AND effective_from = ?",
 					).run(w.cents, eid, w.from);
+					insert(db, "audit_log", {
+						at: stamp,
+						actor_kind: "system",
+						action: "import-update",
+						table_name: WEEKLY_TABLE,
+						record_id: rec,
+						after: JSON.stringify({ cents: w.cents }),
+					});
 					weeklyWritten++;
 				}
 			}
@@ -375,14 +569,25 @@ export function applyPlan(
 			const notes = `${s.notes === "" ? "" : `${s.notes} `}[import ${runId}]`;
 			const label = s.label === "" ? s.key : s.label;
 			const have = one(db, "SELECT notes FROM settings WHERE key = ? AND effective_from = ?", s.key, s.from);
+			const wrote = (): void => {
+				insert(db, "audit_log", {
+					at: stamp,
+					actor_kind: "system",
+					action: "import-setting",
+					table_name: "settings",
+					record_id: `${s.key}|${s.from}`,
+					after: JSON.stringify({ value: s.value }),
+				});
+				settingsWritten++;
+			};
 			if (have === undefined) {
 				insert(db, "settings", { key: s.key, effective_from: s.from, value: s.value, label, notes });
-				settingsWritten++;
+				wrote();
 			} else if (MARK.test(str(have, "notes"))) {
 				db.prepare(
 					"UPDATE settings SET value = ?, label = ?, notes = ? WHERE key = ? AND effective_from = ?",
 				).run(s.value, label, notes, s.key, s.from);
-				settingsWritten++;
+				wrote();
 			} else {
 				kept.push(
 					`The setting ${s.key} from ${s.from} was already there and isn't from an import: kept as it is.`,
@@ -551,10 +756,12 @@ export function applyPlan(
 			peopleAdded: plan.peopleToAdd.length,
 			envelopesAdded,
 			kept,
+			forced,
+			plan,
 			stale,
 		};
 		// The caller may look at what was written before it is kept (the check, with --rollback-on-fail).
-		if (keep !== undefined && !keep(db, result)) throw new ImportRolledBack();
+		if (options.keep !== undefined && !options.keep(db, result)) throw new ImportRolledBack();
 		db.exec("COMMIT");
 		return result;
 	} catch (e) {

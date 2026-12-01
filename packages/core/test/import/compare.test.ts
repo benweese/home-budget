@@ -380,3 +380,56 @@ describe("reconcileCompare window and ordering", () => {
 		).toEqual([]);
 	});
 });
+
+describe("every bank line is accounted for", () => {
+	it("counts the lines in the file and those the outcomes cover, and says so in the text", () => {
+		const r = reconcileCompare({
+			plan: planOf([entry(0, "2026-03-04", "Grocer", -1000, { marks: dark })]),
+			household,
+			bankLines: [bank("b1", "2026-03-04", "Grocer", -1000), bank("b2", "2026-03-05", "Cafe", -300)],
+			from: day("2026-03-02"),
+		});
+		expect(r.bankLines).toEqual({ inFile: 2, accounted: 2 });
+		expect(r.reconciled).toBe(true);
+		expect(compareText(r).join("\n")).toContain("Bank lines: 2 in the file, 2 accounted for.");
+	});
+
+	it("counts the parts of a split match, and an amount that differs, each once", () => {
+		const r = reconcileCompare({
+			plan: planOf([
+				entry(0, "2026-03-04", "Grocer", -1000, { marks: dark }),
+				entry(1, "2026-03-05", "Cafe", -500),
+			]),
+			household,
+			bankLines: [
+				bank("b1", "2026-03-04", "Grocer", -600),
+				bank("b2", "2026-03-04", "Grocer", -400),
+				bank("b3", "2026-03-05", "Cafe", -450),
+			],
+			from: day("2026-03-02"),
+		});
+		expect(r.bankLines).toEqual({ inFile: 3, accounted: 3 });
+	});
+
+	it("fails to reconcile when two lines share an id, because one of them can't be told apart", () => {
+		const r = reconcileCompare({
+			plan: planOf([entry(0, "2026-03-04", "Grocer", -1000, { marks: dark })]),
+			household,
+			bankLines: [bank("b1", "2026-03-04", "Grocer", -1000), bank("b1", "2026-03-05", "Cafe", -300)],
+			from: day("2026-03-02"),
+		});
+		expect(r.bankLines).toEqual({ inFile: 2, accounted: 1 });
+		expect(r.reconciled).toBe(false);
+		const text = compareText(r).join("\n");
+		expect(text).toContain("Bank lines: 2 in the file, 1 accounted for.");
+		expect(text).toContain("FAIL: the bank lines don't add up: a line is missing");
+		expect(compareText(r).at(-1)).toBe("FAIL: the bank lines don't add up (see above).");
+		expect(r.problems.join(" ")).toContain("2 bank lines are in the file but the outcomes cover 1");
+	});
+
+	it("has no bank lines to account for when there are none", () => {
+		const r = reconcileCompare({ plan: planOf([]), household, bankLines: [] });
+		expect(r.bankLines).toEqual({ inFile: 0, accounted: 0 });
+		expect(r.reconciled).toBe(true);
+	});
+});

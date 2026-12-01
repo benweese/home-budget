@@ -1,4 +1,4 @@
-import { mkdirSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import {
 	expandHome,
 	gitRootOf,
 	parseEnvText,
+	REPORT_MARKER,
 } from "../src/env.ts";
 import { fakeRepo, tempDir } from "./helpers.ts";
 
@@ -140,9 +141,74 @@ describe("keeping files out of repositories", () => {
 		expect(statSync(dir).mode & 0o777).toBe(0o700);
 		expect(() => ensureReportDir(join(fakeRepo(), "reports"))).toThrow(/inside a git repository/);
 	});
-	it("tightens a report folder that already exists", () => {
-		const dir = tempDir();
+	it("keeps using, and tightens, a folder an earlier run made", () => {
+		const dir = join(tempDir(), "reports");
 		ensureReportDir(dir);
+		expect(existsSync(join(dir, REPORT_MARKER))).toBe(true);
+		chmodSync(dir, 0o755);
+		expect(ensureReportDir(dir)).toBe(dir);
 		expect(statSync(dir).mode & 0o777).toBe(0o700);
+	});
+	it("uses an existing empty private folder, and marks it as its own", () => {
+		const dir = tempDir();
+		chmodSync(dir, 0o700);
+		expect(ensureReportDir(dir)).toBe(dir);
+		expect(existsSync(join(dir, REPORT_MARKER))).toBe(true);
+		expect(statSync(dir).mode & 0o777).toBe(0o700);
+	});
+	it("refuses, and never chmods, an existing folder that holds files it didn't make", () => {
+		const dir = tempDir();
+		writeFileSync(join(dir, "holiday-photos.txt"), "x");
+		chmodSync(dir, 0o755);
+		expect(() => ensureReportDir(dir)).toThrow(/holds files this tool didn't make/);
+		expect(statSync(dir).mode & 0o777).toBe(0o755);
+		expect(existsSync(join(dir, REPORT_MARKER))).toBe(false);
+	});
+	it("refuses, and never chmods, an existing empty folder other people can read", () => {
+		const dir = tempDir();
+		chmodSync(dir, 0o755);
+		expect(() => ensureReportDir(dir)).toThrow(/can be read by other people/);
+		expect(statSync(dir).mode & 0o777).toBe(0o755);
+		expect(readdirSync(dir)).toEqual([]);
+	});
+	it("refuses a path that is a file", () => {
+		const file = join(tempDir(), "f");
+		writeFileSync(file, "x");
+		expect(() => ensureReportDir(file)).toThrow(/isn't a folder/);
+	});
+});
+
+describe("the months the download should hold", () => {
+	const base = { IMPORT_FILE: "/x/y.xlsx" };
+	it("reads a first and last month", () => {
+		expect(
+			configFrom({ ...base, IMPORT_FIRST_MONTH: "2025-09", IMPORT_LAST_MONTH: "2026-12" }).config
+				?.expectedMonths,
+		).toEqual({ from: "2025-09", to: "2026-12" });
+		expect(configFrom(base).config?.expectedMonths).toBeUndefined();
+		expect(
+			configFrom({ ...base, IMPORT_FIRST_MONTH: "2026-03", IMPORT_LAST_MONTH: "2026-03" }).config
+				?.expectedMonths,
+		).toEqual({ from: "2026-03", to: "2026-03" });
+	});
+	it.each([
+		[{ IMPORT_FIRST_MONTH: "2025-09" }, "go together"],
+		[{ IMPORT_LAST_MONTH: "2025-09" }, "go together"],
+		[{ IMPORT_FIRST_MONTH: "2025-13", IMPORT_LAST_MONTH: "2026-01" }, "YYYY-MM"],
+		[{ IMPORT_FIRST_MONTH: "Sep 2025", IMPORT_LAST_MONTH: "2026-01" }, "YYYY-MM"],
+		[{ IMPORT_FIRST_MONTH: "2026-02", IMPORT_LAST_MONTH: "2026-01" }, "is after"],
+		[{ IMPORT_FIRST_MONTH: "2000-01", IMPORT_LAST_MONTH: "2026-01" }, "more than 120 months"],
+	])("refuses %j", (extra, words) => {
+		const r = configFrom({ ...base, ...extra });
+		expect(r.config).toBeUndefined();
+		expect(r.problems.join(" ")).toContain(words);
+	});
+	it("allows exactly 120 months", () => {
+		expect(
+			configFrom({ ...base, IMPORT_FIRST_MONTH: "2016-01", IMPORT_LAST_MONTH: "2025-12" }).config,
+		).toBeDefined();
+		expect(
+			configFrom({ ...base, IMPORT_FIRST_MONTH: "2016-01", IMPORT_LAST_MONTH: "2026-01" }).config,
+		).toBeUndefined();
 	});
 });

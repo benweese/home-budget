@@ -116,3 +116,22 @@ export function momentInZone(instant: Date, timeZone: string): ZonedMoment {
 		minute: Number(part("minute")),
 	};
 }
+
+/**
+ * The instant at which a clock in `timeZone` shows `date` at `hour:minute`: the other way round from
+ * {@link momentInZone}, for turning a wall-clock time someone typed into a stored moment. A time that happens twice
+ * (the clocks go back) gives the earlier one; a time that never happens (they go forward) gives the moment after
+ * the change. Throws on an unknown time zone.
+ */
+export function instantInZone(date: IsoDate, hour: number, minute: number, timeZone: string): Date {
+	const two = (n: number): string => String(n).padStart(2, "0");
+	const wall = Date.parse(`${date}T${two(hour)}:${two(minute)}:00Z`);
+	let guess = wall;
+	for (let i = 0; i < 3; i++) {
+		const shown = momentInZone(new Date(guess), timeZone);
+		const diff = wall - Date.parse(`${shown.date}T${two(shown.hour)}:${two(shown.minute)}:00Z`);
+		if (diff === 0) break;
+		guess += diff;
+	}
+	return new Date(guess);
+}

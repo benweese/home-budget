@@ -251,7 +251,17 @@ describe("the one-time check", () => {
 		]);
 		expect(c.continuity).toEqual([]);
 		const text = checkText(c);
-		expect(text.at(-1)).toBe("PASS: every row is accounted for and every balance agrees.");
+		expect(text.at(-1)).toMatch(/^PASS \(database not checked\): 97 rows on 10 tabs are all accounted for; /);
+		expect(text.at(-1)).toContain("3 month tabs (October 2026 to December 2026) with no month missing");
+		// With the database read back (here: exactly what the plan loads) it is a plain PASS, entry by entry.
+		const withDb = oneTimeCheck(plan(), plannedCounts(plan()));
+		expect(withDb.problems).toEqual([]);
+		expect(withDb.databaseBalances.map((b) => [b.tab, b.compared])).toEqual([
+			["October 2026", 31],
+			["November 2026", 30],
+			["December 2026", 31],
+		]);
+		expect(checkText(withDb).at(-1)).toMatch(/^PASS: 97 rows .*; the database holds what the plan loaded \(/);
 	});
 
 	it("fails the mismatch case, in cents, with the entries behind the day", () => {

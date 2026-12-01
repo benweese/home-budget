@@ -1,8 +1,11 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { runCommand, type Command, type Outcome } from "../src/run.ts";
+import type { Cell } from "@home-budget/core/import";
+import { fakeSheetDownload } from "@home-budget/mocks";
+import { writeWorkbook } from "../src/xlsx-write.ts";
 import { count, fakeRepo, migrate, tempDir, write } from "./helpers.ts";
 
 const NOW = new Date("2026-12-04T10:20:30.456Z");
@@ -50,8 +53,21 @@ function world(
 	return { dir, env, db, reports, files };
 }
 
-const run = (cmd: Command, w: World, argv: string[] = [], shellEnv: Record<string, string> = {}): Outcome =>
-	runCommand(cmd, { repoRoot: w.dir, envFile: w.env, argv, shellEnv, now: NOW });
+const run = (
+	cmd: Command,
+	w: World,
+	argv: string[] = [],
+	shellEnv: Record<string, string> = {},
+	busyTimeoutMs?: number,
+): Outcome =>
+	runCommand(cmd, {
+		repoRoot: w.dir,
+		envFile: w.env,
+		argv,
+		shellEnv,
+		now: NOW,
+		...(busyTimeoutMs === undefined ? {} : { busyTimeoutMs }),
+	});
 const text = (o: Outcome): string => o.lines.join("\n");
 const rows = (w: World, sql: string): number => {
 	const db = new DatabaseSync(w.db);
@@ -122,7 +138,9 @@ describe("run: the fake download passes", () => {
 	it("loads the local database and ends with PASS and exit code 0", () => {
 		expect(out.exitCode).toBe(0);
 		expect(text(out)).toContain("Import run 1 written to the local database.");
-		expect(text(out)).toContain("PASS: every row is accounted for and every balance agrees.");
+		expect(text(out)).toContain("PASS: 97 rows on 10 tabs are all accounted for;");
+		expect(text(out)).toContain("the database holds what the plan loaded");
+		expect(text(out)).not.toContain("database not checked");
 		expect(text(out)).toContain("ok   entries: expected 33, found 33");
 		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
 	});
@@ -144,7 +162,7 @@ describe("run: the fake download passes", () => {
 			expect(statSync(f).mode & 0o777).toBe(0o600);
 			expect(f).toContain("2026-12-04T10-20-30Z");
 		}
-		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS: every row");
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS: 97 rows");
 		expect(readFileSync(out.files[1] ?? "", "utf8")).toContain("Review list");
 	});
 
@@ -449,5 +467,202 @@ describe("nothing real in what it prints", () => {
 		const out = run("run", w);
 		const everything = [text(out), ...out.files.map((f) => readFileSync(f, "utf8"))].join("\n");
 		expect(everything).not.toMatch(/\b(4401|7702|9903)\b/);
+	});
+});
+
+describe("a PASS never hides that the database was not checked", () => {
+	it("--no-write says PASS (database not checked), never a plain PASS, and still exits 0", () => {
+		const w = world({ skipDb: true });
+		const out = run("run", w, ["--no-write"]);
+		expect(out.exitCode).toBe(0);
+		const last = text(out)
+			.split("\n")
+			.filter((l) => l.startsWith("PASS"));
+		expect(last).toHaveLength(1);
+		expect(last[0]).toMatch(/^PASS \(database not checked\): /);
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS (database not checked)");
+	});
+
+	it("check before any import says the same", () => {
+		const out = run("check", world());
+		expect(out.exitCode).toBe(0);
+		expect(text(out)).toContain("PASS (database not checked): ");
+		expect(text(out)).not.toMatch(/^PASS: /m);
+	});
+
+	it("check after an import is a plain PASS that names what the database held", () => {
+		const w = world();
+		run("run", w);
+		const out = run("check", w);
+		expect(text(out)).toMatch(/^PASS: 97 rows/m);
+	});
+});
+
+describe("a rollback caused by the database's rows, not the file", () => {
+	/** A database whose insert has a bug: one imported entry lands on the wrong day. */
+	const buggy = (w: World): void => {
+		const db = new DatabaseSync(w.db);
+		db.exec(
+			"CREATE TRIGGER wrong_day AFTER INSERT ON entries WHEN NEW.id LIKE 'imp-%-entry-3' BEGIN UPDATE entries SET date = '2026-10-01' WHERE id = NEW.id; END",
+		);
+		db.close();
+	};
+
+	it("fails with exit 1 and nothing saved, though the file's own check is fine", () => {
+		const w = world();
+		buggy(w);
+		const out = run("run", w, ["--rollback-on-fail"]);
+		const t = text(out);
+		expect(out.exitCode).toBe(1);
+		expect(t).toContain("NOTHING was saved to the local database");
+		expect(t).toContain("the database has the day 2026-10-01");
+		expect(t).toContain("FAIL: ");
+		expect(t).not.toContain("PASS");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("FAIL: ");
+	});
+
+	it("also fails, with the rows loaded, when the run is not told to roll back", () => {
+		const w = world();
+		buggy(w);
+		const out = run("run", w);
+		expect(out.exitCode).toBe(1);
+		expect(text(out)).toContain("FAIL: the rows ARE loaded");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+	});
+
+	it("a failing re-run with --rollback-on-fail leaves the earlier run's rows active, as they were", () => {
+		const w = world();
+		expect(run("run", w).exitCode).toBe(0);
+		buggy(w);
+		const out = run("run", w, ["--rollback-on-fail"]);
+		expect(out.exitCode).toBe(1);
+		expect(text(out)).toContain("NOTHING was saved");
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NULL AND id LIKE 'imp-1-%'")).toBe(33);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE id LIKE 'imp-2-%'")).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NOT NULL")).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM audit_log WHERE table_name = 'import_run'")).toBe(1);
+		expect(rows(w, "SELECT count(*) FROM settings WHERE notes LIKE '%[import imp-2]%'")).toBe(0);
+	});
+});
+
+describe("a re-run that would discard work done in the app", () => {
+	it("is refused with exit 1 and a plain message, and changes nothing", () => {
+		const w = world();
+		expect(run("run", w).exitCode).toBe(0);
+		const db = new DatabaseSync(w.db);
+		db.exec("UPDATE entries SET updated_at = '2026-12-05T00:00:00.000Z' WHERE id = 'imp-1-entry-2'");
+		db.close();
+		const out = run("run", w);
+		expect(out.exitCode).toBe(1);
+		const t = text(out);
+		expect(t).toContain("Not re-running");
+		expect(t).toContain("1 imported entry was changed in the app after the import.");
+		expect(t).toContain("--force-rerun");
+		expect(t).toContain("Nothing was changed.");
+		expect(out.files).toEqual([]);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NOT NULL")).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+	});
+
+	it("goes ahead with --force-rerun, and says what it set aside", () => {
+		const w = world();
+		run("run", w);
+		const db = new DatabaseSync(w.db);
+		db.exec("UPDATE entries SET updated_at = '2026-12-05T00:00:00.000Z' WHERE id = 'imp-1-entry-2'");
+		db.close();
+		const out = run("run", w, ["--force-rerun"]);
+		expect(out.exitCode).toBe(0);
+		expect(text(out)).toContain("Forced re-run (--force-rerun): these were set aside, not deleted");
+		expect(text(out)).toContain("1 imported entry was changed in the app after the import.");
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NULL")).toBe(33);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(66);
+	});
+
+	it("--force-rerun is an option of run only", () => {
+		const w = world();
+		for (const cmd of ["check", "compare"] as const) expect(run(cmd, w, ["--force-rerun"]).exitCode).toBe(2);
+	});
+});
+
+describe("the database is held by another program", () => {
+	it("says to stop wrangler dev, changes nothing, and exits 2", () => {
+		const w = world();
+		const other = new DatabaseSync(w.db);
+		other.exec("BEGIN EXCLUSIVE");
+		try {
+			for (const [cmd, argv] of [
+				["run", []],
+				["check", []],
+			] as const) {
+				const out = run(cmd, w, [...argv], {}, 30);
+				expect(out.exitCode).toBe(2);
+				expect(text(out)).toContain("Stop wrangler dev and try again. Nothing was changed.");
+				expect(text(out)).not.toContain("database is locked");
+			}
+		} finally {
+			other.exec("ROLLBACK");
+			other.close();
+		}
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+		expect(run("run", w).exitCode).toBe(0);
+	});
+});
+
+describe("the compare cannot pass with nothing compared", () => {
+	it("exits 3 when the file keeps no marks, and says so", () => {
+		const w = world();
+		const plain = fakeSheetDownload();
+		const bare = {
+			...plain,
+			sheets: plain.sheets.map((sheet) => ({
+				...sheet,
+				cells: new Map(
+					[...sheet.cells].map(([k, c]) => {
+						const plainCell: Cell = {
+							kind: c.kind,
+							value: c.value,
+							...(c.formula === undefined ? {} : { formula: c.formula }),
+							...(c.note === undefined ? {} : { note: c.note }),
+						};
+						return [k, plainCell];
+					}),
+				),
+			})),
+		};
+		writeFileSync(join(w.files, "fake-download.xlsx"), writeWorkbook(bare));
+		const out = run("compare", w);
+		expect(out.exitCode).toBe(3);
+		expect(text(out)).toContain("Nothing was compared automatically");
+		expect(text(out)).toContain("exit code 3");
+	});
+
+	it("says how many bank lines are in the file and how many are accounted for", () => {
+		const out = run("compare", world());
+		expect(text(out)).toMatch(/Bank lines: \d+ in the file, \d+ accounted for\./);
+		const m = /Bank lines: (\d+) in the file, (\d+) accounted for\./.exec(text(out));
+		expect(m?.[1]).toBe(m?.[2]);
+	});
+});
+
+describe("the months the download should hold", () => {
+	it("fails the check when a month in the expected range has no tab, and passes when they are all there", () => {
+		const gone = run("run", world({ extraEnv: "IMPORT_FIRST_MONTH=2026-09\nIMPORT_LAST_MONTH=2026-12" }), [
+			"--no-write",
+		]);
+		expect(gone.exitCode).toBe(1);
+		expect(text(gone)).toContain(
+			"No tab for September 2026, in the expected months (September 2026 to December 2026).",
+		);
+		const fine = run("run", world({ extraEnv: "IMPORT_FIRST_MONTH=2026-10\nIMPORT_LAST_MONTH=2026-12" }), [
+			"--no-write",
+		]);
+		expect(fine.exitCode).toBe(0);
+	});
+
+	it("refuses a half-set or malformed range before reading anything", () => {
+		const out = run("run", world({ extraEnv: "IMPORT_FIRST_MONTH=2026-09" }), ["--no-write"]);
+		expect(out.exitCode).toBe(2);
+		expect(text(out)).toContain("go together");
 	});
 });

@@ -76,6 +76,32 @@ export function checkText(check: CheckResult, opts: ReportOptions = {}): string[
 		out.push(
 			`  ${d.ok ? "ok  " : "FAIL"} ${d.what}: expected ${String(d.expected)}, found ${String(d.found)}`,
 		);
+	if (check.database.length > 0) {
+		const diffs = limited(check.databaseEntries, limit);
+		if (check.databaseEntries.length === 0)
+			out.push("  ok   every entry one by one: day, amount, owner, status and envelope parts are the file's");
+		else
+			out.push(
+				`  FAIL ${plural(check.databaseEntries.length, "entry differs", "entries differ")}, entry by entry:`,
+			);
+		for (const e of diffs.shown) out.push(`    ${e}`);
+		if (diffs.more > 0) out.push(`    … and ${String(diffs.more)} more`);
+		for (const b of check.databaseBalances) {
+			if (b.differences.length === 0)
+				out.push(
+					`  ok   ${b.tab}: ${plural(b.compared, "day", "days")} worked out again from the database's rows, all agree with the file`,
+				);
+			else {
+				out.push(
+					`  FAIL ${b.tab}: ${plural(b.differences.length, "day differs", "days differ")} when worked out again from the database's rows`,
+				);
+				for (const d of limited(b.differences, limit).shown)
+					out.push(
+						`    ${d.date}: the file says ${formatMoney(d.fileCents)}, the database's rows give ${formatMoney(d.appCents)} (${String(d.differenceCents)} cents)`,
+					);
+			}
+		}
+	}
 	out.push("");
 	out.push("3. Balances, day by day, against the month tabs:");
 	for (const b of check.balances) {
@@ -112,12 +138,27 @@ export function checkText(check: CheckResult, opts: ReportOptions = {}): string[
 		for (const n of check.notes) out.push(`  ${n}`);
 	}
 	out.push("");
-	out.push(
-		check.pass
-			? "PASS: every row is accounted for and every balance agrees."
-			: `FAIL: ${check.problems.join(" ")}`,
-	);
+	out.push(check.pass ? passLine(check) : `FAIL: ${check.problems.join(" ")}`);
 	return out;
+}
+
+/** The PASS line: exactly what was checked, and, when the database was not read, that it was not. */
+function passLine(check: CheckResult): string {
+	const rows = check.counts.reduce((sum, c) => sum + c.inFile, 0);
+	const first = check.balances.at(0)?.tab ?? "";
+	const last = check.balances.at(-1)?.tab ?? "";
+	const months = check.balances.length;
+	const days = check.balances.reduce((sum, b) => sum + b.compared, 0);
+	const checkedDb = check.database.length > 0;
+	const head = checkedDb ? "PASS" : "PASS (database not checked)";
+	const database = checkedDb
+		? `; the database holds what the plan loaded (${plural(check.database.length, "count", "counts")}, every entry one by one, and ${plural(
+				check.databaseBalances.reduce((sum, b) => sum + b.compared, 0),
+				"balance",
+				"balances",
+			)} worked out again from its rows)`
+		: "; the database was not checked";
+	return `${head}: ${plural(rows, "row", "rows")} on ${plural(check.counts.length, "tab", "tabs")} are all accounted for; the 6 list tabs (settings, aliases, recurring, cards, accounts, envelopes) were found and read; ${plural(months, "month tab", "month tabs")} (${first === last ? first : `${first} to ${last}`}) with no month missing, ${plural(days, "end-of-day balance", "end-of-day balances")} agree with the loaded entries${database}.`;
 }
 
 /** The review list as text. */
@@ -149,6 +190,13 @@ export function compareText(r: CompareResult, opts: ReportOptions = {}): string[
 	out.push(
 		`Matched ${String(r.counts.matched)}, added ${String(r.counts.added)}, amount differs ${String(r.counts["amount differs"])}, not at bank ${String(r.counts["not at bank"])}, didn't post ${String(r.counts["didn't post"])}. Entries outside those days: ${String(r.outsideWindow)}.`,
 	);
+	out.push(
+		`Bank lines: ${String(r.bankLines.inFile)} in the file, ${String(r.bankLines.accounted)} accounted for.`,
+	);
+	if (!r.reconciled)
+		out.push(
+			"FAIL: the bank lines don't add up: a line is missing from the outcomes below, so this compare can't be trusted.",
+		);
 	out.push("");
 	if (r.hasMarks) {
 		out.push(
@@ -175,11 +223,13 @@ export function compareText(r: CompareResult, opts: ReportOptions = {}): string[
 	if (all.more > 0) out.push(`  … and ${String(all.more)} more (the full list is in the report file)`);
 	out.push("");
 	out.push(
-		r.hasMarks
-			? r.differences.length === 0
-				? "SAME: the app's outcomes agree with the Sheet's marks."
-				: `DIFFERENT: ${plural(r.differences.length, "line differs", "lines differ")} from the Sheet's marks.`
-			: "No marks to compare: read the list above against the Sheet.",
+		!r.reconciled
+			? "FAIL: the bank lines don't add up (see above)."
+			: r.hasMarks
+				? r.differences.length === 0
+					? "SAME: the app's outcomes agree with the Sheet's marks."
+					: `DIFFERENT: ${plural(r.differences.length, "line differs", "lines differ")} from the Sheet's marks.`
+				: "No marks to compare: read the list above against the Sheet.",
 	);
 	return out;
 }

@@ -7,7 +7,8 @@
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 const MAX_ENTRIES = 5_000;
-const MAX_TOTAL_BYTES = 400 * 1024 * 1024;
+/** A spreadsheet download of years of budget rows is a few MB unpacked; anything past this is not one. */
+export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 
 export type ZipFiles = Map<string, Buffer>;
 

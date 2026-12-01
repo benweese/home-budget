@@ -4,7 +4,15 @@
  * writes inside one.
  */
 
-import { chmodSync, existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -48,6 +56,8 @@ export interface ImportConfig {
 	readonly asOf?: string;
 	/** A local database file, when the default can't be found. */
 	readonly dbFile?: string;
+	/** The months the download should have a tab for (`YYYY-MM`, first and last), when the household says so. */
+	readonly expectedMonths?: { readonly from: string; readonly to: string };
 }
 
 /** Reads the settings from an env file's text (and nothing else: no environment variables are consulted). */
@@ -66,6 +76,17 @@ export function configFrom(env: Record<string, string>): { config?: ImportConfig
 	const household = optional("HOUSEHOLD_FILE");
 	const asOf = env["IMPORT_AS_OF"];
 	const db = optional("LOCAL_DB_FILE");
+	const first = (env["IMPORT_FIRST_MONTH"] ?? "").trim();
+	const last = (env["IMPORT_LAST_MONTH"] ?? "").trim();
+	const month = /^\d{4}-(0[1-9]|1[0-2])$/;
+	if ((first === "") !== (last === ""))
+		problems.push("IMPORT_FIRST_MONTH and IMPORT_LAST_MONTH go together: set both, or neither.");
+	else if (first !== "" && (!month.test(first) || !month.test(last)))
+		problems.push("IMPORT_FIRST_MONTH and IMPORT_LAST_MONTH must be months written YYYY-MM (like 2025-09).");
+	else if (first !== "" && first > last) problems.push("IMPORT_FIRST_MONTH is after IMPORT_LAST_MONTH.");
+	else if (first !== "" && monthsBetween(first, last) > 120)
+		problems.push("IMPORT_FIRST_MONTH to IMPORT_LAST_MONTH is more than 120 months: check the two.");
+	if (problems.length > 0) return { problems };
 	return {
 		config: {
 			importFile: expandHome(importFile),
@@ -74,10 +95,14 @@ export function configFrom(env: Record<string, string>): { config?: ImportConfig
 			reportDir: optional("REPORT_DIR") ?? DEFAULT_REPORT_DIR,
 			...(asOf === undefined || asOf === "" ? {} : { asOf }),
 			...(db === undefined ? {} : { dbFile: db }),
+			...(first === "" ? {} : { expectedMonths: { from: first, to: last } }),
 		},
 		problems,
 	};
 }
+
+const monthsBetween = (from: string, to: string): number =>
+	(Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5)) - Number(from.slice(5)) + 1;
 
 /** The nearest folder at or above `path` that is inside a git working tree (has a `.git`), or undefined. */
 export function gitRootOf(path: string): string | undefined {
@@ -107,11 +132,48 @@ export function assertOutsideRepos(path: string, what: string): void {
 	}
 }
 
-/** Creates the report folder (mode 0700) once it is known to be outside every repo. */
+/** The file the tool leaves in a report folder it made, so a later run knows the folder is its own. */
+export const REPORT_MARKER = ".budget-bob-import-reports";
+
+/**
+ * Makes the report folder (mode 0700) once it is known to be outside every repo. Only a folder this tool made is ever
+ * changed: one that already exists must be one an earlier run made (it holds the marker file), or be empty and
+ * already private. A folder with other things in it (a home folder, a downloads folder) is refused, never chmodded.
+ */
 export function ensureReportDir(dir: string): string {
 	assertOutsideRepos(dir, "The report folder");
+	if (existsSync(dir)) {
+		if (!statSync(dir).isDirectory()) throw new Error(`The report folder ${dir} isn't a folder.`);
+		if (existsSync(join(dir, REPORT_MARKER))) {
+			chmodSync(dir, 0o700);
+			return dir;
+		}
+		if (readdirSync(dir).length > 0)
+			throw new Error(
+				`The report folder ${dir} already exists and holds files this tool didn't make, so it won't write reports into it or change who can read it. Set REPORT_DIR to a new or empty folder.`,
+			);
+		if ((statSync(dir).mode & 0o077) !== 0)
+			throw new Error(
+				`The report folder ${dir} already exists, is empty, and can be read by other people on this computer. Make it private (chmod 700) or set REPORT_DIR to a new folder; the tool only changes folders it makes itself.`,
+			);
+		writeFileSync(
+			join(dir, REPORT_MARKER),
+			"Reports made by the history import. Only you can read this folder.\n",
+			{
+				mode: 0o600,
+			},
+		);
+		return dir;
+	}
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	chmodSync(dir, 0o700);
+	writeFileSync(
+		join(dir, REPORT_MARKER),
+		"Reports made by the history import. Only you can read this folder.\n",
+		{
+			mode: 0o600,
+		},
+	);
 	return dir;
 }
 

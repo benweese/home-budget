@@ -39,6 +39,10 @@ export interface CompareResult {
 	readonly differences: readonly CompareLine[];
 	/** Entries before the window or after it, not part of the run. */
 	readonly outsideWindow: number;
+	/** The bank lines in the file, and how many of them an outcome above covers. */
+	readonly bankLines: { readonly inFile: number; readonly accounted: number };
+	/** False when the bank lines in the file and those the outcomes cover don't add up (nothing may go missing). */
+	readonly reconciled: boolean;
 	readonly problems: readonly string[];
 }
 
@@ -121,7 +125,8 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 			"The household file has no bank-line words, so card lines can't be read the way the bank writes them.",
 		);
 
-	const records: ReconcileEntry[] = plan.entries.map((e) => ({
+	const records: (ReconcileEntry & { readonly plan: PlanEntry })[] = plan.entries.map((e) => ({
+		plan: e,
 		id: String(e.seq),
 		date: e.date,
 		amountCents: e.cents,
@@ -151,8 +156,6 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 		cap,
 	};
 
-	const bySeq = new Map(plan.entries.map((e) => [String(e.seq), e]));
-	const entryOf = (id: string): PlanEntry | undefined => bySeq.get(id);
 	const lines: CompareLine[] = [];
 	const push = (
 		line: Omit<CompareLine, "sheetMark" | "difference">,
@@ -173,8 +176,7 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 	for (const p of match.matched) {
 		if (seen.has(`${p.entry.id}|${p.bank.id}`)) continue;
 		seen.add(`${p.entry.id}|${p.bank.id}`);
-		const e = entryOf(p.entry.id);
-		if (!e) continue;
+		const e = p.entry.plan;
 		const how =
 			p.how === "exact"
 				? "same amount and merchant"
@@ -194,8 +196,7 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 		);
 	}
 	for (const p of match.amountDiffers) {
-		const e = entryOf(p.entry.id);
-		if (!e) continue;
+		const e = p.entry.plan;
 		const why = skippedWhy.get(p.entry.id);
 		const higher = p.diffCents > 0 ? "higher" : "lower";
 		push(
@@ -225,8 +226,7 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 	const didnt = new Map(roll.didntPost.map((d) => [d.entryId, d]));
 	const rolled = new Map(roll.moves.map((m) => [m.entryId, m]));
 	for (const x of match.extra) {
-		const e = entryOf(x.id);
-		if (!e) continue;
+		const e = x.plan;
 		const d = didnt.get(x.id);
 		if (d) {
 			push(
@@ -279,6 +279,12 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 					.map((l): CompareLine => ({ ...l, difference: "the bank has a line the Sheet has no entry for" }))
 			: []),
 	];
+	const covered = new Set(lines.flatMap((l) => (l.bank === undefined ? [] : [l.bank.id])));
+	const accounted = covered.size;
+	if (accounted !== bankLines.length)
+		problems.push(
+			`${String(bankLines.length)} bank lines are in the file but the outcomes cover ${String(accounted)}: two lines may share an id.`,
+		);
 	return {
 		window,
 		hasMarks,
@@ -286,6 +292,8 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 		counts,
 		differences,
 		outsideWindow: plan.entries.filter((e) => !inWindow(e.date)).length,
+		bankLines: { inFile: bankLines.length, accounted },
+		reconciled: accounted === bankLines.length,
 		problems,
 	};
 }

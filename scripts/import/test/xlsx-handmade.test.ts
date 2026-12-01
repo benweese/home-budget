@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { buildImportPlan, cellAt, classifyFill, serialToDate, type Sheet } from "@home-budget/core/import";
+import {
+	buildImportPlan,
+	cellAt,
+	classifyFill,
+	oneTimeCheck,
+	serialToDate,
+	type Sheet,
+} from "@home-budget/core/import";
 import { readWorkbook, tinted } from "../src/xlsx-read.ts";
-import { writeZip } from "../src/zip.ts";
+import { MAX_TOTAL_BYTES, writeZip } from "../src/zip.ts";
 
 /** A small file written by hand the way a spreadsheet program writes one: prefixed names, shared formulas, rich text. */
 const NS = 'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
 const REL = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 
 const xlsx = (parts: {
+	name?: string;
 	sheet: string;
 	styles?: string;
 	shared?: string;
@@ -18,7 +26,7 @@ const xlsx = (parts: {
 		[
 			[
 				"xl/workbook.xml",
-				`<?xml version="1.0"?><x:workbook ${NS} ${REL}>${parts.book ?? '<x:workbookPr date1904="1"/>'}<x:sheets><x:sheet name="Hand" sheetId="1" r:id="rId1"/></x:sheets></x:workbook>`,
+				`<?xml version="1.0"?><x:workbook ${NS} ${REL}>${parts.book ?? '<x:workbookPr date1904="1"/>'}<x:sheets><x:sheet name="${parts.name ?? "Hand"}" sheetId="1" r:id="rId1"/></x:sheets></x:workbook>`,
 			],
 			[
 				"xl/_rels/workbook.xml.rels",
@@ -159,5 +167,116 @@ describe("a custom palette", () => {
 			xlsx({ sheet: '<x:row r="1"><x:c r="A1" s="1"><x:v>1</x:v></x:c></x:row>', styles }),
 		);
 		expect(at(w.sheets[0], 1, 1)?.fill).toBe("123456");
+	});
+});
+
+describe("cells the file reader can't place or shouldn't trust", () => {
+	it("counts a cell with no address, and the plan fails the check for it, instead of dropping it silently", () => {
+		const w = readWorkbook(
+			xlsx({
+				sheet:
+					'<x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t>kept</x:t></x:is></x:c><x:c t="inlineStr"><x:is><x:t>lost</x:t></x:is></x:c><x:c r="??"><x:v>1</x:v></x:c></x:row>',
+			}),
+		);
+		expect(w.cellsWithoutAddress).toBe(2);
+		expect(w.sheets[0]?.cells.size).toBe(1);
+		const plan = buildImportPlan({
+			workbook: w,
+			household: { people: [] },
+			existing: { people: [], envelopes: [] },
+		});
+		expect(plan.notices).toContain(
+			"The file has 2 cells with no usable address, so the reader couldn't place them: open and re-save it.",
+		);
+		expect(oneTimeCheck(plan).problems.join(" ")).toContain("2 cells with no usable address");
+		const none = readWorkbook(xlsx({ sheet: '<x:row r="1"><x:c r="A1"><x:v>1</x:v></x:c></x:row>' }));
+		expect(none.cellsWithoutAddress).toBeUndefined();
+	});
+
+	it("refuses a stray cell far outside any budget sheet, with a message that says what to do", () => {
+		for (const far of ["XFD1048576", "A50001", "ALM1"]) {
+			const run = (): unknown =>
+				readWorkbook(xlsx({ sheet: `<x:row r="1"><x:c r="${far}"><x:v>1</x:v></x:c></x:row>` }));
+			expect(run, far).toThrow(/far outside anything a budget sheet holds/);
+			expect(run, far).toThrow(/Hand/);
+		}
+		const edge = readWorkbook(xlsx({ sheet: '<x:row r="1"><x:c r="ALL50000"><x:v>1</x:v></x:c></x:row>' }));
+		expect(edge.sheets[0]?.cells.size).toBe(1);
+	});
+
+	it("treats a note on a far cell, or on a cell with no usable address, the same way", () => {
+		const withNote = (ref: string): Buffer =>
+			writeZip(
+				(
+					[
+						[
+							"xl/workbook.xml",
+							`<?xml version="1.0"?><x:workbook ${NS} ${REL}><x:sheets><x:sheet name="Hand" sheetId="1" r:id="rId1"/></x:sheets></x:workbook>`,
+						],
+						[
+							"xl/_rels/workbook.xml.rels",
+							'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+						],
+						[
+							"xl/worksheets/sheet1.xml",
+							`<?xml version="1.0"?><x:worksheet ${NS}><x:sheetData/></x:worksheet>`,
+						],
+						[
+							"xl/worksheets/_rels/sheet1.xml.rels",
+							'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>',
+						],
+						[
+							"xl/comments1.xml",
+							`<?xml version="1.0"?><x:comments ${NS}><x:commentList><x:comment ref="${ref}"><x:text><x:t>a note</x:t></x:text></x:comment></x:commentList></x:comments>`,
+						],
+					] satisfies [string, string][]
+				).map(([name, text]) => [name, Buffer.from(text, "utf8")] as const),
+			);
+		expect(() => readWorkbook(withNote("XFD1048576"))).toThrow(/far outside/);
+		expect(readWorkbook(withNote("B2")).sheets[0]?.cells.size).toBe(1);
+		expect(readWorkbook(withNote("??")).cellsWithoutAddress).toBe(1);
+	});
+
+	it("says plainly when the XML holds a character that isn't real", () => {
+		expect(() =>
+			readWorkbook(
+				xlsx({
+					sheet: '<x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c></x:row>',
+					shared: "<x:si><x:t>bad &#x110000; text</x:t></x:si>",
+				}),
+			),
+		).toThrow(/isn't a real character/);
+	});
+});
+
+describe("a time of day typed into a settings cell", () => {
+	// Number formats 18 to 21 are the built-in times: the reader gives such a cell the kind "date" (a fraction of a day).
+	const STYLE =
+		'<x:fonts count="1"><x:font><x:sz val="11"/></x:font></x:fonts><x:cellXfs count="3"><x:xf numFmtId="0" fontId="0" fillId="0"/><x:xf numFmtId="14" fontId="0" fillId="0"/><x:xf numFmtId="20" fontId="0" fillId="0"/></x:cellXfs>';
+	const text = (ref: string, v: string): string =>
+		`<x:c r="${ref}" t="inlineStr"><x:is><x:t>${v}</x:t></x:is></x:c>`;
+	const row = (r: number, key: string, time: string): string =>
+		`<x:row r="${String(r)}">${text(`A${String(r)}`, key)}<x:c r="B${String(r)}" s="2"><x:v>${time}</x:v></x:c>${text(`C${String(r)}`, "")}<x:c r="D${String(r)}" s="1"><x:v>45901</x:v></x:c></x:row>`;
+	const sheet = `<x:row r="1">${["Key", "Value", "Label", "Effective from"].map((h, i) => text(`${"ABCD".charAt(i)}1`, h)).join("")}</x:row>${row(2, "quiet_hours_start", "0.9166666666666666")}${row(3, "quiet_hours_end", "0.25")}`;
+
+	it("is read as that time, not rejected as a bad value", () => {
+		const w = readWorkbook(xlsx({ name: "Settings", sheet, styles: STYLE, book: "" }));
+		expect(at(w.sheets[0], 2, 2)?.kind).toBe("date");
+		const plan = buildImportPlan({
+			workbook: w,
+			household: { people: [] },
+			existing: { people: [], envelopes: [] },
+		});
+		expect(plan.settings.map((x) => [x.key, x.value])).toEqual([
+			["quiet_hours_start", "22:00"],
+			["quiet_hours_end", "06:00"],
+		]);
+		expect(plan.rejected.filter((r) => r.tab === "Settings")).toEqual([]);
+	});
+});
+
+describe("a file this size isn't a spreadsheet's", () => {
+	it("keeps the zip's unpack limit at 100 MB", () => {
+		expect(MAX_TOTAL_BYTES).toBe(100 * 1024 * 1024);
 	});
 });

@@ -20,7 +20,8 @@ the review list, the check and the dry-run flag are for. Read the output before 
   repository (the script refuses a path inside one), and `.gitignore` also covers the usual names.
 - **Never writes to the spreadsheet, the bank or the live app.** The compare is a dry run. The local database is the
   only target there is. How the local data would reach the live app is a later step: this import is not a go-live path.
-- **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017).
+- **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017), and refuses to do
+  even that when it would set aside work done in the app since (see "Running it again").
 
 ## Steps
 
@@ -32,7 +33,10 @@ the review list, the check and the dry-run flag are for. Read the output before 
    `~/.config/budget-bob/`. Do not put it in this repository, even temporarily.
 3. **Make the env file.** Copy `scripts/import/import.env.example` to `~/.config/budget-bob/import.env` and fill it in:
    `IMPORT_FILE` (the download), `HOUSEHOLD_FILE`, and, for the compare, `BANK_LINES_FILE`. `REPORT_DIR` defaults to
-   `~/.config/budget-bob/reports` (created with mode 0700; every report is mode 0600).
+   `~/.config/budget-bob/reports` (created with mode 0700; every report is mode 0600). The tool only changes a folder
+   it made itself: an existing `REPORT_DIR` that holds other files, or an empty one other people can read, is refused.
+   To check that the download holds every month you expect, add `IMPORT_FIRST_MONTH` and `IMPORT_LAST_MONTH`
+   (`YYYY-MM`, for example `2025-09` and `2026-12`): a month in that range with no tab fails the check.
 4. **Make the household file.** Copy `scripts/import/household.example.json` to
    `~/.config/budget-bob/household.json` and fill in what the spreadsheet keeps in its script and not on a tab: the
    people (id, name, owner tag, role; a child has no role), the bank's words on a statement line, the money movement
@@ -65,7 +69,8 @@ the review list, the check and the dry-run flag are for. Read the output before 
 
    If the check at the end says `FAIL`, the rows **are** loaded: fix the cause and run again (a run archives the
    earlier one) before you use the app with this data. Or give the run the option `--rollback-on-fail` (after the
-   `--` in the npm command): when the check fails, nothing is saved, and the reports still say why.
+   `--` in the npm command): when the check fails, for any reason (the file, or the rows as the database holds them),
+   nothing is saved and the earlier run's rows stay live; the reports still say why.
 
 9. **Read the result** (below). The screen shows the first 25 items of each list; the full lists are in the report
    files in the report folder.
@@ -76,16 +81,21 @@ fictional download, household file and bank lines file, to try the whole thing o
 
 ## What you get
 
-**The import report**: every tab, rows in the file = loaded + rejected + left out on purpose, and each rejected or
-left-out row with its reason. Nothing disappears silently.
+**The import report**: for every tab the import reads, rows in the file = loaded + rejected + left out on purpose, and
+each rejected or left-out row with its reason. A cell the reader could not place at all (no address in the file) is
+counted and fails the check; a stray cell far outside any budget sheet stops the run with a message. Tabs the import
+does not read (the Sheet's own report tabs) are listed as "not read" with their row counts, so they are said, not hidden.
 
 **The one-time check** ends in one line, `PASS` or `FAIL`, and the exit code is non-zero on `FAIL`:
 
-1. Every row of every tab is accounted for, and the counts add up to what the file has. The count of a month tab is
+1. Every row of every tab the import reads is accounted for, and the counts add up to what the file has. The count of a month tab is
    taken from the cells the file really has in its amount rows and below its totals, so a cell the reader never
    looked at (one in a column past the month's last day, say) is counted and rejected as "outside the grid" rather
    than missed.
-2. What the database holds from this run (counts per kind, and the entries' amounts added up) is what the plan loaded.
+2. What the database holds from this run is what the plan loaded: counts per kind and the entries' amounts added up;
+   then each entry on its own (its day, amount, owner, status and envelope parts, and that a split's parts add up to
+   minus the amount); then the balances worked out again, day by day, from the rows the database holds. An entry
+   written on the wrong day, with a lost owner or lost parts, is caught even when every total still agrees.
 3. For each month tab, the end-of-day balance on every day (the opening balance plus every entry up to that day,
    envelope placeholders included because the spreadsheet counts them) is compared with the balance the file shows. A
    difference is printed in cents with the entries behind that day. The check fails, rather than passing with
@@ -94,6 +104,16 @@ left-out row with its reason. Nothing disappears silently.
    spreadsheet), or when a day has no balance (blank, an error value such as `#REF!`, not a whole number of cents)
    on a tab that has others; the days are listed. A month that doesn't open where the one before
    closed is said, but is not a failure by itself.
+4. Nothing was left unread. The check also fails when a list tab (Settings, Aliases, Recurring, Cards, Accounts,
+   Envelopes) is missing, or is there but its header row isn't found (a renamed header), or the Envelopes tab lacks one
+   of its three tables; when a setting the app needs is given by neither the file nor the household file; when a tab's
+   name looks like a month but isn't read as one (`Oct 2025 (old)`, `Dec-2026`, `12/2026`: rename it "October 2025");
+   and when a month is missing between the first and last month tab (or from the `IMPORT_FIRST_MONTH` to
+   `IMPORT_LAST_MONTH` range, when you set one).
+
+The last line says exactly what was checked. `PASS: ...` means the file and the database were both checked.
+`PASS (database not checked): ...` (a preview with `--no-write`, or `import:check` before anything was loaded) means
+only the file was; it is not a statement about the database. The exit code is `0` for both, `1` for `FAIL`.
 
 **The review list** is what needs a person's eye, printed after every run: tags that look like a known tag, splits
 that don't add up, two owner tags on one entry, notes and bank lines that match no merchant (or a suspect one such as a
@@ -103,23 +123,43 @@ lone "and"), and cells with a fill colour it doesn't know. Nothing in it was cha
 lines, and says what it would do with every one in plain words: matched, added, amount differs, not at bank, or didn't
 post. Where the download kept the cell marks, each outcome is set beside the mark the spreadsheet gave the cell
 (dark fill = cleared, underline = added by reconcile, yellow = amount changed to the bank's) and every difference is
-listed; where it did not, the outcomes come in month-tab order to compare by eye. `npm run import:compare` exits
-non-zero if it found a difference; `npm run import:run` prints the compare but its exit code follows the check alone.
+listed; where it did not, the outcomes come in month-tab order to compare by eye. The compare ends with
+`Bank lines: N in the file, N accounted for`; if they don't match it fails. `npm run import:compare` exits `1` if it
+found a difference or the bank lines don't add up, and `3` if the file keeps no marks on its cells (nothing could be
+compared automatically: it prints every outcome to read by eye); `npm run import:run` prints the compare but its exit
+code follows the check alone.
 
-Exit codes: `0` fine, `1` the check failed (or the compare found a difference), `2` it could not run (a guard, a
-missing file, a database that isn't migrated).
+Exit codes: `0` fine, `1` the check failed (or the compare found a difference, or a re-run was refused, see below),
+`2` it could not run (a guard, a missing file, a database that isn't migrated or that another program holds), `3` the
+compare had nothing to compare with.
 
 ## Running it again
 
-Re-running is safe. Every row an import writes has an id starting `imp-<run>-`. A re-run archives every active `imp-`
-row (never deleting) and writes the new file's rows under the next run number, so nothing is doubled and a changed
-file replaces the old one. Rows the app or you made have other ids and are never touched. The same holds for the pieces
-that have no id: a setting an import wrote is marked `[import imp-N]` in its notes and a weekly envelope amount it wrote
-has an audit line; those are updated, and one you made yourself is kept and listed. A setting or weekly amount an
-earlier import wrote that the new file no longer has can't be deleted (Settings and weekly amounts are never deleted);
-the run lists it.
+Every row an import writes has an id starting `imp-<run>-`. A re-run archives every active `imp-` row (never
+deleting) and writes the new file's rows under the next run number, so nothing is doubled and a changed file replaces
+the old one. Rows the app or you made have other ids and are not archived. The same holds for the pieces that have no
+id: a setting an import wrote is marked `[import imp-N]` in its notes, and what the import wrote (a setting's value, a
+weekly amount) is recorded in the audit log; those are updated, and one you made yourself is kept and listed. A setting
+or weekly amount an earlier import wrote that the new file no longer has can't be deleted (Settings and weekly amounts
+are never deleted); the run lists it.
 
-The whole load is one transaction: if the database refuses any row, nothing is saved.
+**A re-run refuses to throw away work done in the app.** Archiving the earlier import's rows would put aside anything
+changed on top of them, so before it archives anything the run looks, and stops (exit `1`, nothing changed, with the
+reasons in words) when:
+
+- an imported entry was changed in the app after the import (its updated time is not its created time);
+- something the app made points at an imported row: an entry that points at an imported recurring item, a roll state
+  on an imported entry, a bank pull log line on an imported account;
+- an imported setting, or a weekly envelope amount, no longer has the value the import wrote (or the audit log has no
+  record of what it wrote, so it can't be told).
+
+To go ahead anyway, add `--force-rerun` (after the `--` in the npm command). Nothing is deleted even then: the earlier
+rows are archived, and the run prints what it set aside.
+
+The whole load is one transaction, and it reads what it needs (the latest run, the people and envelopes the plan is
+built from, and the checks above) after it holds the database's write lock: if the database refuses any row, nothing
+is saved. If another program holds the database (`wrangler dev` does while it runs), the run waits a few seconds,
+then says to stop it and try again, without changing anything.
 
 ## How it reads the download
 
@@ -138,10 +178,17 @@ The whole load is one transaction: if the database refuses any row, nothing is s
 - **Envelope placeholders** (amounts the spreadsheet puts in the grid to hold back an envelope's weekly money) are left
   out on purpose: the app works out the envelope reserve itself. The check still counts them in the balances.
 - **List tabs** (aliases, recurring items, settings, cards, accounts, envelope moves) are found by their header names
-  wherever they sit on the tab. The settings that live in the spreadsheet's script, not on a tab, come from the
+  wherever they sit on the tab; a tab or table that isn't found fails the check (it would otherwise be a silent gap).
+  A time of day in a Settings cell (`quiet_hours_start`) is read whether it is typed as text or formatted as a time.
+  An account's "as of" is read as wall-clock time in the household time zone and stored as the UTC moment (a day with
+  no time becomes noon that day); without a time zone in the household file it is read as UTC, and the report says so.
+  An amount typed as text accepts `1,234.50`, `$20`, `(20.00)` and `-3`; a comma that is not a thousands separator
+  (`12,50`, `1,2,3`) is rejected, never guessed. The settings that live in the spreadsheet's script, not on a tab, come from the
   household file; the settings the app needs that neither gave are listed.
-- **Reconcile mode:** the app always starts in `dry-run`, whatever the spreadsheet says. The import never switches
-  anything on.
+- **Reconcile mode:** when the Settings tab has a `reconcile_mode` row, the app is given `dry-run` whatever that row
+  says, and the report notices say when the Sheet's was different. The import never switches anything on. When the tab
+  has no such row, nothing is written for it: the check fails (the app needs the setting), and the pages won't open
+  until it is set.
 - **The day of the download** is the day the file says it was saved (in the household time zone), or `IMPORT_AS_OF`
   in the env file, and decides which unmarked cells are planned and which are charged.
 
@@ -171,4 +218,5 @@ The whole load is one transaction: if the database refuses any row, nothing is s
   (and `dev-morticia` for the Member), then follow the local steps in `apps/worker/CLAUDE.md`. Local only; never in
   production, where real subjects are set.
 - Only xlsx files that Excel and the spreadsheet's download produce are supported: no encrypted files, no macros, no zip64,
-  and the reader refuses a file that unpacks past its size limits.
+  and the reader refuses a file that unpacks past 100 MB, a tab with a cell past row 50,000 or column 1,000, and an XML
+  character that isn't a real one.

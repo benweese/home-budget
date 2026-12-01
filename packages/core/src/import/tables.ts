@@ -5,7 +5,7 @@
  * or a row skipped on purpose with a reason: nothing disappears.
  */
 
-import { isIsoDate, parseIsoDate, type IsoDate } from "../dates.ts";
+import { instantInZone, isIsoDate, parseIsoDate, type IsoDate } from "../dates.ts";
 import {
 	addressOf,
 	cellAt,
@@ -14,6 +14,7 @@ import {
 	sheetExtent,
 	textOf,
 	exactCents,
+	moneyText,
 	type Cell,
 	type Sheet,
 } from "./workbook.ts";
@@ -120,12 +121,10 @@ export function cellCents(cell: Cell | undefined): number | undefined {
 	if (cell === undefined || isBlank(cell)) return undefined;
 	if (cell.kind === "number") return exactCents(Number(cell.value));
 	if (cell.kind !== "text") return undefined;
-	const t = String(cell.value).replace(/[$,\s]/g, "");
-	const neg = /^\((.*)\)$/.exec(t);
-	const body = neg?.[1] ?? t;
-	if (!/^-?\d*\.?\d+$/.test(body)) return undefined;
-	const n = exactCents(Number(body));
-	return n === undefined ? undefined : neg ? -n : n;
+	const money = moneyText(String(cell.value));
+	if (money === undefined) return undefined;
+	const n = exactCents(Number(money.plain));
+	return n === undefined ? undefined : money.negative ? -n : n;
 }
 
 const outcome = (tab: string, row: number, label: string, reason: string): Outcome => ({
@@ -509,7 +508,12 @@ export function parseSettings(sheet: Sheet, dates1904 = false): Parsed<SettingIm
 			const m = /^(\d{1,2}):(\d{2})$/.exec(t);
 			if (m && Number(m[1]) <= 23 && Number(m[2]) <= 59)
 				value = `${(m[1] ?? "").padStart(2, "0")}:${m[2] ?? ""}`;
-			else if (valueCell?.kind === "number" && Number(valueCell.value) >= 0 && Number(valueCell.value) < 1) {
+			else if (
+				// A cell formatted as a time reads as a date (its number format has hours); its value is a fraction of a day.
+				(valueCell?.kind === "number" || valueCell?.kind === "date") &&
+				Number(valueCell.value) >= 0 &&
+				Number(valueCell.value) < 1
+			) {
 				const minutes = Math.round(Number(valueCell.value) * 1440);
 				value = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 			}
@@ -626,16 +630,35 @@ export interface AccountImport {
 
 export const ACCOUNT_HEADERS = ["Account", "Kind", "Balance", "Available", "As of"] as const;
 
-function momentOf(cell: Cell | undefined, dates1904: boolean): string | undefined {
+/** A day and a time of day on the household's clock, as the UTC moment the database stores. */
+function stampOf(day: IsoDate, hour: number, minute: number, timeZone: string | undefined): string {
+	if (timeZone === undefined) {
+		const two = (n: number): string => String(n).padStart(2, "0");
+		return `${day}T${two(hour)}:${two(minute)}:00Z`;
+	}
+	return instantInZone(day, hour, minute, timeZone)
+		.toISOString()
+		.replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * The bank's "as of" as a UTC moment. A spreadsheet keeps wall-clock time with no zone, so a time of day is read on
+ * the household's clock (`timeZone`) and a day with no time becomes noon of that day there: the day never moves.
+ * With no time zone to go by the time is read as UTC (a day alone as noon UTC), and the plan says so.
+ */
+function momentOf(
+	cell: Cell | undefined,
+	dates1904: boolean,
+	timeZone: string | undefined,
+): string | undefined {
 	if (cell === undefined || isBlank(cell)) return undefined;
 	if (cell.kind === "date" || cell.kind === "number") {
 		const serial = Number(cell.value);
 		const day = serialToDate(serial, dates1904);
 		if (day === undefined) return undefined;
-		const secs = Math.round((serial - Math.floor(serial)) * 86400);
-		const hh = String(Math.floor(secs / 3600)).padStart(2, "0");
-		const mm = String(Math.floor((secs % 3600) / 60)).padStart(2, "0");
-		return `${day}T${hh}:${mm}:00Z`;
+		const secs = Math.min(86399, Math.round((serial - Math.floor(serial)) * 86400));
+		if (secs === 0) return stampOf(day, 12, 0, timeZone);
+		return stampOf(day, Math.floor(secs / 3600), Math.floor((secs % 3600) / 60), timeZone);
 	}
 	const t = String(cell.value).trim();
 	// Only a moment that names its own zone is read as one; anything else is a day (never the computer's zone).
@@ -645,10 +668,10 @@ function momentOf(cell: Cell | undefined, dates1904: boolean): string | undefine
 		if (!Number.isNaN(d)) return new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");
 	}
 	const day = cellDate(cell, dates1904);
-	return day === undefined ? undefined : `${day}T00:00:00Z`;
+	return day === undefined ? undefined : stampOf(day, 12, 0, timeZone);
 }
 
-export function parseAccounts(sheet: Sheet, dates1904 = false): Parsed<AccountImport> {
+export function parseAccounts(sheet: Sheet, dates1904 = false, timeZone?: string): Parsed<AccountImport> {
 	const table = findTable(sheet, ACCOUNT_HEADERS);
 	if (!table) return { rows: [], rejected: [], skipped: [], dataRows: 0, missing: "no Accounts table found" };
 	const rows: AccountImport[] = [];
@@ -668,7 +691,7 @@ export function parseAccounts(sheet: Sheet, dates1904 = false): Parsed<AccountIm
 		}
 		const balance = cellCents(tableCell(sheet, table, r, "Balance"));
 		const available = cellCents(tableCell(sheet, table, r, "Available"));
-		const asOf = momentOf(tableCell(sheet, table, r, "As of"), dates1904);
+		const asOf = momentOf(tableCell(sheet, table, r, "As of"), dates1904, timeZone);
 		rows.push({
 			row: r,
 			name,

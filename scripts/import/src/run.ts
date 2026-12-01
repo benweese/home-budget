@@ -22,9 +22,10 @@ import {
 	reviewList,
 	reviewText,
 	type CheckResult,
-	type DatabaseCounts,
+	type ExistingFacts,
 	type HouseholdFacts,
 	type ImportPlan,
+	type Workbook,
 } from "@home-budget/core/import";
 import { isIsoDate, type BankItem } from "@home-budget/core";
 import { fakeBankLinesCsv, fakeHousehold, fakeSheetDownload } from "@home-budget/mocks";
@@ -33,11 +34,14 @@ import {
 	applyPlan,
 	findLocalDb,
 	ImportRolledBack,
+	isLockedError,
 	latestRun,
 	missingTables,
 	openDb,
+	readConsistent,
 	readCounts,
 	readExisting,
+	RerunRefused,
 	type ApplyResult,
 } from "./db.ts";
 import {
@@ -65,11 +69,13 @@ export interface Context {
 	/** The shell's variables (only checked for Cloudflare credentials). */
 	readonly shellEnv: Readonly<Record<string, string | undefined>>;
 	readonly now: Date;
+	/** How long to wait for another program that holds the database (default 5 seconds; a test passes a short one). */
+	readonly busyTimeoutMs?: number;
 }
 
 export interface Outcome {
-	/** 0 = fine, 1 = the check failed, 2 = it couldn't run. */
-	readonly exitCode: 0 | 1 | 2;
+	/** 0 = fine, 1 = the check failed (or the compare found a difference), 2 = it couldn't run, 3 = nothing could be compared. */
+	readonly exitCode: 0 | 1 | 2 | 3;
 	readonly lines: readonly string[];
 	/** Report files written (absolute paths). */
 	readonly files: readonly string[];
@@ -151,7 +157,7 @@ function load(ctx: Context, needBankLines: boolean): Loaded {
 }
 
 function openLocal(ctx: Context, config: ImportConfig): DatabaseSync {
-	const db = openDb(findLocalDb(ctx.repoRoot, config.dbFile));
+	const db = openDb(findLocalDb(ctx.repoRoot, config.dbFile), ctx.busyTimeoutMs);
 	const missing = missingTables(db);
 	if (missing.length > 0) {
 		db.close();
@@ -162,17 +168,21 @@ function openLocal(ctx: Context, config: ImportConfig): DatabaseSync {
 	return db;
 }
 
-function planOf(loaded: Loaded, existing: ReturnType<typeof readExisting>): ImportPlan {
-	const given = loaded.config.asOf;
-	if (given !== undefined && !isIsoDate(given))
+/** Reads the download (outside any database transaction: it is only a file). */
+function readDownload(loaded: Loaded): Workbook {
+	return readWorkbook(readFileSync(loaded.config.importFile));
+}
+
+function planFrom(loaded: Loaded, workbook: Workbook, existing: ExistingFacts): ImportPlan {
+	const asOf = loaded.config.asOf;
+	if (asOf !== undefined && !isIsoDate(asOf))
 		throw new Error("IMPORT_AS_OF in the env file must be a day written YYYY-MM-DD.");
-	const asOf = given;
-	const workbook = readWorkbook(readFileSync(loaded.config.importFile));
 	return buildImportPlan({
 		workbook,
 		household: loaded.household,
 		existing,
 		...(asOf === undefined ? {} : { asOf }),
+		...(loaded.config.expectedMonths === undefined ? {} : { expectedMonths: loaded.config.expectedMonths }),
 	});
 }
 
@@ -186,6 +196,11 @@ function applyWords(a: ApplyResult): string[] {
 	out.push(
 		`Written: ${String(a.settingsWritten)} settings, ${String(a.weeklyWritten)} weekly amounts, ${String(a.peopleAdded)} people, ${String(a.envelopesAdded)} envelopes (the rest are this run's rows).`,
 	);
+	if (a.forced.length > 0)
+		out.push(
+			"Forced re-run (--force-rerun): these were set aside, not deleted (the earlier rows are archived):",
+			...a.forced.map((f) => `  ${f}`),
+		);
 	for (const k of a.kept) out.push(`Kept: ${k}`);
 	for (const s of a.stale) out.push(`Left: ${s}`);
 	return out;
@@ -199,6 +214,10 @@ export function runCommand(cmd: Command, ctx: Context): Outcome {
 		if (cmd === "fixture") return fixture(ctx);
 		return cmd === "run" ? doRun(ctx) : cmd === "check" ? doCheck(ctx) : doCompare(ctx);
 	} catch (e) {
+		if (isLockedError(e))
+			return fail([
+				"The local database is in use by another program (is wrangler dev running?). Stop wrangler dev and try again. Nothing was changed.",
+			]);
 		if (e instanceof Error) return fail([e.message]);
 		return fail(["The import stopped for a reason it couldn't name."]);
 	}
@@ -208,7 +227,7 @@ export function runCommand(cmd: Command, ctx: Context): Outcome {
 function optionsOf(cmd: Command): readonly string[] {
 	switch (cmd) {
 		case "run":
-			return ["--no-write", "--rollback-on-fail"];
+			return ["--no-write", "--rollback-on-fail", "--force-rerun"];
 		case "fixture":
 			return ["--out", "--mismatch"];
 		default:
@@ -230,37 +249,63 @@ function assertKnownOptions(cmd: Command, argv: readonly string[]): void {
 function doRun(ctx: Context): Outcome {
 	const loaded = load(ctx, false);
 	const preview = ctx.argv.includes("--no-write");
+	const rollback = ctx.argv.includes("--rollback-on-fail");
 	const stamp = stampOf(ctx.now);
+	const workbook = readDownload(loaded);
 	let db: DatabaseSync | undefined;
 	try {
 		db = preview ? undefined : openLocal(ctx, loaded.config);
-		const existing = db ? readExisting(db) : { people: [], envelopes: [] };
-		const plan = planOf(loaded, existing);
 		const lines: string[] = [];
-		let counts: DatabaseCounts | undefined;
+		// What the transaction saw: the plan it built, and the check it ran on the rows it had just written.
+		const seen: { plan?: ImportPlan; check?: CheckResult } = {};
 		let rolledBack = false;
+		let plan: ImportPlan;
 		if (db) {
 			try {
 				const applied = applyPlan(
 					db,
-					plan,
+					(existing) => {
+						seen.plan = planFrom(loaded, workbook, existing);
+						return seen.plan;
+					},
 					ctx.now,
-					ctx.argv.includes("--rollback-on-fail")
-						? (d, a) => oneTimeCheck(plan, readCounts(d, a.run)).pass
-						: undefined,
+					{
+						forceRerun: ctx.argv.includes("--force-rerun"),
+						keep: (d, a) => {
+							const c = oneTimeCheck(a.plan, readCounts(d, a.run));
+							seen.check = c;
+							return !rollback || c.pass;
+						},
+					},
 				);
-				counts = readCounts(db, applied.run);
+				plan = applied.plan;
 				lines.push(...applyWords(applied), "");
 			} catch (e) {
-				if (!(e instanceof ImportRolledBack)) throw e;
+				if (e instanceof RerunRefused)
+					return {
+						exitCode: 1,
+						lines: [
+							"Not re-running: the earlier import has been changed in the app since it was loaded.",
+							...e.reasons.map((r) => `  ${r}`),
+							"A re-run archives the earlier import's rows, so these would no longer be live. Nothing was changed.",
+							"If that is what you want, run it again with --force-rerun (nothing is deleted: the old rows are archived, and the run says what it set aside).",
+						],
+						files: [],
+					};
+				if (!(e instanceof ImportRolledBack) || seen.plan === undefined) throw e;
+				plan = seen.plan;
 				rolledBack = true;
 				lines.push(
 					"The check failed and --rollback-on-fail was given, so NOTHING was saved to the local database.",
 					"",
 				);
 			}
-		} else lines.push("Preview only (--no-write): nothing was written to the database.", "");
-		const check = oneTimeCheck(plan, counts);
+		} else {
+			plan = planFrom(loaded, workbook, { people: [], envelopes: [] });
+			lines.push("Preview only (--no-write): nothing was written to the database.", "");
+		}
+		// The check that was run on the database rows (also after a rollback: it is the one that failed), or the file alone.
+		const check = seen.check ?? oneTimeCheck(plan);
 		const review = reviewList(plan, loaded.household, loaded.bankLines);
 		const compare =
 			loaded.bankLines.length > 0
@@ -297,12 +342,16 @@ function doRun(ctx: Context): Outcome {
 
 function doCheck(ctx: Context): Outcome {
 	const loaded = load(ctx, false);
+	const workbook = readDownload(loaded);
 	let db: DatabaseSync | undefined;
 	try {
 		db = openLocal(ctx, loaded.config);
-		const plan = planOf(loaded, readExisting(db));
-		const run = latestRun(db);
-		const check: CheckResult = oneTimeCheck(plan, run === 0 ? undefined : readCounts(db, run));
+		const open = db;
+		const { run, check } = readConsistent(open, () => {
+			const plan = planFrom(loaded, workbook, readExisting(open));
+			const run = latestRun(open);
+			return { run, check: oneTimeCheck(plan, run === 0 ? undefined : readCounts(open, run)) };
+		});
 		const lines = [
 			run === 0
 				? "No import has been loaded yet: the database part of the check is skipped."
@@ -321,17 +370,25 @@ function doCheck(ctx: Context): Outcome {
 
 function doCompare(ctx: Context): Outcome {
 	const loaded = load(ctx, true);
-	const plan = planOf(loaded, { people: [], envelopes: [] });
+	const plan = planFrom(loaded, readDownload(loaded), { people: [], envelopes: [] });
 	const compare = reconcileCompare({ plan, household: loaded.household, bankLines: loaded.bankLines });
 	const file = join(loaded.reportDir, `compare-report-${stampOf(ctx.now)}.txt`);
 	writePrivate(file, compareText(compare, { limit: 0 }));
+	const nothingCompared = !compare.hasMarks;
 	const lines = [
 		...compareText(compare, { limit: SCREEN_LIMIT }),
+		...(nothingCompared
+			? [
+					"Nothing was compared automatically: the file keeps no marks on the cells, so there is no Sheet outcome to set the app's beside (exit code 3). Read the list above against the Sheet.",
+				]
+			: []),
 		...loaded.notes.map((n) => `Note: ${n}`),
 		"",
 		`Full report (only you can read it): ${file}`,
 	];
-	return { exitCode: compare.differences.length > 0 ? 1 : 0, lines, files: [file] };
+	// Nothing may go missing: a difference or bank lines that don't add up is 1; no marks to compare with is 3.
+	const exitCode = compare.differences.length > 0 || !compare.reconciled ? 1 : nothingCompared ? 3 : 0;
+	return { exitCode, lines, files: [file] };
 }
 
 /** The household file's JSON for the fake household (the shape `household.example.json` shows). */

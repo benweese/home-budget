@@ -68,6 +68,16 @@ describe("parseBankLines", () => {
 		expect(parseBankLines(csv).items.map((i) => i.amountCents)).toEqual([123450, -2000, -50, -300, 705]);
 	});
 
+	it("refuses a decimal comma and a comma list instead of reading them as thousands", () => {
+		const r = parseBankLines(
+			`${header}2026-01-01,a,"12,50",\n2026-01-01,b,"1,2,3",\n2026-01-01,c,"1,234",\n2026-01-01,d,"(-5)",\n`,
+		);
+		expect(r.items.map((i) => i.amountCents)).toEqual([123400]);
+		expect(r.problems).toHaveLength(3);
+		expect(r.problems[0]).toContain('the amount "12,50" isn\'t a non-zero number');
+		expect(r.problems[1]).toContain('"1,2,3"');
+	});
+
 	it("rejects zero, three-decimal, empty and text amounts with the line number", () => {
 		const csv = `${header}2026-01-01,a,0,\n2026-01-01,b,1.234,\n2026-01-01,c,,\n2026-01-01,d,abc,\n`;
 		const r = parseBankLines(csv);
@@ -109,6 +119,24 @@ describe("parseBankLines", () => {
 			"id,date,description,amount\nA1,2026-01-01,a,-1\nA1,2026-01-01,b,-2\n,2026-01-01,c,-3\n",
 		);
 		expect(r.items.map((i) => i.id)).toEqual(["A1", "bank-2", "bank-3"]);
+	});
+
+	it("never gives two lines the same id: a numbered fallback skips ids the file names itself", () => {
+		const r = parseBankLines(
+			"id,date,description,amount\n,2026-01-01,a,-1\nbank-1,2026-01-01,b,-2\nbank-3,2026-01-01,c,-3\nbank-3,2026-01-01,d,-4\n,2026-01-01,e,-5\n",
+		);
+		const ids = r.items.map((i) => i.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(ids.slice(1, 3)).toEqual(["bank-1", "bank-3"]);
+		expect(r.problems).toEqual([]);
+	});
+
+	it("says when a quote is never closed, names the row it opened on, and does not load what it swallowed", () => {
+		const r = parseBankLines(`${header}2026-01-01,a,-1,\n2026-01-02,"b,-2,\n2026-01-03,c,-3,\n`);
+		expect(r.items.map((i) => i.description)).toEqual(["a"]);
+		expect(r.problems).toEqual([
+			"Bank lines row 3: a quote opened here is never closed, so this row and everything after it was not read.",
+		]);
 	});
 
 	it("reads a US date with a lone CR line end and rejects a three-digit day", () => {

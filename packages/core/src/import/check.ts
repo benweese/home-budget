@@ -2,7 +2,8 @@
  * The one-time check: after a load, prove nothing was lost or changed on the way from the download to the app.
  *   1. Every row of every tab is accounted for: loaded, rejected with a reason, or left out on purpose with a reason,
  *      and those add up to the rows the file has.
- *   2. What the database holds matches what the plan loaded, per kind of row.
+ *   2. What the database holds matches what the plan loaded: per kind of row, entry by entry (day, amount, owner,
+ *      status, split), and the balances worked out again from the database's own rows.
  *   3. For each month tab, the end-of-day balance on every day (opening balance plus everything up to that day) is
  *      worked out from the loaded entries and compared with the balance the file shows. A difference is printed in
  *      cents with the entries behind it.
@@ -12,7 +13,7 @@
 import type { IsoDate } from "../dates.ts";
 import { formatMoney } from "../format.ts";
 import { monthDay, type MonthTab } from "./grid.ts";
-import { unreadFillsSentence, type ImportPlan, type TabCount } from "./plan.ts";
+import { unreadFillsSentence, type ImportPlan, type PlanEntry, type TabCount } from "./plan.ts";
 
 export interface DayDifference {
 	readonly tab: string;
@@ -49,8 +50,23 @@ export interface CountCheck {
 	readonly ok: boolean;
 }
 
+/** One entry as the database holds it (what the check reads back), by the number the run gave it. */
+export interface DatabaseEntry {
+	/** The entry's position in the plan (the number at the end of its id). */
+	readonly seq: number;
+	readonly date: string;
+	readonly cents: number;
+	readonly owner: string;
+	readonly status: string;
+	/** How many envelope parts the entry has, and what they add up to (a spend's parts add up to minus the amount). */
+	readonly partsCount: number;
+	readonly partsCents: number;
+}
+
 /** What the database holds, by kind, for the rows this run loaded. */
 export interface DatabaseCounts {
+	/** Every entry of this run, one by one. */
+	readonly entryRows: readonly DatabaseEntry[];
 	readonly entries: number;
 	/** The entries' amounts added up, in cents. */
 	readonly entryCents: number;
@@ -72,6 +88,10 @@ export interface CheckResult {
 		readonly ok: boolean;
 	}[];
 	readonly balances: readonly BalanceCheck[];
+	/** Entries the database holds differently from the plan (or not at all), in words; empty when no database was read. */
+	readonly databaseEntries: readonly string[];
+	/** The balances worked out again from the database's own entries, day by day, for the tabs that have balances. */
+	readonly databaseBalances: readonly BalanceCheck[];
 	/** Where a month's opening balance isn't the month before's closing balance (said, not failed). */
 	readonly continuity: readonly string[];
 	/** Things to know about this run that don't fail it (in words). */
@@ -79,7 +99,9 @@ export interface CheckResult {
 	readonly problems: readonly string[];
 }
 
-const DB_KEYS: readonly (keyof DatabaseCounts)[] = [
+type CountKey = Exclude<keyof DatabaseCounts, "entryRows">;
+
+const DB_KEYS: readonly CountKey[] = [
 	"entries",
 	"entryCents",
 	"aliases",
@@ -90,7 +112,7 @@ const DB_KEYS: readonly (keyof DatabaseCounts)[] = [
 	"movements",
 ];
 
-const labelOf = (k: keyof DatabaseCounts): string => {
+const labelOf = (k: CountKey): string => {
 	switch (k) {
 		case "entries":
 			return "entries";
@@ -111,7 +133,7 @@ const labelOf = (k: keyof DatabaseCounts): string => {
 	}
 };
 
-const countOf = (counts: DatabaseCounts, k: keyof DatabaseCounts): number => {
+const countOf = (counts: DatabaseCounts, k: CountKey): number => {
 	switch (k) {
 		case "entries":
 			return counts.entries;
@@ -135,6 +157,15 @@ const countOf = (counts: DatabaseCounts, k: keyof DatabaseCounts): number => {
 /** The rows the plan says it loaded, by kind. */
 export function plannedCounts(plan: ImportPlan): DatabaseCounts {
 	return {
+		entryRows: plan.entries.map((e) => ({
+			seq: e.seq,
+			date: e.date,
+			cents: e.cents,
+			owner: e.owner,
+			status: e.status,
+			partsCount: e.parts.length,
+			partsCents: e.parts.reduce((sum, p) => sum + p.cents, 0),
+		})),
 		entries: plan.entries.length,
 		entryCents: plan.entries.reduce((sum, e) => sum + e.cents, 0),
 		aliases: plan.aliases.length,
@@ -146,7 +177,19 @@ export function plannedCounts(plan: ImportPlan): DatabaseCounts {
 	};
 }
 
-function balanceCheck(tab: MonthTab, plan: ImportPlan): BalanceCheck {
+interface DayRow {
+	readonly date: string;
+	readonly address: string;
+	readonly cents: number;
+	readonly note: string;
+	readonly how: string;
+}
+
+/**
+ * Day by day, the opening balance plus the rows up to the day, against the balance the file shows. The plan's
+ * placeholders count too: the Sheet counts them, the app works them out.
+ */
+function balanceCheck(tab: MonthTab, plan: ImportPlan, rows: readonly DayRow[]): BalanceCheck {
 	const have = tab.eodCents.filter((c) => c !== null).length;
 	if (have === 0)
 		return {
@@ -156,17 +199,16 @@ function balanceCheck(tab: MonthTab, plan: ImportPlan): BalanceCheck {
 			blankDays: [],
 			differences: [],
 		};
-	const perDay = new Map<number, { address: string; cents: number; note: string; how: string }[]>();
-	const add = (d: number, row: { address: string; cents: number; note: string; how: string }): void => {
+	const perDay = new Map<number, DayRow[]>();
+	const add = (d: number, row: DayRow): void => {
 		perDay.set(d, [...(perDay.get(d) ?? []), row]);
 	};
-	for (const e of plan.entries) {
-		if (e.tab === tab.tab)
-			add(Number(e.date.slice(8, 10)), { address: e.address, cents: e.cents, note: e.note, how: "loaded" });
-	}
+	const prefix = `${String(tab.year).padStart(4, "0")}-${String(tab.monthIndex + 1).padStart(2, "0")}-`;
+	for (const r of rows) if (r.date.startsWith(prefix)) add(Number(r.date.slice(8, 10)), r);
 	for (const p of plan.placeholders) {
 		if (p.tab === tab.tab)
 			add(Number(p.date.slice(8, 10)), {
+				date: p.date,
 				address: p.address,
 				cents: p.cents,
 				note: p.name,
@@ -189,12 +231,57 @@ function balanceCheck(tab: MonthTab, plan: ImportPlan): BalanceCheck {
 				fileCents,
 				appCents: running,
 				differenceCents: fileCents - running,
-				entries: today,
+				entries: today.map(({ address, cents, note, how }) => ({ address, cents, note, how })),
 			});
 		}
 	});
 	const blankDays = tab.eodCents.flatMap((c, i) => (c === null ? [i + 1] : []));
 	return { tab: tab.tab, compared, blankDays, differences };
+}
+
+const planRows = (plan: ImportPlan, tab: MonthTab): DayRow[] =>
+	plan.entries
+		.filter((e) => e.tab === tab.tab)
+		.map((e) => ({ date: e.date, address: e.address, cents: e.cents, note: e.note, how: "loaded" }));
+
+/** The database's entries one by one against the plan's, and the rule that a split's parts add up to the amount. */
+function entryDifferences(plan: ImportPlan, rows: readonly DatabaseEntry[]): string[] {
+	const out: string[] = [];
+	const bySeq = new Map<number, DatabaseEntry>();
+	for (const r of rows) {
+		if (bySeq.has(r.seq)) out.push(`the database has entry number ${String(r.seq)} twice`);
+		bySeq.set(r.seq, r);
+	}
+	const where = (e: PlanEntry): string => `${e.tab} ${e.address}`;
+	for (const e of plan.entries) {
+		const r = bySeq.get(e.seq);
+		if (r === undefined) {
+			out.push(`${where(e)} is not in the database`);
+			continue;
+		}
+		if (r.date !== e.date)
+			out.push(`${where(e)}: the database has the day ${r.date}, the file's is ${e.date}`);
+		if (r.cents !== e.cents)
+			out.push(`${where(e)}: the database has ${String(r.cents)} cents, the file's is ${String(e.cents)}`);
+		if (r.owner !== e.owner)
+			out.push(`${where(e)}: the database has the owner "${r.owner}", the file's is "${e.owner}"`);
+		if (r.status !== e.status)
+			out.push(`${where(e)}: the database has the status "${r.status}", the file's is "${e.status}"`);
+		const partsCents = e.parts.reduce((sum, p) => sum + p.cents, 0);
+		if (r.partsCount !== e.parts.length || r.partsCents !== partsCents)
+			out.push(
+				`${where(e)}: the database has ${String(r.partsCount)} envelope parts adding to ${String(r.partsCents)} cents, the file's give ${String(e.parts.length)} adding to ${String(partsCents)}`,
+			);
+		if (r.partsCount > 0 && r.partsCents !== -r.cents)
+			out.push(
+				`${where(e)}: the database's envelope parts add up to ${String(r.partsCents)} cents but the amount is ${String(r.cents)}`,
+			);
+	}
+	const known = new Set(plan.entries.map((e) => e.seq));
+	for (const r of rows)
+		if (!known.has(r.seq))
+			out.push(`the database has an entry (number ${String(r.seq)}) the file didn't give`);
+	return out;
 }
 
 /** Runs the check. `database` is what was read back from the local database after the load (omit to skip step 2). */
@@ -224,7 +311,13 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 				`The database holds ${String(r.found)} for ${r.what} from this run but the file gave ${String(r.expected)}.`,
 			);
 
-	const balances = plan.monthTabs.map((t) => balanceCheck(t, plan));
+	const balances = plan.monthTabs.map((t) => balanceCheck(t, plan, planRows(plan, t)));
+	for (const p of plan.listProblems) problems.push(p);
+	if (plan.missingSettings.length > 0)
+		problems.push(
+			`Settings the app needs that neither the file nor the household file gave: ${plan.missingSettings.join(", ")}.`,
+		);
+	for (const m of plan.missingMonths) problems.push(`No tab for ${m}, ${plan.monthRangeNote}.`);
 	if (plan.monthTabs.length === 0)
 		problems.push("The file has no month tab that could be read, so no balance was checked.");
 	else if (plan.entries.length === 0) problems.push("No entries were loaded from the month tabs.");
@@ -256,7 +349,43 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 			);
 		}
 	});
+	const databaseEntries = database ? entryDifferences(plan, database.entryRows) : [];
+	if (databaseEntries.length > 0)
+		problems.push(
+			`${String(databaseEntries.length)} difference${databaseEntries.length === 1 ? "" : "s"} between the entries in the database and the file's, entry by entry (the first: ${databaseEntries[0] ?? ""}).`,
+		);
+	const databaseBalances = database
+		? plan.monthTabs.flatMap((t) => {
+				const rows: DayRow[] = database.entryRows.map((r) => {
+					const e = plan.entries.at(r.seq);
+					return {
+						date: r.date,
+						address: e?.address ?? `entry ${String(r.seq)}`,
+						cents: r.cents,
+						note: e?.note ?? "",
+						how: "in the database",
+					};
+				});
+				const b = balanceCheck(t, plan, rows);
+				return b.compared > 0 ? [b] : [];
+			})
+		: [];
+	for (const b of databaseBalances)
+		if (b.differences.length > 0)
+			problems.push(
+				`${b.tab}: ${String(b.differences.length)} day${b.differences.length === 1 ? "" : "s"} where the balance worked out from the entries in the database isn't the balance in the file.`,
+			);
 	const unreadFills = [...plan.otherFills.values()].reduce((sum, c) => sum + c, 0);
 	const notes = unreadFills === 0 ? [] : [unreadFillsSentence(unreadFills, plan.otherFills.size)];
-	return { pass: problems.length === 0, counts, database: dbRows, balances, continuity, notes, problems };
+	return {
+		pass: problems.length === 0,
+		counts,
+		database: dbRows,
+		balances,
+		databaseEntries,
+		databaseBalances,
+		continuity,
+		notes,
+		problems,
+	};
 }

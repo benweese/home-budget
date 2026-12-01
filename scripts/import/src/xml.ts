@@ -44,10 +44,17 @@ const escaped = (c: string): string => {
 	}
 };
 
+/** A numeric character reference as the character, or a plain-words error when it names no character at all. */
+function character(code: number): string {
+	if (!Number.isInteger(code) || code < 0 || code > 0x10ffff)
+		throw new Error("XML: a character reference isn't a real character, so the file can't be read");
+	return String.fromCodePoint(code);
+}
+
 function decode(s: string): string {
 	return s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, ent: string) => {
-		if (ent.startsWith("#x")) return String.fromCodePoint(parseInt(ent.slice(2), 16));
-		if (ent.startsWith("#")) return String.fromCodePoint(parseInt(ent.slice(1), 10));
+		if (ent.startsWith("#x")) return character(parseInt(ent.slice(2), 16));
+		if (ent.startsWith("#")) return character(parseInt(ent.slice(1), 10));
 		return named(ent);
 	});
 }
