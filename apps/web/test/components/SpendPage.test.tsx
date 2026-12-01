@@ -27,6 +27,9 @@ async function check(amount: string, note = "shoes", extra: { day?: string; enve
 	await page.getByRole("button", { name: "Check" }).click();
 }
 
+const optionsIn = (root: HTMLElement): string[] =>
+	[...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.text);
+
 const heading = (name: string) => page.getByRole("heading", { name });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -46,6 +49,11 @@ test("home: the title, the Updated line, the form, the envelopes, the next payda
 	await expect.element(page.getByText("of $245.00")).toBeVisible();
 	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
 	await expect.element(heading("Needs a note")).toBeVisible();
+});
+
+test("the envelope dropdown lists the admin's own private envelope, by name", async () => {
+	const { root } = await open({ as: "admin" });
+	expect(optionsIn(root)).toContain("Gomez's train set");
 });
 
 test("headings go h1, then h2s in reading order; no level is skipped", async () => {
@@ -128,17 +136,17 @@ test("with large text the envelope cards wrap instead of squeezing, and nothing 
 	}
 });
 
-test("the envelope select lists No envelope, then every open envelope, from the view model", async () => {
+test("the envelope select lists No envelope, then every open envelope she may use, from the view model", async () => {
 	const { root } = await open();
-	const options = [...root.querySelectorAll("select option")].map((o) => o.textContent);
-	expect(options).toEqual([
+	expect(optionsIn(root)).toEqual([
 		"No envelope",
 		"Groceries",
 		"Shopping",
 		"Eating out",
-		expect.any(String),
-		expect.any(String),
+		"Uncle Fester's gift",
 	]);
+	// Gomez's private envelope is not offered to her, though its card shows as Private.
+	expect(root.textContent).toContain("Private");
 });
 
 test("pick a day offers a native date input within the view model's limits", async () => {
@@ -368,13 +376,13 @@ test("Needs a note: each row has a labelled box and Save; a saved row leaves and
 	const { root } = await open();
 	const rows = () => root.querySelectorAll(".spend-note-row");
 	expect(rows().length).toBe(2);
-	const box = page.getByLabelText(/^What was the Venmo payment for\?/);
+	const box = page.getByLabelText(/^What was the Venmo payment for\? \(sent \$20\.00/);
 	await expect.element(box).toBeVisible();
-	await page.getByRole("button", { name: /^Save note for Venmo/ }).click();
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
 	await expect.element(page.getByText("Type what it was for.")).toBeVisible();
 	expect(rows().length).toBe(2);
 	await box.fill("swim lessons");
-	await page.getByRole("button", { name: /^Save note for Venmo/ }).click();
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
 	await expect.element(page.getByText("Saved: Venmo - swim lessons")).toBeVisible();
 	expect(rows().length).toBe(1);
 	expect(document.activeElement?.getAttribute("role")).toBe("status");
@@ -382,12 +390,13 @@ test("Needs a note: each row has a labelled box and Save; a saved row leaves and
 
 test("Needs a note: saving the last row leaves the confirmation and 'That's all of them.'", async () => {
 	await open();
-	await page.getByLabelText(/^What was the Venmo payment for\?/).fill("rent share");
-	await page.getByRole("button", { name: /^Save note for Venmo/ }).click();
+	await expect.element(page.getByText("What were these Venmo payments for?")).toBeVisible();
+	await page.getByLabelText(/^What was the Venmo payment for\? \(sent/).fill("rent share");
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
 	await expect.element(page.getByText(/^Saved: Venmo - rent share/)).toBeVisible();
-	await page.getByLabelText(/^What was the Zelle payment for\?/).fill("rent share");
-	await page.getByRole("button", { name: /^Save note for Zelle/ }).click();
-	await expect.element(page.getByText(/^Saved: Zelle - rent share/)).toBeVisible();
+	await page.getByLabelText(/^What was the Venmo payment for\? \(received/).fill("rent share");
+	await page.getByRole("button", { name: /^Save note for Venmo, received/ }).click();
+	await expect.element(page.getByText(/^Saved: Venmo - rent share/)).toBeVisible();
 	await expect.element(page.getByText("That's all of them.")).toBeVisible();
 });
 
