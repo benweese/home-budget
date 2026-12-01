@@ -33,7 +33,8 @@ part of WCAG, so nothing here is described as "compliant".
 - Amounts and cards wrap at the largest text sizes; nothing truncates.
 - People's avatars are decoration: the name is always written beside them, the picture is hidden from screen
   readers (`aria-hidden`), it is never the only way to tell people apart, it uses system colours and a visible ring in
-  forced colours, and it follows the page under Smart Invert (nothing special, as for icons).
+  forced colours, and it follows the page under Smart Invert (nothing special: inline SVG does invert there, and the
+  shape and ring stay readable).
 
 ### Interaction
 

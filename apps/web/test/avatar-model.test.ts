@@ -17,6 +17,27 @@ describe("initialsOf", () => {
 		expect(initialsOf("𝓐lice")).toBe("𝓐");
 	});
 
+	it("takes the first letter or number of each word, skipping punctuation: (Bob) is B", () => {
+		expect(initialsOf("(Bob)")).toBe("B");
+		expect(initialsOf("“Bob” -Smith")).toBe("BS");
+		expect(initialsOf("2nd Street")).toBe("2S");
+	});
+
+	it("upper-cases first, then takes one whole letter: ß is S, not SS", () => {
+		expect(initialsOf("ßeta")).toBe("S");
+		expect(initialsOf("ßeta ßeta")).toBe("SS");
+	});
+
+	it("keeps a letter with its accent together, composed or not", () => {
+		expect(initialsOf("e\u0301mile")).toBe("E\u0301");
+	});
+
+	it("never splits a flag or a family emoji, which have no letter to prefer", () => {
+		expect(initialsOf("🇨🇦")).toBe("🇨🇦");
+		expect(initialsOf("👨‍👩‍👧 Bob")).toBe("👨‍👩‍👧B");
+		expect(Array.from(initialsOf("🇨🇦")).length).toBe(2);
+	});
+
 	it("is a question mark for no name at all, so the badge is never empty", () => {
 		expect(initialsOf("")).toBe("?");
 		expect(initialsOf("   ")).toBe("?");

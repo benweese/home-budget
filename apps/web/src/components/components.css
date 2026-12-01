@@ -295,6 +295,8 @@
    Contrast makes it stronger. Smart Invert: nothing special (ADR 0010); the badge inverts with the page it sits on. */
 .hb-avatar {
 	flex: none;
+	-webkit-user-select: none;
+	user-select: none;
 	width: 2rem;
 	height: 2rem;
 	vertical-align: middle;
@@ -377,5 +379,20 @@
 	}
 	.hb-avatar-cut {
 		stroke: Canvas;
+	}
+	/* Inside a button the badge sits on the button's colours, so it uses the button's. */
+	.hb-button .hb-avatar-disc {
+		fill: ButtonFace;
+		stroke: ButtonText;
+	}
+	.hb-button .hb-avatar-glyph,
+	.hb-button .hb-avatar-initials {
+		fill: ButtonText;
+	}
+	.hb-button .hb-avatar-line {
+		stroke: ButtonText;
+	}
+	.hb-button .hb-avatar-cut {
+		stroke: ButtonFace;
 	}
 }

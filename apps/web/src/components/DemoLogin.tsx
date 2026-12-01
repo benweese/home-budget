@@ -53,15 +53,20 @@ export function DemoLogin({
 	people,
 	current,
 	onChoose = loginAs,
+	youAre = true,
 }: {
 	people: readonly DemoPerson[];
 	current: Role;
 	onChoose?: (person: DemoPerson) => void;
+	/** Say who the demo is being used as. The app header turns it off: its "Signed in as" line already says so. */
+	youAre?: boolean;
 }) {
 	const who = people.find((p) => p.as === current)?.name;
 	return (
 		<div class="demo-login" role="group" aria-label="Demo login">
-			{who !== undefined && <p class="demo-login-note">{`Demo data. You are ${who}.`}</p>}
+			{who !== undefined && (
+				<p class="demo-login-note">{youAre ? `Demo data. You are ${who}.` : "Demo data."}</p>
+			)}
 			<div class="demo-login-buttons">
 				{people.map((p) => (
 					<DemoLoginButton key={p.as} person={p} onChoose={onChoose} />
@@ -92,5 +97,7 @@ export function DemoLoginBar({ load = demoState }: { load?: () => Promise<DemoSt
 			live = false;
 		};
 	}, [load]);
-	return state === undefined ? null : <DemoLogin people={state.people} current={state.current} />;
+	return state === undefined ? null : (
+		<DemoLogin people={state.people} current={state.current} youAre={false} />
+	);
 }

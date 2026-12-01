@@ -10,6 +10,9 @@ const people: readonly DemoPerson[] = [
 	{ as: "member", id: "morticia", name: "Morticia", avatar: "badge-2" },
 ];
 
+const [gomezPerson, morticiaPerson] = people;
+if (gomezPerson === undefined || morticiaPerson === undefined) throw new Error("two demo people");
+
 afterEach(() => {
 	history.replaceState(null, "", "/");
 });
@@ -26,6 +29,13 @@ test("one button per person, named 'Log in as <name>', and a line saying who the
 	await expect.element(page.getByRole("button", { name: "Log in as Gomez" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Log in as Morticia" })).toBeVisible();
 	await expect.element(page.getByText("Demo data. You are Morticia.")).toBeVisible();
+});
+
+test("with the signed-in line in the header the note is just 'Demo data.', not a second 'You are ...'", () => {
+	const root = mount(
+		<DemoLogin people={people} current="member" onChoose={() => undefined} youAre={false} />,
+	);
+	expect(root.querySelector(".demo-login-note")?.textContent).toBe("Demo data.");
 });
 
 test("pressing a button hands over that person; the other one stays available", async () => {
@@ -48,15 +58,15 @@ test("both buttons are 44px targets and the group has a name", async () => {
 });
 
 test("the address goes to / as that person and keeps the other mock switches", () => {
-	expect(loginUrl(people[0] as DemoPerson, "?mock=stale&as=member&now=2026-12-05T15:00:00Z")).toBe(
+	expect(loginUrl(gomezPerson, "?mock=stale&as=member&now=2026-12-05T15:00:00Z")).toBe(
 		"/?mock=stale&as=admin&now=2026-12-05T15%3A00%3A00Z",
 	);
-	expect(loginUrl(people[1] as DemoPerson, "")).toBe("/?as=member");
+	expect(loginUrl(morticiaPerson, "")).toBe("/?as=member");
 });
 
 test("one button on its own: the visible text is the name it is announced by, and pressing hands over the person", async () => {
 	const choose = vi.fn();
-	const root = mount(<DemoLoginButton person={people[0] as DemoPerson} onChoose={choose} />);
+	const root = mount(<DemoLoginButton person={gomezPerson} onChoose={choose} />);
 	expect(root.querySelector("button")?.textContent).toBe("Log in as Gomez");
 	await page.getByRole("button", { name: "Log in as Gomez" }).click();
 	expect(choose).toHaveBeenCalledExactlyOnceWith({
@@ -92,7 +102,7 @@ test("a person with no avatar gets initials on the button, same size, and the bu
 	const nobody: DemoPerson = { as: "member", id: "morticia", name: "Morticia", avatar: null };
 	const root = mount(
 		<>
-			<DemoLoginButton person={people[0] as DemoPerson} onChoose={() => undefined} />
+			<DemoLoginButton person={gomezPerson} onChoose={() => undefined} />
 			<DemoLoginButton person={nobody} onChoose={() => undefined} />
 		</>,
 	);

@@ -12,6 +12,19 @@ describe("avatar styles", () => {
 		expect(forced).toMatch(/\.hb-avatar-cut \{\s*stroke: Canvas;/);
 	});
 
+	it("forced colours: a badge inside a button uses the button's own system colours", () => {
+		expect(forced).toMatch(/\.hb-button \.hb-avatar-disc \{\s*fill: ButtonFace;\s*stroke: ButtonText;/);
+		expect(forced).toMatch(
+			/\.hb-button \.hb-avatar-glyph,\s*\.hb-button \.hb-avatar-initials \{\s*fill: ButtonText;/,
+		);
+		expect(forced).toMatch(/\.hb-button \.hb-avatar-line \{\s*stroke: ButtonText;/);
+		expect(forced).toMatch(/\.hb-button \.hb-avatar-cut \{\s*stroke: ButtonFace;/);
+	});
+
+	it("the badge can't be selected, so a drag over a name doesn't pick up the initials", () => {
+		expect(css).toMatch(/\.hb-avatar \{[^}]*-webkit-user-select: none;\s*user-select: none;/);
+	});
+
 	it("the six badge colours are the tokens, and nothing in the avatar rules is a literal colour", () => {
 		for (let n = 1; n <= 6; n++)
 			expect(css).toContain(`--hb-avatar-tone: var(--hb-color-avatar${String(n)});`);

@@ -17,14 +17,30 @@ export interface AvatarPerson {
 /** How many badge colours there are: one per built-in avatar (the CSS has `--hb-color-avatar1` to `avatar6`; a test checks the count). */
 export const TONE_COUNT = AVATAR_KEYS.length;
 
-/** The first letter of the first two words of a name, upper-case: "Wednesday Addams" → "WA", "gomez" → "G". "?" for no name. */
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The first whole character the reader sees (a flag, a family emoji or a letter with its accent is one). */
+function firstGrapheme(text: string): string {
+	for (const part of segmenter.segment(text)) return part.segment;
+	return "";
+}
+
+/**
+ * One word's initial: its first letter or number (so "(Bob)" is "B"), upper-cased and then cut to one whole character
+ * ("ß" upper-cases to "SS", which is one initial: "S"). A word with no letter or number (an emoji) gives its first
+ * whole character.
+ */
+function initialOfWord(word: string): string {
+	const at = word.search(/[\p{L}\p{N}]/u);
+	if (at < 0) return firstGrapheme(word);
+	return firstGrapheme(word.slice(at).toLocaleUpperCase("en-US"));
+}
+
+/** The initial of each of the first two words of a name: "Wednesday Addams" → "WA", "gomez" → "G". "?" for no name. */
 export function initialsOf(name: string): string {
 	const words = name.split(/\s+/).filter((word) => word !== "");
-	const letters = words
-		.slice(0, 2)
-		.map((word) => Array.from(word).at(0) ?? "")
-		.join("");
-	return letters === "" ? "?" : letters.toLocaleUpperCase("en-US");
+	const letters = words.slice(0, 2).map(initialOfWord).join("");
+	return letters === "" ? "?" : letters;
 }
 
 /** The badge colour (0 to 5) of a person with no avatar key: a stable pick from their id. */
