@@ -6,8 +6,17 @@
  */
 
 import { batch, signal } from "@preact/signals";
-import { reconcilePage, runFilterOf, type ReconcileAction, type RunFilter } from "@home-budget/core";
-import type { ReconcileSnapshot } from "@home-budget/core";
+import {
+	dateInZone,
+	HISTORY_PAGE,
+	needsItemIds,
+	reconcilePage,
+	runFilterOf,
+	type ReconcileAction,
+	type ReconcilePageView,
+	type ReconcileSnapshot,
+	type RunFilter,
+} from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 
@@ -23,9 +32,9 @@ export type Notice =
 	| { readonly kind: "refused"; readonly text: string }
 	| { readonly kind: "problem"; readonly text: string };
 
-/** Where focus goes after an item leaves the list: a row (its first button), or the status box. */
+/** Where focus goes after a press: the status box, a row (its first button), or "No, keep it". */
 export interface FocusTarget {
-	/** An item id (its row), `<item id>#no` (the "No, keep it" button) or "status" (the status box). */
+	/** "status" (the status box), an item id (its row's first button) or `<item id>#no` (the "No, keep it" button). */
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
 	readonly seq: number;
@@ -41,6 +50,8 @@ const messageOf = (error: unknown, fallback: string): string =>
 export function createReconcileController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal<RunFilter>("all");
+	/** How many runs the history shows: a page, then more each time "Show more" is pressed. */
+	const historyLimit = signal(HISTORY_PAGE);
 	/** The item and button whose answer is on its way. */
 	const pressed = signal<{ readonly itemId: string; readonly action: ReconcileAction } | undefined>(
 		undefined,
@@ -54,11 +65,33 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	/** The request id of each item + button press that hasn't been answered yet: a retry of it reuses it, so it writes once. */
 	const requestIds = new Map<string, string>();
 
-	const view = (snapshot: ReconcileSnapshot) => reconcilePage(snapshot, source.now(), filter.value);
+	/** The last view built, kept for as long as nothing it reads has changed (a press or a keystroke elsewhere re-renders). */
+	let memo:
+		| {
+				readonly snapshot: ReconcileSnapshot;
+				readonly filter: RunFilter;
+				readonly limit: number;
+				readonly today: string;
+				readonly view: ReconcilePageView;
+		  }
+		| undefined;
 
-	/** The ids of the items on screen, in the order they show. */
-	const itemIds = (snapshot: ReconcileSnapshot): string[] =>
-		reconcilePage(snapshot, source.now()).needs.groups.flatMap((g) => g.items.map((i) => i.id));
+	const view = (snapshot: ReconcileSnapshot): ReconcilePageView => {
+		const now = source.now();
+		const today = dateInZone(now, snapshot.timeZone);
+		const limit = historyLimit.value;
+		if (
+			memo?.snapshot === snapshot &&
+			memo.filter === filter.value &&
+			memo.limit === limit &&
+			memo.today === today
+		) {
+			return memo.view;
+		}
+		const built = reconcilePage(snapshot, now, filter.value, limit);
+		memo = { snapshot, filter: filter.value, limit, today, view: built };
+		return built;
+	};
 
 	const moveFocus = (id: string): void => {
 		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
@@ -94,7 +127,15 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	};
 
 	const setFilter = (value: string): void => {
-		filter.value = runFilterOf(value);
+		batch(() => {
+			filter.value = runFilterOf(value);
+			historyLimit.value = HISTORY_PAGE;
+		});
+	};
+
+	/** Shows another page of runs. Focus stays on the button that asked: it is still there, and says how many are shown. */
+	const showMore = (): void => {
+		historyLimit.value += HISTORY_PAGE;
 	};
 
 	const cancelConfirm = (itemId: string): void => {
@@ -116,7 +157,6 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		const key = `${itemId}|${action}`;
 		const requestId = requestIds.get(key) ?? makeRequestId();
 		requestIds.set(key, requestId);
-		const before = itemIds(current.snapshot);
 		batch(() => {
 			confirming.value = undefined;
 			pressed.value = { itemId, action };
@@ -127,27 +167,28 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 			// The press was answered (done or refused): the next press of this button is a new one.
 			requestIds.delete(key);
 			const fresh = await refresh();
-			const still = fresh !== undefined && itemIds(fresh).includes(itemId);
+			// Worked out once for this press, from the list as it is now.
+			const still = fresh !== undefined && needsItemIds(fresh).includes(itemId);
 			const words = result.message;
 			batch(() => {
 				notice.value =
 					result.kind === "done"
 						? { kind: "done", text: fresh === undefined ? `${words}${BEHIND}` : words }
 						: { kind: "refused", text: words };
-				if (fresh === undefined) {
+				if (result.kind === "done" || !still) {
+					// The words are in the status box, and the pressed button is usually gone: read them there.
 					moveFocus("status");
-				} else if (!still) {
-					// The item is gone: on to the next one down, else the one before, else the status box.
-					const after = before.slice(before.indexOf(itemId) + 1).find((id) => itemIds(fresh).includes(id));
-					const earlier = before
-						.slice(0, before.indexOf(itemId))
-						.reverse()
-						.find((id) => itemIds(fresh).includes(id));
-					moveFocus(after ?? earlier ?? "status");
+				} else if (action === "drop") {
+					// Refused, but the item is still listed: its "Yes, drop it" question is gone, so go back to "Drop this?".
+					moveFocus(itemId);
 				}
 			});
 		} catch (error) {
-			notice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
+			batch(() => {
+				notice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
+				// Nothing changed and the item is still listed; a failed "Yes, drop it" took its question away.
+				if (action === "drop") moveFocus(itemId);
+			});
 		} finally {
 			pressed.value = undefined;
 		}
@@ -156,6 +197,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	return {
 		load,
 		filter,
+		historyLimit,
 		pressed,
 		confirming,
 		notice,
@@ -165,6 +207,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		start,
 		refresh,
 		setFilter,
+		showMore,
 		cancelConfirm,
 		press,
 	};

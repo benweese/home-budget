@@ -13,26 +13,35 @@ It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `r
    (on the household's clock), live or dry run, whether it worked, its counts, and its balance check ("The bank is $12.50
    lower than the record."). A dry run that worked is a **warning** (it wrote nothing). A run that failed says only
    "The latest bank pull failed." (or "The bank connection needs a new login."): what the bank said stays on the server.
-2. **Needs you.** The four lists from [MR-103](./money-rules): Didn't post, Drop this?, Not at bank and Amount differs. Each item
-   shows what it is for, the day, the amount (money in has a plus), why it is here in words, how long it has waited, and who
-   added it (a name with an avatar) when a person did.
+2. **Needs you.** The entries that have a button, from the lists in [MR-103](./money-rules): Didn't post and Drop this?. Each
+   item shows what it is for, the day, the amount (money in has a plus), why it is here in words, how long it has waited, and who
+   added it (a name with an avatar) when a person did. "N items need you." counts only these, so "Nothing needs you." is
+   reachable. In dry-run mode a line says the lists come from the last live run.
    - **Didn't post:** Still coming, Skip this one, Ended.
    - **Drop this?:** one button that asks first: "Yes, drop it" or "No, keep it".
-   - **Not at bank** and **Amount differs** have no button; Amount differs shows the bank's amount and what it was.
-     Each button's name includes the item, e.g. "Still coming: Thing's manicure, Mon, Nov 23". Nothing is deleted: Skip, Ended and
+   - Each button's name includes the item, e.g. "Still coming: Thing's manicure, Mon, Nov 23". Nothing is deleted: Skip, Ended and
      Drop archive.
-3. **History.** Every run, newest first, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons)
-   narrows it: All, Live, Dry runs, Failed runs, each with its count. It also narrows the **Bank pulls** table (one line per
-   account per pull, a real table with a caption and column and row headers). The last run and the needs-you list never change
-   with the filter.
+3. **For your information.** Not at bank and Amount differs have no button, so they are listed in their own card, never counted
+   in "Needs you". Amount differs shows the bank's amount and what it was. Every entry's age reads the same way everywhere:
+   "Dated today.", "Dated 3 days ago." or "Dated in 3 days.".
+4. **History.** The newest 25 runs, dry runs marked "Dry run" in words and a dashed border. A filter (native radio buttons, "Show
+   runs") narrows it: All, Live, Dry runs, Failed runs, each with its count. "Show more" (a native button) adds 25 more runs; the
+   status line says "Showing 25 of 60 runs." (of the runs under the filter) and focus stays on the button, which stays on the
+   page and says "All runs are shown." when there are no more. The **Bank pulls** table (one line per account per pull, a real
+   table with a caption and column and row headers) lists the pulls of the runs shown. The filter starts the list over at 25. The
+   last run and the lists of entries never change with the filter.
+
+The Worker sends every run and pull; nothing is cut off on the server. The page words only the runs it shows, so a history of
+thousands of runs stays quick (core's view model sorts and counts them, and words 25).
 
 ## What a press says
 
 The "Needs you" card has a status box that is on the page before it has any words, so what a press says is announced:
 "Saving…", then the plain-words answer (done, or why it was refused), or "Nothing changed" with the reason when the server
-couldn't be reached (a retry of the same press writes once, because it reuses the press's request id). When the item is gone,
-focus moves to the next item's first button, else the one before it, else the status box ("Nothing needs you.").
-If the list can't be read again after a press, the rows stay with "The list below may be out of date" and Try again.
+couldn't be reached (a retry of the same press writes once, because it reuses the press's request id). After a press that
+worked, focus moves to the status box (the pressed button usually leaves with its row), as it does after Undo and Move money.
+If a "Yes, drop it" is refused or can't reach the server and the item is still listed, focus goes back to its "Drop this?"
+button; if the item is gone, to the status box. If the list can't be read again after a press, the rows stay with "The list below may be out of date" and Try again.
 
 ## Not built yet
 

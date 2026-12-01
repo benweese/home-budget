@@ -987,10 +987,20 @@ describe("the Reconcile page (MR-106)", () => {
 				["Still coming", "Skip this one", "Ended"],
 			],
 			["Drop this?", "Cobweb subscription box", "$18.00", "Gone for 9 days.", ["Drop this?"]],
+		]);
+		// Only entries with a button count; the two with none are listed for reading, never counted.
+		expect(items.needs.count).toBe(3);
+		expect(items.needs.text).toBe("3 items need you.");
+		expect(
+			items.info.groups.flatMap((g) =>
+				g.items.map((i) => [i.kindLabel, i.label, i.amountText, i.ageText, i.actions.map((a) => a.label)]),
+			),
+		).toEqual([
 			["Not at bank", "Hardware store", "$27.60", "Dated 8 days ago.", []],
 			["Amount differs", "Electric company", "$142.18", "Dated 2 days ago.", []],
 		]);
-		expect(items.needs.groups.at(3)?.items.at(0)?.amounts).toEqual({
+		expect(items.info.count).toBe(2);
+		expect(items.info.groups.at(1)?.items.at(0)?.amounts).toEqual({
 			nowText: "$142.18",
 			wasText: "$140.00",
 		});
@@ -998,6 +1008,13 @@ describe("the Reconcile page (MR-106)", () => {
 		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "failed").history.rows).toHaveLength(1);
 		// A clean run, no runs, and a failed latest pull.
 		expect(reconcilePage(reconcileSnapshot("clean"), demoNow).needs.text).toBe("Nothing needs you.");
+		// A long history shows the newest 25 and says how many there are.
+		expect(items.history).toMatchObject({
+			total: 5,
+			shown: 5,
+			hasMore: false,
+			statusText: "Showing 5 of 5 runs.",
+		});
 		expect(reconcilePage(reconcileSnapshot("none"), demoNow).noRuns).toBe(true);
 		expect(reconcilePage(reconcileSnapshot("failed"), demoNow).lastRun).toMatchObject({
 			tone: "bad",

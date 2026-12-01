@@ -127,23 +127,37 @@ test("a dry run is a warning and is marked Dry run in words", async () => {
 	expect(root.querySelector(".rec-tag--dry")?.textContent).toBe("Dry run");
 });
 
-test("reconcile off: says so, with a warning icon, and the lists are said to come from the last live run", async () => {
+test("reconcile off: says so, with a warning icon, and says nothing about a dry run", async () => {
 	const { root } = await open(
 		{},
 		changed((s) => ({ ...s, mode: "off" })),
 	);
 	await ready();
 	await expect.element(page.getByText("Off: bank pulls aren't running.")).toBeVisible();
+	expect(root.textContent).not.toContain("a dry run writes nothing");
+	expect(root.querySelector(".rec-needs-note")).toBeNull();
+	expect(root.querySelector(".rec-mode .hb-icon")).not.toBeNull();
+});
+
+test("the dry-run setting says the lists come from the last live run", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({ ...s, mode: "dry-run" })),
+	);
+	await ready();
+	await expect
+		.element(page.getByText("Dry run: runs report what they would do and write nothing."))
+		.toBeVisible();
 	await expect
 		.element(page.getByText("These come from the last live run: a dry run writes nothing."))
 		.toBeVisible();
-	expect(root.querySelector(".rec-mode .hb-icon")).not.toBeNull();
+	expect(root.querySelectorAll(".rec-needs-note")).toHaveLength(1);
 });
 
 test("items that need the admin: every kind, in words, with the buttons its kind offers and no others", async () => {
 	const { root } = await open();
 	await ready();
-	await expect.element(page.getByText("5 items need you.")).toBeVisible();
+	await expect.element(page.getByText("3 items need you.")).toBeVisible();
 	expect([...root.querySelectorAll("h3")].map((h) => h.textContent.replace(/\s+/g, " ").trim())).toEqual([
 		"Didn't post (2)",
 		"Drop this? (1)",
@@ -194,6 +208,31 @@ test("items that need the admin: every kind, in words, with the buttons its kind
 	}
 });
 
+test("Not at bank and Amount differs sit under For your information: no button, and they are not counted", async () => {
+	const { root } = await open();
+	await ready();
+	const info = root.querySelector(".rec-info");
+	expect(info?.querySelector("h2")?.textContent).toBe("For your information");
+	expect(info?.textContent).toContain("They don't count as needing you.");
+	expect([...(info?.querySelectorAll(".rec-item-label") ?? [])].map((l) => l.textContent)).toEqual([
+		"Hardware store",
+		"Electric company",
+	]);
+	expect(info?.querySelectorAll("button")).toHaveLength(0);
+	expect(root.querySelector(".rec-needs")?.textContent).not.toContain("Hardware store");
+});
+
+test("only read-only entries listed: 'Nothing needs you.' still shows", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({ ...s, needsAdmin: { ...s.needsAdmin, didntPost: [], dropAsks: [] } })),
+	);
+	await ready();
+	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
+	expect(root.querySelector(".rec-info")).not.toBeNull();
+	expect(root.querySelectorAll(".rec-needs .rec-item")).toHaveLength(0);
+});
+
 test("the page's structure: one h1, h2 sections, h3 groups, a status box that exists before any words", async () => {
 	const { root } = await open();
 	await ready();
@@ -201,6 +240,7 @@ test("the page's structure: one h1, h2 sections, h3 groups, a status box that ex
 	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
 		"Last run",
 		"Needs you",
+		"For your information",
 		"History",
 	]);
 	const box = statusBox(root);
@@ -267,12 +307,12 @@ test("history: every run newest first with dry runs marked, and a real table of 
 test("the run filter: native radios; each choice narrows the runs and pulls, and says how many are shown", async () => {
 	const { root } = await open();
 	await ready();
-	const group = page.getByRole("group", { name: "Show" });
+	const group = page.getByRole("group", { name: "Show runs" });
 	await expect.element(group).toBeVisible();
 	await expect.element(page.getByRole("radio", { name: "All runs (5)" })).toBeChecked();
 	await expect.element(page.getByText("Showing 5 of 5 runs.")).toBeVisible();
 	await page.getByRole("radio", { name: "Dry runs (2)" }).click();
-	await expect.element(page.getByText("Showing 2 of 5 runs.")).toBeVisible();
+	await expect.element(page.getByText("Showing 2 of 2 runs.")).toBeVisible();
 	expect(root.querySelectorAll(".rec-run")).toHaveLength(2);
 	expect(root.querySelectorAll("tbody tr")).toHaveLength(6);
 	await page.getByRole("radio", { name: "Failed runs (1)" }).click();
@@ -283,6 +323,66 @@ test("the run filter: native radios; each choice narrows the runs and pulls, and
 	// The last run and the needs-you list don't change with the filter.
 	expect(items(root)).toHaveLength(5);
 	expect(root.querySelector(".rec-last")?.textContent).toContain("Live run, today, 3:00 AM");
+});
+
+/** The mock's snapshot with `count` runs (a minute apart, each with a pull), for a long history. */
+const withRuns = (count: number) =>
+	changed((s) => {
+		const template = s.runs.at(0);
+		const pullTemplate = s.pulls.at(0);
+		if (template === undefined || pullTemplate === undefined) throw new Error("the mock has runs");
+		const runs = Array.from({ length: count }, (_, i) => ({
+			...template,
+			id: `long-${String(i)}`,
+			startedAt: new Date(Date.UTC(2026, 10, 1, 0, 0) + i * 60_000).toISOString(),
+		}));
+		const pulls = runs.map((r) => ({
+			...pullTemplate,
+			id: `${r.id}-pull`,
+			runId: r.id,
+			pulledAt: r.startedAt,
+		}));
+		return { ...s, runs, pulls };
+	});
+
+test("a long history shows the newest 25 runs, and Show more adds 25 more with focus staying on the button", async () => {
+	const { root } = await open({}, withRuns(60));
+	await ready();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(25);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(25);
+	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
+	const more = page.getByRole("button", { name: "Show more" });
+	await more.click();
+	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(50);
+	expect(document.activeElement?.textContent).toBe("Show more");
+	await more.click();
+	await expect.element(page.getByText("Showing 60 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(60);
+	// Nothing is left to show: the button stays (so focus isn't lost), says why, and does nothing.
+	expect(document.activeElement?.textContent).toBe("Show more");
+	const last = root.querySelector<HTMLElement>(".rec-more button");
+	expect(last?.getAttribute("aria-disabled")).toBe("true");
+	await expect.element(page.getByText("All runs are shown.")).toBeVisible();
+	await more.click({ force: true });
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(60);
+});
+
+test("changing the filter starts the history over at one page, and a short history has no Show more", async () => {
+	const { root } = await open({}, withRuns(60));
+	await ready();
+	await page.getByRole("button", { name: "Show more" }).click();
+	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
+	await page.getByRole("radio", { name: /^Live runs/ }).click();
+	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(25);
+});
+
+test("a short history has no Show more", async () => {
+	const { root } = await open();
+	await ready();
+	await expect.element(page.getByText("Showing 5 of 5 runs.")).toBeVisible();
+	expect(root.querySelector(".rec-more")).toBeNull();
 });
 
 test("a filter with nothing in it says so, and the pulls say so too", async () => {
@@ -301,7 +401,7 @@ test("a filter with nothing in it says so, and the pulls say so too", async () =
 // ---------------------------------------------------------------------------------------------------------------
 // The buttons
 
-test("Skip this one: the status says it in words, the item is gone, and focus moves to the next item's first button", async () => {
+test("Skip this one: the status says it in words, the item is gone, and focus moves to the status box", async () => {
 	const { root } = await open();
 	await ready();
 	await page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }).click();
@@ -314,30 +414,50 @@ test("Skip this one: the status says it in words, the item is gone, and focus mo
 		"Hardware store",
 		"Electric company",
 	]);
-	await expect.element(page.getByText("4 items need you.")).toBeVisible();
-	await expect
-		.poll(() => document.activeElement?.getAttribute("aria-label"))
-		.toBe("Still coming: Gomez's dividends, Wed, Nov 25");
+	await expect.element(page.getByText("2 items need you.")).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
 	expect(statusBox(root).textContent).toContain("Skipped.");
 });
 
-test("Still coming: the item leaves Didn't post (its roll starts over) and focus moves on", async () => {
+test("Still coming: the item leaves Didn't post (its roll starts over) and focus moves to the status box", async () => {
 	const { root } = await open();
 	await ready();
 	await page.getByRole("button", { name: "Still coming: Thing's manicure, Mon, Nov 23" }).click();
 	await expect.element(page.getByText("Okay, it's still coming. It will roll forward again.")).toBeVisible();
 	expect(labelsOf(root)).not.toContain("Thing's manicure");
 	expect(root.querySelector(".rec-group h3")?.textContent).toContain("Didn't post (1)");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
 });
 
-test("Ended: the item is archived and the page says the recurring item ends", async () => {
-	const { root } = await open();
+test("Ended: the item is archived, the recurring item ends the day before its Monday, and focus moves to the status box", async () => {
+	await page.viewport(1280, 900);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ReconcilePage role="admin" source={source} />);
 	await ready();
 	await page.getByRole("button", { name: "Ended: Thing's manicure, Mon, Nov 23" }).click();
 	await expect
 		.element(page.getByText(/^Ended\. It's archived, and the item it came from ends here\./))
 		.toBeVisible();
 	expect(labelsOf(root)).not.toContain("Thing's manicure");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+	// The occurrence of Mon, Nov 23 is the one that didn't come, so the item's last day is the Sunday before: an
+	// off-by-one here would end it on the 23rd (or the 21st) instead.
+	const [write, ...rest] = source.reconcileWrites();
+	expect(rest).toEqual([]);
+	expect(write?.plan.endRecurring).toEqual({ id: "recurring-manicure", on: "2026-11-22" });
+	expect(write?.plan.archive).toBe(true);
+});
+
+test("the status box and a row show a visible ring when focus lands on them", async () => {
+	const { root } = await open();
+	await ready();
+	for (const el of [statusBox(root), items(root).at(0)]) {
+		el?.focus();
+		expect(document.activeElement).toBe(el);
+		const style = getComputedStyle(el ?? document.body);
+		expect(style.outlineStyle).not.toBe("none");
+		expect(Number.parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+	}
 });
 
 test("the last item to go: focus lands on the status box, which says Nothing needs you", async () => {
@@ -383,6 +503,61 @@ test("Drop this? then Yes, drop it: it is archived and gone from the list", asyn
 	await expect.element(page.getByText("Dropped. It's archived, not deleted.")).toBeVisible();
 	expect(labelsOf(root)).not.toContain("Cobweb subscription box");
 	expect((await source.reconcileSnapshot()).needsAdmin.dropAsks).toHaveLength(0);
+});
+
+test("Yes, drop it refused while the item is still listed: focus goes back to its Drop this? button", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () =>
+			Promise.resolve({
+				kind: "refused" as const,
+				message: "That entry is locked, so it can't change here.",
+			}),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("That entry is locked, so it can't change here.")).toBeVisible();
+	expect(labelsOf(root)).toContain("Cobweb subscription box");
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Drop this?: Cobweb subscription box, Fri, Nov 20");
+});
+
+test("Yes, drop it when the server can't be reached: nothing changes and focus goes back to Drop this?", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("Nothing changed")).toBeVisible();
+	expect(labelsOf(root)).toContain("Cobweb subscription box");
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Drop this?: Cobweb subscription box, Fri, Nov 20");
+});
+
+test("Yes, drop it refused because the item is gone: focus goes to the status box", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () =>
+			source
+				.reconcileAction({ itemId: "drop-ask:entry-008", action: "drop", requestId: "gone-0001" })
+				.then(() => ({
+					kind: "refused" as const,
+					message: "That item isn't waiting on you any more. Reload the page.",
+				})),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect
+		.element(page.getByText("That item isn't waiting on you any more. Reload the page."))
+		.toBeVisible();
+	expect(labelsOf(root)).not.toContain("Cobweb subscription box");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
 });
 
 test("in flight: the status says Saving… and presses on the row are ignored until the answer", async () => {

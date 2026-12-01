@@ -263,7 +263,12 @@ test("member: the Reconcile control is there but unavailable, with its reason in
 	const button = page.getByRole("button", { name: "Reconcile" });
 	await expect.element(button).toHaveAttribute("aria-disabled", "true");
 	await expect.element(page.getByText("Only Gomez can open the Reconcile page.")).toBeVisible();
-	expect(root.querySelector("a[href^='/reconcile']")).toBeNull();
+	// Resolve every link the way the browser does (./reconcile, an absolute URL and /reconcile/ all land on the same path);
+	// a prefix or substring test would miss some of them, or catch a folder that merely has the word in its name.
+	const reconcileLinks = [...root.querySelectorAll("a")].filter(
+		(a) => new URL(a.href, document.baseURI).pathname.replace(/\/+$/, "") === "/reconcile",
+	);
+	expect(reconcileLinks).toEqual([]);
 	html(button.element()).click();
 	expect(location.pathname).not.toBe("/reconcile");
 	expect(root.textContent.toLowerCase()).not.toContain("trust");

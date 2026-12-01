@@ -27,8 +27,11 @@ export interface ContractWorld {
 	readonly failing: () => Promise<DataSource>;
 	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
-	/** Puts one "Didn't post" item into the store a source for the admin reads, and gives the id of its entry (the mock has one already). */
-	readonly ensureDidntPost: () => Promise<string>;
+	/**
+	 * Puts one "Didn't post" item into the store a source for the admin reads, and gives the id of its entry (the mock has
+	 * two already: ask for `nth` 0, then 1, for two different items).
+	 */
+	readonly ensureDidntPost: (nth?: number) => Promise<string>;
 }
 
 let counter = 0;
@@ -336,6 +339,41 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				// A second press with a new id finds nothing waiting: refused in words.
 				const again = await source.reconcileAction({ itemId, action: "skip", requestId: requestId() });
 				expect(again.kind).toBe("refused");
+			});
+
+			it("a request id belongs to its item: the same id on a different item is a new press, and on the same item with another button it is refused", async () => {
+				const first = await world.ensureDidntPost(0);
+				const second = await world.ensureDidntPost(1);
+				const source = await world.open("gomez");
+				const id = requestId();
+				const one = await source.reconcileAction({
+					itemId: `didnt-post:${first}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(one).toMatchObject({ kind: "done", itemId: `didnt-post:${first}`, action: "skip" });
+				// The same id on another item is not a replay of the first press: it does its own work.
+				const two = await source.reconcileAction({
+					itemId: `didnt-post:${second}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(two).toMatchObject({ kind: "done", itemId: `didnt-post:${second}`, action: "skip" });
+				const left = (await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.entryId);
+				expect(left).not.toContain(first);
+				expect(left).not.toContain(second);
+				// Each is still its own replay: the same id, item and button answers the same; another button is a 409.
+				expect(
+					await source.reconcileAction({ itemId: `didnt-post:${second}`, action: "skip", requestId: id }),
+				).toEqual(two);
+				const other: unknown = await source
+					.reconcileAction({ itemId: `didnt-post:${second}`, action: "ended", requestId: id })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(other).toBeInstanceOf(DataSourceError);
+				if (other instanceof DataSourceError) expect(other.status).toBe(409);
 			});
 
 			it("a button that doesn't belong to the item's kind is refused", async () => {

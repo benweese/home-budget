@@ -437,7 +437,7 @@ interactions.push(
 		path: RECON,
 		run: onReconcile(
 			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
-			(p) => p.getByText(/^Showing 2 of 5 runs\./).waitFor({ timeout: 5_000 }),
+			(p) => p.getByText(/^Showing 2 of 2 runs\./).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

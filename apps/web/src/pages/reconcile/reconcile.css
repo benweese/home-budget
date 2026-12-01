@@ -27,12 +27,13 @@
 	.rec-body {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		/* The last row takes the spare height, so the history can be taller than the two cards beside it without gaps. */
-		grid-template-rows: auto auto auto auto 1fr;
+		grid-template-rows: auto auto auto auto auto 1fr;
 		grid-template-areas:
 			"status status"
 			"mode mode"
 			"last history"
 			"needs history"
+			"info history"
 			"spare history";
 		align-items: start;
 	}
@@ -48,6 +49,9 @@
 	}
 	.rec-needs {
 		grid-area: needs;
+	}
+	.rec-info {
+		grid-area: info;
 	}
 	.rec-history {
 		grid-area: history;
@@ -112,6 +116,7 @@
 	font-weight: 700;
 }
 .rec .rec-needs-note,
+.rec .rec-info-intro,
 .rec .rec-intro,
 .rec .rec-group-intro {
 	margin-top: var(--hb-space-1);
@@ -127,10 +132,8 @@
 	overflow: hidden;
 	margin: 0;
 }
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
 .rec-status:focus {
-	outline: none;
-}
-.rec-status:focus-visible {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
 }
@@ -170,9 +173,6 @@
 	max-width: 100%;
 }
 .rec-item:focus {
-	outline: none;
-}
-.rec-item:focus-visible {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
 }
@@ -240,6 +240,9 @@
 	margin: var(--hb-space-2) 0 var(--hb-space-3);
 	color: var(--hb-color-text-muted);
 	min-height: 1lh;
+}
+.rec .rec-more {
+	margin: var(--hb-space-3) 0;
 }
 .rec-runs {
 	list-style: none;

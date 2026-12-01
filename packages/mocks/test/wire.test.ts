@@ -37,6 +37,13 @@ import {
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
 const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
+/** Checks at run time that `value` is a plain object, so a test can spread it without a cast. */
+function plainObject(value: unknown): Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error("Expected an object");
+	return Object.fromEntries(Object.entries(value));
+}
+
 describe("the wire schemas accept exactly what core produces", () => {
 	it("Partner's snapshot survives JSON unchanged, for both people", () => {
 		for (const who of ["morticia", "gomez"] as const) {
@@ -294,13 +301,24 @@ describe("the undo and Reconcile button wire shapes", () => {
 			const snapshot = reconcileSnapshot(scenario);
 			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
-		const withExtras = overTheWire(reconcileSnapshot("clean"));
+		const withExtras = plainObject(overTheWire(reconcileSnapshot("clean")));
 		expect(
-			reconcileSnapshotSchema.safeParse({ ...(withExtras as object), note: "the server may say more" })
-				.success,
+			reconcileSnapshotSchema.safeParse({ ...withExtras, note: "the server may say more" }).success,
 		).toBe(true);
-		expect(reconcileSnapshotSchema.safeParse({ ...(withExtras as object), mode: "paused" }).success).toBe(
-			false,
-		);
+		expect(reconcileSnapshotSchema.safeParse({ ...withExtras, mode: "paused" }).success).toBe(false);
+	});
+
+	it("the Reconcile page's data is refused when a moment isn't a moment or the zone isn't a zone", () => {
+		const good = reconcileSnapshot("items");
+		expect(good.runs.length).toBeGreaterThan(0);
+		expect(good.pulls.length).toBeGreaterThan(0);
+		const parses = (snapshot: unknown): boolean => reconcileSnapshotSchema.safeParse(snapshot).success;
+		expect(parses(good)).toBe(true);
+		expect(parses({ ...good, runs: good.runs.map((r) => ({ ...r, startedAt: "yesterday" })) })).toBe(false);
+		expect(parses({ ...good, runs: good.runs.map((r) => ({ ...r, startedAt: "2026-12-03" })) })).toBe(false);
+		expect(parses({ ...good, pulls: good.pulls.map((p) => ({ ...p, pulledAt: "3:00 AM" })) })).toBe(false);
+		expect(parses({ ...good, timeZone: "Nowhere/Land" })).toBe(false);
+		expect(parses({ ...good, timeZone: "" })).toBe(false);
+		expect(parses({ ...good, timeZone: "Europe/London" })).toBe(true);
 	});
 });

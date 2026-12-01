@@ -463,9 +463,23 @@ const itemFields = {
 	entry: reconcileEntry,
 };
 
+/** A real IANA zone name (what `Intl` can format in), so a bad one is a "couldn't load" and never a throw while drawing. */
+const timeZoneSchema = z
+	.string()
+	.min(1)
+	.max(64)
+	.refine((zone) => {
+		try {
+			new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+			return true;
+		} catch {
+			return false;
+		}
+	}, "Not a time zone");
+
 const runFacts = z.object({
 	id,
-	startedAt: z.string().max(40),
+	startedAt: momentSchema,
 	mode: z.enum(["live", "dry-run"]),
 	outcome: z.enum(["ok", "error", "needs-relogin"]),
 	matched: z.number().int().nonnegative(),
@@ -483,7 +497,7 @@ const runFacts = z.object({
  * answer carries more (the raw error text, the run's window); a schema that isn't strict drops what the page never reads.
  */
 export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
-	timeZone: z.string().min(1).max(64),
+	timeZone: timeZoneSchema,
 	mode: z.enum(["live", "dry-run", "off"]),
 	runs: z.array(runFacts),
 	pulls: z.array(
@@ -491,7 +505,7 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 			id,
 			runId: id,
 			accountRole: z.enum(["checking", "savings", "trust"]),
-			pulledAt: z.string().max(40),
+			pulledAt: momentSchema,
 			ok: z.boolean(),
 			itemCount: z.number().int().nonnegative(),
 			pendingCount: z.number().int().nonnegative(),

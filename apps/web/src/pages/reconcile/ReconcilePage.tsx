@@ -1,5 +1,6 @@
 import {
 	DROP_CONFIRM,
+	HISTORY_PAGE,
 	type ItemGroup,
 	type ItemView,
 	type LastRunView,
@@ -37,6 +38,7 @@ export interface ReconcileUi {
 	readonly onPress: (itemId: string, action: ReconcileAction, confirmed?: boolean) => void;
 	readonly onCancelConfirm: (itemId: string) => void;
 	readonly onFilter: (value: string) => void;
+	readonly onShowMore: () => void;
 	readonly onRefresh: () => void;
 }
 
@@ -199,10 +201,25 @@ function Needs({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 					</Banner>
 				)}
 			</div>
-			{view.modeWarning && needs.count > 0 && (
-				<p class="rec-needs-note">These come from the last live run: a dry run writes nothing.</p>
-			)}
+			{needs.note !== undefined && <p class="rec-needs-note">{needs.note}</p>}
 			{needs.groups.map((group) => (
+				<Group key={group.kind} group={group} ui={ui} />
+			))}
+		</section>
+	);
+}
+
+/** For your information: entries with no button. Listed to read, never counted as needing the admin. */
+function Info({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
+	const titleId = useId();
+	const { info } = view;
+	return (
+		<section class="card rec-info" aria-labelledby={titleId}>
+			<h2 id={titleId}>{info.heading}</h2>
+			<p class="rec-info-intro">
+				These have no button: nothing to press here. They don't count as needing you.
+			</p>
+			{info.groups.map((group) => (
 				<Group key={group.kind} group={group} ui={ui} />
 			))}
 		</section>
@@ -275,20 +292,18 @@ function Pulls({ pulls, emptyText }: { pulls: readonly PullRow[]; emptyText: str
 function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const titleId = useId();
 	const { history } = view;
-	const shown = history.rows.length;
-	const total = history.filters.find((f) => f.value === "all")?.count ?? 0;
 	return (
 		<section class="card rec-history" aria-labelledby={titleId}>
 			<h2 id={titleId}>History</h2>
 			<p class="rec-intro">Every run and every bank pull, newest first. Nothing is deleted.</p>
 			<ChoiceField
-				legend="Show"
+				legend="Show runs"
 				value={history.filter}
 				options={history.filters.map((f) => ({ value: f.value, label: `${f.label} (${String(f.count)})` }))}
 				onChange={ui.onFilter}
 			/>
 			<p role="status" class="rec-filter-status">
-				{total === 0 ? "" : `Showing ${String(shown)} of ${String(total)} runs.`}
+				{history.statusText}
 			</p>
 			{history.rows.length === 0 ? (
 				<p>{history.emptyText}</p>
@@ -298,6 +313,18 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 						<RunItem key={row.id} row={row} />
 					))}
 				</ol>
+			)}
+			{history.total > HISTORY_PAGE && (
+				// Stays on the page (and in focus) after the last runs are shown, then says why it can't do more.
+				<div class="rec-more">
+					<Button
+						variant="secondary"
+						onPress={ui.onShowMore}
+						{...(history.hasMore ? {} : { unavailableReason: "All runs are shown." })}
+					>
+						Show more
+					</Button>
+				</div>
 			)}
 			<Pulls pulls={history.pulls} emptyText={history.pullsEmptyText} />
 		</section>
@@ -321,6 +348,7 @@ function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 				<LastRun last={view.lastRun} />
 			)}
 			<Needs view={view} ui={ui} />
+			{view.info.count > 0 && <Info view={view} ui={ui} />}
 			<History view={view} ui={ui} />
 		</>
 	);
@@ -339,8 +367,8 @@ export interface ReconcileViewProps {
 
 /**
  * The page below its heading, from plain props (so `/gallery` and the tests can show every state): the loading or error
- * box, then the last run, what needs the admin, and the history. Focus follows `focus`: to the next item's first button once
- * an item is gone, to "No, keep it" when Drop this? asks, or to the status box.
+ * box, then the last run, what needs the admin, and the history. Focus follows `focus`: to the status box after a press (it holds
+ * the words), back to "Drop this?" when a drop didn't go through, and to "No, keep it" when Drop this? asks.
  */
 export function ReconcileView({ state, message, view, ui, focus, onRetry }: ReconcileViewProps) {
 	const root = useRef<HTMLDivElement>(null);
@@ -380,6 +408,7 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 				},
 				onCancelConfirm: ctrl.cancelConfirm,
 				onFilter: ctrl.setFilter,
+				onShowMore: ctrl.showMore,
 				onRefresh: () => {
 					void ctrl.refresh();
 				},

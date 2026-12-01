@@ -8,10 +8,12 @@
  * - **Last run:** when, whether it was live or a dry run, whether it worked, its counts and its balance check. A dry
  *   run counts as a warning (it wrote nothing); a failed run says only "The latest bank pull failed." (what the bank
  *   said stays on the server).
- * - **Needs you:** Didn't post, Drop this?, Not at bank and Amount differs, each with a reason in words, how long it
- *   has been waiting, and the buttons core says it offers.
- * - **History:** every run, newest first; the filter (all / live / dry run / failed) only narrows what is shown.
- *   Nothing is deleted. **Pulls:** one line per account per pull, for the runs shown.
+ * - **Needs you:** Didn't post and Drop this?, each with a reason in words, how long it has been waiting, and the buttons
+ *   core says it offers. Only these count in "N items need you". **For your information:** Not at bank and Amount
+ *   differs have no button, so they are listed apart and never counted ("Nothing needs you." stays reachable).
+ * - **History:** every run, newest first, {@link HISTORY_PAGE} at a time (the page asks for more); the filter (all /
+ *   live / dry run / failed) only narrows what is shown. Nothing is deleted. **Pulls:** one line per account per pull,
+ *   for the runs shown only.
  */
 
 import type { AccountRole } from "./accounts.ts";
@@ -30,6 +32,7 @@ import {
 	type ReconcileAction,
 	type ReconcileItemKind,
 } from "./reconcile-items.ts";
+import { DROP_ASK_DAYS } from "./roll.ts";
 import { stripNoteTags } from "./tags.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -84,15 +87,6 @@ export interface ReconcilePageEntry {
 	readonly status: EntryStatus;
 	/** The person who added it through the app; none for entries from the bank or a schedule. */
 	readonly createdBy: string | null;
-}
-
-/** An item of the Reconcile page for an entry whose amount reconcile changed (no button). */
-export interface AmountDiffersItem {
-	readonly id: string;
-	readonly kind: "amount-differs";
-	readonly entryId: string;
-	readonly actions: readonly ReconcileAction[];
-	readonly entry: ReconcilePageEntry;
 }
 
 export interface ReconcilePerson {
@@ -182,6 +176,12 @@ export const FAILED_PULL_WORDS = "The latest bank pull failed.";
 export const RELOGIN_WORDS = "The bank connection needs a new login.";
 export const NO_RUNS_WORDS = "No bank run has happened yet. When one does, it shows here.";
 export const NOTHING_NEEDS_YOU = "Nothing needs you.";
+/** The heading over the entries that have no button: they are for reading, and are never counted as needing the admin. */
+export const INFO_HEADING = "For your information";
+/** Said when the lists come from an earlier live run because the household is in dry run. */
+export const DRY_RUN_NOTE = "These come from the last live run: a dry run writes nothing.";
+/** How many runs the history shows before "Show more". */
+export const HISTORY_PAGE = 25;
 /** The question before a drop goes through: the page asks it, core words it. */
 export const DROP_CONFIRM = {
 	question: "Drop this? It is archived, not deleted.",
@@ -218,7 +218,7 @@ function kindIntro(kind: ReconcileItemKind): string {
 		case "didnt-post":
 			return "Entries that rolled forward and still haven't reached the bank.";
 		case "drop-ask":
-			return "Pending entries that vanished from the bank a week or more ago.";
+			return `Pending entries that vanished from the bank ${String(DROP_ASK_DAYS)} days ago or more.`;
 		case "not-at-bank":
 			return "Entries typed as posted that no bank line matches.";
 		case "amount-differs":
@@ -226,10 +226,17 @@ function kindIntro(kind: ReconcileItemKind): string {
 	}
 }
 
-/** The order the groups show in: what has a button first. */
-const KIND_ORDER = ["didnt-post", "drop-ask", "not-at-bank", "amount-differs"] as const;
-
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
+
+/**
+ * How long ago an entry's day was, the one wording every list uses: "Dated today.", "Dated 3 days ago." (a day in the
+ * future: "Dated in 3 days.").
+ */
+export function datedWords(date: IsoDate, today: IsoDate): string {
+	const days = daysBetween(date, today);
+	if (days === 0) return "Dated today.";
+	return days > 0 ? `Dated ${plural(days, "day", "days")} ago.` : `Dated in ${plural(-days, "day", "days")}.`;
+}
 
 /** "$12.50" for money out, "+$12.50" for money in. */
 const signedMoney = (cents: number): string => `${cents > 0 ? "+" : ""}${formatMoney(Math.abs(cents))}`;
@@ -323,9 +330,19 @@ export interface ReconcilePageView {
 	readonly noRuns: boolean;
 	readonly noRunsText: string;
 	readonly lastRun?: LastRunView;
+	/** What needs the admin: only entries with a button count. */
 	readonly needs: {
 		readonly count: number;
 		readonly text: string;
+		/** Said when the lists are from an earlier live run (dry run); none otherwise. */
+		readonly note?: string;
+		/** Only the groups that have items. */
+		readonly groups: readonly ItemGroup[];
+	};
+	/** Entries with no button (Not at bank, Amount differs): listed to read, never counted in `needs`. */
+	readonly info: {
+		readonly heading: string;
+		readonly count: number;
 		/** Only the groups that have items. */
 		readonly groups: readonly ItemGroup[];
 	};
@@ -337,6 +354,13 @@ export interface ReconcilePageView {
 			readonly count: number;
 		}[];
 		readonly rows: readonly RunRow[];
+		/** Runs under this filter, and how many of them `rows` holds. */
+		readonly total: number;
+		readonly shown: number;
+		/** More runs under this filter than shown: the page offers "Show more". */
+		readonly hasMore: boolean;
+		/** "Showing 25 of 40 runs."; empty when there are none. */
+		readonly statusText: string;
 		/** Why the list is empty, in words; none when it has rows. */
 		readonly emptyText?: string;
 		readonly pulls: readonly PullRow[];
@@ -442,10 +466,25 @@ function itemOf(
 	};
 }
 
-/** The items that need the admin, grouped by kind (empty groups left out), oldest first inside a group. */
-function groupsOf(snapshot: ReconcileSnapshot, today: IsoDate): ItemGroup[] {
+/** The order the groups show in inside each list. */
+const NEEDS_KINDS = ["didnt-post", "drop-ask"] as const;
+const INFO_KINDS = ["not-at-bank", "amount-differs"] as const;
+
+/** The ids of the entries that need the admin (the ones with a button), in the order the page shows them. No wording. */
+export function needsItemIds(snapshot: ReconcileSnapshot): string[] {
+	const { didntPost, dropAsks } = snapshot.needsAdmin;
+	return [
+		...didntPost.map((i) => reconcileItemId("didnt-post", i.entry.id)),
+		...dropAsks.map((i) => reconcileItemId("drop-ask", i.entry.id)),
+	];
+}
+
+/** The items grouped by kind (empty groups left out): the ones with a button, and the ones to read. */
+function groupsOf(
+	snapshot: ReconcileSnapshot,
+	today: IsoDate,
+): { readonly needs: ItemGroup[]; readonly info: ItemGroup[] } {
 	const { needsAdmin, people } = snapshot;
-	const days = (from: IsoDate): string => plural(daysBetween(from, today), "day", "days");
 	const didntPost = needsAdmin.didntPost.map((i) =>
 		itemOf(
 			i,
@@ -465,12 +504,7 @@ function groupsOf(snapshot: ReconcileSnapshot, today: IsoDate): ItemGroup[] {
 		),
 	);
 	const notAtBank = needsAdmin.notAtBank.map((i) =>
-		itemOf(
-			i,
-			"It is typed as posted, but no bank line matches it.",
-			i.daysAgo === 0 ? "Dated today." : `Dated ${days(i.entry.date)} ago.`,
-			people,
-		),
+		itemOf(i, "It is typed as posted, but no bank line matches it.", datedWords(i.entry.date, today), people),
 	);
 	const amountDiffers = needsAdmin.amountDiffers.map((entry) => {
 		const was = entry.previousAmountCents;
@@ -479,7 +513,7 @@ function groupsOf(snapshot: ReconcileSnapshot, today: IsoDate): ItemGroup[] {
 			was === null
 				? "Reconcile set the bank's amount."
 				: `Reconcile set the bank's amount: now ${signedMoney(entry.amountCents)}, was ${signedMoney(was)}.`,
-			`Dated ${days(entry.date)} ago.`,
+			datedWords(entry.date, today),
 			people,
 		);
 	});
@@ -495,34 +529,43 @@ function groupsOf(snapshot: ReconcileSnapshot, today: IsoDate): ItemGroup[] {
 				return amountDiffers;
 		}
 	};
-	return KIND_ORDER.flatMap((kind) => {
-		const items = itemsOf(kind);
-		return items.length === 0 ? [] : [{ kind, heading: kindLabel(kind), intro: kindIntro(kind), items }];
-	});
+	const groupsFor = (kinds: readonly ReconcileItemKind[]): ItemGroup[] =>
+		kinds.flatMap((kind) => {
+			const items = itemsOf(kind);
+			return items.length === 0 ? [] : [{ kind, heading: kindLabel(kind), intro: kindIntro(kind), items }];
+		});
+	return { needs: groupsFor(NEEDS_KINDS), info: groupsFor(INFO_KINDS) };
 }
 
-/** The page at `now`, with the history narrowed to `filter` (default: all). */
+const countItems = (groups: readonly ItemGroup[]): number =>
+	groups.reduce((sum, g) => sum + g.items.length, 0);
+
+const accountOrder = (a: PullFacts, b: PullFacts): number =>
+	Date.parse(b.pulledAt) - Date.parse(a.pulledAt) ||
+	accountWords(a.accountRole).localeCompare(accountWords(b.accountRole));
+
+/**
+ * The page at `now`, with the history narrowed to `filter` (default: all) and cut to the newest `limit` runs (default
+ * {@link HISTORY_PAGE}); the pulls are only those of the runs shown.
+ */
 export function reconcilePage(
 	snapshot: ReconcileSnapshot,
 	now: Date,
 	filter: RunFilter = "all",
+	limit: number = HISTORY_PAGE,
 ): ReconcilePageView {
 	const { timeZone, mode } = snapshot;
 	const today = dateInZone(now, timeZone);
 	const runs = [...snapshot.runs].sort(newestFirst);
 	const newest = runs.at(0);
 	const groups = groupsOf(snapshot, today);
-	const count = groups.reduce((sum, g) => sum + g.items.length, 0);
+	const count = countItems(groups.needs);
+	const infoCount = countItems(groups.info);
 
-	const shown = filterRuns(runs, filter);
+	const matching = filterRuns(runs, filter);
+	const shown = matching.slice(0, Math.max(0, limit));
 	const shownIds = new Set(shown.map((r) => r.id));
-	const pulls = snapshot.pulls
-		.filter((p) => shownIds.has(p.runId))
-		.sort(
-			(a, b) =>
-				Date.parse(b.pulledAt) - Date.parse(a.pulledAt) ||
-				accountWords(a.accountRole).localeCompare(accountWords(b.accountRole)),
-		);
+	const pulls = snapshot.pulls.filter((p) => shownIds.has(p.runId)).sort(accountOrder);
 
 	return {
 		mode,
@@ -534,14 +577,16 @@ export function reconcilePage(
 		needs: {
 			count,
 			text: count === 0 ? NOTHING_NEEDS_YOU : `${plural(count, "item needs", "items need")} you.`,
-			groups,
+			...(mode === "dry-run" && count > 0 ? { note: DRY_RUN_NOTE } : {}),
+			groups: groups.needs,
 		},
+		info: { heading: INFO_HEADING, count: infoCount, groups: groups.info },
 		history: {
 			filter,
 			filters: RUN_FILTERS.map((value) => ({
 				value,
 				label: runFilterLabel(value),
-				count: filterRuns(runs, value).length,
+				count: value === filter ? matching.length : filterRuns(runs, value).length,
 			})),
 			rows: shown.map((run) => ({
 				id: run.id,
@@ -553,6 +598,11 @@ export function reconcilePage(
 				summary: summaryOf(run),
 				balanceText: balanceWords(run.balanceDiffCents),
 			})),
+			total: matching.length,
+			shown: shown.length,
+			hasMore: shown.length < matching.length,
+			statusText:
+				matching.length === 0 ? "" : `Showing ${String(shown.length)} of ${String(matching.length)} runs.`,
 			...(shown.length === 0
 				? { emptyText: runs.length === 0 ? NO_RUNS_WORDS : "No runs match this filter." }
 				: {}),

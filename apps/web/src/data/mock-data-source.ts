@@ -12,6 +12,7 @@ import {
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
+	parseReconcileItemId,
 	planReconcileAction,
 	UNDONE_MESSAGES,
 	undoFactsOf,
@@ -22,6 +23,8 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type MoveResult,
+	type ReconcileAction,
+	type ReconcileActionPlan,
 	type ReconcileLists,
 	type ReconcileSnapshot,
 	type SaveNoteRequest,
@@ -79,6 +82,15 @@ export interface MockDataSource extends DataSource {
 	writes(): readonly MockWrite[];
 	/** The moves written so far (pulls and plain moves). */
 	moves(): readonly EnvelopeMove[];
+	/** What the Reconcile buttons that worked would write, in order (the plan core made: archive, restart, end an item). */
+	reconcileWrites(): readonly MockReconcileWrite[];
+}
+
+/** One Reconcile press that worked and the write core planned for it. */
+export interface MockReconcileWrite {
+	readonly itemId: string;
+	readonly action: ReconcileAction;
+	readonly plan: Extract<ReconcileActionPlan, { readonly ok: true }>;
 }
 
 const SHOES: SpendRequest = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
@@ -143,7 +155,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const reconcileArchived = new Set<string>();
 	/** Items whose roll cap "Still coming" started over: not waiting on the admin again until they wait out the cap. */
 	const reconcileRestarted = new Set<string>();
+	/** Answers by entry and request id (the Worker looks a replay up the same way: the same id on another item is a new press). */
 	const seenReconcile = new Map<string, ReconcileActionResult>();
+	/** What each press that worked would write, in order (the plan: archive, restart the roll cap, end the item it came from). */
+	const reconcileWrites: MockReconcileWrite[] = [];
 
 	const reconcileRead = (): ReconcileSnapshot => {
 		const { needsAdmin } = reconcileStart;
@@ -347,9 +362,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (broken) return unreachable();
 			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 			const { itemId, action, requestId } = request;
-			const first = seenReconcile.get(requestId);
+			const parsedItem = parseReconcileItemId(itemId);
+			const entryId = parsedItem?.entryId ?? itemId;
+			const replayKey = `${entryId}:${requestId}`;
+			const first = seenReconcile.get(replayKey);
 			if (first !== undefined) {
-				// A retry of one press is the same press: the same request id with another item or button is a mistake.
+				// A retry of one press is the same press: the same request id on the same item with another button is a mistake.
 				if (first.kind === "done" && (first.itemId !== itemId || first.action !== action)) {
 					return Promise.reject(
 						new DataSourceError(
@@ -366,7 +384,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				dropAsks: [...needsAdmin.dropAsks],
 				notAtBank: [...needsAdmin.notAtBank],
 			};
-			const entryId = itemId.slice(itemId.indexOf(":") + 1);
 			const found = [...needsAdmin.didntPost, ...needsAdmin.dropAsks, ...needsAdmin.notAtBank].find(
 				(i) => i.entryId === entryId,
 			)?.entry;
@@ -388,6 +405,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			});
 			let result: ReconcileActionResult;
 			if (plan.ok) {
+				reconcileWrites.push({ itemId, action, plan });
 				if (plan.archive) reconcileArchived.add(plan.entryId);
 				if (plan.restartRollOn !== undefined) reconcileRestarted.add(plan.entryId);
 				result = { kind: "done", itemId, action, message: plan.message };
@@ -395,11 +413,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				result = { kind: "refused", message: plan.message };
 			}
 			// Only a press that worked is kept: a refused one can be pressed again with the same id once things change.
-			if (result.kind === "done") seenReconcile.set(requestId, result);
+			if (result.kind === "done") seenReconcile.set(replayKey, result);
 			return Promise.resolve(result);
 		},
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,
+		reconcileWrites: () => reconcileWrites,
 	};
 }

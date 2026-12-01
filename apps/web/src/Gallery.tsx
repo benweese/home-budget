@@ -231,6 +231,23 @@ const RECON_DRY: ReconcileSnapshot = {
 	mode: "dry-run",
 	runs: RECON_RUNS.slice(1),
 };
+// Read-only entries only: "Nothing needs you." with the For your information card under it.
+const RECON_INFO_ONLY: ReconcileSnapshot = {
+	...RECON_BASE,
+	needsAdmin: {
+		...RECON_EMPTY,
+		amountDiffers: RECON_BASE.needsAdmin.amountDiffers,
+		notAtBank: RECON_BASE.needsAdmin.notAtBank,
+	},
+};
+// Thirty runs, a minute apart: the history shows 25 and offers Show more.
+const RECON_MANY: ReconcileSnapshot = {
+	...RECON_CLEAN,
+	runs: Array.from({ length: 30 }, (_, i) =>
+		reconRun(`m${String(i)}`, new Date(Date.UTC(2026, 11, 3, 8, 0) - i * 3_600_000).toISOString()),
+	),
+	pulls: [],
+};
 const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
@@ -239,10 +256,11 @@ const RECON_UI: ReconcileUi = {
 	onPress: () => {},
 	onCancelConfirm: () => {},
 	onFilter: () => {},
+	onShowMore: () => {},
 	onRefresh: () => {},
 };
-const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all") =>
-	reconcilePage(snapshot, RECON_NOW, filter);
+const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
+	reconcilePage(snapshot, RECON_NOW, filter, limit);
 const RECON_FOCUS = { id: "status", seq: 0 } as const;
 
 const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
@@ -549,14 +567,39 @@ export function Gallery() {
 			<section class="gallery-section" aria-labelledby="g-reconcile">
 				<h2 id="g-reconcile">Reconcile page states</h2>
 				<p>
-					Items waiting (every kind), a clean run, no runs yet, a failed latest pull, a dry-run setting with a
-					filtered history, Drop this? asking first, the words after a press (done, refused, a problem), a
-					button on its way, a list that may be out of date, loading and an error.
+					Items waiting (every kind), only entries to read, a long history with Show more (and with every run
+					shown), a clean run, no runs yet, a failed latest pull, a dry-run setting with a filtered history,
+					Drop this? asking first, the words after a press (done, refused, a problem), a button on its way, a
+					list that may be out of date, loading and an error.
 				</p>
 				<ReconcileView
 					state="ready"
 					message=""
 					view={reconView(RECON_BASE)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_INFO_ONLY)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_MANY)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_MANY, "all", 50)}
 					ui={RECON_UI}
 					focus={RECON_FOCUS}
 					onRetry={() => {}}

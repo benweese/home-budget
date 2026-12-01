@@ -48,10 +48,15 @@ export {
 	type RecurringFacts,
 } from "./reconcile-items.ts";
 export {
+	datedWords,
 	DROP_CONFIRM,
+	DRY_RUN_NOTE,
 	FAILED_PULL_WORDS,
 	filterRuns,
+	HISTORY_PAGE,
+	INFO_HEADING,
 	modeWords,
+	needsItemIds,
 	NO_RUNS_WORDS,
 	NOTHING_NEEDS_YOU,
 	reconcilePage,
@@ -62,7 +67,6 @@ export {
 	runFilterOf,
 	runMatches,
 	type ActionView,
-	type AmountDiffersItem,
 	type ItemGroup,
 	type ItemView,
 	type LastRunView,

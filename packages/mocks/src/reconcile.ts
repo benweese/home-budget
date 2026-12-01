@@ -150,13 +150,13 @@ const notAtBank: (NotAtBankItem & { readonly entry: ReconcilePageEntry })[] = [
 	},
 ];
 
-/** The recurring item the manicure came from (a weekly Saturday one), for "Ended". The dividends have none. */
+/** The recurring item the manicure came from (a weekly Monday one, so Mon Nov 23 is one of its days), for "Ended". The dividends have none. */
 export const reconcileRecurring: ReadonlyMap<string, RecurringFacts> = new Map([
 	[
 		"entry-006",
 		{
 			id: "recurring-manicure",
-			schedule: { unit: "week", every: 1, weekday: 6, start: d("2026-01-03"), shift: "none" },
+			schedule: { unit: "week", every: 1, weekday: 1, start: d("2026-01-05"), shift: "none" },
 		},
 	],
 ]);

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+	datedWords,
 	DROP_CONFIRM,
+	DRY_RUN_NOTE,
 	FAILED_PULL_WORDS,
 	filterRuns,
+	HISTORY_PAGE,
+	INFO_HEADING,
 	modeWords,
+	needsItemIds,
 	NO_RUNS_WORDS,
 	NOTHING_NEEDS_YOU,
 	parseIsoDate,
@@ -17,6 +22,8 @@ import {
 	type ReconcilePageEntry,
 	type ReconcileSnapshot,
 	type RunFacts,
+	DROP_ASK_DAYS,
+	dateInZone,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -118,6 +125,7 @@ describe("no runs yet", () => {
 		expect(page.noRunsText).toBe(NO_RUNS_WORDS);
 		expect(page.lastRun).toBeUndefined();
 		expect(page.needs).toEqual({ count: 0, text: NOTHING_NEEDS_YOU, groups: [] });
+		expect(page.info).toEqual({ heading: INFO_HEADING, count: 0, groups: [] });
 		expect(page.history.rows).toEqual([]);
 		expect(page.history.emptyText).toBe(NO_RUNS_WORDS);
 		expect(page.history.pullsEmptyText).toBe("No bank pulls in this list.");
@@ -296,18 +304,66 @@ describe("items that need the admin", () => {
 		now,
 	);
 
-	it("counts them and groups them in order, with only the groups that have items", () => {
-		expect(page.needs.count).toBe(5);
-		expect(page.needs.text).toBe("5 items need you.");
+	it("counts only the entries with a button and groups them in order, with only the groups that have items", () => {
+		expect(page.needs.count).toBe(3);
+		expect(page.needs.text).toBe("3 items need you.");
 		expect(page.needs.groups.map((g) => [g.kind, g.heading, g.items.length])).toEqual([
 			["didnt-post", "Didn't post", 2],
 			["drop-ask", "Drop this?", 1],
+		]);
+		const one = reconcilePage({ ...base, needsAdmin: { ...base.needsAdmin, dropAsks: [dropAsk] } }, now);
+		expect(one.needs.text).toBe("1 item needs you.");
+		expect(one.needs.groups.map((g) => g.kind)).toEqual(["drop-ask"]);
+	});
+
+	it("keeps Not at bank and Amount differs apart, listed for reading and never counted", () => {
+		expect(page.info.heading).toBe("For your information");
+		expect(page.info.count).toBe(2);
+		expect(page.info.groups.map((g) => [g.kind, g.heading, g.items.length])).toEqual([
 			["not-at-bank", "Not at bank", 1],
 			["amount-differs", "Amount differs", 1],
 		]);
-		const one = reconcilePage({ ...base, needsAdmin: { ...base.needsAdmin, notAtBank: [notAtBank] } }, now);
-		expect(one.needs.text).toBe("1 item needs you.");
-		expect(one.needs.groups.map((g) => g.kind)).toEqual(["not-at-bank"]);
+		for (const group of page.info.groups) for (const item of group.items) expect(item.actions).toEqual([]);
+	});
+
+	it("'Nothing needs you.' is reachable while read-only entries are listed", () => {
+		const onlyInfo = reconcilePage(
+			{
+				...base,
+				runs: [run("r1", "2026-12-03T08:00:00Z")],
+				needsAdmin: { ...base.needsAdmin, notAtBank: [notAtBank], amountDiffers: [differs] },
+			},
+			now,
+		);
+		expect(onlyInfo.needs).toEqual({ count: 0, text: NOTHING_NEEDS_YOU, groups: [] });
+		expect(onlyInfo.info.count).toBe(2);
+	});
+
+	it("needsItemIds gives the ids of the entries with a button, in the order shown, with no read-only ones", () => {
+		const snapshot = {
+			...base,
+			needsAdmin: {
+				amountDiffers: [differs],
+				dropAsks: [dropAsk],
+				didntPost: [didntPost, paycheck],
+				notAtBank: [notAtBank],
+			},
+		};
+		expect(needsItemIds(snapshot)).toEqual(["didnt-post:e1", "didnt-post:e2", "drop-ask:e3"]);
+		expect(needsItemIds(snapshot)).toEqual(
+			reconcilePage(snapshot, now).needs.groups.flatMap((g) => g.items.map((i) => i.id)),
+		);
+		expect(needsItemIds(base)).toEqual([]);
+	});
+
+	it("says the lists are from the last live run only in dry run, and only when something is listed", () => {
+		const waiting = { ...base.needsAdmin, didntPost: [didntPost] };
+		expect(reconcilePage({ ...base, mode: "dry-run", needsAdmin: waiting }, now).needs.note).toBe(
+			DRY_RUN_NOTE,
+		);
+		expect(reconcilePage({ ...base, mode: "off", needsAdmin: waiting }, now).needs.note).toBeUndefined();
+		expect(reconcilePage({ ...base, mode: "live", needsAdmin: waiting }, now).needs.note).toBeUndefined();
+		expect(reconcilePage({ ...base, mode: "dry-run" }, now).needs.note).toBeUndefined();
 	});
 
 	it("Didn't post: the reason, the wait, and its three buttons named with the item", () => {
@@ -366,7 +422,7 @@ describe("items that need the admin", () => {
 	});
 
 	it("Not at bank has no button and says how old it is (today is a word)", () => {
-		const item = page.needs.groups[2]?.items[0];
+		const item = page.info.groups[0]?.items[0];
 		expect(item?.actions).toEqual([]);
 		expect(item?.reason).toBe("It is typed as posted, but no bank line matches it.");
 		expect(item?.ageText).toBe("Dated today.");
@@ -380,12 +436,12 @@ describe("items that need the admin", () => {
 				},
 			},
 			now,
-		).needs.groups[0]?.items[0];
+		).info.groups[0]?.items[0];
 		expect(older?.ageText).toBe("Dated 2 days ago.");
 	});
 
 	it("Amount differs shows both amounts, no button", () => {
-		const item = page.needs.groups[3]?.items[0];
+		const item = page.info.groups[1]?.items[0];
 		expect(item).toMatchObject({
 			id: "amount-differs:e5",
 			amountText: "$142.18",
@@ -404,7 +460,7 @@ describe("items that need the admin", () => {
 				needsAdmin: { ...base.needsAdmin, amountDiffers: [entry("e6", { previousAmountCents: null })] },
 			},
 			now,
-		).needs.groups[0]?.items[0];
+		).info.groups[0]?.items[0];
 		expect(bare?.reason).toBe("Reconcile set the bank's amount.");
 		expect(bare?.amounts).toBeUndefined();
 	});
@@ -419,7 +475,7 @@ describe("items that need the admin", () => {
 				},
 			},
 			now,
-		).needs.groups[0]?.items[0];
+		).info.groups[0]?.items[0];
 		expect(stranger?.addedBy).toBeUndefined();
 	});
 
@@ -427,7 +483,7 @@ describe("items that need the admin", () => {
 		const zero = reconcilePage(
 			{ ...base, needsAdmin: { ...base.needsAdmin, amountDiffers: [entry("e7", { amountCents: 0 })] } },
 			now,
-		).needs.groups[0]?.items[0];
+		).info.groups[0]?.items[0];
 		expect(zero?.amountText).toBe("$0.00");
 	});
 
@@ -507,7 +563,7 @@ describe("history and pulls", () => {
 	});
 
 	it("an empty filter says no runs match, and keeps the last run and the needs-you list whatever the filter", () => {
-		const only = reconcilePage({ ...base, runs: [runs[0] as RunFacts] }, now, "failed");
+		const only = reconcilePage({ ...base, runs: runs.slice(0, 1) }, now, "failed");
 		expect(only.history.rows).toEqual([]);
 		expect(only.history.emptyText).toBe("No runs match this filter.");
 		expect(only.history.pullsEmptyText).toBe("No bank pulls in this list.");
@@ -543,11 +599,158 @@ describe("history and pulls", () => {
 		const trust = reconcilePage(
 			{
 				...base,
-				runs: [runs[0] as RunFacts],
+				runs: runs.slice(0, 1),
 				pulls: [pull("t", "live-1", "2026-12-03T08:00:05Z", { accountRole: "trust" })],
 			},
 			now,
 		).history.pulls[0];
 		expect(trust?.accountText).toBe("Trust");
+	});
+});
+
+describe("how old an entry is", () => {
+	const today = d("2026-12-03");
+	it("one wording: today, N days ago, or in N days (a day is singular)", () => {
+		expect(datedWords(d("2026-12-03"), today)).toBe("Dated today.");
+		expect(datedWords(d("2026-12-02"), today)).toBe("Dated 1 day ago.");
+		expect(datedWords(d("2026-11-28"), today)).toBe("Dated 5 days ago.");
+		expect(datedWords(d("2026-12-04"), today)).toBe("Dated in 1 day.");
+		expect(datedWords(d("2026-12-09"), today)).toBe("Dated in 6 days.");
+	});
+
+	it("is what both read-only lists say, so an entry dated today never reads '0 days ago'", () => {
+		const page = reconcilePage(
+			{
+				...base,
+				needsAdmin: {
+					...base.needsAdmin,
+					notAtBank: [
+						{
+							id: "not-at-bank:n1",
+							kind: "not-at-bank",
+							entryId: "n1",
+							actions: [],
+							daysAgo: 0,
+							entry: entry("n1", { date: d("2026-12-03") }),
+						},
+					],
+					amountDiffers: [entry("a1", { date: d("2026-12-03") }), entry("a2", { date: d("2026-12-05") })],
+				},
+			},
+			now,
+		);
+		expect(page.info.groups.flatMap((g) => g.items.map((i) => i.ageText))).toEqual([
+			"Dated today.",
+			"Dated today.",
+			"Dated in 2 days.",
+		]);
+	});
+
+	it("the Drop this? intro uses the rule's own number of days", () => {
+		const page = reconcilePage(
+			{
+				...base,
+				needsAdmin: {
+					...base.needsAdmin,
+					dropAsks: [
+						{
+							id: "drop-ask:x",
+							kind: "drop-ask",
+							entryId: "x",
+							actions: ["drop"],
+							vanishedOn: d("2026-11-24"),
+							days: DROP_ASK_DAYS,
+							entry: entry("x"),
+						},
+					],
+				},
+			},
+			now,
+		);
+		expect(page.needs.groups[0]?.intro).toContain(`${String(DROP_ASK_DAYS)} days`);
+	});
+});
+
+describe("a long history", () => {
+	/** `n` live runs, one a minute apart, the newest first in time (so the list order is the id order reversed). */
+	const many = (n: number): { runs: RunFacts[]; pulls: PullFacts[] } => {
+		const runs: RunFacts[] = [];
+		const pulls: PullFacts[] = [];
+		for (let i = 0; i < n; i++) {
+			const at = new Date(Date.UTC(2026, 10, 1, 0, 0) + i * 60_000).toISOString();
+			runs.push(run(`run-${String(i).padStart(5, "0")}`, at, i % 10 === 0 ? { outcome: "error" } : {}));
+			pulls.push(pull(`pull-${String(i)}-c`, `run-${String(i).padStart(5, "0")}`, at));
+			pulls.push(
+				pull(`pull-${String(i)}-s`, `run-${String(i).padStart(5, "0")}`, at, { accountRole: "savings" }),
+			);
+		}
+		return { runs, pulls };
+	};
+
+	it("shows the newest 25 runs and only their pulls, and says how many there are", () => {
+		const { runs, pulls } = many(60);
+		const { history } = reconcilePage({ ...base, runs, pulls }, now);
+		expect(HISTORY_PAGE).toBe(25);
+		expect(history.rows).toHaveLength(25);
+		expect(history.rows.at(0)?.id).toBe("run-00059");
+		expect(history.rows.at(-1)?.id).toBe("run-00035");
+		expect(history.pulls).toHaveLength(50);
+		expect(history.total).toBe(60);
+		expect(history.shown).toBe(25);
+		expect(history.hasMore).toBe(true);
+		expect(history.statusText).toBe("Showing 25 of 60 runs.");
+		expect(history.filters.find((f) => f.value === "all")?.count).toBe(60);
+	});
+
+	it("a bigger limit shows more, up to all of them, and then there is no more", () => {
+		const { runs, pulls } = many(60);
+		const fifty = reconcilePage({ ...base, runs, pulls }, now, "all", 50).history;
+		expect(fifty.rows).toHaveLength(50);
+		expect(fifty.statusText).toBe("Showing 50 of 60 runs.");
+		const all = reconcilePage({ ...base, runs, pulls }, now, "all", 75).history;
+		expect(all.rows).toHaveLength(60);
+		expect(all.hasMore).toBe(false);
+		expect(all.statusText).toBe("Showing 60 of 60 runs.");
+	});
+
+	it("counts the filter's own runs: 'x of y' is about what the filter shows", () => {
+		const { runs, pulls } = many(60);
+		const failed = reconcilePage({ ...base, runs, pulls }, now, "failed", 4).history;
+		expect(failed.total).toBe(6);
+		expect(failed.rows).toHaveLength(4);
+		expect(failed.statusText).toBe("Showing 4 of 6 runs.");
+		expect(failed.hasMore).toBe(true);
+		expect(failed.pulls).toHaveLength(8);
+	});
+
+	it("an exact page has no 'more', and an empty filter says nothing about counts", () => {
+		const { runs, pulls } = many(25);
+		expect(reconcilePage({ ...base, runs, pulls }, now).history.hasMore).toBe(false);
+		const none = reconcilePage({ ...base, runs: runs.slice(1, 2) }, now, "failed").history;
+		expect(none.statusText).toBe("");
+		expect(none.hasMore).toBe(false);
+		expect(none.total).toBe(0);
+	});
+
+	it("builds the view for about 1,500 runs well inside a loose time bound", () => {
+		const { runs, pulls } = many(1_500);
+		const started = performance.now();
+		for (let i = 0; i < 5; i++) reconcilePage({ ...base, runs, pulls }, now);
+		const each = (performance.now() - started) / 5;
+		// Only 25 rows are worded; the rest are sorted and counted. Generous on purpose: this guards against
+		// a view that words every run (or builds a formatter for each), not against a slow machine.
+		expect(each).toBeLessThan(250);
+	});
+});
+
+describe("formatting a moment in a zone", () => {
+	it("gives the same answers with the formatter kept for the zone, and still throws on an unknown zone", () => {
+		const a = dateInZone(new Date("2026-12-03T03:00:00Z"), "America/New_York");
+		const b = dateInZone(new Date("2026-12-03T03:00:00Z"), "America/New_York");
+		expect(a).toBe("2026-12-02");
+		expect(b).toBe(a);
+		expect(dateInZone(new Date("2026-12-03T03:00:00Z"), "Asia/Tokyo")).toBe("2026-12-03");
+		expect(() => dateInZone(new Date("2026-12-03T03:00:00Z"), "Not/AZone")).toThrow();
+		expect(() => dateInZone(new Date("2026-12-03T03:00:00Z"), "Not/AZone")).toThrow();
 	});
 });
