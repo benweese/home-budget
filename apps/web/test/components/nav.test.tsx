@@ -200,20 +200,22 @@ test("the dashboard route: Try again keeps focus (on the status box) while it lo
 	await expect.poll(() => document.activeElement?.classList.contains("load-status")).toBe(true);
 });
 
-test("/reconcile: the admin gets a stub in the shell that says it is coming in a later phase", async () => {
+test("/reconcile: the admin gets the page in the shell", async () => {
 	await page.viewport(1280, 900);
 	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
-	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	await expect
 		.element(page.getByRole("link", { name: "Back to the dashboard" }))
 		.toHaveAttribute("href", "/dashboard");
 });
 
-test("/reconcile: anyone else gets a plain 'Not available', no stub, no hint of the page", async () => {
+test("/reconcile: anyone else gets a plain 'This page is for the admin', none of the page's data", async () => {
 	const root = mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource())} />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Not available" })).toBeVisible();
-	expect(root.textContent).not.toContain("later phase");
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: "This page is for the admin" }))
+		.toBeVisible();
+	expect(root.textContent).not.toContain("Last run");
 	expect(root.textContent).not.toContain("bank pulls");
 });
 
@@ -223,12 +225,12 @@ test("/reconcile: loading and a failed session read say so, with Try again", asy
 	mount(<ReconcileRoute load={load} />);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
 	await page.getByRole("button", { name: "Try again" }).click();
-	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 });
 
-test("the Reconcile stub's links keep the query (the mock switches) and don't reload", async () => {
+test("the Reconcile page's links keep the query (the mock switches) and don't reload", async () => {
 	history.replaceState(null, "", "/reconcile?as=admin&mock=stale");
-	const root = mount(<ReconcilePage role="admin" />);
+	const root = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
 	const back = page.getByRole("link", { name: "Back to the dashboard" });
 	await expect.element(back).toHaveAttribute("href", "/dashboard?as=admin&mock=stale");
 	await back.click();
@@ -236,15 +238,15 @@ test("the Reconcile stub's links keep the query (the mock switches) and don't re
 	expect(location.search).toBe("?as=admin&mock=stale");
 	root.remove();
 	history.replaceState(null, "", "/reconcile?mock=stale");
-	mount(<ReconcilePage role="member" />);
+	mount(<ReconcilePage role="member" source={createMockDataSource()} />);
 	await expect
-		.element(page.getByRole("link", { name: "Go to the home page" }))
-		.toHaveAttribute("href", "/?mock=stale");
+		.element(page.getByRole("link", { name: "Open Can I spend this?" }))
+		.toHaveAttribute("href", "/spend?mock=stale");
 });
 
 test("the Reconcile page component renders per role", () => {
-	const admin = mount(<ReconcilePage role="admin" />);
+	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
 	expect(admin.querySelector("h1")?.textContent).toBe("Reconcile");
-	const member = mount(<ReconcilePage role="member" />);
-	expect(member.querySelector("h1")?.textContent).toBe("Not available");
+	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
+	expect(member.querySelector("h1")?.textContent).toBe("This page is for the admin");
 });

@@ -208,7 +208,7 @@ test("phone: the card's link goes to the other page without a reload and focus l
 test("desktop, admin: the page is shown and the card is not", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/reconcile", "?as=admin");
-	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
 	expect(root.querySelector(".desktop-only-card") !== null).toBe(true);
 	expect(shown(root.querySelector(".desktop-only-card") ?? root)).toBe(false);
 	expect(texts([...root.querySelectorAll("h1")].filter(shown))).toEqual(["Reconcile"]);
@@ -223,11 +223,13 @@ test("the switch is at 56rem: just under it the card, from it the page", async (
 	expect(shown(root.querySelector(".desktop-only-page") ?? root)).toBe(true);
 });
 
-test("member: Reconcile is 'Not available' on a phone and on a desktop, with no card and no hint of the page", async () => {
+test("member: Reconcile says 'This page is for the admin' on a phone and on a desktop, with no card and no hint of the page", async () => {
 	for (const width of [390, 1280]) {
 		await page.viewport(width, 900);
 		const root = await readyShell("/reconcile", "?as=member");
-		await expect.element(page.getByRole("heading", { level: 1, name: "Not available" })).toBeVisible();
+		await expect
+			.element(page.getByRole("heading", { level: 1, name: "This page is for the admin" }))
+			.toBeVisible();
 		expect(root.querySelector(".desktop-only")).toBeNull();
 		expect(root.textContent).not.toContain("desktop only");
 		expect(root.textContent).not.toContain("bank pulls");

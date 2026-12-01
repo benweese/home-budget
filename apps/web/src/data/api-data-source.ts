@@ -19,14 +19,18 @@ import {
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
+	reconcileActionResultSchema,
+	reconcileSnapshotSchema,
 	saveNoteResultSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
+import type { ReconcileActionResult } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	DashboardSnapshot,
 	MoveResult,
+	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	UndoResult,
@@ -40,6 +44,7 @@ import {
 	type AddEntryRequest,
 	type AddEntryResult,
 	type MoveEnvelopesRequest,
+	type ReconcileActionRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
@@ -96,10 +101,17 @@ interface Answer {
 }
 
 /** Reads a good answer with `schema`; anything else becomes a {@link DataSourceError}. */
-async function parsed<S extends z.ZodType>(answer: Answer, schema: S): Promise<z.output<S>> {
+async function parsed<S extends z.ZodType>(
+	answer: Answer,
+	schema: S,
+	/** Facts the app adds to the answer before it is read (the Reconcile page's people come from the session). */
+	extra: Readonly<Record<string, unknown>> = {},
+): Promise<z.output<S>> {
 	const body = await bodyOf(answer);
 	if (!answer.ok) throw errorFrom(answer.status, body);
-	const result = schema.safeParse(body);
+	const result = schema.safeParse(
+		typeof body === "object" && body !== null && !Array.isArray(body) ? { ...body, ...extra } : body,
+	);
 	// Only the fact that it didn't fit is kept: a schema issue can quote what came back.
 	if (!result.success) throw new DataSourceError(UNEXPECTED, { status: answer.status });
 	return result.data;
@@ -251,6 +263,23 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: { requestId },
 					}),
 					undoResultSchema,
+				),
+			),
+
+		reconcileSnapshot: (): Promise<ReconcileSnapshot> =>
+			call(async () =>
+				parsed(await client.api.reconcile.$get({ query: {} }), reconcileSnapshotSchema, {
+					people: people.people.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+				}),
+			),
+
+		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.actions.$post({
+						json: { itemId: request.itemId, action: request.action, requestId: request.requestId },
+					}),
+					reconcileActionResultSchema,
 				),
 			),
 

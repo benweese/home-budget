@@ -15,4 +15,6 @@ describeDataSourceContract("the mock", () => ({
 			source: createMockDataSource({ scenario: "over", as: "member", now: demoNow }),
 			envelopeId: "groceries",
 		}),
+	// The mock's Reconcile page already has two Didn't post items (the manicure, then the dividends).
+	ensureDidntPost: (nth = 0) => Promise.resolve(nth === 0 ? "entry-006" : "entry-007"),
 }));

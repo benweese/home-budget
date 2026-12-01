@@ -8,9 +8,12 @@ import {
 	canUndo,
 	checkUndo,
 	dashboardAddCharge,
+	dateInZone,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
+	parseReconcileItemId,
+	planReconcileAction,
 	UNDONE_MESSAGES,
 	undoFactsOf,
 	type AddChargeResult,
@@ -20,11 +23,16 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type MoveResult,
+	type ReconcileAction,
+	type ReconcileActionPlan,
+	type ReconcileLists,
+	type ReconcileSnapshot,
 	type SaveNoteRequest,
 	type SaveNoteResult,
 	type SpendRequest,
 	type UndoResult,
 } from "@home-budget/core";
+import type { ReconcileActionResult } from "@home-budget/core/wire";
 import {
 	badSnapshot,
 	demoNow,
@@ -34,6 +42,9 @@ import {
 	partnerSnapshot,
 	people,
 	recentSnapshot,
+	reconcileRecurring,
+	reconcileSnapshot,
+	type ReconcileScenario,
 	staleSnapshot,
 	tightSnapshot,
 	unlockedNow,
@@ -47,6 +58,7 @@ import {
 	type AddEntryResult,
 	type DataSource,
 	type MoveEnvelopesRequest,
+	type ReconcileActionRequest,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
@@ -70,6 +82,15 @@ export interface MockDataSource extends DataSource {
 	writes(): readonly MockWrite[];
 	/** The moves written so far (pulls and plain moves). */
 	moves(): readonly EnvelopeMove[];
+	/** What the Reconcile buttons that worked would write, in order (the plan core made: archive, restart, end an item). */
+	reconcileWrites(): readonly MockReconcileWrite[];
+}
+
+/** One Reconcile press that worked and the write core planned for it. */
+export interface MockReconcileWrite {
+	readonly itemId: string;
+	readonly action: ReconcileAction;
+	readonly plan: Extract<ReconcileActionPlan, { readonly ok: true }>;
 }
 
 const SHOES: SpendRequest = { amountCents: 4_000, note: "shoes", date: "2026-12-03" };
@@ -87,7 +108,19 @@ const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
 	locked: SHOES,
 	unlocked: { ...SHOES, date: "2026-12-08" },
 	recent: SHOES,
+	noruns: SHOES,
+	cleanrun: SHOES,
+	failedpull: SHOES,
 };
+
+/** Which Reconcile page state each scenario shows; every other one shows the page with items waiting. */
+const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
+	noruns: "none",
+	cleanrun: "clean",
+	failedpull: "failed",
+};
+
+const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 
 const UNREACHABLE = "Can't reach the server right now.";
 
@@ -115,6 +148,32 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenUndos = new Map<string, UndoResult>();
 	/** Entries taken back (Undo archives, never deletes): gone from the next read, whoever wrote them. */
 	const archived = new Set<string>();
+
+	// The Reconcile page's store: what each button did shows on the next read.
+	const reconcileStart = reconcileSnapshot(RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items");
+	/** Entries a Reconcile button archived (never deleted): off every list. */
+	const reconcileArchived = new Set<string>();
+	/** Items whose roll cap "Still coming" started over: not waiting on the admin again until they wait out the cap. */
+	const reconcileRestarted = new Set<string>();
+	/** Answers by entry and request id (the Worker looks a replay up the same way: the same id on another item is a new press). */
+	const seenReconcile = new Map<string, ReconcileActionResult>();
+	/** What each press that worked would write, in order (the plan: archive, restart the roll cap, end the item it came from). */
+	const reconcileWrites: MockReconcileWrite[] = [];
+
+	const reconcileRead = (): ReconcileSnapshot => {
+		const { needsAdmin } = reconcileStart;
+		const waiting = <T extends { readonly entryId: string }>(items: readonly T[]): T[] =>
+			items.filter((i) => !reconcileArchived.has(i.entryId) && !reconcileRestarted.has(i.entryId));
+		return {
+			...reconcileStart,
+			needsAdmin: {
+				amountDiffers: needsAdmin.amountDiffers.filter((e) => !reconcileArchived.has(e.id)),
+				dropAsks: waiting(needsAdmin.dropAsks),
+				didntPost: waiting(needsAdmin.didntPost),
+				notAtBank: waiting(needsAdmin.notAtBank),
+			},
+		};
+	};
 
 	const readAll = (): Snapshot => {
 		const start = partnerSnapshot(personId);
@@ -294,8 +353,72 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			seenUndos.set(key, result);
 			return Promise.resolve(result);
 		},
+		reconcileSnapshot: (): Promise<ReconcileSnapshot> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			return Promise.resolve(reconcileRead());
+		},
+		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const { itemId, action, requestId } = request;
+			const parsedItem = parseReconcileItemId(itemId);
+			const entryId = parsedItem?.entryId ?? itemId;
+			const replayKey = `${entryId}:${requestId}`;
+			const first = seenReconcile.get(replayKey);
+			if (first !== undefined) {
+				// A retry of one press is the same press: the same request id on the same item with another button is a mistake.
+				if (first.kind === "done" && (first.itemId !== itemId || first.action !== action)) {
+					return Promise.reject(
+						new DataSourceError(
+							"That request id was already used for a different button. Make a new request.",
+							{ status: 409 },
+						),
+					);
+				}
+				return Promise.resolve(first);
+			}
+			const { needsAdmin } = reconcileRead();
+			const lists: ReconcileLists = {
+				didntPost: [...needsAdmin.didntPost],
+				dropAsks: [...needsAdmin.dropAsks],
+				notAtBank: [...needsAdmin.notAtBank],
+			};
+			const found = [...needsAdmin.didntPost, ...needsAdmin.dropAsks, ...needsAdmin.notAtBank].find(
+				(i) => i.entryId === entryId,
+			)?.entry;
+			const recurring = reconcileRecurring.get(entryId);
+			const plan = planReconcileAction({
+				itemId,
+				action,
+				lists,
+				entry:
+					found === undefined
+						? undefined
+						: {
+								id: found.id,
+								date: found.date,
+								locked: false,
+								...(recurring === undefined ? {} : { recurring }),
+							},
+				today: dateInZone(clock, reconcileStart.timeZone),
+			});
+			let result: ReconcileActionResult;
+			if (plan.ok) {
+				reconcileWrites.push({ itemId, action, plan });
+				if (plan.archive) reconcileArchived.add(plan.entryId);
+				if (plan.restartRollOn !== undefined) reconcileRestarted.add(plan.entryId);
+				result = { kind: "done", itemId, action, message: plan.message };
+			} else {
+				result = { kind: "refused", message: plan.message };
+			}
+			// Only a press that worked is kept: a refused one can be pressed again with the same id once things change.
+			if (result.kind === "done") seenReconcile.set(replayKey, result);
+			return Promise.resolve(result);
+		},
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,
+		reconcileWrites: () => reconcileWrites,
 	};
 }

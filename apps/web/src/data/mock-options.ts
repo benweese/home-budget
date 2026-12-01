@@ -19,6 +19,9 @@ export const MOCK_SCENARIOS = [
 	"locked",
 	"unlocked",
 	"recent",
+	"noruns",
+	"cleanrun",
+	"failedpull",
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
