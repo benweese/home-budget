@@ -106,10 +106,19 @@ interface Context {
 	readonly open: readonly Envelope[];
 }
 
+/**
+ * The household's admin: the first person with the admin role, with the name trimmed. Partner's page and the Help pages
+ * both use this, so they always name the same person.
+ */
+function firstAdmin(people: readonly PartnerPerson[]): PartnerPerson | undefined {
+	const admin = people.find((p) => p.role === "admin");
+	return admin === undefined ? undefined : { ...admin, name: admin.name.trim() };
+}
+
 function contextOf(snapshot: PartnerSnapshot, now: Date): Context {
 	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
 	if (viewer === undefined) throw new RangeError(`The snapshot has no person ${snapshot.viewerId}`);
-	const admin = snapshot.people.find((p) => p.role === "admin");
+	const admin = firstAdmin(snapshot.people);
 	if (admin === undefined) throw new RangeError("The snapshot has no admin");
 	const today = dateInZone(now, snapshot.timeZone);
 	const envelopes = snapshot.ledger.envelopes.filter((e) => isOpenOn(e, today));
@@ -206,22 +215,19 @@ export interface PartnerHelp {
  */
 export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
 	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
-	const admin = snapshot.people.find((p) => p.role === "admin" && p.name.trim() !== "");
-	const viewerFacts = {
-		id: snapshot.viewerId,
-		name: viewer?.name,
-		isAdmin: admin !== undefined && admin.id === snapshot.viewerId,
-	};
-	if (admin === undefined) {
+	const viewerFacts = { id: snapshot.viewerId, name: viewer?.name, isAdmin: viewer?.role === "admin" };
+	const admin = firstAdmin(snapshot.people);
+	if (admin === undefined || admin.name === "") {
 		return { admin: { id: undefined, name: ADMIN_FALLBACK_NAME, known: false }, viewer: viewerFacts };
 	}
-	const name = admin.name.trim();
+	const { name } = admin;
 	const message = `Hi ${name}, I need help with the budget app.`;
 	const href = smsHref(snapshot.adminSmsLink, message);
 	return {
 		admin: { id: admin.id, name, known: true },
 		viewer: viewerFacts,
-		...(viewerFacts.isAdmin
+		// The admin asks nobody (the same rule as "Text <admin>" on Partner's page).
+		...(snapshot.viewerId === admin.id
 			? {}
 			: { textAdmin: { label: `Text ${name}`, message, ...(href === undefined ? {} : { smsHref: href }) } }),
 	};

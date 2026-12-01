@@ -3,34 +3,34 @@ import { APP_NAME } from "../../app-name.ts";
 import { AppLink } from "../../components/AppLink.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { useLoaded } from "../../use-loaded.ts";
-import { HelpSection } from "./HelpSection.tsx";
 import { BreaksCard } from "./BreaksCard.tsx";
-import { emergencyWords } from "./help-words.ts";
-import { FALLBACK_HELP } from "./HelpPage.tsx";
+import { HelpSection } from "./HelpSection.tsx";
+import { emergencyWords, factsOf, linkWords, loadWords } from "./help-words.ts";
+import { FALLBACK_HELP, Lines } from "./HelpPage.tsx";
 
 export function EmergencyBody({ help }: { help: PartnerHelp }) {
-	const words = emergencyWords(help.admin.name, APP_NAME);
+	const facts = factsOf(help, APP_NAME);
+	const words = emergencyWords(facts);
+	const links = linkWords(facts.role);
 	return (
 		<>
 			<p class="help-intro">{words.intro}</p>
 
-			<HelpSection title={`If ${help.admin.name} cannot be reached`} className="help-section help-emergency">
+			<HelpSection title={words.steps.heading} className="help-section help-emergency">
 				<ol class="help-steps">
-					{words.steps.map((step) => (
+					{words.steps.items.map((step) => (
 						<li key={step}>{step}</li>
 					))}
 				</ol>
 			</HelpSection>
 
-			<HelpSection title="Why the vault, and not this page">
-				{words.why.map((line) => (
-					<p key={line}>{line}</p>
-				))}
+			<HelpSection title={words.why.heading}>
+				<Lines lines={words.why.body} />
 			</HelpSection>
 
-			<HelpSection title="What this page cannot do">
+			<HelpSection title={words.cannot.heading}>
 				<ul class="help-list">
-					{words.cannot.map((line) => (
+					{words.cannot.items.map((line) => (
 						<li key={line}>{line}</li>
 					))}
 				</ul>
@@ -38,12 +38,12 @@ export function EmergencyBody({ help }: { help: PartnerHelp }) {
 
 			<BreaksCard help={help} here="emergency" />
 
-			<nav class="help-more" aria-label="More help">
+			<nav class="help-more" aria-label={links.moreLabel}>
 				<AppLink href="/help" class="hb-footer-link">
-					Help
+					{links.help}
 				</AppLink>
-				<AppLink href="/spend" class="hb-footer-link">
-					Back to Can I spend this?
+				<AppLink href={links.backHref} class="hb-footer-link">
+					{links.back}
 				</AppLink>
 			</nav>
 		</>
@@ -54,16 +54,12 @@ export function EmergencyBody({ help }: { help: PartnerHelp }) {
 export function EmergencyPage({ load }: { load: () => Promise<PartnerHelp> }) {
 	const [state, retry] = useLoaded(load);
 	const help = state.kind === "ready" ? state.value : FALLBACK_HELP;
+	const text = loadWords(ADMIN_FALLBACK_NAME);
 	return (
 		<div class="help">
-			<h1 class="page-title">Emergency</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't read the admin's name"
-				message={`The words below still help. They say "${ADMIN_FALLBACK_NAME}" until the page can load.`}
-				onRetry={retry}
-			/>
-			{state.kind !== "loading" && <EmergencyBody help={help} />}
+			<h1 class="page-title">{emergencyWords(factsOf(help, APP_NAME)).title}</h1>
+			<LoadStatus state={state.kind} title={text.errorTitle} message={text.errorMessage} onRetry={retry} />
+			<EmergencyBody help={help} />
 		</div>
 	);
 }

@@ -18,6 +18,7 @@
 .help dt,
 .help dd {
 	font-size: var(--hb-text-lg);
+	overflow-wrap: anywhere;
 }
 /* These pages are read, so no automatic hyphens: whole words only (a word wider than the line still breaks). */
 .help .card {
