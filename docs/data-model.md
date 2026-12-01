@@ -6,7 +6,7 @@ day. This page describes the code as it is. If the two ever disagree, the code w
 ::: warning Local only for now
 Nothing is deployed. Sign-in is a local stub (below), and every example uses the made-up **Addams** household (Gomez is
 the admin, Morticia the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
-[ADR 0017](./adr/0017-roles-stub-sign-in-and-the-clock).
+[ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock).
 :::
 
 ## Where it lives
@@ -31,8 +31,8 @@ Seventeen tables, grouped by what they are for.
 | `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                          |
 
 Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
-the optional spending limit for Add it, and the admin's phone number. The phone number never leaves the database:
-pages get only a ready-made text-message link.
+the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
+it appears only inside the ready-made text-message link (and, for the Admin, in Settings).
 
 ### The plan and the ledger
 
@@ -70,7 +70,7 @@ pages get only a ready-made text-message link.
   its entries and the bank's balance. Both are worked out when asked.
 - **Balances.** The only balances kept are the ones the bank last reported (on `accounts`). Every other balance is
   worked out from the entries.
-- **The grid and envelope placeholders.** The forecast builds them each time.
+- **The forecast.** The day-by-day balances and each envelope's reserve are built each time they are asked for.
 
 ## Nothing is deleted
 
@@ -101,7 +101,8 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | ------------------------------------------------------------------------------ | ----- | ------ |
 | Read the entries, envelopes, forecast, mortgage pot, people and a role summary | Yes   | Yes    |
 | Open Partner's page and the dashboard (each is built for the person asking)    | Yes   | Yes    |
-| Add it, Add a charge, save a note, Move money                                  | Yes   | Yes    |
+| Add it, Add a charge, Move money                                               | Yes   | Yes    |
+| Save a note on a payment that needs one (the Member's job)                     | No    | Yes    |
 | Undo an entry they added                                                       | Yes   | Yes    |
 | Undo an entry somebody else added                                              | Yes   | No     |
 | Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
@@ -124,8 +125,10 @@ The Worker removes these before an answer leaves it, so the page never has them 
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
   else, the Admin too, sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
   so the totals still add up. Archiving never un-hides one.
-- **How someone else's entry has changed.** Whether an entry was edited or confirmed by reconcile goes to the Admin and
-  the person who added it. For anyone else, an entry reads as untouched, and Undo says it isn't theirs.
+- **How someone else's entry has changed, in Recently added and Undo.** The facts behind those two (edited since it was
+  added, confirmed by reconcile) go to the Admin and the person who added it. For anyone else the entry reads as untouched
+  and Undo says it isn't theirs. This is only those two. The entries list (`/api/entries`) still returns every entry's
+  confirmed flag, previous amount, adder and change time to a Member.
 
 ### The table that keeps it honest
 
@@ -154,7 +157,8 @@ It **fails closed**:
 
 `AUTH_MODE=stub` is set only in the local `wrangler.jsonc` and the test setup. The demo and production configs are made
 elsewhere and must never set it, so a deployment that forgets about it is locked, not open. Real checking replaces one
-function (`authenticate`); the routes and the role checks do not change.
+function (`authenticate`); the routes and the role checks do not change. The `X-Now` override and the two local
+variables are cleaned out of the config at the same time (see [ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock)).
 
 ## The clock and the `now` override
 
@@ -170,9 +174,10 @@ what lets a test or a demo pin the day.
 - **Every signed-in answer** carries an `X-Server-Now` header with the moment the request used, so the app keeps time from
   the server and never from the device. `/api/health` ignores `X-Now`.
 
-Like `AUTH_MODE`, `NOW_OVERRIDE=allowed` lives only in the local config. The app's own `?now=` address option (and
-`?login=gomez` or `?login=morticia`) exist only in a build made for local work, `npm run app:build:local`; the real build
-has neither, and a test looks for them in its output.
+Like `AUTH_MODE`, `NOW_OVERRIDE=allowed` lives only in the local config. The app's own `?now=` and
+`?login=gomez` / `?login=morticia` address options exist only in a build made for local work, `npm run app:build:local`;
+a production API build ignores them, and a test looks for them in its output. The demo build (mock data) has its own
+`?now=` and `?as=` switches, which only the mock reads.
 
 ## Try it locally
 
@@ -204,6 +209,8 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 
 ## Not built yet
 
+- The scheduled bank pull and reconcile run. There is no scheduled handler and no bank client in the Worker: the runs, pulls
+  and job-health row on this page's tables are seeded rows only.
 - Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
 - Writes for Settings, recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts: Admin
   only, and an Admin gets "not implemented" for now.

@@ -22,4 +22,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0014](./0014-d1-data-model)                              | D1 data model: CHECKed cents and dates, archive-only, computed locks   | Accepted |
 | [0015](./0015-pages-routing-and-data-source)              | Pages, a tiny router, and one data-source module                       | Accepted |
 | [0016](./0016-view-models-in-core)                        | Page view models live in core; mock scenarios are switches             | Accepted |
-| [0017](./0017-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, fail-closed stub sign-in, gated clock | Accepted |
+| [0018](./0018-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, fail-closed stub sign-in, gated clock | Accepted |
