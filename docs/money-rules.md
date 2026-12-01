@@ -121,6 +121,8 @@ data; those marked "illustrative" describe a case the mock data doesn't have.
   - Example: Halloween 2026, $666 from Oct 1–31, closed Nov 2. A late $20 refund on Nov 5 still shows in its history.
 - **MR-056: Private envelopes.** Only the creator sees the name. Everyone sees that it exists and its amounts.
   - Example: Morticia sees "Gomez created a private envelope: $400, $129 spent".
+  - Nobody else can add to it: it is not in the "Which envelope?" list, and a charge or move that names it is
+    refused like an envelope that doesn't exist.
 
 ## Spend check
 
