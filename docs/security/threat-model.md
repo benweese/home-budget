@@ -9,10 +9,19 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
 - **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
-  an unlisted route) and a local stub sign-in that fails closed (ADR 0017, [data model](../data-model)). Nothing is
+  an unlisted route) and a local stub sign-in that fails closed (ADR 0018, [data model](../data-model)). Nothing is
   deployed, so there is no runtime sign-in yet.
 - **Gap:** sign-in through Cloudflare Access with MFA and the Access token checked on every request (the stub decodes
   a token without verifying it), rate limits on sign-in and money endpoints, recovery codes for each user.
+
+## Local switches in a deployed config
+
+- **Risk:** a deploy that carries `AUTH_MODE=stub` or `NOW_OVERRIDE=allowed` would accept forged logins (the stub trusts an
+  unsigned token) or a caller-chosen clock.
+- **Current control:** both switches exist only in the local config and the test setup, and fail closed when missing (ADR 0018).
+  Demo and production configs are meant to be generated in CI.
+- **Gap:** a CI check that the generated demo and production configs contain neither variable, and a test of the built
+  Worker that refuses a stub token.
 
 ## Leaked deploy token
 
@@ -40,8 +49,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a bug in the Worker leaks data across roles, corrupts money values or exposes errors with data in them.
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
   and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
-- **Gap:** authorization tests per endpoint and role, error responses that never carry data, encrypted
-  backups with a tested restore.
+- **Current control, roles:** authorization tests for every route and role (`roles.test.ts`, `masking.test.ts`).
+- **Gap:** error responses that never carry data, encrypted backups with a tested restore.
 
 ## Parent-domain cookie tossing
 

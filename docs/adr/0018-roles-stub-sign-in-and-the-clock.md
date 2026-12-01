@@ -1,4 +1,4 @@
-# 0017. Two roles, a route access table, a fail-closed stub sign-in and a gated clock
+# 0018. Two roles, a route access table, a fail-closed stub sign-in and a gated clock
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
@@ -22,8 +22,9 @@ real sign-in could be added later without touching every route. Tests and demos 
   the Worker. A Member's request for an Admin route is refused (403) before its input is read.
 - **A stub sign-in that fails closed.** Until real verification exists, a token's `sub` is decoded without checking its
   signature, and only when the variable `AUTH_MODE` is exactly `stub`. Anything else, or no variable, refuses every sign-in
-  (401). The variable is set only in the local config and the test setup. Replacing `authenticate` is the whole change
-  when Access verification arrives.
+  (401). The variable is set only in the local config and the test setup. Replacing `authenticate` is the core of the change
+  when Access verification arrives; the same change removes `AUTH_MODE` and `NOW_OVERRIDE` from any config that still has
+  them, and drops the `X-Now` header from the real build.
 - **One clock, with a gated override.** Only `api/clock.ts` asks for the time. The `X-Now` header sets it only when the
   variable `NOW_OVERRIDE` is exactly `allowed`; with any other value the header is refused (400), never ignored. Both
   variables are local-only and the demo and production configs must leave them out.
