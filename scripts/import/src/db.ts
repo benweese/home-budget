@@ -41,19 +41,23 @@ const MARK = /\[import imp-(\d+)\]/;
 type Value = string | number | null;
 type Row = Record<string, unknown>;
 
+/** One column of a row read from the database. */
+const column = (row: Row | undefined, key: string): unknown =>
+	row === undefined ? undefined : Object.entries(row).find(([k]) => k === key)?.[1];
+
 const num = (row: Row | undefined, key: string): number => {
-	const v = row?.[key];
+	const v = column(row, key);
 	if (typeof v === "number") return v;
 	if (typeof v === "bigint") return Number(v);
 	throw new Error(`The database gave no number for ${key}.`);
 };
 const str = (row: Row | undefined, key: string): string => {
-	const v = row?.[key];
+	const v = column(row, key);
 	if (typeof v === "string") return v;
 	throw new Error(`The database gave no text for ${key}.`);
 };
 const optStr = (row: Row | undefined, key: string): string | undefined => {
-	const v = row?.[key];
+	const v = column(row, key);
 	return typeof v === "string" ? v : undefined;
 };
 
@@ -145,17 +149,29 @@ export function latestRun(db: DatabaseSync): number {
 	return max;
 }
 
-const KINDS = {
-	entries: { table: "entries", part: "entry" },
-	recurring: { table: "recurring", part: "recurring" },
-	aliases: { table: "aliases", part: "alias" },
-	cards: { table: "cards", part: "card" },
-	accounts: { table: "accounts", part: "account" },
-	moves: { table: "envelope_moves", part: "move" },
-	movements: { table: "money_movements", part: "movement" },
-} as const;
+type KindName = "entries" | "recurring" | "aliases" | "cards" | "accounts" | "moves" | "movements";
 
-const KIND_NAMES: readonly (keyof typeof KINDS)[] = [
+/** The table each kind of row goes in, and the part of its id that names the kind. */
+const kindOf = (k: KindName): { readonly table: string; readonly part: string } => {
+	switch (k) {
+		case "entries":
+			return { table: "entries", part: "entry" };
+		case "recurring":
+			return { table: "recurring", part: "recurring" };
+		case "aliases":
+			return { table: "aliases", part: "alias" };
+		case "cards":
+			return { table: "cards", part: "card" };
+		case "accounts":
+			return { table: "accounts", part: "account" };
+		case "moves":
+			return { table: "envelope_moves", part: "move" };
+		case "movements":
+			return { table: "money_movements", part: "movement" };
+	}
+};
+
+const KIND_NAMES: readonly KindName[] = [
 	"entries",
 	"recurring",
 	"aliases",
@@ -167,12 +183,12 @@ const KIND_NAMES: readonly (keyof typeof KINDS)[] = [
 
 /** What this run's rows are in the database (not archived), by kind, and the entries' amounts added up. */
 export function readCounts(db: DatabaseSync, run: number): DatabaseCounts {
-	const count = (k: keyof typeof KINDS): number =>
+	const count = (k: KindName): number =>
 		num(
 			one(
 				db,
-				`SELECT count(*) AS c FROM ${KINDS[k].table} WHERE id LIKE ? AND archived_at IS NULL`,
-				`imp-${String(run)}-${KINDS[k].part}-%`,
+				`SELECT count(*) AS c FROM ${kindOf(k).table} WHERE id LIKE ? AND archived_at IS NULL`,
+				`imp-${String(run)}-${kindOf(k).part}-%`,
 			),
 			"c",
 		);
@@ -213,7 +229,7 @@ export interface ApplyResult {
 
 function insert(db: DatabaseSync, table: string, row: Readonly<Record<string, Value>>): void {
 	const cols = Object.keys(row);
-	const values: SQLInputValue[] = cols.map((c) => row[c] ?? null);
+	const values: SQLInputValue[] = Object.entries(row).map(([, v]) => v);
 	db.prepare(`INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(
 		...values,
 	);
@@ -227,21 +243,21 @@ export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyR
 	const stamp = now.toISOString();
 	const run = latestRun(db) + 1;
 	const runId = `imp-${String(run)}`;
-	const id = (kind: keyof typeof KINDS, i: number): string => `${runId}-${KINDS[kind].part}-${String(i)}`;
+	const id = (kind: KindName, i: number): string => `${runId}-${kindOf(kind).part}-${String(i)}`;
 	const kept: string[] = [];
 	const stale: string[] = [];
-	const archived: Record<string, number> = {};
+	const archivedRows: [string, number][] = [];
 	db.exec("BEGIN IMMEDIATE");
 	try {
 		// 1. Archive the previous import's rows (never anyone else's).
 		for (const k of KIND_NAMES) {
-			const t = KINDS[k].table;
+			const t = kindOf(k).table;
 			const set = t === "entries" ? "archived_at = ?, updated_at = ?" : "archived_at = ?";
 			const params: SQLInputValue[] = t === "entries" ? [stamp, stamp] : [stamp];
 			const r = db
 				.prepare(`UPDATE ${t} SET ${set} WHERE id LIKE 'imp-%' AND archived_at IS NULL`)
 				.run(...params);
-			archived[t] = Number(r.changes);
+			archivedRows.push([t, Number(r.changes)]);
 		}
 
 		// 2. People the household file names and the database lacks.
@@ -390,7 +406,7 @@ export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyR
 			});
 		});
 		plan.aliases.forEach((a, i) => {
-			const core = plan.aliasRows[i];
+			const core = plan.aliasRows.at(i);
 			insert(db, "aliases", {
 				id: id("aliases", i),
 				match: a.match,
@@ -517,7 +533,7 @@ export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyR
 		return {
 			run,
 			runId,
-			archived,
+			archived: Object.fromEntries(archivedRows),
 			settingsWritten,
 			weeklyWritten,
 			peopleAdded: plan.peopleToAdd.length,

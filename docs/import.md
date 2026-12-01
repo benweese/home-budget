@@ -4,7 +4,7 @@ A one-time tool that reads a download of the old spreadsheet and fills the **loc
 proves nothing was lost on the way and shows what the app's reconcile would have done with the same bank lines.
 
 ::: danger Never run on a real download
-This tool has only ever been run on the fictional download that `npm run import:fixture` builds (the Addams
+This tool has only ever been run on the fictional download that the fixture command builds (the Addams
 household). It has **not** been run on a real spreadsheet. The layout rules below came from reading the
 spreadsheet's structure, not from running against its data, so expect surprises on the first real run: that is what
 the review list, the check and the dry-run flag are for. Read the output before you trust any of it.

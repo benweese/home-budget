@@ -69,7 +69,7 @@ export function findTable(
 				norm(textOf(cellAt(sheet, row, col + i))) === h ? col + i : undefined,
 			);
 			if (found.some((c) => c === undefined)) continue;
-			want.forEach((h, i) => columns.set(h, found[i] ?? col + i));
+			want.forEach((h, i) => columns.set(h, found.at(i) ?? col + i));
 			for (const extra of optional.map(norm)) {
 				if (norm(textOf(cellAt(sheet, row, col + width))) === extra) {
 					columns.set(extra, col + width);
@@ -388,7 +388,7 @@ export function parseRecurring(sheet: Sheet, dates1904 = false): RecurringResult
 			rejected.push(outcome(sheet.name, r, name || `row ${String(r)}`, problems.join("; ")));
 			continue;
 		}
-		const mapped = Object.hasOwn(KIND_MAP, kindText) ? KIND_MAP[kindText] : undefined;
+		const mapped = Object.entries(KIND_MAP).find(([k]) => k === kindText)?.[1];
 		const kind: RecurringKindName = mapped ?? (paycheck !== undefined || cents > 0 ? "income" : "fixed");
 		rows.push({
 			row: r,
@@ -441,7 +441,7 @@ const RETIRED_SETTINGS = ["mortgage_paycheck_min"];
 
 /** A key of the Settings tab: the table above, or any `<name>_phone` (the owner's number, whatever the name). */
 const settingDef = (sheetKey: string): (typeof SETTING_MAP)[string] | undefined =>
-	(Object.hasOwn(SETTING_MAP, sheetKey) ? SETTING_MAP[sheetKey] : undefined) ??
+	Object.entries(SETTING_MAP).find(([k]) => k === sheetKey)?.[1] ??
 	(/^[a-z]+_phone$/.test(sheetKey) ? { type: "text", to: "admin_phone" } : undefined);
 
 export interface SettingImport {
@@ -639,6 +639,7 @@ function momentOf(cell: Cell | undefined, dates1904: boolean): string | undefine
 	}
 	const t = String(cell.value).trim();
 	// Only a moment that names its own zone is read as one; anything else is a day (never the computer's zone).
+	// eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short cell
 	if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(t)) {
 		const d = Date.parse(t.replace(" ", "T"));
 		if (!Number.isNaN(d)) return new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");

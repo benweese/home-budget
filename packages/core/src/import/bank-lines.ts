@@ -69,6 +69,7 @@ function centsOf(text: string): number | undefined {
 		negative = !negative;
 		t = t.slice(1);
 	}
+	// eslint-disable-next-line security/detect-unsafe-regex -- anchored and bounded; runs on one short amount
 	const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(t);
 	if (!m) return undefined;
 	const cents = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
@@ -99,14 +100,15 @@ export function parseBankLines(text: string): BankLinesResult {
 	const used = new Set<string>();
 	rows.slice(1).forEach((r, i) => {
 		const line = i + 2;
-		const date = dayOf(r[cDate] ?? "");
-		const cents = centsOf(r[cAmount] ?? "");
-		const description = (r[cDesc] ?? "").trim();
-		const status = (cStatus === -1 ? "" : (r[cStatus] ?? "")).trim().toLowerCase();
+		const date = dayOf(r.at(cDate) ?? "");
+		const cents = centsOf(r.at(cAmount) ?? "");
+		const description = (r.at(cDesc) ?? "").trim();
+		const status = (cStatus === -1 ? "" : (r.at(cStatus) ?? "")).trim().toLowerCase();
 		const why: string[] = [];
-		if (date === undefined) why.push(`the date "${(r[cDate] ?? "").trim()}" isn't YYYY-MM-DD or MM/DD/YYYY`);
+		if (date === undefined)
+			why.push(`the date "${(r.at(cDate) ?? "").trim()}" isn't YYYY-MM-DD or MM/DD/YYYY`);
 		if (cents === undefined || cents === 0)
-			why.push(`the amount "${(r[cAmount] ?? "").trim()}" isn't a non-zero number`);
+			why.push(`the amount "${(r.at(cAmount) ?? "").trim()}" isn't a non-zero number`);
 		if (description === "") why.push("no description");
 		if (status !== "" && status !== "posted" && status !== "pending")
 			why.push(`the status "${status}" isn't posted or pending`);
@@ -114,7 +116,7 @@ export function parseBankLines(text: string): BankLinesResult {
 			problems.push(`Bank lines row ${String(line)}: ${why.join("; ")}.`);
 			return;
 		}
-		const wanted = cId === -1 ? "" : (r[cId] ?? "").trim();
+		const wanted = cId === -1 ? "" : (r.at(cId) ?? "").trim();
 		const id = wanted !== "" && !used.has(wanted) ? wanted : `bank-${String(i + 1)}`;
 		used.add(id);
 		const pending = status === "pending";

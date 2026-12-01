@@ -11,9 +11,12 @@ import { dirname, join, resolve } from "node:path";
 export const DEFAULT_ENV_FILE = join(homedir(), ".config", "budget-bob", "import.env");
 export const DEFAULT_REPORT_DIR = join(homedir(), ".config", "budget-bob", "reports");
 
+const valueOf = (env: Readonly<Record<string, string | undefined>>, key: string): string | undefined =>
+	Object.entries(env).find(([k]) => k === key)?.[1];
+
 /** KEY=value lines; `#` starts a comment; one pair of quotes around a value is dropped. */
 export function parseEnvText(text: string): Record<string, string> {
-	const out: Record<string, string> = {};
+	const pairs: [string, string][] = [];
 	for (const raw of text.split(/\r?\n/)) {
 		const line = raw.trim();
 		if (line === "" || line.startsWith("#")) continue;
@@ -27,9 +30,9 @@ export function parseEnvText(text: string): Record<string, string> {
 			value.endsWith(value[0] ?? "")
 		)
 			value = value.slice(1, -1);
-		if (/^[A-Z][A-Z0-9_]*$/.test(key)) out[key] = value;
+		if (/^[A-Z][A-Z0-9_]*$/.test(key)) pairs.push([key, value]);
 	}
-	return out;
+	return Object.fromEntries(pairs);
 }
 
 /** `~/x` → the home folder's x. */
@@ -56,7 +59,7 @@ export function configFrom(env: Record<string, string>): { config?: ImportConfig
 	}
 	if (problems.length > 0 || importFile === undefined) return { problems };
 	const optional = (key: string): string | undefined => {
-		const v = env[key];
+		const v = valueOf(env, key);
 		return v === undefined || v === "" || v.includes("/path/to/") ? undefined : expandHome(v);
 	};
 	const bank = optional("BANK_LINES_FILE");
@@ -133,7 +136,7 @@ export function assertLocalOnly(
 	const bad = argv.find((a) => /^--(remote|preview|env|account|database|d1)(=|$)/.test(a));
 	if (bad !== undefined)
 		throw new Error(`${bad} isn't allowed: the import only writes to the local database on this computer.`);
-	const set = CLOUD_VARS.filter((k) => (env[k] ?? "") !== "");
+	const set = CLOUD_VARS.filter((k) => (valueOf(env, k) ?? "") !== "");
 	if (set.length > 0) {
 		throw new Error(
 			`Cloudflare credentials are set in this shell (${set.join(", ")}). The import never touches Cloudflare; run it without them, for example: env ${set.map((k) => `-u ${k}`).join(" ")} npm run import:run`,

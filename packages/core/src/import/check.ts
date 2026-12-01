@@ -86,15 +86,46 @@ const DB_KEYS: readonly (keyof DatabaseCounts)[] = [
 	"movements",
 ];
 
-const DB_LABELS: Readonly<Record<keyof DatabaseCounts, string>> = {
-	entries: "entries",
-	entryCents: "cents in the entries' amounts",
-	aliases: "aliases",
-	recurring: "recurring items",
-	cards: "cards",
-	accounts: "accounts",
-	moves: "envelope moves",
-	movements: "money movements",
+const labelOf = (k: keyof DatabaseCounts): string => {
+	switch (k) {
+		case "entries":
+			return "entries";
+		case "entryCents":
+			return "cents in the entries' amounts";
+		case "aliases":
+			return "aliases";
+		case "recurring":
+			return "recurring items";
+		case "cards":
+			return "cards";
+		case "accounts":
+			return "accounts";
+		case "moves":
+			return "envelope moves";
+		case "movements":
+			return "money movements";
+	}
+};
+
+const countOf = (counts: DatabaseCounts, k: keyof DatabaseCounts): number => {
+	switch (k) {
+		case "entries":
+			return counts.entries;
+		case "entryCents":
+			return counts.entryCents;
+		case "aliases":
+			return counts.aliases;
+		case "recurring":
+			return counts.recurring;
+		case "cards":
+			return counts.cards;
+		case "accounts":
+			return counts.accounts;
+		case "moves":
+			return counts.moves;
+		case "movements":
+			return counts.movements;
+	}
 };
 
 /** The rows the plan says it loaded, by kind. */
@@ -175,12 +206,11 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 
 	const planned = plannedCounts(plan);
 	const dbRows: CheckResult["database"] = database
-		? DB_KEYS.map((k) => ({
-				what: DB_LABELS[k],
-				expected: planned[k],
-				found: database[k],
-				ok: planned[k] === database[k],
-			}))
+		? DB_KEYS.map((k) => {
+				const expected = countOf(planned, k);
+				const found = countOf(database, k);
+				return { what: labelOf(k), expected, found, ok: expected === found };
+			})
 		: [];
 	for (const r of dbRows)
 		if (!r.ok)

@@ -12,11 +12,43 @@ export interface XmlNode {
 
 const MAX_DEPTH = 64;
 
+const named = (ent: string): string => {
+	switch (ent) {
+		case "amp":
+			return "&";
+		case "lt":
+			return "<";
+		case "gt":
+			return ">";
+		case "quot":
+			return '"';
+		case "apos":
+			return "'";
+		default:
+			return "";
+	}
+};
+
+const escaped = (c: string): string => {
+	switch (c) {
+		case "&":
+			return "&amp;";
+		case "<":
+			return "&lt;";
+		case ">":
+			return "&gt;";
+		case '"':
+			return "&quot;";
+		default:
+			return c;
+	}
+};
+
 function decode(s: string): string {
 	return s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, ent: string) => {
 		if (ent.startsWith("#x")) return String.fromCodePoint(parseInt(ent.slice(2), 16));
 		if (ent.startsWith("#")) return String.fromCodePoint(parseInt(ent.slice(1), 10));
-		return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[ent] ?? "";
+		return named(ent);
 	});
 }
 
@@ -106,5 +138,4 @@ export function textOf(n: XmlNode | undefined): string {
 }
 
 /** Escapes text for writing into XML. */
-export const esc = (s: string): string =>
-	s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => escaped(c));

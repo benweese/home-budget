@@ -21,6 +21,10 @@ interface Font {
 	readonly color?: string;
 }
 
+/** A list item by a position read from the file (a missing or odd position gives nothing). */
+const at = <T>(list: readonly T[], i: number): T | undefined =>
+	Number.isInteger(i) && i >= 0 ? list.at(i) : undefined;
+
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 
 /** True for a number format code that shows a date or a time (not text inside quotes, brackets or escapes). */
@@ -103,7 +107,7 @@ function readStyles(files: ZipFiles): {
 		fillId: Number(x.attrs["fillId"] ?? 0),
 	}));
 	const dateXf = (i: number): boolean => {
-		const xf = xfs[i];
+		const xf = at(xfs, i);
 		if (!xf) return false;
 		const code = formats.get(xf.numFmtId);
 		return code === undefined ? BUILTIN_DATE_FORMATS.has(xf.numFmtId) : isDateFormat(code);
@@ -155,9 +159,9 @@ function readSheet(
 			const col = columnNumber(m[1] ?? "");
 			const r = Number(m[2]);
 			const style = Number(c.attrs["s"] ?? 0);
-			const xf = styles.xfs[style];
-			const font = xf ? styles.fonts[xf.fontId] : undefined;
-			const fill = xf ? styles.fills[xf.fillId] : undefined;
+			const xf = at(styles.xfs, style);
+			const font = xf ? at(styles.fonts, xf.fontId) : undefined;
+			const fill = xf ? at(styles.fills, xf.fillId) : undefined;
 			const f = kid(c, "f");
 			let formula: string | undefined;
 			if (f) {

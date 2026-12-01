@@ -347,7 +347,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const aliasRejected: Outcome[] = [...(aliasParsed?.rejected ?? [])];
 	aliasRows.forEach((a, i) => {
 		const p = aliasProblems.get(i);
-		const core = aliasCore[i];
+		const core = aliasCore.at(i);
 		if (p !== undefined || core === undefined)
 			aliasRejected.push({
 				tab: aliasSheet?.name ?? "Aliases",
