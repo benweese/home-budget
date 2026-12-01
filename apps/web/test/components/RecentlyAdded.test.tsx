@@ -147,7 +147,8 @@ test("while an Undo is on its way its button says so and presses do nothing", as
 	const props = await baseProps();
 	const onUndo = vi.fn();
 	mount(<RecentList {...props} undoing="recent-socks" onUndo={onUndo} />);
-	const button = page.getByRole("button", { name: "Undo socks, $15.00" });
+	// The name still starts with the words on the button.
+	const button = page.getByRole("button", { name: "Undoing socks, $15.00" });
 	await expect.element(button).toHaveAttribute("aria-disabled", "true");
 	await expect.element(button).toHaveTextContent("Undoing…");
 	// A real click is held back while the button is unavailable, so press it the way assistive tech does.

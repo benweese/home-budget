@@ -25,7 +25,7 @@ function UndoButton({ ctrl, entryId }: { ctrl: SpendController; entryId: string 
 			<Button
 				variant="secondary"
 				busy={busy}
-				label="Undo adding this"
+				label={busy ? "Undoing this" : "Undo adding this"}
 				onPress={() => {
 					void ctrl.undo(entryId, "notice");
 				}}

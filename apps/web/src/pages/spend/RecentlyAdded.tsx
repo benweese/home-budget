@@ -43,7 +43,7 @@ function Row({ row, busy, onUndo }: { row: RecentRow; busy: boolean; onUndo: (en
 				<Button
 					variant="secondary"
 					busy={busy}
-					label={`Undo ${row.label}, ${row.amountText}`}
+					label={`${busy ? "Undoing" : "Undo"} ${row.label}, ${row.amountText}`}
 					onPress={() => {
 						onUndo(row.entryId);
 					}}
