@@ -18,7 +18,8 @@ the review list, the check and the dry-run flag are for. Read the output before 
   the shell. There is no switch to turn that off.
 - **Keeps real files out of git.** The download, the household file and every report must live outside every
   repository (the script refuses a path inside one), and `.gitignore` also covers the usual names.
-- **Never writes to the spreadsheet, the bank or the live app.** The compare is a dry run.
+- **Never writes to the spreadsheet, the bank or the live app.** The compare is a dry run. The local database is the
+  only target there is. How the local data would reach the live app is a later step: this import is not a go-live path.
 - **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017).
 
 ## Steps
@@ -62,6 +63,10 @@ the review list, the check and the dry-run flag are for. Read the output before 
    npm run import:run
    ```
 
+   If the check at the end says `FAIL`, the rows **are** loaded: fix the cause and run again (a run archives the
+   earlier one) before you use the app with this data. Or give the run the option `--rollback-on-fail` (after the
+   `--` in the npm command): when the check fails, nothing is saved, and the reports still say why.
+
 9. **Read the result** (below). The screen shows the first 25 items of each list; the full lists are in the report
    files in the report folder.
 
@@ -76,11 +81,18 @@ left-out row with its reason. Nothing disappears silently.
 
 **The one-time check** ends in one line, `PASS` or `FAIL`, and the exit code is non-zero on `FAIL`:
 
-1. Every row of every tab is accounted for, and the counts add up to what the file has.
+1. Every row of every tab is accounted for, and the counts add up to what the file has. The count of a month tab is
+   taken from the cells the file really has in its amount rows and below its totals, so a cell the reader never
+   looked at (one in a column past the month's last day, say) is counted and rejected as "outside the grid" rather
+   than missed.
 2. What the database holds from this run (counts per kind, and the entries' amounts added up) is what the plan loaded.
 3. For each month tab, the end-of-day balance on every day (the opening balance plus every entry up to that day,
    envelope placeholders included because the spreadsheet counts them) is compared with the balance the file shows. A
-   difference is printed in cents with the entries behind that day. A month that doesn't open where the one before
+   difference is printed in cents with the entries behind that day. The check fails, rather than passing with
+   nothing checked, when the file has no month tab it could read, when no entries were loaded, when a month tab has
+   no end-of-day balances at all (a download that kept formulas without saved values: open and re-save it in the
+   spreadsheet), or when a day has no balance (blank, an error value such as `#REF!`, not a whole number of cents)
+   on a tab that has others; the days are listed. A month that doesn't open where the one before
    closed is said, but is not a failure by itself.
 
 **The review list** is what needs a person's eye, printed after every run: tags that look like a known tag, splits
@@ -116,6 +128,9 @@ The whole load is one transaction: if the database refuses any row, nothing is s
   money in, money out, and the end-of-day balance. The first amount cell of the first column is the balance carried
   over, not an entry. The summary rows are found by their formulas; if the download kept values only, at the old
   fixed rows; if neither, the tab is listed as unreadable and counted as rejected.
+- **A month tab's cells** past the month's last day (a column with no day), amounts that are not a whole number of
+  cents (a fraction of a cent) or too large to count, and cells below the totals are rejected with the cell's address and
+  why. A second tab for a month the file already has is rejected too (two would load twice).
 - **A cell's note** is the entry's note. Its look gives the status: a dark fill is cleared (posted), a dark fill with
   an underline is cleared and added by reconcile (posted, from the bank, confirmed), an underline alone is pending, a
   yellow fill means the amount was changed to the bank's (posted, confirmed), and no mark is charged, or planned if
@@ -134,9 +149,17 @@ The whole load is one transaction: if the database refuses any row, nothing is s
 
 - **Never run on a real download** (see the top of this page).
 - A yellow cell becomes "amount changed" without the earlier amount: the download keeps the new amount only.
-- Colours other than plain, dark and yellow (theme or indexed colours, other fills) are ignored and counted in the
-  review list. A pale yellow is read as yellow; if the real marks are another shade, the review list says how many
-  cells have an unknown fill.
+- Fill colours: plain colours, theme colours (looked up in the file's theme, with their tint) and indexed colours
+  (the standard palette, or the file's own) are worked out to a colour, then read as plain, dark (cleared) or yellow
+  (amount changed). A colour the import can't read as cleared or changed (another shade, or a theme or palette entry
+  the file doesn't have) is ignored: the cell loads with no mark, so a cell the spreadsheet showed as cleared would
+  load as charged. Every such cell is counted and named in the import report's notices, the review list and the
+  check's notes, so look there first. A pale yellow is read as yellow.
+- Hidden rows and columns and merged cells are not looked at: a hidden row's amounts are read like any other, and
+  only the top-left cell of a merge holds a value. If the real download hides or merges cells in a month grid, say so
+  before trusting a run.
+- A download that was never opened and saved again may hold formulas with no saved value; the file reader counts them
+  and the import report says so. Open the file in the spreadsheet and download it again.
 - Note author prefixes added by a spreadsheet's comment threads are not stripped; if they appear, the review list shows
   the notes that match nothing.
 - A setting or weekly amount that an earlier import wrote can be changed but never removed.

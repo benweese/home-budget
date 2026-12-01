@@ -67,6 +67,8 @@ const tab = (over: Partial<MonthTab> = {}): MonthTab => ({
 	eodCents: Array.from({ length: 31 }, () => null),
 	cells: [],
 	below: [],
+	outside: [],
+	rawCells: 0,
 	summaryRows: 0,
 	...over,
 });
@@ -81,11 +83,22 @@ const bare = (t: MonthTab): MonthTab => ({
 	eodCents: t.eodCents,
 	cells: t.cells,
 	below: t.below,
+	outside: t.outside,
+	rawCells: t.rawCells,
 	summaryRows: t.summaryRows,
 });
 
-const eods = (known: Record<number, number>): (number | null)[] =>
-	Array.from({ length: 31 }, (_, i) => known[i + 1] ?? null);
+/** Every day's balance: the opening plus the day moves, with some days overridden by what the file says. */
+const eods = (
+	known: Record<number, number> = {},
+	opts: { opening?: number; moves?: Record<number, number>; days?: number } = {},
+): (number | null)[] => {
+	let running = opts.opening ?? 1000;
+	return Array.from({ length: opts.days ?? 31 }, (_, i) => {
+		running += opts.moves?.[i + 1] ?? 0;
+		return known[i + 1] ?? running;
+	});
+};
 
 const planOf = (over: Partial<ImportPlan>): ImportPlan => ({ ...empty, ...over });
 
@@ -105,23 +118,26 @@ describe("plannedCounts", () => {
 	});
 });
 
+const anEntry = entry(0, "2026-03-31", "Last", -1);
+
 describe("oneTimeCheck balances", () => {
 	it("passes when every day's balance is the opening plus the entries up to it, placeholders included", () => {
 		const p = planOf({
-			monthTabs: [tab({ eodCents: eods({ 2: 750, 10: 650 }) })],
+			monthTabs: [tab({ eodCents: eods({}, { moves: { 2: -250, 10: -100 } }) })],
 			entries: [entry(0, "2026-03-02", "A", -250)],
 			placeholders: [
 				{ tab: "March 2026", address: "A9", date: day("2026-03-10"), cents: -100, name: "Food" },
 			],
 		});
 		const r = oneTimeCheck(p);
+		expect(r.problems).toEqual([]);
 		expect(r.pass).toBe(true);
-		expect(r.balances[0]).toEqual({ tab: "March 2026", compared: 2, differences: [] });
+		expect(r.balances[0]).toEqual({ tab: "March 2026", compared: 31, blankDays: [], differences: [] });
 	});
 
 	it("starts from 0 when the tab has no carried-over balance, and reads day numbers of two digits", () => {
 		const p = planOf({
-			monthTabs: [bare(tab({ eodCents: eods({ 12: -300 }) }))],
+			monthTabs: [bare(tab({ eodCents: eods({}, { opening: 0, moves: { 12: -300 } }) }))],
 			entries: [entry(0, "2026-03-12", "A", -300)],
 		});
 		expect(oneTimeCheck(p).pass).toBe(true);
@@ -129,7 +145,7 @@ describe("oneTimeCheck balances", () => {
 
 	it("names the day, both balances, the difference (file minus app) and the entries behind it", () => {
 		const p = planOf({
-			monthTabs: [tab({ eodCents: eods({ 5: 0 }) })],
+			monthTabs: [tab({ eodCents: eods({ 5: 0 }, { moves: { 4: -50, 5: -250 } }) })],
 			entries: [entry(0, "2026-03-05", "A", -250), entry(1, "2026-03-04", "Earlier", -50)],
 		});
 		const r = oneTimeCheck(p);
@@ -143,53 +159,90 @@ describe("oneTimeCheck balances", () => {
 	});
 
 	it("says days in the plural when more than one differs", () => {
-		const p = planOf({ monthTabs: [tab({ eodCents: eods({ 1: 5, 2: 6 }) })] });
+		const p = planOf({
+			monthTabs: [tab({ eodCents: eods({ 1: 5, 2: 6 }, { moves: { 31: -1 } }) })],
+			entries: [anEntry],
+		});
 		expect(oneTimeCheck(p).problems).toEqual([
 			"March 2026: 2 days where the balance in the file isn't the balance of the loaded entries.",
 		]);
 	});
 
-	it("does not compare a tab that holds no end-of-day balances, and does not fail it", () => {
-		const r = oneTimeCheck(planOf({ monthTabs: [tab()] }));
-		expect(r.pass).toBe(true);
+	it("fails a tab that holds no end-of-day balances at all, so it cannot pass without checking anything", () => {
+		const r = oneTimeCheck(planOf({ monthTabs: [tab()], entries: [anEntry] }));
+		expect(r.pass).toBe(false);
 		expect(r.balances[0]).toEqual({
 			tab: "March 2026",
 			compared: 0,
 			notCompared: "the file holds no end-of-day balances for this month",
+			blankDays: [],
 			differences: [],
 		});
+		expect(r.problems).toEqual([
+			"March 2026: the file holds no end-of-day balances for this month, so none of its balances were checked (the file may have formulas without saved values: open and re-save it).",
+		]);
+	});
+
+	it("fails a day with no end-of-day balance on a tab that has others, listing the days", () => {
+		const some = eods({}, { moves: { 31: -1 } }).map((c, i) => (i === 2 || i === 9 ? null : c));
+		const one = eods({}, { moves: { 31: -1 } }).map((c, i) => (i === 6 ? null : c));
+		const two = oneTimeCheck(planOf({ monthTabs: [tab({ eodCents: some })], entries: [anEntry] }));
+		expect(two.pass).toBe(false);
+		expect(two.balances[0]?.blankDays).toEqual([3, 10]);
+		expect(two.problems).toEqual([
+			"March 2026: no end-of-day balance on days 3, 10 (blank, an error value or not a number), so those days were not checked.",
+		]);
+		const single = oneTimeCheck(planOf({ monthTabs: [tab({ eodCents: one })], entries: [anEntry] }));
+		expect(single.problems).toEqual([
+			"March 2026: no end-of-day balance on day 7 (blank, an error value or not a number), so that day was not checked.",
+		]);
+	});
+
+	it("fails when there are no month tabs, and when no entries were loaded", () => {
+		expect(oneTimeCheck(planOf({})).problems).toEqual([
+			"The file has no month tab that could be read, so no balance was checked.",
+		]);
+		const none = oneTimeCheck(planOf({ monthTabs: [tab({ eodCents: eods() })] }));
+		expect(none.pass).toBe(false);
+		expect(none.problems).toEqual(["No entries were loaded from the month tabs."]);
 	});
 
 	it("ignores another tab's entries", () => {
 		const p = planOf({
-			monthTabs: [tab({ eodCents: eods({ 3: 1000 }) })],
+			monthTabs: [tab({ eodCents: eods() })],
 			entries: [entry(0, "2026-03-03", "Other", -500, { tab: "April 2026" })],
 		});
-		expect(oneTimeCheck(p).pass).toBe(true);
+		expect(oneTimeCheck(p).problems).toEqual([]);
 	});
 
 	it("fails on a tab that couldn't be read, with why", () => {
 		const r = oneTimeCheck(planOf({ unreadableTabs: [{ tab: "May 2026", reason: "no day row" }] }));
 		expect(r.pass).toBe(false);
-		expect(r.problems).toEqual(["May 2026: the tab couldn't be read (no day row)."]);
+		expect(r.problems).toContain("May 2026: the tab couldn't be read (no day row).");
 	});
 });
 
 describe("oneTimeCheck counts, database and continuity", () => {
 	it("passes when every row is accounted for and fails with the numbers when one is missing", () => {
 		const tabs = [{ tab: "Aliases", kind: "aliases", inFile: 3, loaded: 1, rejected: 1, skipped: 1 }];
-		expect(oneTimeCheck(planOf({ tabs })).counts).toEqual([
-			{ tab: "Aliases", kind: "aliases", inFile: 3, accounted: 3, ok: true },
-		]);
+		const good = oneTimeCheck(planOf({ tabs }));
+		expect(good.counts).toEqual([{ tab: "Aliases", kind: "aliases", inFile: 3, accounted: 3, ok: true }]);
+		expect(good.problems.some((x) => x.startsWith("Aliases:"))).toBe(false);
 		const bad = oneTimeCheck(planOf({ tabs: tabs.map((t) => ({ ...t, loaded: 0 })) }));
 		expect(bad.pass).toBe(false);
-		expect(bad.problems).toEqual(["Aliases: the file has 3 rows but 2 are accounted for."]);
+		expect(bad.problems).toContain("Aliases: the file has 3 rows but 2 are accounted for.");
 	});
 
 	const matching = (p: ImportPlan): DatabaseCounts => plannedCounts(p);
+	const whole = (): ImportPlan =>
+		planOf({
+			monthTabs: [tab({ eodCents: eods({}, { moves: { 2: -250 } }) })],
+			entries: [entry(0, "2026-03-02", "A", -250)],
+		});
 	it("compares what the database holds with the plan, kind by kind, in words", () => {
-		const p = planOf({ entries: [entry(0, "2026-03-02", "A", -250)] });
+		const p = whole();
 		expect(oneTimeCheck(p, matching(p)).database.every((r) => r.ok)).toBe(true);
+		expect(oneTimeCheck(p, matching(p)).pass).toBe(true);
 		expect(oneTimeCheck(p, matching(p)).database.map((r) => r.what)).toEqual([
 			"entries",
 			"cents in the entries' amounts",
@@ -214,10 +267,11 @@ describe("oneTimeCheck counts, database and continuity", () => {
 			tab: "February 2026",
 			monthIndex: 1,
 			days: 28,
-			eodCents: eods({ 28: 500 }).slice(0, 28),
+			eodCents: eods({}, { opening: 500, days: 28 }),
 		});
-		const mar = tab({ openingCents: 800 });
-		const r = oneTimeCheck(planOf({ monthTabs: [feb, mar] }));
+		const mar = tab({ openingCents: 800, eodCents: eods({}, { opening: 800, moves: { 31: -1 } }) });
+		const entries = [entry(0, "2026-03-31", "A", -1)];
+		const r = oneTimeCheck(planOf({ monthTabs: [feb, mar], entries }));
 		expect(r.continuity).toEqual(["March 2026 opens with $8.00 but February 2026 closes with $5.00."]);
 		expect(r.pass).toBe(true);
 		const same = oneTimeCheck(planOf({ monthTabs: [feb, tab({ openingCents: 500 })] }));

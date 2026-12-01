@@ -52,6 +52,16 @@ describe("zip", () => {
 	it("says plainly when a file isn't a zip", () => {
 		expect(() => readZip(Buffer.from("name,amount\n"))).toThrow(/isn't a zip/);
 	});
+	it("says plainly when a zip is cut short or scrambled, never with a technical error", () => {
+		const good = writeZip([["a.txt", Buffer.from("hello hello hello hello")]]);
+		const cut = good.subarray(0, good.length - 30);
+		const scrambled = Buffer.from(good);
+		scrambled.fill(0x41, 40, 50);
+		for (const bad of [cut, scrambled, good.subarray(0, 10)]) {
+			expect(() => readZip(bad)).toThrow(/isn't a zip|cut short or damaged|damaged/);
+		}
+		expect(() => readZip(good.subarray(0, good.length - 10))).toThrow(/cut short or damaged|isn't a zip/);
+	});
 	it("refuses zip64 and unreasonable sizes", () => {
 		const good = writeZip([["a.txt", Buffer.from("x")]]);
 		const bad = Buffer.from(good);

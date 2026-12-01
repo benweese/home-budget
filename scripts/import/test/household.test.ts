@@ -29,6 +29,14 @@ describe("the household file", () => {
 		expect(r.household).toEqual({ people: [{ id: "a", name: "A", tag: "a" }] });
 	});
 
+	it("takes a real time zone name and refuses one that isn't, without repeating it", () => {
+		const with_ = (zone: string) => parseHousehold(JSON.stringify({ people: [], timeZone: zone }));
+		expect(with_("America/Chicago").problems).toEqual([]);
+		expect(with_("Etc/UTC").household?.timeZone).toBe("Etc/UTC");
+		const bad = with_("Mars/Olympus-Mons");
+		expect(bad.problems).toEqual(["The household file: timeZone: not a time zone name"]);
+	});
+
 	it("says when it isn't JSON", () => {
 		expect(parseHousehold("{nope")).toEqual({ problems: ["The household file isn't valid JSON."] });
 	});

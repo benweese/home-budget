@@ -13,6 +13,20 @@ export type ZipFiles = Map<string, Buffer>;
 
 /** Reads every file of a zip into memory. Throws a plain-words Error when the file isn't a readable zip. */
 export function readZip(buf: Buffer): ZipFiles {
+	try {
+		return readZipParts(buf);
+	} catch (e) {
+		// A cut-short or scrambled file makes the byte reads and the unpacking throw their own technical errors.
+		if (e instanceof RangeError || (e instanceof Error && "code" in e && typeof e.code === "string"))
+			throw new Error(
+				"The zip is cut short or damaged (was the download interrupted?). Download the file again.",
+				{ cause: e },
+			);
+		throw e;
+	}
+}
+
+function readZipParts(buf: Buffer): ZipFiles {
 	let eocd = -1;
 	for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65_535); i--) {
 		if (buf.readUInt32LE(i) === 0x06054b50) {

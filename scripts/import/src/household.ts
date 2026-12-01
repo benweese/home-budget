@@ -13,11 +13,21 @@ const kind = z.custom<MovementKind>(
 	(v) => typeof v === "string" && MOVEMENT_KINDS.some((k) => k === v),
 	"not a money movement kind",
 );
+/** True when the runtime knows the name as a time zone (America/Chicago style). */
+function isTimeZone(name: string): boolean {
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone: name });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 const words = z.array(z.string().min(1)).max(200);
 
 const schema = z
 	.object({
-		timeZone: z.string().min(1).optional(),
+		timeZone: z.string().min(1).refine(isTimeZone, "not a time zone name").optional(),
 		people: z
 			.array(
 				z

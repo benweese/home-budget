@@ -115,14 +115,8 @@ export function ensureReportDir(dir: string): string {
 	return dir;
 }
 
-const CLOUD_VARS = [
-	"CLOUDFLARE_API_TOKEN",
-	"CLOUDFLARE_API_KEY",
-	"CLOUDFLARE_ACCOUNT_ID",
-	"CLOUDFLARE_EMAIL",
-	"CF_API_TOKEN",
-	"CF_ACCOUNT_ID",
-];
+/** Variables that carry Cloudflare credentials or settings: anything named for Cloudflare, its old CLI or Wrangler. */
+const CLOUD_VAR = /^(CLOUDFLARE_|CF_|WRANGLER_)/;
 
 /**
  * The import only ever opens the local database file. This refuses anything that points elsewhere: a remote or
@@ -136,7 +130,10 @@ export function assertLocalOnly(
 	const bad = argv.find((a) => /^--(remote|preview|env|account|database|d1)(=|$)/.test(a));
 	if (bad !== undefined)
 		throw new Error(`${bad} isn't allowed: the import only writes to the local database on this computer.`);
-	const set = CLOUD_VARS.filter((k) => (valueOf(env, k) ?? "") !== "");
+	const set = Object.entries(env)
+		.filter(([k, v]) => CLOUD_VAR.test(k) && (v ?? "") !== "")
+		.map(([k]) => k)
+		.sort();
 	if (set.length > 0) {
 		throw new Error(
 			`Cloudflare credentials are set in this shell (${set.join(", ")}). The import never touches Cloudflare; run it without them, for example: env ${set.map((k) => `-u ${k}`).join(" ")} npm run import:run`,

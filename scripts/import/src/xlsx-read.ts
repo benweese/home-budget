@@ -46,6 +46,175 @@ const rgbOf = (n: XmlNode | undefined): string | undefined => {
 	return rgb !== undefined && /^[0-9A-Fa-f]{6,8}$/.test(rgb) ? rgb.slice(-6).toUpperCase() : undefined;
 };
 
+/** The standard indexed palette (entries 0 to 63 are the 8 basic colours twice, then the other 48; 64 and 65 are the system colours). */
+const STANDARD_PALETTE = [
+	"000000",
+	"FFFFFF",
+	"FF0000",
+	"00FF00",
+	"0000FF",
+	"FFFF00",
+	"FF00FF",
+	"00FFFF",
+	"000000",
+	"FFFFFF",
+	"FF0000",
+	"00FF00",
+	"0000FF",
+	"FFFF00",
+	"FF00FF",
+	"00FFFF",
+	"800000",
+	"008000",
+	"000080",
+	"808000",
+	"800080",
+	"008080",
+	"C0C0C0",
+	"808080",
+	"9999FF",
+	"993366",
+	"FFFFCC",
+	"CCFFFF",
+	"660066",
+	"FF8080",
+	"0066CC",
+	"CCCCFF",
+	"000080",
+	"FF00FF",
+	"FFFF00",
+	"00FFFF",
+	"800080",
+	"800000",
+	"008080",
+	"0000FF",
+	"00CCFF",
+	"CCFFFF",
+	"CCFFCC",
+	"FFFF99",
+	"99CCFF",
+	"FF99CC",
+	"CC99FF",
+	"FFCC99",
+	"3366FF",
+	"33CCCC",
+	"99CC00",
+	"FFCC00",
+	"FF9900",
+	"FF6600",
+	"666699",
+	"969696",
+	"003366",
+	"339966",
+	"003300",
+	"333300",
+	"993300",
+	"993366",
+	"333399",
+	"333333",
+	"000000",
+	"FFFFFF",
+];
+
+/** Theme colour slots in the order a colour's `theme` number counts them (light 1, dark 1, light 2, dark 2, accents, links). */
+const THEME_ORDER = [
+	"lt1",
+	"dk1",
+	"lt2",
+	"dk2",
+	"accent1",
+	"accent2",
+	"accent3",
+	"accent4",
+	"accent5",
+	"accent6",
+	"hlink",
+	"folHlink",
+];
+
+function readThemeColors(files: ZipFiles): (string | undefined)[] {
+	const scheme = kid(kid(xmlOf(files, "xl/theme/theme1.xml"), "themeElements"), "clrScheme");
+	return THEME_ORDER.map((name) => {
+		const slot = kid(scheme, name);
+		const color = slot?.children.find((c): c is XmlNode => typeof c !== "string");
+		if (color === undefined) return undefined;
+		const value = color.attrs["lastClr"] ?? color.attrs["val"];
+		return value !== undefined && /^[0-9A-Fa-f]{6}$/.test(value) ? value.toUpperCase() : undefined;
+	});
+}
+
+/** A colour lightened (tint above 0) or darkened (below 0) the way a spreadsheet does it, in HSL lightness. */
+export function tinted(rgb: string, tint: number): string {
+	if (tint === 0) return rgb;
+	const r = parseInt(rgb.slice(0, 2), 16) / 255;
+	const g = parseInt(rgb.slice(2, 4), 16) / 255;
+	const b = parseInt(rgb.slice(4, 6), 16) / 255;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	let l = (max + min) / 2;
+	let h = 0;
+	let sat = 0;
+	if (max !== min) {
+		const d = max - min;
+		sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+		if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+		else if (max === g) h = (b - r) / d + 2;
+		else h = (r - g) / d + 4;
+		h /= 6;
+	}
+	l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
+	const hue = (p: number, q: number, t0: number): number => {
+		const t = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
+		if (t < 1 / 6) return p + (q - p) * 6 * t;
+		if (t < 1 / 2) return q;
+		if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+		return p;
+	};
+	let out: [number, number, number];
+	if (sat === 0) out = [l, l, l];
+	else {
+		const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
+		const p = 2 * l - q;
+		out = [hue(p, q, h + 1 / 3), hue(p, q, h), hue(p, q, h - 1 / 3)];
+	}
+	return out
+		.map((v) =>
+			Math.round(Math.min(1, Math.max(0, v)) * 255)
+				.toString(16)
+				.padStart(2, "0"),
+		)
+		.join("")
+		.toUpperCase();
+}
+
+/**
+ * A fill colour as six hex digits: an rgb colour as it is, an indexed one from the palette, a theme one from the
+ * theme file, each with its tint. A colour that can't be worked out (an index or theme slot that isn't there) gives
+ * a description in words (never six hex digits), so the review list names it. No colour at all gives undefined.
+ */
+function colorOf(
+	n: XmlNode | undefined,
+	theme: readonly (string | undefined)[],
+	palette: readonly string[],
+): string | undefined {
+	if (n === undefined || n.attrs["auto"] === "1") return undefined;
+	const rgb = rgbOf(n);
+	if (rgb !== undefined) return rgb;
+	const tint = Number(n.attrs["tint"] ?? 0);
+	const tintBy = Number.isFinite(tint) ? tint : 0;
+	const indexed = n.attrs["indexed"];
+	if (indexed !== undefined) {
+		const base = at(palette, Number(indexed));
+		return base === undefined ? `indexed colour ${indexed}` : tinted(base, tintBy);
+	}
+	const themed = n.attrs["theme"];
+	if (themed !== undefined) {
+		const base = at(theme, Number(themed));
+		return base === undefined ? `theme colour ${themed}` : tinted(base, tintBy);
+	}
+	return undefined;
+}
+
 function resolve(base: string, target: string): string {
 	if (target.startsWith("/")) return target.slice(1);
 	const parts = base.split("/").slice(0, -1);
@@ -69,12 +238,17 @@ function readRels(files: ZipFiles, part: string): Map<string, { target: string; 
 	return out;
 }
 
+/** The text of a string item, runs joined; phonetic runs (rPh) are readings, not text. */
+function richText(n: XmlNode | undefined): string {
+	if (n === undefined) return "";
+	return n.children
+		.map((c) => (typeof c === "string" ? c : c.name === "rPh" || c.name === "phoneticPr" ? "" : richText(c)))
+		.join("");
+}
+
 function readSharedStrings(files: ZipFiles): string[] {
 	const root = xmlOf(files, "xl/sharedStrings.xml");
-	return kids(root, "si").map((si) => {
-		// Phonetic runs (rPh) are readings, not text.
-		return si.children.map((c) => (typeof c === "string" ? c : c.name === "rPh" ? "" : textOf(c))).join("");
-	});
+	return kids(root, "si").map((si) => richText(si));
 }
 
 function readStyles(files: ZipFiles): {
@@ -97,9 +271,15 @@ function readStyles(files: ZipFiles): {
 			...(color === undefined ? {} : { color }),
 		};
 	});
+	const theme = readThemeColors(files);
+	const custom = kids(kid(kid(root, "colors"), "indexedColors"), "rgbColor").map((c) => rgbOf(c));
+	const palette =
+		custom.length > 0 ? custom.map((c, i) => c ?? STANDARD_PALETTE.at(i) ?? "000000") : STANDARD_PALETTE;
 	const fills = kids(kid(root, "fills"), "fill").map((f) => {
 		const pattern = kid(f, "patternFill");
-		return pattern?.attrs["patternType"] === "solid" ? rgbOf(kid(pattern, "fgColor")) : undefined;
+		return pattern?.attrs["patternType"] === "solid"
+			? colorOf(kid(pattern, "fgColor"), theme, palette)
+			: undefined;
 	});
 	const xfs: Xf[] = kids(kid(root, "cellXfs"), "xf").map((x) => ({
 		numFmtId: Number(x.attrs["numFmtId"] ?? 0),
@@ -144,6 +324,7 @@ function readSheet(
 	part: string,
 	shared: readonly string[],
 	styles: ReturnType<typeof readStyles>,
+	counters: { formulasWithoutValues: number },
 ): Sheet {
 	const root = xmlOf(files, part);
 	if (!root) throw new Error(`The file lists a tab "${name}" but has no data for it.`);
@@ -174,6 +355,7 @@ function readSheet(
 			}
 			const t = c.attrs["t"] ?? "n";
 			const v = textOf(kid(c, "v"));
+			if (f && v === "" && t !== "inlineStr") counters.formulasWithoutValues++;
 			const inline = kid(c, "is");
 			let kind: Cell["kind"] | undefined;
 			let value: number | string = "";
@@ -182,7 +364,7 @@ function readSheet(
 				value = shared[Number(v)] ?? "";
 			} else if (t === "inlineStr") {
 				kind = "text";
-				value = textOf(inline);
+				value = richText(inline);
 			} else if (t === "str") {
 				kind = "text";
 				value = v;
@@ -239,10 +421,11 @@ export function readWorkbook(buf: Buffer): Workbook {
 	const shared = readSharedStrings(files);
 	const styles = readStyles(files);
 	const sheets: Sheet[] = [];
+	const counters = { formulasWithoutValues: 0 };
 	for (const s of kids(kid(book, "sheets"), "sheet")) {
 		const rel = rels.get(s.attrs["r:id"] ?? "");
 		if (!rel) throw new Error(`The tab "${s.attrs["name"] ?? ""}" has no data part in the file.`);
-		sheets.push(readSheet(files, s.attrs["name"] ?? "", rel.target, shared, styles));
+		sheets.push(readSheet(files, s.attrs["name"] ?? "", rel.target, shared, styles, counters));
 	}
 	const core = xmlOf(files, "docProps/core.xml");
 	const modified = textOf(kids(core, "modified")[0]).trim();
@@ -250,6 +433,7 @@ export function readWorkbook(buf: Buffer): Workbook {
 	return {
 		sheets,
 		...(modified === "" ? {} : { savedAt: modified }),
+		...(counters.formulasWithoutValues > 0 ? { formulasWithoutValues: counters.formulasWithoutValues } : {}),
 		...(d1904 === "1" || d1904 === "true" ? { dates1904: true } : {}),
 	};
 }

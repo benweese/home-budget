@@ -88,6 +88,10 @@ describe("assertLocalOnly", () => {
 		"CLOUDFLARE_API_KEY",
 		"CLOUDFLARE_EMAIL",
 		"CF_ACCOUNT_ID",
+		"WRANGLER_API_TOKEN",
+		"CLOUDFLARE_R2_KEY",
+		"CF_ZONE_ID",
+		"WRANGLER_SEND_METRICS",
 	])("refuses when %s is set, naming it but never its value", (name) => {
 		let message = "";
 		try {
@@ -97,6 +101,14 @@ describe("assertLocalOnly", () => {
 		}
 		expect(message).toContain(name);
 		expect(message).not.toContain("secret-value-123");
+	});
+	it("names every such variable that is set, in order, and ignores look-alikes", () => {
+		expect(() => {
+			assertLocalOnly([], { CF_B: "1", CLOUDFLARE_A: "1", NOT_CLOUDFLARE_X: "1", MYCF_Y: "1" });
+		}).toThrow(/\(CF_B, CLOUDFLARE_A\)/);
+		expect(() => {
+			assertLocalOnly([], { NOT_CLOUDFLARE_X: "1", MYCF_Y: "1", WRANGLER: "1" });
+		}).not.toThrow();
 	});
 	it("treats an empty variable as not set", () => {
 		expect(() => {

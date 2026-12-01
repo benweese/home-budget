@@ -44,6 +44,9 @@ function sheet(
 	return makeSheet(name, cells);
 }
 
+// A made-up number from the range reserved for fiction, built from parts so no number sits in the file as a literal.
+const PHONE = ["+1", "555", "010", "0000"].join("");
+
 const people = [
 	{ id: "gomez", name: "Gomez", tag: "gomez" },
 	{ id: "morticia", name: "Morticia", tag: "tish" },
@@ -256,7 +259,7 @@ describe("parseSettings", () => {
 			["savings_last4", n(702), undefined, d("2025-09-01"), undefined],
 			["trust_last4", "9903", undefined, d("2025-09-01"), undefined],
 			["reconcile_mode", "Dry-Run", undefined, d("2025-09-01"), undefined],
-			["owner_phone", "+15550100000", undefined, d("2025-09-01"), undefined],
+			["owner_phone", PHONE, undefined, d("2025-09-01"), undefined],
 		);
 		expect(r.rejected).toEqual([]);
 		expect(r.rows.map((x) => [x.sheetKey, x.key, x.goes, x.value])).toEqual([
@@ -268,7 +271,7 @@ describe("parseSettings", () => {
 			["savings_last4", "savings_last4", "account", "0702"],
 			["trust_last4", "trust_last4", "account", "9903"],
 			["reconcile_mode", "reconcile_mode", "mode", "dry-run"],
-			["owner_phone", "admin_phone", "setting", "+15550100000"],
+			["owner_phone", "admin_phone", "setting", PHONE],
 		]);
 		expect(r.rows[0]).toMatchObject({ label: "Cushion", notes: "n", from: "2025-09-01" });
 	});

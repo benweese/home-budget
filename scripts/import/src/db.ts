@@ -17,6 +17,14 @@ import type { DatabaseCounts, ExistingFacts, ImportPlan } from "@home-budget/cor
 
 export class ImportConflict extends Error {}
 
+/** Thrown (after the rollback) when the caller looked at what was written and chose not to keep it. */
+export class ImportRolledBack extends Error {
+	constructor() {
+		super("The check failed, so nothing was saved.");
+		this.name = "ImportRolledBack";
+	}
+}
+
 /** The tables the import writes: all must exist (the database is migrated). */
 export const TABLES_NEEDED = [
 	"people",
@@ -239,7 +247,12 @@ function insert(db: DatabaseSync, table: string, row: Readonly<Record<string, Va
  * Writes the plan in one transaction (all or nothing). `now` is the moment the rows are stamped with: passed in, so
  * a test can fix it.
  */
-export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyResult {
+export function applyPlan(
+	db: DatabaseSync,
+	plan: ImportPlan,
+	now: Date,
+	keep?: (db: DatabaseSync, applied: ApplyResult) => boolean,
+): ApplyResult {
 	const stamp = now.toISOString();
 	const run = latestRun(db) + 1;
 	const runId = `imp-${String(run)}`;
@@ -529,8 +542,7 @@ export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyR
 			throw new ImportConflict(
 				`The rows written don't point at each other correctly (${String(bad.length)} broken link${bad.length === 1 ? "" : "s"}); nothing was saved.`,
 			);
-		db.exec("COMMIT");
-		return {
+		const result: ApplyResult = {
 			run,
 			runId,
 			archived: Object.fromEntries(archivedRows),
@@ -541,8 +553,16 @@ export function applyPlan(db: DatabaseSync, plan: ImportPlan, now: Date): ApplyR
 			kept,
 			stale,
 		};
+		// The caller may look at what was written before it is kept (the check, with --rollback-on-fail).
+		if (keep !== undefined && !keep(db, result)) throw new ImportRolledBack();
+		db.exec("COMMIT");
+		return result;
 	} catch (e) {
-		db.exec("ROLLBACK");
+		try {
+			db.exec("ROLLBACK");
+		} catch {
+			// The original problem is the one worth reporting.
+		}
 		throw e;
 	}
 }

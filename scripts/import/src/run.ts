@@ -32,6 +32,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
 	applyPlan,
 	findLocalDb,
+	ImportRolledBack,
 	latestRun,
 	missingTables,
 	openDb,
@@ -193,12 +194,37 @@ function applyWords(a: ApplyResult): string[] {
 /** Runs one command. Never throws for a problem a person can fix: it comes back as lines with exit code 2. */
 export function runCommand(cmd: Command, ctx: Context): Outcome {
 	try {
+		assertLocalOnly(ctx.argv, ctx.shellEnv);
+		assertKnownOptions(cmd, ctx.argv);
 		if (cmd === "fixture") return fixture(ctx);
 		return cmd === "run" ? doRun(ctx) : cmd === "check" ? doCheck(ctx) : doCompare(ctx);
 	} catch (e) {
 		if (e instanceof Error) return fail([e.message]);
 		return fail(["The import stopped for a reason it couldn't name."]);
 	}
+}
+
+/** The options each command takes; anything else is refused (a mistyped option must not run as if it were fine). */
+function optionsOf(cmd: Command): readonly string[] {
+	switch (cmd) {
+		case "run":
+			return ["--no-write", "--rollback-on-fail"];
+		case "fixture":
+			return ["--out", "--mismatch"];
+		default:
+			return [];
+	}
+}
+
+function assertKnownOptions(cmd: Command, argv: readonly string[]): void {
+	const allowed = optionsOf(cmd);
+	argv.forEach((a, i) => {
+		if (cmd === "fixture" && argv.at(i - 1) === "--out" && i > 0) return; // the folder
+		if (!allowed.includes(a))
+			throw new Error(
+				`${a} isn't an option of "${cmd}"${allowed.length > 0 ? ` (it takes ${allowed.join(", ")})` : " (it takes none)"}.`,
+			);
+	});
 }
 
 function doRun(ctx: Context): Outcome {
@@ -212,10 +238,27 @@ function doRun(ctx: Context): Outcome {
 		const plan = planOf(loaded, existing);
 		const lines: string[] = [];
 		let counts: DatabaseCounts | undefined;
+		let rolledBack = false;
 		if (db) {
-			const applied = applyPlan(db, plan, ctx.now);
-			counts = readCounts(db, applied.run);
-			lines.push(...applyWords(applied), "");
+			try {
+				const applied = applyPlan(
+					db,
+					plan,
+					ctx.now,
+					ctx.argv.includes("--rollback-on-fail")
+						? (d, a) => oneTimeCheck(plan, readCounts(d, a.run)).pass
+						: undefined,
+				);
+				counts = readCounts(db, applied.run);
+				lines.push(...applyWords(applied), "");
+			} catch (e) {
+				if (!(e instanceof ImportRolledBack)) throw e;
+				rolledBack = true;
+				lines.push(
+					"The check failed and --rollback-on-fail was given, so NOTHING was saved to the local database.",
+					"",
+				);
+			}
 		} else lines.push("Preview only (--no-write): nothing was written to the database.", "");
 		const check = oneTimeCheck(plan, counts);
 		const review = reviewList(plan, loaded.household, loaded.bankLines);
@@ -239,12 +282,13 @@ function doRun(ctx: Context): Outcome {
 		lines.push(...importSummary(plan, screen), "", ...reviewText(review, screen), "");
 		if (compare) lines.push(...compareText(compare, screen), "");
 		for (const n of loaded.notes) lines.push(`Note: ${n}`);
-		lines.push(
-			"",
-			...checkText(check, screen),
-			"",
-			`Full reports (only you can read them): ${loaded.reportDir}`,
-		);
+		lines.push("", ...checkText(check, screen));
+		if (db && !check.pass && !rolledBack)
+			lines.push(
+				"",
+				"FAIL: the rows ARE loaded in the local database. Fix the cause and run again (a run archives the earlier one) before you use the app with this data; or add --rollback-on-fail to load nothing when the check fails.",
+			);
+		lines.push("", `Full reports (only you can read them): ${loaded.reportDir}`);
 		return { exitCode: check.pass ? 0 : 1, lines, files };
 	} finally {
 		db?.close();

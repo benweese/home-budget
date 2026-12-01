@@ -11,7 +11,7 @@
  */
 
 import { parseIsoDate, type IsoDate } from "../dates.ts";
-import { addressOf, cellAt, isBlank, sheetExtent, toCents, type Cell, type Sheet } from "./workbook.ts";
+import { addressOf, cellAt, exactCents, isBlank, sheetExtent, type Cell, type Sheet } from "./workbook.ts";
 
 const MONTHS = [
 	"january",
@@ -96,6 +96,16 @@ export interface GridCell {
 	readonly note: string;
 	/** The amount in cents when the cell holds a non-zero number. */
 	readonly cents?: number;
+	/** Why the number can't be an amount (a fraction of a cent, too big), in words. */
+	readonly problem?: string;
+}
+
+/** A non-blank cell in an amount row but past the month's last day: no day to put it on. */
+export interface OutsideCell {
+	readonly address: string;
+	readonly row: number;
+	readonly col: number;
+	readonly cell: Cell;
 }
 
 /** A month tab, read. */
@@ -113,6 +123,10 @@ export interface MonthTab {
 	readonly cells: readonly GridCell[];
 	/** Non-blank cells below the summary rows: not counted by the tab's own totals. */
 	readonly below: readonly GridCell[];
+	/** Non-blank cells in the amount rows (or below the totals) in a column past the month's last day. */
+	readonly outside: readonly OutsideCell[];
+	/** Every non-blank cell the tab has in the amount rows and below the totals, carry-over excluded. */
+	readonly rawCells: number;
 	/** Cells the tab's own formulas count (the amount rows): the carry-over plus every number. */
 	readonly summaryRows: number;
 }
@@ -205,7 +219,8 @@ export function readMonthTab(sheet: Sheet): MonthTab | MonthTabProblem {
 	}
 
 	const toGridCell = (row: number, col: number, cell: Cell): GridCell => {
-		const amount = cell.kind === "number" ? toCents(Number(cell.value)) : 0;
+		const exact = cell.kind === "number" ? exactCents(Number(cell.value)) : 0;
+		const amount = exact ?? 0;
 		return {
 			address: addressOf(row, col),
 			row,
@@ -217,30 +232,36 @@ export function readMonthTab(sheet: Sheet): MonthTab | MonthTabProblem {
 			italic: cell.italic === true,
 			note: (cell.note ?? "").trim(),
 			...(amount === 0 ? {} : { cents: amount }),
+			...(exact === undefined
+				? {
+						problem: `${String(cell.value)} isn't an amount in whole cents (a fraction of a cent, or too big)`,
+					}
+				: {}),
 		};
 	};
 
 	const cells: GridCell[] = [];
 	const below: GridCell[] = [];
-	for (let day = 1; day <= days; day++) {
-		for (let row = layout.txStart; row <= layout.txEnd; row++) {
+	const outside: OutsideCell[] = [];
+	let rawCells = 0;
+	for (let day = 1; day <= Math.max(days, extent.cols); day++) {
+		const into = (row: number, list: GridCell[]): void => {
 			const cell = cellAt(sheet, row, day);
-			if (cell === undefined || isBlank(cell)) continue;
-			if (row === layout.txStart && day === 1) continue; // the balance carried over
-			cells.push(toGridCell(row, day, cell));
-		}
-		for (let row = layout.eod + 1; row <= extent.rows; row++) {
-			const cell = cellAt(sheet, row, day);
-			if (cell === undefined || isBlank(cell)) continue;
-			below.push(toGridCell(row, day, cell));
-		}
+			if (cell === undefined || isBlank(cell)) return;
+			if (row === layout.txStart && day === 1) return; // the balance carried over
+			rawCells++;
+			if (day > days) outside.push({ address: addressOf(row, day), row, col: day, cell });
+			else list.push(toGridCell(row, day, cell));
+		};
+		for (let row = layout.txStart; row <= layout.txEnd; row++) into(row, cells);
+		for (let row = layout.eod + 1; row <= extent.rows; row++) into(row, below);
 	}
 
 	const carry = cellAt(sheet, layout.txStart, 1);
 	const eodCents: (number | null)[] = [];
 	for (let day = 1; day <= days; day++) {
 		const c = cellAt(sheet, layout.eod, day);
-		eodCents.push(c !== undefined && c.kind === "number" ? toCents(Number(c.value)) : null);
+		eodCents.push(c !== undefined && c.kind === "number" ? (exactCents(Number(c.value)) ?? null) : null);
 	}
 	return {
 		tab: sheet.name,
@@ -248,10 +269,14 @@ export function readMonthTab(sheet: Sheet): MonthTab | MonthTabProblem {
 		monthIndex: month.monthIndex,
 		days,
 		layout,
-		...(carry !== undefined && carry.kind === "number" ? { openingCents: toCents(Number(carry.value)) } : {}),
+		...(carry !== undefined && carry.kind === "number" && exactCents(Number(carry.value)) !== undefined
+			? { openingCents: exactCents(Number(carry.value)) ?? 0 }
+			: {}),
 		eodCents,
 		cells,
 		below,
+		outside,
+		rawCells,
 		summaryRows: layout.markers === undefined ? 3 : 4,
 	};
 }

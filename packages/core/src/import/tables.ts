@@ -13,7 +13,7 @@ import {
 	serialToDate,
 	sheetExtent,
 	textOf,
-	toCents,
+	exactCents,
 	type Cell,
 	type Sheet,
 } from "./workbook.ts";
@@ -118,14 +118,14 @@ export function cellDate(cell: Cell | undefined, dates1904 = false): IsoDate | u
 /** A dollar amount typed or formatted as money, in cents; undefined when it isn't a number. */
 export function cellCents(cell: Cell | undefined): number | undefined {
 	if (cell === undefined || isBlank(cell)) return undefined;
-	if (cell.kind === "number") return toCents(Number(cell.value));
+	if (cell.kind === "number") return exactCents(Number(cell.value));
 	if (cell.kind !== "text") return undefined;
 	const t = String(cell.value).replace(/[$,\s]/g, "");
 	const neg = /^\((.*)\)$/.exec(t);
 	const body = neg?.[1] ?? t;
 	if (!/^-?\d*\.?\d+$/.test(body)) return undefined;
-	const n = toCents(Number(body));
-	return neg ? -n : n;
+	const n = exactCents(Number(body));
+	return n === undefined ? undefined : neg ? -n : n;
 }
 
 const outcome = (tab: string, row: number, label: string, reason: string): Outcome => ({

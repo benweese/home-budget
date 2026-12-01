@@ -87,6 +87,7 @@ const check = (over: Partial<CheckResult> = {}): CheckResult => ({
 	database: [],
 	balances: [],
 	continuity: [],
+	notes: [],
 	problems: [],
 	...over,
 });
@@ -130,10 +131,14 @@ describe("checkText", () => {
 		expect(checkText(check()).join("\n")).not.toContain("Months that don't open");
 		expect(checkText(check()).at(-1)).toBe("PASS: every row is accounted for and every balance agrees.");
 		expect(checkText(check({ pass: false, problems: ["a.", "b."] })).at(-1)).toBe("FAIL: a. b.");
+		const noted = checkText(check({ notes: ["Something to know."] }));
+		expect(noted.join("\n")).toContain("Notes (said, not counted as a failure):\n  Something to know.");
+		expect(noted.at(-1)).toBe("PASS: every row is accounted for and every balance agrees.");
+		expect(checkText(check()).join("\n")).not.toContain("Notes (said");
 	});
 
 	it("cuts a month's differing days at the limit, and says when a day has no entries", () => {
-		const balances = [{ tab: "T", compared: 10, differences: [diff(1), diff(2, 0), diff(3)] }];
+		const balances = [{ tab: "T", compared: 10, blankDays: [], differences: [diff(1), diff(2, 0), diff(3)] }];
 		const cut = checkText(check({ pass: false, balances }), { limit: 2 });
 		expect(more(cut)).toEqual(["    … and 1 more days"]);
 		expect(cut.join("\n")).toContain(
@@ -142,7 +147,7 @@ describe("checkText", () => {
 		expect(more(checkText(check({ pass: false, balances }), { limit: 3 }))).toEqual([]);
 		expect(more(checkText(check({ pass: false, balances })))).toEqual([]);
 		const one = checkText(
-			check({ pass: false, balances: [{ tab: "T", compared: 10, differences: [diff(1)] }] }),
+			check({ pass: false, balances: [{ tab: "T", compared: 10, blankDays: [], differences: [diff(1)] }] }),
 		).join("\n");
 		expect(one).toContain("FAIL T: 1 day differs out of 10");
 		expect(one).toContain("the file is $1.00 higher; 100 cents");
@@ -151,7 +156,7 @@ describe("checkText", () => {
 			checkText(
 				check({
 					pass: false,
-					balances: [{ tab: "T", compared: 0, notCompared: "no balances", differences: [] }],
+					balances: [{ tab: "T", compared: 0, notCompared: "no balances", blankDays: [], differences: [] }],
 				}),
 			).join("\n"),
 		).toContain("skipped T: no balances");

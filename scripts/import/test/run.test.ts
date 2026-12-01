@@ -200,6 +200,64 @@ describe("run: the mismatch case fails", () => {
 	});
 });
 
+describe("run: when the check fails", () => {
+	it("says plainly that the rows are loaded and what to do, and exits 1", () => {
+		const w = world({ mismatch: true });
+		const t = text(run("run", w));
+		expect(t).toContain("FAIL: the rows ARE loaded in the local database.");
+		expect(t).toContain("before you use the app with this data");
+		expect(t).toContain("--rollback-on-fail");
+	});
+
+	it("with --rollback-on-fail loads nothing, says so, and still reports the check and exits 1", () => {
+		const w = world({ mismatch: true });
+		const out = run("run", w, ["--rollback-on-fail"]);
+		const t = text(out);
+		expect(out.exitCode).toBe(1);
+		expect(t).toContain("NOTHING was saved to the local database");
+		expect(t).toContain("FAIL: November 2026");
+		expect(t).not.toContain("the rows ARE loaded");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM audit_log WHERE table_name = 'import_run'")).toBe(0);
+		expect(out.files).toHaveLength(3);
+	});
+
+	it("with --rollback-on-fail keeps a run that passes", () => {
+		const w = world();
+		const out = run("run", w, ["--rollback-on-fail"]);
+		expect(out.exitCode).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+	});
+});
+
+describe("options", () => {
+	it("refuses an option the command doesn't take, and a stray word, before doing anything", () => {
+		const w = world();
+		for (const [cmd, argv] of [
+			["run", ["--no-wite"]],
+			["run", ["extra"]],
+			["check", ["--no-write"]],
+			["compare", ["--rollback-on-fail"]],
+			["fixture", ["--out", "x", "--oops"]],
+		] as const) {
+			const o = run(cmd, w, [...argv]);
+			expect(o.exitCode).toBe(2);
+			expect(text(o)).toMatch(/isn't an option of/);
+		}
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(0);
+	});
+	it("takes the folder after --out whatever it is called", () => {
+		const dir = tempDir();
+		const o = runCommand("fixture", {
+			repoRoot: dir,
+			argv: ["--mismatch", "--out", join(dir, "--mismatch-folder")],
+			shellEnv: {},
+			now: NOW,
+		});
+		expect(o.exitCode).toBe(0);
+	});
+});
+
 describe("run: preview and the check on an empty database", () => {
 	it("--no-write loads nothing, even with no database at all", () => {
 		const w = world({ skipDb: true });

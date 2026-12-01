@@ -106,6 +106,11 @@ export function checkText(check: CheckResult, opts: ReportOptions = {}): string[
 		out.push("Months that don't open where the one before closed (said, not counted as a failure):");
 		for (const c of check.continuity) out.push(`  ${c}`);
 	}
+	if (check.notes.length > 0) {
+		out.push("");
+		out.push("Notes (said, not counted as a failure):");
+		for (const n of check.notes) out.push(`  ${n}`);
+	}
 	out.push("");
 	out.push(
 		check.pass

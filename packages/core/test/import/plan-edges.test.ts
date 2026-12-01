@@ -309,6 +309,30 @@ describe("tabs", () => {
 		expect(empty.tabs[0]).toMatchObject({ inFile: 1, rejected: 1 });
 	});
 
+	it("rejects a second tab for the same month, naming the first, and loads the first only", () => {
+		const month = (name: string): Sheet => {
+			const cells: Placed[] = [];
+			for (let day = 1; day <= 28; day++) {
+				cells.push([1, day, n(day)]);
+				cells.push([9, day, { kind: "number", value: 0, formula: 'B2+SUMIF(B3:B7,">0")' }]);
+				cells.push([10, day, { kind: "number", value: 0, formula: 'SUMIF(B3:B7,"<0")' }]);
+				cells.push([11, day, n(0)]);
+			}
+			cells.push([2, 1, n(0)], [3, 2, { kind: "number", value: -5, note: "x" }]);
+			return makeSheet(name, cells);
+		};
+		const p = plan([month("February 2026"), month("Feb 2026")]);
+		expect(p.monthTabs.map((x) => x.tab)).toEqual(["February 2026"]);
+		expect(p.unreadableTabs).toEqual([
+			{
+				tab: "Feb 2026",
+				reason: `the file already has a tab for this month ("February 2026"), and two would load twice`,
+			},
+		]);
+		expect(p.rejected[0]).toMatchObject({ tab: "Feb 2026", row: 0 });
+		expect(p.entries).toHaveLength(1);
+	});
+
 	it("counts the rows of a list tab with nothing rejected or left out as zero of each", () => {
 		const p = plan([
 			sheet(

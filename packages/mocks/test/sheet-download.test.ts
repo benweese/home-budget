@@ -11,6 +11,7 @@ import {
 	reconcileCompare,
 	reviewList,
 	reviewText,
+	type ExistingFacts,
 	type ImportPlan,
 	type PlanEntry,
 	type Workbook,
@@ -21,7 +22,7 @@ import { fakeBankLinesCsv, fakeHousehold, fakeSheetDownload, MARK_COLORS } from 
 const household = fakeHousehold();
 const plan = (
 	workbook: Workbook = fakeSheetDownload(),
-	existing = { people: [], envelopes: [] } as Parameters<typeof buildImportPlan>[0]["existing"],
+	existing: ExistingFacts = { people: [], envelopes: [] },
 ): ImportPlan => buildImportPlan({ workbook, household, existing });
 const entry = (p: ImportPlan, tab: string, address: string): PlanEntry => {
 	const e = p.entries.find((x) => x.tab === tab && x.address === address);

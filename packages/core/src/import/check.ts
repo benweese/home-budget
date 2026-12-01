@@ -12,7 +12,7 @@
 import type { IsoDate } from "../dates.ts";
 import { formatMoney } from "../format.ts";
 import { monthDay, type MonthTab } from "./grid.ts";
-import type { ImportPlan, TabCount } from "./plan.ts";
+import { unreadFillsSentence, type ImportPlan, type TabCount } from "./plan.ts";
 
 export interface DayDifference {
 	readonly tab: string;
@@ -36,6 +36,8 @@ export interface BalanceCheck {
 	readonly compared: number;
 	/** Why the tab wasn't compared (no balances in the file, tab unreadable). */
 	readonly notCompared?: string;
+	/** Days of the month with no end-of-day balance in the file (blank, an error value, not a number), when the tab has others. */
+	readonly blankDays: readonly number[];
 	readonly differences: readonly DayDifference[];
 }
 
@@ -72,6 +74,8 @@ export interface CheckResult {
 	readonly balances: readonly BalanceCheck[];
 	/** Where a month's opening balance isn't the month before's closing balance (said, not failed). */
 	readonly continuity: readonly string[];
+	/** Things to know about this run that don't fail it (in words). */
+	readonly notes: readonly string[];
 	readonly problems: readonly string[];
 }
 
@@ -149,6 +153,7 @@ function balanceCheck(tab: MonthTab, plan: ImportPlan): BalanceCheck {
 			tab: tab.tab,
 			compared: 0,
 			notCompared: "the file holds no end-of-day balances for this month",
+			blankDays: [],
 			differences: [],
 		};
 	const perDay = new Map<number, { address: string; cents: number; note: string; how: string }[]>();
@@ -188,7 +193,8 @@ function balanceCheck(tab: MonthTab, plan: ImportPlan): BalanceCheck {
 			});
 		}
 	});
-	return { tab: tab.tab, compared, differences };
+	const blankDays = tab.eodCents.flatMap((c, i) => (c === null ? [i + 1] : []));
+	return { tab: tab.tab, compared, blankDays, differences };
 }
 
 /** Runs the check. `database` is what was read back from the local database after the load (omit to skip step 2). */
@@ -219,7 +225,18 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 			);
 
 	const balances = plan.monthTabs.map((t) => balanceCheck(t, plan));
+	if (plan.monthTabs.length === 0)
+		problems.push("The file has no month tab that could be read, so no balance was checked.");
+	else if (plan.entries.length === 0) problems.push("No entries were loaded from the month tabs.");
 	for (const b of balances) {
+		if (b.notCompared !== undefined)
+			problems.push(
+				`${b.tab}: ${b.notCompared}, so none of its balances were checked (the file may have formulas without saved values: open and re-save it).`,
+			);
+		if (b.blankDays.length > 0)
+			problems.push(
+				`${b.tab}: no end-of-day balance on ${b.blankDays.length === 1 ? "day" : "days"} ${b.blankDays.join(", ")} (blank, an error value or not a number), so ${b.blankDays.length === 1 ? "that day was" : "those days were"} not checked.`,
+			);
 		if (b.differences.length > 0)
 			problems.push(
 				`${b.tab}: ${String(b.differences.length)} day${b.differences.length === 1 ? "" : "s"} where the balance in the file isn't the balance of the loaded entries.`,
@@ -239,5 +256,7 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 			);
 		}
 	});
-	return { pass: problems.length === 0, counts, database: dbRows, balances, continuity, problems };
+	const unreadFills = [...plan.otherFills.values()].reduce((sum, c) => sum + c, 0);
+	const notes = unreadFills === 0 ? [] : [unreadFillsSentence(unreadFills, plan.otherFills.size)];
+	return { pass: problems.length === 0, counts, database: dbRows, balances, continuity, notes, problems };
 }

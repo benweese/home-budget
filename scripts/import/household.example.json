@@ -1,5 +1,5 @@
 {
-	"timeZone": "America/New_York",
+	"timeZone": "Etc/UTC",
 	"people": [
 		{ "id": "person-one", "name": "Person One", "tag": "one", "role": "admin" },
 		{ "id": "person-two", "name": "Person Two", "tag": "two", "role": "member" },

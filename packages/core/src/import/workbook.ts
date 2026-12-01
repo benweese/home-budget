@@ -39,6 +39,8 @@ export interface Workbook {
 	readonly savedAt?: string;
 	/** True when the file counts dates from 1904 (the default is 1900). */
 	readonly dates1904?: boolean;
+	/** How many formula cells have no saved value (a download that was never opened and saved again). */
+	readonly formulasWithoutValues?: number;
 }
 
 const ROW_STRIDE = 100_000;
@@ -113,8 +115,9 @@ const EPOCH_1904 = parseIsoDate("1904-01-01");
  * number that is no real date.
  */
 export function serialToDate(serial: number, dates1904 = false): IsoDate | undefined {
-	if (!Number.isFinite(serial) || serial < 1 || serial > 2_958_465) return undefined;
-	const whole = Math.floor(serial);
+	if (!Number.isFinite(serial) || serial < (dates1904 ? 0 : 1) || serial > 2_958_465) return undefined;
+	// A day a hair short of the next one (a spreadsheet's rounding noise) is the next day.
+	const whole = Math.floor(serial + 5e-9);
 	// The 1900 system counts a leap day that never happened (serial 60): days before it are one day off.
 	const days = dates1904 ? whole : whole < 60 ? whole + 1 : whole;
 	const date = addDays(dates1904 ? EPOCH_1904 : EPOCH_1900, days);
@@ -131,3 +134,15 @@ export function dateToSerial(date: IsoDate): number {
 
 /** The cents in a dollar amount, rounded (a spreadsheet keeps dollars as floating point). */
 export const toCents = (dollars: number): number => Math.round(dollars * 100);
+
+/**
+ * The cents in a dollar amount when it is a whole number of cents and small enough to count exactly; undefined for
+ * a fraction of a cent (1.005) or a number too big to be an amount.
+ */
+export function exactCents(dollars: number): number | undefined {
+	const scaled = dollars * 100;
+	const cents = Math.round(scaled);
+	if (!Number.isFinite(scaled) || Math.abs(scaled - cents) > 1e-6 || !Number.isSafeInteger(cents))
+		return undefined;
+	return cents;
+}

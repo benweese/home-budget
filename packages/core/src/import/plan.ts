@@ -47,7 +47,7 @@ import {
 	type PersonRef,
 	type RecurringImport,
 } from "./tables.ts";
-import { isBlank, sheetExtent, type Sheet, type Workbook } from "./workbook.ts";
+import { columnLetters, isBlank, sheetExtent, type Sheet, type Workbook } from "./workbook.ts";
 
 export type Role = "admin" | "member";
 
@@ -251,6 +251,10 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const { workbook, household, existing } = input;
 	const d1904 = workbook.dates1904 === true;
 	const notices: string[] = [];
+	if (workbook.formulasWithoutValues !== undefined && workbook.formulasWithoutValues > 0)
+		notices.push(
+			`The file has formulas without saved values (${count(workbook.formulasWithoutValues, "cell", "cells")}): open and re-save it, or the balances can't be read.`,
+		);
 	const rejected: Outcome[] = [];
 	const skipped: Outcome[] = [];
 	const tabs: TabCount[] = [];
@@ -496,28 +500,38 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	// Month tabs.
 	const monthTabs: MonthTab[] = [];
 	const unreadableTabs: { tab: string; reason: string }[] = [];
+	const rejectTab = (sheet: Sheet, why: string): void => {
+		unreadableTabs.push({ tab: sheet.name, reason: why });
+		const rows = sheetExtent(sheet).rows;
+		rejected.push({
+			tab: sheet.name,
+			row: 0,
+			label: sheet.name,
+			reason: `${why} (${count(rows, "row", "rows")} in the tab not loaded)`,
+		});
+		tabs.push({
+			tab: sheet.name,
+			kind: "month",
+			inFile: Math.max(rows, 1),
+			loaded: 0,
+			rejected: Math.max(rows, 1),
+			skipped: 0,
+		});
+	};
+	const monthSeen = new Map<number, string>();
 	for (const sheet of workbook.sheets) {
-		if (monthOfTabName(sheet.name) === undefined) continue;
+		const month = monthOfTabName(sheet.name);
+		if (month === undefined) continue;
+		const monthKey = month.year * 12 + month.monthIndex;
+		const twin = monthSeen.get(monthKey);
+		if (twin !== undefined) {
+			rejectTab(sheet, `the file already has a tab for this month ("${twin}"), and two would load twice`);
+			continue;
+		}
+		monthSeen.set(monthKey, sheet.name);
 		const read = readMonthTab(sheet);
 		if (isMonthTab(read)) monthTabs.push(read);
-		else {
-			unreadableTabs.push({ tab: sheet.name, reason: read.reason });
-			const rows = sheetExtent(sheet).rows;
-			rejected.push({
-				tab: sheet.name,
-				row: 0,
-				label: sheet.name,
-				reason: `${read.reason} (${count(rows, "row", "rows")} in the tab not loaded)`,
-			});
-			tabs.push({
-				tab: sheet.name,
-				kind: "month",
-				inFile: Math.max(rows, 1),
-				loaded: 0,
-				rejected: Math.max(rows, 1),
-				skipped: 0,
-			});
-		}
+		else rejectTab(sheet, read.reason);
 	}
 	monthTabs.sort((a, b) => a.year * 12 + a.monthIndex - (b.year * 12 + b.monthIndex));
 
@@ -563,12 +577,20 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	const otherFills = new Map<string, number>();
 	const entryRejected: Outcome[] = [];
 	for (const tab of monthTabs) {
-		let inFile = 0;
+		const inFile = tab.rawCells;
 		let loaded = 0;
 		let rej = 0;
 		let skip = 0;
+		for (const o of tab.outside) {
+			rej++;
+			entryRejected.push({
+				tab: tab.tab,
+				row: o.row,
+				label: o.address,
+				reason: `outside the grid: column ${columnLetters(o.col)} is past the last day of the month (${String(tab.days)})`,
+			});
+		}
 		for (const cell of [...tab.cells, ...tab.below]) {
-			inFile++;
 			const isBelow = tab.below.includes(cell);
 			const label = cell.address;
 			const reject = (reason: string): void => {
@@ -584,7 +606,8 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 			else if (c.kind === "date") reject("a date, not an amount");
 			else if (c.kind === "text" || c.kind === "bool") {
 				reject(String(c.value).trim() === "" ? "a note with no amount" : "text where an amount goes");
-			} else if (cell.cents === undefined) reject("a zero amount");
+			} else if (cell.problem !== undefined) reject(cell.problem);
+			else if (cell.cents === undefined) reject("a zero amount");
 			else {
 				const cents = cell.cents;
 				const noteKey = matchWords(stripNoteTags(cell.note)).join(" ");
@@ -661,6 +684,8 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		tabs.push({ tab: tab.tab, kind: "month", inFile, loaded, rejected: rej, skipped: skip });
 	}
 	rejected.push(...entryRejected);
+	const unreadFills = [...otherFills.values()].reduce((sum, c) => sum + c, 0);
+	if (unreadFills > 0) notices.push(unreadFillsSentence(unreadFills, otherFills.size));
 
 	// Link entries to the recurring item that placed them.
 	const linked = linkRecurring(entries, recurring);
@@ -809,6 +834,10 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	};
 }
 
+/** What to say when cells carry a fill colour the import can't read as cleared or changed. */
+export const unreadFillsSentence = (cells: number, colours: number): string =>
+	`${count(cells, "amount cell has", "amount cells have")} a fill colour (${count(colours, "colour", "colours")}) that the import doesn't read as cleared or as changed to the bank's: ${cells === 1 ? "it loads" : "they load"} with no mark, so a cell the Sheet showed as cleared would load as charged. The review list names them.`;
+
 function hasEnvelopeTagProblem(tags: NoteTags): boolean {
 	return tags.splitProblems.length > 0;
 }
@@ -894,6 +923,7 @@ export function linkRecurring(
 	const lo = addDays(dates[0] ?? entries[0]?.date ?? parseIsoDate("2000-01-01"), -7);
 	const hi = addDays(dates.at(-1) ?? lo, 7);
 	const keyOf = (s: string): string => matchWords(stripNoteTags(s)).join(" ");
+	const noteKeys = new Map(entries.map((e) => [e.seq, keyOf(e.note)]));
 	const taken = new Map<number, { recurringSeq: number; scheduledDate: IsoDate }>();
 	recurring.forEach((item, rIdx) => {
 		const schedule: Schedule =
@@ -919,7 +949,7 @@ export function linkRecurring(
 		for (const occ of scheduledDates(schedule, lo, hi)) {
 			let best: { seq: number; gap: number } | undefined;
 			for (const e of entries) {
-				if (taken.has(e.seq) || keyOf(e.note) !== name) continue;
+				if (taken.has(e.seq) || noteKeys.get(e.seq) !== name) continue;
 				const gap = Math.abs(Date.parse(e.date) - Date.parse(occ.actual)) / 86_400_000;
 				if (gap <= 7 && (best === undefined || gap < best.gap)) best = { seq: e.seq, gap };
 			}
