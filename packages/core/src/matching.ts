@@ -186,21 +186,34 @@ export function wordsMatch(match: readonly string[], text: readonly string[], tr
 	return false;
 }
 
-/** The row whose Match occurs in the text, longest Match first; undefined when none does. */
+/** Every row whose Match occurs in the text and is as long as the longest one, in table order; none when no row fits. */
+function tiedLongest<T extends { readonly match: string }>(
+	rows: readonly T[],
+	text: string,
+	truncated: boolean,
+): T[] {
+	const words = matchWords(text);
+	let best = 0;
+	let tied: T[] = [];
+	for (const row of rows) {
+		const match = matchWords(row.match);
+		if (!wordsMatch(match, words, truncated)) continue;
+		const length = match.join(" ").length;
+		if (length > best) {
+			best = length;
+			tied = [row];
+		} else if (length === best) tied.push(row);
+	}
+	return tied;
+}
+
+/** The row whose Match occurs in the text, longest Match first (the earlier row on a tie); undefined when none does. */
 function longest<T extends { readonly match: string }>(
 	rows: readonly T[],
 	text: string,
 	truncated: boolean,
 ): T | undefined {
-	const words = matchWords(text);
-	let best: { row: T; length: number } | undefined;
-	for (const row of rows) {
-		const match = matchWords(row.match);
-		if (!wordsMatch(match, words, truncated)) continue;
-		const length = match.join(" ").length;
-		if (!best || length > best.length) best = { row, length };
-	}
-	return best?.row;
+	return tiedLongest(rows, text, truncated).at(0);
 }
 
 /**
@@ -231,6 +244,11 @@ export type MatchResult =
 			/** The alias's canonical merchant, else the merchant part of the line. */
 			readonly merchant: string;
 			readonly alias?: AliasRow;
+			/**
+			 * Set only when rows for different canonical merchants tie for the longest Match: all of them, in table
+			 * order. `alias` is then the first of them, a guess the caller shouldn't trust.
+			 */
+			readonly tied?: readonly AliasRow[];
 			/** The part of the line that was matched (the merchant part for card lines). */
 			readonly segment: string;
 			readonly virtualCard: boolean;
@@ -257,13 +275,17 @@ export function matchLine(
 	const virtual = virtualCardMerchant(text, words);
 	const debit = virtual === undefined ? debitMerchant(text, words) : undefined;
 	const segment = virtual ?? debit ?? text.trim();
-	let alias = longest(aliases, segment, virtual !== undefined || debit !== undefined);
-	if (!alias && debit !== undefined) alias = longest(aliases, text, false);
+	const carded = virtual !== undefined || debit !== undefined;
+	let fits = tiedLongest(aliases, segment, carded);
+	if (fits.length === 0 && debit !== undefined) fits = tiedLongest(aliases, text, false);
+	const alias = fits.at(0);
+	const merchants = new Set(fits.map((row) => matchWords(row.merchant).join("")));
 	const last4 = cardLast4(text, words);
 	return {
 		kind: "merchant",
 		merchant: alias ? alias.merchant : segment,
 		...(alias ? { alias } : {}),
+		...(merchants.size > 1 ? { tied: fits } : {}),
 		segment,
 		virtualCard: virtual !== undefined,
 		...(last4 === undefined ? {} : { last4 }),
