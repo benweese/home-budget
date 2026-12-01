@@ -327,6 +327,25 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 		await context.close();
 	}
 
+	{
+		const forced = (site.interactions ?? []).filter((i) => i.forced);
+		const context = await browser.newContext({
+			forcedColors: "active",
+			viewport: { width: 1280, height: 900 },
+		});
+		for (const i of forced) {
+			const { page } = await open(context, i.path);
+			try {
+				await i.run(page);
+				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
+			} catch (error) {
+				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
+			}
+			await page.close();
+		}
+		await context.close();
+	}
+
 	await browser.close();
 	return { failures, checks };
 }
