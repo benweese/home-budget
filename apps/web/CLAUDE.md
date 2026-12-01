@@ -18,7 +18,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   FooterLink, Icon.
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
-- **Pages and routes** (ADR 0014): `src/routes.tsx` is the list of pages (`/` landing by role, `/spend` Partner's page,
+- **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` landing by role, `/spend` Partner's page,
   `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
   only through `src/data/index.ts` (`getDataSource()`): the mock now, the API later (switches: see Data source).
@@ -29,7 +29,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
-- **Data source** (`src/data/`, ADR 0014, view models: ADR 0016): pages read and write through the one `DataSource`
+- **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource`
   interface (session, `partnerSnapshot`, `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`,
   `moveBetweenEnvelopes`, `now`). A snapshot is plain JSON that core's view models turn into what a page shows
   (`partnerHome`, `partnerCheck`; `dashboardHome` when the dashboard page lands): no money maths in a page.
