@@ -284,6 +284,15 @@ ul.gallery-row {
 		display: block;
 	}
 }
+/* On paper the page is what is wanted, whatever the width of the screen it was opened on. */
+@media print {
+	.desktop-only-phone {
+		display: none;
+	}
+	.desktop-only-page {
+		display: block;
+	}
+}
 .desktop-only--card .desktop-only-phone {
 	display: grid;
 }
@@ -306,6 +315,11 @@ ul.gallery-row {
    links; from 56rem it sits next to the "Switch page" menu. */
 .site-person {
 	min-width: 0;
+}
+.site-person-note {
+	margin: 0;
+	min-width: 0;
+	color: var(--hb-color-text-muted);
 }
 .signed-in {
 	display: flex;

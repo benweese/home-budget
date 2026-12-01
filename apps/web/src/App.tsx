@@ -17,24 +17,55 @@ import { routes } from "./routes.tsx";
 
 const apiStatus = signal<ApiStatus>("checking");
 
-/** The app shell: skip link, header, the page for the current path, and the footer. */
-export function App() {
-	const route = matchRoute(routes, currentPath.value);
-	const title = route === undefined ? "Page not found" : route.title;
+/** How long to wait before asking again after the session couldn't be read. */
+const SESSION_RETRY_MS = 2000;
 
+/**
+ * Who is using the app (their name and role, for the header and the menu). A read that fails is tried once more
+ * after a couple of seconds, and again whenever the person goes to another page, until it works; until then the role is
+ * unknown and the menu offers nothing admin-only. `failed` is true while the last try failed.
+ */
+function useSession(path: string): {
+	person: AvatarPerson | undefined;
+	role: Role | undefined;
+	failed: boolean;
+} {
 	const [person, setPerson] = useState<AvatarPerson | undefined>(undefined);
 	const [role, setRole] = useState<Role | undefined>(undefined);
+	const [failed, setFailed] = useState(false);
+	const [retry, setRetry] = useState(0);
 	useEffect(() => {
+		if (role !== undefined) return undefined;
 		let live = true;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		void readSession().then((session) => {
-			if (!live || session === undefined) return;
+			if (!live) return;
+			if (session === undefined) {
+				setFailed(true);
+				if (retry === 0)
+					timer = setTimeout(() => {
+						setRetry(1);
+					}, SESSION_RETRY_MS);
+				return;
+			}
+			setFailed(false);
 			setPerson(personOfSession(session));
 			setRole(session.role);
 		});
 		return () => {
 			live = false;
+			clearTimeout(timer);
 		};
-	}, []);
+	}, [path, retry, role]);
+	return { person, role, failed };
+}
+
+/** The app shell: skip link, header, the page for the current path, and the footer. */
+export function App() {
+	const route = matchRoute(routes, currentPath.value);
+	const title = route === undefined ? "Page not found" : route.title;
+
+	const { person, role, failed } = useSession(currentPath.value);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -57,6 +88,9 @@ export function App() {
 					<div class="site-person">
 						<SignedIn person={person} />
 					</div>
+				)}
+				{person === undefined && failed && (
+					<p class="site-person-note">Couldn't load your name. Some links may be missing.</p>
 				)}
 				{MOCK_MODE && <DemoLoginBar />}
 			</header>

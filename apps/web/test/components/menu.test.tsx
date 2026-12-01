@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
-import { resetDataSource } from "../../src/data/index.ts";
 import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
 import { LayoutLink } from "../../src/components/LayoutLink.tsx";
 import { PATHS } from "../../src/paths.ts";
@@ -12,7 +11,6 @@ import { routes } from "../../src/routes.tsx";
 import { mount } from "./render.tsx";
 
 afterEach(async () => {
-	resetDataSource();
 	history.replaceState(null, "", "/");
 	navigate("/", { replace: true });
 	await page.viewport(414, 800);
@@ -26,7 +24,6 @@ const texts = (els: readonly Element[]) => els.map((el) => el.textContent);
 
 /** Opens the shell at a path on the mock (the query carries the role and any scenario). */
 async function openShell(path: string, search: string): Promise<HTMLElement> {
-	resetDataSource();
 	history.replaceState(null, "", `${path}${search}`);
 	navigate(path, { replace: true });
 	const root = mount(<App />);
@@ -65,6 +62,16 @@ test("only the admin is offered Reconcile, and it is the one page that needs a w
 		["/reconcile", "admin"],
 	]);
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
+});
+
+test("every desktop-only route puts the admin's page inside the desktop-only wrapper", async () => {
+	await page.viewport(390, 844);
+	for (const route of routes.filter((r) => r.desktopOnly === true)) {
+		const root = await openShell(route.path, "?as=admin");
+		await expect.poll(() => root.querySelector(".desktop-only .desktop-only-page")).not.toBeNull();
+		expect(root.querySelector(".desktop-only-card")).not.toBeNull();
+		root.remove();
+	}
 });
 
 test("every address the app links to is a real route", () => {
@@ -177,7 +184,9 @@ test("phone, admin: Reconcile shows the card in plain words and the page itself 
 		.toBeVisible();
 	const h1s = [...root.querySelectorAll("h1")].filter(shown);
 	expect(texts(h1s)).toEqual(["Reconcile"]);
-	expect(root.textContent).toContain("Reconcile needs a wider screen than this one");
+	expect(root.textContent).toContain(
+		"Reconcile needs a wider screen than this one. Open it on a computer, turn a tablet sideways",
+	);
 	// The page's own content is display: none, so a screen reader never meets it either.
 	const stub = [...root.querySelectorAll(".desktop-only-page *")].filter(shown);
 	expect(stub).toEqual([]);

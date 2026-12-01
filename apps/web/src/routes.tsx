@@ -162,7 +162,7 @@ export const routes: readonly Route[] = [
 		render: () => <EmergencyRoute />,
 	},
 	{
-		path: "/gallery",
+		path: PATHS.gallery,
 		title: "Component gallery",
 		navExcluded: "A developer page: not for the household",
 		render: () => <Gallery />,

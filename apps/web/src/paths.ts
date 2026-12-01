@@ -10,4 +10,6 @@ export const PATHS = {
 	reconcile: "/reconcile",
 	help: "/help",
 	emergency: "/emergency",
+	/** A developer page: in the routes table, but never linked to from the app. */
+	gallery: "/gallery",
 } as const;
