@@ -19,7 +19,7 @@
 		"@cloudflare/vitest-plugin": "1.9.2",
 		"@home-budget/mocks": "*",
 		"drizzle-kit": "0.31.11",
-		"wrangler": "4.168.0"
+		"wrangler": "4.169.0"
 	},
 	"dependencies": {
 		"@home-budget/core": "*",
