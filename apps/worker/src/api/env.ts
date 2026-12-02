@@ -8,13 +8,18 @@ import type { Db, Role } from "../db/index.ts";
 
 /**
  * The Worker's bindings. `AUTH_MODE` and `NOW_OVERRIDE` are local-development switches, set in `wrangler.jsonc`'s
- * `vars` and the test config only: with anything else (or nothing) every request without a real login is refused
- * and the clock override is rejected. Production and demo configs are generated elsewhere and leave both out.
+ * `vars` and the test config only: with anything else (or nothing) the login must be a real, verified Access token
+ * and the clock override is rejected. Production and demo configs are generated elsewhere and leave both out; they set
+ * `TEAM_DOMAIN` and `POLICY_AUD` instead.
  */
 export interface Bindings {
 	readonly DB: D1Database;
-	/** `stub` accepts an unsigned dev token (see `auth.ts`). Anything else refuses every sign-in until real Access verification exists. */
+	/** `stub` accepts an unsigned dev token (see `auth.ts`). Anything else (or nothing) verifies the real Access token. */
 	readonly AUTH_MODE?: string | undefined;
+	/** The Cloudflare Access team domain, `https://<name>.cloudflareaccess.com`: the token's issuer and where its keys are. Missing or malformed → every sign-in refused. */
+	readonly TEAM_DOMAIN?: string | undefined;
+	/** The Access application's audience tag. The token's `aud` must contain it. Missing → every sign-in refused. */
+	readonly POLICY_AUD?: string | undefined;
 	/** `allowed` lets a request set the server's clock with the `X-Now` header (see `clock.ts`). */
 	readonly NOW_OVERRIDE?: string | undefined;
 }

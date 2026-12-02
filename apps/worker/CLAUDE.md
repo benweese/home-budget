@@ -68,12 +68,28 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   is 400 `invalid_request` with `issues`; unknown path 404 `not_found`; anything thrown 500 `internal` with no detail.
 - **Who may call what:** `access.ts` `API_ROUTES` lists every route as `public` | `any` | `admin`. A test fails when a
   registered route is missing from the table. Add the route to the table in the same change.
-- **Auth is a stub for now:** `AUTH_MODE=stub` (a var in the local `wrangler.jsonc` and the test bindings) makes the
-  Worker read the `Cf-Access-Jwt-Assertion` header, decode the payload WITHOUT verifying it, and match `sub` to
-  `people.access_subject`. The role comes from `people.role`. It fails closed: no var or any other value → 401 on every
-  route but `/api/health`; missing, malformed or unknown token → 401; archived person or no role → 403. Real
-  verification replaces `authenticate` in `auth.ts`; the routes and `requireRole` do not change.
-  Never set `AUTH_MODE` in demo or production config.
+- **Auth has two modes** (`auth.ts`, `access-jwt.ts`); either way the token's `sub` is matched to
+  `people.access_subject`, the role comes from `people.role`, and an unknown login is 403, an archived person or no
+  role is 403.
+  - **Stub** (`AUTH_MODE=stub` exactly; a var in the local `wrangler.jsonc` and the test bindings): reads the
+    `Cf-Access-Jwt-Assertion` header and decodes the payload WITHOUT verifying it. Never set `AUTH_MODE` in demo or
+    production config.
+  - **Verified** (any other value, or no `AUTH_MODE`: every deployed environment): `jose` checks the token. RS256
+    only, key chosen by the token's `kid` from `${TEAM_DOMAIN}/cdn-cgi/access/certs` (the URL comes from the var,
+    never from the token), `iss` equals `TEAM_DOMAIN`, `aud` contains `POLICY_AUD`, `exp` required, `exp` and `nbf`
+    with 60 s tolerance. Keys are cached per isolate (10 min) and an unknown `kid` refetches at most every 30 s.
+    The unsigned stub tokens are refused here. There is no stale-key fallback: a key endpoint that fails
+    (non-200, bad body, redirect, offline) after the cache expires means 401 for everyone until it answers.
+  - **Two vars, set in the CI-generated demo and production configs (not in `wrangler.jsonc`):** `TEAM_DOMAIN`
+    (`https://<name>.cloudflareaccess.com`: https, one name, no path, no trailing slash, no port; anything else counts
+    as missing) and `POLICY_AUD` (the Access application's audience tag, non-blank). If either is missing or odd,
+    every route but `/api/health` is 401 (fails closed). A failed check is the same 401 ("Sign in to use the
+    budget.") whatever the reason, and the token is never logged. Not covered: the Access policy itself (who may
+    sign in) lives in Cloudflare.
+  - **Tests:** `test/api/jwt-helpers.ts` makes RSA keys and signs tokens; `access-jwt.test.ts` is the verifier with an
+    injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
+    that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
+    touches the network.
 - **Admin-only writes:** the routes exist as stubs: Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
