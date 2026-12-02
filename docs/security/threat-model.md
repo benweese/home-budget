@@ -25,12 +25,13 @@ today and what's still missing. Later work fills in the detail and adds threats 
   settings (`TEAM_DOMAIN`, `POLICY_AUD`) refuses every sign-in. The unsigned stub login is only on with
   `AUTH_MODE=stub`, which only the local config and tests set. Unit and route tests cover each check, with
   generated keys and no network.
-- **Gap:** the Access application's policy and MFA live in Cloudflare and are set by hand; nothing here checks that
-  `AUTH_MODE` is absent from the generated demo and production configs (a CI check for it is still to do); the
-  Worker is also reachable on its own URL if that is left switched on: there the API (`/api/*`) answers 401 without
-  a valid Access token, but the static app files are public (they hold no household data); a stolen valid token works until it expires; no per-person revocation beyond archiving the
-  person; no stale-key fallback (fail-closed): if Cloudflare's key endpoint is down after the 10 minute key cache
-  expires, every sign-in is 401 until it returns.
+- **Gap:** the Access application's policy and MFA live in Cloudflare and are set by hand; the config generator never
+  writes `AUTH_MODE` or `NOW_OVERRIDE` and its tests prove it, but nothing checks a deploy config written by hand
+  (deploy only with the generated one, see Deploying); the Worker is also reachable on its own URL if that is left
+  switched on: there the API (`/api/*`) answers 401 without a valid Access token, but the static app files are
+  public (they hold no household data); a stolen valid token works until it expires; no per-person revocation beyond
+  archiving the person; no stale-key fallback (fail-closed): if Cloudflare's key endpoint is down after the 10 minute
+  key cache expires, every sign-in is 401 until it returns.
 
 ## Leaked deploy token
 
