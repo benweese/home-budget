@@ -1,4 +1,5 @@
 export {
+	AVATAR_TONES,
 	color,
 	colorMoreContrast,
 	focusWidth,

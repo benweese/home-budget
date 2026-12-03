@@ -20,13 +20,16 @@ import {
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
 	saveNoteResultSchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
+import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	DashboardSnapshot,
 	MoveResult,
 	SaveNoteRequest,
 	SaveNoteResult,
+	UndoResult,
 } from "@home-budget/core";
 import type { AppType } from "@home-budget/worker";
 import { hc } from "hono/client";
@@ -64,7 +67,9 @@ const meSchema = z.object({
 	person: z.object({ id: z.string(), name: z.string() }),
 	role: z.enum(["admin", "member"]),
 });
-const peopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) });
+const peopleSchema = z.object({
+	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
+});
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 /** The words for a status the API gave no words for. */
@@ -163,6 +168,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		role: me.role,
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
+		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
 	};
 
 	return {
@@ -234,6 +240,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						},
 					}),
 					moveResultSchema,
+				),
+			),
+
+		undo: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].undo.$post({ param: { id: entryId }, json: { requestId } }),
+					undoResultSchema,
 				),
 			),
 

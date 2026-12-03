@@ -15,10 +15,18 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Components** (`src/components/`, ADR 0012): Button (no disabled style: `unavailableReason` → aria-disabled +
   linked visible reason; presses blocked; `submit` for forms), LinkButton, TextField, DateField, SelectField (native),
   ChoiceField (native radios), AnswerCard (good / tight / bad / neutral), Banner (info / good / caution / bad),
-  FooterLink, Icon, DemoLogin (`DemoLoginButton` is one "Log in as <name>" button, so what sits beside the name changes in one place), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
+  FooterLink, Icon, Avatar / AvatarName / SignedIn (below), DemoLogin (`DemoLoginButton` is one "Log in as <name>" button: the person's avatar on the left, the words beside it), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
   `<details>` menu from 56rem, from the routes' `nav` labels).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).
+- **Avatars** (`components/Avatar.tsx`, pure helpers in `src/avatar-model.ts`): `Avatar` draws a person as a round 2rem inline-SVG badge: one of
+  six original shapes for the key in `person.avatar` (`AvatarKey`, from core; `Record<AvatarKey, …>` makes a new key a type error until it is
+  drawn), or the person's initials when it is null, coloured by a stable pick from their id. It is decoration: `aria-hidden`, `focusable="false"`,
+  no title or label. **A person is named on screen only with `AvatarName`** (avatar + written name, wrapping not cutting; `children` replaces the
+  name, e.g. "Log in as Gomez"): the Recently-added rows and any new place a person is named use it. `SignedIn` is the header line
+  ("Signed in as ..."), fed by `data/signed-in.ts` from `Session.avatars`. Badge colours are the `avatar1` to `avatar6` tokens; forced colours use
+  system colours with a visible ring (`forced-color-adjust: none`, in `components.css`); Smart Invert has no rule (ADR 0010). Draw a new
+  badge in `SHAPES`, add its colour pair to ui-tokens' `pairs`, and put it on `/gallery`.
 - **Pages and routes** (ADR 0015): `src/routes.tsx` is the list of pages (`/` lands everyone on Partner's page, `/dashboard` the admin's dashboard, `/spend` Partner's page,
   `/reconcile` a stub, `/gallery`); `src/router.ts` is the path signal. A page is `src/pages/<name>/`: a controller (signals, talks to
   the `DataSource`, no money maths: core does that), components, a CSS file imported in `main.tsx`. Pages read
@@ -34,10 +42,10 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
 - **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
-  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `now`). `createMockDataSource` backs it with `@home-budget/mocks` and an
+  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `undo(entryId, requestId)` (answers core's `UndoResult`; a refusal is an answer, not an error), `now`). `addEntry`'s write may carry the new `entryId`. `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
   tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
-  `?as=member|admin`, `?now=<instant>`. `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
+  `?as=member|admin`, `?now=<instant>`, `?avatars=none` (everyone shows initials), `recent` (five seeded "Recently added" rows: undoable, not yours, locked, changed, private). `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
   ordinary Thursday is already locked (`locked` names it). Partner's page and the dashboard share one in-memory store.
   `suggestedCheck` is a request that reaches the scenario's answer. Pages call
   core's view models (`partnerHome`, `partnerCheck`) on the snapshot; no money maths in a page.
@@ -51,3 +59,18 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   both and looks). The `?mock=` / `?as=` switches are inert in an API build. Run both sources through
   `test/contract/data-source-contract.ts` (mock: `test/data-source-contract.test.ts`; API: `apps/worker/test/api/data-source-contract.test.ts`).
   Local run: `npm run db:reset:local -w @home-budget/worker`, `npm run app:build:local`, `npm run dev:worker`, open `/dashboard?login=gomez`.
+- **Recently added and Undo** (`pages/spend/RecentlyAdded.tsx`, controller `undo` / `recentLoading` / `recentError` / `listNotice`): under the
+  Add-it form. The rows come from core's `recentlyAdded(snapshot, now)` (in the controller's ready state as `recent`); the page decides nothing about who may
+  undo what: a row has an Undo button only when core says `canUndo`, else the reason is visible text. `RecentList` is the pure component (props: rows, loading,
+  error, undoing, notice) so `/gallery` and the tests can show every state; `RecentlyAdded` wires it to the controller. After Add it the "Added" message offers
+  Undo for the entry just written only if the list read after the write says it can be undone. Undo uses its own request id per press; the words after it
+  (undone / refused / couldn't reach the server) go into a `role="status"` box that exists first and takes focus (the pressed button leaves with its row): the
+  box under the form for the message's Undo, the list's own box for a row's. The list reloads after every Undo; if it can't, the rows stay with a "may be out of date" banner and Try again.
+  The admin's Add-a-charge page doesn't show the list yet (it would need its own copy of this wiring).
+- **Move money** (`pages/spend/MoveMoney.tsx`, controller `moveFrom` / `moveTo` / `moveAmount` / `moveErrors` / `moveFocus` / `moving` / `moveNotice`): in the side column of Partner's
+  page, above Needs a note. `MoveMoneyView` is the pure component (so `/gallery` and the tests show every state); `MoveMoney` wires it to the controller. The labels are "From envelope",
+  "To envelope" and "How much to move?" on purpose: the Add-it form already has an "Amount", and two fields with one name confuse a screen reader's list, Voice Control and tests. The
+  lists come from core's `moveForm` (open weekly envelopes the person may use, never another person's private one, with what each has left), not the cards list. Core's
+  `moveFormCheck` checks the form before anything is sent (each mistake on its own field, focus to the first one; stale numbers as a status); the data source's `moveBetweenEnvelopes`
+  checks again on its own numbers (a refusal comes back as words in the status box, and the numbers are read again). Every press has a request id that a retry of the _same_ move reuses, so a
+  lost answer writes once. After a move the cards and the list are read again and the form clears; a move is not an entry, so it is not in Recently added.

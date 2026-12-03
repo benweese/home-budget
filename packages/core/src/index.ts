@@ -23,6 +23,51 @@ export {
 	type ZonedMoment,
 } from "./dates.ts";
 export { AVATAR_KEYS, avatarOf, isAvatarKey, type AvatarKey } from "./avatars.ts";
+export {
+	actionLabel,
+	actionOffered,
+	actionsFor,
+	parseReconcileItemId,
+	planReconcileAction,
+	RECONCILE_ACTION_LABELS,
+	RECONCILE_ACTIONS,
+	RECONCILE_ITEM_KINDS,
+	reconcileItemId,
+	reconcileLists,
+	type DidntPostItem,
+	type DropAskItem,
+	type LiveRunFacts,
+	type NotAtBankItem,
+	type ReconcileAction,
+	type ReconcileActionInput,
+	type ReconcileActionPlan,
+	type ReconcileEntryFacts,
+	type ReconcileItemKind,
+	type ReconcileLists,
+	type ReconcileListsInput,
+	type RecurringFacts,
+} from "./reconcile-items.ts";
+export {
+	canUndo,
+	UNDO_MESSAGES,
+	UNDO_REFUSALS,
+	type UndoFacts,
+	type UndoRefusal,
+	type UndoResult,
+	type UndoVerdict,
+	type UndoViewer,
+} from "./undo.ts";
+export {
+	checkUndo,
+	RECENT_ADDS_DAYS,
+	RECENT_ADDS_LIMIT,
+	recentlyAdded,
+	UNDONE_MESSAGES,
+	undoFactsOf,
+	type AddedFact,
+	type RecentlyAdded,
+	type RecentRow,
+} from "./recently-added.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,
@@ -317,7 +362,9 @@ export {
 	type PaymentApp,
 	type PaymentCandidate,
 } from "./payment-notes.ts";
+export { moveFormCheck, type MoveFormCheck, type MoveFormField, type MoveFormInput } from "./move-form.ts";
 export {
+	MOVE_STALE,
 	partnerAdd,
 	partnerCheck,
 	partnerHome,
@@ -337,6 +384,8 @@ export {
 	type EnvelopeCard,
 	type EnvelopeOption,
 	type EnvelopeOutcome,
+	type MoveForm,
+	type MoveOption,
 	type MoveRequest,
 	type MoveResult,
 	type NewEntry,

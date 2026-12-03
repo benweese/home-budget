@@ -18,6 +18,7 @@ export const MOCK_SCENARIOS = [
 	"bad",
 	"locked",
 	"unlocked",
+	"recent",
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -28,6 +29,8 @@ export interface MockOptions {
 	readonly as?: Role;
 	/** The server's "now" (an instant). */
 	readonly now?: Date;
+	/** True: nobody has an avatar picked, so every badge shows initials (`?avatars=none`). */
+	readonly noAvatars?: boolean;
 }
 
 /** Reads the switches from a query string. With `enabled` false (not mock mode) every one is ignored. */
@@ -42,5 +45,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(scenario === undefined ? {} : { scenario }),
 		...(as === undefined ? {} : { as }),
 		...(now === undefined || Number.isNaN(now.getTime()) ? {} : { now }),
+		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 	};
 }

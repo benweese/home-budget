@@ -42,6 +42,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const member = await (await world.open("morticia")).session();
 				expect(member).toMatchObject({ role: "member", personId: "morticia" });
 				expect(member.displayNames).toMatchObject({ gomez: "Gomez", morticia: "Morticia" });
+				expect(member.avatars).toMatchObject({ gomez: "badge-1", morticia: "badge-2" });
 				const admin = await (await world.open("gomez")).session();
 				expect(admin).toMatchObject({ role: "admin", personId: "gomez" });
 			});
@@ -279,6 +280,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					addCharge: () =>
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
+					undo: () => source.undo("entry-x", requestId()),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
 				};

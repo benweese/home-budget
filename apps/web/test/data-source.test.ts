@@ -3,6 +3,9 @@ import {
 	dashboardHome,
 	partnerCheck,
 	partnerHome,
+	recentlyAdded,
+	UNDONE_MESSAGES,
+	UNDO_MESSAGES,
 	type PartnerCheckAnswer,
 	type PartnerSnapshot,
 	type SpendRequest,
@@ -65,6 +68,21 @@ describe("the session", () => {
 		expect(admin).toMatchObject({ role: "admin", personId: "gomez" });
 	});
 
+	it("carries each person's built-in avatar key, or null for initials (the no-avatars switch)", async () => {
+		const session = await createMockDataSource().session();
+		expect(session.avatars).toEqual({
+			gomez: "badge-1",
+			morticia: "badge-2",
+			wednesday: null,
+			pugsley: null,
+		});
+		const none = await createMockDataSource({ noAvatars: true }).session();
+		expect(none.avatars).toEqual({ gomez: null, morticia: null, wednesday: null, pugsley: null });
+		expect(mockOptionsFromSearch("?avatars=none", true)).toEqual({ noAvatars: true });
+		expect(mockOptionsFromSearch("?avatars=none", false)).toEqual({});
+		expect(mockOptionsFromSearch("?avatars=all", true)).toEqual({});
+	});
+
 	it("reads the snapshot as that person", async () => {
 		expect((await createMockDataSource({ as: "admin" }).partnerSnapshot()).viewerId).toBe("gomez");
 	});
@@ -118,6 +136,7 @@ describe("each scenario puts the page in its state", () => {
 		tight: "no",
 		bad: "no",
 		locked: "yes",
+		recent: "yes",
 		unlocked: "yes",
 	};
 
@@ -305,6 +324,20 @@ describe("writes show up on the next read", () => {
 		expect(source.moves()).toHaveLength(1);
 	});
 
+	it("a retry of the same press moves once and gets the first answer", async () => {
+		const source = createMockDataSource();
+		const press = { fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1_000, requestId: "m1" };
+		const first = await source.moveBetweenEnvelopes(press);
+		const again = await source.moveBetweenEnvelopes(press);
+		expect(again).toEqual(first);
+		expect(source.moves()).toHaveLength(1);
+		// A refusal is not remembered: the same press may be sent again once the numbers allow it.
+		const tooMuch = { ...press, cents: 99_999, requestId: "m2" };
+		expect((await source.moveBetweenEnvelopes(tooMuch)).kind).toBe("problem");
+		expect((await source.moveBetweenEnvelopes({ ...tooMuch, cents: 100 })).kind).toBe("write");
+		expect(source.moves()).toHaveLength(2);
+	});
+
 	it("keeps each data source's store to itself", async () => {
 		const a = createMockDataSource();
 		await a.addEntry({ ...feast, requestId: "r1" });
@@ -465,5 +498,128 @@ describe("the admin's dashboard", () => {
 			// A request that didn't write can be tried again with the same id.
 			expect((await source.addCharge({ ...lunch, requestId: "bad" })).kind).toBe("write");
 		});
+	});
+});
+
+describe("undo on the mock source", () => {
+	const spend: SpendRequest = {
+		amountCents: 1_500,
+		note: "socks",
+		date: "2026-12-03",
+		envelopeId: "shopping",
+	};
+	const lastId = (source: MockDataSource): string => source.writes().at(-1)?.entryId ?? "";
+
+	it("Add it names the entry it wrote, and Undo archives it: gone from the entries and the recent list", async () => {
+		const source = createMockDataSource();
+		const added = await source.addEntry({ ...spend, requestId: "add-0001" });
+		expect(added).toMatchObject({ kind: "write", entryId: "new-1" });
+		const before = await source.partnerSnapshot();
+		expect(recentlyAdded(before, source.now()).rows.map((r) => [r.entryId, r.canUndo])).toEqual([
+			["new-1", true],
+		]);
+
+		const result = await source.undo("new-1", "undo-0001");
+		expect(result).toEqual({
+			kind: "undone",
+			entryId: "new-1",
+			movedBack: false,
+			message: UNDONE_MESSAGES.entry,
+		});
+		const after = await source.partnerSnapshot();
+		expect(after.ledger.entries.some((e) => e.id === "new-1")).toBe(false);
+		expect(recentlyAdded(after, source.now()).rows).toEqual([]);
+	});
+
+	it("a second Undo of it is already undone, and a retry of the same press replays the first answer", async () => {
+		const source = createMockDataSource();
+		await source.addEntry({ ...spend, requestId: "add-0002" });
+		const first = await source.undo("new-1", "undo-0002");
+		expect(await source.undo("new-1", "undo-0002")).toBe(first);
+		expect(await source.undo("new-1", "undo-0003")).toEqual({
+			kind: "refused",
+			reason: "already-undone",
+			message: UNDO_MESSAGES["already-undone"],
+		});
+	});
+
+	it("an accepted pull's move goes back with the entry", async () => {
+		const source = createMockDataSource({ scenario: "over" });
+		const request = { ...source.suggestedCheck, requestId: "add-0003" };
+		const checked = partnerCheck(await source.partnerSnapshot(), source.suggestedCheck, source.now());
+		if (!checked.ok || checked.pulls.length === 0) throw new Error("expected a pull offer");
+		const offer = checked.pulls.at(0);
+		if (offer === undefined) throw new Error("expected a pull offer");
+		await source.addEntry({
+			...request,
+			pull: { fromEnvelopeId: offer.fromEnvelopeId, cents: offer.cents },
+		});
+		const moves = source.moves().length;
+		expect(moves).toBeGreaterThan(0);
+		const result = await source.undo(lastId(source), "undo-0004");
+		expect(result).toMatchObject({ kind: "undone", movedBack: true, message: UNDONE_MESSAGES.entryAndMove });
+		expect(source.moves()).toHaveLength(moves - 1);
+	});
+
+	it("a Member can't undo the admin's entry, and the admin can undo the Member's", async () => {
+		const source = createMockDataSource({ scenario: "recent" });
+		expect(await source.undo("recent-tea", "undo-0005")).toMatchObject({
+			kind: "refused",
+			reason: "not-yours",
+		});
+		const admin = createMockDataSource({ scenario: "recent", as: "admin" });
+		expect(await admin.undo("recent-socks", "undo-0006")).toMatchObject({ kind: "undone" });
+		expect(await admin.undo("recent-lunch", "undo-0007")).toMatchObject({
+			kind: "refused",
+			reason: "locked",
+		});
+	});
+
+	it("refuses a locked entry, one that changed after it was added, and one that isn't there", async () => {
+		const source = createMockDataSource({ scenario: "recent" });
+		expect(await source.undo("recent-lunch", "undo-0008")).toMatchObject({
+			kind: "refused",
+			reason: "locked",
+		});
+		expect(await source.undo("recent-bus", "undo-0009")).toMatchObject({
+			kind: "refused",
+			reason: "changed",
+		});
+		expect(await source.undo("nope", "undo-0010")).toMatchObject({ kind: "refused" });
+		// Nothing was archived by a refusal.
+		const rows = recentlyAdded(await source.partnerSnapshot(), source.now()).rows;
+		expect(rows.map((r) => r.entryId)).toEqual([
+			"recent-socks",
+			"recent-tea",
+			"recent-lunch",
+			"recent-bus",
+			"recent-train",
+		]);
+	});
+
+	it("a request id is for one entry: the same id on another entry is a new press", async () => {
+		const source = createMockDataSource({ scenario: "recent", as: "admin" });
+		expect(await source.undo("recent-socks", "undo-0020")).toMatchObject({ kind: "undone" });
+		expect(await source.undo("recent-tea", "undo-0020")).toMatchObject({
+			kind: "undone",
+			entryId: "recent-tea",
+		});
+	});
+
+	it("the id of an Add it can't be reused to undo it: refused in words, nothing archived", async () => {
+		const source = createMockDataSource();
+		await source.addEntry({ ...spend, requestId: "add-0030" });
+		await expect(source.undo("new-1", "add-0030")).rejects.toMatchObject({
+			status: 409,
+			message: "That request id was already used to add this entry. Make a new request to undo it.",
+		});
+		expect(recentlyAdded(await source.partnerSnapshot(), source.now()).rows).toHaveLength(1);
+	});
+
+	it("every undo rejects with words when the source is down", async () => {
+		await expect(createMockDataSource({ scenario: "error" }).undo("x", "undo-0011")).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		expect(await settled(createMockDataSource({ scenario: "loading" }).undo("x", "undo-0012"))).toBe(pending);
 	});
 });

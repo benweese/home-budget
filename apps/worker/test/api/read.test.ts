@@ -7,15 +7,15 @@ const gomez = client("gomez");
 const morticia = client("morticia");
 
 describe("GET /api/people", () => {
-	test("lists the active people with their roles and tags, and never their login identity", async () => {
+	test("lists the active people with their roles, tags and built-in avatar keys (null = initials), and never their login identity", async () => {
 		for (const c of [gomez, morticia]) {
 			const res = await c.api.people.$get({ query: {} });
 			const { people } = ok(res, await res.json());
 			expect(people).toEqual([
-				{ id: "gomez", name: "Gomez", role: "admin", tag: "gomez" },
-				{ id: "morticia", name: "Morticia", role: "member", tag: "morticia" },
-				{ id: "pugsley", name: "Pugsley", role: null, tag: "pugsley" },
-				{ id: "wednesday", name: "Wednesday", role: null, tag: "wednesday" },
+				{ id: "gomez", name: "Gomez", avatar: "badge-1", role: "admin", tag: "gomez" },
+				{ id: "morticia", name: "Morticia", avatar: "badge-2", role: "member", tag: "morticia" },
+				{ id: "pugsley", name: "Pugsley", avatar: null, role: null, tag: "pugsley" },
+				{ id: "wednesday", name: "Wednesday", avatar: null, role: null, tag: "wednesday" },
 			]);
 		}
 	});

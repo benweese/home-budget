@@ -130,14 +130,15 @@ describe("the refusals the plan names, one by one", () => {
 describe("an Admin passes the same routes", () => {
 	test.each(adminRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))("%s", async (_name, route) => {
 		// The dev tick only takes a moment near the real time (see routes/dev-jobs.ts).
-		const now = route.path === "/api/dev/run-jobs" ? new Date().toISOString() : undefined;
+		const isTick = route.path === "/api/dev/run-jobs";
+		const now = isTick ? new Date().toISOString() : undefined;
 		const res = await call(fill(route.path), {
 			as: "gomez",
 			method: route.method,
 			...(now === undefined ? {} : { now }),
 		});
-		// Reads answer; a write that isn't built yet says so (501) and writes nothing.
-		expect(res.status).toBe(route.stub === true ? 501 : 200);
+		// Reads answer; a write that isn't built yet says so (501) and writes nothing; a built write reads its body (400 when empty); the dev tick needs no body.
+		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || isTick ? 200 : 400);
 		if (route.stub === true) {
 			expect(await refused(res)).toMatchObject({ code: "not_implemented", message: "This isn't built yet." });
 		}
@@ -166,6 +167,7 @@ describe("routes any signed-in person may call", () => {
 		expect(pageWrites.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
 			"PATCH /api/entries/:id/note",
 			"POST /api/entries",
+			"POST /api/entries/:id/undo",
 			"POST /api/envelope-moves",
 		]);
 		for (const route of pageWrites) {

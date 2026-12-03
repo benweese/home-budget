@@ -16,10 +16,21 @@ import {
 	moveResultSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
+	reconcileActionBodySchema,
+	reconcileActionResultSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
+	undoBodySchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
-import { dashboardSnapshot, demoAdminPhone, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
+import {
+	dashboardSnapshot,
+	demoAdminPhone,
+	demoNow,
+	overSnapshot,
+	partnerSnapshot,
+	recentSnapshot,
+} from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
 const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -30,6 +41,33 @@ describe("the wire schemas accept exactly what core produces", () => {
 			const snapshot = partnerSnapshot(who);
 			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
+	});
+
+	it("the Recently-added facts survive JSON unchanged, for both people", () => {
+		for (const who of ["morticia", "gomez"] as const) {
+			const snapshot = recentSnapshot(partnerSnapshot(who));
+			expect(snapshot.added?.length).toBeGreaterThan(0);
+			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("a fact whose moment isn't a date and time, or an entry listed twice, is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const badMoment = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "yesterday" }] });
+		expect(partnerSnapshotSchema.safeParse(badMoment).success).toBe(false);
+		const twice = overTheWire({ ...snapshot, added: [first, first] });
+		expect(partnerSnapshotSchema.safeParse(twice).success).toBe(false);
+		// A moment with an offset is fine.
+		const offset = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "2026-12-03T10:00:00-05:00" }] });
+		expect(partnerSnapshotSchema.safeParse(offset).success).toBe(true);
+	});
+
+	it("a fact with a missing field or an odd one is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const broken = overTheWire({ ...snapshot, added: [{ ...first, confirmed: "yes" }] });
+		expect(partnerSnapshotSchema.safeParse(broken).success).toBe(false);
 	});
 
 	it("the dashboard's snapshot survives JSON unchanged", () => {
@@ -207,5 +245,45 @@ describe("the wire schemas refuse what isn't the shape", () => {
 			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: MAX_REQUEST_CENTS + 1 })
 				.success,
 		).toBe(false);
+	});
+});
+
+describe("the undo and Reconcile button wire shapes", () => {
+	it("undo: a strict body with a request id; answers round-trip (undone, and each refusal)", () => {
+		expect(undoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(true);
+		expect(undoBodySchema.safeParse({ requestId: "short" }).success).toBe(false);
+		expect(undoBodySchema.safeParse({ requestId: "request-0001", entryId: "x" }).success).toBe(false);
+		const done = { kind: "undone", entryId: "entry-1", movedBack: true, message: "Undone." };
+		expect(undoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of [
+			"not-found",
+			"already-undone",
+			"not-added-by-person",
+			"not-yours",
+			"locked",
+			"changed",
+		]) {
+			const refused = { kind: "refused", reason, message: "No." };
+			expect(undoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(undoResultSchema.safeParse({ kind: "refused", reason: "because", message: "No." }).success).toBe(
+			false,
+		);
+	});
+
+	it("Reconcile buttons: a strict body naming one of the four buttons; answers round-trip", () => {
+		const body = { itemId: "didnt-post:entry-006", action: "still-coming", requestId: "request-0001" };
+		expect(reconcileActionBodySchema.safeParse(body).success).toBe(true);
+		for (const action of ["skip", "ended", "drop"]) {
+			expect(reconcileActionBodySchema.safeParse({ ...body, action }).success).toBe(true);
+		}
+		expect(reconcileActionBodySchema.safeParse({ ...body, action: "delete" }).success).toBe(false);
+		expect(reconcileActionBodySchema.safeParse({ ...body, by: "gomez" }).success).toBe(false);
+		const done = { kind: "done", itemId: body.itemId, action: "skip", message: "Skipped." };
+		expect(reconcileActionResultSchema.parse(overTheWire(done))).toEqual(done);
+		expect(reconcileActionResultSchema.parse({ kind: "refused", message: "No." })).toEqual({
+			kind: "refused",
+			message: "No.",
+		});
 	});
 });

@@ -1,13 +1,20 @@
+import { AVATAR_KEYS, parseIsoDate, type RecentRow, type RecentlyAdded } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
+import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
+import { AvatarName } from "./components/Avatar.tsx";
 import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
 import { DateField } from "./components/DateField.tsx";
+import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
+import { SignedIn } from "./components/SignedIn.tsx";
+import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
+import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
 
@@ -18,6 +25,112 @@ const ICONS: readonly (readonly [IconName, string])[] = [
 	["info", "Note"],
 	["question", "Unknown"],
 	["lock", "Locked"],
+];
+
+/** Made-up people for the avatar section: each built-in avatar, initials only, and a name too long for one line. */
+const AVATAR_PEOPLE: readonly AvatarPerson[] = AVATAR_KEYS.map((key, i) => ({
+	id: `sample-${String(i + 1)}`,
+	name: `Sample ${String(i + 1)}`,
+	avatar: key,
+}));
+const INITIALS_PEOPLE: readonly AvatarPerson[] = [
+	{ id: "sample-a", name: "Alex", avatar: null },
+	{ id: "sample-b", name: "Bo Chen", avatar: null },
+	{ id: "sample-c", name: "Cam", avatar: null },
+	{ id: "sample-d", name: "Dee Ellis", avatar: null },
+];
+const LONG_NAME: AvatarPerson = {
+	id: "sample-long",
+	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
+	avatar: null,
+};
+/** Made-up "Recently added" rows: one Undo-able, and one for each reason a row can't be undone. */
+const RECENT_ROWS: readonly RecentRow[] = [
+	{
+		entryId: "sample-1",
+		date: parseIsoDate("2026-12-03"),
+		dayText: "Thu, Dec 3",
+		label: "Garden gloves",
+		amountCents: -1_500,
+		amountText: "$15.00",
+		envelope: "Shopping",
+		addedBy: { id: "sample-1", name: "Sample 1", avatar: "badge-1" },
+		addedText: "today, 9:00 AM",
+		status: "charged",
+		canUndo: true,
+	},
+	{
+		entryId: "sample-2",
+		date: parseIsoDate("2026-12-02"),
+		dayText: "Wed, Dec 2",
+		label: "Tea",
+		amountCents: -700,
+		amountText: "$7.00",
+		addedBy: { id: "sample-b", name: "Bo Chen", avatar: null },
+		addedText: "yesterday, 2:00 PM",
+		status: "charged",
+		canUndo: false,
+		undoReason: "not-yours",
+		undoWords: "Only the person who added this, or the admin, can undo it.",
+	},
+	{
+		entryId: "sample-3",
+		date: parseIsoDate("2026-12-01"),
+		dayText: "Tue, Dec 1",
+		label: "A lunch with a very long note that has to wrap instead of running off the card",
+		amountCents: -1_250,
+		amountText: "$12.50",
+		envelope: "Eating out",
+		addedBy: { id: "sample-long", name: LONG_NAME.name, avatar: null },
+		addedText: "Tue, Dec 1, 10:00 AM",
+		status: "posted",
+		canUndo: false,
+		undoReason: "locked",
+		undoWords: "The bank has already posted this one and reconcile locked it, so it can't be undone.",
+	},
+];
+const RECENT_MANY: RecentlyAdded = { rows: RECENT_ROWS };
+const RECENT_ONE: RecentlyAdded = { rows: RECENT_ROWS.slice(0, 1) };
+const RECENT_NONE: RecentlyAdded = { rows: [] };
+const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
+	loading: false,
+	error: undefined,
+	undoing: undefined,
+	notice: undefined,
+	noticeSeq: 0,
+	onUndo: () => undefined,
+	onRetry: () => undefined,
+};
+
+/** Made-up move form: two weekly envelopes (and a third) with what each has left, this week. */
+const MOVE_PROPS: MoveMoneyViewProps = {
+	form: {
+		options: [
+			{ value: "a", label: "Groceries", leftText: "$120.00 left", leftCents: 12_000 },
+			{ value: "b", label: "Shopping", leftText: "$45.50 left", leftCents: 4_550 },
+			{ value: "c", label: "Eating out", leftText: "$20.00 over", leftCents: 0 },
+		],
+		week: { start: parseIsoDate("2026-12-01"), end: parseIsoDate("2026-12-07") },
+	},
+	askAdmin: "Sample 1",
+	from: "",
+	to: "",
+	amount: "",
+	errors: {},
+	busy: false,
+	notice: undefined,
+	noticeSeq: 0,
+	focus: undefined,
+	onFrom: () => undefined,
+	onTo: () => undefined,
+	onAmount: () => undefined,
+	onSubmit: () => undefined,
+};
+
+const LOGINS: readonly DemoPerson[] = [
+	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
+	{ as: "member", id: "sample-b", name: "Bo Chen", avatar: null },
+	{ as: "member", id: "sample-long", name: LONG_NAME.name, avatar: null },
 ];
 
 /**
@@ -160,6 +273,113 @@ export function Gallery() {
 						Link button inside the app
 					</LinkButton>
 				</div>
+			</section>
+
+			<section class="card gallery-section" aria-labelledby="g-people">
+				<h2 id="g-people">People</h2>
+				<p>An avatar is decoration: the name is always written beside it.</p>
+				<ul class="gallery-row">
+					{AVATAR_PEOPLE.map((p) => (
+						<li key={p.id}>
+							<AvatarName person={p} />
+						</li>
+					))}
+				</ul>
+				<p>No avatar picked: initials, in a colour chosen from the person.</p>
+				<ul class="gallery-row">
+					{INITIALS_PEOPLE.map((p) => (
+						<li key={p.id}>
+							<AvatarName person={p} />
+						</li>
+					))}
+				</ul>
+				<SignedIn person={LONG_NAME} />
+				<div class="gallery-row">
+					{LOGINS.map((p) => (
+						<DemoLoginButton key={p.id} person={p} onChoose={() => {}} />
+					))}
+				</div>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-recent">
+				<h2 id="g-recent">Recently added states</h2>
+				<p>
+					Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error, and
+					the words after an Undo.
+				</p>
+				<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_MANY}
+					{...RECENT_PROPS}
+					error="Couldn't reload the list. Check the connection and try again."
+				/>
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_ONE}
+					{...RECENT_PROPS}
+					undoing="sample-1"
+					notice={{
+						kind: "undo-refused",
+						text: "This one changed after it was added, so it can't be undone here.",
+					}}
+				/>
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_NONE}
+					{...RECENT_PROPS}
+					notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
+				/>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-move">
+				<h2 id="g-move">Move money states</h2>
+				<p>
+					Empty, filled in, every field wrong at once, a move on its way, the words after a move, a refusal, a
+					server that can't be reached, and nothing to move between.
+				</p>
+				<MoveMoneyView {...MOVE_PROPS} />
+				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="b"
+					to="b"
+					amount="0"
+					errors={{
+						from: "Pick the envelope to take it from.",
+						to: "Pick a different envelope to put it in.",
+						amount: "Enter an amount more than $0.",
+					}}
+				/>
+				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="b"
+					to="a"
+					amount="50"
+					notice={{
+						kind: "refused",
+						problems: ["Numbers may be out of date, so nothing was moved."],
+					}}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="a"
+					to="b"
+					amount="5"
+					notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
+				/>
 			</section>
 
 			<section class="card gallery-section" aria-labelledby="g-icons">

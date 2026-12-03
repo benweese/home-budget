@@ -31,6 +31,10 @@ part of WCAG, so nothing here is described as "compliant".
 - iOS settings honoured: Increase Contrast (muted text goes full white, borders get stronger), Smart Invert
   and forced colours.
 - Amounts and cards wrap at the largest text sizes; nothing truncates.
+- People's avatars are decoration: the name is always written beside them, the picture is hidden from screen
+  readers (`aria-hidden`), it is never the only way to tell people apart, it uses system colours and a visible ring in
+  forced colours, and it follows the page under Smart Invert (nothing special: inline SVG does invert there, and the
+  shape and ring stay readable).
 
 ### Interaction
 
@@ -40,7 +44,8 @@ part of WCAG, so nothing here is described as "compliant".
 - Every input has a visible label; native HTML controls first (native selects).
 - Visible focus; full keyboard use (iPad keyboard and desktop).
 - VoiceOver and Voice Control work: role and label first, the accessible name matches the visible label.
-- Money changes ask for confirmation and can be undone.
+- Adding an entry can be undone (Undo covers entries only). Undo is a native button of at least 44px named for its row ("Undo socks, $15.00"); when an entry can't be undone the reason is written beside it, not hidden behind a greyed-out button. The words after an Undo go in a `role="status"` box that is on the page before the words and takes focus (the pressed button leaves with its row).
+- The Move money form (From, To, How much to move?) uses native selects and a text field with visible labels, each named differently from the Add-it form's fields so a screen reader's field list and Voice Control never meet two of the same name. Every mistake is written on its own field (`aria-invalid`, linked with `aria-describedby`, an icon and words) and focus moves to the first one; a refusal or a lost connection is written in the form's `role="status"` box, which is on the page before the words and takes focus. A move writes at once, with no confirmation step: it only ever counts for the week it is made in (the form says which week), and it is reversed by moving the money back.
 
 ### Content
 
