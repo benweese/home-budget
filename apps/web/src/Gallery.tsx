@@ -52,7 +52,7 @@ const AVATAR_PEOPLE: readonly AvatarPerson[] = AVATAR_KEYS.map((key, i) => ({
 }));
 const INITIALS_PEOPLE: readonly AvatarPerson[] = [
 	{ id: "sample-a", name: "Alex", avatar: null },
-	{ id: "sample-b", name: "Bo Chen", avatar: null },
+	{ id: "sample-b", name: "Wednesday", avatar: null },
 	{ id: "sample-c", name: "Cam", avatar: null },
 	{ id: "sample-d", name: "Dee Ellis", avatar: null },
 ];
@@ -83,7 +83,7 @@ const RECENT_ROWS: readonly RecentRow[] = [
 		label: "Tea",
 		amountCents: -700,
 		amountText: "$7.00",
-		addedBy: { id: "sample-b", name: "Bo Chen", avatar: null },
+		addedBy: { id: "sample-b", name: "Wednesday", avatar: null },
 		addedText: "yesterday, 2:00 PM",
 		status: "charged",
 		canUndo: false,
@@ -307,7 +307,7 @@ const MOVE_PROPS: MoveMoneyViewProps = {
 /** Made-up facts for the Help card: a named admin and a ready-made text link (the number stays in the link). */
 const HELP_FACTS: PartnerHelp = {
 	admin: { id: "sample-1", name: "Sample 1", known: true },
-	viewer: { id: "sample-b", name: "Bo Chen", isAdmin: false },
+	viewer: { id: "sample-b", name: "Wednesday", isAdmin: false },
 	textAdmin: {
 		label: "Text Sample 1",
 		message: "Hi Sample 1, I need help with the budget app.",
@@ -317,7 +317,7 @@ const HELP_FACTS: PartnerHelp = {
 
 const LOGINS: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
-	{ as: "member", id: "sample-b", name: "Bo Chen", avatar: null },
+	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 	{ as: "member", id: "sample-long", name: LONG_NAME.name, avatar: null },
 ];
 

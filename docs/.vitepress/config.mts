@@ -29,6 +29,7 @@ export default defineConfig({
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "Deploying", link: "/deploy" },
 				],
 			},
 			{
