@@ -1,9 +1,16 @@
 /**
- * Who is asking. Until Cloudflare Access verification exists (a later phase) the only way in is the stub: a
- * `Cf-Access-Jwt-Assertion`-shaped token whose payload is DECODED, NEVER VERIFIED, and only when the local
- * `AUTH_MODE` variable is exactly `stub`. Any other value, or none, refuses every sign-in (401): the default fails
- * closed, so a deployment that forgets the variable is locked, not open. The payload's `sub` is matched to a
- * person's `access_subject`; that person's role (admin / member) is the viewer's role.
+ * Who is asking. Two modes, picked by the `AUTH_MODE` variable:
+ *
+ * - `stub` (exactly that; the local config and the test bindings only): a `Cf-Access-Jwt-Assertion`-shaped token
+ *   whose payload is DECODED, NEVER VERIFIED. Demo and production configs never set it.
+ * - anything else, or nothing (every deployed environment): the token is verified for real (`access-jwt.ts`):
+ *   RS256 signature against Cloudflare Access's published keys, issuer = `TEAM_DOMAIN`, audience contains
+ *   `POLICY_AUD`, `exp` / `nbf` checked. If `TEAM_DOMAIN` or `POLICY_AUD` is missing or malformed, every sign-in is
+ *   refused (401): a deployment that forgets a setting is locked, not open. A failed check answers 401 with the
+ *   same message whatever the reason, and the token is never logged.
+ *
+ * Either way the token's `sub` is matched to a person's `access_subject`; that person's role (admin / member) is the
+ * viewer's role.
  *
  * Role checks are `requireRole`; the list of what only an Admin may do is `ADMIN_ACTIONS` (`access.ts`).
  */
@@ -13,6 +20,7 @@ import { createMiddleware } from "hono/factory";
 import { createDb, people, type Role } from "../db/index.ts";
 import { adminActionLabel, type AdminAction } from "./access.ts";
 import type { AppEnv, Viewer } from "./env.ts";
+import { parsePolicyAud, parseTeamDomain, verifyAccessToken } from "./access-jwt.ts";
 import { ApiError } from "./errors.ts";
 
 /** The header Cloudflare Access puts the signed login token in. */
@@ -20,6 +28,9 @@ export const ACCESS_JWT_HEADER = "Cf-Access-Jwt-Assertion";
 
 /** The value of `AUTH_MODE` that turns the unsigned stub on. */
 export const STUB_AUTH_MODE = "stub";
+
+/** True only for the exact local value. */
+const isStubMode = (mode: string | undefined): boolean => mode === STUB_AUTH_MODE;
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -52,9 +63,19 @@ const signIn = (): ApiError => new ApiError(401, "unauthorized", "Sign in to use
 
 /** Reads the login, finds the person and sets `viewer` and `db`. Every API route but `/api/health` runs behind it. */
 export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
-	if (c.env.AUTH_MODE !== STUB_AUTH_MODE) throw signIn();
-	const token = c.req.header(ACCESS_JWT_HEADER);
-	const subject = token === undefined ? undefined : stubSubject(token);
+	const assertion = c.req.header(ACCESS_JWT_HEADER);
+	if (assertion === undefined) throw signIn();
+	const stubMode = isStubMode(c.env.AUTH_MODE);
+	let subject: string | undefined;
+	if (stubMode) {
+		subject = stubSubject(assertion);
+	} else {
+		const teamDomain = parseTeamDomain(c.env.TEAM_DOMAIN);
+		const policyAud = parsePolicyAud(c.env.POLICY_AUD);
+		if (teamDomain !== undefined && policyAud !== undefined) {
+			subject = await verifyAccessToken(assertion, { teamDomain, policyAud });
+		}
+	}
 	if (subject === undefined) throw signIn();
 	const db = createDb(c.env.DB);
 	const person = await db
