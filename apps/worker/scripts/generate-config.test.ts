@@ -1,0 +1,771 @@
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	copyFileSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import ts from "typescript";
+import { afterAll, describe, expect, test } from "vitest";
+import { parseTeamDomain } from "../src/api/access-jwt.ts";
+import {
+	MARKER,
+	buildConfig,
+	generate,
+	parseArgs,
+	plainFileError,
+	renderConfig,
+	validateInputs,
+	type GenerateIo,
+	type Inputs,
+} from "./generate-config-lib.ts";
+
+const UUID = "00000000-0000-4000-8000-000000000000";
+const TEAM = "https://example-team.cloudflareaccess.com";
+const AUD = "0123456789abcdef".repeat(4);
+const GOOD = { D1_DATABASE_ID: UUID, TEAM_DOMAIN: TEAM, POLICY_AUD: AUD };
+
+const demo: Inputs = { mode: "demo", databaseId: UUID, teamDomain: TEAM, policyAud: AUD };
+const production: Inputs = { ...demo, mode: "production" };
+
+/** Parses the generated text the way wrangler does (JSON with comments). */
+function parseJsonc(text: string): unknown {
+	const result = ts.parseConfigFileTextToJson("file.jsonc", text);
+	if (result.error) throw new Error(ts.flattenDiagnosticMessageText(result.error.messageText, "\n"));
+	const config: unknown = result.config;
+	return config;
+}
+
+function errorsOf(mode: string | undefined, env: Record<string, string | undefined>): string[] {
+	const result = validateInputs(mode, env);
+	if (result.ok) throw new Error("expected a refusal");
+	return result.errors;
+}
+
+describe("validateInputs", () => {
+	test("accepts good demo and production inputs", () => {
+		expect(validateInputs("demo", GOOD)).toEqual({ ok: true, value: demo });
+		expect(validateInputs("production", GOOD)).toEqual({ ok: true, value: production });
+	});
+
+	test.each([undefined, "", "staging", "Demo", "DEMO", "prod", " demo"])("refuses the mode %j", (mode) => {
+		expect(errorsOf(mode, GOOD).join(" ")).toMatch(/--mode/);
+	});
+
+	test.each(["D1_DATABASE_ID", "TEAM_DOMAIN", "POLICY_AUD"])("refuses a missing or empty %s", (name) => {
+		for (const value of [undefined, "", "   "]) {
+			const errors = errorsOf("demo", { ...GOOD, [name]: value });
+			expect(errors, `${name}=${JSON.stringify(value)}`).toHaveLength(1);
+			expect(errors.join(" ")).toContain(name);
+			expect(errors.join(" ")).toMatch(/missing or empty/);
+		}
+	});
+
+	test.each([
+		"not-a-uuid",
+		"00000000000040008000000000000000",
+		"00000000-0000-4000-8000-00000000000",
+		"00000000-0000-4000-8000-0000000000000",
+		"0000000G-0000-4000-8000-000000000000",
+		"ABCDEF00-0000-4000-8000-000000000000",
+		` ${UUID}`,
+		`${UUID}\n`,
+		`${UUID}-`,
+		`x${UUID}`,
+		"home-budget-demo",
+	])("refuses the D1 database id %j", (value) => {
+		const errors = errorsOf("demo", { ...GOOD, D1_DATABASE_ID: value });
+		expect(errors).toHaveLength(1);
+		expect(errors.join(" ")).toMatch(/D1_DATABASE_ID.*UUID/);
+	});
+
+	test.each([
+		"http://example-team.cloudflareaccess.com",
+		`${TEAM}/`,
+		`${TEAM}/cdn-cgi/access/certs`,
+		`${TEAM}:443`,
+		`${TEAM}?x=1`,
+		`${TEAM}#x`,
+		"https://Example-Team.cloudflareaccess.com",
+		"example-team.cloudflareaccess.com",
+		"https://example-team.cloudflareaccess.com.evil.example",
+		"https://evil.example/.cloudflareaccess.com",
+		"https://evil.example#.cloudflareaccess.com",
+		"https://user@example-team.cloudflareaccess.com",
+		"https://a.b.cloudflareaccess.com",
+		"https://.cloudflareaccess.com",
+		"https://-team.cloudflareaccess.com",
+		"https://team-.cloudflareaccess.com",
+		`https://${"a".repeat(64)}.cloudflareaccess.com`,
+		"https://example-team.cloudflareaccess.org",
+		"https://example_team.cloudflareaccess.com",
+		` ${TEAM}`,
+		`${TEAM} `,
+		`${TEAM}\n`,
+		"example-team",
+	])("refuses the team domain %j", (value) => {
+		const errors = errorsOf("demo", { ...GOOD, TEAM_DOMAIN: value });
+		expect(errors).toHaveLength(1);
+		expect(errors.join(" ")).toMatch(/TEAM_DOMAIN.*https:\/\/<team>\.cloudflareaccess\.com/);
+	});
+
+	test.each([
+		TEAM,
+		"https://a.cloudflareaccess.com",
+		`https://${"a".repeat(63)}.cloudflareaccess.com`,
+		"https://a-b.cloudflareaccess.com",
+	])("accepts the team domain %j, and the Worker accepts it too", (value) => {
+		expect(validateInputs("demo", { ...GOOD, TEAM_DOMAIN: value }).ok).toBe(true);
+		expect(parseTeamDomain(value)).toBe(value);
+	});
+
+	test("the generator and the Worker agree on every team domain tried above", () => {
+		const samples = [
+			"https://-team.cloudflareaccess.com",
+			"https://team-.cloudflareaccess.com",
+			`https://${"a".repeat(64)}.cloudflareaccess.com`,
+			`${TEAM}/`,
+			`${TEAM}:443`,
+			"https://Example-Team.cloudflareaccess.com",
+			"https://a.b.cloudflareaccess.com",
+		];
+		for (const value of samples) {
+			expect(validateInputs("demo", { ...GOOD, TEAM_DOMAIN: value }).ok, value).toBe(
+				parseTeamDomain(value) !== undefined,
+			);
+		}
+	});
+
+	test.each([
+		"a".repeat(63),
+		"a".repeat(65),
+		"A".repeat(64),
+		"g".repeat(64),
+		`${"a".repeat(63)}-`,
+		` ${"a".repeat(64)}`,
+		`${"a".repeat(64)}\n`,
+		"example-policy-aud-tag",
+		"Pending",
+		"PENDING",
+		" pending",
+		"pending ",
+		"pending-",
+	])("refuses the audience tag %j", (value) => {
+		for (const mode of ["demo", "production"]) {
+			const errors = errorsOf(mode, { ...GOOD, POLICY_AUD: value });
+			expect(errors, mode).toHaveLength(1);
+			expect(errors.join(" ")).toMatch(/POLICY_AUD.*64/);
+		}
+	});
+
+	test("accepts the audience tag as 64 lowercase hex characters, in both modes", () => {
+		for (const aud of ["a".repeat(64), "0".repeat(64), "9f".repeat(32)]) {
+			expect(validateInputs("demo", { ...GOOD, POLICY_AUD: aud }).ok).toBe(true);
+			expect(validateInputs("production", { ...GOOD, POLICY_AUD: aud }).ok).toBe(true);
+		}
+	});
+
+	test("the placeholder `pending` is allowed in demo only", () => {
+		expect(validateInputs("demo", { ...GOOD, POLICY_AUD: "pending" })).toEqual({
+			ok: true,
+			value: { ...demo, policyAud: "pending" },
+		});
+		const errors = errorsOf("production", { ...GOOD, POLICY_AUD: "pending" });
+		expect(errors).toHaveLength(1);
+		expect(errors.join(" ")).toMatch(/POLICY_AUD.*pending.*demo/);
+	});
+
+	test("reports every problem at once, and never repeats a value back", () => {
+		const errors = errorsOf("nope", {
+			D1_DATABASE_ID: "secret-looking-value",
+			TEAM_DOMAIN: "",
+			POLICY_AUD: "xyz",
+		});
+		expect(errors).toHaveLength(4);
+		expect(errors.join("\n")).not.toContain("secret-looking-value");
+		expect(errors.join("\n")).not.toContain("xyz");
+	});
+});
+
+describe("buildConfig", () => {
+	test("a demo config: workers.dev on (Access protects it), its own name, the three inputs", () => {
+		expect(buildConfig(demo)).toEqual({
+			name: "home-budget-demo",
+			main: "src/index.ts",
+			compatibility_date: "2026-11-01",
+			compatibility_flags: ["nodejs_compat"],
+			workers_dev: true,
+			preview_urls: false,
+			upload_source_maps: false,
+			observability: { enabled: true },
+			assets: {
+				directory: "../web/dist",
+				not_found_handling: "single-page-application",
+				run_worker_first: ["/api/*"],
+			},
+			vars: { TEAM_DOMAIN: TEAM, POLICY_AUD: AUD },
+			d1_databases: [{ binding: "DB", database_id: UUID, migrations_dir: "migrations" }],
+		});
+	});
+
+	test("a production config: workers.dev and preview URLs off, its own name", () => {
+		expect(buildConfig(production)).toEqual({
+			...buildConfig(demo),
+			name: "home-budget",
+			workers_dev: false,
+			preview_urls: false,
+		});
+	});
+
+	test("the two modes never share a Worker name", () => {
+		expect(buildConfig(demo).name).not.toBe(buildConfig(production).name);
+	});
+
+	test.each([demo, production])(
+		"$mode: vars are TEAM_DOMAIN and POLICY_AUD only, never AUTH_MODE or NOW_OVERRIDE",
+		(inputs) => {
+			const config = buildConfig(inputs);
+			expect(Object.keys(config.vars).sort()).toEqual(["POLICY_AUD", "TEAM_DOMAIN"]);
+			const text = renderConfig(config);
+			expect(text).not.toContain("AUTH_MODE");
+			expect(text).not.toContain("NOW_OVERRIDE");
+			expect(text).not.toContain("stub");
+			expect(text).not.toContain("allowed");
+		},
+	);
+
+	test.each([demo, production])(
+		"$mode: observability on, no source map upload, preview URLs off",
+		(inputs) => {
+			const config = buildConfig(inputs);
+			expect(config.observability).toEqual({ enabled: true });
+			expect(config.upload_source_maps).toBe(false);
+			expect(config.preview_urls).toBe(false);
+		},
+	);
+
+	test.each([demo, production])(
+		"$mode: the D1 binding is DB with the real id and the migrations folder",
+		(inputs) => {
+			expect(
+				buildConfig({ ...inputs, databaseId: "11111111-2222-4333-8444-555555555555" }).d1_databases,
+			).toEqual([
+				{ binding: "DB", database_id: "11111111-2222-4333-8444-555555555555", migrations_dir: "migrations" },
+			]);
+		},
+	);
+
+	test("carries no value except the three inputs and fixed structure", () => {
+		const inputs: Inputs = {
+			mode: "production",
+			databaseId: "11111111-2222-4333-8444-555555555555",
+			teamDomain: "https://other-team.cloudflareaccess.com",
+			policyAud: "f".repeat(64),
+		};
+		const leaves: unknown[] = [];
+		const walk = (value: unknown): void => {
+			if (Array.isArray(value)) value.forEach(walk);
+			else if (typeof value === "object" && value !== null) Object.values(value).forEach(walk);
+			else leaves.push(value);
+		};
+		walk(buildConfig(inputs));
+		const fixed = leaves.filter(
+			(leaf) => ![inputs.databaseId, inputs.teamDomain, inputs.policyAud].includes(String(leaf)),
+		);
+		expect(fixed).toEqual([
+			"home-budget",
+			"src/index.ts",
+			"2026-11-01",
+			"nodejs_compat",
+			false,
+			false,
+			false,
+			true,
+			"../web/dist",
+			"single-page-application",
+			"/api/*",
+			"DB",
+			"migrations",
+		]);
+		// And each input appears exactly once.
+		const text = JSON.stringify(buildConfig(inputs));
+		for (const value of [inputs.databaseId, inputs.teamDomain, inputs.policyAud]) {
+			expect(text.split(value)).toHaveLength(2);
+		}
+	});
+
+	test("the rendered file starts with the marker line and parses as JSON with comments", () => {
+		const text = renderConfig(buildConfig(demo));
+		expect(text.split("\n")[0]).toBe(MARKER);
+		expect(MARKER.startsWith("//")).toBe(true);
+		expect(parseJsonc(text)).toEqual(buildConfig(demo));
+		expect(text.endsWith("}\n")).toBe(true);
+	});
+});
+
+describe("the fixed parts stay in step with the local wrangler.jsonc", () => {
+	const local = parseJsonc(readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8"));
+
+	test.each([demo, production])("$mode", (inputs) => {
+		const config = buildConfig(inputs);
+		expect(local).toMatchObject({
+			main: config.main,
+			compatibility_date: config.compatibility_date,
+			compatibility_flags: config.compatibility_flags,
+			assets: config.assets,
+			d1_databases: [{ binding: "DB", migrations_dir: "migrations" }],
+		});
+	});
+
+	test("the local file is the one with the dev switches, the generated one never has them", () => {
+		expect(local).toMatchObject({ vars: { AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" } });
+	});
+});
+
+describe("parseArgs", () => {
+	test("reads --mode and --out, as two words or with =", () => {
+		expect(parseArgs(["--mode", "demo"])).toEqual({ mode: "demo" });
+		expect(parseArgs(["--mode=production"])).toEqual({ mode: "production" });
+		expect(parseArgs(["--mode", "demo", "--out", "x.generated.jsonc"])).toEqual({
+			mode: "demo",
+			out: "x.generated.jsonc",
+		});
+		expect(parseArgs(["--out=a=b.generated.jsonc"])).toEqual({ out: "a=b.generated.jsonc" });
+		expect(parseArgs(["--out=y.generated.jsonc", "--mode=demo"])).toEqual({
+			mode: "demo",
+			out: "y.generated.jsonc",
+		});
+	});
+
+	test("no arguments is fine here (validateInputs refuses the missing mode)", () => {
+		expect(parseArgs([])).toEqual({});
+	});
+
+	test.each([
+		[["--mode"]],
+		[["--mode", "--out", "x"]],
+		[["--out", "--mode"]],
+		[["--mode="]],
+		[["--mode", "demo", "--mode", "production"]],
+		[["--out", "a", "--out", "b"]],
+		[["--mod", "demo"]],
+		[["demo"]],
+		[["--mode", "demo", "extra"]],
+		[["--force"]],
+	])("refuses %j", (argv) => {
+		const parsed = parseArgs(argv);
+		expect(parsed).toHaveProperty("error");
+		expect(Object.keys(parsed)).toEqual(["error"]);
+	});
+});
+
+describe("generate (the refusals write nothing)", () => {
+	const OUT = "/work/apps/worker/wrangler.generated.jsonc";
+
+	function io(existing?: string): GenerateIo & { writes: { file: string; text: string }[]; reads: string[] } {
+		const writes: { file: string; text: string }[] = [];
+		const reads: string[] = [];
+		return {
+			defaultOut: OUT,
+			readExisting: (file) => {
+				reads.push(file);
+				return existing;
+			},
+			write: (file, text) => {
+				writes.push({ file, text });
+			},
+			writes,
+			reads,
+		};
+	}
+
+	test("writes the file when everything is good", () => {
+		const fake = io();
+		const result = generate(["--mode", "demo"], GOOD, fake);
+		expect(result.exitCode).toBe(0);
+		expect(fake.writes).toEqual([{ file: OUT, text: renderConfig(buildConfig(demo)) }]);
+		expect(result.messages.join(" ")).toContain("wrangler.generated.jsonc");
+	});
+
+	test("production mode writes the production config", () => {
+		const fake = io();
+		expect(generate(["--mode=production"], GOOD, fake).exitCode).toBe(0);
+		expect(fake.writes.at(0)?.text).toBe(renderConfig(buildConfig(production)));
+	});
+
+	test("a demo run with the placeholder says what it means", () => {
+		const fake = io();
+		const result = generate(["--mode", "demo"], { ...GOOD, POLICY_AUD: "pending" }, fake);
+		expect(result.exitCode).toBe(0);
+		expect(result.messages.join(" ")).toMatch(/pending.*rejects every (login|sign-in)/i);
+		expect(fake.writes.at(0)?.text).toContain('"POLICY_AUD": "pending"');
+		const quiet = generate(["--mode", "demo"], GOOD, io());
+		expect(quiet.messages.join(" ")).not.toMatch(/rejects every/);
+	});
+
+	test.each([
+		["no mode", [], GOOD],
+		["a bad mode", ["--mode", "staging"], GOOD],
+		["a bad argument", ["--mode", "demo", "--force"], GOOD],
+		["a missing id", ["--mode", "demo"], { ...GOOD, D1_DATABASE_ID: undefined }],
+		["an empty team domain", ["--mode", "demo"], { ...GOOD, TEAM_DOMAIN: "" }],
+		["a bad audience tag", ["--mode", "demo"], { ...GOOD, POLICY_AUD: "nope" }],
+		["pending in production", ["--mode", "production"], { ...GOOD, POLICY_AUD: "pending" }],
+	])("refuses %s: exit 1, a message, no file", (_name, argv, env) => {
+		const fake = io();
+		const result = generate(argv, env, fake);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.length).toBeGreaterThan(0);
+		expect(fake.writes).toEqual([]);
+	});
+
+	test.each([
+		"wrangler.jsonc",
+		"/work/apps/worker/wrangler.jsonc",
+		"out.jsonc",
+		"x.generated.json",
+		"generated.jsonc",
+		"x.generated.jsonc.bak",
+		"x.generated.jsonc/",
+		".generated.jsonc",
+		"/work/.generated.jsonc",
+	])("refuses the output path %j (it must end in .generated.jsonc)", (out) => {
+		const fake = io();
+		const result = generate(["--mode", "demo", "--out", out], GOOD, fake);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toContain(".generated.jsonc");
+		expect(fake.writes).toEqual([]);
+	});
+
+	test("a custom .generated.jsonc output path is used", () => {
+		const fake = io();
+		expect(
+			generate(["--mode", "demo", "--out", "/elsewhere/mine.generated.jsonc"], GOOD, fake).exitCode,
+		).toBe(0);
+		expect(fake.writes.at(0)?.file).toBe("/elsewhere/mine.generated.jsonc");
+		expect(fake.reads).toEqual(["/elsewhere/mine.generated.jsonc"]);
+	});
+
+	test("never overwrites a file this script didn't write", () => {
+		for (const existing of [
+			'{\n\t"name": "home-budget"\n}\n',
+			"",
+			"\n" + MARKER + "\n{}",
+			`// not the marker\n${MARKER}\n{}`,
+			`${MARKER} extra\n{}`,
+			MARKER.slice(0, -1) + "\n{}",
+			`/* ${MARKER} */\n{}`,
+			` ${MARKER}\n{}`,
+		]) {
+			const fake = io(existing);
+			const result = generate(["--mode", "demo"], GOOD, fake);
+			expect(result.exitCode, JSON.stringify(existing)).toBe(1);
+			expect(result.messages.join(" ")).toMatch(/already exists/);
+			expect(fake.writes).toEqual([]);
+		}
+	});
+
+	test("replaces a file this script wrote (marker on the first line), with LF or CRLF", () => {
+		for (const existing of [`${MARKER}\n{}\n`, `${MARKER}\r\n{}\r\n`, MARKER]) {
+			const fake = io(existing);
+			expect(generate(["--mode", "demo"], GOOD, fake).exitCode, JSON.stringify(existing)).toBe(0);
+			expect(fake.writes).toHaveLength(1);
+		}
+	});
+
+	test("the guard reads the file at the path it will write", () => {
+		const fake = io();
+		generate(["--mode", "demo"], GOOD, fake);
+		expect(fake.reads).toEqual([OUT]);
+	});
+});
+
+describe("the command line (real files, in a temporary folder)", () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "generate-config-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const script = path.join(import.meta.dirname, "generate-config.mjs");
+	const run = (args: string[], env: Record<string, string>) =>
+		spawnSync(process.execPath, [script, ...args], {
+			env: { PATH: process.env["PATH"] ?? "", ...env },
+			encoding: "utf8",
+		});
+
+	test("writes a private file that wrangler can read, then replaces it on a second run", () => {
+		const out = path.join(dir, "ok.generated.jsonc");
+		const first = run(["--mode", "demo", "--out", out], GOOD);
+		expect(first.status, first.stderr).toBe(0);
+		expect(statSync(out).mode & 0o777).toBe(0o600);
+		expect(parseJsonc(readFileSync(out, "utf8"))).toEqual(buildConfig(demo));
+		const second = run(["--mode", "production", "--out", out], GOOD);
+		expect(second.status, second.stderr).toBe(0);
+		expect(statSync(out).mode & 0o777).toBe(0o600);
+		expect(parseJsonc(readFileSync(out, "utf8"))).toEqual(buildConfig(production));
+	});
+
+	test("refuses with a plain message and exit 1, and writes no file", () => {
+		const out = path.join(dir, "refused.generated.jsonc");
+		const result = run(["--mode", "demo", "--out", out], {
+			...GOOD,
+			TEAM_DOMAIN: "https://example-team.cloudflareaccess.com/",
+		});
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("TEAM_DOMAIN");
+		expect(existsSync(out)).toBe(false);
+	});
+
+	test("never clobbers a file it didn't write", () => {
+		const out = path.join(dir, "mine.generated.jsonc");
+		writeFileSync(out, '{ "name": "keep me" }\n');
+		const result = run(["--mode", "demo", "--out", out], GOOD);
+		expect(result.status).toBe(1);
+		expect(readFileSync(out, "utf8")).toBe('{ "name": "keep me" }\n');
+	});
+
+	test("tightens a looser file mode when it replaces its own file", () => {
+		const out = path.join(dir, "loose.generated.jsonc");
+		writeFileSync(out, `${MARKER}\n{}\n`, { mode: 0o644 });
+		expect(run(["--mode", "demo", "--out", out], GOOD).status).toBe(0);
+		expect(statSync(out).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe("parseArgs never echoes a value", () => {
+	const SECRET = "feedface".repeat(8);
+
+	test.each([
+		[[`POLICY_AUD=${SECRET}`]],
+		[["--bogus=" + SECRET]],
+		[[SECRET]],
+		[["--mode", "demo", SECRET]],
+		[["--mode=demo", `--force=${SECRET}`]],
+	])("an unknown argument %j is refused without its value", (argv) => {
+		const parsed = parseArgs(argv);
+		expect(parsed).toHaveProperty("error");
+		expect(JSON.stringify(parsed)).not.toContain(SECRET);
+	});
+
+	test("it still names an unknown option, without the part after the =", () => {
+		const parsed = parseArgs(["--bogus=1"]);
+		expect(parsed).toHaveProperty("error", expect.stringContaining("--bogus"));
+		expect(JSON.stringify(parseArgs(["--bogus=1"]))).not.toContain("=1");
+	});
+
+	test("a settings assignment is explained: settings go in the environment", () => {
+		expect(JSON.stringify(parseArgs([`POLICY_AUD=${SECRET}`]))).toMatch(/environment/);
+	});
+
+	test("the other argument errors don't repeat the value either", () => {
+		for (const argv of [
+			["--mode", `--${SECRET}`],
+			[`--mode=${SECRET}`, "--mode", SECRET],
+			["--out", `--${SECRET}`],
+		]) {
+			expect(JSON.stringify(parseArgs(argv)), JSON.stringify(argv)).not.toContain(SECRET);
+		}
+	});
+});
+
+describe("plainFileError", () => {
+	const file = "/work/x.generated.jsonc";
+	const err = (code: string) => Object.assign(new Error("RAW-DETAIL"), { code });
+
+	test.each([
+		["EISDIR", "read", /folder/],
+		["EISDIR", "write", /folder/],
+		["ENOENT", "write", /folder .* doesn't exist/],
+		["ENOTDIR", "write", /isn't a folder/],
+		["EACCES", "write", /permission to write/],
+		["EPERM", "write", /permission|read-only/],
+		["EROFS", "write", /permission|read-only/],
+		["EACCES", "read", /permission to read/],
+		["SYMLINK", "read", /symbolic link/],
+	])("%s on %s says so in plain words", (code, action, pattern) => {
+		const message = plainFileError(err(code), action === "read" ? "read" : "write", file);
+		expect(message).toMatch(pattern);
+		expect(message).toContain(file);
+		expect(message).not.toContain("RAW-DETAIL");
+		expect(message).toMatch(/Nothing was written|Nothing else was changed/);
+	});
+
+	test("an unknown error still gives one plain line, with the code but not the raw text", () => {
+		const message = plainFileError(err("EWEIRD"), "write", file);
+		expect(message).toContain("EWEIRD");
+		expect(message).not.toContain("RAW-DETAIL");
+		expect(message).not.toContain("\n");
+		expect(plainFileError("not an error", "read", file)).toMatch(/Couldn't read/);
+		expect(plainFileError(undefined, "write", file)).toMatch(/Couldn't write/);
+	});
+});
+
+describe("generate with files that can't be read or written", () => {
+	const OUT = "/work/apps/worker/wrangler.generated.jsonc";
+	const fake = (over: Partial<GenerateIo>): GenerateIo => ({
+		defaultOut: OUT,
+		readExisting: () => undefined,
+		write: () => undefined,
+		...over,
+	});
+
+	test("a read that throws is a refusal with one plain line, and nothing is written", () => {
+		const writes: string[] = [];
+		const result = generate(
+			["--mode", "demo"],
+			GOOD,
+			fake({
+				readExisting: () => {
+					throw Object.assign(new Error("RAW-DETAIL"), { code: "EISDIR" });
+				},
+				write: (file) => {
+					writes.push(file);
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/folder/);
+		expect(result.messages.join(" ")).not.toContain("RAW-DETAIL");
+		expect(writes).toEqual([]);
+	});
+
+	test("the action named is the one that failed", () => {
+		const boom = () => {
+			throw Object.assign(new Error("x"), { code: "EWEIRD" });
+		};
+		expect(generate(["--mode", "demo"], GOOD, fake({ write: boom })).messages.join(" ")).toMatch(
+			/Couldn't write/,
+		);
+		expect(generate(["--mode", "demo"], GOOD, fake({ readExisting: boom })).messages.join(" ")).toMatch(
+			/Couldn't read/,
+		);
+	});
+
+	test("a write that throws is a refusal with one plain line", () => {
+		const result = generate(
+			["--mode", "demo"],
+			GOOD,
+			fake({
+				write: () => {
+					throw Object.assign(new Error("RAW-DETAIL"), { code: "ENOENT" });
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/doesn't exist/);
+		expect(result.messages.join(" ")).not.toContain("RAW-DETAIL");
+		expect(result.messages.join(" ")).not.toMatch(/Wrote/);
+	});
+
+	test.each([
+		"a\\b.generated.jsonc",
+		"dir\\x.generated.jsonc",
+		"..\\wrangler.generated.jsonc",
+		"\\.generated.jsonc",
+	])("an output name with a backslash (%j) is refused", (out) => {
+		const writes: string[] = [];
+		const result = generate(
+			["--mode", "demo", "--out", out],
+			GOOD,
+			fake({
+				write: (file) => {
+					writes.push(file);
+				},
+			}),
+		);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/backslash/);
+		expect(writes).toEqual([]);
+	});
+});
+
+describe("the command line, the awkward cases", () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "generate-config-more-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const run = (script: string, args: string[], env: Record<string, string> = GOOD) =>
+		spawnSync(process.execPath, [script, ...args], {
+			env: { PATH: process.env["PATH"] ?? "", ...env },
+			encoding: "utf8",
+		});
+	const script = path.join(import.meta.dirname, "generate-config.mjs");
+
+	test("with no --out the file goes next to wrangler.jsonc, even in a folder with a space and non-ASCII letters", () => {
+		const scripts = path.join(dir, "my project é", "apps", "worker", "scripts");
+		mkdirSync(scripts, { recursive: true });
+		for (const name of ["generate-config.mjs", "generate-config-lib.ts"])
+			copyFileSync(path.join(import.meta.dirname, name), path.join(scripts, name));
+		const result = run(path.join(scripts, "generate-config.mjs"), ["--mode", "demo"]);
+		expect(result.status, result.stderr).toBe(0);
+		const out = path.join(dir, "my project é", "apps", "worker", "wrangler.generated.jsonc");
+		expect(parseJsonc(readFileSync(out, "utf8"))).toEqual(buildConfig(demo));
+		expect(statSync(out).mode & 0o777).toBe(0o600);
+	});
+
+	test("an output path that is a folder: one plain line, exit 1", () => {
+		const out = path.join(dir, "folder.generated.jsonc");
+		mkdirSync(out);
+		const result = run(script, ["--mode", "demo", "--out", out]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/folder/);
+		expect(result.stderr).not.toMatch(/at .*\.(mjs|ts)|node:internal/);
+		expect(statSync(out).isDirectory()).toBe(true);
+	});
+
+	test("an output folder that doesn't exist: one plain line, exit 1", () => {
+		const out = path.join(dir, "no-such-folder", "x.generated.jsonc");
+		const result = run(script, ["--mode", "demo", "--out", out]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/doesn't exist/);
+		expect(result.stderr).not.toMatch(/node:internal/);
+		expect(existsSync(path.dirname(out))).toBe(false);
+	});
+
+	test("an output folder that is really a file: one plain line, exit 1", () => {
+		const blocker = path.join(dir, "a-file");
+		writeFileSync(blocker, "x");
+		const result = run(script, ["--mode", "demo", "--out", path.join(blocker, "x.generated.jsonc")]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/isn't a folder/);
+		expect(result.stderr).not.toMatch(/node:internal/);
+	});
+
+	test("never writes through a dangling symbolic link", () => {
+		const target = path.join(dir, "target-of-link.txt");
+		const link = path.join(dir, "dangling.generated.jsonc");
+		symlinkSync(target, link);
+		const result = run(script, ["--mode", "demo", "--out", link]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/symbolic link/);
+		expect(existsSync(target)).toBe(false);
+		expect(lstatSync(link).isSymbolicLink()).toBe(true);
+	});
+
+	test("nor through a link to a file the script wrote", () => {
+		const real = path.join(dir, "real.generated.jsonc");
+		expect(run(script, ["--mode", "demo", "--out", real]).status).toBe(0);
+		const before = readFileSync(real, "utf8");
+		const link = path.join(dir, "link-to-real.generated.jsonc");
+		symlinkSync(real, link);
+		const result = run(script, ["--mode", "production", "--out", link]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toMatch(/symbolic link/);
+		expect(readFileSync(real, "utf8")).toBe(before);
+	});
+
+	test("a mistyped setting as an argument is refused without printing its value", () => {
+		const secret = "feedface".repeat(8);
+		const result = run(script, ["--mode", "demo", `POLICY_AUD=${secret}`]);
+		expect(result.status).toBe(1);
+		expect(result.stderr).not.toContain(secret);
+		expect(result.stdout).not.toContain(secret);
+	});
+});

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
-import { defineProject } from "vitest/config";
+import { configDefaults, defineProject } from "vitest/config";
 
 // Runs tests inside workerd with the bindings from wrangler.jsonc (a local D1 database, DB). The SQL migrations are
 // read here, in Node, and handed to the tests as a binding; test/setup.ts applies them before each test file.
@@ -15,6 +15,11 @@ export default defineProject(async () => {
 				miniflare: { bindings: { TEST_MIGRATIONS: migrations, AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" } },
 			}),
 		],
-		test: { name: "worker", setupFiles: ["./test/setup.ts"] },
+		// scripts/ is plain Node code with its own project (vitest.scripts.config.ts).
+		test: {
+			name: "worker",
+			setupFiles: ["./test/setup.ts"],
+			exclude: [...configDefaults.exclude, "scripts/**"],
+		},
 	};
 });
