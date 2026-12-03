@@ -222,7 +222,7 @@ describe("the verdict", () => {
 });
 
 describe("the tiles", () => {
-	it("shows checking today as the bank's posted balance, the scariest day and the next payday", () => {
+	it("shows checking today, the scariest day and the next payday", () => {
 		const s = withLedger({
 			openingCents: 600_000,
 			entries: [planned("rent", "2026-12-05", -900_000, "Rent")],
@@ -230,7 +230,7 @@ describe("the tiles", () => {
 		});
 		const h = home(s);
 		expect(h.tiles.map((t) => [t.id, t.label, t.value, t.sub])).toEqual([
-			["checking", "Checking today", "$6,000.00", ""],
+			["checking", "Checking today", "$6,000.00", "In the bank: $6,000.00"],
 			["scariest", "Scariest day", "$100.00", "Sat, Dec 5"],
 			["next-payday", "Next payday", "Fri, Dec 4", "+$3,100.00"],
 			["mortgage", "Mortgage", "Locked until Fri, Dec 4", ""],
@@ -246,7 +246,17 @@ describe("the tiles", () => {
 		const s = withLedger({ entries: [planned("rent", "2026-12-03", -26_500, "Rent")] });
 		const h = home(s);
 		expect(tile(h, "checking")?.value).toBe("$9,735.00");
+		expect(tile(h, "checking")?.sub).toBe("In the bank: $10,000.00");
 		expect(h.numbers).toMatchObject({ checkingCents: 973_500, inBankCents: 1_000_000 });
+	});
+
+	it("counts a pending charge in Checking today while the bank's posted balance leaves it out", () => {
+		const pending: ForecastEntry = {
+			...planned("coffee", "2026-12-03", -4_500, "Coffee"),
+			status: "pending",
+		};
+		const h = home(withLedger({ entries: [pending] }));
+		expect(tile(h, "checking")).toMatchObject({ value: "$9,955.00", sub: "In the bank: $10,000.00" });
 	});
 
 	it("counts the checks when several paychecks land on the next payday", () => {

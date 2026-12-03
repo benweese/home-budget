@@ -284,7 +284,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			{ value: "", label: "No envelope" },
 			...cards.filter((c) => usable.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
 		],
-		needsNote: needsNoteRows(snapshot.ledger.entries, today),
+		// Venmo notes are Partner's job: the admin on this page isn't asked for them (the dashboard counts them).
+		needsNote: viewer.id === admin.id ? [] : needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
 		noteMaxLength: NOTE_MAX_LENGTH,
 		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
@@ -898,8 +899,10 @@ export type SaveNoteResult =
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
 /**
- * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
- * entry must still hold the same amount and still need a note (someone may have changed it).
+ * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. Only the
+ * member adds these (Venmo is Partner's); the admin is told who does. The entry must still hold the same amount and
+ * still need a note (someone may have changed it). Nothing but the note is ever written, so a payment the bank
+ * has already posted and confirmed takes a note too: its amount, day and status stay as they are.
  */
 export function partnerSaveNote(
 	snapshot: PartnerSnapshot,
@@ -907,6 +910,13 @@ export function partnerSaveNote(
 	now: Date,
 ): SaveNoteResult {
 	const ctx = contextOf(snapshot, now);
+	if (ctx.viewer.id === ctx.admin.id) {
+		const member = snapshot.people.find((p) => p.role === "member");
+		return {
+			kind: "problem",
+			problems: [`Venmo notes are added by ${member?.name ?? "the household's member"}.`],
+		};
+	}
 	const entry = snapshot.ledger.entries.find((x) => x.id === request.entryId);
 	const row = needsNoteRows(entry === undefined ? [] : [entry], ctx.today).at(0);
 	if (entry === undefined || row === undefined || entry.amountCents !== request.amountCents) {

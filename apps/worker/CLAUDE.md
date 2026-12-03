@@ -111,7 +111,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   its real id) is refused as an unknown envelope. Bank-balance trust and job-health detail
   (`lastGoodPullAt`, mode, errors) are Admin-only.
 - **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo with no real words; filler
-  words and digits don't count; last 45 days). The API never keeps its own copy.
+  words and digits don't count; last 45 days). The API never keeps its own copy. Venmo is the only payment app, and
+  adding its notes is the member's job: the admin's Partner's-page list is empty and `PATCH /api/entries/:id/note`
+  from the admin is a `problem` answer naming who adds them (the dashboard still counts them). A save works on a locked
+  (Posted + confirmed) payment: it writes the note and nothing else.
 - **Days:** a date in a query, path or `X-Now` must be a real day from 2000-01-01 through 2100-12-31 (`limits.ts`),
   else 400. A known path with the wrong method is a 405 with `Allow`. `/api/health` ignores `X-Now`.
 - **Locks are computed** (core `isLocked`, `lockWindow`, `recordBalanceOnDay`), never stored.
@@ -131,7 +134,8 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
   that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. A body over 16 KB is a 413
   `payload_too_large` (hono `bodyLimit`, before it is read). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
-  $10,000,000, in the wire schema) and Add it also honours the `sanity_cap` Setting (the snapshot's `sanityCapCents`); a
+  $10,000,000, in the wire schema) and Add it also honours the `add_sanity_cap` Setting (an optional spending limit, none if left out; it reaches the snapshot as
+  `sanityCapCents`); a
   `RangeError` out of core is a `problem` answer (`safely`), never a 500. **Idempotent on `requestId`**:
   row ids are `entry-<requestId>` / `move-<requestId>` (a pull's move is `pullmove-<requestId>`); an id already used by the OTHER
   write route is a 409; a same-person repeat with a different body gets the first answer; a repeat gets the first answer back (from the audit line), a repeat

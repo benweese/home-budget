@@ -579,10 +579,55 @@ describe("saving a note", () => {
 			problems: ["Say what it was for, in a few words."],
 		});
 	});
+	it("saves a note on a payment the bank has already posted", () => {
+		const r = save(pay("Venmo", { status: "posted" }), "swim lessons");
+		expect(r).toEqual({
+			kind: "saved",
+			entryId: "p1",
+			note: "Venmo - swim lessons",
+			message: "Saved: Venmo - swim lessons",
+		});
+	});
 	it("refuses tags that don't work out", () => {
 		expect(save(pay("Venmo"), "x #gomez #morticia")).toEqual({
 			kind: "problem",
 			problems: ["The note's tags: two owners in one note: keep one."],
+		});
+	});
+});
+
+describe("Venmo notes are Partner's job", () => {
+	const venmo: PartnerSnapshot["ledger"]["entries"][number] = {
+		id: "p1",
+		date: d("2026-12-01"),
+		amountCents: -2_000,
+		status: "posted",
+		note: "Venmo",
+		parts: [],
+	};
+	const withVenmo = (s: PartnerSnapshot): PartnerSnapshot => ({
+		...s,
+		ledger: { ...s.ledger, entries: [venmo] },
+	});
+
+	it("lists them for the member and not for the admin", () => {
+		expect(partnerHome(withVenmo(base), now).needsNote.map((r) => r.entryId)).toEqual(["p1"]);
+		expect(partnerHome(withVenmo(asAdmin), now).needsNote).toEqual([]);
+	});
+
+	it("refuses the admin's save, naming who adds them, and writes nothing", () => {
+		const r = partnerSaveNote(withVenmo(asAdmin), { entryId: "p1", amountCents: -2_000, text: "tutor" }, now);
+		expect(r).toEqual({ kind: "problem", problems: ["Venmo notes are added by Morticia."] });
+	});
+
+	it("says it plainly when the household has no member", () => {
+		const alone: PartnerSnapshot = {
+			...withVenmo(asAdmin),
+			people: [{ id: "gomez", name: "Gomez", role: "admin" }],
+		};
+		expect(partnerSaveNote(alone, { entryId: "p1", amountCents: -2_000, text: "tutor" }, now)).toEqual({
+			kind: "problem",
+			problems: ["Venmo notes are added by the household's member."],
 		});
 	});
 });

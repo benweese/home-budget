@@ -27,9 +27,9 @@ describe("paymentAppOf", () => {
 		expect(paymentAppOf("Hemlock & Co.")).toBeUndefined();
 	});
 
-	it("treats another app's name as ordinary text", () => {
-		expect(paymentAppOf("Zelle payment 123")).toBeUndefined();
-		expect(paymentAppOf("ZELLE")).toBeUndefined();
+	it("treats any other payment text as ordinary text: Venmo is the only app", () => {
+		expect(paymentAppOf("Bank transfer 123")).toBeUndefined();
+		expect(paymentAppOf("WIRE")).toBeUndefined();
 	});
 });
 
@@ -50,10 +50,8 @@ describe("needsPaymentNote", () => {
 		"Hemlock & Co.",
 		"",
 		"Venmo for tutor #groceries",
-		"Zelle",
-		"Zelle payment",
-		"Zelle payment from 12345",
-		"Zelle to Venmo",
+		"Bank transfer",
+		"Wire payment from 12345",
 	])("%j doesn't", (note) => {
 		expect(needsPaymentNote(note)).toBe(false);
 	});
@@ -87,10 +85,10 @@ describe("needsNoteRows", () => {
 		]);
 	});
 
-	it("leaves a Zelle line out: it is ordinary bank text now", () => {
+	it("leaves a line that names no payment app out: it is ordinary bank text", () => {
 		expect(
 			needsNoteRows(
-				[entry("z", "2026-12-01", -500, "Zelle"), entry("w", "2026-12-01", 500, "Zelle payment")],
+				[entry("z", "2026-12-01", -500, "Wire"), entry("w", "2026-12-01", 500, "Bank transfer")],
 				today,
 			),
 		).toEqual([]);

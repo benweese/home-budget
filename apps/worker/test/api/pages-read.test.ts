@@ -142,7 +142,7 @@ describe("what the snapshots say about the bank pulls and the accounts", () => {
 	const dashboardOf = async (as: "gomez" | "morticia") =>
 		dashboardSnapshotSchema.parse((await read("/api/snapshot/dashboard", as)).json);
 
-	test("both snapshots carry the household's cap on one purchase (a Setting)", async () => {
+	test("both snapshots carry the household's optional spending limit (the add_sanity_cap Setting)", async () => {
 		expect(
 			dashboardSnapshotSchema.parse((await read("/api/snapshot/dashboard", "gomez")).json).sanityCapCents,
 		).toBe(10_000_000);
