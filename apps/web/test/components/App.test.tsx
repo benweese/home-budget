@@ -24,7 +24,7 @@ test("/ sends a member to Partner's page, replacing the entry and keeping the mo
 	await expect.poll(() => document.title).toBe("Can I spend this? – Budget Ben");
 });
 
-test("everyone lands on Partner's page; the admin reaches the dashboard with Switch page", () => {
+test("everyone lands on Partner's page; the admin reaches the dashboard from the Menu", () => {
 	expect(landingByRole).toEqual({ member: "/spend", admin: "/spend" });
 });
 
@@ -146,4 +146,10 @@ test("when the name can't be read the slot says so quietly, in the demo and on t
 			"Couldn't load your name. Some links may be missing.",
 		);
 	}
+});
+
+test("while the name is still loading on the real app the header has no empty person box (no empty grid row on a phone)", () => {
+	const root = mount(<SiteHeader links={[]} person={undefined} failed={false} demo={false} />);
+	expect(root.querySelector(".site-person")).toBeNull();
+	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["app-name"]);
 });

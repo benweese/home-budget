@@ -399,6 +399,26 @@ interactions.push(
 		}),
 	},
 	{
+		// The list's own min width (14rem) is bigger than a phone at the largest size: it must shrink to the screen,
+		// never run off its left edge. The text size is set first so the open list is measured at 310%.
+		name: "dashboard: the Menu open at the largest text stays on screen",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
+			const edge = await p.evaluate(() => {
+				const list = document.querySelector(".site-nav-list")?.getBoundingClientRect();
+				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
+			});
+			if (edge === undefined) throw new Error("the open Menu has no list");
+			if (edge.left < 0 || edge.right > edge.width + 0.5)
+				throw new Error(
+					`the open Menu list runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+				);
+		}),
+	},
+	{
 		name: "reconcile: Skip this one (the item leaves, the status says so)",
 		path: RECON,
 		forced: true,

@@ -37,7 +37,7 @@ export interface NavLink {
 	readonly label: string;
 	/** True for the page being shown (it gets `aria-current="page"`). */
 	readonly current: boolean;
-	/** True for a page that needs a wide screen: the phone's row of links leaves it out. */
+	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
 }
 

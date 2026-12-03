@@ -249,7 +249,8 @@ ul.gallery-row {
 	right: 0;
 	top: calc(100% + var(--hb-space-1));
 	z-index: 5;
-	min-width: 14rem;
+	/* min(): a bare 14rem would beat max-width on a 320px screen with large text. */
+	min-width: min(14rem, calc(100vw - 2rem));
 	max-width: calc(100vw - 2rem);
 	padding: var(--hb-space-2);
 	background: var(--hb-color-surface-raised);

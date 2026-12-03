@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import type { DataSource } from "../../src/data/data-source.ts";
+import { demoEpoch } from "../../src/demo-switch.ts";
 import { navigate } from "../../src/router.ts";
 import { mount } from "./render.tsx";
 
@@ -92,4 +93,24 @@ test("once it works the session is not read again on every page change", async (
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
 	// Only the dashboard's own read, not another session read from the shell.
 	expect(control.calls - before).toBe(1);
+});
+
+test("after the demo's person switch the old role is not used while the new read runs or fails, and it asks again", async () => {
+	control.failing = false;
+	const root = await openShell("/spend");
+	await expect.poll(() => root.querySelector(".site-person button")?.textContent).toBe("Logged in as Gomez");
+	await expect.poll(() => menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+	// A switch whose re-read fails: the old admin must not keep the admin's menu.
+	control.failing = true;
+	demoEpoch.value += 1;
+	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?"]);
+	// The retry belongs to the new epoch: it asks again and the role arrives.
+	control.failing = false;
+	await expect
+		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 6000 })
+		.toBe("Logged in as Gomez");
+	await expect
+		.poll(() => menuTexts(root), { timeout: 6000 })
+		.toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
 });

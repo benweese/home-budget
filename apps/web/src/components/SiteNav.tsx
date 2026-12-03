@@ -34,15 +34,16 @@ export function SiteNav({
 	};
 	useEffect(() => {
 		// A press on the page outside the menu closes it (the focus rule below only sees focus move).
-		const onPress = (event: MouseEvent): void => {
+		// pointerdown, not click: iOS Safari fires no click for a tap on plain text.
+		const onPress = (event: Event): void => {
 			const menuEl = menu.current;
 			if (menuEl?.open !== true) return;
 			if (event.target instanceof Node && menuEl.contains(event.target)) return;
 			menuEl.open = false;
 		};
-		document.addEventListener("click", onPress);
+		document.addEventListener("pointerdown", onPress);
 		return () => {
-			document.removeEventListener("click", onPress);
+			document.removeEventListener("pointerdown", onPress);
 		};
 	}, []);
 	const shown = links.filter((link) => wide || !link.desktopOnly);

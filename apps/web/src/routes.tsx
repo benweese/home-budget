@@ -21,7 +21,7 @@ import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
-/** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard with Switch page. */
+/** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard from the Menu. */
 export const landingByRole: Readonly<Record<Role, string>> = {
 	member: PATHS.spend,
 	admin: PATHS.spend,

@@ -23,7 +23,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   six original shapes for the key in `person.avatar` (`AvatarKey`, from core; `Record<AvatarKey, …>` makes a new key a type error until it is
   drawn), or the person's initials when it is null, coloured by a stable pick from their id. It is decoration: `aria-hidden`, `focusable="false"`,
   no title or label. **A person is named on screen only with `AvatarName`** (avatar + written name, wrapping not cutting; `children` replaces the
-  name, e.g. "Log in as Gomez"): the Recently-added rows and any new place a person is named use it. `SignedIn` is the header line
+  name, e.g. "Logged in as Gomez"): the Recently-added rows and any new place a person is named use it. `SignedIn` is the header line
   ("Signed in as ..."), fed by `data/signed-in.ts` from `Session.avatars`. Badge colours are the `avatar1` to `avatar6` tokens; forced colours use
   system colours with a visible ring (`forced-color-adjust: none`, in `components.css`); Smart Invert has no rule (ADR 0010). Draw a new
   badge in `SHAPES`, add its colour pair to ui-tokens' `pairs`, and put it on `/gallery`.

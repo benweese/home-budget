@@ -29,16 +29,19 @@ export function SiteHeader({
 		<header class="site-header">
 			<p class="app-name">{APP_NAME}</p>
 			<SiteNav links={links} />
-			<div class="site-person">
-				{demo ? (
-					<DemoLoginBar reloadKey={person?.id} />
-				) : (
-					person !== undefined && <SignedIn person={person} />
-				)}
-				{person === undefined && failed && (
-					<p class="site-person-note">Couldn't load your name. Some links may be missing.</p>
-				)}
-			</div>
+			{/* No box at all when there is nothing to show, so a phone gets no empty grid row. */}
+			{(demo || person !== undefined || failed) && (
+				<div class="site-person">
+					{demo ? (
+						<DemoLoginBar reloadKey={person?.id} />
+					) : (
+						person !== undefined && <SignedIn person={person} />
+					)}
+					{person === undefined && failed && (
+						<p class="site-person-note">Couldn't load your name. Some links may be missing.</p>
+					)}
+				</div>
+			)}
 		</header>
 	);
 }

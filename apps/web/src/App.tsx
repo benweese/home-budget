@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals";
 import { Fragment } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
@@ -24,6 +24,8 @@ const SESSION_RETRY_MS = 2000;
  * Who is using the app (their name and role, for the header and the menu). A read that fails is tried once more
  * after a couple of seconds, and again whenever the person goes to another page, until it works; until then the role is
  * unknown and the menu offers nothing admin-only. `failed` is true while the last try failed.
+ * Everything read is stamped with the demo's person-switch count (`epoch`): after a switch the old person and role are
+ * not used (not even for a moment, or if the new read fails) and the retry starts fresh.
  */
 function useSession(
 	path: string,
@@ -33,37 +35,37 @@ function useSession(
 	role: Role | undefined;
 	failed: boolean;
 } {
-	const [person, setPerson] = useState<AvatarPerson | undefined>(undefined);
-	const [role, setRole] = useState<Role | undefined>(undefined);
-	const [failed, setFailed] = useState(false);
-	const [retry, setRetry] = useState(0);
-	// The demo's person switch (`epoch`) asks again even though a role is known.
-	const readFor = useRef(epoch);
+	const [session, setSession] = useState<{ epoch: number; person: AvatarPerson; role: Role } | undefined>(
+		undefined,
+	);
+	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
+	const [retried, setRetried] = useState<number | undefined>(undefined);
+	const current = session?.epoch === epoch ? session : undefined;
+	const known = current !== undefined;
+	const retriedNow = retried === epoch;
 	useEffect(() => {
-		if (role !== undefined && readFor.current === epoch) return undefined;
-		readFor.current = epoch;
+		if (known) return undefined;
 		let live = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		void readSession().then((session) => {
+		void readSession().then((read) => {
 			if (!live) return;
-			if (session === undefined) {
-				setFailed(true);
-				if (retry === 0)
+			if (read === undefined) {
+				setFailedAt(epoch);
+				if (!retriedNow)
 					timer = setTimeout(() => {
-						setRetry(1);
+						setRetried(epoch);
 					}, SESSION_RETRY_MS);
 				return;
 			}
-			setFailed(false);
-			setPerson(personOfSession(session));
-			setRole(session.role);
+			setFailedAt(undefined);
+			setSession({ epoch, person: personOfSession(read), role: read.role });
 		});
 		return () => {
 			live = false;
 			clearTimeout(timer);
 		};
-	}, [path, retry, role, epoch]);
-	return { person, role, failed };
+	}, [path, retriedNow, known, epoch]);
+	return { person: current?.person, role: current?.role, failed: failedAt === epoch };
 }
 
 /** The app shell: skip link, header, the page for the current path, and the footer. */

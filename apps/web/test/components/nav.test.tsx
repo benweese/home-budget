@@ -154,6 +154,22 @@ test("a press anywhere outside the menu closes it; a press inside it does not", 
 	expect(details?.open).toBe(false);
 });
 
+test("a pointerdown outside closes the menu (iOS fires no click on plain text); one inside does not", async () => {
+	const root = mount(
+		<>
+			<SiteNav links={links} />
+			<p id="elsewhere">Somewhere else on the page</p>
+		</>,
+	);
+	const details = root.querySelector("details");
+	await menuButton().click();
+	expect(details?.open).toBe(true);
+	root.querySelector(".site-nav-list")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(details?.open).toBe(true);
+	root.querySelector("#elsewhere")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(details?.open).toBe(false);
+});
+
 test("picking a page closes the menu, and goes there without a reload", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend");
@@ -306,6 +322,21 @@ test("at 320px with large text the header still fits: nothing overlaps and nothi
 		const login = rect(root.querySelector(".site-person button"));
 		expect(intersects(name, menu)).toBe(false);
 		expect(intersects(menu, login)).toBe(false);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
+});
+
+test("at 320px with large text the open Menu list stays inside the screen (its min width never beats the screen)", async () => {
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const root = await shell("admin", 320, 800);
+		await menuButton().click();
+		const list = rect(root.querySelector(".site-nav-list"));
+		expect(list.width).toBeGreaterThan(0);
+		expect(list.left).toBeGreaterThanOrEqual(0);
+		expect(list.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 	} finally {
 		document.documentElement.style.fontSize = "";
