@@ -22,7 +22,5 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0014](./0014-d1-data-model)                              | D1 data model: CHECKed cents and dates, archive-only, computed locks          | Accepted |
 | [0015](./0015-pages-routing-and-data-source)              | Pages, a tiny router, and one data-source module                              | Accepted |
 | [0016](./0016-view-models-in-core)                        | Page view models live in core; mock scenarios are switches                    | Accepted |
+| [0017](./0017-history-import)                             | History import: local one-time tool, replace by archiving                     | Accepted |
 | [0018](./0018-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, token sign-in with a local stub, gated clock | Accepted |
-
-ADR 0017 (the one-time history import) is still in an open pull request, so this list jumps from 0016 to 0018. Numbers
-are never reused: when that pull request merges, 0017 is added here.
