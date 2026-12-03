@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+	isMemberFreshness,
 	judgeFreshness,
+	memberFreshness,
 	momentInZone,
 	parseIsoDate,
 	updatedAtOf,
 	type FreshnessFacts,
+	type FreshnessInput,
+	type MemberFreshnessFacts,
 } from "../src/index.ts";
 
 const zone = "America/New_York";
@@ -18,7 +22,7 @@ const fresh: FreshnessFacts = {
 	needsReauth: false,
 	bankDate: parseIsoDate("2026-12-02"),
 };
-const judge = (facts: FreshnessFacts, at = now) => judgeFreshness(facts, at, today, zone);
+const judge = (facts: FreshnessInput, at = now) => judgeFreshness(facts, at, today, zone);
 
 describe("momentInZone", () => {
 	it("reads the clock in the household zone, with midnight as 0", () => {
@@ -135,5 +139,61 @@ describe("updatedAtOf", () => {
 			minute: 0,
 			daysAgo: 2,
 		});
+	});
+});
+
+describe("what a Member's snapshot carries", () => {
+	const withoutLiveRun: FreshnessFacts = {
+		mode: "live",
+		needsReauth: false,
+		bankDate: parseIsoDate("2026-12-02"),
+	};
+	const member = (facts: FreshnessFacts, at = now) => memberFreshness(facts, at, today, zone);
+
+	it("keeps only the last live run and one flag, never the mode, the login state or the bank's day", () => {
+		const facts = member(fresh);
+		expect(facts).toEqual({ trouble: false, lastLiveOkAt: fresh.lastLiveOkAt });
+		expect(Object.keys(facts).sort()).toEqual(["lastLiveOkAt", "trouble"]);
+	});
+	it("flags trouble for reconcile off, a needed re-login or a bank day that is too old, and for nothing else", () => {
+		expect(member({ ...fresh, mode: "off" }).trouble).toBe(true);
+		expect(member({ ...fresh, needsReauth: true }).trouble).toBe(true);
+		expect(member({ ...fresh, bankDate: parseIsoDate("2026-12-01") }).trouble).toBe(true);
+		// A dry run is not trouble: the Member's rule never looked at the mode apart from off.
+		expect(member({ ...fresh, mode: "dry-run" }).trouble).toBe(false);
+		// Age alone is not trouble: the page judges age itself, from the time it keeps.
+		expect(member({ ...fresh, lastLiveOkAt: now.getTime() - 40 * HOUR }).trouble).toBe(false);
+		expect(member(withoutLiveRun).trouble).toBe(false);
+	});
+	it("leaves the time out when there never was a live run", () => {
+		expect(member(withoutLiveRun)).toEqual({ trouble: false });
+	});
+	it("tells the two shapes apart", () => {
+		expect(isMemberFreshness(member(fresh))).toBe(true);
+		expect(isMemberFreshness(fresh)).toBe(false);
+	});
+
+	it("judges the same as the full facts for every case a Member can see", () => {
+		const cases: FreshnessFacts[] = [
+			fresh,
+			{ ...fresh, mode: "off" },
+			{ ...fresh, needsReauth: true },
+			{ ...fresh, bankDate: parseIsoDate("2026-12-01") },
+			{ ...fresh, lastLiveOkAt: now.getTime() - 36 * HOUR },
+			{ ...fresh, lastLiveOkAt: now.getTime() - 36 * HOUR + 1 },
+			{ ...withoutLiveRun, mode: "dry-run", lastGoodPullAt: now.getTime() - HOUR },
+		];
+		for (const facts of cases) {
+			const full = judge(facts);
+			const small = judge(member(facts));
+			expect(small.stale).toBe(full.stale);
+			expect(small.asOf).toBe(facts.lastLiveOkAt === undefined ? undefined : full.asOf);
+			expect(small.updated).toEqual(full.updated);
+		}
+	});
+	it("says only that the bank is in trouble, not why", () => {
+		const trouble: MemberFreshnessFacts = { trouble: true, lastLiveOkAt: now.getTime() - HOUR };
+		expect(judge(trouble)).toMatchObject({ stale: true, reasons: ["bank trouble"] });
+		expect(judge({ trouble: false })).toMatchObject({ stale: true, reasons: ["no live reconcile yet"] });
 	});
 });

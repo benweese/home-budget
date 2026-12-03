@@ -22,6 +22,29 @@ export function loginAs(person: DemoPerson): void {
 }
 
 /**
+ * One "Log in as <name>" button. Its own component so what sits beside the name (a badge, later an avatar) changes
+ * in one place; the visible name is always the button's text.
+ */
+export function DemoLoginButton({
+	person,
+	onChoose,
+}: {
+	person: DemoPerson;
+	onChoose: (person: DemoPerson) => void;
+}) {
+	return (
+		<Button
+			variant="secondary"
+			onPress={() => {
+				onChoose(person);
+			}}
+		>
+			{`Log in as ${person.name}`}
+		</Button>
+	);
+}
+
+/**
  * "Log in as <name>" for the demo, one native button per person. It only exists on the mock (demo) build: the real
  * app has no login of its own (Cloudflare Access signs people in).
  */
@@ -40,15 +63,7 @@ export function DemoLogin({
 			{who !== undefined && <p class="demo-login-note">{`Demo data. You are ${who}.`}</p>}
 			<div class="demo-login-buttons">
 				{people.map((p) => (
-					<Button
-						key={p.as}
-						variant="secondary"
-						onPress={() => {
-							onChoose(p);
-						}}
-					>
-						{`Log in as ${p.name}`}
-					</Button>
+					<DemoLoginButton key={p.as} person={p} onChoose={onChoose} />
 				))}
 			</div>
 		</div>

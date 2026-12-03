@@ -25,7 +25,8 @@ import {
 import { envelopeWeek } from "./weeks.ts";
 import { newTypedEntry, type EntryStatus } from "./entries.ts";
 import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./forecast.ts";
-import { judgeFreshness, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import { judgeFreshness, type Freshness, type FreshnessInput, type UpdatedAt } from "./freshness.ts";
+import type { AvatarKey } from "./avatars.ts";
 import { formatDay, formatMoney } from "./format.ts";
 import {
 	needsNoteRows,
@@ -57,6 +58,8 @@ export interface PartnerPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly role: "admin" | "member";
+	/** One of the built-in avatar keys; null = show the person's initials. Never an image. */
+	readonly avatar: AvatarKey | null;
 }
 
 /**
@@ -72,9 +75,13 @@ export interface PartnerSnapshot {
 	readonly cushionCents: number;
 	/** A purchase this size or bigger can't be added from the page; none = no limit. */
 	readonly sanityCapCents?: number;
-	/** The admin's number for "Text <admin>"; none = no sms link (the message can still be copied). */
-	readonly adminPhone?: string;
-	readonly freshness: FreshnessFacts;
+	/**
+	 * The ready-made start of the text-message link for "Text <admin>": `sms:<number>?&body=`, with the message put on the
+	 * end (`smsHref`). The number is never a field of its own. None = no link (the message can still be copied).
+	 */
+	readonly adminSmsLink?: string;
+	/** A Member gets the small shape (`MemberFreshnessFacts`): no mode, errors or last good pull. */
+	readonly freshness: FreshnessInput;
 	/** The envelope and owner tags a note may use. */
 	readonly tagVocabulary: TagVocabulary;
 	readonly ledger: Omit<ForecastInput, "today">;
@@ -145,16 +152,30 @@ export interface AdminText {
 	readonly smsHref?: string;
 }
 
-/** An sms link for a number and a message; none when the number isn't a phone number. */
-export function smsHref(phone: string | undefined, message: string): string | undefined {
+/** What a link made by {@link smsLinkFor} looks like: the page data is checked against it. */
+export const SMS_LINK_START = /^sms:\+?\d{7,15}\?&body=$/;
+
+/**
+ * The start of a text-message link for a phone number (`sms:<number>?&body=`), or none when the value isn't a phone
+ * number: 7 to 15 digits, a leading + allowed, spaces and punctuation ignored, no letters. The Worker makes it from
+ * the Settings row, so the page data never carries the bare number.
+ */
+export function smsLinkFor(phone: string | undefined): string | undefined {
+	// Letters (an "ext", a word) mean it isn't just a number: stripping them would run an extension into the digits.
+	if (/[a-z]/i.test(phone ?? "")) return undefined;
 	const digits = (phone ?? "").replace(/[^\d+]/g, "");
-	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=${encodeURIComponent(message)}` : undefined;
+	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=` : undefined;
+}
+
+/** A finished sms link: the ready-made start with the message (URL-encoded) on the end; none without a start. */
+export function smsHref(link: string | undefined, message: string): string | undefined {
+	return link === undefined ? undefined : `${link}${encodeURIComponent(message)}`;
 }
 
 function adminText(ctx: Context, message: string): AdminText | undefined {
 	// The admin on Partner's page is asking themselves: nobody to text.
 	if (ctx.viewer.id === ctx.admin.id) return undefined;
-	const href = smsHref(ctx.snapshot.adminPhone, message);
+	const href = smsHref(ctx.snapshot.adminSmsLink, message);
 	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
 }
 
@@ -284,7 +305,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			{ value: "", label: "No envelope" },
 			...cards.filter((c) => usable.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
 		],
-		needsNote: needsNoteRows(snapshot.ledger.entries, today),
+		// Venmo notes are Partner's job: the admin on this page isn't asked for them (the dashboard counts them).
+		needsNote: viewer.id === admin.id ? [] : needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
 		noteMaxLength: NOTE_MAX_LENGTH,
 		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
@@ -898,8 +920,10 @@ export type SaveNoteResult =
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
 /**
- * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
- * entry must still hold the same amount and still need a note (someone may have changed it).
+ * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. Only the
+ * member adds these (Venmo is Partner's); the admin is told who does. The entry must still hold the same amount and
+ * still need a note (someone may have changed it). Nothing but the note is ever written, so a payment the bank
+ * has already posted and confirmed takes a note too: its amount, day and status stay as they are.
  */
 export function partnerSaveNote(
 	snapshot: PartnerSnapshot,
@@ -907,6 +931,13 @@ export function partnerSaveNote(
 	now: Date,
 ): SaveNoteResult {
 	const ctx = contextOf(snapshot, now);
+	if (ctx.viewer.id === ctx.admin.id) {
+		const member = snapshot.people.find((p) => p.role === "member");
+		return {
+			kind: "problem",
+			problems: [`Venmo notes are added by ${member?.name ?? "the household's member"}.`],
+		};
+	}
 	const entry = snapshot.ledger.entries.find((x) => x.id === request.entryId);
 	const row = needsNoteRows(entry === undefined ? [] : [entry], ctx.today).at(0);
 	if (entry === undefined || row === undefined || entry.amountCents !== request.amountCents) {

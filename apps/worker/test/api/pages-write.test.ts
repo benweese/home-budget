@@ -379,6 +379,23 @@ describe("PATCH /api/entries/:id/note", () => {
 		]);
 	});
 
+	test("only the member adds a Venmo note: the admin is told who does, and nothing is written", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-960', '2026-11-30', -700, 'posted', 'bank', 1, 'Venmo', 'morticia', '2026-11-30T12:00:00Z', '2026-11-30T12:00:00Z')`,
+		);
+		const before = await all(`SELECT * FROM entries WHERE id = 'entry-960'`);
+		const res = await post(
+			"/api/entries/entry-960/note",
+			"gomez",
+			{ amountCents: -700, text: "tutor" },
+			"PATCH",
+		);
+		expect(await res.json()).toEqual({ kind: "problem", problems: ["Venmo notes are added by Morticia."] });
+		expect(await all(`SELECT * FROM entries WHERE id = 'entry-960'`)).toEqual(before);
+		expect(await all(`SELECT 1 FROM audit_log WHERE record_id = 'entry-960'`)).toEqual([]);
+	});
+
 	test("saving again is a problem: it has a note now", async () => {
 		const res = await post(
 			"/api/entries/entry-910/note",

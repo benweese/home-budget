@@ -47,7 +47,7 @@ describe("a locked day (Thu Dec 3)", () => {
 		// The bank's posted balance is 6,124.00; today ends at 5,213.40 after what hasn't posted and the envelope reserves.
 		expect(h.numbers).toMatchObject({ checkingCents: 521_340, inBankCents: 612_400 });
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
-			["checking", "$5,213.40", ""],
+			["checking", "$5,213.40", "In the bank: $6,124.00"],
 			["scariest", "$5,213.40", "Thu, Dec 3"],
 			["next-payday", "Fri, Dec 4", "+$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],

@@ -22,6 +22,7 @@ export {
 	type Weekday,
 	type ZonedMoment,
 } from "./dates.ts";
+export { AVATAR_KEYS, avatarOf, isAvatarKey, type AvatarKey } from "./avatars.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,
@@ -101,10 +102,14 @@ export {
 	editDistance,
 	NO_ENVELOPE_TAG,
 	noteTags,
+	parseTagAliases,
 	readNoteTags,
 	stripNoteTags,
+	tagSpellings,
+	withTagAliases,
 	type LookAlikeTag,
 	type NoteTags,
+	type TagAliases,
 	type TagVocabulary,
 } from "./tags.ts";
 export {
@@ -252,6 +257,8 @@ export {
 	dashboardLayout,
 	dashboardVerdict,
 	JOB_HEALTH_MAX_HOURS,
+	SET_ASIDE_MISSING,
+	settingsProblems,
 	TIGHT_MAX_DAYS,
 	type AddChargeForm,
 	type AddChargeResult,
@@ -286,11 +293,15 @@ export {
 	type AmountText,
 } from "./format.ts";
 export {
+	isMemberFreshness,
 	judgeFreshness,
+	memberFreshness,
 	STALE_AFTER_HOURS,
 	updatedAtOf,
 	type Freshness,
 	type FreshnessFacts,
+	type FreshnessInput,
+	type MemberFreshnessFacts,
 	type ReconcileMode,
 	type StaleReason,
 	type UpdatedAt,
@@ -315,6 +326,8 @@ export {
 	PICK_DAY_AHEAD_DAYS,
 	PICK_DAY_BACK_DAYS,
 	smsHref,
+	smsLinkFor,
+	SMS_LINK_START,
 	type AcceptedPull,
 	type AddPlan,
 	type AdminText,

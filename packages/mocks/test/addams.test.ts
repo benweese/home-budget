@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
 	accountRowProblems,
 	aliasRowProblems,
+	isAvatarKey,
+	parseTagAliases,
+	smsLinkFor,
+	withTagAliases,
 	mortgageNoteKind,
 	readTransferLine,
 	savingsTransferCheck,
@@ -187,5 +191,32 @@ describe("the Addams household is valid by the core rules", () => {
 			left: 12_760,
 			over: false,
 		});
+	});
+
+	it("gives the two logins a built-in avatar each (different ones), and the kids none", () => {
+		const keys = people.filter((p) => p.role !== "kid").map((p) => p.avatar);
+		expect(keys.every((key) => isAvatarKey(key))).toBe(true);
+		expect(new Set(keys).size).toBe(2);
+		expect(people.filter((p) => p.role === "kid").map((p) => p.avatar)).toEqual([undefined, undefined]);
+	});
+
+	it("has a made-up 555 phone number for the admin that makes a text link", () => {
+		expect(settings.adminPhone).toMatch(/^\+1555\d{7}$/);
+		expect(smsLinkFor(settings.adminPhone)).toBe(`sms:${settings.adminPhone}?&body=`);
+	});
+
+	it("has tag spellings that read cleanly and reach the vocabulary", () => {
+		const parsed = parseTagAliases(JSON.stringify(settings.tagAliases));
+		expect(parsed.problems).toEqual([]);
+		const own = {
+			envelopes: envelopes.map((e) => ({ tag: e.tag, envelopeId: e.id })),
+			owners: tagVocabulary.owners,
+		};
+		const { vocabulary, problems } = withTagAliases(own, settings.tagAliases);
+		expect(problems).toEqual([]);
+		expect(vocabulary).toEqual(tagVocabulary);
+		expect(readNoteTags("Corner shop #grocery", -2_000, tagVocabulary).envelopeParts).toEqual([
+			{ envelopeId: "groceries", cents: 2_000 },
+		]);
 	});
 });

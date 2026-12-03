@@ -184,7 +184,16 @@ describe("privacyFor", () => {
 		createdBy,
 		builtIn: false,
 	});
-	const household: Pick<Household, "everyEnvelope"> = {
+	const household: Pick<Household, "everyEnvelope" | "settingRows"> = {
+		settingRows: [
+			{
+				key: "tag_aliases",
+				effectiveFrom: "2026-01-01",
+				value: '{"secret-gift":["present","Secret_Present"],"open":["public"]}',
+				label: "Other spellings of note tags (JSON)",
+				notes: "",
+			},
+		],
 		everyEnvelope: [
 			envelope("a", "secret-gift", "x", true),
 			envelope("b", "open", "x", false),
@@ -199,6 +208,14 @@ describe("privacyFor", () => {
 		expect(mask("gift #secret-gift")).toBe("gift #private");
 		expect(mask("gift #SecretGift:12.50 and more")).toBe("gift #private:12.50 and more");
 		expect(mask("#secret_gift")).toBe("#private");
+	});
+
+	test("hides another spelling of a hidden tag, and leaves the spellings of tags she may see", () => {
+		expect(mask("gift #present")).toBe("gift #private");
+		expect(mask("gift #Present:5")).toBe("gift #private:5");
+		expect(mask("#secret-present")).toBe("#private");
+		expect(mask("a #public b")).toBe("a #public b");
+		expect(mask("#presents")).toBe("#presents");
 	});
 
 	test("hides a tag with digits by its exact text too", () => {

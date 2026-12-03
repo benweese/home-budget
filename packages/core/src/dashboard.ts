@@ -31,8 +31,16 @@ import {
 	type SetAsideAmount,
 } from "./forecast.ts";
 import { formatDay, formatMoney, formatMoment } from "./format.ts";
-import { updatedAtOf, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import {
+	isMemberFreshness,
+	updatedAtOf,
+	type Freshness,
+	type FreshnessFacts,
+	type MemberFreshnessFacts,
+	type UpdatedAt,
+} from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
+import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
 	partnerHome,
@@ -71,13 +79,19 @@ export interface SavingsFacts {
  * dashboard's own facts, so one store can serve both pages. The trust's balance is never in it.
  */
 export interface DashboardSnapshot extends PartnerSnapshot {
-	readonly freshness: JobHealthFacts;
+	/** The Admin's full facts; a Member's small shape (no mode, errors or last good pull). */
+	readonly freshness: JobHealthFacts | MemberFreshnessFacts;
 	/** The `escrow` setting, effective-dated: the mortgage pot's target. */
 	readonly escrow: readonly SetAsideAmount[];
 	/** The household savings balance; none = not connected yet. */
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly SetAsideAmount[];
+	/**
+	 * Settings problems the Worker found that core can't (a tag-spellings list it couldn't read), in plain words. The
+	 * Admin's line lists them; a Member's snapshot leaves them out.
+	 */
+	readonly settingsProblems?: readonly string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -252,7 +266,14 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 				dimmed,
 			};
 	return [
-		{ id: "checking", label: "Checking today", value: formatMoney(numbers.checkingCents), sub: "", dimmed },
+		{
+			id: "checking",
+			label: "Checking today",
+			value: formatMoney(numbers.checkingCents),
+			// The bank's posted balance beside it: today's end-of-day number is that less what hasn't posted and the reserves.
+			sub: `In the bank: ${formatMoney(numbers.inBankCents)}`,
+			dimmed,
+		},
 		{
 			id: "scariest",
 			label: "Scariest day",
@@ -411,14 +432,76 @@ export interface JobHealthLine {
 	readonly reconcile: { readonly label: string; readonly enabled: boolean; readonly disabledReason?: string };
 }
 
+/** A Member's line is only ever one of these three; the numbers behind it stay on the server. */
+const memberLine = (level: "ok" | "late" | "stale"): string =>
+	level === "ok"
+		? "Bank numbers are up to date."
+		: level === "late"
+			? "Bank numbers are a little late."
+			: "Bank numbers may be out of date.";
+
+/**
+ * What a Member is told about the bank pulls: up to date, a little late or may be out of date. Nothing about modes,
+ * logins, failures, counts or the last good pull (the `Updated` line and the stale banner carry the one time she sees).
+ */
+function memberJobHealthOf(
+	freshness: Freshness,
+	lastLiveOkAt: number | undefined,
+	now: Date,
+	isAdmin: boolean,
+	adminName: string,
+): JobHealthLine {
+	const hoursAgo = lastLiveOkAt === undefined ? undefined : (now.getTime() - lastLiveOkAt) / 3_600_000;
+	const level = freshness.stale
+		? "stale"
+		: hoursAgo !== undefined && hoursAgo >= JOB_HEALTH_MAX_HOURS
+			? "late"
+			: "ok";
+	return {
+		ok: level === "ok",
+		icon: level === "ok" ? "check" : "alert",
+		text: memberLine(level),
+		warnings: level === "ok" ? [] : [memberLine(level)],
+		reconcile: isAdmin
+			? { label: "Reconcile", enabled: true }
+			: {
+					label: "Reconcile",
+					enabled: false,
+					disabledReason: `Only ${adminName} can open the Reconcile page.`,
+				},
+	};
+}
+
+/** The text of the set-aside warning (the check below and its tests share it). */
+export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+
+/**
+ * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside must be filled in,
+ * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the forecast and the mortgage pot both
+ * read it), plus whatever the Worker found that core can't see.
+ */
+export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
+	const setAside = amountInForce(snapshot.ledger.setAside, today);
+	return [
+		...(setAside === undefined || setAside <= 0 ? [SET_ASIDE_MISSING] : []),
+		...(snapshot.settingsProblems ?? []),
+	];
+}
+
 function jobHealthOf(
 	snapshot: DashboardSnapshot,
+	freshness: Freshness,
 	now: Date,
 	today: IsoDate,
 	isAdmin: boolean,
 	adminName: string,
 ): JobHealthLine {
 	const facts = snapshot.freshness;
+	// A Member's line is the same whichever shape of facts arrived: the page never relies on the server to hide detail.
+	// (An Admin handed the small facts, which the Worker never does, gets the same plain line with Reconcile on.)
+	if (!isAdmin || isMemberFreshness(facts)) {
+		return memberJobHealthOf(freshness, facts.lastLiveOkAt, now, isAdmin, adminName);
+	}
 	const goodAt =
 		facts.lastLiveOkAt === undefined
 			? facts.lastGoodPullAt
@@ -438,6 +521,7 @@ function jobHealthOf(
 			? [`No bank pull has worked in ${String(hoursAgo)} hours.`]
 			: []),
 		...(failed ? ["The latest bank pull failed."] : []),
+		...settingsProblems(snapshot, today),
 	];
 	const last = lastGood === undefined ? undefined : `last good pull ${formatMoment(lastGood)}`;
 	const ok = warnings.length === 0;
@@ -450,13 +534,7 @@ function jobHealthOf(
 		warnings,
 		...(lastGood === undefined ? {} : { lastGood }),
 		...(hoursAgo === undefined ? {} : { hoursAgo }),
-		reconcile: isAdmin
-			? { label: "Reconcile", enabled: true }
-			: {
-					label: "Reconcile",
-					enabled: false,
-					disabledReason: `Only ${adminName} can open the Reconcile page.`,
-				},
+		reconcile: { label: "Reconcile", enabled: true },
 	};
 }
 
@@ -603,8 +681,12 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 					},
 				}
 			: {}),
-		jobHealth: jobHealthOf(snapshot, now, today, viewer.isAdmin, admin.name),
-		needsNote: needsNoteOf(home.needsNote.length, viewer.isAdmin, partner?.name),
+		jobHealth: jobHealthOf(snapshot, home.freshness, now, today, viewer.isAdmin, admin.name),
+		needsNote: needsNoteOf(
+			needsNoteRows(snapshot.ledger.entries, today).length,
+			viewer.isAdmin,
+			partner?.name,
+		),
 		tiles: tilesOf(numbers, stale),
 		numbers,
 		savings: savingsOf(snapshot, today),

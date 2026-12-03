@@ -15,7 +15,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - **Components** (`src/components/`, ADR 0012): Button (no disabled style: `unavailableReason` → aria-disabled +
   linked visible reason; presses blocked; `submit` for forms), LinkButton, TextField, DateField, SelectField (native),
   ChoiceField (native radios), AnswerCard (good / tight / bad / neutral), Banner (info / good / caution / bad),
-  FooterLink, Icon, AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
+  FooterLink, Icon, DemoLogin (`DemoLoginButton` is one "Log in as <name>" button, so what sits beside the name changes in one place), AppLink (in-app link: no reload, keeps the query), SiteNav ("Switch page": a row on a phone, a
   `<details>` menu from 56rem, from the routes' `nav` labels).
   Every state goes on `/gallery` (made-up data only), which `npm run app:a11y` checks; it also opens `/spend` in
   every mock state and after each answer (the `interactions` list in `scripts/app-a11y.mjs`).

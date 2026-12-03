@@ -25,7 +25,11 @@ Money rules live in `packages/core`; the database must hold what they read and r
   the bank's last reported ones, grid layout, envelope placeholders.
 - **Fixed choices** (entry status and source, movement kinds, roles…) are CHECKed against lists in `enums.ts`
   that the core types constrain at compile time. A new choice is a new migration.
-- **Settings** are effective-dated rows (`key`, `effective_from`); a change is a new row.
+- **Settings** are effective-dated rows (`key`, `effective_from`); a change is a new row. Small household facts are
+  Settings rows, not columns or tables: the admin's phone number (`admin_phone`) and other spellings of note tags
+  (`tag_aliases`, JSON) are rows. The page data only ever gets the ready-made text-message link, never the number.
+- **Optional facts about a person** are nullable columns with no CHECK where the app owns the list: `people.avatar` holds
+  one of the built-in avatar keys (never an image), and a key the app doesn't know reads as empty (initials).
 - **Seed:** the Addams household from `packages/mocks`, as a function for tests and as SQL for the local database.
   No route in the Worker seeds anything.
 - **D1 limits that shaped this:** 100 bound values per statement (the seed batches), and GLOB / LIKE patterns of
