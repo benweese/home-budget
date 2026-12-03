@@ -15,13 +15,13 @@ test("a neutral answer card says Unknown in words with a question-mark icon", as
 	const root = mount(<AnswerCard tone="neutral" heading="Unknown" />);
 	await expect.element(page.getByRole("heading", { level: 2, name: "Unknown" })).toBeVisible();
 	expect(root.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-	expect(root.querySelector("svg path")?.getAttribute("d")).toContain("M9.5 9");
+	expect(root.querySelector("svg path")?.getAttribute("d")).toContain("a2.4 2.4");
 });
 
 test("an answer card's icon can differ from its tone's, and its heading can take focus from script only", () => {
 	const ref = createRef<HTMLHeadingElement>();
 	const root = mount(<AnswerCard tone="tight" icon="question" heading="Ask Gomez" headingRef={ref} />);
-	expect(root.querySelector("svg path")?.getAttribute("d")).toContain("M9.5 9");
+	expect(root.querySelector("svg path")?.getAttribute("d")).toContain("a2.4 2.4");
 	expect(ref.current?.getAttribute("tabindex")).toBe("-1");
 	ref.current?.focus();
 	expect(document.activeElement).toBe(ref.current);

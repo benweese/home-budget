@@ -8,10 +8,12 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Account takeover
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
-- **Current control:** none at runtime yet (no deployed app). In code, every API route but `/api/health` needs a
-  login, and the role is read from the database on every request (never from the token).
-- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), server-side
-  role checks per endpoint, rate limits on sign-in and money endpoints, recovery codes for each user.
+- **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
+  an unlisted route; ADR 0018, [data model](../data-model)). Every API route but `/api/health` needs a login, the role is
+  read from the database on every request (never from the token), and the Worker verifies the Access token (next
+  section). Nothing is deployed yet, so there is no runtime sign-in yet.
+- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), rate limits on sign-in
+  and money endpoints, recovery codes for each user.
 
 ## Forged or unsigned login token
 
@@ -59,8 +61,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a bug in the Worker leaks data across roles, corrupts money values or exposes errors with data in them.
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
   and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
-- **Gap:** authorization tests per endpoint and role, error responses that never carry data, encrypted
-  backups with a tested restore.
+- **Current control, roles:** authorization tests for every route and role (`roles.test.ts`, `masking.test.ts`).
+- **Gap:** error responses that never carry data, encrypted backups with a tested restore.
 
 ## Parent-domain cookie tossing
 

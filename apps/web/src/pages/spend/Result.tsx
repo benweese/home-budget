@@ -1,46 +1,9 @@
-import { formatMoney, type AdminText } from "@home-budget/core";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { formatMoney } from "@home-budget/core";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { Button } from "../../components/Button.tsx";
-import { LinkButton } from "../../components/LinkButton.tsx";
+import { TextAdmin } from "../../components/TextAdmin.tsx";
 import type { Checked, SpendController } from "./spend-controller.ts";
-
-/** "Text Gomez" (an sms link when there's a number) and "Copy message" (on desktop widths, or when there's no link). */
-function TextAdmin({ text }: { text: AdminText }) {
-	const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
-	const copyMessage = async (): Promise<void> => {
-		try {
-			await navigator.clipboard.writeText(text.message);
-			setCopy("copied");
-		} catch {
-			// No clipboard (an insecure page, or a refusal): say so, the message is on screen to copy by hand.
-			setCopy("failed");
-		}
-	};
-	const copyClass = text.smsHref === undefined ? "" : "spend-copy--desktop";
-	return (
-		<div class="spend-text-admin">
-			<div class="spend-actions">
-				{text.smsHref !== undefined && <LinkButton href={text.smsHref}>{text.label}</LinkButton>}
-				<span class={copyClass}>
-					<Button
-						variant="secondary"
-						onPress={() => {
-							void copyMessage();
-						}}
-					>
-						Copy message
-					</Button>
-				</span>
-			</div>
-			<p class="hb-hint">Message: {text.message}</p>
-			<p role="status" class="spend-copy-status">
-				{copy === "copied" && "Message copied."}
-				{copy === "failed" && "Couldn't copy. Select the message above and copy it."}
-			</p>
-		</div>
-	);
-}
 
 /**
  * The answer: a card with the verdict in words and an icon, the reason, pull offers, "Text <admin>", and Add it.

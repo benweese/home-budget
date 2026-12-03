@@ -26,7 +26,16 @@ export default defineConfig({
 					{ text: "Supported devices", link: "/devices" },
 					{ text: "Accessibility", link: "/accessibility" },
 					{ text: "Money rules", link: "/money-rules" },
+					{ text: "Data model and roles", link: "/data-model" },
+					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "Importing the history", link: "/import" },
+				],
+			},
+			{
+				text: "Using the app",
+				items: [
+					{ text: "The dashboard", link: "/dashboard" },
+					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },
 				],
 			},
@@ -58,6 +67,10 @@ export default defineConfig({
 					{ text: "0015 Pages, router, data source", link: "/adr/0015-pages-routing-and-data-source" },
 					{ text: "0016 View models in core", link: "/adr/0016-view-models-in-core" },
 					{ text: "0017 History import", link: "/adr/0017-history-import" },
+					{
+						text: "0018 Roles, stub sign-in, clock",
+						link: "/adr/0018-roles-stub-sign-in-and-the-clock",
+					},
 				],
 			},
 		],

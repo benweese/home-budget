@@ -13,6 +13,8 @@ Design tokens (colours, type scale, spacing, radii, focus, target size) and base
   pair whenever a new combination appears; the tests check it in both the default and Increase Contrast
   palettes.
 - Status colours (good / tight / bad) are always paired with an icon and words, never colour alone.
+- `avatar1` to `avatar6` are the people's badge colours (decoration; the glyph is `onBrand` on them, 4.5:1, and the
+  badge is 3:1 on both surfaces). They are not status colours: a name is always written beside a badge.
 - `divider` is decorative only; control outlines use `border` (≥3:1 on bg and surfaceRaised).
 - `--hb-target-min` is `max(44px, 2.75rem)`, so targets grow with Dynamic Type.
 - Tests run in Node (`vitest.config.ts`); they're build-time checks, not Worker code.

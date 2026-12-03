@@ -13,5 +13,9 @@ export async function demoState(): Promise<DemoState> {
 	if (configured === "api") throw new Error("The demo login is only on the mock build.");
 	const { demoLogins } = await import("./mock-data-source.ts");
 	const session = await (await getDataSource()).session();
-	return { people: demoLogins(), current: session.role };
+	// What the session says about each avatar wins (the demo's `?avatars=none` switch turns them all off).
+	return {
+		people: demoLogins().map((p) => ({ ...p, avatar: session.avatars[p.id] ?? null })),
+		current: session.role,
+	};
 }

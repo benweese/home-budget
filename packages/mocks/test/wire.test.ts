@@ -16,13 +16,33 @@ import {
 	moveResultSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
+	reconcileActionBodySchema,
+	reconcileActionResultSchema,
+	reconcileSnapshotSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
+	undoBodySchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
-import { dashboardSnapshot, demoAdminPhone, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
+import {
+	dashboardSnapshot,
+	demoAdminPhone,
+	demoNow,
+	overSnapshot,
+	partnerSnapshot,
+	recentSnapshot,
+	reconcileSnapshot,
+} from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
 const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+/** Checks at run time that `value` is a plain object, so a test can spread it without a cast. */
+function plainObject(value: unknown): Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		throw new Error("Expected an object");
+	return Object.fromEntries(Object.entries(value));
+}
 
 describe("the wire schemas accept exactly what core produces", () => {
 	it("Partner's snapshot survives JSON unchanged, for both people", () => {
@@ -30,6 +50,33 @@ describe("the wire schemas accept exactly what core produces", () => {
 			const snapshot = partnerSnapshot(who);
 			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
+	});
+
+	it("the Recently-added facts survive JSON unchanged, for both people", () => {
+		for (const who of ["morticia", "gomez"] as const) {
+			const snapshot = recentSnapshot(partnerSnapshot(who));
+			expect(snapshot.added?.length).toBeGreaterThan(0);
+			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("a fact whose moment isn't a date and time, or an entry listed twice, is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const badMoment = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "yesterday" }] });
+		expect(partnerSnapshotSchema.safeParse(badMoment).success).toBe(false);
+		const twice = overTheWire({ ...snapshot, added: [first, first] });
+		expect(partnerSnapshotSchema.safeParse(twice).success).toBe(false);
+		// A moment with an offset is fine.
+		const offset = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "2026-12-03T10:00:00-05:00" }] });
+		expect(partnerSnapshotSchema.safeParse(offset).success).toBe(true);
+	});
+
+	it("a fact with a missing field or an odd one is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const broken = overTheWire({ ...snapshot, added: [{ ...first, confirmed: "yes" }] });
+		expect(partnerSnapshotSchema.safeParse(broken).success).toBe(false);
 	});
 
 	it("the dashboard's snapshot survives JSON unchanged", () => {
@@ -207,5 +254,71 @@ describe("the wire schemas refuse what isn't the shape", () => {
 			moveRequestSchema.safeParse({ fromEnvelopeId: "a", toEnvelopeId: "b", cents: MAX_REQUEST_CENTS + 1 })
 				.success,
 		).toBe(false);
+	});
+});
+
+describe("the undo and Reconcile button wire shapes", () => {
+	it("undo: a strict body with a request id; answers round-trip (undone, and each refusal)", () => {
+		expect(undoBodySchema.safeParse({ requestId: "request-0001" }).success).toBe(true);
+		expect(undoBodySchema.safeParse({ requestId: "short" }).success).toBe(false);
+		expect(undoBodySchema.safeParse({ requestId: "request-0001", entryId: "x" }).success).toBe(false);
+		const done = { kind: "undone", entryId: "entry-1", movedBack: true, message: "Undone." };
+		expect(undoResultSchema.parse(overTheWire(done))).toEqual(done);
+		for (const reason of [
+			"not-found",
+			"already-undone",
+			"not-added-by-person",
+			"not-yours",
+			"locked",
+			"changed",
+		]) {
+			const refused = { kind: "refused", reason, message: "No." };
+			expect(undoResultSchema.parse(overTheWire(refused))).toEqual(refused);
+		}
+		expect(undoResultSchema.safeParse({ kind: "refused", reason: "because", message: "No." }).success).toBe(
+			false,
+		);
+	});
+
+	it("Reconcile buttons: a strict body naming one of the four buttons; answers round-trip", () => {
+		const body = { itemId: "didnt-post:entry-006", action: "still-coming", requestId: "request-0001" };
+		expect(reconcileActionBodySchema.safeParse(body).success).toBe(true);
+		for (const action of ["skip", "ended", "drop"]) {
+			expect(reconcileActionBodySchema.safeParse({ ...body, action }).success).toBe(true);
+		}
+		expect(reconcileActionBodySchema.safeParse({ ...body, action: "delete" }).success).toBe(false);
+		expect(reconcileActionBodySchema.safeParse({ ...body, by: "gomez" }).success).toBe(false);
+		const done = { kind: "done", itemId: body.itemId, action: "skip", message: "Skipped." };
+		expect(reconcileActionResultSchema.parse(overTheWire(done))).toEqual(done);
+		expect(reconcileActionResultSchema.parse({ kind: "refused", message: "No." })).toEqual({
+			kind: "refused",
+			message: "No.",
+		});
+	});
+
+	it("the Reconcile page's data survives JSON unchanged in every state, and drops what the page never reads", () => {
+		for (const scenario of ["items", "clean", "none", "failed"] as const) {
+			const snapshot = reconcileSnapshot(scenario);
+			expect(reconcileSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		const withExtras = plainObject(overTheWire(reconcileSnapshot("clean")));
+		expect(
+			reconcileSnapshotSchema.safeParse({ ...withExtras, note: "the server may say more" }).success,
+		).toBe(true);
+		expect(reconcileSnapshotSchema.safeParse({ ...withExtras, mode: "paused" }).success).toBe(false);
+	});
+
+	it("the Reconcile page's data is refused when a moment isn't a moment or the zone isn't a zone", () => {
+		const good = reconcileSnapshot("items");
+		expect(good.runs.length).toBeGreaterThan(0);
+		expect(good.pulls.length).toBeGreaterThan(0);
+		const parses = (snapshot: unknown): boolean => reconcileSnapshotSchema.safeParse(snapshot).success;
+		expect(parses(good)).toBe(true);
+		expect(parses({ ...good, runs: good.runs.map((r) => ({ ...r, startedAt: "yesterday" })) })).toBe(false);
+		expect(parses({ ...good, runs: good.runs.map((r) => ({ ...r, startedAt: "2026-12-03" })) })).toBe(false);
+		expect(parses({ ...good, pulls: good.pulls.map((p) => ({ ...p, pulledAt: "3:00 AM" })) })).toBe(false);
+		expect(parses({ ...good, timeZone: "Nowhere/Land" })).toBe(false);
+		expect(parses({ ...good, timeZone: "" })).toBe(false);
+		expect(parses({ ...good, timeZone: "Europe/London" })).toBe(true);
 	});
 });

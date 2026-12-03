@@ -156,6 +156,23 @@ describe("the verdicts", () => {
 	});
 });
 
+describe("the empty household (no paycheck, nothing to count on)", () => {
+	it("has nothing to judge: no 'Not okay' from bills alone, and the page still has its numbers", () => {
+		const h = dashboardHome(as(gomez, emptySnapshot), demoNow);
+		expect(h.verdict).toMatchObject({
+			tone: "neutral",
+			headline: "Nothing to judge yet",
+			icon: "question",
+			noVerdict: "no-paycheck",
+		});
+		expect(h.verdict.reason).toBe(
+			"No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.",
+		);
+		expect(tile(h, "next-payday")?.value).toBe("None set up yet");
+		expect(h.chart.points).toHaveLength(90);
+	});
+});
+
 describe("over-spent (Groceries)", () => {
 	it("shows the envelope over, as Partner's page does, and still adds a charge", () => {
 		const s = as(gomez, overSnapshot);

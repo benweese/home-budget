@@ -29,6 +29,7 @@
 		"import:check": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts check",
 		"import:compare": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts compare",
 		"import:fixture": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts fixture",
+		"smoke:local": "node scripts/smoke-local.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
 		"dev:token": "npm run dev:token -w @home-budget/worker --",
