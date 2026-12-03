@@ -7,6 +7,49 @@ the pages that fit a phone. Anyone else who opens it sees "This page is for the 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.
 
+## In plain words
+
+This page shows what the last bank pull and reconcile run found: how the bank's list lined up with what the household has
+written down. Most of it matches by itself. (The scheduled pull that makes those runs is not built yet; today the page
+reads seeded runs.) This page is for the few things that don't, and it is the only place the admin has to decide anything.
+
+The **Reconcile** button on the [dashboard](./dashboard) opens it. Nothing here moves money at the bank, and nothing here
+deletes anything. **Skip this one**, **Ended** and **Drop this?** archive the entry (it stays in the record, hidden from
+the lists), and **Still coming** keeps it waiting.
+
+### Which button, and when
+
+| Button            | Where it shows | Press it when                                                              | What it does                                                                                                                                  |
+| ----------------- | -------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Still coming**  | Didn't post    | The money should still arrive and you want to keep waiting.                | Starts the waiting count again from today. The entry keeps rolling forward and may be back here later.                                        |
+| **Skip this one** | Didn't post    | It isn't happening this time (a bill you paid some other way, say).        | Archives the entry. If it came from a recurring item, the item carries on.                                                                    |
+| **Ended**         | Didn't post    | It isn't happening again, such as a service that was cancelled.            | Archives the entry and ends the recurring item the day before this one. An entry typed in by hand has no item to end, so it is just archived. |
+| **Drop this?**    | Drop this?     | The bank showed it as pending, then it vanished, and you agree it is gone. | Asks first ("Yes, drop it" or "No, keep it"). Yes archives the entry.                                                                         |
+
+If an entry is locked (Posted and confirmed) the page says it can't change here and nothing happens. If the entry changed
+since the page was read, the press writes nothing and the page says so in words.
+
+### The two lists
+
+- **Needs you** has the entries with buttons: **Didn't post** (an entry that rolled forward for the number of business days
+  in Settings and still hasn't reached the bank; a paycheck gets one business day) and **Drop this?** (a pending entry that
+  vanished at the bank a week or more ago).
+- **For your information** has **Not at bank** (typed in as posted, but no bank line matches it) and **Amount differs**
+  (the bank's amount replaced yours; the card shows both). These have no button, so they never count in "N items need you".
+
+### What a Member sees
+
+Nothing of the data. The Reconcile page is admin only. A member who opens the address sees "This page is for the admin",
+and the server refuses their request before it reads anything. On the dashboard their **Reconcile** button is switched off
+and says who can open it. Anyone on a phone sees "This screen is desktop only" with links to the pages that fit.
+
+### When there is nothing to do
+
+"Nothing needs you." is the good answer. If the household is on a dry run (the mode in Settings), the lists come from the
+last **live** run, because a dry run writes nothing and so can't say what was missed; a line on the page says so. A failed
+pull says only "The latest bank pull failed." (or "The bank connection needs a new login."): what the bank said stays on the
+server.
+
 ## What is on it
 
 1. **The mode and the last run.** The Settings mode in plain words (live, dry run or off), then the newest run: when

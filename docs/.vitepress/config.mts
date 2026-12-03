@@ -28,6 +28,12 @@ export default defineConfig({
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
+				],
+			},
+			{
+				text: "Using the app",
+				items: [
+					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },
 				],
