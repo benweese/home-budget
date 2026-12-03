@@ -721,4 +721,41 @@ describe("the small rules behind adding and Undo", () => {
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value?.kind).toBe("added");
 	});
+
+	it("Close does nothing while an add is out, so its outcome has somewhere to be said", async () => {
+		const { ctrl, release } = await held();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40");
+		const pending = ctrl.add();
+		await new Promise((r) => setTimeout(r, 0));
+		ctrl.closeAdd();
+		expect(ctrl.addOpen.value).toBe(true);
+		release();
+		await pending;
+		expect(ctrl.notice.value?.kind).toBe("added");
+		ctrl.closeAdd();
+		expect(ctrl.addOpen.value).toBe(false);
+	});
+
+	it("Private and the direction chosen while the write was out are kept, like the other fields", async () => {
+		const { ctrl, release } = await held();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40");
+		const pending = ctrl.add();
+		await new Promise((r) => setTimeout(r, 0));
+		ctrl.setPrivate(true);
+		ctrl.setDirection("in");
+		release();
+		await pending;
+		expect(ctrl.isPrivate.value).toBe(true);
+		expect(ctrl.direction.value).toBe("in");
+	});
+
+	it("typing in Pick a day takes its mistake away", async () => {
+		const { ctrl } = await ready();
+		ctrl.pick("nope");
+		expect(ctrl.pickError.value).toBe(PICK_NONE);
+		ctrl.typePick();
+		expect(ctrl.pickError.value).toBeUndefined();
+	});
 });

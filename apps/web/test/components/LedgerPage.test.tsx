@@ -67,6 +67,24 @@ test("the five-day layout starts at a width in rem, so large text (which widens 
 	expect(queries).toEqual(["(min-width:60rem)"]);
 });
 
+test("Checking today is read once: its visible label is hidden from a screen reader, which hears it with the amount", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".ledger-label")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector(".ledger-checking-amount .visually-hidden")?.textContent).toContain(
+		"Checking today",
+	);
+});
+
+test("the add form's status box is in the page, empty, before it has words (not display: none), so a refusal is announced", async () => {
+	await open();
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction" }));
+	const box = document.querySelector<HTMLElement>(".ledger-notice-box");
+	expect(box?.getAttribute("role")).toBe("status");
+	expect(box?.childElementCount).toBe(0);
+	expect(getComputedStyle(box ?? document.body).display).not.toBe("none");
+	expect(box?.getBoundingClientRect().height).toBe(0);
+});
+
 test("the page is always dark", async () => {
 	const { root } = await open();
 	expect(getComputedStyle(root).colorScheme).toBe("dark");
@@ -202,6 +220,9 @@ test("Pick a day moves only when Show this day is pressed, and a bad day says wh
 	await page.getByLabelText("Pick a day").fill("");
 	await userEvent.click(page.getByRole("button", { name: "Show this day" }));
 	await expect.element(page.getByLabelText("Pick a day")).toHaveAttribute("aria-invalid", "true");
+	// Typing takes the mistake away.
+	await page.getByLabelText("Pick a day").fill("2026-12-11");
+	await expect.element(page.getByLabelText("Pick a day")).not.toHaveAttribute("aria-invalid");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -292,6 +313,37 @@ test("income is added with a plus sign and no envelope", async () => {
 	await expect.element(page.getByText(/^Added\. Test refund, \+\$40\.00, Thu Dec 3\./)).toBeVisible();
 	const row = [...root.querySelectorAll(".ledger-entry")].find((e) => e.textContent.includes("Test refund"));
 	expect(row?.textContent).toContain("Money in +$40.00");
+});
+
+test("Close can't be pressed while an add is out (it says why), so a lost connection is said where the person is looking", async () => {
+	const mock = createMockDataSource({ as: "admin" });
+	let release: () => void = () => undefined;
+	const source = {
+		...mock,
+		addTransaction: async (request: Parameters<typeof mock.addTransaction>[0]) => {
+			await new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			return mock.addTransaction(request);
+		},
+	};
+	mount(<LedgerPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction", exact: true })).toBeVisible();
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction", exact: true }));
+	await page.getByLabelText("Amount").fill("6.40");
+	await page.getByLabelText("What is it?").fill("Slow tea");
+	await userEvent.click(page.getByRole("button", { name: "Add transaction" }));
+	const close = page.getByRole("button", { name: "Close" });
+	await expect.element(close).toHaveAttribute("aria-disabled", "true");
+	await expect.element(close).toHaveAccessibleDescription("Wait until it is added.");
+	// Playwright won't click an aria-disabled control, so press it the way a script or a screen reader's activate would.
+	const closeEl = close.element();
+	if (!(closeEl instanceof HTMLElement)) throw new Error("not a button");
+	closeEl.click();
+	expect(document.querySelector(".ledger-add")).not.toBeNull();
+	release();
+	await expect.element(page.getByText(/^Added\. Slow tea/)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Close" })).not.toHaveAttribute("aria-disabled");
 });
 
 test("a day's own Add button opens the form on that day", async () => {

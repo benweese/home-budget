@@ -154,8 +154,13 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-3);
 }
+/* The status box stays in the accessibility tree while empty (zero height, not display: none), so words that arrive in it
+   with no focus move (a refusal while focus goes to the first bad field) are still announced. The negative margin takes
+   back the form's row gap that an empty row would add. */
 .ledger-notice-box:empty {
-	display: none;
+	height: 0;
+	overflow: hidden;
+	margin-top: calc(-1 * var(--hb-space-3));
 }
 .ledger-notice-box:focus {
 	outline: none;

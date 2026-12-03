@@ -336,7 +336,8 @@ export function galleryAddUi(which: GalleryAdd): AddTransactionUi {
 					entryId: "gl-99",
 					undoName: "Sample refund",
 				},
-				noticeSeq: 1,
+				// Focus stays put on /gallery: the box only takes it when a press has just said something.
+				noticeSeq: 0,
 			};
 		}
 	}

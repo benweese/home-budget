@@ -56,6 +56,7 @@ and focus goes to Amount.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
+- **Close** puts the form away; while an add is on its way it says "Wait until it is added." and does nothing, so the outcome is always said where you are looking.
 - **Add transaction** writes it and a box under the form says "Added. Gloom Coffee, -$6.40, Thu Dec 3. It is Charged ...".
 - **Undo** sits in that box. Unlike Recently added on Partner's page (which archives), the ledger's Undo **deletes the
   new transaction for good**, and says so: "deleted for good".

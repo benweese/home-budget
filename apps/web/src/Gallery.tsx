@@ -380,6 +380,7 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 	go: () => {},
 	jumpDanger: () => {},
 	pick: () => {},
+	typePick: () => {},
 	toggleAdd: () => {},
 	openAdd: () => {},
 	closeAdd: () => {},
