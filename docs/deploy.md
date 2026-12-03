@@ -112,8 +112,9 @@ the placeholders they are: type your own values on your own computer.
    already answers 401 without a valid Access token.
 
 8. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
-   Protect this Worker behind Access. Choose **All traffic** (not Previews only: that leaves the `workers.dev`
-   address open). Set who may sign in in the policy it creates.
+   Protect this Worker behind Access. Choose **All traffic**. (Cloudflare's documentation
+   describes Previews only as covering preview addresses, not the production `workers.dev` address; not tried on an
+   account.) Set who may sign in in the policy it creates.
 
 9. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
    Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
@@ -163,9 +164,11 @@ Deploying again later: step 3 (only if a setting changed), the build in step 4, 
 into the config as a custom domain route (`{ "pattern": "<host>", "custom_domain": true }`, in either mode), so a
 deploy keeps it. Without `CUSTOM_DOMAIN` the generated file has no `routes` at all, byte for byte as before.
 
-What the generator accepts: a lowercase hostname of at least three parts (`app.example.com`, not `example.com`: the
-bare domain would hand the whole zone's apex to this Worker), labels of 1 to 63 letters, digits and hyphens (no hyphen
-at either end), 253 characters at most, and a last part that isn't all digits (that would be an IP address). It
+What the generator accepts: a lowercase hostname of at least three parts (`app.example.com`, not `example.com`). The
+three-part rule is only a typo guard: it catches a bare domain typed by mistake, and it does not know which names are
+a zone's apex (`example.co.uk` passes). Labels are 1 to 63 letters, digits and hyphens (no hyphen at either end),
+253 characters at most, and the last part isn't all digits (that would be an IP address). Punycode hosts
+(`xn--` names, which are plain ASCII) are accepted. It
 refuses a scheme, path, port, wildcard, underscore, trailing dot, spaces, capitals, and any `workers.dev` address
 (that is the Worker's own address, not a custom domain). Set but empty is refused like the other settings.
 
@@ -174,12 +177,12 @@ data; the API still answers 401 without a valid Access token) are public on the 
 
 - The one-click **Protect this Worker behind Access** from step 8, with **All traffic**, creates an Access
   application for the Worker itself. Cloudflare's documentation says that covers the Worker's routes, custom
-  domains, `workers.dev` address and previews. **Previews only** does not: switch it to All traffic first (Workers &
+  domains, `workers.dev` address and previews. **Previews only** is described as covering preview addresses only: switch it to All traffic first (Workers &
   Pages, the Worker, the Access tab).
 - Use **one** Access application for every address. The Worker accepts exactly one `POLICY_AUD`, and each Access
-  application has its own audience tag. A separate hostname-based application for the custom domain would take
-  precedence on that host (Cloudflare applies the most specific rule first), carry a different tag, and every login
-  there would be refused with a 401. If your protection is a hostname-based application, add the custom hostname to
+  application has its own audience tag. A separate hostname-based application for the custom domain would, as we understand Cloudflare's
+  rules, take precedence on that host (most specific rule first) and carry a different tag, so the Worker would
+  probably refuse every login there with a 401 (not confirmed). If your protection is a hostname-based application, add the custom hostname to
   that same application instead (Zero Trust, Access controls, Applications, the application, Edit, its hostnames).
 - The domain's DNS zone must already be on the same Cloudflare account, and the hostname must not already have a
   CNAME record (Cloudflare refuses to create a custom domain over one). Cloudflare creates the DNS record and the
@@ -197,8 +200,9 @@ npx wrangler deploy -c wrangler.generated.jsonc
 Keep `CUSTOM_DOMAIN` in every later generate, or the config has no route again. Finally, open
 `https://app.example.com` in a private window. ✅ Access asks you to sign in first, then the dashboard shows the
 household. ✅ Before signing in, no page or file is served: Access answers first. If you see the app without being
-asked to sign in, Access does not cover the domain: remove `CUSTOM_DOMAIN`, generate and deploy again, then fix the
-Access application before trying again.
+asked to sign in, Access does not cover the domain, and the app's static files are public on that address until you
+fix it. Delete the custom domain under the Worker's Settings, Domains & Routes (and/or add the host to the same
+Access application) right away. Generating and deploying again without `CUSTOM_DOMAIN` may not remove it (see below).
 
 **Not confirmed** (the Cloudflare documentation was searched, not tried on an account):
 
@@ -207,6 +211,11 @@ Access application before trying again.
 - Whether removing `CUSTOM_DOMAIN` and deploying again removes the domain from Cloudflare. Check the same page.
 - That the Worker-level Access application covers a custom domain in practice. The private-window check above is
   the test: do it right after the deploy.
+- That Cloudflare applies the most specific Access rule first, so a separate hostname-based application on the
+  custom host would win there, and that every login on that host would then be refused with a 401 (different
+  audience tag).
+- That **Previews only** leaves the production `workers.dev` address open (the documentation describes it as covering
+  previews only; not tried on an account).
 - The exact dashboard path to edit a hostname-based application's hostnames; the page that describes it could not
   be read from this environment.
 

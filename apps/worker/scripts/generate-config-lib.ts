@@ -50,9 +50,10 @@ function isTeamDomain(value: string): boolean {
 
 /**
  * A hostname the Worker may be served on: lowercase letters, digits and hyphens in labels of 1 to 63 characters (no
- * hyphen at either end), at most 253 characters in all, and at least three labels. Three, not two: a bare
- * `example.com` would hand a whole zone's apex to this Worker, and a typo of `app.example.com` shouldn't. The last
- * label is never all digits (that is an IP address). Not a URL, a port, a wildcard or a trailing dot.
+ * hyphen at either end), at most 253 characters in all, and at least three labels. Three, not two, is only a
+ * typo guard (a bare `example.com` typed by mistake): it can't tell an apex from a subdomain, so `example.co.uk` passes.
+ * The last label is never all digits (that is an IP address). Punycode (`xn--`) hosts are plain ASCII and pass. Not a
+ * URL, a port, a wildcard or a trailing dot.
  */
 export function isCustomDomain(value: string): boolean {
 	if (value.length > 253) return false;
@@ -63,8 +64,10 @@ export function isCustomDomain(value: string): boolean {
 	return labels.every(goodLabel) && !/^[0-9]+$/.test(labels.at(-1) ?? "");
 }
 
-/** A `workers.dev` address is the Worker's own free address, not a custom domain. */
-// Only called on a host that already has three labels, so a bare `workers.dev` never gets here.
+/**
+ * A `workers.dev` address is the Worker's own free address, not a custom domain. Only called on a host that already
+ * has three labels, so a bare `workers.dev` never gets here.
+ */
 const isWorkersDev = (host: string): boolean => host.endsWith(".workers.dev");
 
 const isMode = (value: string | undefined): value is Mode => value === "demo" || value === "production";
