@@ -102,6 +102,11 @@ describe("the ledger's range", () => {
 		expect(clampToRange(d("2026-12-25"), r)).toBe("2026-12-25");
 		expect(clampToRange(d("2027-04-02"), r)).toBe("2027-04-02");
 		expect(clampToRange(d("2027-06-01"), r)).toBe("2027-04-02");
+		// One day outside either end is pulled in, one day inside stays.
+		expect(clampToRange(d("2026-11-04"), r)).toBe("2026-11-05");
+		expect(clampToRange(d("2026-11-06"), r)).toBe("2026-11-06");
+		expect(clampToRange(d("2027-04-03"), r)).toBe("2027-04-02");
+		expect(clampToRange(d("2027-04-01"), r)).toBe("2027-04-01");
 	});
 
 	it("numbers its columns from 0", () => {

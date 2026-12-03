@@ -1090,3 +1090,105 @@ describe("the view for each person", () => {
 		expect(today).toBe("2026-12-03");
 	});
 });
+
+describe("edges found by the mutation sweep", () => {
+	it("jumps to a danger day that is the very next day after the one last shown", () => {
+		const s = ledgerOf({
+			entries: [
+				entry("2026-12-09", -60_000, { status: "planned" }),
+				entry("2026-12-10", 60_000, { status: "planned" }),
+				entry("2026-12-15", -60_000, { status: "planned" }),
+				entry("2026-12-16", 60_000, { status: "planned" }),
+			],
+		});
+		const { danger } = ledgerView(s, now);
+		expect(ledgerDangerJump(danger, d("2026-12-08"))?.focusDate).toBe("2026-12-09");
+		expect(ledgerDangerJump(danger, d("2026-12-14"))?.focusDate).toBe("2026-12-15");
+	});
+
+	it("counts a custom envelope that has not started yet in Open, for its own period", () => {
+		const custom = {
+			...weekly("trip", "Pugsley's trip", 0),
+			cadence: { kind: "custom" as const, start: d("2026-12-10"), end: d("2026-12-31"), cents: 25_000 },
+			builtIn: false,
+		};
+		const v = ledgerView(ledgerOf({ envelopes: [custom] }), now);
+		expect(v.envelopes.more.map((c) => c.id)).toEqual(["trip"]);
+		expect(v.envelopes.open.cents).toBe(25_000);
+	});
+
+	it("can step back from the second column, but not from the first", () => {
+		const second = ledgerView(ledgerOf(), now, d("2026-11-06")).nav;
+		expect(second.dayBefore).toMatchObject({ available: true, focusDate: "2026-11-05" });
+		const first = ledgerView(ledgerOf(), now, d("2026-11-05")).nav;
+		expect(first.dayBefore.available).toBe(false);
+	});
+
+	it("names the tags' kinds as well as their words", () => {
+		const v = ledgerView(ledgerOf({ recurring: [payday] }), now);
+		expect(col(v, "2026-12-03").tags.map((t) => [t.kind, t.text])).toEqual([["today", "Today"]]);
+		expect(col(v, "2026-12-04").tags.map((t) => [t.kind, t.text])).toEqual([["payday", "Payday"]]);
+		const monday = ledgerView(ledgerOf(), now, d("2026-11-30"));
+		expect(col(monday, "2026-11-30").tags.map((t) => t.kind)).toEqual(["weekend"]);
+	});
+
+	it("tells a 1 cent paycheck from a nothing paycheck", () => {
+		const paid = (cents: number) =>
+			entry("2026-11-20", cents, {
+				status: "posted",
+				recurring: { itemId: "dividends", scheduled: d("2026-11-20") },
+			});
+		const tags = (cents: number) =>
+			col(
+				ledgerView(ledgerOf({ entries: [paid(cents)], recurring: [payday] }), now, d("2026-11-20")),
+				"2026-11-20",
+			).tags.map((t) => t.kind);
+		expect(tags(1)).toEqual(["payday"]);
+		expect(tags(0)).toEqual([]);
+	});
+
+	it("shows a folded weekend's recurring occurrences with the day they fall on, in or out", () => {
+		const s = ledgerOf({
+			recurring: [
+				{
+					id: "allowance",
+					name: "Pugsley's allowance",
+					amountCents: -1_000,
+					schedule: { unit: "week", every: 1, weekday: 6, start: d("2026-01-03"), shift: "none" },
+				},
+				{
+					id: "tips",
+					name: "Weekend tips",
+					amountCents: 2_500,
+					schedule: { unit: "week", every: 1, weekday: 0, start: d("2026-01-04"), shift: "none" },
+				},
+			],
+		});
+		const rows = col(ledgerView(s, now), "2026-12-07").entries;
+		expect(rows.map((e) => [e.name, e.foldedTag, e.direction, e.directionWords])).toEqual([
+			["Pugsley's allowance", "Sat", "out", "Money out"],
+			["Weekend tips", "Sun", "in", "Money in"],
+		]);
+		expect(rows.map((e) => e.amountText)).toEqual(["-$10.00", "+$25.00"]);
+	});
+
+	it("orders a 1 cent income before a charge, and leaves a nothing entry in the order given", () => {
+		const s = ledgerOf({
+			entries: [
+				entry("2026-12-03", -500, { note: "Charge" }),
+				entry("2026-12-03", 0, { note: "Nothing" }),
+				entry("2026-12-03", 1, { note: "A cent" }),
+			],
+		});
+		const rows = col(ledgerView(s, now), "2026-12-03").entries;
+		expect(rows.map((e) => e.name)).toEqual(["A cent", "Charge", "Nothing"]);
+		expect(rows.map((e) => e.amountText)).toEqual(["+$0.01", "-$5.00", "$0.00"]);
+		expect(rows.map((e) => e.direction)).toEqual(["in", "out", "in"]);
+	});
+
+	it("has a balance for the last forecast day and none for the day after it", () => {
+		const v = ledgerView(ledgerOf(), now, d("2027-03-03"));
+		expect(col(v, "2027-03-02").end).toBeDefined();
+		expect(col(v, "2027-03-03").end).toBeUndefined();
+	});
+});

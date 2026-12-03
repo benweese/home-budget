@@ -164,6 +164,11 @@ describe("adding income", () => {
 		);
 	});
 
+	it("says only once that income takes no envelope, even a made-up one", () => {
+		const r = failed(ledgerAddCheck(snapshot, income({ envelopeId: "nope" }), now));
+		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
+	});
+
 	it("is Planned for the future", () => {
 		expect(planned(ledgerAddCheck(snapshot, income({ date: "2026-12-18" }), now)).entry.status).toBe(
 			"planned",

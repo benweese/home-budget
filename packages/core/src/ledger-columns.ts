@@ -268,7 +268,6 @@ const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
 	status: entry.status,
 	source: facts.source,
 	confirmed: facts.confirmed,
-	...(facts.previousAmountCents === undefined ? {} : { previousAmountCents: facts.previousAmountCents }),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -423,7 +422,6 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const holidays = [...new Set(folded.flatMap((d) => bankHolidayName(d) ?? []))];
 	const payday =
 		days.some((d) => d.flags.payday) ||
-		virtual.some(({ line }) => line.paycheck !== undefined && line.amountCents > 0) ||
 		realEntries.some((e) => {
 			const item = e.recurring === undefined ? undefined : ctx.recurringById.get(e.recurring.itemId);
 			return item?.paycheck !== undefined && e.amountCents > 0;
