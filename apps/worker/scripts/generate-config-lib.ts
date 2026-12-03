@@ -6,6 +6,7 @@
  *
  * The local `wrangler.jsonc` turns the dev switches on (`AUTH_MODE=stub`, `NOW_OVERRIDE=allowed`). A deployed config
  * must never have them, and this is the only way one is made: it sets `TEAM_DOMAIN` and `POLICY_AUD` and nothing else.
+ * The one optional setting, `CUSTOM_DOMAIN`, adds a `routes` entry and no variable.
  */
 
 export type Mode = "demo" | "production";
@@ -18,6 +19,8 @@ export interface Inputs {
 	readonly teamDomain: string;
 	/** The Access application's audience tag, or `pending` (demo only). */
 	readonly policyAud: string;
+	/** Optional: a custom hostname for the Worker, like `app.example.com` (see `isCustomDomain`). */
+	readonly customDomain?: string;
 }
 
 export type Checked<T> =
@@ -44,6 +47,25 @@ function isTeamDomain(value: string): boolean {
 	const name = TEAM_DOMAIN.exec(value)?.[1];
 	return name !== undefined && !name.startsWith("-") && !name.endsWith("-");
 }
+
+/**
+ * A hostname the Worker may be served on: lowercase letters, digits and hyphens in labels of 1 to 63 characters (no
+ * hyphen at either end), at most 253 characters in all, and at least three labels. Three, not two: a bare
+ * `example.com` would hand a whole zone's apex to this Worker, and a typo of `app.example.com` shouldn't. The last
+ * label is never all digits (that is an IP address). Not a URL, a port, a wildcard or a trailing dot.
+ */
+export function isCustomDomain(value: string): boolean {
+	if (value.length > 253) return false;
+	const labels = value.split(".");
+	if (labels.length < 3) return false;
+	const goodLabel = (label: string): boolean =>
+		label.length <= 63 && /^[a-z0-9-]+$/.test(label) && !label.startsWith("-") && !label.endsWith("-");
+	return labels.every(goodLabel) && !/^[0-9]+$/.test(labels.at(-1) ?? "");
+}
+
+/** A `workers.dev` address is the Worker's own free address, not a custom domain. */
+// Only called on a host that already has three labels, so a bare `workers.dev` never gets here.
+const isWorkersDev = (host: string): boolean => host.endsWith(".workers.dev");
 
 const isMode = (value: string | undefined): value is Mode => value === "demo" || value === "production";
 
@@ -80,6 +102,18 @@ export function validateInputs(
 				: `POLICY_AUD must be the Access application's audience tag (64 lowercase hex characters); ${PENDING_AUD} is only allowed in demo mode.`,
 		);
 
+	// Optional. Set but empty counts as a mistake, like the other settings.
+	const customDomain = env["CUSTOM_DOMAIN"];
+	if (customDomain !== undefined) {
+		if (isBlank(customDomain)) errors.push("CUSTOM_DOMAIN is set but empty. Unset it, or give the hostname.");
+		else if (!isCustomDomain(customDomain))
+			errors.push(
+				"CUSTOM_DOMAIN must be a bare, lowercase hostname with at least three parts, like app.example.com (no https://, path, port, wildcard, trailing dot or IP address).",
+			);
+		else if (isWorkersDev(customDomain))
+			errors.push("CUSTOM_DOMAIN can't be a workers.dev address: that is not a custom domain.");
+	}
+
 	if (
 		errors.length > 0 ||
 		!isMode(mode) ||
@@ -88,7 +122,16 @@ export function validateInputs(
 		policyAud === undefined
 	)
 		return { ok: false, errors };
-	return { ok: true, value: { mode, databaseId, teamDomain, policyAud } };
+	return {
+		ok: true,
+		value: {
+			mode,
+			databaseId,
+			teamDomain,
+			policyAud,
+			...(customDomain === undefined ? {} : { customDomain }),
+		},
+	};
 }
 
 /** The Wrangler config for a deployed Worker. Its fixed parts follow `wrangler.jsonc` (a test keeps them in step). */
@@ -103,6 +146,10 @@ export function buildConfig(inputs: Inputs) {
 		// Production is not served there. Preview URLs are off in both: no extra addresses to protect.
 		workers_dev: inputs.mode === "demo",
 		preview_urls: false,
+		// Only when asked for: a custom domain in the config, so a deploy keeps it. Access must already cover it.
+		...(inputs.customDomain === undefined
+			? {}
+			: { routes: [{ pattern: inputs.customDomain, custom_domain: true }] }),
 		upload_source_maps: false,
 		observability: { enabled: true },
 		assets: {
@@ -241,6 +288,10 @@ export function generate(
 	if (checked.value.policyAud === PENDING_AUD)
 		messages.push(
 			`POLICY_AUD is ${PENDING_AUD}: the Worker rejects every login until you put the real audience tag in and deploy again.`,
+		);
+	if (checked.value.customDomain !== undefined)
+		messages.push(
+			`Custom domain ${checked.value.customDomain} is in the config. Make sure Cloudflare Access covers it before you deploy (docs/deploy.md, Custom domain).`,
 		);
 	return { exitCode: 0, messages };
 }
