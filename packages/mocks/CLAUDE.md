@@ -24,4 +24,4 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
 - `ledgerSnapshot(viewerId)` is what the Lynx Ledger reads: 28 days of history, 90 ahead, a sawtooth balance (about $270 to $4,240)
   that never goes below zero, one small purchase a day, a private gift of Morticia's (redacted for Gomez). Scenarios:
   `redLedgerSnapshot` (a roof repair that goes below zero), `emptyLedgerSnapshot`, `overLedgerSnapshot` (Groceries
-  over), `atCushionLedgerSnapshot(snapshot, day)`, `clearLedgerSnapshot` (nothing under the cushion; the web mock's `?mock=clear`, and `red` is its `?mock=red`). `test/ledger.golden.test.ts` holds them; MR-107 to MR-114 are in `golden.test.ts`.
+  over), `atCushionLedgerSnapshot(snapshot, day)`, `clearLedgerSnapshot` (nothing under the cushion; the web mock's `?mock=clear`, and `red` is its `?mock=red`). `test/ledger.golden.test.ts` holds them; MR-107 to MR-117 are in `golden.test.ts`.

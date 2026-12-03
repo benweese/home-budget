@@ -41,3 +41,26 @@ has to work on a phone and a wide screen, for people with large text, and the se
 - The phone shows one day, so a person cannot compare days side by side there; the Danger zone list is the way to see
   what is ahead.
 - Two Undo meanings (archive and delete for good) exist side by side; the words keep them apart.
+
+## Addendum, 2026-12-03: edit, make Private and remove
+
+This does not change the decisions above. It records what the editing change added and the one place it overrides them.
+
+- **Entries are buttons now.** The page passes the open handler, so every entry is one native button
+  (`aria-expanded`). Its form shares the Add form's spot above the days; opening one closes the other, and an Add that is
+  on its way keeps the spot. The entry that is open gets a brand outline.
+- **The status rule changed (MR-030, MR-032).** A person can move an unconfirmed entry to any status, both ways, by hand;
+  the bank keeps its own moves. Only a bank-confirmed Posted entry is locked. A Posted a person sets is stored
+  unconfirmed and shows "Awaiting the bank". `changeStatus(entry, to, by)` took over from the old `TRANSITIONS` table;
+  reconcile is its only other caller and behaves as before (only the wording of a skipped move changed).
+- **Rules in core.** `ledger-edit.ts` holds the form's values, fields and words, the three checks (edit, Private, remove)
+  and the write that applies them (MR-115, MR-116, MR-117). It reuses the Add form's field checks (`checkLedgerFields`),
+  so a charge is judged the same way whichever form it came from.
+- **Three more calls, and an Undo for them.** `DataSource` gains `editTransaction`, `setPrivate`, `removeTransaction`,
+  each with a request id, and `undoLedgerChange`. The mock holds what an Undo needs on the source side (a token per
+  change, valid only until that entry is written to again), not in the page. Remove is a real delete, not an archive.
+- **The audit says that, not what.** The audit note is fixed words ("Edited on the Lynx Ledger.", "Private changed on the
+  Lynx Ledger.", "Deleted on the Lynx Ledger.", "Put back with Undo on the Lynx Ledger."): no amount, note or name.
+- **Words.** The ledger says "deleted for good". Partner's Recently added and Help keep "archived" for their own Undo.
+- **Still true.** The API source rejects the new calls with "The ledger isn't connected to the server yet."; the Worker
+  work must apply the same rules and the same content-free audit.

@@ -632,7 +632,7 @@ describe("a status moved by hand", () => {
 		expect(applyLedgerWrite(state, plan.write).facts.confirmed).toBe(false);
 	});
 
-	it("says nothing about locking when it stays Posted and unchanged? it does: it is still awaiting the bank", () => {
+	it("says a Posted entry that is still unconfirmed locks once the bank confirms it", () => {
 		expect(saved(ledgerEditCheck(snapshot, edit("hand"), now)).confirmation).toContain(
 			"It locks once the bank confirms it.",
 		);
