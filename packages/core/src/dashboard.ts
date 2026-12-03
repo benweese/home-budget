@@ -700,6 +700,13 @@ function noVerdictOf(
 	return !hasPayday && checkingCents >= 0 ? "no-paycheck" : undefined;
 }
 
+/** The amber stale banner's words: the Admin is told only that the numbers may be out of date; a Member whom to ask. */
+export function staleBanner(isAdmin: boolean, adminName: string): { readonly text: string } {
+	return {
+		text: isAdmin ? "Numbers may be out of date." : `Numbers may be out of date — ask ${adminName}.`,
+	};
+}
+
 /** Everything the dashboard shows, at `now`. Throws when the snapshot's viewer or admin isn't among its people. */
 export function dashboardHome(snapshot: DashboardSnapshot, now: Date): DashboardHome {
 	// Partner's home already knows who the viewer and admin are, the envelope cards and the freshness.
@@ -732,15 +739,7 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		layout: dashboardLayout(viewer.isAdmin ? "admin" : "member"),
 		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
-		...(stale
-			? {
-					banner: {
-						text: viewer.isAdmin
-							? "Numbers may be out of date."
-							: `Numbers may be out of date — ask ${admin.name}.`,
-					},
-				}
-			: {}),
+		...(stale ? { banner: staleBanner(viewer.isAdmin, admin.name) } : {}),
 		jobHealth: jobHealthOf(snapshot, home.freshness, now, today, viewer.isAdmin, admin.name),
 		needsNote: needsNoteOf(
 			needsNoteRows(snapshot.ledger.entries, today).length,

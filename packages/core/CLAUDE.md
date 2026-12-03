@@ -105,6 +105,16 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
   The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
+- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`; MR-107 to MR-114; ADR 0016's pattern):
+  `ledgerView(snapshot, now, focusDate?)` is the page as words: header (checking today, lowest day ahead), Open total, the
+  danger list and its button tone, five day columns (weekends and a bank holiday fold into the next bank day; each column
+  has tags, In/Out, an end-of-day balance with tone and words, entries with marks, a lock, and an Add button with its
+  reason) and the navigation with its limits. A `LedgerSnapshot` is a `DashboardSnapshot` plus `entryFacts` (per-entry
+  owner, private, locked-by-bank, was-amount, bank id), kept beside the forecast entries. `redactLedgerFor(snapshot, viewerId)`
+  withholds another person's private notes (the server does it; the view also hides them defensively). The day lock is
+  `isLockedDay` plus no unplaced recurring lines; the bank-match is the one seam, `bankBalanceForDayLock` in
+  `ledger-columns.ts`. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. No
+  editing, moving or status changes here (a later task). Fixtures: `packages/mocks/src/ledger.ts`.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.

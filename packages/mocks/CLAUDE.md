@@ -21,3 +21,7 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
   rows; `tagVocabulary` is the envelopes' tags plus those spellings (`withTagAliases`). Gomez and Morticia each have an `avatar` key.
 - `reconcileSnapshot(scenario)` (`items` | `clean` | `none` | `failed`) is what the Reconcile page reads at the demo Thursday: five runs with every outcome (live, dry run, failed, off-balance), three pulls each, and an item of
   each kind (two Didn't post, a Drop this?, a Not at bank, an Amount differs). `reconcileRecurring` holds the recurring item behind the manicure, for "Ended". `test/golden.test.ts` has MR-106's worked example.
+- `ledgerSnapshot(viewerId)` is what the Lynx Ledger reads: 28 days of history, 90 ahead, a sawtooth balance (about $270 to $4,240)
+  that never goes below zero, one small purchase a day, a private gift of Morticia's (redacted for Gomez). Scenarios:
+  `redLedgerSnapshot` (a roof repair that goes below zero), `emptyLedgerSnapshot`, `overLedgerSnapshot` (Groceries
+  over), `atCushionLedgerSnapshot(snapshot, day)`. `test/ledger.golden.test.ts` holds them; MR-107 to MR-114 are in `golden.test.ts`.
