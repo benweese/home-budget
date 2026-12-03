@@ -17,16 +17,23 @@ import {
 	addChargeResultSchema,
 	dashboardSnapshotSchema,
 	moveResultSchema,
-	partnerAddResultSchema,
+	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
+	reconcileActionResultSchema,
+	reconcileSnapshotSchema,
 	saveNoteResultSchema,
+	undoResultSchema,
 } from "@home-budget/core/wire";
+import type { ReconcileActionResult } from "@home-budget/core/wire";
+import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	DashboardSnapshot,
 	MoveResult,
+	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
+	UndoResult,
 } from "@home-budget/core";
 import type { AppType } from "@home-budget/worker";
 import { hc } from "hono/client";
@@ -37,6 +44,7 @@ import {
 	type AddEntryRequest,
 	type AddEntryResult,
 	type MoveEnvelopesRequest,
+	type ReconcileActionRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
@@ -64,7 +72,9 @@ const meSchema = z.object({
 	person: z.object({ id: z.string(), name: z.string() }),
 	role: z.enum(["admin", "member"]),
 });
-const peopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) });
+const peopleSchema = z.object({
+	people: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATAR_KEYS).nullable() })),
+});
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 /** The words for a status the API gave no words for. */
@@ -91,10 +101,17 @@ interface Answer {
 }
 
 /** Reads a good answer with `schema`; anything else becomes a {@link DataSourceError}. */
-async function parsed<S extends z.ZodType>(answer: Answer, schema: S): Promise<z.output<S>> {
+async function parsed<S extends z.ZodType>(
+	answer: Answer,
+	schema: S,
+	/** Facts the app adds to the answer before it is read (the Reconcile page's people come from the session). */
+	extra: Readonly<Record<string, unknown>> = {},
+): Promise<z.output<S>> {
 	const body = await bodyOf(answer);
 	if (!answer.ok) throw errorFrom(answer.status, body);
-	const result = schema.safeParse(body);
+	const result = schema.safeParse(
+		typeof body === "object" && body !== null && !Array.isArray(body) ? { ...body, ...extra } : body,
+	);
 	// Only the fact that it didn't fit is kept: a schema issue can quote what came back.
 	if (!result.success) throw new DataSourceError(UNEXPECTED, { status: answer.status });
 	return result.data;
@@ -163,6 +180,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		role: me.role,
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
+		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
 	};
 
 	return {
@@ -190,7 +208,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 							requestId: request.requestId,
 						},
 					}),
-					partnerAddResultSchema,
+					partnerAddAnswerSchema,
 				),
 			),
 
@@ -215,7 +233,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			call(async () =>
 				parsed(
 					await client.api.entries[":id"].note.$patch({
-						param: { id: request.entryId },
+						param: { id: encodeURIComponent(request.entryId) },
 						json: { amountCents: request.amountCents, text: request.text },
 					}),
 					saveNoteResultSchema,
@@ -234,6 +252,34 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						},
 					}),
 					moveResultSchema,
+				),
+			),
+
+		undo: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].undo.$post({
+						param: { id: encodeURIComponent(entryId) },
+						json: { requestId },
+					}),
+					undoResultSchema,
+				),
+			),
+
+		reconcileSnapshot: (): Promise<ReconcileSnapshot> =>
+			call(async () =>
+				parsed(await client.api.reconcile.$get({ query: {} }), reconcileSnapshotSchema, {
+					people: people.people.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar })),
+				}),
+			),
+
+		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.reconcile.actions.$post({
+						json: { itemId: request.itemId, action: request.action, requestId: request.requestId },
+					}),
+					reconcileActionResultSchema,
 				),
 			),
 

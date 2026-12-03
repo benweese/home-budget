@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	moveFormCheck,
 	moveProblems,
 	parseIsoDate,
 	partnerAdd,
@@ -577,5 +578,35 @@ describe("needs a note and moves", () => {
 			kind: "problem",
 			problems: ["Shopping doesn't have that much left."],
 		});
+	});
+
+	it("the Move money form: Shopping at $58.00 takes all of it, and says on the field when it is asked for more", () => {
+		const home = partnerHome(snap, demoNow);
+		expect(home.moveForm.options.map((o) => [o.label, o.leftText])).toEqual([
+			["Groceries", "$127.60 left"],
+			["Shopping", "$58.00 left"],
+			["Eating out", "$48.50 left"],
+		]);
+		expect(home.moveForm.week).toEqual({ start: "2026-12-01", end: "2026-12-07" });
+		const ask = (toId: string, amountText: string) =>
+			moveFormCheck(home, { fromId: "shopping", toId, amountText });
+		expect(ask("groceries", "58.00")).toEqual({
+			ok: true,
+			request: { fromEnvelopeId: "shopping", toEnvelopeId: "groceries", cents: 5_800 },
+		});
+		expect(ask("groceries", "58.01")).toMatchObject({
+			ok: false,
+			errors: { amount: "Shopping only has $58.00 left." },
+			first: "amount",
+		});
+		expect(ask("shopping", "5")).toMatchObject({
+			ok: false,
+			errors: { to: "Pick a different envelope to put it in." },
+			first: "to",
+		});
+		// The server's own check agrees on both amounts.
+		const sent = (cents: number) =>
+			partnerMove(snap, { fromEnvelopeId: "shopping", toEnvelopeId: "groceries", cents }, demoNow).kind;
+		expect([sent(5_800), sent(5_801)]).toEqual(["write", "problem"]);
 	});
 });

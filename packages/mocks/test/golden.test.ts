@@ -15,6 +15,7 @@ import {
 	checkEnvelope,
 	confirmByReconcile,
 	dashboardHome,
+	reconcilePage,
 	dateInZone,
 	envelopeNameFor,
 	envelopeReserve,
@@ -40,10 +41,14 @@ import {
 	parseIsoDate,
 	placementDates,
 	readNoteTags,
+	recentlyAdded,
 	readTransferLine,
 	reconcileMatch,
 	reconcilePlan,
 	rollPlan,
+	canUndo,
+	planReconcileAction,
+	reconcileLists,
 	resolveOwner,
 	savingsTransferCheck,
 	scheduledDates,
@@ -73,6 +78,7 @@ import {
 	checkingTransferLines,
 	dashboardSnapshot,
 	demoNow,
+	reconcileSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -83,6 +89,8 @@ import {
 	moves,
 	movementRows,
 	ownerSettings,
+	partnerSnapshot,
+	recentSnapshot,
 	recurring,
 	savingsAccountLines,
 	settings,
@@ -804,6 +812,214 @@ describe("Forecast, verdict and freshness", () => {
 			).jobHealth.warnings;
 		expect(noSetAside(72_500)).toEqual([]);
 		expect(noSetAside(0)).toEqual(["The mortgage set-aside amount isn't filled in. Add it in Settings."]);
+	});
+});
+
+describe("reconcile items and undo (MR-103, MR-104)", () => {
+	const manicure = entries.find((e) => e.note === "Thing's manicure");
+	if (!manicure) throw new Error("no manicure");
+	const facts = (date: string) => ({
+		id: "mani",
+		date: d(date),
+		amountCents: manicure.amountCents,
+		note: manicure.note,
+		status: "charged" as const,
+		source: "typed" as const,
+		confirmed: false,
+		createdAt: "2026-12-01T12:00:00.000Z",
+	});
+	const listsOn = (today: string, origin: string) =>
+		reconcileLists({
+			entries: [facts("2026-12-09")],
+			rollStates: new Map([["mani", { origin: d(origin) }]]),
+			lastLiveRun: undefined,
+			today: d(today),
+			rollCapDays: 3,
+			paycheckWords: settings.paycheckWords,
+		});
+
+	rule(
+		"MR-103",
+		"the manicure is Didn't post on Thu Dec 10 (not Wed Dec 9); Still coming starts over; Ended ends the item the day before",
+		() => {
+			expect(listsOn("2026-12-09", "2026-12-05").didntPost).toEqual([]);
+			const thu = listsOn("2026-12-10", "2026-12-05");
+			expect(thu.didntPost).toMatchObject([
+				{ id: "didnt-post:mani", businessDays: 4, actions: ["still-coming", "skip", "ended"] },
+			]);
+			const press = (action: "still-coming" | "skip" | "ended" | "drop") =>
+				planReconcileAction({
+					itemId: "didnt-post:mani",
+					action,
+					lists: thu,
+					entry: {
+						id: "mani",
+						date: d("2026-12-09"),
+						scheduledDate: d("2026-12-05"),
+						locked: false,
+						recurring: { id: "manicure-item", schedule: recurringSchedule("Thing's manicure") },
+					},
+					today: d("2026-12-10"),
+				});
+			expect(press("still-coming")).toMatchObject({ ok: true, archive: false, restartRollOn: "2026-12-10" });
+			expect(press("skip")).toMatchObject({ ok: true, archive: true });
+			expect(press("ended")).toMatchObject({
+				ok: true,
+				archive: true,
+				endRecurring: { id: "manicure-item", on: "2026-12-04" },
+			});
+			expect(press("drop")).toMatchObject({ ok: false });
+			// Drop this?: the Hemlock & Co. pending that vanished Dec 2 asks on Dec 9 (seven days), not Dec 8.
+			const hemlock = { ...facts("2026-12-08"), id: "hem", status: "charged" as const };
+			const asks = (today: string) =>
+				reconcileLists({
+					entries: [hemlock],
+					rollStates: new Map([["hem", { vanishedOn: d("2026-12-02") }]]),
+					lastLiveRun: undefined,
+					today: d(today),
+					rollCapDays: 3,
+					paycheckWords: [],
+				}).dropAsks.map((i) => [i.id, i.days]);
+			expect(asks("2026-12-08")).toEqual([]);
+			expect(asks("2026-12-09")).toEqual([["drop-ask:hem", 7]]);
+		},
+	);
+
+	rule("MR-104", "Morticia or Gomez can undo the untouched socks; nobody once it's locked or changed", () => {
+		const socks = {
+			id: "socks",
+			source: "typed" as const,
+			status: "charged" as const,
+			confirmed: false,
+			createdBy: "morticia",
+			createdAt: "2026-12-03T15:00:00.000Z",
+			updatedAt: "2026-12-03T15:00:00.000Z",
+			archived: false,
+		};
+		const morticia = { id: "morticia", role: "member" as const };
+		const gomez = { id: "gomez", role: "admin" as const };
+		expect(canUndo(socks, morticia).ok).toBe(true);
+		expect(canUndo(socks, gomez).ok).toBe(true);
+		expect(canUndo({ ...socks, updatedAt: "2026-12-03T16:00:00.000Z" }, morticia)).toMatchObject({
+			ok: false,
+			reason: "changed",
+		});
+		expect(canUndo({ ...socks, status: "posted", confirmed: true }, gomez)).toMatchObject({
+			ok: false,
+			reason: "locked",
+		});
+		expect(canUndo({ ...socks, createdBy: "gomez" }, morticia)).toMatchObject({
+			ok: false,
+			reason: "not-yours",
+		});
+	});
+});
+
+describe("recently added (MR-105)", () => {
+	rule(
+		"MR-105",
+		"Morticia sees the socks with Undo, and the tea, locked lunch and changed bus pass without it",
+		() => {
+			const rows = recentlyAdded(recentSnapshot(partnerSnapshot("morticia")), demoNow).rows;
+			expect(
+				rows.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
+			).toEqual([
+				["socks", "$15.00", "Morticia", "today, 9:00 AM", true, undefined],
+				["tea", "$7.00", "Gomez", "yesterday, 2:00 PM", false, "not-yours"],
+				["lunch", "$12.50", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+				["bus pass", "$30.00", "Morticia", "Sun, Nov 29, 10:00 AM", false, "changed"],
+				["Private", "$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
+			]);
+			expect(rows.map((r) => r.envelope)).toEqual([
+				"Shopping",
+				"Groceries",
+				"Eating out",
+				"Shopping",
+				"Private",
+			]);
+			// The admin may undo anything that isn't locked or changed.
+			const gomez = recentlyAdded(recentSnapshot(partnerSnapshot("gomez")), demoNow).rows;
+			expect(gomez.map((r) => [r.label, r.canUndo])).toEqual([
+				["socks", true],
+				["tea", true],
+				["lunch", false],
+				["bus pass", false],
+				["track", true],
+			]);
+			expect(gomez.at(4)?.envelope).toBe("Gomez's train set");
+		},
+	);
+});
+
+describe("the Reconcile page (MR-106)", () => {
+	rule("MR-106", "a live run, a dry run and each item of the Addams page read as the rule says", () => {
+		const items = reconcilePage(reconcileSnapshot("items"), demoNow);
+		expect(items.lastRun).toMatchObject({
+			whenText: "today, 3:00 AM",
+			modeLabel: "Live run",
+			outcomeText: "It worked.",
+			tone: "good",
+		});
+		expect(items.history.rows.map((r) => [r.whenText, r.modeLabel, r.outcomeText, r.balanceText])).toEqual([
+			["today, 3:00 AM", "Live run", "Worked.", "The bank's balance and the record match."],
+			["yesterday, 3:00 PM", "Dry run", "Worked.", "The bank's balance and the record match."],
+			["yesterday, 9:00 AM", "Live run", "The latest bank pull failed.", "The balance check couldn't run."],
+			["yesterday, 3:00 AM", "Live run", "Worked.", "The bank is $12.50 lower than the record."],
+			["Tue, Dec 1, 9:00 AM", "Dry run", "Worked.", "The bank's balance and the record match."],
+		]);
+		expect(
+			items.needs.groups.flatMap((g) =>
+				g.items.map((i) => [i.kindLabel, i.label, i.amountText, i.ageText, i.actions.map((a) => a.label)]),
+			),
+		).toEqual([
+			[
+				"Didn't post",
+				"Thing's manicure",
+				"$35.00",
+				"Waiting 6 business days.",
+				["Still coming", "Skip this one", "Ended"],
+			],
+			[
+				"Didn't post",
+				"Gomez's dividends",
+				"+$1,250.00",
+				"Waiting 5 business days.",
+				["Still coming", "Skip this one", "Ended"],
+			],
+			["Drop this?", "Cobweb subscription box", "$18.00", "Gone for 9 days.", ["Drop this?"]],
+		]);
+		// Only entries with a button count; the two with none are listed for reading, never counted.
+		expect(items.needs.count).toBe(3);
+		expect(items.needs.text).toBe("3 items need you.");
+		expect(
+			items.info.groups.flatMap((g) =>
+				g.items.map((i) => [i.kindLabel, i.label, i.amountText, i.ageText, i.actions.map((a) => a.label)]),
+			),
+		).toEqual([
+			["Not at bank", "Hardware store", "$27.60", "Dated 8 days ago.", []],
+			["Amount differs", "Electric company", "$142.18", "Dated 2 days ago.", []],
+		]);
+		expect(items.info.count).toBe(2);
+		expect(items.info.groups.at(1)?.items.at(0)?.amounts).toEqual({
+			nowText: "$142.18",
+			wasText: "$140.00",
+		});
+		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "dry-run").history.rows).toHaveLength(2);
+		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "failed").history.rows).toHaveLength(1);
+		// A clean run, no runs, and a failed latest pull.
+		expect(reconcilePage(reconcileSnapshot("clean"), demoNow).needs.text).toBe("Nothing needs you.");
+		// A long history shows the newest 25 and says how many there are.
+		expect(items.history).toMatchObject({
+			total: 5,
+			shown: 5,
+			hasMore: false,
+			statusText: "Showing 5 of 5 runs.",
+		});
+		expect(reconcilePage(reconcileSnapshot("none"), demoNow).noRuns).toBe(true);
+		expect(reconcilePage(reconcileSnapshot("failed"), demoNow).lastRun).toMatchObject({
+			tone: "bad",
+			outcomeText: "The latest bank pull failed.",
+		});
 	});
 });
 

@@ -8,8 +8,12 @@
  * it asserts what a write does, what a read shows afterwards, who sees what, and how failures read.
  */
 
-import { dashboardHome, dateInZone, partnerHome } from "@home-budget/core";
-import { dashboardSnapshotSchema, partnerSnapshotSchema } from "@home-budget/core/wire";
+import { dashboardHome, dateInZone, partnerCheck, partnerHome, recentlyAdded } from "@home-budget/core";
+import {
+	dashboardSnapshotSchema,
+	partnerSnapshotSchema,
+	reconcileSnapshotSchema,
+} from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 
@@ -23,11 +27,34 @@ export interface ContractWorld {
 	readonly failing: () => Promise<DataSource>;
 	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
+	/**
+	 * A source for Morticia on a household where one weekly envelope (`envelopeId`) is over for the week and another has
+	 * room, so a $30 spend on it offers a pull. The API makes it by adding a posted bank entry to the store.
+	 */
+	readonly openOverspent: () => Promise<{ readonly source: DataSource; readonly envelopeId: string }>;
+	/**
+	 * Puts one "Didn't post" item into the store a source for the admin reads, and gives the id of its entry (the mock has
+	 * two already: ask for `nth` 0, then 1, for two different items).
+	 */
+	readonly ensureDidntPost: (nth?: number) => Promise<string>;
+	/**
+	 * Puts one "Didn't post" item that came from a scheduled (recurring) item into the store the admin reads: its entry
+	 * id, the schedule's id, the last day the schedule should keep (the day before the occurrence the entry stands for),
+	 * and a way to read the schedule's end date back from the store.
+	 */
+	readonly ensureScheduledDidntPost: () => Promise<{
+		readonly entryId: string;
+		readonly recurringId: string;
+		readonly lastDay: string;
+		readonly endDate: () => Promise<string | null>;
+	}>;
+	/** Puts one "Drop this?" item (a pending bank item that vanished from the bank) into the store the admin reads, and gives its entry id. */
+	readonly ensureDropAsk: () => Promise<string>;
 }
 
 let counter = 0;
 const unique = (prefix: string): string => `${prefix}${String((counter += 1)).padStart(4, "0")}`;
-/** A request id the API accepts (8 to 64 letters, digits, - or _). */
+/** A request id the API accepts (8 to 58 letters, digits, - or _). */
 const requestId = (): string => unique("contract-request-");
 
 const noteCount = (snapshot: { ledger: { entries: readonly { note: string }[] } }, note: string): number =>
@@ -42,6 +69,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const member = await (await world.open("morticia")).session();
 				expect(member).toMatchObject({ role: "member", personId: "morticia" });
 				expect(member.displayNames).toMatchObject({ gomez: "Gomez", morticia: "Morticia" });
+				expect(member.avatars).toMatchObject({ gomez: "badge-1", morticia: "badge-2" });
 				const admin = await (await world.open("gomez")).session();
 				expect(admin).toMatchObject({ role: "admin", personId: "gomez" });
 			});
@@ -268,6 +296,258 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Undo and Recently added", () => {
+			const rowFor = async (source: DataSource, entryId: string) =>
+				recentlyAdded(await source.partnerSnapshot(), source.now()).rows.find((r) => r.entryId === entryId);
+
+			it("Add it names its entry; the list shows it with Undo; Undo takes it off both pages, and a repeat says the same", async () => {
+				const source = await world.open("morticia");
+				const note = unique("contract undo ");
+				const added = await source.addEntry({
+					amountCents: 1_100,
+					note,
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				expect(added.kind).toBe("write");
+				if (added.kind !== "write") return;
+				const entryId = added.entryId;
+				expect(entryId).toBeTruthy();
+				if (entryId === undefined) return;
+				expect(await rowFor(source, entryId)).toMatchObject({
+					entryId,
+					label: note,
+					addedBy: { id: "morticia", name: "Morticia" },
+					canUndo: true,
+				});
+
+				const press = requestId();
+				const undone = await source.undo(entryId, press);
+				expect(undone).toMatchObject({ kind: "undone", entryId, movedBack: false });
+				expect(await source.undo(entryId, press)).toEqual(undone);
+				expect(await rowFor(source, entryId)).toBeUndefined();
+				expect(noteCount(await source.partnerSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(0);
+				// A new press on what is already undone is an answer in words, not an error.
+				expect(await source.undo(entryId, requestId())).toMatchObject({
+					kind: "refused",
+					reason: "already-undone",
+				});
+			});
+
+			it("the Admin adds and takes back their own entry the same way", async () => {
+				const admin = await world.open("gomez");
+				const added = await admin.addEntry({
+					amountCents: 900,
+					note: unique("contract admin add "),
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				if (added.kind !== "write" || added.entryId === undefined) throw new Error("the Add it should write");
+				expect(await rowFor(admin, added.entryId)).toMatchObject({
+					addedBy: { id: "gomez" },
+					canUndo: true,
+				});
+				expect(await admin.undo(added.entryId, requestId())).toMatchObject({ kind: "undone" });
+				expect(await rowFor(admin, added.entryId)).toBeUndefined();
+			});
+
+			it("an entry that isn't there reads as not found to the Admin, and as not theirs to a Member", async () => {
+				expect(await (await world.open("gomez")).undo("entry-no-such-entry", requestId())).toMatchObject({
+					kind: "refused",
+					reason: "not-found",
+				});
+				expect(await (await world.open("morticia")).undo("entry-no-such-entry", requestId())).toMatchObject({
+					kind: "refused",
+					reason: "not-yours",
+				});
+			});
+
+			it("an accepted pull's move goes back with the entry", async () => {
+				const over = await world.openOverspent();
+				const source = over.source;
+				const request = {
+					amountCents: 3_000,
+					note: unique("contract pull "),
+					date: "2026-12-03",
+					envelopeId: over.envelopeId,
+				};
+				const check = partnerCheck(await source.partnerSnapshot(), request, source.now());
+				const offer = check.ok ? check.pulls.at(0) : undefined;
+				if (offer === undefined) throw new Error("this household should offer a pull from another envelope");
+				const before = (await source.partnerSnapshot()).ledger.moves.length;
+				const added = await source.addEntry({
+					...request,
+					pull: { fromEnvelopeId: offer.fromEnvelopeId, cents: offer.cents },
+					requestId: requestId(),
+				});
+				if (added.kind !== "write" || added.entryId === undefined) throw new Error("the Add it should write");
+				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before + 1);
+				expect(await source.undo(added.entryId, requestId())).toMatchObject({
+					kind: "undone",
+					movedBack: true,
+				});
+				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before);
+			});
+		});
+
+		describe("the Reconcile page", () => {
+			it("the admin reads its data, which fits the wire shape and lists the people", async () => {
+				const snapshot = await (await world.open("gomez")).reconcileSnapshot();
+				expect(reconcileSnapshotSchema.safeParse(snapshot).success).toBe(true);
+				expect(snapshot.timeZone).not.toBe("");
+				expect(snapshot.people.find((p) => p.id === "gomez")).toMatchObject({ name: "Gomez" });
+			});
+
+			it("a Member is refused the page's data and every button, with a 403", async () => {
+				const source = await world.open("morticia");
+				const read: unknown = await source.reconcileSnapshot().then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(read).toBeInstanceOf(DataSourceError);
+				if (read instanceof DataSourceError) expect(read.status).toBe(403);
+				const press: unknown = await source
+					.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(press).toBeInstanceOf(DataSourceError);
+				if (press instanceof DataSourceError) expect(press.status).toBe(403);
+			});
+
+			it("a button on an item that isn't waiting is refused in words, and nothing changes", async () => {
+				const source = await world.open("gomez");
+				const before = await source.reconcileSnapshot();
+				const result = await source.reconcileAction({
+					itemId: "didnt-post:no-such-entry",
+					action: "skip",
+					requestId: requestId(),
+				});
+				expect(result.kind).toBe("refused");
+				if (result.kind === "refused") expect(result.message).not.toBe("");
+				expect(await source.reconcileSnapshot()).toEqual(before);
+			});
+
+			it("a button that works answers in words, the item is gone on the next read, and a retry of the press answers the same", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${entryId}`;
+				const listed = (await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id);
+				expect(listed).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "skip", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "skip" });
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await source.reconcileAction({ itemId, action: "skip", requestId: id })).toEqual(done);
+				const reused: unknown = await source.reconcileAction({ itemId, action: "ended", requestId: id }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(reused).toBeInstanceOf(DataSourceError);
+				if (reused instanceof DataSourceError) expect(reused.status).toBe(409);
+				// A second press with a new id finds nothing waiting: refused in words.
+				const again = await source.reconcileAction({ itemId, action: "skip", requestId: requestId() });
+				expect(again.kind).toBe("refused");
+			});
+
+			it("Still coming answers in words, takes the item off the list, and a retry answers the same", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${entryId}`;
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "still-coming", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "still-coming" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await source.reconcileAction({ itemId, action: "still-coming", requestId: id })).toEqual(done);
+			});
+
+			it("Ended on a scheduled item answers in words, takes it off the list, ends the schedule the day before, and a retry answers the same", async () => {
+				const item = await world.ensureScheduledDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${item.entryId}`;
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "ended", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "ended" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await item.endDate()).toBe(item.lastDay);
+				expect(await source.reconcileAction({ itemId, action: "ended", requestId: id })).toEqual(done);
+				expect(await item.endDate()).toBe(item.lastDay);
+			});
+
+			it("Drop on a Drop this? item answers in words, takes it off the list, and a retry answers the same", async () => {
+				const entryId = await world.ensureDropAsk();
+				const source = await world.open("gomez");
+				const itemId = `drop-ask:${entryId}`;
+				expect((await source.reconcileSnapshot()).needsAdmin.dropAsks.map((i) => i.id)).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "drop", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "drop" });
+				if (done.kind === "done") expect(done.message).not.toBe("");
+				expect((await source.reconcileSnapshot()).needsAdmin.dropAsks.map((i) => i.id)).not.toContain(itemId);
+				expect(await source.reconcileAction({ itemId, action: "drop", requestId: id })).toEqual(done);
+			});
+
+			it("a request id belongs to its item: the same id on a different item is a new press, and on the same item with another button it is refused", async () => {
+				const first = await world.ensureDidntPost(0);
+				const second = await world.ensureDidntPost(1);
+				const source = await world.open("gomez");
+				const id = requestId();
+				const one = await source.reconcileAction({
+					itemId: `didnt-post:${first}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(one).toMatchObject({ kind: "done", itemId: `didnt-post:${first}`, action: "skip" });
+				// The same id on another item is not a replay of the first press: it does its own work.
+				const two = await source.reconcileAction({
+					itemId: `didnt-post:${second}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(two).toMatchObject({ kind: "done", itemId: `didnt-post:${second}`, action: "skip" });
+				const left = (await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.entryId);
+				expect(left).not.toContain(first);
+				expect(left).not.toContain(second);
+				// Each is still its own replay: the same id, item and button answers the same; another button is a 409.
+				expect(
+					await source.reconcileAction({ itemId: `didnt-post:${second}`, action: "skip", requestId: id }),
+				).toEqual(two);
+				const other: unknown = await source
+					.reconcileAction({ itemId: `didnt-post:${second}`, action: "ended", requestId: id })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(other).toBeInstanceOf(DataSourceError);
+				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("a button that doesn't belong to the item's kind is refused", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const result = await source.reconcileAction({
+					itemId: `didnt-post:${entryId}`,
+					action: "drop",
+					requestId: requestId(),
+				});
+				expect(result.kind).toBe("refused");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.entryId)).toContain(
+					entryId,
+				);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -279,6 +559,10 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					addCharge: () =>
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
+					undo: () => source.undo("entry-x", requestId()),
+					reconcileSnapshot: () => source.reconcileSnapshot(),
+					reconcileAction: () =>
+						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
 				};

@@ -37,7 +37,27 @@ export const color = {
 	bandHoliday: "#3f4246",
 	/** Focus ring colour (drawn 3px wide). */
 	focus: "#8b9cf4",
+	/**
+	 * The six badge colours of the people's avatars (and of the initials badge). Decoration only: the person's name is
+	 * always written beside the badge. Each clears 4.5:1 with `onBrand` drawn on it and 3:1 on both surfaces.
+	 */
+	avatar1: "#b79af0",
+	avatar2: "#5cc4c4",
+	avatar3: "#e58fbd",
+	avatar4: "#6fb4ee",
+	avatar5: "#d4c07a",
+	avatar6: "#f0a070",
 } as const;
+
+/** The avatar badge colours, in order (`avatar1` to `avatar6`). */
+export const AVATAR_TONES = [
+	"avatar1",
+	"avatar2",
+	"avatar3",
+	"avatar4",
+	"avatar5",
+	"avatar6",
+] as const satisfies readonly ColorName[];
 
 export type ColorName = keyof typeof color;
 

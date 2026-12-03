@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { contrastRatio, MIN_TEXT, MIN_UI } from "../src/contrast.ts";
 import { pairs } from "../src/pairs.ts";
-import { color, colorMoreContrast } from "../src/tokens.ts";
+import { AVATAR_TONES, color, colorMoreContrast } from "../src/tokens.ts";
 
 describe("contrastRatio", () => {
 	test("matches the WCAG reference values", () => {
@@ -43,5 +43,21 @@ describe("explicit checks", () => {
 		expect(contrastRatio(colorMoreContrast.border, color.surfaceRaised)).toBeGreaterThan(
 			contrastRatio(color.border, color.surfaceRaised),
 		);
+	});
+});
+
+describe("avatar badge colours", () => {
+	test("there are six, all different, so two people rarely share a badge colour", () => {
+		const hexes = AVATAR_TONES.map((t) => color[t]);
+		expect(hexes).toHaveLength(6);
+		expect(new Set(hexes).size).toBe(6);
+	});
+
+	test("each tone is in the pair list against both surfaces and with the glyph colour, so the contrast test above covers it", () => {
+		for (const tone of AVATAR_TONES) {
+			expect(pairs.some((p) => p.fg === tone && p.bg === "bg")).toBe(true);
+			expect(pairs.some((p) => p.fg === tone && p.bg === "surfaceRaised")).toBe(true);
+			expect(pairs.some((p) => p.fg === "onBrand" && p.bg === tone && p.min === MIN_TEXT)).toBe(true);
+		}
 	});
 });

@@ -70,18 +70,49 @@ export function weekday(date: IsoDate): Weekday {
 	}
 }
 
+// Building an Intl.DateTimeFormat costs far more than using one, and a page can format thousands of moments in one
+// zone: keep one of each kind per zone. An unknown zone throws while building, so it is never kept.
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+const momentFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dayFormatter(timeZone: string): Intl.DateTimeFormat {
+	let formatter = dayFormatters.get(timeZone);
+	if (formatter === undefined) {
+		formatter = new Intl.DateTimeFormat("en-CA", {
+			timeZone,
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+		});
+		dayFormatters.set(timeZone, formatter);
+	}
+	return formatter;
+}
+
+function momentFormatter(timeZone: string): Intl.DateTimeFormat {
+	let formatter = momentFormatters.get(timeZone);
+	if (formatter === undefined) {
+		formatter = new Intl.DateTimeFormat("en-CA", {
+			timeZone,
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23",
+		});
+		momentFormatters.set(timeZone, formatter);
+	}
+	return formatter;
+}
+
 /**
  * The calendar date at `instant` in `timeZone` (an IANA name from settings, e.g. `'Europe/London'`). This is
  * the only place a moment in time becomes a date. Throws on an unknown time zone.
  */
 export function dateInZone(instant: Date, timeZone: string): IsoDate {
 	if (Number.isNaN(instant.getTime())) throw new RangeError("Invalid instant");
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(instant);
+	const parts = dayFormatter(timeZone).formatToParts(instant);
 	const part = (type: "year" | "month" | "day"): string => parts.find((p) => p.type === type)?.value ?? "";
 	return parseIsoDate(`${part("year")}-${part("month")}-${part("day")}`);
 }
@@ -99,15 +130,7 @@ export interface ZonedMoment {
  */
 export function momentInZone(instant: Date, timeZone: string): ZonedMoment {
 	if (Number.isNaN(instant.getTime())) throw new RangeError("Invalid instant");
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		hourCycle: "h23",
-	}).formatToParts(instant);
+	const parts = momentFormatter(timeZone).formatToParts(instant);
 	const part = (type: "year" | "month" | "day" | "hour" | "minute"): string =>
 		parts.find((p) => p.type === type)?.value ?? "";
 	return {
