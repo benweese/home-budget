@@ -6,21 +6,28 @@
  *
  * Who sees what: a private envelope reaches everyone but its creator as an opaque id, the name `Private`, no tag and
  * `#private` in notes (same as every read route). The trust account is not in either snapshot. A Member's snapshot
- * leaves out the bank-pull detail (the last pull of any kind and the last failure); the facts core needs to judge
- * "may be out of date" stay.
+ * carries the small pull facts only (`memberFreshness`: the last live run's time and one `trouble` flag): no mode, no
+ * login state, no bank day, no last good pull of any kind, no last failure. Settings problems go to the Admin only.
+ * The admin's phone number never leaves its Settings row: both roles get the ready-made text-message link.
  */
 
 import {
+	avatarOf,
 	HOUSEHOLD,
+	memberFreshness,
+	withTagAliases,
 	type DashboardSnapshot,
 	type Envelope,
 	type FreshnessFacts,
+	type FreshnessInput,
 	type JobHealthFacts,
+	type MemberFreshnessFacts,
 	type PartnerPerson,
 	type PartnerSnapshot,
 	type TagVocabulary,
 } from "@home-budget/core";
 import { SETTING_KEYS, settingCentsHistory, type HouseholdSettings } from "../db/settings.ts";
+import { addedFactsOf } from "./added.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { forecastInput } from "./model.ts";
@@ -33,6 +40,12 @@ export interface SnapshotInput {
 	readonly viewer: Viewer;
 	readonly settings: HouseholdSettings;
 	readonly jobHealth: JobHealthRecord;
+	/**
+	 * Ids of entries with an audit line after the one that made them (`loadChangedEntryIds`). Hand it in for the two
+	 * page reads: the snapshot then carries `added` (the facts "Recently added" reads). Left out for a write's own
+	 * check, which doesn't need them.
+	 */
+	readonly changedEntryIds?: ReadonlySet<string>;
 }
 
 const epoch = (moment: string | null | undefined): number | undefined => {
@@ -41,12 +54,12 @@ const epoch = (moment: string | null | undefined): number | undefined => {
 	return Number.isNaN(ms) ? undefined : ms;
 };
 
-/** What the bank pulls look like, as the numbers' freshness is judged. A Member gets no pull detail. */
-function pullFacts(input: SnapshotInput): FreshnessFacts {
-	const { jobHealth, settings, viewer } = input;
+/** Everything the Worker knows about the pulls, as the Admin sees it. */
+function fullPullFacts(input: SnapshotInput): FreshnessFacts {
+	const { jobHealth, settings } = input;
 	const row = jobHealth.row;
 	const live = epoch(row?.lastGoodLiveRunAt);
-	const good = viewer.role === "admin" ? epoch(row?.lastGoodPullAt) : undefined;
+	const good = epoch(row?.lastGoodPullAt);
 	return {
 		mode: settings.reconcileMode,
 		needsReauth: row?.needsRelogin ?? false,
@@ -56,18 +69,29 @@ function pullFacts(input: SnapshotInput): FreshnessFacts {
 	};
 }
 
-/** The dashboard's job-health line also knows when the last pull failed (Admin only). */
-function jobHealthFacts(input: SnapshotInput): JobHealthFacts {
-	const failed = input.viewer.role === "admin" ? epoch(input.jobHealth.row?.lastErrorAt) : undefined;
-	return { ...pullFacts(input), ...(failed === undefined ? {} : { lastFailedAt: failed }) };
+/** What the bank pulls look like, as the numbers' freshness is judged: all of it for an Admin, the small shape for a Member. */
+function pullFacts(input: SnapshotInput): FreshnessInput {
+	const facts = fullPullFacts(input);
+	if (input.viewer.role === "admin") return facts;
+	const { clock, settings } = input;
+	return memberFreshness(facts, clock.now, clock.today, settings.timeZone);
 }
 
-/** The tags a note may use: every envelope the viewer may see, and each person's tag and the household's. */
-function vocabularyFor(household: Household, privacy: Privacy): TagVocabulary {
+/** The dashboard's job-health line also knows when the last pull failed (Admin only). */
+function jobHealthFacts(input: SnapshotInput): JobHealthFacts | MemberFreshnessFacts {
+	const facts = pullFacts(input);
+	if ("trouble" in facts) return facts;
+	const failed = epoch(input.jobHealth.row?.lastErrorAt);
+	return { ...facts, ...(failed === undefined ? {} : { lastFailedAt: failed }) };
+}
+
+/**
+ * Every envelope, and each person's tag and the household's: the tags before the viewer's privacy applies. The
+ * Admin's Settings check reads this, so a private envelope's tag never counts as "nothing is tagged".
+ */
+function everyTag(household: Household): TagVocabulary {
 	return {
-		envelopes: household.envelopes
-			.filter((e) => !privacy.hides(e.id))
-			.map((e) => ({ tag: e.tag, envelopeId: e.id })),
+		envelopes: household.envelopes.map((e) => ({ tag: e.tag, envelopeId: e.id })),
 		owners: [
 			...household.people.map((p) => ({ tag: p.tag, ownerId: p.id })),
 			{ tag: HOUSEHOLD, ownerId: HOUSEHOLD },
@@ -75,8 +99,21 @@ function vocabularyFor(household: Household, privacy: Privacy): TagVocabulary {
 	};
 }
 
+/**
+ * The tags a note may use: every envelope the viewer may see, and each person's tag and the household's, with the
+ * other spellings from the `tag_aliases` Setting beside their tags (a hidden envelope's tag, and any spelling of it, never gets here).
+ */
+function vocabularyFor(household: Household, privacy: Privacy, settings: HouseholdSettings): TagVocabulary {
+	// The spellings go onto the whole vocabulary first: a spelling that repeats a hidden envelope's tag is then a clash and
+	// is skipped, so it can't put that tag's text in the viewer's list. Only then do hidden envelopes drop out.
+	const all = withTagAliases(everyTag(household), settings.tagAliases).vocabulary;
+	return { envelopes: all.envelopes.filter((e) => !privacy.hides(e.envelopeId)), owners: all.owners };
+}
+
 const peopleOf = (household: Household): PartnerPerson[] =>
-	household.people.flatMap((p) => (p.role === null ? [] : [{ id: p.id, name: p.name, role: p.role }]));
+	household.people.flatMap((p) =>
+		p.role === null ? [] : [{ id: p.id, name: p.name, role: p.role, avatar: avatarOf(p.avatar) }],
+	);
 
 /** Another person's private envelope as the viewer may know it: an opaque id and the name `Private`. */
 const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
@@ -101,8 +138,19 @@ export function partnerSnapshotOf(
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
 		...(settings.sanityCapCents === undefined ? {} : { sanityCapCents: settings.sanityCapCents }),
+		...(settings.adminSmsLink === undefined ? {} : { adminSmsLink: settings.adminSmsLink }),
 		freshness: pullFacts(input),
-		tagVocabulary: vocabularyFor(household, privacy),
+		tagVocabulary: vocabularyFor(household, privacy, settings),
+		...(input.changedEntryIds === undefined
+			? {}
+			: {
+					added: addedFactsOf({
+						entries: household.entries,
+						viewer,
+						now: clock.now,
+						changed: input.changedEntryIds,
+					}),
+				}),
 		ledger: {
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
@@ -118,8 +166,15 @@ export function partnerSnapshotOf(
 	};
 }
 
+/** The Settings problems the Admin's warnings list: what reading the rows found, and the tag spellings that clash. */
+function settingsProblemsOf(input: SnapshotInput): string[] {
+	const { household, settings } = input;
+	return [...settings.settingsProblems, ...withTagAliases(everyTag(household), settings.tagAliases).problems];
+}
+
 export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 	const { household } = input;
+	const problems = input.viewer.role === "admin" ? settingsProblemsOf(input) : [];
 	const savings = household.accounts.find((a) => a.role === "savings");
 	const savedAt = epoch(savings?.asOf);
 	return {
@@ -130,5 +185,6 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 			? {}
 			: { savings: { cents: savings.balanceCents, asOfAt: savedAt } }),
 		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
+		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 	};
 }

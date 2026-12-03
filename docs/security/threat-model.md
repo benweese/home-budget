@@ -8,9 +8,32 @@ today and what's still missing. Later work fills in the detail and adds threats 
 ## Account takeover
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
-- **Current control:** none at runtime yet (no deployed app).
-- **Gap:** sign-in through Cloudflare Access with MFA, the Access token checked on every request, server-side
-  role checks per endpoint, rate limits on sign-in and money endpoints, recovery codes for each user.
+- **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
+  an unlisted route; ADR 0018, [data model](../data-model)). Every API route but `/api/health` needs a login, the role is
+  read from the database on every request (never from the token), and the Worker verifies the Access token (next
+  section). Nothing is deployed yet, so there is no runtime sign-in yet.
+- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), rate limits on sign-in
+  and money endpoints, recovery codes for each user.
+
+## Forged or unsigned login token
+
+- **Risk:** someone calls the API directly with a made-up `Cf-Access-Jwt-Assertion` token (unsigned, signed with the
+  wrong key, another team's or application's token, expired, or with a swapped algorithm such as `none` or HS256) and
+  is treated as a household user.
+- **Current control:** the Worker verifies the token on every request outside local development: RS256 signature
+  against the keys Access publishes for the team domain (picked by `kid`, never from a URL in the token), issuer
+  equal to the team domain, audience containing this application's tag, `exp` and `nbf` with a 60 second tolerance,
+  and a `sub` that matches a known, unarchived person. Anything else is the same 401. A deployment without the two
+  settings (`TEAM_DOMAIN`, `POLICY_AUD`) refuses every sign-in. The unsigned stub login is only on with
+  `AUTH_MODE=stub`, which only the local config and tests set. Unit and route tests cover each check, with
+  generated keys and no network.
+- **Gap:** the Access application's policy and MFA live in Cloudflare and are set by hand; the config generator never
+  writes `AUTH_MODE` or `NOW_OVERRIDE` and its tests prove it, but nothing checks a deploy config written by hand
+  (deploy only with the generated one, see Deploying); the Worker is also reachable on its own URL if that is left
+  switched on: there the API (`/api/*`) answers 401 without a valid Access token, but the static app files are
+  public (they hold no household data); a stolen valid token works until it expires; no per-person revocation beyond
+  archiving the person; no stale-key fallback (fail-closed): if Cloudflare's key endpoint is down after the 10 minute
+  key cache expires, every sign-in is 401 until it returns.
 
 ## Leaked deploy token
 
@@ -38,8 +61,8 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a bug in the Worker leaks data across roles, corrupts money values or exposes errors with data in them.
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
   and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
-- **Gap:** authorization tests per endpoint and role, error responses that never carry data, encrypted
-  backups with a tested restore.
+- **Current control, roles:** authorization tests for every route and role (`roles.test.ts`, `masking.test.ts`).
+- **Gap:** error responses that never carry data, encrypted backups with a tested restore.
 
 ## Parent-domain cookie tossing
 

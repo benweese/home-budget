@@ -1,13 +1,17 @@
 import { formatMoment, formatMoney, type DashboardHome, type DashboardWidget } from "@home-budget/core";
 import type { ComponentChild } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useId, useState } from "preact/hooks";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { LayoutLink } from "../../components/LayoutLink.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { PATHS } from "../../paths.ts";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { updatedLine } from "../spend/words.ts";
 import { AddCharge } from "./AddCharge.tsx";
@@ -34,7 +38,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 				<span>{jobHealth.text}</span>
 			</p>
 			{reconcile.enabled ? (
-				<LinkButton href="/reconcile" internal>
+				<LinkButton href={PATHS.reconcile} internal>
 					{reconcile.label}
 				</LinkButton>
 			) : (
@@ -111,9 +115,11 @@ function Owed({ home }: { home: DashboardHome }) {
 }
 
 function Chart({ home }: { home: DashboardHome }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="card dash-chart-card" aria-labelledby="dash-chart-title">
-			<h2 id="dash-chart-title">{`Checking balance, next ${String(home.chart.points.length)} days`}</h2>
+		<section class="card dash-chart-card" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>{`Checking balance, next ${String(home.chart.points.length)} days`}</h2>
 			<BalanceChart chart={home.chart} />
 			<ChartNumbers chart={home.chart} />
 		</section>
@@ -121,9 +127,11 @@ function Chart({ home }: { home: DashboardHome }) {
 }
 
 function Envelopes({ home }: { home: DashboardHome }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="card dash-envelopes" aria-labelledby="dash-envelopes-title">
-			<h2 id="dash-envelopes-title">Envelopes this week</h2>
+		<section class="card dash-envelopes" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>Envelopes this week</h2>
 			{home.freshness.asOfText !== undefined && <p class="spend-asof">{home.freshness.asOfText}</p>}
 			<EnvelopeCards home={home} />
 		</section>
@@ -141,7 +149,7 @@ function Widget({
 }: {
 	widget: DashboardWidget;
 	home: DashboardHome;
-	ctrl: DashboardController;
+	ctrl: DashboardController | undefined;
 }) {
 	if (!widget.shown) return <div hidden data-reserved={widget.id} />;
 	const body = ((): ComponentChild => {
@@ -163,7 +171,7 @@ function Widget({
 			case "envelopes":
 				return <Envelopes home={home} />;
 			case "add-charge":
-				return <AddCharge ctrl={ctrl} form={home.addCharge} />;
+				return ctrl === undefined ? null : <AddCharge ctrl={ctrl} form={home.addCharge} />;
 			default:
 				return null;
 		}
@@ -172,9 +180,20 @@ function Widget({
 	return <div class={`dash-w dash-w--${widget.id}${widget.mobile ? "" : " dash-desktop-only"}`}>{body}</div>;
 }
 
-function Ready({ ctrl, home }: { ctrl: DashboardController; home: DashboardHome }) {
+/**
+ * The page once it has loaded: every widget of the layout. Without a controller (the gallery shows the states of the
+ * numbers, not the form) "Add a charge" is left out.
+ */
+export function DashboardReady({
+	ctrl,
+	home,
+}: {
+	ctrl?: DashboardController | undefined;
+	home: DashboardHome;
+}) {
 	return (
 		<>
+			<LayoutLink href={PATHS.spend}>Open Can I spend this?</LayoutLink>
 			{home.banner !== undefined && (
 				<Banner tone="caution" title={home.banner.text}>
 					<p>The numbers below show the last ones we have.</p>
@@ -213,7 +232,8 @@ export function DashboardPage({ source }: { source: DataSource }) {
 					void ctrl.start();
 				}}
 			/>
-			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} />}
+			{state.kind === "ready" && <DashboardReady ctrl={ctrl} home={state.home} />}
+			<HelpLinks />
 		</div>
 	);
 }

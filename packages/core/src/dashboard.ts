@@ -31,8 +31,16 @@ import {
 	type SetAsideAmount,
 } from "./forecast.ts";
 import { formatDay, formatMoney, formatMoment } from "./format.ts";
-import { updatedAtOf, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import {
+	isMemberFreshness,
+	updatedAtOf,
+	type Freshness,
+	type FreshnessFacts,
+	type MemberFreshnessFacts,
+	type UpdatedAt,
+} from "./freshness.ts";
 import { isInLockWindow, mortgagePot } from "./mortgage.ts";
+import { needsNoteRows } from "./payment-notes.ts";
 import {
 	partnerAdd,
 	partnerHome,
@@ -71,13 +79,19 @@ export interface SavingsFacts {
  * dashboard's own facts, so one store can serve both pages. The trust's balance is never in it.
  */
 export interface DashboardSnapshot extends PartnerSnapshot {
-	readonly freshness: JobHealthFacts;
+	/** The Admin's full facts; a Member's small shape (no mode, errors or last good pull). */
+	readonly freshness: JobHealthFacts | MemberFreshnessFacts;
 	/** The `escrow` setting, effective-dated: the mortgage pot's target. */
 	readonly escrow: readonly SetAsideAmount[];
 	/** The household savings balance; none = not connected yet. */
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly SetAsideAmount[];
+	/**
+	 * Settings problems the Worker found that core can't (a tag-spellings list it couldn't read), in plain words. The
+	 * Admin's line lists them; a Member's snapshot leaves them out.
+	 */
+	readonly settingsProblems?: readonly string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -130,15 +144,44 @@ export function dashboardLayout(role: "admin" | "member"): readonly DashboardWid
 // ---------------------------------------------------------------------------------------------------------------
 // Verdict
 
-export type VerdictTone = "good" | "tight" | "bad";
-export type VerdictIcon = "check" | "alert" | "cross";
+export type VerdictTone = "good" | "tight" | "bad" | "neutral";
+export type VerdictIcon = "check" | "alert" | "cross" | "question";
+
+/**
+ * The headline when there is nothing to judge yet: no word that claims a verdict (neither "okay" nor "not okay"), a
+ * question mark, and the reason says what is missing. See {@link noVerdictReason}.
+ */
+export const NO_VERDICT: {
+	readonly tone: "neutral";
+	readonly headline: string;
+	readonly icon: "question";
+} = { tone: "neutral", headline: "Nothing to judge yet", icon: "question" };
+
+/**
+ * Why there is no verdict: the bank was never read, no live pull has worked yet (only dry-run pulls have), or no
+ * paycheck is set up (a forecast of bills alone says nothing).
+ */
+export type NoVerdictCause = "never-read" | "no-live-pull" | "no-paycheck";
+
+/** The plain words for {@link NoVerdictCause}: what is missing and what to do about it. */
+export function noVerdictReason(cause: NoVerdictCause): string {
+	switch (cause) {
+		case "never-read":
+			return "The bank hasn't been read yet, so there is nothing to judge. This fills in after the first bank pull.";
+		case "no-live-pull":
+			return "No live bank pull has worked yet, so there is nothing to judge. A pull that only reports (dry-run) doesn't update the numbers.";
+		case "no-paycheck":
+			return "No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.";
+	}
+}
 
 /** The tone, the words and the icon for the number of days the balance ends below zero. Words and icon, never colour alone. */
-export function dashboardVerdict(belowZeroDays: number): {
-	readonly tone: VerdictTone;
-	readonly headline: string;
-	readonly icon: VerdictIcon;
-} {
+export function dashboardVerdict(
+	belowZeroDays: number,
+):
+	| { readonly tone: "good"; readonly headline: string; readonly icon: "check" }
+	| { readonly tone: "tight"; readonly headline: string; readonly icon: "alert" }
+	| { readonly tone: "bad"; readonly headline: string; readonly icon: "cross" } {
 	if (belowZeroDays === 0) return { tone: "good", headline: "You're okay", icon: "check" };
 	if (belowZeroDays <= TIGHT_MAX_DAYS) return { tone: "tight", headline: "It's tight", icon: "alert" };
 	return { tone: "bad", headline: "Not okay", icon: "cross" };
@@ -150,6 +193,8 @@ export interface DashboardVerdictView {
 	readonly icon: VerdictIcon;
 	/** In plain words: why. */
 	readonly reason: string;
+	/** Set when the tone is "neutral": what is missing. The two day counts below are then only facts, not a verdict. */
+	readonly noVerdict?: NoVerdictCause;
 	/** Days from today on that end below zero. */
 	readonly belowZeroDays: number;
 	/** Days from today on that end under the cushion (strictly). */
@@ -158,9 +203,15 @@ export interface DashboardVerdictView {
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
-function verdictOf(forecast: Forecast, cushionCents: number): DashboardVerdictView {
+function verdictOf(
+	forecast: Forecast,
+	cushionCents: number,
+	noVerdict: NoVerdictCause | undefined,
+): DashboardVerdictView {
 	const belowZeroDays = daysUnder(forecast, 0).length;
 	const underCushionDays = daysUnder(forecast, cushionCents).length;
+	if (noVerdict !== undefined)
+		return { ...NO_VERDICT, reason: noVerdictReason(noVerdict), noVerdict, belowZeroDays, underCushionDays };
 	const low = scariestDay(forecast);
 	const reason =
 		belowZeroDays === 0
@@ -252,7 +303,14 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 				dimmed,
 			};
 	return [
-		{ id: "checking", label: "Checking today", value: formatMoney(numbers.checkingCents), sub: "", dimmed },
+		{
+			id: "checking",
+			label: "Checking today",
+			value: formatMoney(numbers.checkingCents),
+			// The bank's posted balance beside it: today's end-of-day number is that less what hasn't posted and the reserves.
+			sub: `In the bank: ${formatMoney(numbers.inBankCents)}`,
+			dimmed,
+		},
 		{
 			id: "scariest",
 			label: "Scariest day",
@@ -411,14 +469,76 @@ export interface JobHealthLine {
 	readonly reconcile: { readonly label: string; readonly enabled: boolean; readonly disabledReason?: string };
 }
 
+/** A Member's line is only ever one of these three; the numbers behind it stay on the server. */
+const memberLine = (level: "ok" | "late" | "stale"): string =>
+	level === "ok"
+		? "Bank numbers are up to date."
+		: level === "late"
+			? "Bank numbers are a little late."
+			: "Bank numbers may be out of date.";
+
+/**
+ * What a Member is told about the bank pulls: up to date, a little late or may be out of date. Nothing about modes,
+ * logins, failures, counts or the last good pull (the `Updated` line and the stale banner carry the one time she sees).
+ */
+function memberJobHealthOf(
+	freshness: Freshness,
+	lastLiveOkAt: number | undefined,
+	now: Date,
+	isAdmin: boolean,
+	adminName: string,
+): JobHealthLine {
+	const hoursAgo = lastLiveOkAt === undefined ? undefined : (now.getTime() - lastLiveOkAt) / 3_600_000;
+	const level = freshness.stale
+		? "stale"
+		: hoursAgo !== undefined && hoursAgo >= JOB_HEALTH_MAX_HOURS
+			? "late"
+			: "ok";
+	return {
+		ok: level === "ok",
+		icon: level === "ok" ? "check" : "alert",
+		text: memberLine(level),
+		warnings: level === "ok" ? [] : [memberLine(level)],
+		reconcile: isAdmin
+			? { label: "Reconcile", enabled: true }
+			: {
+					label: "Reconcile",
+					enabled: false,
+					disabledReason: `Only ${adminName} can open the Reconcile page.`,
+				},
+	};
+}
+
+/** The text of the set-aside warning (the check below and its tests share it). */
+export const SET_ASIDE_MISSING = "The mortgage set-aside amount isn't filled in. Add it in Settings.";
+
+/**
+ * Problems with the Settings rows, in plain words, for the Admin's warnings: the mortgage set-aside must be filled in,
+ * which is a row in force today holding an amount above zero (cents are whole numbers: the forecast refuses anything else) (the forecast and the mortgage pot both
+ * read it), plus whatever the Worker found that core can't see.
+ */
+export function settingsProblems(snapshot: DashboardSnapshot, today: IsoDate): string[] {
+	const setAside = amountInForce(snapshot.ledger.setAside, today);
+	return [
+		...(setAside === undefined || setAside <= 0 ? [SET_ASIDE_MISSING] : []),
+		...(snapshot.settingsProblems ?? []),
+	];
+}
+
 function jobHealthOf(
 	snapshot: DashboardSnapshot,
+	freshness: Freshness,
 	now: Date,
 	today: IsoDate,
 	isAdmin: boolean,
 	adminName: string,
 ): JobHealthLine {
 	const facts = snapshot.freshness;
+	// A Member's line is the same whichever shape of facts arrived: the page never relies on the server to hide detail.
+	// (An Admin handed the small facts, which the Worker never does, gets the same plain line with Reconcile on.)
+	if (!isAdmin || isMemberFreshness(facts)) {
+		return memberJobHealthOf(freshness, facts.lastLiveOkAt, now, isAdmin, adminName);
+	}
 	const goodAt =
 		facts.lastLiveOkAt === undefined
 			? facts.lastGoodPullAt
@@ -438,6 +558,7 @@ function jobHealthOf(
 			? [`No bank pull has worked in ${String(hoursAgo)} hours.`]
 			: []),
 		...(failed ? ["The latest bank pull failed."] : []),
+		...settingsProblems(snapshot, today),
 	];
 	const last = lastGood === undefined ? undefined : `last good pull ${formatMoment(lastGood)}`;
 	const ok = warnings.length === 0;
@@ -450,13 +571,7 @@ function jobHealthOf(
 		warnings,
 		...(lastGood === undefined ? {} : { lastGood }),
 		...(hoursAgo === undefined ? {} : { hoursAgo }),
-		reconcile: isAdmin
-			? { label: "Reconcile", enabled: true }
-			: {
-					label: "Reconcile",
-					enabled: false,
-					disabledReason: `Only ${adminName} can open the Reconcile page.`,
-				},
+		reconcile: { label: "Reconcile", enabled: true },
 	};
 }
 
@@ -568,6 +683,23 @@ export interface DashboardHome {
 	readonly addCharge: AddChargeForm;
 }
 
+/**
+ * Whether there is nothing to judge (MR-101). The bank comes first: no live run has ever worked ("no-live-pull" when
+ * only dry-run pulls have, else "never-read"; Partner's small facts can't tell them apart). Then a household with no
+ * payday in the forecast (the Next payday tile's own rule) and money in the bank today. One that is already
+ * overdrawn today keeps its real verdict, whatever its income.
+ */
+function noVerdictOf(
+	liveRead: boolean,
+	facts: JobHealthFacts | MemberFreshnessFacts,
+	hasPayday: boolean,
+	checkingCents: number,
+): NoVerdictCause | undefined {
+	if (!liveRead)
+		return !isMemberFreshness(facts) && facts.lastGoodPullAt !== undefined ? "no-live-pull" : "never-read";
+	return !hasPayday && checkingCents >= 0 ? "no-paycheck" : undefined;
+}
+
 /** Everything the dashboard shows, at `now`. Throws when the snapshot's viewer or admin isn't among its people. */
 export function dashboardHome(snapshot: DashboardSnapshot, now: Date): DashboardHome {
 	// Partner's home already knows who the viewer and admin are, the envelope cards and the freshness.
@@ -587,12 +719,18 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		mortgage: mortgageFacts(forecast, snapshot.escrow),
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");
+	const noVerdict = noVerdictOf(
+		home.freshness.updated !== undefined,
+		snapshot.freshness,
+		payDay !== undefined,
+		numbers.checkingCents,
+	);
 	return {
 		today,
 		viewer,
 		admin,
 		layout: dashboardLayout(viewer.isAdmin ? "admin" : "member"),
-		verdict: verdictOf(forecast, snapshot.cushionCents),
+		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
 		...(stale
 			? {
@@ -603,8 +741,12 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 					},
 				}
 			: {}),
-		jobHealth: jobHealthOf(snapshot, now, today, viewer.isAdmin, admin.name),
-		needsNote: needsNoteOf(home.needsNote.length, viewer.isAdmin, partner?.name),
+		jobHealth: jobHealthOf(snapshot, home.freshness, now, today, viewer.isAdmin, admin.name),
+		needsNote: needsNoteOf(
+			needsNoteRows(snapshot.ledger.entries, today).length,
+			viewer.isAdmin,
+			partner?.name,
+		),
 		tiles: tilesOf(numbers, stale),
 		numbers,
 		savings: savingsOf(snapshot, today),

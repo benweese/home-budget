@@ -6,6 +6,7 @@
  */
 
 import {
+	canUndo,
 	dashboardAddCharge,
 	partnerAdd,
 	partnerMove,
@@ -13,20 +14,29 @@ import {
 	type PartnerAddResult,
 	type SpendRequest,
 } from "@home-budget/core";
+import type { PartnerAddAnswer } from "@home-budget/core/wire";
 import {
 	entryRequestSchema,
 	moveBodySchema,
 	moveResultSchema,
 	noteBodySchema,
+	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
 	dashboardSnapshotSchema,
+	undoBodySchema,
+	undoResultSchema,
+	type UndoResult,
 } from "@home-budget/core/wire";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Db } from "../../db/index.ts";
+import * as t from "../../db/schema.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
+import { addedSince, loadChangedEntryIds } from "../added.ts";
+import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
 import { loadJobHealth } from "../reconcile-data.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
@@ -44,10 +54,33 @@ import {
 } from "../writes.ts";
 
 /** Everything a snapshot needs, read fresh. */
-async function readInput(db: Db, clock: Clock, viewer: Viewer): Promise<SnapshotInput> {
-	const [household, jobHealth] = await Promise.all([loadHousehold(db), loadJobHealth(db)]);
-	return { household, clock, viewer, settings: settingsOn(household, clock), jobHealth };
+async function readInput(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	options: { readonly withAdded?: boolean } = {},
+): Promise<SnapshotInput> {
+	const [household, jobHealth, changedEntryIds] = await Promise.all([
+		loadHousehold(db),
+		loadJobHealth(db),
+		options.withAdded === true ? loadChangedEntryIds(db, addedSince(clock.now)) : undefined,
+	]);
+	return {
+		household,
+		clock,
+		viewer,
+		settings: settingsOn(household, clock),
+		jobHealth,
+		...(changedEntryIds === undefined ? {} : { changedEntryIds }),
+	};
 }
+
+/**
+ * Add it's answer as the page gets it: a write names the entry it made (`entry-<requestId>`, also for a repeat). Checked on the
+ * way out against the schema the page parses with, so a bad one is a server error here, never a broken page there.
+ */
+const withEntryId = (result: PartnerAddResult, entryId: string): PartnerAddAnswer =>
+	partnerAddAnswerSchema.parse(result.kind === "write" ? { ...result, entryId } : result);
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 const NOT_AVAILABLE = ["That isn't available right now. Reload the page."];
@@ -70,20 +103,20 @@ export function safely<R extends { readonly kind: string }>(
 
 /** A write's body is a few fields: anything past 16 KB is refused before it is read (413, in the one error shape). */
 const BODY_LIMIT_BYTES = 16 * 1024;
-const smallBody = bodyLimit({
+export const smallBody = bodyLimit({
 	maxSize: BODY_LIMIT_BYTES,
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
 });
 
 export const pageRoutes = new Hono<AppEnv>()
 	.get("/snapshot/partner", validate("query", emptyQuery), async (c) => {
-		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
 		// Checked on the way out: the page parses the same schema, so what leaves is what it accepts.
 		return c.json(partnerSnapshotSchema.parse(partnerSnapshotOf(input)));
 	})
 
 	.get("/snapshot/dashboard", validate("query", emptyQuery), async (c) => {
-		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
 		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
 	})
 
@@ -96,7 +129,7 @@ export const pageRoutes = new Hono<AppEnv>()
 		const clock = c.get("clock");
 		const id = entryIdFor(body.requestId);
 		const first = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-		if (first !== undefined) return c.json(first);
+		if (first !== undefined) return c.json(withEntryId(first, id));
 		if (await usedByOtherRoute(db, "envelope_moves", moveIdFor(body.requestId))) throw USED;
 
 		const input = await readInput(db, clock, viewer);
@@ -118,10 +151,10 @@ export const pageRoutes = new Hono<AppEnv>()
 		} catch (error) {
 			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
 			const raced = await replayOf(db, "entries", id, viewer, partnerAddResultSchema);
-			if (raced !== undefined) return c.json(raced);
+			if (raced !== undefined) return c.json(withEntryId(raced, id));
 			throw error;
 		}
-		return c.json(result);
+		return c.json(withEntryId(result, id));
 	})
 
 	// Needs a note: only the note changes. The note core builds is re-made from the real (unmasked) row so another
@@ -161,6 +194,80 @@ export const pageRoutes = new Hono<AppEnv>()
 				throw new ApiError(409, "conflict", "That payment changed while you were saving. Reload the page.");
 			}
 			return c.json(seen);
+		},
+	)
+
+	// Undo after Add it: archives the entry (and the move a pull made) while it is unlocked and untouched, for the person
+	// who added it or the admin. A refusal is 200 data in words (like a `problem`), and writes nothing. Idempotent on the
+	// request id: a repeat gets the first answer.
+	.post(
+		"/entries/:id/undo",
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
+			if (first !== undefined) return c.json(first);
+			const refuse = (
+				reason: Extract<UndoResult, { kind: "refused" }>["reason"],
+				message: string,
+			): UndoResult => ({
+				kind: "refused",
+				reason,
+				message,
+			});
+			const row = await db.select().from(t.entries).where(eq(t.entries.id, id)).get();
+			const verdict = canUndo(
+				row === undefined
+					? undefined
+					: {
+							id: row.id,
+							source: row.source,
+							status: row.status,
+							confirmed: row.confirmed,
+							createdBy: row.createdBy,
+							createdAt: row.createdAt,
+							updatedAt: row.updatedAt,
+							archived: row.archivedAt !== null,
+							changedSince: await changedSinceAdd(db, id),
+						},
+				viewer,
+			);
+			if (!verdict.ok || row === undefined) {
+				const reason = verdict.ok ? "not-found" : verdict.reason;
+				return c.json(
+					refuse(reason, verdict.ok ? "That entry isn't there. Reload the page." : verdict.message),
+				);
+			}
+			const moveId = await pullMoveOf(db, id);
+			const movedBack = moveId !== undefined;
+			const answer: UndoResult = {
+				kind: "undone",
+				entryId: id,
+				movedBack,
+				message: movedBack
+					? "Undone. The entry and the move between envelopes are archived, not deleted."
+					: "Undone. The entry is archived, not deleted.",
+			};
+			const done = await persistUndo(db, {
+				entryId: id,
+				updatedAt: row.updatedAt,
+				requestId,
+				viewer,
+				clock,
+				moveId,
+				answer,
+			});
+			if (done) return c.json(answer);
+			// Lost a race: the same request arriving twice at once gets the first answer; anything else changed first.
+			const raced = await replayByRequest(db, id, requestId, viewer, undoResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			return c.json(refuse("changed", "This one changed while you were undoing it. Reload the page."));
 		},
 	)
 

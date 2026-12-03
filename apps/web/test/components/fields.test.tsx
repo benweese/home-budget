@@ -49,3 +49,34 @@ test("a select is a native, labelled combobox and reports changes", async () => 
 	await userEvent.selectOptions(select, "monthly");
 	expect(onChange).toHaveBeenCalledWith("monthly");
 });
+
+const PICKS = [
+	{ value: "", label: "Pick one" },
+	{ value: "a", label: "A" },
+];
+
+test("a select's live region exists before an error appears, and it isn't marked invalid until then", () => {
+	const root = mount(<SelectField label="From" value="" options={PICKS} onChange={() => {}} />);
+	expect(root.querySelector("[aria-live='polite']")).not.toBeNull();
+	expect(root.querySelector("select")?.hasAttribute("aria-invalid")).toBe(false);
+});
+
+test("a select with an error is marked invalid and described by the hint and the error", () => {
+	const root = mount(
+		<SelectField
+			label="To"
+			hint="Where it goes."
+			value=""
+			options={PICKS}
+			onChange={() => {}}
+			error="Pick one."
+		/>,
+	);
+	const select = root.querySelector("select");
+	expect(select?.getAttribute("aria-invalid")).toBe("true");
+	const described = (select?.getAttribute("aria-describedby") ?? "")
+		.split(" ")
+		.map((id) => document.getElementById(id)?.textContent);
+	expect(described).toEqual(["Where it goes.", "Pick one."]);
+	expect(root.querySelector("[aria-live='polite']")?.textContent).toBe("Pick one.");
+});

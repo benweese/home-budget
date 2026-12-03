@@ -15,7 +15,8 @@ import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
-import type { FreshnessFacts } from "./freshness.ts";
+import { AVATAR_KEYS } from "./avatars.ts";
+import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
 import type {
 	AddPlan,
 	AdminText,
@@ -33,8 +34,16 @@ import type {
 	SaveNoteRequest,
 	SaveNoteResult,
 } from "./partner.ts";
+import { SMS_LINK_START } from "./partner.ts";
+import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
+import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
+import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
+import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
+
 import type { TagVocabulary } from "./tags.ts";
+
+export type { UndoResult };
 
 // No generated code: the app's CSP forbids `eval`, and Zod would otherwise probe for it with a caught `new Function("")`
 // that the browser still reports as a violation. Set before any schema below is built (`test/csp-eval.test.ts` in the app).
@@ -161,7 +170,18 @@ const freshnessFacts = {
 	bankDate: opt(isoDateSchema),
 };
 
-const freshness: z.ZodType<FreshnessFacts> = z.object(freshnessFacts);
+/** What a Member's snapshot carries about the bank pulls: one flag and the last live run. Nothing else is allowed. */
+const memberFreshnessFacts = {
+	trouble: z.boolean(),
+	lastLiveOkAt: opt(z.number().int()),
+};
+
+// The Member shape can't be forced by this union: the wire doesn't know the viewer's role, so an Admin-shaped object is
+// valid for anyone. The Worker tests pin what each role is actually sent.
+const freshness: z.ZodType<FreshnessInput> = z.union([
+	z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
+	z.object(freshnessFacts) satisfies z.ZodType<FreshnessFacts>,
+]);
 
 const tagVocabulary: z.ZodType<TagVocabulary> = z.object({
 	envelopes: z.array(z.object({ tag: text, envelopeId: id })),
@@ -172,6 +192,19 @@ const person: z.ZodType<PartnerPerson> = z.object({
 	id,
 	name: text,
 	role: z.enum(["admin", "member"]),
+	avatar: z.enum(AVATAR_KEYS).nullable(),
+});
+
+/** A moment as the Worker writes it: an ISO date and time with its zone. */
+const momentSchema = z.iso.datetime({ offset: true });
+
+const addedFact: z.ZodType<AddedFact> = z.object({
+	entryId: id,
+	addedBy: id,
+	addedAt: momentSchema,
+	updatedAt: momentSchema,
+	confirmed: z.boolean(),
+	changedSince: opt(z.boolean()),
 });
 
 const partnerFields = {
@@ -180,8 +213,13 @@ const partnerFields = {
 	timeZone: text,
 	cushionCents: centsSchema,
 	sanityCapCents: opt(centsSchema),
-	adminPhone: opt(text),
+	adminSmsLink: opt(z.string().regex(SMS_LINK_START)),
 	tagVocabulary,
+	added: opt(
+		z.array(addedFact).refine((facts) => new Set(facts.map((f) => f.entryId)).size === facts.length, {
+			error: "Each entry may appear once in the added list.",
+		}),
+	),
 	ledger: z.object({
 		openingCents: centsSchema,
 		entries: z.array(forecastEntry),
@@ -201,19 +239,32 @@ export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
 /** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
 export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
 	...partnerFields,
-	freshness: z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
+	freshness: z.union([
+		z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
+		z.object({ ...freshnessFacts, lastFailedAt: opt(z.number().int()) }),
+	]),
 	escrow: z.array(setAsideAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
+	settingsProblems: opt(z.array(text)),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Write requests (what the app sends)
 
+/**
+ * The longest request id. Row ids are made from it (`entry-<requestId>` is the id the lists and Add it's answer carry, and ids
+ * stop at 64 characters), so the id stops at 64 less the 6 of `entry-`: a longer one would write and then fail every read.
+ */
+export const MAX_REQUEST_ID_LENGTH = 58;
+
 /** A request id: the app makes a fresh one per press, and a retry of the same press reuses it. */
 export const requestIdSchema: z.ZodType<string> = z
 	.string()
-	.regex(/^[A-Za-z0-9_-]{8,64}$/, { error: "Use 8 to 64 letters, digits, - or _." });
+	// The 58 below is MAX_REQUEST_ID_LENGTH (a literal pattern, so the linter can see it is safe); a test holds the two together.
+	.regex(/^[A-Za-z0-9_-]{8,58}$/, {
+		error: `Use 8 to ${String(MAX_REQUEST_ID_LENGTH)} letters, digits, - or _.`,
+	});
 
 const spendFields = {
 	amountCents: requestCentsSchema,
@@ -349,6 +400,21 @@ export const partnerAddResultSchema: z.ZodType<PartnerAddResult> = z.union([
 	problemResult,
 ]);
 
+/**
+ * What `POST /api/entries` answers when it wrote an Add it: core's `write` result plus the id of the entry it made
+ * (`entry-<requestId>`), so the page can offer Undo straight away. The stored answer (what a repeat gets back) has no id:
+ * the Worker adds it on the way out, the same for the first answer and a repeat.
+ */
+export type PartnerAddAnswer =
+	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
+	| Exclude<PartnerAddResult, { kind: "write" }>;
+
+export const partnerAddAnswerSchema: z.ZodType<PartnerAddAnswer> = z.union([
+	z.object({ kind: z.literal("write"), plan: addPlan, message: text, entryId: opt(id) }),
+	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
+	problemResult,
+]);
+
 export const addChargeResultSchema: z.ZodType<AddChargeResult> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
 	problemResult,
@@ -363,3 +429,135 @@ export const moveResultSchema: z.ZodType<MoveResult> = z.union([
 	z.object({ kind: z.literal("write"), move: envelopeMove, message: text }),
 	problemResult,
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Undo after Add it, and the Reconcile page's buttons
+
+/** `POST /api/entries/:id/undo`: the entry is in the path; the request id makes a retry of one press write once. */
+export const undoBodySchema = z.object({ requestId: requestIdSchema }).strict();
+
+export const undoResultSchema: z.ZodType<UndoResult> = z.union([
+	z.object({ kind: z.literal("undone"), entryId: id, movedBack: z.boolean(), message: text }),
+	z.object({ kind: z.literal("refused"), reason: z.enum(UNDO_REFUSALS), message: text }),
+]);
+
+/** A Reconcile item kind, as the page names it. */
+export const reconcileItemKindSchema = z.enum(RECONCILE_ITEM_KINDS);
+
+/** A Reconcile button. */
+export const reconcileActionSchema = z.enum(RECONCILE_ACTIONS);
+
+/** `POST /api/reconcile/actions`: one button on one item (`itemId` is `<kind>:<entry id>`), with its request id. */
+export const reconcileActionBodySchema = z
+	.object({ itemId: z.string().min(3).max(100), action: reconcileActionSchema, requestId: requestIdSchema })
+	.strict();
+
+/** What a button answers: done (with the words to show), or why it can't be, in words. */
+export type ReconcileActionResult =
+	| {
+			readonly kind: "done";
+			readonly itemId: string;
+			readonly action: ReconcileAction;
+			readonly message: string;
+	  }
+	| { readonly kind: "refused"; readonly message: string };
+
+export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.union([
+	z.object({ kind: z.literal("done"), itemId: z.string(), action: reconcileActionSchema, message: text }),
+	z.object({ kind: z.literal("refused"), message: text }),
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the Reconcile page reads (admin only)
+
+const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
+	id,
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	previousAmountCents: centsSchema.nullable(),
+	note: text,
+	status: z.enum(["planned", "charged", "pending", "posted"]),
+	createdBy: id.nullable(),
+});
+
+const itemFields = {
+	id: z.string(),
+	entryId: id,
+	actions: z.array(reconcileActionSchema),
+	entry: reconcileEntry,
+};
+
+/** A real IANA zone name (what `Intl` can format in), so a bad one is a "couldn't load" and never a throw while drawing. */
+const timeZoneSchema = z
+	.string()
+	.min(1)
+	.max(64)
+	.refine((zone) => {
+		try {
+			new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+			return true;
+		} catch {
+			return false;
+		}
+	}, "Not a time zone");
+
+const runFacts = z.object({
+	id,
+	startedAt: momentSchema,
+	mode: z.enum(["live", "dry-run"]),
+	outcome: z.enum(["ok", "error", "needs-relogin"]),
+	matched: z.number().int().nonnegative(),
+	amountDiffers: z.number().int().nonnegative(),
+	missing: z.number().int().nonnegative(),
+	extra: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+	added: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	balanceDiffCents: centsSchema.nullable(),
+});
+
+/**
+ * What the Reconcile page reads: the settings' mode, every run and pull, and what needs the admin. The server's own
+ * answer carries more (the raw error text, the run's window); a schema that isn't strict drops what the page never reads.
+ */
+export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
+	timeZone: timeZoneSchema,
+	mode: z.enum(["live", "dry-run", "off"]),
+	runs: z.array(runFacts),
+	pulls: z.array(
+		z.object({
+			id,
+			runId: id,
+			accountRole: z.enum(["checking", "savings", "trust"]),
+			pulledAt: momentSchema,
+			ok: z.boolean(),
+			itemCount: z.number().int().nonnegative(),
+			pendingCount: z.number().int().nonnegative(),
+			bankUpdatedOn: isoDateSchema.nullable(),
+		}),
+	),
+	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	needsAdmin: z.object({
+		amountDiffers: z.array(reconcileEntry),
+		dropAsks: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("drop-ask"),
+				vanishedOn: isoDateSchema,
+				days: z.number().int(),
+			}),
+		),
+		didntPost: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("didnt-post"),
+				origin: isoDateSchema,
+				businessDays: z.number().int(),
+				paycheck: z.boolean(),
+			}),
+		),
+		notAtBank: z.array(
+			z.object({ ...itemFields, kind: z.literal("not-at-bank"), daysAgo: z.number().int() }),
+		),
+	}),
+});

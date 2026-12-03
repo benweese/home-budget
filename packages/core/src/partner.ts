@@ -25,7 +25,9 @@ import {
 import { envelopeWeek } from "./weeks.ts";
 import { newTypedEntry, type EntryStatus } from "./entries.ts";
 import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./forecast.ts";
-import { judgeFreshness, type Freshness, type FreshnessFacts, type UpdatedAt } from "./freshness.ts";
+import { judgeFreshness, type Freshness, type FreshnessInput, type UpdatedAt } from "./freshness.ts";
+import type { AvatarKey } from "./avatars.ts";
+import type { AddedFact } from "./recently-added.ts";
 import { formatDay, formatMoney } from "./format.ts";
 import {
 	needsNoteRows,
@@ -57,6 +59,8 @@ export interface PartnerPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly role: "admin" | "member";
+	/** One of the built-in avatar keys; null = show the person's initials. Never an image. */
+	readonly avatar: AvatarKey | null;
 }
 
 /**
@@ -72,11 +76,20 @@ export interface PartnerSnapshot {
 	readonly cushionCents: number;
 	/** A purchase this size or bigger can't be added from the page; none = no limit. */
 	readonly sanityCapCents?: number;
-	/** The admin's number for "Text <admin>"; none = no sms link (the message can still be copied). */
-	readonly adminPhone?: string;
-	readonly freshness: FreshnessFacts;
+	/**
+	 * The ready-made start of the text-message link for "Text <admin>": `sms:<number>?&body=`, with the message put on the
+	 * end (`smsHref`). The number is never a field of its own. None = no link (the message can still be copied).
+	 */
+	readonly adminSmsLink?: string;
+	/** A Member gets the small shape (`MemberFreshnessFacts`): no mode, errors or last good pull. */
+	readonly freshness: FreshnessInput;
 	/** The envelope and owner tags a note may use. */
 	readonly tagVocabulary: TagVocabulary;
+	/**
+	 * The entries people added through the app lately (who, when, untouched since?): what "Recently added" and Undo
+	 * read. Left out when the source has none.
+	 */
+	readonly added?: readonly AddedFact[];
 	readonly ledger: Omit<ForecastInput, "today">;
 }
 
@@ -93,10 +106,19 @@ interface Context {
 	readonly open: readonly Envelope[];
 }
 
+/**
+ * The household's admin: the first person with the admin role, with the name trimmed. Partner's page and the Help pages
+ * both use this, so they always name the same person.
+ */
+function firstAdmin(people: readonly PartnerPerson[]): PartnerPerson | undefined {
+	const admin = people.find((p) => p.role === "admin");
+	return admin === undefined ? undefined : { ...admin, name: admin.name.trim() };
+}
+
 function contextOf(snapshot: PartnerSnapshot, now: Date): Context {
 	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
 	if (viewer === undefined) throw new RangeError(`The snapshot has no person ${snapshot.viewerId}`);
-	const admin = snapshot.people.find((p) => p.role === "admin");
+	const admin = firstAdmin(snapshot.people);
 	if (admin === undefined) throw new RangeError("The snapshot has no admin");
 	const today = dateInZone(now, snapshot.timeZone);
 	const envelopes = snapshot.ledger.envelopes.filter((e) => isOpenOn(e, today));
@@ -145,17 +167,70 @@ export interface AdminText {
 	readonly smsHref?: string;
 }
 
-/** An sms link for a number and a message; none when the number isn't a phone number. */
-export function smsHref(phone: string | undefined, message: string): string | undefined {
+/** What a link made by {@link smsLinkFor} looks like: the page data is checked against it. */
+export const SMS_LINK_START = /^sms:\+?\d{7,15}\?&body=$/;
+
+/**
+ * The start of a text-message link for a phone number (`sms:<number>?&body=`), or none when the value isn't a phone
+ * number: 7 to 15 digits, a leading + allowed, spaces and punctuation ignored, no letters. The Worker makes it from
+ * the Settings row, so the page data never carries the bare number.
+ */
+export function smsLinkFor(phone: string | undefined): string | undefined {
+	// Letters (an "ext", a word) mean it isn't just a number: stripping them would run an extension into the digits.
+	if (/[a-z]/i.test(phone ?? "")) return undefined;
 	const digits = (phone ?? "").replace(/[^\d+]/g, "");
-	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=${encodeURIComponent(message)}` : undefined;
+	return /^\+?\d{7,15}$/.test(digits) ? `sms:${digits}?&body=` : undefined;
+}
+
+/** A finished sms link: the ready-made start with the message (URL-encoded) on the end; none without a start. */
+export function smsHref(link: string | undefined, message: string): string | undefined {
+	return link === undefined ? undefined : `${link}${encodeURIComponent(message)}`;
 }
 
 function adminText(ctx: Context, message: string): AdminText | undefined {
 	// The admin on Partner's page is asking themselves: nobody to text.
 	if (ctx.viewer.id === ctx.admin.id) return undefined;
-	const href = smsHref(ctx.snapshot.adminPhone, message);
+	const href = smsHref(ctx.snapshot.adminSmsLink, message);
 	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
+}
+
+/** What the pages say when the household has no named admin (or the name is blank): "the admin". */
+export const ADMIN_FALLBACK_NAME = "the admin";
+
+/**
+ * What the Help and Emergency pages need to know about people: who the admin is (by name, from settings), who is
+ * looking, and the "Text <admin>" link. The pages' own words are fixed text; only these facts vary.
+ */
+export interface PartnerHelp {
+	/** `known` is false when the household names no admin (or a blank one): the name is then {@link ADMIN_FALLBACK_NAME}. */
+	readonly admin: { readonly id: string | undefined; readonly name: string; readonly known: boolean };
+	readonly viewer: { readonly id: string; readonly name: string | undefined; readonly isAdmin: boolean };
+	/** The text-message link for a Member; none for any admin (nobody to text) or when no admin is named. */
+	readonly textAdmin?: AdminText;
+}
+
+/**
+ * The facts for Help and Emergency. Never throws: these are the pages someone opens when things look wrong, so a
+ * snapshot with no admin or an unknown viewer still answers (with "the admin", and no text link).
+ */
+export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
+	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+	const viewerFacts = { id: snapshot.viewerId, name: viewer?.name, isAdmin: viewer?.role === "admin" };
+	const admin = firstAdmin(snapshot.people);
+	if (admin === undefined || admin.name === "") {
+		return { admin: { id: undefined, name: ADMIN_FALLBACK_NAME, known: false }, viewer: viewerFacts };
+	}
+	const { name } = admin;
+	const message = `Hi ${name}, I need help with the budget app.`;
+	const href = smsHref(snapshot.adminSmsLink, message);
+	return {
+		admin: { id: admin.id, name, known: true },
+		viewer: viewerFacts,
+		// The Help pages promise no Text button to any admin, so none is given (a second admin asks the first in person).
+		...(viewerFacts.isAdmin
+			? {}
+			: { textAdmin: { label: `Text ${name}`, message, ...(href === undefined ? {} : { smsHref: href }) } }),
+	};
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -189,6 +264,25 @@ export interface EnvelopeOption {
 	readonly label: string;
 }
 
+/** One envelope the move form offers: a weekly envelope open today that this viewer may use. */
+export interface MoveOption {
+	readonly value: string;
+	/** "Private" is never offered (another person's private envelope is left out), so this is always a real name. */
+	readonly label: string;
+	/** "$127.60 left", "$20.00 over" or "Not set up": the card's words, so From can say what it has. */
+	readonly leftText: string;
+	/** What's left (≥ 0); none when no amount is set. */
+	readonly leftCents?: number;
+}
+
+/** What the move form needs: the envelopes to pick from, and the week a move is made in. */
+export interface MoveForm {
+	/** Open weekly envelopes the viewer may use, in the cards' order. Fewer than two: nothing to move between. */
+	readonly options: readonly MoveOption[];
+	/** This week: a move is always for the week it is made in. */
+	readonly week: { readonly start: IsoDate; readonly end: IsoDate };
+}
+
 export interface PartnerHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
@@ -215,6 +309,8 @@ export interface PartnerHome {
 	};
 	/** "No envelope" first, then every open envelope in the cards' order, except another person's private one. */
 	readonly envelopeOptions: readonly EnvelopeOption[];
+	/** The "Move money" form: weekly envelopes she may use (never another person's private one) and this week. */
+	readonly moveForm: MoveForm;
 	readonly needsNote: readonly NeedsNoteRow[];
 	/** "Pick a day" limits. */
 	readonly pickDay: { readonly min: IsoDate; readonly max: IsoDate };
@@ -284,7 +380,19 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			{ value: "", label: "No envelope" },
 			...cards.filter((c) => usable.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
 		],
-		needsNote: needsNoteRows(snapshot.ledger.entries, today),
+		moveForm: {
+			options: cards
+				.filter((c) => c.cadence === "weekly" && usable.has(c.id))
+				.map((c) => ({
+					value: c.id,
+					label: c.name,
+					leftText: c.big,
+					...(c.leftCents === undefined ? {} : { leftCents: c.leftCents }),
+				})),
+			week: envelopeWeek(today),
+		},
+		// Venmo notes are Partner's job: the admin on this page isn't asked for them (the dashboard counts them).
+		needsNote: viewer.id === admin.id ? [] : needsNoteRows(snapshot.ledger.entries, today),
 		pickDay: { min: addDays(today, -PICK_DAY_BACK_DAYS), max: addDays(today, PICK_DAY_AHEAD_DAYS) },
 		noteMaxLength: NOTE_MAX_LENGTH,
 		...withText(adminText(ctx, `Hi ${admin.name}, I have a question about the budget.`)),
@@ -898,8 +1006,10 @@ export type SaveNoteResult =
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
 /**
- * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. The
- * entry must still hold the same amount and still need a note (someone may have changed it).
+ * Saves what a Venmo payment was for: the note becomes "<App> - <what>" with the entry's tags kept. Only the
+ * member adds these (Venmo is Partner's); the admin is told who does. The entry must still hold the same amount and
+ * still need a note (someone may have changed it). Nothing but the note is ever written, so a payment the bank
+ * has already posted and confirmed takes a note too: its amount, day and status stay as they are.
  */
 export function partnerSaveNote(
 	snapshot: PartnerSnapshot,
@@ -907,6 +1017,13 @@ export function partnerSaveNote(
 	now: Date,
 ): SaveNoteResult {
 	const ctx = contextOf(snapshot, now);
+	if (ctx.viewer.id === ctx.admin.id) {
+		const member = snapshot.people.find((p) => p.role === "member");
+		return {
+			kind: "problem",
+			problems: [`Venmo notes are added by ${member?.name ?? "the household's member"}.`],
+		};
+	}
 	const entry = snapshot.ledger.entries.find((x) => x.id === request.entryId);
 	const row = needsNoteRows(entry === undefined ? [] : [entry], ctx.today).at(0);
 	if (entry === undefined || row === undefined || entry.amountCents !== request.amountCents) {
@@ -928,6 +1045,9 @@ export function partnerSaveNote(
 // ---------------------------------------------------------------------------------------------------------------
 // Moving money between envelopes
 
+/** What a move says on stale numbers (the form says it before sending; core says it again when it is sent). */
+export const MOVE_STALE = "Numbers may be out of date, so nothing was moved.";
+
 export interface MoveRequest {
 	readonly fromEnvelopeId: string;
 	readonly toEnvelopeId: string;
@@ -945,9 +1065,7 @@ export type MoveResult =
 export function partnerMove(snapshot: PartnerSnapshot, request: MoveRequest, now: Date): MoveResult {
 	const ctx = contextOf(snapshot, now);
 	// Like a pull, a move is never written on numbers that may be out of date.
-	if (ctx.freshness.stale) {
-		return { kind: "problem", problems: ["Numbers may be out of date, so nothing was moved."] };
-	}
+	if (ctx.freshness.stale) return { kind: "problem", problems: [MOVE_STALE] };
 	const { envelopes } = snapshot.ledger;
 	const from = findUsable(ctx, request.fromEnvelopeId);
 	const to = findUsable(ctx, request.toEnvelopeId);

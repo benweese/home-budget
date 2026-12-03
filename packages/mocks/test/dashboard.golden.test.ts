@@ -47,7 +47,7 @@ describe("a locked day (Thu Dec 3)", () => {
 		// The bank's posted balance is 6,124.00; today ends at 5,213.40 after what hasn't posted and the envelope reserves.
 		expect(h.numbers).toMatchObject({ checkingCents: 521_340, inBankCents: 612_400 });
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
-			["checking", "$5,213.40", ""],
+			["checking", "$5,213.40", "In the bank: $6,124.00"],
 			["scariest", "$5,213.40", "Thu, Dec 3"],
 			["next-payday", "Fri, Dec 4", "+$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],
@@ -153,6 +153,23 @@ describe("the verdicts", () => {
 		expect(last?.date).toBe("2026-12-17");
 		// The y-domain reaches below the lowest day.
 		expect(h.chart.yMinCents).toBeLessThan(-378_660);
+	});
+});
+
+describe("the empty household (no paycheck, nothing to count on)", () => {
+	it("has nothing to judge: no 'Not okay' from bills alone, and the page still has its numbers", () => {
+		const h = dashboardHome(as(gomez, emptySnapshot), demoNow);
+		expect(h.verdict).toMatchObject({
+			tone: "neutral",
+			headline: "Nothing to judge yet",
+			icon: "question",
+			noVerdict: "no-paycheck",
+		});
+		expect(h.verdict.reason).toBe(
+			"No paycheck is set up yet, so there is nothing to judge. The chart shows only what is already planned.",
+		);
+		expect(tile(h, "next-payday")?.value).toBe("None set up yet");
+		expect(h.chart.points).toHaveLength(90);
 	});
 });
 

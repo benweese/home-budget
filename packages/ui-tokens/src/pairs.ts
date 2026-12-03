@@ -1,5 +1,5 @@
 import { MIN_TEXT, MIN_UI } from "./contrast.ts";
-import type { ColorName } from "./tokens.ts";
+import { AVATAR_TONES, type ColorName } from "./tokens.ts";
 
 /** A foreground/background pairing the UI uses, with the minimum contrast it must meet. */
 export interface Pair {
@@ -61,6 +61,11 @@ export const pairs: readonly Pair[] = [
 		use: "bank holiday shading on the card (decorative only)",
 	},
 	// The shading itself against the card it is drawn on, for the legend swatch's outline: the swatch has a border.
+	// The avatar badge: its colour against the surface it sits on, and the glyph or initials drawn on it.
+	...AVATAR_TONES.flatMap((tone) => [
+		...surfaces.map((bg) => ({ fg: tone, bg, min: MIN_UI, use: `${tone} avatar badge on ${bg}` })),
+		{ fg: "onBrand" as const, bg: tone, min: MIN_TEXT, use: `avatar glyph or initials on ${tone}` },
+	]),
 	...surfaces.flatMap((bg) => [
 		{ fg: "border" as const, bg, min: MIN_UI, use: `control outline on ${bg}` },
 		{ fg: "focus" as const, bg, min: MIN_UI, use: `focus ring on ${bg}` },

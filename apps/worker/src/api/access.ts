@@ -92,14 +92,20 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/entries", access: "any" },
 	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
+	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
+	{ method: "POST", path: "/api/entries/:id/undo", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
+	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
+	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
+	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
+	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
 	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },

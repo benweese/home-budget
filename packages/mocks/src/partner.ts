@@ -7,8 +7,12 @@
 import {
 	noteTags,
 	parseIsoDate,
+	smsLinkFor,
+	type AddedFact,
 	type ForecastEntry,
 	type FreshnessFacts,
+	type FreshnessInput,
+	memberFreshness,
 	type PartnerSnapshot,
 } from "@home-budget/core";
 import { people, settings, tagVocabulary } from "./addams.ts";
@@ -21,7 +25,7 @@ const HOUR = 3_600_000;
 export const demoNow = new Date("2026-12-03T15:00:00Z");
 
 /** Gomez's number for "Text Gomez", built from parts: made up, not a real line. */
-export const demoAdminPhone = ["+1", "555", "010", "0199"].join("");
+export const demoAdminPhone = settings.adminPhone;
 
 /** Venmo payments: some need a note, some have one, and one is too old to list. */
 export const paymentEntries: readonly ForecastEntry[] = [
@@ -106,15 +110,30 @@ function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
+/** The ready-made start of the text-message link: the snapshot never carries the bare number. */
+const adminLink = (() => {
+	const link = smsLinkFor(demoAdminPhone);
+	return link === undefined ? {} : { adminSmsLink: link };
+})();
+
+/** What each viewer's snapshot carries about the bank pulls: the Admin all of it, a Member the small shape. */
+function freshnessFor(viewerId: string): FreshnessInput {
+	return viewerId === "gomez"
+		? freshFacts
+		: memberFreshness(freshFacts, demoNow, d("2026-12-03"), settings.timeZone);
+}
+
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
 	return redactPrivate({
 		viewerId,
-		people: people.flatMap((p) => (p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role }])),
+		people: people.flatMap((p) =>
+			p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role, avatar: p.avatar ?? null }],
+		),
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
-		adminPhone: demoAdminPhone,
-		freshness: freshFacts,
+		...adminLink,
+		freshness: freshnessFor(viewerId),
 		tagVocabulary,
 		ledger: {
 			openingCents: forecastInput.openingCents,
@@ -180,5 +199,66 @@ export function lockSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	return {
 		...snapshot,
 		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents - 480_000 },
+	};
+}
+
+/**
+ * "Recently added" has a few rows to show: five entries the two of them added through the app in the last days. Morticia's
+ * socks are untouched (she can undo them, and so can Gomez); Gomez's tea is his (Morticia can't undo it); the lunch has
+ * been posted and locked by reconcile; the bus pass changed after it was added; Gomez's train-set entry sits in his private
+ * envelope, which Morticia sees only as "Private".
+ */
+export function recentSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
+	const train = snapshot.ledger.envelopes.find((e) => e.id === "trains" || e.name === "Private");
+	const at = (hoursAgo: number): string => new Date(demoNow.getTime() - hoursAgo * HOUR).toISOString();
+	const entry = (
+		id: string,
+		date: string,
+		amountCents: number,
+		note: string,
+		envelopeId: string,
+		status: ForecastEntry["status"] = "charged",
+	): ForecastEntry => ({
+		id,
+		date: d(date),
+		amountCents,
+		status,
+		note,
+		parts: [{ envelopeId, cents: -amountCents }],
+	});
+	const fact = (
+		entryId: string,
+		addedBy: string,
+		hoursAgo: number,
+		extra: Partial<AddedFact> = {},
+	): AddedFact => ({
+		entryId,
+		addedBy,
+		addedAt: at(hoursAgo),
+		updatedAt: at(hoursAgo),
+		confirmed: false,
+		...extra,
+	});
+	return {
+		...snapshot,
+		added: [
+			...(snapshot.added ?? []),
+			fact("recent-socks", "morticia", 1),
+			fact("recent-tea", "gomez", 20),
+			fact("recent-lunch", "morticia", 48, { confirmed: true, updatedAt: at(24) }),
+			fact("recent-bus", "morticia", 96, { changedSince: true, updatedAt: at(90) }),
+			...(train === undefined ? [] : [fact("recent-train", "gomez", 120)]),
+		],
+		ledger: {
+			...snapshot.ledger,
+			entries: [
+				...snapshot.ledger.entries,
+				entry("recent-socks", "2026-12-03", -1_500, "socks", "shopping"),
+				entry("recent-tea", "2026-12-02", -700, "tea", "groceries"),
+				entry("recent-lunch", "2026-12-01", -1_250, "lunch", "eatingout", "posted"),
+				entry("recent-bus", "2026-11-30", -3_000, "bus pass", "shopping"),
+				...(train === undefined ? [] : [entry("recent-train", "2026-11-29", -2_500, "track", train.id)]),
+			],
+		},
 	};
 }

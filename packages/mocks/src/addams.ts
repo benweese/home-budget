@@ -5,6 +5,9 @@
 
 import {
 	HOUSEHOLD,
+	withTagAliases,
+	type AvatarKey,
+	type TagAliases,
 	type AccountRow,
 	type AliasRow,
 	type BankItem,
@@ -29,11 +32,13 @@ export interface MockPerson {
 	readonly id: string;
 	readonly name: string;
 	readonly role: "admin" | "member" | "kid";
+	/** One of the built-in avatar keys; left out = show initials. */
+	readonly avatar?: AvatarKey;
 }
 
 export const people: readonly MockPerson[] = [
-	{ id: "gomez", name: "Gomez", role: "admin" },
-	{ id: "morticia", name: "Morticia", role: "member" },
+	{ id: "gomez", name: "Gomez", role: "admin", avatar: "badge-1" },
+	{ id: "morticia", name: "Morticia", role: "member", avatar: "badge-2" },
 	{ id: "wednesday", name: "Wednesday", role: "kid" },
 	{ id: "pugsley", name: "Pugsley", role: "kid" },
 ];
@@ -49,6 +54,10 @@ export const settings: {
 	readonly mortgageWords: readonly string[];
 	/** Words that make money in a paycheck, which reconcile keeps on its posted day. */
 	readonly paycheckWords: readonly string[];
+	/** The admin's number for "Text <admin>" (a Settings row, never a column on people). Made up. */
+	readonly adminPhone: string;
+	/** Other spellings of tags: a tag the household uses -> the ways people type it. */
+	readonly tagAliases: TagAliases;
 } = {
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
@@ -57,6 +66,9 @@ export const settings: {
 	familyLoanOwedCents: 1_300_000,
 	mortgageWords: ["mortgage", "mortage"],
 	paycheckWords: ["payroll", "direct dep", "nightshade holdings"],
+	// Built from parts so no number-shaped run sits in the source: a made-up 555 line.
+	adminPhone: ["+1", "555", "010", "0199"].join(""),
+	tagAliases: { groceries: ["grocery", "grocer"], eatingout: ["restaurants"] },
 };
 
 export const ownerSettings: OwnerSettings = { virtualCardOwner: "gomez" };
@@ -175,18 +187,18 @@ export const envelopes: readonly Envelope[] = [
 	},
 ];
 
-/** Tags the household uses, including another spelling of one envelope. */
-export const tagVocabulary: TagVocabulary = {
-	envelopes: [
-		...envelopes.map((e) => ({ tag: e.tag, envelopeId: e.id })),
-		{ tag: "grocery", envelopeId: "groceries" },
-	],
+/** Tags the household uses, before any other spellings. */
+const ownTags: TagVocabulary = {
+	envelopes: envelopes.map((e) => ({ tag: e.tag, envelopeId: e.id })),
 	owners: [
 		{ tag: "gomez", ownerId: "gomez" },
 		{ tag: "morticia", ownerId: "morticia" },
 		{ tag: "household", ownerId: HOUSEHOLD },
 	],
 };
+
+/** Tags the household uses, with the other spellings from `settings.tagAliases` added (the Worker does the same). */
+export const tagVocabulary: TagVocabulary = withTagAliases(ownTags, settings.tagAliases).vocabulary;
 
 /** A note, an owner and envelope parts on top of what the envelope rules read. */
 export interface MockEntry extends EnvelopeEntry {

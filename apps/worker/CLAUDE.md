@@ -9,10 +9,18 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `worker-configuration.d.ts`.
 - The plugin adds `nodejs_compat` during tests even if the config lacks it: keep the flag in `wrangler.jsonc`.
 - Fake timers don't reach the KV / R2 / cache simulators.
-- `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets).
+- `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
+  config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
+  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` (logic and refusals in
+  `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
+  `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`) and
+  the generator's copy together: a test fails when they differ.
 - `/api/*` gets Hono's `secureHeaders` (CSP `default-src 'none'`); static files get `apps/web/public/_headers`.
 - Unknown `/api/*` paths are JSON 404s. `GET /api/health` → `{ "status": "ok" }`, `no-store`.
 - `npm run app:a11y` (repo root) runs this under `wrangler dev` and checks the real responses.
+
+Plain-language tour of the tables, roles, sign-in (verified, and the local stub) and clock override: `docs/data-model.md` (ADR 0018 for why).
+Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 ## Database (D1 + Drizzle; ADR 0014)
 
@@ -37,7 +45,7 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Local database:** `npm run db:reset:local -w @home-budget/worker` wipes the local D1, migrates and seeds it;
   `db:migrate:local` and `db:seed:local` do the two steps. `wrangler dev` uses the same local state. The seed is a
   script on `--local` only; there is no seed route. The `DB` binding in `wrangler.jsonc` is a placeholder
-  (`"local"`): demo and production bind their own in CI-generated configs.
+  (`"local"`): demo and production bind their own in the generated config (above).
 - **Stored but checked in the Worker:** an entry's or alias's `owner` is a person id or `household` (no FK, there is
   no household row); a weekly amount only belongs to a weekly envelope; envelope parts add up (`resolveSplit`).
 - **Mapping conventions:** optional core fields are absent, never `undefined` / `null`; a read re-checks dates
@@ -68,13 +76,30 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   is 400 `invalid_request` with `issues`; unknown path 404 `not_found`; anything thrown 500 `internal` with no detail.
 - **Who may call what:** `access.ts` `API_ROUTES` lists every route as `public` | `any` | `admin`. A test fails when a
   registered route is missing from the table. Add the route to the table in the same change.
-- **Auth is a stub for now:** `AUTH_MODE=stub` (a var in the local `wrangler.jsonc` and the test bindings) makes the
-  Worker read the `Cf-Access-Jwt-Assertion` header, decode the payload WITHOUT verifying it, and match `sub` to
-  `people.access_subject`. The role comes from `people.role`. It fails closed: no var or any other value → 401 on every
-  route but `/api/health`; missing, malformed or unknown token → 401; archived person or no role → 403. Real
-  verification replaces `authenticate` in `auth.ts`; the routes and `requireRole` do not change.
-  Never set `AUTH_MODE` in demo or production config.
-- **Admin-only writes:** the routes exist as stubs: Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Auth has two modes** (`auth.ts`, `access-jwt.ts`); either way the token's `sub` is matched to
+  `people.access_subject`, the role comes from `people.role`, and an unknown login is 403, an archived person or no
+  role is 403.
+  - **Stub** (`AUTH_MODE=stub` exactly; a var in the local `wrangler.jsonc` and the test bindings): reads the
+    `Cf-Access-Jwt-Assertion` header and decodes the payload WITHOUT verifying it. Never set `AUTH_MODE` in demo or
+    production config: the generator (`config:generate`) never writes it, and `test/api/deployed-config.test.ts` proves a
+    Worker with only the generated vars has the dev routes and `X-Now` off.
+  - **Verified** (any other value, or no `AUTH_MODE`: every deployed environment): `jose` checks the token. RS256
+    only, key chosen by the token's `kid` from `${TEAM_DOMAIN}/cdn-cgi/access/certs` (the URL comes from the var,
+    never from the token), `iss` equals `TEAM_DOMAIN`, `aud` contains `POLICY_AUD`, `exp` required, `exp` and `nbf`
+    with 60 s tolerance. Keys are cached per isolate (10 min) and an unknown `kid` refetches at most every 30 s.
+    The unsigned stub tokens are refused here. There is no stale-key fallback: a key endpoint that fails
+    (non-200, bad body, redirect, offline) after the cache expires means 401 for everyone until it answers.
+  - **Two vars, set in the generated demo and production config (not in `wrangler.jsonc`):** `TEAM_DOMAIN`
+    (`https://<name>.cloudflareaccess.com`: https, one name, no path, no trailing slash, no port; anything else counts
+    as missing) and `POLICY_AUD` (the Access application's audience tag, non-blank). If either is missing or odd,
+    every route but `/api/health` is 401 (fails closed). A failed check is the same 401 ("Sign in to use the
+    budget.") whatever the reason, and the token is never logged. Not covered: the Access policy itself (who may
+    sign in) lives in Cloudflare.
+  - **Tests:** `test/api/jwt-helpers.ts` makes RSA keys and signs tokens; `access-jwt.test.ts` is the verifier with an
+    injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
+    that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
+    touches the network.
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -89,7 +114,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   its real id) is refused as an unknown envelope. Bank-balance trust and job-health detail
   (`lastGoodPullAt`, mode, errors) are Admin-only.
 - **Needs a note** is core's rule (`needsPaymentNote`, `needsNoteRows`: Venmo with no real words; filler
-  words and digits don't count; last 45 days). The API never keeps its own copy.
+  words and digits don't count; last 45 days). The API never keeps its own copy. Venmo is the only payment app, and
+  adding its notes is the member's job: the admin's Partner's-page list is empty and `PATCH /api/entries/:id/note`
+  from the admin is a `problem` answer naming who adds them (the dashboard still counts them). A save works on a locked
+  (Posted + confirmed) payment: it writes the note and nothing else.
 - **Days:** a date in a query, path or `X-Now` must be a real day from 2000-01-01 through 2100-12-31 (`limits.ts`),
   else 400. A known path with the wrong method is a 405 with `Allow`. `/api/health` ignores `X-Now`.
 - **Locks are computed** (core `isLocked`, `lockWindow`, `recordBalanceOnDay`), never stored.
@@ -101,15 +129,31 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
 - **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
   `PartnerSnapshot` / `DashboardSnapshot` exactly (built from the loaded household with `model.ts`, parsed through the wire
-  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither; a Member's snapshot
-  has no `lastGoodPullAt` / `lastFailedAt` (the staleness facts core needs stay). Notes' private tags read `#private`.
+  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither. Notes' private tags
+  read `#private`, and so does any other spelling of a private envelope's tag (`tag_aliases`, every row ever). **A Member's
+  pull facts are the small shape** (`memberFreshness`: `{ trouble, lastLiveOkAt? }`): no mode, login state, bank day, last
+  good pull or last failure, and no Settings problems; the Admin's are unchanged. Both snapshots' `people` carry
+  `avatar` (a built-in key, or null: a stored value core doesn't know reads as null) and both roles get `adminSmsLink`.
+  **`added`** (`added.ts`, both snapshots, the two page reads only): the facts core's `recentlyAdded` / `canUndo` read. One
+  `AddedFact` per entry a person typed in (`source: typed`, `created_by` set, not archived), added no earlier than
+  `RECENT_ADDS_DAYS + 2` days ago (a margin for the time zone: core cuts the exact day) and not after the clock's moment, newest first,
+  at most `RECENT_ADDS_LIMIT`. `changedSince` comes from the audit log (one `SELECT DISTINCT` of entries with a non-create line since the
+  window start, `loadChangedEntryIds`); `confirmed` from the row. **Who gets what:** every typed entry is already in the viewer's ledger
+  (private envelopes masked there), so a fact adds only who and when. The row's change stamp, the audit-log flag and `confirmed` go to the
+  Admin and the entry's creator only; for anyone else the fact reads "untouched, not confirmed" (`updatedAt` = `addedAt`, no `changedSince`,
+  `confirmed: false`): their undo answer is "not yours" whatever the facts say, and a Member learns nothing about somebody else's entry's
+  history or reconcile state. The Admin does see them for every entry, including one in a Member's private envelope: by design, it matches
+  the undo refusal he would get (the reason is the entry's own state, and the envelope is masked in the row). A write's own check (Add it, move, note)
+  builds the snapshot without `added` (it doesn't need it).
 - **Page writes** (`writes.ts`; Member and Admin): `POST /api/entries` (`kind: "add"` with an optional accepted pull, or
-  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
+  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. **Add it's answer names the entry**: a `write` carries `entryId` (`entry-<requestId>`, also on a repeat; it is not stored
+  in the audit line, it is derived), so the page can offer Undo at once. Each loads fresh rows, runs core
   (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
   `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
   that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. A body over 16 KB is a 413
-  `payload_too_large` (hono `bodyLimit`, before it is read). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
-  $10,000,000, in the wire schema) and Add it also honours the `sanity_cap` Setting (the snapshot's `sanityCapCents`); a
+  `payload_too_large` (hono `bodyLimit`, before it is read). A request id is 8 to 58 characters (`MAX_REQUEST_ID_LENGTH`: `entry-<id>` must stay within the 64-character id limit every read checks). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
+  $10,000,000, in the wire schema) and Add it also honours the `add_sanity_cap` Setting (an optional spending limit, none if left out; it reaches the snapshot as
+  `sanityCapCents`); a
   `RangeError` out of core is a `problem` answer (`safely`), never a 500. **Idempotent on `requestId`**:
   row ids are `entry-<requestId>` / `move-<requestId>` (a pull's move is `pullmove-<requestId>`); an id already used by the OTHER
   write route is a 409; a same-person repeat with a different body gets the first answer; a repeat gets the first answer back (from the audit line), a repeat
@@ -121,10 +165,55 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   can't see; the stored note comes from the unmasked run. Both writes are one atomic batch, but core's check and the write are
   two steps (two presses at once can both pass a check, e.g. an envelope's last dollar): a known limit. Nothing is replaced or
   deleted. Everything else (Settings, unlock, recurring...) is still an Admin-only 501 stub.
+- **Undo and the Reconcile buttons** (`item-writes.ts`; rules in core: `canUndo`, `reconcileLists`, `planReconcileAction`).
+  `POST /api/entries/:id/undo` (body `{ requestId }`, Member and Admin): archives the entry (and the move an accepted pull
+  made, found from the entry's create audit line) only while it is typed, Planned or Charged, never touched (`updated_at` =
+  `created_at`, no later audit line) and not locked, and only for the person in `created_by` or the Admin (anyone else just reads "not yours", whatever the entry). A refusal is 200
+  `{ kind: "refused", reason, message }` in plain words and writes nothing; success is `{ kind: "undone", entryId, movedBack, message }`.
+  `POST /api/reconcile/actions` (body `{ itemId, action, requestId }`, Admin only, 403 before the body is read): `itemId` is
+  `<kind>:<entry id>`. Still coming restarts the roll cap (`roll_state.origin` = today); Skip this one / Drop this? archive the
+  entry; Ended archives it and sets the recurring item's `end_date` to the day before its occurrence (the entry's `scheduled_date`, else the schedule's occurrence on the day it started rolling; an item that ended on its first occurrence is archived instead). Answers `done` / `refused`
+  (200). Both are idempotent on `requestId` (the audit line keeps the id and the answer; a repeat gets the first answer, another
+  person reusing the id, the same id for another button, or the Add it's own id is 409 in words), guarded on the entry's `updated_at` (a stale press writes nothing) and write their audit
+  lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
+  beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
+  masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
+  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`.
+- **Reconcile demo rows (local only, opt-in):** the Addams seed has a live run and one amount that differs but nothing waiting on the Admin. `npm run db:seed:demo:local -w @home-budget/worker`
+  (after `db:reset:local`) adds made-up rows from `src/dev/demo-reconcile.ts`: three Didn't post (one is Thing's manicure, so Ended has a schedule), one Drop this?, one Not at bank, none with an
+  envelope or a creator (they stay out of Partner's envelopes and Recently added). Each statement is guarded by a "row isn't there yet" check (the guard triggers refuse an insert over an existing key, so
+  `OR IGNORE` doesn't work), so applying it twice changes nothing. It is never part of `seedSql()`; `npm run smoke:local` applies it.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
+- **Settings the snapshots read** (all optional unless noted; effective-dated like every setting): `admin_phone` (text; the
+  Worker turns it into `adminSmsLink`, the ready-made start of the text link `sms:<number>?&body=`, and the bare number is
+  never a field of any answer. `GET /api/settings` is the Admin's own Settings page and does list the row. A value that
+  isn't a phone number gives no link and a warning for the Admin); `tag_aliases` (JSON `{ "<tag>": ["<other spelling>"] }`;
+  `withTagAliases` adds the spellings to the tag vocabulary beside their tag, an unreadable list means none plus a warning,
+  a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); `set_aside` (`householdSettings`
+  no longer throws without it: the Admin's dashboard line warns "The mortgage set-aside amount isn't filled in"). The
+  Admin's warnings (`DashboardSnapshot.settingsProblems`, from `settings.settingsProblems` and the alias check) never reach a Member.
+  Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
+  only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
+  before hidden envelopes drop out.
+- **Avatars:** `people.avatar` (migration 0003) holds one of core's `AVATAR_KEYS` or nothing; no CHECK, so the list changes
+  in code alone. Never an image.
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with
   them and the app parses answers with them.
 - **Running it with the app** (API source, seeded local D1, stub login): `npm run db:reset:local -w @home-budget/worker`,
   `npm run app:build:local` (repo root), `npm run dev:worker`, open `http://localhost:8787/dashboard?login=gomez`
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
   the seed has no Venmo payment, so Needs a note is empty until you add one).
+
+## Hourly jobs (`src/jobs/`, `docs/hourly-jobs.md`)
+
+- One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
+  `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
+  and runs what is due. The bodies (`bodies.ts`) are stubs that only say what they would do: no SimpleFIN, no network.
+- The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
+  `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
+  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad
+  Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
+- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role) unless `NOW_OVERRIDE=allowed`;
+  400 when the moment is more than 6 hours from the real time.
+- The Cron Trigger is production wiring and is not in `wrangler.jsonc`; when it is added it is `0 * * * *`.
+- `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.

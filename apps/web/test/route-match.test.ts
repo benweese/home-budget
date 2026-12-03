@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchRoute, navLinks, normalizePath, type Route } from "../src/route-match.ts";
+import { matchRoute, navLinks, normalizePath, offeredTo, type Route } from "../src/route-match.ts";
 
 const page = (path: string): Route => ({ path, title: path, render: () => null });
 const routes = [page("/"), page("/spend"), page("/gallery")];
@@ -36,8 +36,8 @@ describe("navLinks", () => {
 	];
 	it("lists only the pages with a nav label, in the registry's order", () => {
 		expect(navLinks(listed, "/gallery")).toEqual([
-			{ path: "/dashboard", label: "Dashboard", current: false },
-			{ path: "/spend", label: "Can I spend this?", current: false },
+			{ path: "/dashboard", label: "Dashboard", current: false, desktopOnly: false },
+			{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 		]);
 	});
 	it("marks the page being shown, with or without a trailing slash", () => {
@@ -46,5 +46,37 @@ describe("navLinks", () => {
 	});
 	it("is empty when no page has a label", () => {
 		expect(navLinks(routes, "/")).toEqual([]);
+	});
+});
+
+describe("navLinks by role", () => {
+	const listed: Route[] = [
+		{ ...page("/dashboard"), nav: "Dashboard" },
+		{ ...page("/spend"), nav: "Can I spend this?" },
+		{ ...page("/reconcile"), nav: "Reconcile", audience: "admin", desktopOnly: true },
+	];
+	const paths = (role?: "admin" | "member") => navLinks(listed, "/spend", role).map((l) => l.path);
+	it("offers an admin-only page to the admin", () => {
+		expect(paths("admin")).toEqual(["/dashboard", "/spend", "/reconcile"]);
+	});
+	it("never offers an admin-only page to a member", () => {
+		expect(paths("member")).toEqual(["/dashboard", "/spend"]);
+	});
+	it("fails closed: a role that isn't known yet is offered nothing admin-only", () => {
+		expect(paths(undefined)).toEqual(["/dashboard", "/spend"]);
+		expect(paths()).toEqual(["/dashboard", "/spend"]);
+	});
+	it("says which pages need a wide screen", () => {
+		expect(navLinks(listed, "/", "admin").map((l) => l.desktopOnly)).toEqual([false, false, true]);
+	});
+	it("a page with no audience is offered to every role, known or not", () => {
+		for (const role of ["admin", "member", undefined] as const)
+			expect(offeredTo(page("/x"), role)).toBe(true);
+	});
+	it("an admin-only page is offered to the admin and to no one else", () => {
+		const route: Route = { ...page("/x"), audience: "admin" };
+		expect(offeredTo(route, "admin")).toBe(true);
+		expect(offeredTo(route, "member")).toBe(false);
+		expect(offeredTo(route, undefined)).toBe(false);
 	});
 });

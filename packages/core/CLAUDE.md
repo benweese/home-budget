@@ -50,12 +50,27 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   skipped changes (with the entry rules' reason) for a run; `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
   entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+- **Reconcile items and undo** (`reconcile-items.ts`, `undo.ts`; MR-103, MR-104): `reconcileLists` works out Didn't post, Drop this?
+  and Not at bank from entries + roll state + the newest live run; `actionsFor(kind)` says which buttons an item offers
+  (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`
+  checks a press and returns what to write (archive / restart the roll cap / end the recurring item). `canUndo(entry, viewer)`
+  says whether an Add it entry can be taken back and gives the plain-words refusal. The wire shapes are in `wire.ts`.
+- **The Reconcile page** (`reconcile-page.ts`, MR-106): `reconcilePage(snapshot, now, filter?, limit?)` (the newest `HISTORY_PAGE` = 25 runs by default, with `history.total/shown/hasMore/statusText`, and only their pulls) turns a `ReconcileSnapshot` (mode, runs, pulls, people, `needsAdmin` lists with their entries) into the page's words: `lastRun`
+  (when on the household's clock, live / dry run, outcome, counts, balance check; a dry run is a warning; a failed run says only `FAILED_PULL_WORDS`, never the bank's error), `needs` (the entries with a button, in the order Didn't post, Drop this?, each item with a reason, age, who added it and `ActionView`s from `actionsFor`; Drop this? has `confirm: true`, words in `DROP_CONFIRM`; only these are counted, `needsItemIds(snapshot)` lists their ids without wording), `info` ("For your information": Not at bank and Amount differs, never counted; `datedWords` is the one age wording) and `history` (rows, the filter with counts, pulls). The run filter is `filterRuns` /
+  `runMatches` (`RUN_FILTERS`: all / live / dry-run / failed; a failed dry run is under both Dry runs and Failed). Money is only formatted. The wire schema is `reconcileSnapshotSchema` (not strict: the Worker may say more).
+- **Recently added** (`recently-added.ts`, MR-105): `recentlyAdded(snapshot, now)` lists what people added through the app (last `RECENT_ADDS_DAYS` = 14, newest
+  first, at most `RECENT_ADDS_LIMIT` = 10) with who, when (`formatMoment`), the envelope (another person's private one reads "Private") and `canUndo` + plain words for the
+  viewer. The ledger's entries carry no author, so the snapshot's optional `added` holds `AddedFact`s (`entryId`, `addedBy`, `addedAt`, `updatedAt`, `confirmed`, `changedSince`);
+  `undoFactsOf` / `checkUndo` turn one into `canUndo`'s input. An undone entry is archived, so it is no longer in the ledger and drops off. `UNDONE_MESSAGES` are the words for a
+  successful undo (the Worker says the same).
+- **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
-  and look-alikes. The vocabulary comes from the envelopes and settings. Split problems block a save; look-alikes
+  and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):
+  `parseTagAliases` reads the stored JSON, `withTagAliases` adds each spelling beside its tag and reports clashes in words. Split problems block a save; look-alikes
   only warn.
 - **Spend check:** `checkCashFlow` (forecast balances minus the purchase through `spendHorizon`; under the
   cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
@@ -72,17 +87,30 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   banner, Text <admin>), `partnerCheck` (yes / ask / no / unknown, or a pull offer, with the reason in words and exactly
   what Add it writes), `partnerAdd` (re-checks an accepted pull before writing it), `partnerSaveNote`, `partnerMove`.
   A `PartnerSnapshot` is plain JSON (the API returns it); `now` is passed in. Composes the other modules and only adds
-  or subtracts cents. Stale = `judgeFreshness` (MR-102). `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
+  or subtracts cents. Stale = `judgeFreshness` (MR-102), from `FreshnessFacts` (Admin) or the Member's small
+  `MemberFreshnessFacts` (`memberFreshness` folds everything but age into one `trouble` flag; age is still judged on the page).
+  People carry `avatar` (`AVATAR_KEYS` in `avatars.ts`; `avatarOf` turns a stored value into a key or null = initials).
+  The admin's number is never in a snapshot: `adminSmsLink` is `smsLinkFor(phone)`, `sms:<number>?&body=`, and `smsHref`
+  puts the encoded message on the end. `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
   (no `Intl`, no floats).
-- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict, tiles, the balance chart as data,
-  job-health line, needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
+- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict (good / tight / bad, or neutral "Nothing to judge yet" with `noVerdict` = `never-read` / `no-live-pull` / `no-paycheck` when the bank was never read, only dry-run pulls have worked, or no payday is in the forecast and the account is not below zero today: `NO_VERDICT`, `noVerdictReason`; MR-101), tiles, the balance chart as data,
+  job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
+  `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
   an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`). A `DashboardSnapshot` is a `PartnerSnapshot`
   plus escrow, savings and family-loan facts; the trust's balance is never in it. Rules: MR-101 (verdict), MR-102 (job
   health), MR-070 / MR-072 (mortgage tile). "Checking today" is the forecast's end-of-day balance (the Sheet's cell);
-  the bank's posted balance is `numbers.inBankCents`. The chart is data (per-day cents, bands, paydays, cushion, a
+  the bank's posted balance is `numbers.inBankCents`, shown on the tile's small line ("In the bank: ..."). Pending
+  charges count in the first, never in the second. Venmo notes are the member's: `partnerHome(...).needsNote` is empty
+  and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
+  The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
+- **Hourly job dispatcher** (`job-dispatch.ts`, `docs/hourly-jobs.md`): `dueJobs({ now, timeZone, schedule, mode, lastRuns })`
+  says which of the pulls (1 to 4 a day), the job-health check and the backup are due at the household's local hour.
+  A slot is `'YYYY-MM-DDTHH'` (the scheduled hour); a job's slot is its latest one at or before local now, due when later
+  than `lastRuns[job]` and within `CATCH_UP_HOURS`. Skipped spring-forward hours run at the next hour, a repeated
+  fall-back hour is one slot, and `off` returns no pulls. The caller records each run's slot; core never reads a clock.
 - Tests use made-up dates and zones only. Tests run in Node (`vitest.config.ts`).

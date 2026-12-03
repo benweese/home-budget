@@ -35,6 +35,10 @@ npm run format:check   # Prettier
 
 Run the app locally (two terminals): `npm run dev:web` (rebuilds the front end on save) and `npm run dev:worker`
 (serves it at http://localhost:8787). Checks: `npm run app:build && npm run app:a11y`.
+Smoke check in a real browser against the LOCAL Worker (API source, fresh local D1, stub login; never remote):
+`npm run app:build:local && npm run smoke:local` (port `SMOKE_PORT`, default 8791; screenshots and a silent recording of Add it, then Undo, go to
+`SMOKE_OUT`). It also adds the local Reconcile demo rows (`npm run db:seed:demo:local -w @home-budget/worker`) and presses Skip this one, Still coming and Drop this? on the
+Reconcile page. `startLocalWorker({ demo })` in `scripts/smoke-local.mjs` is the same server for other scripts.
 
 The pages run on mock data (the Addams household). Open `/spend` and put a state on the address:
 `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`, `?as=member|admin` (Morticia or Gomez)
@@ -46,6 +50,7 @@ Workspaces: `packages/core` (pure money rules), `packages/mocks` (the fictional 
 `packages/ui-tokens`, `apps/worker`, `apps/web`, `docs` (the VitePress docs site: `npm run docs:build`, then
 `npm run docs:a11y` for the axe check;
 `npm run dev -w @home-budget/docs` to preview). After changing `apps/worker/wrangler.jsonc`, run `npm run cf-typegen -w @home-budget/worker`.
+Deploying the demo: [docs/deploy.md](docs/deploy.md).
 
 Secret scanning on commit: `npm install` / `npm ci` points Git at `.githooks/`, whose pre-commit hook runs gitleaks
 (pinned 8.30.0, the Fedora 44 package: `sudo dnf install gitleaks`) on the staged changes, then the privacy plugin's hook if
