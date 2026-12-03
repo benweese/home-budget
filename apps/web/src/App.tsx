@@ -35,9 +35,9 @@ function useSession(
 	role: Role | undefined;
 	failed: boolean;
 } {
-	const [session, setSession] = useState<{ epoch: number; person: AvatarPerson; role: Role } | undefined>(
-		undefined,
-	);
+	const [session, setSession] = useState<
+		{ epoch: number; person: AvatarPerson | undefined; role: Role } | undefined
+	>(undefined);
 	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
 	const [retried, setRetried] = useState<number | undefined>(undefined);
 	const current = session?.epoch === epoch ? session : undefined;
