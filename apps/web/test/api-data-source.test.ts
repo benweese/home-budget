@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RECONCILE_ACTIONS } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
@@ -16,7 +17,10 @@ interface Call {
 }
 
 /** A fake server: `/api/me` and `/api/people` answer for Morticia; `answer` decides everything else. */
-function fakeServer(answer: (call: Call) => Response | Promise<Response>) {
+function fakeServer(
+	answer: (call: Call) => Response | Promise<Response>,
+	who: "member" | "admin" = "member",
+) {
 	const calls: Call[] = [];
 	const send: typeof fetch = async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
@@ -26,7 +30,9 @@ function fakeServer(answer: (call: Call) => Response | Promise<Response>) {
 			body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
 		};
 		if (call.path === "/api/me") {
-			return json({ person: { id: "morticia", name: "Morticia" }, role: "member" });
+			return who === "admin"
+				? json({ person: { id: "gomez", name: "Gomez" }, role: "admin" })
+				: json({ person: { id: "morticia", name: "Morticia" }, role: "member" });
 		}
 		if (call.path === "/api/people") {
 			return json({
@@ -217,5 +223,111 @@ describe("Needs a note", () => {
 				body: { amountCents: -2_000, text: "swim lessons" },
 			},
 		]);
+	});
+});
+
+const snapshot = await createMockDataSource({ as: "admin", now: demoNow }).reconcileSnapshot();
+// What the Worker sends has no `people`: the app adds them from the session.
+const fromServer = { ...snapshot, people: undefined };
+
+describe("the Reconcile page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+
+	it("reads GET /api/reconcile and fills the people in from the session (names and avatars)", async () => {
+		const server = admin(() => json(fromServer));
+		const read = await (await server.open()).reconcileSnapshot();
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/reconcile", body: undefined }]);
+		expect(read.people).toEqual([
+			{ id: "gomez", name: "Gomez", avatar: "badge-1" },
+			{ id: "morticia", name: "Morticia", avatar: null },
+		]);
+		expect({ ...read, people: [] }).toEqual({ ...snapshot, people: [] });
+	});
+
+	it("a Member's read is the server's 403 in its own words, with status and code", async () => {
+		const source = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can open this." } }, 403),
+		).open();
+		const error: unknown = await source.reconcileSnapshot().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error).toMatchObject({ status: 403, code: "forbidden", message: "Only the admin can open this." });
+	});
+
+	it("a 403 with no body gets words by status; no connection reads as unreachable", async () => {
+		const bare = await fakeServer(() => new Response("", { status: 403 })).open();
+		await expect(bare.reconcileSnapshot()).rejects.toMatchObject({
+			status: 403,
+			message: "This login can't do that.",
+		});
+		const down = await fakeServer(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.reconcileSnapshot()).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+	});
+
+	it("an answer that isn't a Reconcile snapshot is refused in words, quoting nothing", async () => {
+		const source = await admin(() =>
+			json({ ...fromServer, mode: "sometimes", secret: "do not quote" }),
+		).open();
+		const error: unknown = await source.reconcileSnapshot().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error).toMatchObject({
+			message: "The server's answer wasn't what this page expects. Reload the page and try again.",
+		});
+	});
+
+	it("a button posts the item id, action and the press's request id exactly, and reads done and refused", async () => {
+		const done = { kind: "done", itemId: "didnt-post:entry-006", action: "skip", message: "Skipped." };
+		const server = admin(() => json(done));
+		const source = await server.open();
+		const request = { itemId: "didnt-post:entry-006", action: "skip", requestId: "press-skip-0001" } as const;
+		expect(await source.reconcileAction(request)).toEqual(done);
+		expect(server.calls).toEqual([{ method: "POST", path: "/api/reconcile/actions", body: request }]);
+		const refused = { kind: "refused", message: "That one changed. Reload the page." };
+		const other = await admin(() => json(refused)).open();
+		expect(await other.reconcileAction(request)).toEqual(refused);
+	});
+
+	it("each button is sent as its own action word, and each reply is read as that button's answer", async () => {
+		const itemId = "didnt-post:entry-006";
+		const server = admin((call) => {
+			const sent = typeof call.body === "object" && call.body !== null ? call.body : {};
+			const action = "action" in sent ? sent.action : undefined;
+			return json({ kind: "done", itemId, action, message: `Reply for ${String(action)}.` });
+		});
+		const source = await server.open();
+		for (const action of RECONCILE_ACTIONS) {
+			const result = await source.reconcileAction({ itemId, action, requestId: "press-each-0001" });
+			expect(result).toEqual({ kind: "done", itemId, action, message: `Reply for ${action}.` });
+		}
+		const sent = server.calls.map((c) => (typeof c.body === "object" && c.body !== null ? c.body : {}));
+		expect(sent.map((b) => ("action" in b ? b.action : undefined))).toEqual([...RECONCILE_ACTIONS]);
+	});
+
+	it("a Member's press is the server's 403; a reused request id (409) reads in words; odd answers are refused", async () => {
+		const request = { itemId: "didnt-post:entry-006", action: "skip", requestId: "press-skip-0002" } as const;
+		const member = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can do that." } }, 403),
+		).open();
+		await expect(member.reconcileAction(request)).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const reused = await admin(() =>
+			json(
+				{ error: { code: "conflict", message: "That request id was already used. Make a new request." } },
+				409,
+			),
+		).open();
+		await expect(reused.reconcileAction(request)).rejects.toMatchObject({
+			status: 409,
+			code: "conflict",
+			message: "That request id was already used. Make a new request.",
+		});
+		for (const odd of [{ kind: "done" }, { kind: "maybe", message: "x" }, "ok", null]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.reconcileAction(request)).rejects.toMatchObject({
+				message: "The server's answer wasn't what this page expects. Reload the page and try again.",
+			});
+		}
 	});
 });
