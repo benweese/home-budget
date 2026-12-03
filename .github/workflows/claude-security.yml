@@ -1,0 +1,84 @@
+# Claude Security plugin reviews each ready (non-draft) pull request for security flaws: one review comment, then a
+# second job drafts suggested fixes. It can't push (contents: read) and never approves or requests changes.
+# Setup guide: https://github.com/anthropics/claude-plugins-official/blob/main/plugins/claude-security/CI.md
+# Auth: the repository secret ANTHROPIC_API_KEY (a Claude API key from a standalone Console workspace with a
+# monthly spend limit; scope the key to that workspace or the job fails with HTTP 400). It takes no subscription
+# token, so it is a different credential from claude-review.yml's CLAUDE_CODE_OAUTH_TOKEN.
+# The action is pinned to a full commit SHA (the plugin's v0.13.0). It warns of no new release: when bumping, take the
+# latest commit from https://code.claude.com/docs/en/claude-security (check Dependabot picks it up; unverified).
+# Fork PRs fail the job by design (dangerously_scan_external_branches stays off) and get no secrets anyway.
+# Not a required check yet: read "Blocking the merge" in the guide first. Keep unrelated jobs out of this file.
+name: Claude Security plugin
+
+on:
+  pull_request:
+    # Keep ready_for_review: drafts pass with no scan, so a draft is scanned when it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions: {}
+
+concurrency:
+  group: claude-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+
+jobs:
+  claude-security:
+    # Dependabot's runs on branches of this repository are skipped (it has no secrets there). Skipped runs pass.
+    if: >-
+      github.actor != 'dependabot[bot]'
+      || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04 # Only GitHub-hosted Linux runners work.
+    timeout-minutes: 240
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    outputs:
+      report: ${{ steps.claude-security.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: claude-security
+        uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Draft fixes in the second job, which passes this job's report.
+          suggest_patches: later
+          # fail_on: high is the default. Only matters once the job is a required check.
+
+      # Keep this step: without it, "Re-run all jobs" posts the comments again.
+      - name: Receipt ${{ steps.claude-security.outputs.receipt }}
+        if: always()
+        run: "true"
+
+  # Suggested fixes, after the first job has ended. The same steps, plus the first job's report as input.
+  claude-security-fixes:
+    needs: claude-security
+    if: ${{ !cancelled() && needs.claude-security.outputs.report != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: claude-security
+        uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          suggest_patches: later
+          report: ${{ needs.claude-security.outputs.report }}
+
+      - name: Receipt ${{ steps.claude-security.outputs.receipt }}
+        if: always()
+        run: "true"
