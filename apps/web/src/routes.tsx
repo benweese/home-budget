@@ -5,21 +5,26 @@
 
 import { useCallback, useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
+import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { getDataSource } from "./data/index.ts";
 import type { DataSource, Role } from "./data/data-source.ts";
 import { Gallery } from "./Gallery.tsx";
+import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
+import { HelpPage } from "./pages/help/HelpPage.tsx";
+import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
+import { PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
 
 /** Where `/` sends each role: both to Partner's page; the admin reaches the dashboard with Switch page. */
 export const landingByRole: Readonly<Record<Role, string>> = {
-	member: "/spend",
-	admin: "/spend",
+	member: PATHS.spend,
+	admin: PATHS.spend,
 };
 
 /** `/`: reads who is using the app, then replaces itself with that person's page (Back doesn't return here). */
@@ -76,28 +81,117 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
-/** The Reconcile stub: needs to know the role first (the admin sees the stub, anyone else "Not available"). */
+/**
+ * Reconcile: needs to know the role first. The admin gets the page, inside the desktop-only wrapper (a phone sees "This
+ * screen is desktop only" instead, from the first paint, even while the role is still being read); anyone else gets a plain "This page is for the admin" note on any screen, never the page or its data.
+ */
 export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
-	const loadSession = useCallback(() => load().then((source) => source.session()), [load]);
-	const [state, retry] = useLoaded(loadSession);
-	if (state.kind === "ready") return <ReconcilePage role={state.value.role} />;
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") {
+		const { source, role } = state.value;
+		const page = <ReconcilePage role={role} source={source} />;
+		if (role !== "admin") return page;
+		return (
+			<DesktopOnly title="Reconcile" links={ADMIN_PHONE_LINKS}>
+				{page}
+			</DesktopOnly>
+		);
+	}
+	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
+	// replaces. It offers no links until the role is known (they are the admin's), and when the read failed it says so
+	// and has its own Try again, so the phone's half is never left without a way on. A wide screen gets the page's
+	// heading and the same status. (If the role then isn't the admin's, the card gives way to "This page is for the
+	// admin".)
+	const failed = state.kind === "error";
 	return (
-		<div class="route-note">
-			<h1 class="page-title">Reconcile</h1>
-			<LoadStatus
-				state={state.kind}
-				title="Couldn't load the page"
-				message="Check the connection and try again."
-				onRetry={retry}
-			/>
-		</div>
+		<DesktopOnly
+			title="Reconcile"
+			links={[]}
+			note={
+				failed ? (
+					<LoadStatus
+						state="error"
+						title="Couldn't load the page"
+						message="Check the connection and try again."
+						onRetry={retry}
+					/>
+				) : null
+			}
+		>
+			<div class="route-note">
+				<h1 class="page-title">Reconcile</h1>
+				<LoadStatus
+					state={state.kind}
+					title="Couldn't load the page"
+					message="Check the connection and try again."
+					onRetry={retry}
+				/>
+			</div>
+		</DesktopOnly>
 	);
 }
 
+/** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
+export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadFacts = useCallback(() => loadHelp(load), [load]);
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <HelpPage load={loadFacts} loadRole={loadWho} />;
+}
+
+/** Emergency: what to do when the admin can't be reached (the same facts as Help). */
+export function EmergencyRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadFacts = useCallback(() => loadHelp(load), [load]);
+	const loadWho = useCallback(() => loadRole(load), [load]);
+	return <EmergencyPage load={loadFacts} loadRole={loadWho} />;
+}
+
 export const routes: readonly Route[] = [
-	{ path: "/", title: APP_NAME, render: () => <Landing /> },
-	{ path: "/dashboard", title: "Dashboard", nav: "Dashboard", render: () => <DashboardRoute /> },
-	{ path: "/spend", title: "Can I spend this?", nav: "Can I spend this?", render: () => <SpendRoute /> },
-	{ path: "/reconcile", title: "Reconcile", render: () => <ReconcileRoute /> },
-	{ path: "/gallery", title: "Component gallery", render: () => <Gallery /> },
+	{
+		path: PATHS.home,
+		title: APP_NAME,
+		navExcluded: "Redirects each person to their landing page",
+		render: () => <Landing />,
+	},
+	{
+		path: PATHS.dashboard,
+		title: "Dashboard",
+		nav: "Dashboard",
+		render: () => <DashboardRoute />,
+	},
+	{
+		path: PATHS.spend,
+		title: "Can I spend this?",
+		nav: "Can I spend this?",
+		render: () => <SpendRoute />,
+	},
+	{
+		path: PATHS.reconcile,
+		title: "Reconcile",
+		nav: "Reconcile",
+		audience: "admin",
+		desktopOnly: true,
+		render: () => <ReconcileRoute />,
+	},
+	{
+		path: PATHS.help,
+		title: "Help",
+		navExcluded: "A footer link on Partner's page and the dashboard (HelpLinks)",
+		render: () => <HelpRoute />,
+	},
+	{
+		path: PATHS.emergency,
+		title: "Emergency",
+		navExcluded: "A footer link on Partner's page and the dashboard (HelpLinks)",
+		render: () => <EmergencyRoute />,
+	},
+	{
+		path: PATHS.gallery,
+		title: "Component gallery",
+		navExcluded: "A developer page: not for the household",
+		render: () => <Gallery />,
+	},
 ];

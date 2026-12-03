@@ -19,6 +19,9 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - Unknown `/api/*` paths are JSON 404s. `GET /api/health` → `{ "status": "ok" }`, `no-store`.
 - `npm run app:a11y` (repo root) runs this under `wrangler dev` and checks the real responses.
 
+Plain-language tour of the tables, roles, sign-in (verified, and the local stub) and clock override: `docs/data-model.md` (ADR 0018 for why).
+Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
+
 ## Database (D1 + Drizzle; ADR 0014)
 
 - **Layout:** `src/db/schema.ts` (tables) · `enums.ts` (fixed choices, checked against core types) · `checks.ts` (shared
@@ -131,12 +134,24 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   pull facts are the small shape** (`memberFreshness`: `{ trouble, lastLiveOkAt? }`): no mode, login state, bank day, last
   good pull or last failure, and no Settings problems; the Admin's are unchanged. Both snapshots' `people` carry
   `avatar` (a built-in key, or null: a stored value core doesn't know reads as null) and both roles get `adminSmsLink`.
+  **`added`** (`added.ts`, both snapshots, the two page reads only): the facts core's `recentlyAdded` / `canUndo` read. One
+  `AddedFact` per entry a person typed in (`source: typed`, `created_by` set, not archived), added no earlier than
+  `RECENT_ADDS_DAYS + 2` days ago (a margin for the time zone: core cuts the exact day) and not after the clock's moment, newest first,
+  at most `RECENT_ADDS_LIMIT`. `changedSince` comes from the audit log (one `SELECT DISTINCT` of entries with a non-create line since the
+  window start, `loadChangedEntryIds`); `confirmed` from the row. **Who gets what:** every typed entry is already in the viewer's ledger
+  (private envelopes masked there), so a fact adds only who and when. The row's change stamp, the audit-log flag and `confirmed` go to the
+  Admin and the entry's creator only; for anyone else the fact reads "untouched, not confirmed" (`updatedAt` = `addedAt`, no `changedSince`,
+  `confirmed: false`): their undo answer is "not yours" whatever the facts say, and a Member learns nothing about somebody else's entry's
+  history or reconcile state. The Admin does see them for every entry, including one in a Member's private envelope: by design, it matches
+  the undo refusal he would get (the reason is the entry's own state, and the envelope is masked in the row). A write's own check (Add it, move, note)
+  builds the snapshot without `added` (it doesn't need it).
 - **Page writes** (`writes.ts`; Member and Admin): `POST /api/entries` (`kind: "add"` with an optional accepted pull, or
-  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
+  `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. **Add it's answer names the entry**: a `write` carries `entryId` (`entry-<requestId>`, also on a repeat; it is not stored
+  in the audit line, it is derived), so the page can offer Undo at once. Each loads fresh rows, runs core
   (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
   `write` / `saved` result in one `db.batch`: the entry (`source: typed`), its parts, the move a pull made, and an audit line
   that also keeps the answer. Core's `problem` / `changed` answers are 200 data and write nothing. A body over 16 KB is a 413
-  `payload_too_large` (hono `bodyLimit`, before it is read). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
+  `payload_too_large` (hono `bodyLimit`, before it is read). A request id is 8 to 58 characters (`MAX_REQUEST_ID_LENGTH`: `entry-<id>` must stay within the 64-character id limit every read checks). Every cents number in a request is bounded (`MAX_REQUEST_CENTS`,
   $10,000,000, in the wire schema) and Add it also honours the `add_sanity_cap` Setting (an optional spending limit, none if left out; it reaches the snapshot as
   `sanityCapCents`); a
   `RangeError` out of core is a `problem` answer (`safely`), never a 500. **Idempotent on `requestId`**:
@@ -164,6 +179,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
   dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`.
+- **Reconcile demo rows (local only, opt-in):** the Addams seed has a live run and one amount that differs but nothing waiting on the Admin. `npm run db:seed:demo:local -w @home-budget/worker`
+  (after `db:reset:local`) adds made-up rows from `src/dev/demo-reconcile.ts`: three Didn't post (one is Thing's manicure, so Ended has a schedule), one Drop this?, one Not at bank, none with an
+  envelope or a creator (they stay out of Partner's envelopes and Recently added). Each statement is guarded by a "row isn't there yet" check (the guard triggers refuse an insert over an existing key, so
+  `OR IGNORE` doesn't work), so applying it twice changes nothing. It is never part of `seedSql()`; `npm run smoke:local` applies it.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
 - **Settings the snapshots read** (all optional unless noted; effective-dated like every setting): `admin_phone` (text; the
   Worker turns it into `adminSmsLink`, the ready-made start of the text link `sms:<number>?&body=`, and the bare number is

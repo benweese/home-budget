@@ -24,6 +24,7 @@
 		"app:build": "npm run build -w @home-budget/web",
 		"app:build:local": "npm run build:local -w @home-budget/web",
 		"app:a11y": "node scripts/app-a11y.mjs",
+		"smoke:local": "node scripts/smoke-local.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",
 		"dev:token": "npm run dev:token -w @home-budget/worker --",

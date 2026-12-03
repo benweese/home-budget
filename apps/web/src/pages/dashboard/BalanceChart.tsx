@@ -1,24 +1,16 @@
 import type { BalanceChart as ChartData } from "@home-budget/core";
 import type { RefObject } from "preact";
-import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
 	bandSpan,
 	belowZeroArea,
-	belowZeroRuns,
-	clampCentre,
 	frameFor,
-	labelPx,
 	linePath,
-	makeScale,
 	moneyTick,
-	monthTicks,
-	niceTicks,
-	plotArea,
 	round2,
-	textWidth,
-	thinLabels,
 	type Frame,
 } from "./chart-geometry.ts";
+import { layoutOf } from "./chart-layout.ts";
 import { dayRows } from "./chart-rows.ts";
 
 /** Until the page has measured itself (and where there is no layout at all) the chart is drawn at a phone's width. */
@@ -57,44 +49,24 @@ function useFrame(): {
 
 /** The day columns of the picture: bands, grid, zero, cushion, line, markers, labels. */
 function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: string }) {
-	const font = labelPx(frame.rem);
-	const cents = chart.points.map((p) => p.cents);
-	// Ticks first (their labels decide the left margin), then the plot, then the scale.
-	const roomy = Math.max(2, Math.floor((frame.height - font * 5.6) / (font * 2.6)));
-	const ticks = niceTicks(chart.yMinCents, chart.yMaxCents, Math.min(roomy, 6));
-	const plot = plotArea(frame, ticks.map(moneyTick));
-	const scale = makeScale(plot, chart.points.length, chart.yMinCents, chart.yMaxCents);
-	const zeroY = scale.y(0);
-	const cushionY = scale.y(chart.cushionCents);
-	const cushionText = `Cushion ${moneyTick(chart.cushionCents)}`;
-	// Cushion label sits above its line, or below when the line is too near the top.
-	const cushionAbove = cushionY - font * 1.2 >= plot.top;
-	const todayX = scale.x(chart.todayIndex);
-	const todayY = scale.y(cents.at(chart.todayIndex) ?? 0);
-
-	const months = thinLabels(
-		monthTicks(chart.points.map((p) => p.date)).map((t) => ({
-			label: t.label,
-			x: clampCentre(scale.x(t.index), textWidth(t.label, font), 0, frame.width),
-			at: scale.x(t.index),
-		})),
-		font * 5,
-	);
-
-	// Below-zero stretches: the hatched area, the line over it, and a label with a cross (the label's text is
-	// dropped when it would sit on the one before).
-	const runs = belowZeroRuns(cents);
-	const labelWidth = textWidth("Below zero", font) + font * 1.4;
-	// The labels sit above both the zero line and the cushion line, which can be close together.
-	const labelBase = round2(Math.min(zeroY, cushionY) - font * 0.45);
-	let lastRight = -Infinity;
-	const runLabels = runs.map((run) => {
-		const mid = (scale.x(run.first) + scale.x(run.last)) / 2;
-		const x = clampCentre(mid, labelWidth, plot.left, plot.right);
-		const withText = x - labelWidth / 2 >= lastRight;
-		if (withText) lastRight = x + labelWidth / 2;
-		return { run, x, withText };
-	});
+	// The label search is the costly part and depends only on the data and the size, so a re-render keeps its answer.
+	const { width, height, rem } = frame;
+	const layout = useMemo(() => layoutOf(chart, { width, height, rem }), [chart, width, height, rem]);
+	const {
+		font,
+		cents,
+		ticks,
+		plot,
+		scale,
+		zeroY,
+		cushionY,
+		todayX,
+		todayY,
+		months,
+		runs,
+		runLabels,
+		cushionLabel,
+	} = layout;
 
 	return (
 		<>
@@ -150,16 +122,18 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 				class="dash-cushion"
 				stroke-dasharray="6 4"
 			/>
-			<text
-				x={plot.right}
-				y={round2(cushionAbove ? cushionY - font * 0.35 : cushionY + font * 1.05)}
-				text-anchor="end"
-				font-size={font}
-				class="dash-text dash-text--cushion"
-				paint-order="stroke"
-			>
-				{cushionText}
-			</text>
+			{cushionLabel !== undefined && (
+				<text
+					x={round2(cushionLabel.box.x + cushionLabel.box.width)}
+					y={round2(cushionLabel.box.y + font * 0.95)}
+					text-anchor="end"
+					font-size={font}
+					class="dash-text dash-text--cushion"
+					paint-order="stroke"
+				>
+					{cushionLabel.text}
+				</text>
+			)}
 
 			{chart.paydays.map((p) => (
 				<g key={p.date} class="dash-payday">
@@ -178,25 +152,25 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 				</g>
 			))}
 
-			{/* Under the line: the plate and the words never hide a day of the balance. */}
-			{runLabels.map(({ run, x, withText }) => (
+			{/* The plate hides the hatching behind the words; it is placed clear of every line (see placeLabel). */}
+			{runLabels.map(({ run, box, withText }) => (
 				<g key={run.first} class="dash-below-label">
 					<rect
-						x={round2(x - labelWidth / 2 - font * 0.1)}
-						y={round2(labelBase - font * 1.0)}
-						width={round2(withText ? labelWidth + font * 0.2 : font * 1.0)}
-						height={round2(font * 1.4)}
+						x={box.x}
+						y={box.y}
+						width={box.width}
+						height={box.height}
 						rx={round2(font * 0.25)}
 						class="dash-label-plate"
 					/>
 					<path
-						d={`M${String(round2(x - labelWidth / 2 + font * 0.1))},${String(round2(labelBase - font * 0.55))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
+						d={`M${String(round2(box.x + font * 0.2))},${String(round2(box.y + font * 0.45))} l${String(round2(font * 0.6))},${String(round2(font * 0.6))} m${String(round2(-font * 0.6))},0 l${String(round2(font * 0.6))},${String(round2(-font * 0.6))}`}
 						class="dash-below-cross"
 					/>
 					{withText && (
 						<text
-							x={round2(x - labelWidth / 2 + font * 1.1)}
-							y={labelBase}
+							x={round2(box.x + font * 1.2)}
+							y={round2(box.y + font * 1.0)}
 							font-size={font}
 							class="dash-text dash-text--below"
 							paint-order="stroke"

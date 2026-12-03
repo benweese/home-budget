@@ -55,6 +55,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`
   checks a press and returns what to write (archive / restart the roll cap / end the recurring item). `canUndo(entry, viewer)`
   says whether an Add it entry can be taken back and gives the plain-words refusal. The wire shapes are in `wire.ts`.
+- **The Reconcile page** (`reconcile-page.ts`, MR-106): `reconcilePage(snapshot, now, filter?, limit?)` (the newest `HISTORY_PAGE` = 25 runs by default, with `history.total/shown/hasMore/statusText`, and only their pulls) turns a `ReconcileSnapshot` (mode, runs, pulls, people, `needsAdmin` lists with their entries) into the page's words: `lastRun`
+  (when on the household's clock, live / dry run, outcome, counts, balance check; a dry run is a warning; a failed run says only `FAILED_PULL_WORDS`, never the bank's error), `needs` (the entries with a button, in the order Didn't post, Drop this?, each item with a reason, age, who added it and `ActionView`s from `actionsFor`; Drop this? has `confirm: true`, words in `DROP_CONFIRM`; only these are counted, `needsItemIds(snapshot)` lists their ids without wording), `info` ("For your information": Not at bank and Amount differs, never counted; `datedWords` is the one age wording) and `history` (rows, the filter with counts, pulls). The run filter is `filterRuns` /
+  `runMatches` (`RUN_FILTERS`: all / live / dry-run / failed; a failed dry run is under both Dry runs and Failed). Money is only formatted. The wire schema is `reconcileSnapshotSchema` (not strict: the Worker may say more).
 - **Recently added** (`recently-added.ts`, MR-105): `recentlyAdded(snapshot, now)` lists what people added through the app (last `RECENT_ADDS_DAYS` = 14, newest
   first, at most `RECENT_ADDS_LIMIT` = 10) with who, when (`formatMoment`), the envelope (another person's private one reads "Private") and `canUndo` + plain words for the
   viewer. The ledger's entries carry no author, so the snapshot's optional `added` holds `AddedFact`s (`entryId`, `addedBy`, `addedAt`, `updatedAt`, `confirmed`, `changedSince`);
@@ -90,7 +93,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   The admin's number is never in a snapshot: `adminSmsLink` is `smsLinkFor(phone)`, `sms:<number>?&body=`, and `smsHref`
   puts the encoded message on the end. `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
   (no `Intl`, no floats).
-- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict, tiles, the balance chart as data,
+- **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict (good / tight / bad, or neutral "Nothing to judge yet" with `noVerdict` = `never-read` / `no-live-pull` / `no-paycheck` when the bank was never read, only dry-run pulls have worked, or no payday is in the forecast and the account is not below zero today: `NO_VERDICT`, `noVerdictReason`; MR-101), tiles, the balance chart as data,
   job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
   `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with

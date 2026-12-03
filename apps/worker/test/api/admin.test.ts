@@ -81,6 +81,7 @@ describe("GET /api/reconcile (Admin)", () => {
 		const res = await gomez.api.reconcile.$get({ query: {} });
 		const body = ok(res, await res.json());
 		expect(body.mode).toBe("dry-run");
+		expect(body.timeZone).toBe("America/New_York");
 		expect(body.health).toMatchObject({ status: "ok", reconcileLink: { enabled: true } });
 		expect(body.lastRun).toMatchObject({
 			id: "run-003",

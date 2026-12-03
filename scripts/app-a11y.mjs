@@ -335,6 +335,18 @@ const addCharge =
 		if (day !== undefined) await page.getByLabel("Which day?").fill(day);
 		await page.getByRole("button", { name: "Add charge" }).click();
 	};
+// Reconcile (admin, desktop width only): on a phone the "desktop only" card is all there is, so a step that needs the page
+// is skipped there. The page and the card are both in the document, and CSS shows one.
+const RECON = "reconcile?as=admin";
+const onReconcile =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+		if (await page.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible())
+			return;
+		await page.getByRole("heading", { level: 2, name: "Last run" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
 interactions.push(
 	{
 		name: "dashboard: Show the numbers open",
@@ -384,9 +396,153 @@ interactions.push(
 		}),
 	},
 	{
+		name: "reconcile: Skip this one (the item leaves, the status says so)",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Skip this one: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Skipped\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Still coming",
+		path: RECON,
+		run: onReconcile(press("Still coming: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Okay, it's still coming/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Ended",
+		path: RECON,
+		run: onReconcile(press("Ended: Thing's manicure, Mon, Nov 23"), (p) =>
+			p.getByText(/^Ended\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Drop this? asks first",
+		path: RECON,
+		forced: true,
+		run: onReconcile(press("Drop this?: Cobweb subscription box, Fri, Nov 20"), (p) =>
+			p.getByRole("button", { name: /^Yes, drop it/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: Drop this? then Yes, drop it",
+		path: RECON,
+		run: onReconcile(press("Drop this?: Cobweb subscription box, Fri, Nov 20"), press(/^Yes, drop it/), (p) =>
+			p.getByText(/^Dropped\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: the run filter (Dry runs)",
+		path: RECON,
+		run: onReconcile(
+			(p) => p.getByRole("radio", { name: /^Dry runs/ }).check(),
+			(p) => p.getByText(/^Showing 2 of 2 runs\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: a filter with nothing in it",
+		path: `${RECON}&mock=cleanrun`,
+		run: onReconcile(
+			(p) => p.getByRole("radio", { name: /^Failed runs/ }).check(),
+			(p) => p.getByText("No runs match this filter.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "reconcile: error, Try again",
+		path: `${RECON}&mock=error`,
+		run: async (p) => {
+			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			// On a phone the card is all there is (the page is not shown), so there is no Try again to reach.
+			if (await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).isVisible()) return;
+			await p.getByRole("button", { name: "Try again" }).first().waitFor({ timeout: 10_000 });
+		},
+	},
+	{
+		name: "reconcile: the Switch page menu lists Reconcile and marks it (admin, desktop width)",
+		path: "reconcile?as=admin",
+		run: async (p) => {
+			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) {
+				await menu.click();
+				await p.getByRole("link", { name: "Reconcile" }).waitFor();
+			} else await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+		},
+	},
+	{
+		name: "spend: the Switch page menu has no Reconcile for a member (desktop width)",
+		path: "spend",
+		run: onSpend(async (p) => {
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) await menu.click();
+			if ((await p.getByRole("link", { name: "Reconcile" }).count()) > 0)
+				throw new Error("a member sees Reconcile");
+		}),
+	},
+	{
+		name: "spend: the dashboard link (admin) leads to the dashboard",
+		path: "spend?as=admin",
+		run: onSpend(async (p) => {
+			await p.getByRole("link", { name: "Open the dashboard" }).click();
+			await p.getByRole("link", { name: "Open Can I spend this?" }).waitFor({ timeout: 5_000 });
+		}),
+	},
+	{
 		name: "dashboard: error, Try again",
 		path: `${DASH}&mock=error`,
 		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),
+	},
+);
+
+// Help and Emergency: reached from the footer links on Partner's page and the dashboard, and from each other.
+interactions.push(
+	{
+		name: "help: opened from Partner's page footer",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			(p) =>
+				p.getByRole("navigation", { name: "Help and emergency" }).getByRole("link", { name: "Help" }).click(),
+			(p) => p.getByRole("heading", { level: 2, name: "What each answer means" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "emergency: opened from Partner's page footer",
+		path: SPEND,
+		run: onSpend(
+			(p) =>
+				p
+					.getByRole("navigation", { name: "Help and emergency" })
+					.getByRole("link", { name: "Emergency" })
+					.click(),
+			(p) => p.getByRole("heading", { level: 2, name: /cannot be reached$/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "help: opened from the dashboard footer",
+		path: DASH,
+		run: onDash(
+			(p) =>
+				p.getByRole("navigation", { name: "Help and emergency" }).getByRole("link", { name: "Help" }).click(),
+			(p) => p.getByRole("heading", { level: 2, name: "What each answer means" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "emergency: opened from the Help card",
+		path: "help",
+		run: async (p) => {
+			await p.getByRole("link", { name: "Open the Emergency page" }).click();
+			await p.getByRole("heading", { level: 2, name: /cannot be reached$/ }).waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "help: Try again after the data failed",
+		path: "help?mock=error",
+		run: async (p) => {
+			await p.getByRole("button", { name: "Try again" }).click();
+			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
+		},
 	},
 );
 
@@ -417,7 +573,20 @@ const result = await runA11yChecks({
 		"dashboard",
 		"dashboard?mock=stale",
 		"reconcile?as=admin",
+		"reconcile?as=admin&mock=noruns",
+		"reconcile?as=admin&mock=cleanrun",
+		"reconcile?as=admin&mock=failedpull",
+		"reconcile?as=admin&mock=loading",
+		"reconcile?as=admin&mock=error",
 		"reconcile",
+		"help",
+		"help?as=admin",
+		"help?mock=error",
+		"help?mock=loading",
+		"emergency",
+		"emergency?as=admin",
+		"emergency?mock=error",
+		"emergency?mock=loading",
 		"some/unknown/page",
 	],
 	forcedPages: [
@@ -431,6 +600,11 @@ const result = await runA11yChecks({
 		`${DASH}&mock=stale`,
 		"dashboard",
 		"reconcile?as=admin",
+		"reconcile?as=admin&mock=failedpull",
+		"reconcile",
+		"help",
+		"help?mock=error",
+		"emergency",
 	],
 	interactions,
 	inlineLinks: "main p",
@@ -438,6 +612,8 @@ const result = await runA11yChecks({
 	textSelector:
 		"main h1, main h2, main h3, main p, main label, main button, main li, main dt, main dd, main td, main th, main figcaption, .site-header p, .site-footer p",
 	chromeSelector: ".site-header *, .site-footer *",
+	// The app's own pages also meet axe's best-practice rules (a gallery with several landmarks of one name failed in e2e).
+	bestPractice: true,
 	requireCsp: true,
 });
 stop();

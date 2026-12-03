@@ -106,10 +106,19 @@ interface Context {
 	readonly open: readonly Envelope[];
 }
 
+/**
+ * The household's admin: the first person with the admin role, with the name trimmed. Partner's page and the Help pages
+ * both use this, so they always name the same person.
+ */
+function firstAdmin(people: readonly PartnerPerson[]): PartnerPerson | undefined {
+	const admin = people.find((p) => p.role === "admin");
+	return admin === undefined ? undefined : { ...admin, name: admin.name.trim() };
+}
+
 function contextOf(snapshot: PartnerSnapshot, now: Date): Context {
 	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
 	if (viewer === undefined) throw new RangeError(`The snapshot has no person ${snapshot.viewerId}`);
-	const admin = snapshot.people.find((p) => p.role === "admin");
+	const admin = firstAdmin(snapshot.people);
 	if (admin === undefined) throw new RangeError("The snapshot has no admin");
 	const today = dateInZone(now, snapshot.timeZone);
 	const envelopes = snapshot.ledger.envelopes.filter((e) => isOpenOn(e, today));
@@ -183,6 +192,45 @@ function adminText(ctx: Context, message: string): AdminText | undefined {
 	if (ctx.viewer.id === ctx.admin.id) return undefined;
 	const href = smsHref(ctx.snapshot.adminSmsLink, message);
 	return { label: `Text ${ctx.admin.name}`, message, ...(href === undefined ? {} : { smsHref: href }) };
+}
+
+/** What the pages say when the household has no named admin (or the name is blank): "the admin". */
+export const ADMIN_FALLBACK_NAME = "the admin";
+
+/**
+ * What the Help and Emergency pages need to know about people: who the admin is (by name, from settings), who is
+ * looking, and the "Text <admin>" link. The pages' own words are fixed text; only these facts vary.
+ */
+export interface PartnerHelp {
+	/** `known` is false when the household names no admin (or a blank one): the name is then {@link ADMIN_FALLBACK_NAME}. */
+	readonly admin: { readonly id: string | undefined; readonly name: string; readonly known: boolean };
+	readonly viewer: { readonly id: string; readonly name: string | undefined; readonly isAdmin: boolean };
+	/** The text-message link for a Member; none for any admin (nobody to text) or when no admin is named. */
+	readonly textAdmin?: AdminText;
+}
+
+/**
+ * The facts for Help and Emergency. Never throws: these are the pages someone opens when things look wrong, so a
+ * snapshot with no admin or an unknown viewer still answers (with "the admin", and no text link).
+ */
+export function partnerHelp(snapshot: PartnerSnapshot): PartnerHelp {
+	const viewer = snapshot.people.find((p) => p.id === snapshot.viewerId);
+	const viewerFacts = { id: snapshot.viewerId, name: viewer?.name, isAdmin: viewer?.role === "admin" };
+	const admin = firstAdmin(snapshot.people);
+	if (admin === undefined || admin.name === "") {
+		return { admin: { id: undefined, name: ADMIN_FALLBACK_NAME, known: false }, viewer: viewerFacts };
+	}
+	const { name } = admin;
+	const message = `Hi ${name}, I need help with the budget app.`;
+	const href = smsHref(snapshot.adminSmsLink, message);
+	return {
+		admin: { id: admin.id, name, known: true },
+		viewer: viewerFacts,
+		// The Help pages promise no Text button to any admin, so none is given (a second admin asks the first in person).
+		...(viewerFacts.isAdmin
+			? {}
+			: { textAdmin: { label: `Text ${name}`, message, ...(href === undefined ? {} : { smsHref: href }) } }),
+	};
 }
 
 // ---------------------------------------------------------------------------------------------------------------

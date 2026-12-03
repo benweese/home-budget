@@ -14,6 +14,7 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
 		"db:seed:local": "node scripts/write-seed-sql.mjs && wrangler d1 execute DB --local --file=.wrangler/seed.sql",
+		"db:seed:demo:local": "node scripts/write-demo-sql.mjs && wrangler d1 execute DB --local --file=.wrangler/demo-reconcile.sql",
 		"db:reset:local": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate:local && npm run db:seed:local"
 	},
 	"devDependencies": {

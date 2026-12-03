@@ -19,7 +19,27 @@ Partner's page is the first real screen. It needs a path per page, and it must r
 - **Switch page:** a route with a `nav` label is listed in the header's "Switch page" navigation, driven by the
   registry (`navLinks`). Phone width: a compact row of plain links. From 56rem: a native `<details>` menu (Escape and
   leaving it close it). Links are real `<a href>` (they keep the query string); a plain click changes the page
-  without a reload and moves focus to `main`.
+  without a reload and moves focus to `main`. The registry is the one source of the menu: a route has either a `nav`
+  label or a written `navExcluded` reason (the landing, Help and Emergency as footer links, the gallery), and a test
+  holds every route to one or the other. `audience: "admin"` offers a page only to the admin (Reconcile; a role not yet
+  known, or a session that can't be read, is offered nothing admin-only; the page checks the role itself too, so a
+  typed address never opens it for a Member). `desktopOnly` marks a page that needs a wide screen: the phone's row of
+  links leaves it out, and from 56rem the menu lists it. Both Dashboard and Can I spend this? are offered to both roles
+  (the dashboard has a Member variant).
+- **Desktop-only pages:** `DesktopOnly` puts the page and a "This screen is desktop only" card in the page together
+  and CSS shows one: below 56rem the card (what is going on in plain words and links to the pages that fit a phone),
+  from 56rem the page. No script measures the screen, so nothing flashes. The 56rem is the same width the menu and
+  the dashboard's desktop-only widgets use. Only the admin ever gets the card: a Member opening `/reconcile` is told
+  "Not available" on any screen.
+  Because the line is drawn in rem, a tablet held upright and a desktop browser zoomed in or set to large text both fall
+  below it, so the card's words don't just say "use a computer": it says to turn a tablet sideways, or zoom out or make
+  the text smaller, and then offers the pages that fit. (A page's own root font size doesn't move a rem media query, only
+  the browser's setting and zoom do.) On paper the page is shown, not the card.
+- **The shell's session read:** the header and the menu need the person and their role. If that read fails the page still
+  opens, the menu offers nothing admin-only and a quiet line says the name couldn't be loaded; it is asked again once after
+  a couple of seconds and on the next page change.
+- **Between the two layouts:** Partner's page has "Open the dashboard" for the admin only (a Member has no dashboard
+  link there), and the dashboard has "Open Can I spend this?" (`LayoutLink`). Addresses come from `paths.ts`.
 - **A page = a controller + components.** The controller (`createSpendController`) holds the page's signals and
   talks to the `DataSource`; every money rule is `@home-budget/core` (parse the amount, `partnerHome`,
   `partnerCheck`); components only show signals. Tests drive the controller in Node and the page in a browser.
@@ -64,6 +84,12 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   written under the same condition as the change. No schema change: "who added it" is the `entries.created_by` column the
   Add it routes already write. The Reconcile page's "Not at bank" and "Didn't post" lists are worked out from the entries
   and the roll state the last live run kept, since the bank's lines are not stored.
+- **The Reconcile page and its data source calls.** The data source gets two more: `reconcileSnapshot()` (the page's data as core's
+  `ReconcileSnapshot`, admin only: a Member's read rejects with a 403) and `reconcileAction({ itemId, action, requestId })` (core's
+  `ReconcileActionResult`; a refusal is an answer with words). Core's `reconcilePage(snapshot, now, filter)` words the last run, the
+  four lists, the history (with its run filter) and the pulls. The API source reads `GET /api/reconcile` and adds the people from the
+  session (the route has no names), and the route now also names the household's `timeZone`, since run times show on its clock. The mock
+  keeps each button's effect in memory and shows it on the next read; the same contract tests run against both.
 - **Recently added and the data source's `undo`.** The data source gets one more call, `undo(entryId, requestId)`, that answers
   core's `UndoResult` (a refusal is an answer with words, not an error). Partner's snapshot gains an optional `added` list
   (`AddedFact`: entry id, who added it, when, when it last changed, confirmed by reconcile, a later audit line) for the

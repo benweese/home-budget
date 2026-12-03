@@ -27,6 +27,7 @@ import {
 	type TagVocabulary,
 } from "@home-budget/core";
 import { SETTING_KEYS, settingCentsHistory, type HouseholdSettings } from "../db/settings.ts";
+import { addedFactsOf } from "./added.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
 import { forecastInput } from "./model.ts";
@@ -39,6 +40,12 @@ export interface SnapshotInput {
 	readonly viewer: Viewer;
 	readonly settings: HouseholdSettings;
 	readonly jobHealth: JobHealthRecord;
+	/**
+	 * Ids of entries with an audit line after the one that made them (`loadChangedEntryIds`). Hand it in for the two
+	 * page reads: the snapshot then carries `added` (the facts "Recently added" reads). Left out for a write's own
+	 * check, which doesn't need them.
+	 */
+	readonly changedEntryIds?: ReadonlySet<string>;
 }
 
 const epoch = (moment: string | null | undefined): number | undefined => {
@@ -134,6 +141,16 @@ export function partnerSnapshotOf(
 		...(settings.adminSmsLink === undefined ? {} : { adminSmsLink: settings.adminSmsLink }),
 		freshness: pullFacts(input),
 		tagVocabulary: vocabularyFor(household, privacy, settings),
+		...(input.changedEntryIds === undefined
+			? {}
+			: {
+					added: addedFactsOf({
+						entries: household.entries,
+						viewer,
+						now: clock.now,
+						changed: input.changedEntryIds,
+					}),
+				}),
 		ledger: {
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,

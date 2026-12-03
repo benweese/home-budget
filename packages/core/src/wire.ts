@@ -36,6 +36,7 @@ import type {
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
+import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
@@ -251,10 +252,19 @@ export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
 // ---------------------------------------------------------------------------------------------------------------
 // Write requests (what the app sends)
 
+/**
+ * The longest request id. Row ids are made from it (`entry-<requestId>` is the id the lists and Add it's answer carry, and ids
+ * stop at 64 characters), so the id stops at 64 less the 6 of `entry-`: a longer one would write and then fail every read.
+ */
+export const MAX_REQUEST_ID_LENGTH = 58;
+
 /** A request id: the app makes a fresh one per press, and a retry of the same press reuses it. */
 export const requestIdSchema: z.ZodType<string> = z
 	.string()
-	.regex(/^[A-Za-z0-9_-]{8,64}$/, { error: "Use 8 to 64 letters, digits, - or _." });
+	// The 58 below is MAX_REQUEST_ID_LENGTH (a literal pattern, so the linter can see it is safe); a test holds the two together.
+	.regex(/^[A-Za-z0-9_-]{8,58}$/, {
+		error: `Use 8 to ${String(MAX_REQUEST_ID_LENGTH)} letters, digits, - or _.`,
+	});
 
 const spendFields = {
 	amountCents: requestCentsSchema,
@@ -390,6 +400,21 @@ export const partnerAddResultSchema: z.ZodType<PartnerAddResult> = z.union([
 	problemResult,
 ]);
 
+/**
+ * What `POST /api/entries` answers when it wrote an Add it: core's `write` result plus the id of the entry it made
+ * (`entry-<requestId>`), so the page can offer Undo straight away. The stored answer (what a repeat gets back) has no id:
+ * the Worker adds it on the way out, the same for the first answer and a repeat.
+ */
+export type PartnerAddAnswer =
+	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
+	| Exclude<PartnerAddResult, { kind: "write" }>;
+
+export const partnerAddAnswerSchema: z.ZodType<PartnerAddAnswer> = z.union([
+	z.object({ kind: z.literal("write"), plan: addPlan, message: text, entryId: opt(id) }),
+	z.object({ kind: z.literal("changed"), message: text, check: checkAnswer }),
+	problemResult,
+]);
+
 export const addChargeResultSchema: z.ZodType<AddChargeResult> = z.union([
 	z.object({ kind: z.literal("write"), plan: addPlan, message: text }),
 	problemResult,
@@ -441,3 +466,98 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 	z.object({ kind: z.literal("done"), itemId: z.string(), action: reconcileActionSchema, message: text }),
 	z.object({ kind: z.literal("refused"), message: text }),
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the Reconcile page reads (admin only)
+
+const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
+	id,
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	previousAmountCents: centsSchema.nullable(),
+	note: text,
+	status: z.enum(["planned", "charged", "pending", "posted"]),
+	createdBy: id.nullable(),
+});
+
+const itemFields = {
+	id: z.string(),
+	entryId: id,
+	actions: z.array(reconcileActionSchema),
+	entry: reconcileEntry,
+};
+
+/** A real IANA zone name (what `Intl` can format in), so a bad one is a "couldn't load" and never a throw while drawing. */
+const timeZoneSchema = z
+	.string()
+	.min(1)
+	.max(64)
+	.refine((zone) => {
+		try {
+			new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+			return true;
+		} catch {
+			return false;
+		}
+	}, "Not a time zone");
+
+const runFacts = z.object({
+	id,
+	startedAt: momentSchema,
+	mode: z.enum(["live", "dry-run"]),
+	outcome: z.enum(["ok", "error", "needs-relogin"]),
+	matched: z.number().int().nonnegative(),
+	amountDiffers: z.number().int().nonnegative(),
+	missing: z.number().int().nonnegative(),
+	extra: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+	added: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	balanceDiffCents: centsSchema.nullable(),
+});
+
+/**
+ * What the Reconcile page reads: the settings' mode, every run and pull, and what needs the admin. The server's own
+ * answer carries more (the raw error text, the run's window); a schema that isn't strict drops what the page never reads.
+ */
+export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
+	timeZone: timeZoneSchema,
+	mode: z.enum(["live", "dry-run", "off"]),
+	runs: z.array(runFacts),
+	pulls: z.array(
+		z.object({
+			id,
+			runId: id,
+			accountRole: z.enum(["checking", "savings", "trust"]),
+			pulledAt: momentSchema,
+			ok: z.boolean(),
+			itemCount: z.number().int().nonnegative(),
+			pendingCount: z.number().int().nonnegative(),
+			bankUpdatedOn: isoDateSchema.nullable(),
+		}),
+	),
+	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	needsAdmin: z.object({
+		amountDiffers: z.array(reconcileEntry),
+		dropAsks: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("drop-ask"),
+				vanishedOn: isoDateSchema,
+				days: z.number().int(),
+			}),
+		),
+		didntPost: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("didnt-post"),
+				origin: isoDateSchema,
+				businessDays: z.number().int(),
+				paycheck: z.boolean(),
+			}),
+		),
+		notAtBank: z.array(
+			z.object({ ...itemFields, kind: z.literal("not-at-bank"), daysAgo: z.number().int() }),
+		),
+	}),
+});

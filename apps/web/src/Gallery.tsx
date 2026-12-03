@@ -1,5 +1,14 @@
-import { AVATAR_KEYS, parseIsoDate, type RecentRow, type RecentlyAdded } from "@home-budget/core";
-import { useEffect, useState } from "preact/hooks";
+import {
+	AVATAR_KEYS,
+	parseIsoDate,
+	reconcilePage,
+	type PartnerHelp,
+	type RecentRow,
+	type ReconcileSnapshot,
+	type RecentlyAdded,
+} from "@home-budget/core";
+import type { ComponentChildren } from "preact";
+import { useEffect, useId, useState } from "preact/hooks";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
 import { AvatarName } from "./components/Avatar.tsx";
@@ -10,10 +19,18 @@ import { DateField } from "./components/DateField.tsx";
 import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
+import { LayoutLink } from "./components/LayoutLink.tsx";
+import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { StateScope } from "./components/StateScope.tsx";
+import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
+import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
+import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
+import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
@@ -35,7 +52,7 @@ const AVATAR_PEOPLE: readonly AvatarPerson[] = AVATAR_KEYS.map((key, i) => ({
 }));
 const INITIALS_PEOPLE: readonly AvatarPerson[] = [
 	{ id: "sample-a", name: "Alex", avatar: null },
-	{ id: "sample-b", name: "Bo Chen", avatar: null },
+	{ id: "sample-b", name: "Wednesday", avatar: null },
 	{ id: "sample-c", name: "Cam", avatar: null },
 	{ id: "sample-d", name: "Dee Ellis", avatar: null },
 ];
@@ -66,7 +83,7 @@ const RECENT_ROWS: readonly RecentRow[] = [
 		label: "Tea",
 		amountCents: -700,
 		amountText: "$7.00",
-		addedBy: { id: "sample-b", name: "Bo Chen", avatar: null },
+		addedBy: { id: "sample-b", name: "Wednesday", avatar: null },
 		addedText: "yesterday, 2:00 PM",
 		status: "charged",
 		canUndo: false,
@@ -92,6 +109,166 @@ const RECENT_ROWS: readonly RecentRow[] = [
 const RECENT_MANY: RecentlyAdded = { rows: RECENT_ROWS };
 const RECENT_ONE: RecentlyAdded = { rows: RECENT_ROWS.slice(0, 1) };
 const RECENT_NONE: RecentlyAdded = { rows: [] };
+
+// Made-up Reconcile data for the gallery: a run history with every outcome and an item of each kind.
+const RECON_NOW = new Date("2026-12-03T15:00:00Z");
+const reconRun = (id: string, startedAt: string, over: Partial<ReconcileSnapshot["runs"][number]> = {}) => ({
+	id,
+	startedAt,
+	mode: "live" as const,
+	outcome: "ok" as const,
+	matched: 12,
+	amountDiffers: 0,
+	missing: 0,
+	extra: 0,
+	pending: 1,
+	added: 0,
+	updated: 0,
+	balanceDiffCents: 0,
+	...over,
+});
+const reconPull = (runId: string, startedAt: string, ok = true) =>
+	(["checking", "savings"] as const).map((accountRole) => ({
+		id: `${runId}-${accountRole}`,
+		runId,
+		accountRole,
+		pulledAt: startedAt,
+		ok,
+		itemCount: ok ? 9 : 0,
+		pendingCount: 0,
+		bankUpdatedOn: ok ? parseIsoDate(startedAt.slice(0, 10)) : null,
+	}));
+const reconEntry = (id: string, note: string, cents: number, date: string, over = {}) => ({
+	id,
+	date: parseIsoDate(date),
+	amountCents: cents,
+	previousAmountCents: null,
+	note,
+	status: "charged" as const,
+	createdBy: null,
+	...over,
+});
+const RECON_PEOPLE = [
+	{ id: "sample-1", name: "Sample 1", avatar: "badge-3" as const },
+	{ id: "sample-2", name: "Sample 2", avatar: null },
+];
+const RECON_RUNS = [
+	reconRun("g1", "2026-12-03T08:00:00Z", { amountDiffers: 1, extra: 1, added: 1, updated: 1 }),
+	reconRun("g2", "2026-12-02T20:00:00Z", { mode: "dry-run" }),
+	reconRun("g3", "2026-12-02T14:00:00Z", { outcome: "error", balanceDiffCents: null }),
+	reconRun("g4", "2026-12-02T08:00:00Z", { balanceDiffCents: -1_250 }),
+];
+const RECON_BASE: ReconcileSnapshot = {
+	timeZone: "America/New_York",
+	mode: "live",
+	runs: RECON_RUNS,
+	pulls: [
+		...reconPull("g1", "2026-12-03T08:00:00Z"),
+		...reconPull("g3", "2026-12-02T14:00:00Z", false),
+		...reconPull("g4", "2026-12-02T08:00:00Z"),
+	],
+	people: RECON_PEOPLE,
+	needsAdmin: {
+		amountDiffers: [
+			reconEntry("e5", "Sample utility", -9_050, "2026-12-01", { previousAmountCents: -9_000 }),
+		],
+		dropAsks: [
+			{
+				id: "drop-ask:e3",
+				kind: "drop-ask",
+				entryId: "e3",
+				actions: ["drop"],
+				vanishedOn: parseIsoDate("2026-11-24"),
+				days: 9,
+				entry: reconEntry("e3", "Sample subscription", -1_200, "2026-11-20", { createdBy: "sample-1" }),
+			},
+		],
+		didntPost: [
+			{
+				id: "didnt-post:e1",
+				kind: "didnt-post",
+				entryId: "e1",
+				actions: ["still-coming", "skip", "ended"],
+				origin: parseIsoDate("2026-11-23"),
+				businessDays: 6,
+				paycheck: false,
+				entry: reconEntry("e1", "Sample service", -2_500, "2026-11-23"),
+			},
+			{
+				id: "didnt-post:e2",
+				kind: "didnt-post",
+				entryId: "e2",
+				actions: ["still-coming", "skip", "ended"],
+				origin: parseIsoDate("2026-11-25"),
+				businessDays: 5,
+				paycheck: true,
+				entry: reconEntry("e2", "Sample payroll", 90_000, "2026-11-25", { createdBy: "sample-2" }),
+			},
+		],
+		notAtBank: [
+			{
+				id: "not-at-bank:e4",
+				kind: "not-at-bank",
+				entryId: "e4",
+				actions: [],
+				daysAgo: 8,
+				entry: reconEntry("e4", "Sample shop", -1_875, "2026-11-25", { status: "posted" }),
+			},
+		],
+	},
+};
+const RECON_EMPTY = { amountDiffers: [], dropAsks: [], didntPost: [], notAtBank: [] };
+const RECON_CLEAN: ReconcileSnapshot = {
+	...RECON_BASE,
+	runs: RECON_RUNS.slice(0, 1).map((r) => ({ ...r, amountDiffers: 0, extra: 0 })),
+	pulls: reconPull("g1", "2026-12-03T08:00:00Z"),
+	needsAdmin: RECON_EMPTY,
+};
+const RECON_FAILED: ReconcileSnapshot = {
+	...RECON_CLEAN,
+	runs: [reconRun("g5", "2026-12-03T08:00:00Z", { outcome: "error", balanceDiffCents: null })],
+	pulls: reconPull("g5", "2026-12-03T08:00:00Z", false),
+};
+const RECON_NONE: ReconcileSnapshot = { ...RECON_BASE, runs: [], pulls: [], needsAdmin: RECON_EMPTY };
+const RECON_DRY: ReconcileSnapshot = {
+	...RECON_BASE,
+	mode: "dry-run",
+	runs: RECON_RUNS.slice(1),
+};
+// Bank pulls are off in Settings: a warning in words, and the lists still show what the last live run left.
+const RECON_OFF: ReconcileSnapshot = { ...RECON_BASE, mode: "off" };
+// Read-only entries only: "Nothing needs you." with the For your information card under it.
+const RECON_INFO_ONLY: ReconcileSnapshot = {
+	...RECON_BASE,
+	needsAdmin: {
+		...RECON_EMPTY,
+		amountDiffers: RECON_BASE.needsAdmin.amountDiffers,
+		notAtBank: RECON_BASE.needsAdmin.notAtBank,
+	},
+};
+// Thirty runs, a minute apart: the history shows 25 and offers Show more.
+const RECON_MANY: ReconcileSnapshot = {
+	...RECON_CLEAN,
+	runs: Array.from({ length: 30 }, (_, i) =>
+		reconRun(`m${String(i)}`, new Date(Date.UTC(2026, 11, 3, 8, 0) - i * 3_600_000).toISOString()),
+	),
+	pulls: [],
+};
+const RECON_UI: ReconcileUi = {
+	pressed: undefined,
+	confirming: undefined,
+	notice: undefined,
+	stale: false,
+	onPress: () => {},
+	onCancelConfirm: () => {},
+	onFilter: () => {},
+	onShowMore: () => {},
+	onRefresh: () => {},
+};
+const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
+	reconcilePage(snapshot, RECON_NOW, filter, limit);
+const RECON_FOCUS = { id: "status", seq: 0 } as const;
+
 const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
 	loading: false,
 	error: undefined,
@@ -127,11 +304,54 @@ const MOVE_PROPS: MoveMoneyViewProps = {
 	onSubmit: () => undefined,
 };
 
+/** Made-up facts for the Help card: a named admin and a ready-made text link (the number stays in the link). */
+const HELP_FACTS: PartnerHelp = {
+	admin: { id: "sample-1", name: "Sample 1", known: true },
+	viewer: { id: "sample-b", name: "Wednesday", isAdmin: false },
+	textAdmin: {
+		label: "Text Sample 1",
+		message: "Hi Sample 1, I need help with the budget app.",
+		smsHref: "sms:?&body=Hi%20Sample%201",
+	},
+};
+
 const LOGINS: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
-	{ as: "member", id: "sample-b", name: "Bo Chen", avatar: null },
+	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 	{ as: "member", id: "sample-long", name: LONG_NAME.name, avatar: null },
 ];
+
+const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
+	["okay", "You're okay, with Groceries over its week"],
+	["tight", "It's tight: one day below zero"],
+	["bad", "Not okay: a long stretch below zero"],
+	["two-stretches", "Not okay: two stretches below zero"],
+	["no-paycheck", "Nothing to judge yet: no paycheck is set up"],
+	["no-paycheck-overdrawn", "Not okay: no paycheck is set up, but the account is below zero today"],
+	["never-read", "Nothing to judge yet: the bank was never read"],
+	["dry-run-only", "Nothing to judge yet: only dry-run pulls have worked"],
+	["member-never-read", "Nothing to judge yet: Partner's variant, the bank was never read"],
+	["stale", "Numbers that may be out of date"],
+	["member", "Partner's variant (Reconcile unavailable)"],
+	["dry-run", "A dry-run setting with a failed pull"],
+	["not-set-up", "Savings, Owed to family and the escrow target not set up"],
+];
+
+/**
+ * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
+ * (see StateScope), so a screen reader can tell the copies apart.
+ */
+function State({ title, children }: { title: string; children: ComponentChildren }) {
+	const id = useId();
+	return (
+		<div class="gallery-state">
+			<p class="gallery-state-title" id={id}>
+				{title}
+			</p>
+			<StateScope.Provider value={id}>{children}</StateScope.Provider>
+		</div>
+	);
+}
 
 /**
  * Every component in every state, on one page, so the app CI job checks them all (axe, 44px targets, CSP,
@@ -307,32 +527,46 @@ export function Gallery() {
 					Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error, and
 					the words after an Undo.
 				</p>
-				<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
-				<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
-				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
-				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
-				<RecentList
-					headingLevel={3}
-					recent={RECENT_MANY}
-					{...RECENT_PROPS}
-					error="Couldn't reload the list. Check the connection and try again."
-				/>
-				<RecentList
-					headingLevel={3}
-					recent={RECENT_ONE}
-					{...RECENT_PROPS}
-					undoing="sample-1"
-					notice={{
-						kind: "undo-refused",
-						text: "This one changed after it was added, so it can't be undone here.",
-					}}
-				/>
-				<RecentList
-					headingLevel={3}
-					recent={RECENT_NONE}
-					{...RECENT_PROPS}
-					notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
-				/>
+				<State title="Nothing added lately">
+					<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
+				</State>
+				<State title="One row, with Undo">
+					<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
+				</State>
+				<State title="Many rows (Undo, not theirs, locked, changed, private)">
+					<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
+				</State>
+				<State title="Many rows, the list updating">
+					<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
+				</State>
+				<State title="Many rows, the update failed">
+					<RecentList
+						headingLevel={3}
+						recent={RECENT_MANY}
+						{...RECENT_PROPS}
+						error="Couldn't reload the list. Check the connection and try again."
+					/>
+				</State>
+				<State title="One row, an Undo refused">
+					<RecentList
+						headingLevel={3}
+						recent={RECENT_ONE}
+						{...RECENT_PROPS}
+						undoing="sample-1"
+						notice={{
+							kind: "undo-refused",
+							text: "This one changed after it was added, so it can't be undone here.",
+						}}
+					/>
+				</State>
+				<State title="Nothing added lately, after an Undo">
+					<RecentList
+						headingLevel={3}
+						recent={RECENT_NONE}
+						{...RECENT_PROPS}
+						notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
+					/>
+				</State>
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-move">
@@ -341,45 +575,300 @@ export function Gallery() {
 					Empty, filled in, every field wrong at once, a move on its way, the words after a move, a refusal, a
 					server that can't be reached, and nothing to move between.
 				</p>
-				<MoveMoneyView {...MOVE_PROPS} />
-				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
-				<MoveMoneyView
-					{...MOVE_PROPS}
-					from="b"
-					to="b"
-					amount="0"
-					errors={{
-						from: "Pick the envelope to take it from.",
-						to: "Pick a different envelope to put it in.",
-						amount: "Enter an amount more than $0.",
-					}}
-				/>
-				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
-				<MoveMoneyView
-					{...MOVE_PROPS}
-					notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
-				/>
-				<MoveMoneyView
-					{...MOVE_PROPS}
-					from="b"
-					to="a"
-					amount="50"
-					notice={{
-						kind: "refused",
-						problems: ["Numbers may be out of date, so nothing was moved."],
-					}}
-				/>
-				<MoveMoneyView
-					{...MOVE_PROPS}
-					from="a"
-					to="b"
-					amount="5"
-					notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
-				/>
-				<MoveMoneyView
-					{...MOVE_PROPS}
-					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
-				/>
+				<State title="Empty form">
+					<MoveMoneyView {...MOVE_PROPS} />
+				</State>
+				<State title="Filled in">
+					<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
+				</State>
+				<State title="Every field wrong at once">
+					<MoveMoneyView
+						{...MOVE_PROPS}
+						from="b"
+						to="b"
+						amount="0"
+						errors={{
+							from: "Pick the envelope to take it from.",
+							to: "Pick a different envelope to put it in.",
+							amount: "Enter an amount more than $0.",
+						}}
+					/>
+				</State>
+				<State title="A move on its way">
+					<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
+				</State>
+				<State title="After a move">
+					<MoveMoneyView
+						{...MOVE_PROPS}
+						notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
+					/>
+				</State>
+				<State title="A refused move">
+					<MoveMoneyView
+						{...MOVE_PROPS}
+						from="b"
+						to="a"
+						amount="50"
+						notice={{
+							kind: "refused",
+							problems: ["Numbers may be out of date, so nothing was moved."],
+						}}
+					/>
+				</State>
+				<State title="A server that can't be reached">
+					<MoveMoneyView
+						{...MOVE_PROPS}
+						from="a"
+						to="b"
+						amount="5"
+						notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
+					/>
+				</State>
+				<State title="Nothing to move between">
+					<MoveMoneyView
+						{...MOVE_PROPS}
+						form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
+					/>
+				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-reconcile">
+				<h2 id="g-reconcile">Reconcile page states</h2>
+				<p>
+					Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
+					Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
+					setting with a filtered history, Drop this? asking first, the words after a press (done, refused, a
+					problem), a button on its way, a list that may be out of date, loading and an error.
+				</p>
+				<State title="Items waiting, every kind">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="Only entries to read">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_INFO_ONLY)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A long history with Show more">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_MANY)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A long history, every run shown">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_MANY, "all", 50)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A clean run">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_CLEAN)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="No runs yet">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_NONE)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A failed latest pull">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_FAILED)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="Dry-run setting, filtered history">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_DRY, "dry-run")}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="Bank pulls are off in Settings">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_OFF)}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="Drop this? asking first">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{ ...RECON_UI, confirming: "drop-ask:e3" }}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="After Skip: done">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{
+							...RECON_UI,
+							notice: {
+								kind: "done",
+								text: "Skipped. It's archived, not deleted, and the item it came from carries on.",
+							},
+						}}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="After a refusal">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{
+							...RECON_UI,
+							notice: { kind: "refused", text: "That item isn't waiting on you any more. Reload the page." },
+						}}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="After a problem">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{
+							...RECON_UI,
+							notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
+						}}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A button on its way">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{
+							...RECON_UI,
+							pressed: { itemId: "didnt-post:e1", action: "skip" },
+							notice: { kind: "working", text: "Saving…" },
+						}}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="A list that may be out of date">
+					<ReconcileView
+						state="ready"
+						message=""
+						view={reconView(RECON_BASE)}
+						ui={{ ...RECON_UI, stale: true }}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="Loading">
+					<ReconcileView
+						state="loading"
+						message=""
+						view={undefined}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="An error">
+					<ReconcileView
+						state="error"
+						message="Can't load the Reconcile page right now. Check the connection and try again."
+						view={undefined}
+						ui={RECON_UI}
+						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-dash">
+				<h2 id="g-dash">Dashboard states</h2>
+				<p>
+					The dashboard read from made-up facts through core's view model, without its form (the form's states
+					are checked on the page itself). Each state shows its verdict in words with an icon: okay, tight,
+					not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to judge yet
+					(no paycheck, or the bank never read). Also numbers that may be out of date, the Member's variant
+					(the Reconcile link is there but unavailable), a dry-run setting with a failed pull, and Savings,
+					Owed to family and the mortgage target not set up.
+				</p>
+				{DASH_STATES.map(([which, title]) => (
+					<State key={which} title={title}>
+						<div class="dash">
+							<DashboardReady home={galleryDashboard(which)} />
+						</div>
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-desktop">
+				<h2 id="g-desktop">Desktop-only card and layout links</h2>
+				<p>
+					The card a phone shows in place of a page that needs a wide screen (here shown at every width), and
+					the link between Partner's page and the dashboard.
+				</p>
+				<DesktopOnly title="Sample page" links={ADMIN_PHONE_LINKS} showCard>
+					<p>The page itself.</p>
+				</DesktopOnly>
+				<LayoutLink href="/dashboard">Open the dashboard</LayoutLink>
+				<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-help">
+				<h2 id="g-help">Help links and card</h2>
+				<p>
+					The links at the end of Partner's page and the dashboard, and the card both pages carry. The full
+					pages (with the admin's name, without it, as each role, loading and failed) are checked at /help and
+					/emergency.
+				</p>
+				<HelpLinks />
+				<BreaksCard help={HELP_FACTS} here="help" />
 			</section>
 
 			<section class="card gallery-section" aria-labelledby="g-icons">

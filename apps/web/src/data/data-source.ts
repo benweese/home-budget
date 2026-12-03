@@ -13,13 +13,15 @@ import type {
 	MoveRequest,
 	MoveResult,
 	PartnerAddRequest,
-	PartnerAddResult,
 	PartnerSnapshot,
+	ReconcileAction,
+	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
 	UndoResult,
 } from "@home-budget/core";
+import type { PartnerAddAnswer, ReconcileActionResult } from "@home-budget/core/wire";
 
 export type Role = "admin" | "member";
 
@@ -46,11 +48,10 @@ export interface AddEntryRequest extends PartnerAddRequest {
 }
 /**
  * What Add it answers. A write names the entry it made (`entryId`) when the source knows it, so the page can offer Undo
- * for that entry straight away; without it the entry still shows (with its Undo button) in "Recently added".
+ * for that entry straight away; without it the entry still shows (with its Undo button) in "Recently added". The mock
+ * and the API both set it; the type is the wire's own (`PartnerAddAnswer`).
  */
-export type AddEntryResult =
-	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
-	| Exclude<PartnerAddResult, { kind: "write" }>;
+export type AddEntryResult = PartnerAddAnswer;
 
 /** Add a charge from the dashboard. `requestId` makes a double tap or a retry write once, as for {@link AddEntryRequest}. */
 export interface AddChargeRequest extends SpendRequest {
@@ -60,6 +61,13 @@ export interface AddChargeRequest extends SpendRequest {
 /** A plain move between envelopes, and (optionally) the id of the press, so a retry of it writes once. */
 export interface MoveEnvelopesRequest extends MoveRequest {
 	readonly requestId?: string;
+}
+
+/** One Reconcile button on one item (`itemId` is core's `reconcileItemId`), with the id of the press so a retry writes once. */
+export interface ReconcileActionRequest {
+	readonly itemId: string;
+	readonly action: ReconcileAction;
+	readonly requestId: string;
 }
 
 export interface DataSource {
@@ -94,6 +102,17 @@ export interface DataSource {
 	 * words. Hand in the `requestId` of the press so a retry of it writes once.
 	 */
 	undo(entryId: string, requestId: string): Promise<UndoResult>;
+	/**
+	 * Everything the Reconcile page reads: the settings' mode, every run and pull, and what needs the admin (admin only: a
+	 * Member's read rejects with {@link DataSourceError} status 403). Plain JSON; core's `reconcilePage` words it.
+	 */
+	reconcileSnapshot(): Promise<ReconcileSnapshot>;
+	/**
+	 * A Reconcile button on one item (admin only). The item must still be waiting; a button that can't work comes back as
+	 * `refused` with words (an answer, not an error). Nothing is deleted: Skip, Ended and Drop archive. Hand in the
+	 * `requestId` of the press so a retry of it writes once.
+	 */
+	reconcileAction(request: ReconcileActionRequest): Promise<ReconcileActionResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
