@@ -96,18 +96,24 @@ test("an entry's amount has a sign and a hidden 'Money out' / 'Money in', and it
 	expect(pay?.textContent).toContain("Money in +$3,100.00");
 });
 
-test("another person's Private transaction reads 'Private transaction' to the admin, and its own words to its owner", async () => {
-	const admin = await open({ as: "admin" });
-	expect(admin.root.textContent).toContain("Private transaction");
-	expect(admin.root.textContent).not.toContain("Pugsley's surprise");
+test("another person's Private transaction reads 'Private transaction' to the admin, with its amount still shown", async () => {
+	const { root } = await open({ as: "admin" });
+	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
+		e.textContent.includes("Private transaction"),
+	);
+	expect(row?.textContent).toContain("Money out -$48.00");
+	expect(root.textContent).not.toContain("Birthday present for Gomez");
 });
 
-test("the member sees the same page, with her own Private note in her own words", async () => {
+test("the member who ticked Private reads her own words", async () => {
 	const { root } = await open({ as: "member" });
 	await expect.element(page.getByRole("heading", { level: 1, name: "The Lynx Ledger" })).toBeVisible();
 	expect(root.querySelector(".ledger-checking")?.textContent).toContain("Checking today");
-	// What the admin's view withholds is not in the member's page either (they only ever see their own).
-	expect(root.textContent).not.toContain("Gomez's train set, Private$");
+	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
+		e.textContent.includes("Birthday present"),
+	);
+	expect(row?.textContent).toContain("Money out -$48.00");
+	expect(root.textContent).not.toContain("Private transaction");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
