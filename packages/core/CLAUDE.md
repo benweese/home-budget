@@ -60,6 +60,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   viewer. The ledger's entries carry no author, so the snapshot's optional `added` holds `AddedFact`s (`entryId`, `addedBy`, `addedAt`, `updatedAt`, `confirmed`, `changedSince`);
   `undoFactsOf` / `checkUndo` turn one into `canUndo`'s input. An undone entry is archived, so it is no longer in the ledger and drops off. `UNDONE_MESSAGES` are the words for a
   successful undo (the Worker says the same).
+- **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

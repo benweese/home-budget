@@ -12,6 +12,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { CheckForm } from "./CheckForm.tsx";
 import { EnvelopeCards } from "./EnvelopeCards.tsx";
+import { MoveMoney } from "./MoveMoney.tsx";
 import { NeedsNote } from "./NeedsNote.tsx";
 import { RecentlyAdded } from "./RecentlyAdded.tsx";
 import { Result } from "./Result.tsx";
@@ -122,6 +123,11 @@ function Ready({
 				<RecentlyAdded ctrl={ctrl} recent={recent} />
 			</div>
 			<div class="spend-side">
+				<MoveMoney
+					ctrl={ctrl}
+					form={home.moveForm}
+					askAdmin={home.viewer.isAdmin ? undefined : home.admin.name}
+				/>
 				<NeedsNote ctrl={ctrl} home={home} />
 			</div>
 		</>

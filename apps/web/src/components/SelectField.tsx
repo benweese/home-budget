@@ -1,4 +1,6 @@
+import type { Ref } from "preact";
 import { useId } from "preact/hooks";
+import { Icon } from "./Icon.tsx";
 
 export interface SelectOption {
 	value: string;
@@ -11,12 +13,18 @@ export interface SelectFieldProps {
 	options: readonly SelectOption[];
 	onChange: (value: string) => void;
 	hint?: string;
+	/** An error in words. Sets aria-invalid; the message sits in a live region so it's announced when it appears. */
+	error?: string | undefined;
+	/** Lets the page move focus to the field (e.g. to the one that has an error). */
+	selectRef?: Ref<HTMLSelectElement> | undefined;
 }
 
 /** A native select: the platform picker on iPhone, full keyboard and screen-reader support everywhere. */
-export function SelectField({ label, value, options, onChange, hint }: SelectFieldProps) {
+export function SelectField({ label, value, options, onChange, hint, error, selectRef }: SelectFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
+	const errorId = `${id}-error`;
+	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
 	return (
 		<div class="hb-field">
 			<label class="hb-label" for={id}>
@@ -29,12 +37,14 @@ export function SelectField({ label, value, options, onChange, hint }: SelectFie
 			)}
 			<select
 				id={id}
+				{...(selectRef === undefined ? {} : { ref: selectRef })}
 				class="hb-select"
 				value={value}
 				onChange={(e) => {
 					onChange(e.currentTarget.value);
 				}}
-				aria-describedby={hint ? hintId : undefined}
+				aria-invalid={error ? "true" : undefined}
+				aria-describedby={describedBy}
 			>
 				{options.map((o) => (
 					<option key={o.value} value={o.value}>
@@ -42,6 +52,14 @@ export function SelectField({ label, value, options, onChange, hint }: SelectFie
 					</option>
 				))}
 			</select>
+			<p class="hb-error" aria-live="polite">
+				{error && (
+					<span id={errorId} class="hb-error-text">
+						<Icon name="alert" />
+						{error}
+					</span>
+				)}
+			</p>
 		</div>
 	);
 }

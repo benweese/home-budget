@@ -755,3 +755,321 @@ describe("Recently added and Undo", () => {
 		expect(ctrl.listNotice.value).toBeUndefined();
 	});
 });
+
+describe("Move money", () => {
+	type Ctrl = Awaited<ReturnType<typeof ready>>["ctrl"];
+	const pick = (ctrl: Ctrl, from: string, to: string, amount: string): void => {
+		ctrl.setMoveFrom(from);
+		ctrl.setMoveTo(to);
+		ctrl.setMoveAmount(amount);
+	};
+	const cards = (ctrl: Ctrl): Record<string, number | undefined> => {
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		return Object.fromEntries(state.home.envelopes.cards.map((c) => [c.id, c.leftCents]));
+	};
+
+	it("starts empty, and offers only the weekly envelopes she may use", async () => {
+		const { ctrl } = await ready();
+		expect([ctrl.moveFrom.value, ctrl.moveTo.value, ctrl.moveAmount.value]).toEqual(["", "", ""]);
+		expect(ctrl.moveNotice.value).toBeUndefined();
+		const state = ctrl.load.value;
+		if (state.kind !== "ready") throw new Error("not ready");
+		expect(state.home.moveForm.options.map((o) => o.value)).toEqual(["groceries", "shopping", "eatingout"]);
+	});
+
+	it("moves money, says so, resets the form and shows the new amounts on the cards", async () => {
+		const { ctrl, mock } = await ready();
+		const before = cards(ctrl);
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "moved",
+			text: "Moved $10.00 from Shopping to Eating out.",
+		});
+		expect(ctrl.moveNoticeSeq.value).toBe(1);
+		expect([ctrl.moveFrom.value, ctrl.moveTo.value, ctrl.moveAmount.value]).toEqual(["", "", ""]);
+		expect(mock.moves().map((m) => [m.from, m.to, m.cents, m.madeOn])).toEqual([
+			["shopping", "eatingout", 1_000, "2026-12-03"],
+		]);
+		const after = cards(ctrl);
+		expect(after["shopping"]).toBe((before["shopping"] ?? 0) - 1_000);
+		expect(after["eatingout"]).toBe((before["eatingout"] ?? 0) + 1_000);
+		expect(ctrl.moving.value).toBe(false);
+	});
+
+	it("each kind of bad input is said on its own field, writes nothing, and moves focus to the first", async () => {
+		const { ctrl, mock } = await ready();
+		await ctrl.move();
+		expect(ctrl.moveErrors.value).toEqual({
+			from: "Pick the envelope to take it from.",
+			to: "Pick the envelope to put it in.",
+			amount: "Enter an amount in dollars and cents, like 12.50.",
+		});
+		expect(ctrl.moveFocus.value).toEqual({ field: "from", seq: 1 });
+		pick(ctrl, "shopping", "shopping", "5");
+		await ctrl.move();
+		expect(ctrl.moveErrors.value).toEqual({ to: "Pick a different envelope to put it in." });
+		expect(ctrl.moveFocus.value).toEqual({ field: "to", seq: 2 });
+		pick(ctrl, "shopping", "groceries", "0");
+		await ctrl.move();
+		expect(ctrl.moveErrors.value).toEqual({ amount: "Enter an amount more than $0." });
+		expect(ctrl.moveFocus.value).toEqual({ field: "amount", seq: 3 });
+		ctrl.setMoveAmount("9999");
+		await ctrl.move();
+		expect(ctrl.moveErrors.value).toEqual({ amount: "Shopping only has $58.00 left." });
+		expect(mock.moves()).toEqual([]);
+		expect(ctrl.moveNotice.value).toBeUndefined();
+	});
+
+	it("editing a field clears what was said about it, and the words about the last press", async () => {
+		const { ctrl } = await ready();
+		await ctrl.move();
+		ctrl.setMoveFrom("shopping");
+		expect(ctrl.moveErrors.value).toEqual({
+			to: "Pick the envelope to put it in.",
+			amount: "Enter an amount in dollars and cents, like 12.50.",
+		});
+		// Each field clears only its own words.
+		ctrl.setMoveTo("eatingout");
+		expect(ctrl.moveErrors.value).toEqual({ amount: "Enter an amount in dollars and cents, like 12.50." });
+		await ctrl.move();
+		ctrl.setMoveAmount("1");
+		expect(ctrl.moveErrors.value).toEqual({});
+		await ctrl.move();
+		expect(ctrl.moveNotice.value?.kind).toBe("moved");
+		ctrl.setMoveAmount("2");
+		expect(ctrl.moveNotice.value).toBeUndefined();
+	});
+
+	it("stale numbers are refused up front, in words, with focus on the status box (no field to fix)", async () => {
+		const { ctrl, mock } = await ready({ scenario: "stale" });
+		pick(ctrl, "shopping", "eatingout", "1");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "refused",
+			problems: ["Numbers may be out of date, so nothing was moved."],
+		});
+		expect(ctrl.moveNoticeSeq.value).toBe(1);
+		expect(ctrl.moveFocus.value).toBeUndefined();
+		expect(mock.moves()).toEqual([]);
+	});
+
+	it("stale numbers and a field to fix: the notice is said, but focus goes to the field", async () => {
+		const { ctrl } = await ready({ scenario: "stale" });
+		pick(ctrl, "shopping", "eatingout", "");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toMatchObject({ kind: "refused" });
+		expect(ctrl.moveFocus.value).toEqual({ field: "amount", seq: 1 });
+		expect(ctrl.moveNoticeSeq.value).toBe(0);
+	});
+
+	it("a refusal from the data source comes back in its words, and the numbers are read again", async () => {
+		let reads = 0;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			partnerSnapshot: () => {
+				reads += 1;
+				return m.partnerSnapshot();
+			},
+			moveBetweenEnvelopes: () =>
+				Promise.resolve({ kind: "problem" as const, problems: ["Shopping doesn't have that much left."] }),
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		const readsBefore = reads;
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "refused",
+			problems: ["Shopping doesn't have that much left."],
+		});
+		expect(reads).toBe(readsBefore + 1);
+		// What she typed stays, so she can change it.
+		expect([ctrl.moveFrom.value, ctrl.moveTo.value, ctrl.moveAmount.value]).toEqual([
+			"shopping",
+			"eatingout",
+			"10",
+		]);
+		expect(ctrl.moving.value).toBe(false);
+	});
+
+	it("a move that can't reach the server says so and keeps the form; the retry works", async () => {
+		let down = true;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) =>
+				down ? Promise.reject(new DataSourceError("")) : m.moveBetweenEnvelopes(request),
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "error",
+			text: "Couldn't reach the server, so nothing was moved. Try again.",
+		});
+		expect(ctrl.moveAmount.value).toBe("10");
+		expect(ctrl.moving.value).toBe(false);
+		down = false;
+		await ctrl.move();
+		expect(ctrl.moveNotice.value?.kind).toBe("moved");
+		expect(mock.moves()).toHaveLength(1);
+	});
+
+	it("when the answer was lost on the way back, the retry of the same move writes once", async () => {
+		let lose = true;
+		const { ctrl, mock } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: async (request) => {
+				const result = await m.moveBetweenEnvelopes(request);
+				if (lose) throw new DataSourceError("");
+				return result;
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value?.kind).toBe("error");
+		lose = false;
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "moved",
+			text: "Moved $10.00 from Shopping to Eating out.",
+		});
+		expect(mock.moves()).toHaveLength(1);
+	});
+
+	it("the same move sent again after an error reuses the press's id; a changed move gets a new one", async () => {
+		const sent: (string | undefined)[] = [];
+		let down = true;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) => {
+				sent.push(request.requestId);
+				return down ? Promise.reject(new DataSourceError("")) : m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		await ctrl.move();
+		ctrl.setMoveAmount("11");
+		await ctrl.move();
+		expect(sent[0]).toBe(sent[1]);
+		expect(sent[2]).not.toBe(sent[0]);
+		down = false;
+		await ctrl.move();
+		expect(sent[3]).toBe(sent[2]);
+		// The one that got through is spent: the very same move typed again is a new press, so it writes again.
+		pick(ctrl, "shopping", "eatingout", "11");
+		await ctrl.move();
+		expect(sent[4]).not.toBe(sent[3]);
+	});
+
+	it("a failed move K, a failed move K2, then K again reuses K's id (not K2's)", async () => {
+		const sent: { cents: number; id: string | undefined }[] = [];
+		let down = true;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) => {
+				sent.push({ cents: request.cents, id: request.requestId });
+				return down ? Promise.reject(new DataSourceError("")) : m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		ctrl.setMoveAmount("11");
+		await ctrl.move();
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		expect(sent.map((s) => s.cents)).toEqual([1_000, 1_100, 1_000]);
+		expect(sent[2]?.id).toBe(sent[0]?.id);
+		expect(sent[1]?.id).not.toBe(sent[0]?.id);
+		// Each stays until its own answer comes: K gets through with its own id, then K2 with its own.
+		down = false;
+		ctrl.setMoveAmount("10");
+		await ctrl.move();
+		expect(sent[3]?.id).toBe(sent[0]?.id);
+		pick(ctrl, "shopping", "eatingout", "11");
+		await ctrl.move();
+		expect(sent[4]?.id).toBe(sent[1]?.id);
+		// Answered: K's id is spent, so K typed again is a new press.
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(sent[5]?.id).not.toBe(sent[0]?.id);
+	});
+
+	it("a refused answer spends the id: the same move typed again is a new press", async () => {
+		const sent: (string | undefined)[] = [];
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: (request) => {
+				sent.push(request.requestId);
+				return Promise.resolve({ kind: "problem" as const, problems: ["No."] });
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		await ctrl.move();
+		expect(sent[0]).not.toBe(sent[1]);
+	});
+
+	it("what was typed while a move was on its way stays; an untouched form is cleared", async () => {
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: async (request) => {
+				await Promise.resolve();
+				return m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		const first = ctrl.move();
+		ctrl.setMoveAmount("3");
+		await first;
+		expect(ctrl.moveNotice.value).toMatchObject({ kind: "moved" });
+		expect([ctrl.moveFrom.value, ctrl.moveTo.value, ctrl.moveAmount.value]).toEqual([
+			"shopping",
+			"eatingout",
+			"3",
+		]);
+	});
+
+	it("a second press while one is on its way does nothing", async () => {
+		let calls = 0;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			moveBetweenEnvelopes: async (request) => {
+				calls += 1;
+				await Promise.resolve();
+				return m.moveBetweenEnvelopes(request);
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		const first = ctrl.move();
+		expect(ctrl.moving.value).toBe(true);
+		await ctrl.move();
+		await first;
+		expect(calls).toBe(1);
+	});
+
+	it("when the numbers can't be read again after a move, it says the page may be behind", async () => {
+		let broken = false;
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			partnerSnapshot: () => (broken ? Promise.reject(new DataSourceError("")) : m.partnerSnapshot()),
+			moveBetweenEnvelopes: async (request) => {
+				const result = await m.moveBetweenEnvelopes(request);
+				broken = true;
+				return result;
+			},
+		}));
+		pick(ctrl, "shopping", "eatingout", "10");
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toEqual({
+			kind: "moved",
+			text: "Moved $10.00 from Shopping to Eating out. The numbers below may be out of date: reload the page.",
+		});
+	});
+
+	it("does nothing before the page has loaded", async () => {
+		const ctrl = createSpendController(createMockDataSource(), ids());
+		await ctrl.move();
+		expect(ctrl.moveNotice.value).toBeUndefined();
+		expect(ctrl.moveErrors.value).toEqual({});
+	});
+});

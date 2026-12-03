@@ -247,6 +247,50 @@ const interactions = [
 		),
 	},
 	{
+		name: "spend: money moved between envelopes",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			(p) => p.getByLabel("From envelope").selectOption({ label: "Shopping, $58.00 left" }),
+			(p) => p.getByLabel("To envelope").selectOption({ label: "Eating out" }),
+			(p) => p.getByLabel("How much to move?").fill("10"),
+			press("Move money"),
+			(p) => p.getByText("Moved $10.00 from Shopping to Eating out.").waitFor(),
+		),
+	},
+	{
+		name: "spend: move with nothing picked (a problem on every field)",
+		path: SPEND,
+		forced: true,
+		run: onSpend(press("Move money"), (p) => p.getByText("Pick the envelope to take it from.").waitFor()),
+	},
+	{
+		name: "spend: move of more than is left, and of the same envelope twice",
+		path: SPEND,
+		run: onSpend(
+			(p) => p.getByLabel("From envelope").selectOption({ label: "Shopping, $58.00 left" }),
+			(p) => p.getByLabel("To envelope").selectOption({ label: "Shopping" }),
+			(p) => p.getByLabel("How much to move?").fill("58.01"),
+			press("Move money"),
+			(p) => p.getByText("Pick a different envelope to put it in.").waitFor(),
+			(p) => p.getByLabel("To envelope").selectOption({ label: "Groceries" }),
+			press("Move money"),
+			(p) => p.getByText("Shopping only has $58.00 left.").waitFor(),
+		),
+	},
+	{
+		name: "spend: move refused on out-of-date numbers",
+		path: `${SPEND}?mock=stale`,
+		forced: true,
+		run: onSpend(
+			(p) => p.getByLabel("From envelope").selectOption({ index: 1 }),
+			(p) => p.getByLabel("To envelope").selectOption({ index: 2 }),
+			(p) => p.getByLabel("How much to move?").fill("1"),
+			press("Move money"),
+			(p) => p.getByText("Numbers may be out of date, so nothing was moved.").waitFor(),
+		),
+	},
+	{
 		name: "spend: note saved",
 		path: SPEND,
 		run: onSpend(

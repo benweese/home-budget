@@ -27,8 +27,11 @@ async function check(amount: string, note = "shoes", extra: { day?: string; enve
 	await page.getByRole("button", { name: "Check" }).click();
 }
 
+/** The options of the "Which envelope?" list (the Move money lists are tested on their own). */
 const optionsIn = (root: HTMLElement): string[] =>
-	[...root.querySelectorAll<HTMLOptionElement>("select option")].map((o) => o.text);
+	[...(root.querySelector(".spend-form:not(.spend-move) select")?.querySelectorAll("option") ?? [])].map(
+		(o) => o.text,
+	);
 
 const heading = (name: string) => page.getByRole("heading", { name });
 
@@ -64,6 +67,7 @@ test("headings go h1, then h2s in reading order; no level is skipped", async () 
 		"H2 Next payday",
 		"H2 Envelopes this week",
 		"H2 Recently added",
+		"H2 Move money",
 		"H2 Needs a note",
 	]);
 });
@@ -549,4 +553,71 @@ test("a bad amount puts focus on the Amount field; a missing day on the date fie
 	const day = page.getByLabelText("Which day?");
 	await expect.element(page.getByText("Pick a day.")).toBeVisible();
 	expect(document.activeElement).toBe(day.element());
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The freshness / needs-a-note / Text checklist, one test per line of it
+
+test("Updated line: never updated says so, in words, with the stale banner and 'Not updated yet' on the cards", async () => {
+	const mock = createMockDataSource();
+	const never: typeof mock = {
+		...mock,
+		partnerSnapshot: async () => ({ ...(await mock.partnerSnapshot()), freshness: { trouble: false } }),
+	};
+	const root = mount(<SpendPage source={never} />);
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	expect(root.querySelector(".spend-updated")?.textContent).toBe("Not updated yet");
+	await expect.element(page.getByText("Numbers may be out of date — ask Gomez.")).toBeVisible();
+	expect(new Set([...root.querySelectorAll(".spend-envelope-asof")].map((e) => e.textContent))).toEqual(
+		new Set(["Not updated yet"]),
+	);
+});
+
+test("Updated line: fresh numbers say when, and there is no stale banner", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".spend-updated")?.textContent).toMatch(/^Updated today, \d{1,2}:\d{2} [AP]M$/);
+	expect(root.querySelector(".hb-banner")).toBeNull();
+});
+
+test("Needs a note: a saved note keeps the payment's tags and its amount, and writes '<App> - <what>'", async () => {
+	const { source } = await open();
+	await page.getByLabelText(/^What was the Venmo payment for\? \(received/).fill("rent share");
+	await page.getByRole("button", { name: /^Save note for Venmo, received/ }).click();
+	await expect.element(page.getByText("Saved: Venmo - rent share #household")).toBeVisible();
+	const saved = (await source.partnerSnapshot()).ledger.entries.find((e) => e.id === "pay-2");
+	expect(saved).toMatchObject({ note: "Venmo - rent share #household", amountCents: 6_500 });
+});
+
+test("Needs a note: a save that can't reach the server says so on the box, keeps the words and the row", async () => {
+	const mock = createMockDataSource();
+	const root = mount(
+		<SpendPage source={{ ...mock, saveNote: () => Promise.reject(new Error("offline")) }} />,
+	);
+	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
+	const box = page.getByLabelText(/^What was the Venmo payment for\? \(sent \$20\.00/);
+	await box.fill("swim lessons");
+	await page.getByRole("button", { name: /^Save note for Venmo, sent/ }).click();
+	await expect
+		.element(page.getByText("Couldn't reach the server, so the note wasn't saved. Try again."))
+		.toBeVisible();
+	await expect.element(box).toHaveAttribute("aria-invalid", "true");
+	await expect.element(box).toHaveValue("swim lessons");
+	expect(root.querySelectorAll(".spend-note-row")).toHaveLength(2);
+});
+
+test("Needs a note: only Venmo is a payment app (no Zelle), and a member's page has the boxes", async () => {
+	const { root } = await open();
+	expect(root.querySelector(".spend-notes")?.textContent).toContain("Venmo");
+	expect(root.textContent).not.toContain("Zelle");
+});
+
+test("Text link: the prefilled message is on the link, the app sends nothing, and Gomez has none to himself", async () => {
+	const { root } = await open({ scenario: "stale" });
+	await check("40");
+	const href = page.getByRole("link", { name: "Text Gomez" }).element().getAttribute("href") ?? "";
+	expect(href).toMatch(/^sms:\+?\d{7,15}\?&body=/);
+	expect(decodeURIComponent(href.split("&body=")[1] ?? "")).toBe(
+		"Numbers may be out of date — can I spend $40.00 on shoes?",
+	);
+	expect(root.querySelector("form[action]")).toBeNull();
 });

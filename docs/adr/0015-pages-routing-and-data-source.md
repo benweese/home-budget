@@ -73,3 +73,6 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   "Added" message can offer Undo for it; a source that doesn't say still shows the entry, with its Undo, in the list. The API
   source sends the call; the Worker filling `added` (and `entryId`) from its rows is the one piece of wiring left for the
   local-server step, so an API-backed page shows an empty list until then.
+- **Move money uses the existing `moveBetweenEnvelopes`.** The data source already had the call (and the Worker route behind it), so
+  the form adds none. The mock now remembers a press's `requestId`, like the other writes, so a retry of the same move writes once.
+  Core's `moveFormCheck` is the early, field-by-field copy of the rules `partnerMove` runs when the move is sent; a test holds the two together.

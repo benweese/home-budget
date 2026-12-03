@@ -13,6 +13,7 @@ import { FooterLink } from "./components/FooterLink.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
@@ -99,6 +100,31 @@ const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
 	noticeSeq: 0,
 	onUndo: () => undefined,
 	onRetry: () => undefined,
+};
+
+/** Made-up move form: two weekly envelopes (and a third) with what each has left, this week. */
+const MOVE_PROPS: MoveMoneyViewProps = {
+	form: {
+		options: [
+			{ value: "a", label: "Groceries", leftText: "$120.00 left", leftCents: 12_000 },
+			{ value: "b", label: "Shopping", leftText: "$45.50 left", leftCents: 4_550 },
+			{ value: "c", label: "Eating out", leftText: "$20.00 over", leftCents: 0 },
+		],
+		week: { start: parseIsoDate("2026-12-01"), end: parseIsoDate("2026-12-07") },
+	},
+	askAdmin: "Sample 1",
+	from: "",
+	to: "",
+	amount: "",
+	errors: {},
+	busy: false,
+	notice: undefined,
+	noticeSeq: 0,
+	focus: undefined,
+	onFrom: () => undefined,
+	onTo: () => undefined,
+	onAmount: () => undefined,
+	onSubmit: () => undefined,
 };
 
 const LOGINS: readonly DemoPerson[] = [
@@ -306,6 +332,53 @@ export function Gallery() {
 					recent={RECENT_NONE}
 					{...RECENT_PROPS}
 					notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
+				/>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-move">
+				<h2 id="g-move">Move money states</h2>
+				<p>
+					Empty, filled in, every field wrong at once, a move on its way, the words after a move, a refusal, a
+					server that can't be reached, and nothing to move between.
+				</p>
+				<MoveMoneyView {...MOVE_PROPS} />
+				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="b"
+					to="b"
+					amount="0"
+					errors={{
+						from: "Pick the envelope to take it from.",
+						to: "Pick a different envelope to put it in.",
+						amount: "Enter an amount more than $0.",
+					}}
+				/>
+				<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="b"
+					to="a"
+					amount="50"
+					notice={{
+						kind: "refused",
+						problems: ["Numbers may be out of date, so nothing was moved."],
+					}}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					from="a"
+					to="b"
+					amount="5"
+					notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
+				/>
+				<MoveMoneyView
+					{...MOVE_PROPS}
+					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
 				/>
 			</section>
 
