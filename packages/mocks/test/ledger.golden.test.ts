@@ -336,10 +336,13 @@ describe("a ledger that goes below zero", () => {
 
 	it("lists the red days in a red button", () => {
 		expect(v.danger.tone).toBe("red");
-		expect(v.danger.headline).toBe("15 days under the $500.00 cushion, at least one below zero");
+		expect(v.danger.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
 		expect(v.danger.items.map((i) => [i.text, i.tone])).toEqual([
 			["Fri Dec 11: $297.05 (under the cushion)", "under"],
-			["Mon Dec 14: -$335.05 (below zero)", "below"],
+			[
+				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
+				"below",
+			],
 			["Tue Dec 15: $403.75 (under the cushion)", "under"],
 			["Wed Dec 16: $385.80 (under the cushion)", "under"],
 			["Thu Dec 17: $368.75 (under the cushion)", "under"],
@@ -374,7 +377,9 @@ describe("the ledger agrees with the dashboard", () => {
 		const dash = dashboardHome(gomez, demoNow);
 		const v = ledgerView(gomez, demoNow);
 		expect(v.header.checking.cents).toBe(dash.numbers.checkingCents);
-		expect(v.danger.items).toHaveLength(dash.verdict.underCushionDays);
+		expect(v.danger.items.reduce((sum, item) => sum + item.days.length, 0)).toBe(
+			dash.verdict.underCushionDays,
+		);
 		expect(v.header.lowest.cents).toBe(dash.numbers.scariest.cents);
 		expect(v.header.lowest.date).toBe(dash.numbers.scariest.date);
 		expect(v.envelopes.cards).toEqual(dash.envelopes.cards);

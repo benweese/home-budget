@@ -835,8 +835,18 @@ describe("the danger list", () => {
 		expect(danger.items.at(0)).toMatchObject({
 			date: "2026-12-05",
 			columnKey: "2026-12-07",
-			text: "Sat Dec 5: $400.00 (under the cushion)",
+			text: "Sat Dec 5: $400.00 (under the cushion); Sun Dec 6: $400.00 (under the cushion)",
 		});
+		// A weekend dip that has recovered by Sunday names only Saturday.
+		const recovers = ledgerOf({
+			entries: [
+				entry("2026-12-05", -60_000, { status: "planned" }),
+				entry("2026-12-06", 60_000, { status: "planned" }),
+			],
+		});
+		expect(ledgerView(recovers, now).danger.items.map((i) => i.text)).toEqual([
+			"Sat Dec 5: $400.00 (under the cushion)",
+		]);
 		// Two low days in one column is one item, the lower of them.
 		const two = ledgerOf({
 			entries: [
@@ -845,7 +855,48 @@ describe("the danger list", () => {
 				entry("2026-12-07", 70_000, { status: "planned" }),
 			],
 		});
-		expect(ledgerView(two, now).danger.items.map((i) => [i.date, i.cents])).toEqual([["2026-12-06", 30_000]]);
+		const folded = ledgerView(two, now).danger;
+		expect(folded.items.map((i) => [i.date, i.cents])).toEqual([["2026-12-06", 30_000]]);
+		// The headline counts calendar days, the list one column; the item names each day with its own balance.
+		expect(folded.headline).toBe("2 days under the $500.00 cushion");
+		expect(folded.items.at(0)?.text).toBe(
+			"Sat Dec 5: $400.00 (under the cushion); Sun Dec 6: $300.00 (under the cushion)",
+		);
+		expect(folded.items.at(0)?.days.map((day) => [day.date, day.cents, day.tone])).toEqual([
+			["2026-12-05", 40_000, "under"],
+			["2026-12-06", 30_000, "under"],
+		]);
+		expect(folded.items.at(0)?.announcement).toBe(
+			"Danger zone 1 of 1: Sat Dec 5 and Sun Dec 6. Lowest end of day $300.00 on Sun Dec 6, $200.00 under the cushion.",
+		);
+		// Below zero on any folded day turns the item, and the button, red.
+		const red = ledgerOf({
+			entries: [
+				entry("2026-12-05", -60_000, { status: "planned" }),
+				entry("2026-12-06", -50_000, { status: "planned" }),
+				entry("2026-12-07", 200_000, { status: "planned" }),
+			],
+		});
+		const redDanger = ledgerView(red, now).danger;
+		expect(redDanger.tone).toBe("red");
+		expect(redDanger.items.at(0)).toMatchObject({ tone: "below", date: "2026-12-06", cents: -10_000 });
+		expect(redDanger.items.at(0)?.announcement).toBe(
+			"Danger zone 1 of 1: Sat Dec 5 and Sun Dec 6. Lowest end of day -$100.00 on Sun Dec 6, $600.00 under the cushion, below zero.",
+		);
+		// Three folded days (a weekend and a Monday holiday) read as "a, b and c".
+		const three = ledgerOf({
+			entries: [
+				entry("2027-01-16", -60_000, { status: "planned" }),
+				entry("2027-01-19", 60_000, { status: "planned" }),
+			],
+		});
+		const threeItem = ledgerView(three, now).danger.items.at(0);
+		expect(threeItem?.columnKey).toBe("2027-01-19");
+		expect(threeItem?.days).toHaveLength(3);
+		expect(threeItem?.announcement).toBe(
+			"Danger zone 1 of 1: Sat Jan 16, Sun Jan 17 and Mon Jan 18. Lowest end of day $400.00 on Sat Jan 16, $100.00 under the cushion.",
+		);
+		expect(ledgerView(three, now).danger.headline).toBe("3 days under the $500.00 cushion");
 		// A tie goes to the earlier day.
 		const tie = ledgerOf({
 			entries: [
@@ -1002,6 +1053,16 @@ describe("navigation", () => {
 			max: "2027-04-02",
 			value: "2026-12-03",
 		});
+	});
+
+	it("keeps the picked day inside the picker's limits when the ledger ends or starts on a weekend", () => {
+		const friday = new Date("2026-12-04T15:00:00Z");
+		const last = ledgerView(ledgerOf(), friday, d("2027-04-05"));
+		expect(last.focusKey).toBe("2027-04-05");
+		expect(last.nav.pick).toMatchObject({ max: "2027-04-03", value: "2027-04-03" });
+		const first = ledgerView(ledgerOf(), saturday, d("2026-11-01"));
+		expect(first.nav.pick).toMatchObject({ min: "2026-11-07", value: "2026-11-09" });
+		expect(first.focusKey).toBe("2026-11-09");
 	});
 
 	it("makes the start of the ledger unavailable with a visible reason", () => {

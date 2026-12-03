@@ -1131,7 +1131,7 @@ describe("the Lynx Ledger (MR-107 to MR-114)", () => {
 
 	rule(
 		"MR-110",
-		"three yellow days; a roof repair makes fifteen and some are below zero (red); an empty ledger has none",
+		"three yellow days; a roof repair makes seventeen days in fifteen columns and some are below zero (red); an empty ledger has none",
 		() => {
 			const { danger } = ledgerView(gomez, demoNow);
 			expect(danger.tone).toBe("yellow");
@@ -1147,7 +1147,10 @@ describe("the Lynx Ledger (MR-107 to MR-114)", () => {
 			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
 			expect(red.tone).toBe("red");
 			expect(red.items).toHaveLength(15);
-			expect(red.items.find((i) => i.date === "2026-12-14")?.text).toBe("Mon Dec 14: -$335.05 (below zero)");
+			expect(red.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
+			expect(red.items.find((i) => i.columnKey === "2026-12-14")?.text).toBe(
+				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
+			);
 			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
 			expect(none).toMatchObject({
 				hidden: true,

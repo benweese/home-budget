@@ -104,7 +104,8 @@ const HINTS = {
 export function ledgerAddForm(snapshot: LedgerSnapshot, now: Date, defaultDate?: IsoDate): LedgerAddForm {
 	const ctx = ledgerContext(snapshot, now);
 	const { home, today, range } = ctx;
-	// A locked day takes nothing, so the form opens on today instead.
+	// A locked day takes nothing, so the form opens on today instead. If today's own column is locked too, the form still
+	// opens on it and `ledgerAddCheck` refuses the add in words, so falling back never writes to a locked day.
 	const wanted = defaultDate === undefined ? today : clampToRange(defaultDate, range);
 	const open = !ledgerColumn(ctx, columnKeyOf(wanted)).locked;
 	return {
