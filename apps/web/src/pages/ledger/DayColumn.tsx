@@ -11,12 +11,14 @@ export interface DayColumnProps {
 	focused: boolean;
 	/** Opens the "Add a transaction" form on this day. */
 	onAdd: (date: IsoDate) => void;
-	/** Opens an entry (editing, a later change). Without it entries are plain text. */
+	/** Opens an entry's edit form. Without it entries are plain text. */
 	onOpenEntry?: ((entry: LedgerEntryView) => void) | undefined;
+	/** The entry whose form is open: it gets the brand outline. */
+	openEntryId?: string | undefined;
 }
 
 /** One day: its date, tags, end-of-day balance with words, In and Out, the entries and its own Add button. */
-export function DayColumn({ day, focused, onAdd, onOpenEntry }: DayColumnProps) {
+export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId }: DayColumnProps) {
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);
 	const tone = day.end?.tone ?? "ok";
@@ -77,7 +79,7 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry }: DayColumnProps) 
 			</div>
 			<ul class="ledger-entries">
 				{day.entries.map((entry) => (
-					<EntryButton key={entry.id} entry={entry} onOpen={onOpenEntry} />
+					<EntryButton key={entry.id} entry={entry} onOpen={onOpenEntry} open={entry.id === openEntryId} />
 				))}
 			</ul>
 			{day.emptyText !== "" && <p class="ledger-empty">{day.emptyText}</p>}

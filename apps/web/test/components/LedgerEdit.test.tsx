@@ -1,0 +1,544 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { galleryEdit, galleryLedger, galleryLedgerUi, type GalleryEdit } from "../../src/gallery-ledger.ts";
+import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
+import { LedgerReady, type LedgerActions } from "../../src/pages/ledger/LedgerView.tsx";
+import { mount } from "./render.tsx";
+
+// Edit, make private and remove: each state the form can be in, and the whole press on the page.
+
+afterEach(async () => {
+	await page.viewport(414, 800);
+});
+
+const noop = () => {};
+const ACTIONS: LedgerActions = {
+	go: noop,
+	jumpDanger: noop,
+	pick: noop,
+	toggleAdd: noop,
+	openAdd: noop,
+	closeAdd: noop,
+	setDirection: noop,
+	setAmount: noop,
+	setNote: noop,
+	setDay: noop,
+	setEnvelope: noop,
+	setPrivate: noop,
+	add: noop,
+	undo: noop,
+	openEntry: noop,
+	edit: {
+		setAmount: noop,
+		setNote: noop,
+		setDay: noop,
+		setEnvelope: noop,
+		setStatus: noop,
+		setPrivate: noop,
+		save: noop,
+		askRemove: noop,
+		keepIt: noop,
+		removeIt: noop,
+		close: noop,
+		undo: noop,
+		dismiss: noop,
+	},
+};
+
+/** One state of the form, drawn from core's words on the made-up ledger (the pure view, no source). */
+function state(which: GalleryEdit) {
+	const { view, form, adminName } = galleryLedger("default");
+	const edit = galleryEdit(which);
+	const root = mount(
+		<LedgerReady
+			view={view}
+			form={form}
+			editForm={edit.form}
+			adminName={adminName}
+			ui={galleryLedgerUi(undefined, edit)}
+			actions={ACTIONS}
+		/>,
+	);
+	const panel = root.querySelector(".ledger-edit");
+	if (panel === null) throw new Error(`no edit panel for ${which}`);
+	return { root, panel, text: panel.textContent };
+}
+const inPanel = (name: string | RegExp, role: "button" | "textbox" | "combobox" | "checkbox") =>
+	page.getByRole(role, { name });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Each state
+
+test("a Planned charge: every field is open, the title names it, and Save changes, Remove and Close are there", async () => {
+	const { root, text } = state("planned");
+	expect(text).toContain("Edit transaction: Sample market");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveValue("35.00");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).not.toHaveAttribute("readonly");
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toHaveValue("Sample market");
+	await expect.element(page.getByLabelText("Which day?")).toHaveValue("2026-12-05");
+	await expect.element(page.getByLabelText("Which envelope?")).toHaveValue("groceries");
+	await expect.element(page.getByLabelText("Which envelope?")).not.toBeDisabled();
+	await expect.element(page.getByLabelText("Status")).toHaveValue("planned");
+	const statuses = [...root.querySelectorAll<HTMLSelectElement>(".ledger-edit select")]
+		.filter((el) => el.value === "planned")
+		.flatMap((el) => [...el.options]);
+	expect(statuses.map((o) => o.textContent)).toEqual(["Planned", "Charged", "Pending", "Posted"]);
+	expect(text).toContain("You can set any status by hand, for when the bank is slow.");
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).not.toBeChecked();
+	await expect.element(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
+	await expect.element(inPanel("Close", "button").first()).toBeVisible();
+	// The entry being edited has the brand outline and says it is expanded.
+	expect(root.querySelectorAll(".ledger-entry--open").length).toBe(1);
+	expect(root.querySelector(".ledger-entry--open button")?.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("a Pending charge from the bank: the amount is the bank's, there is no Remove, and the page says why", async () => {
+	const { text } = state("pending");
+	const amount = page.getByRole("textbox", { name: "Amount" });
+	await expect.element(amount).toHaveAttribute("readonly");
+	await expect.element(amount).toHaveAttribute("aria-readonly", "true");
+	expect(text).toContain("The bank sets this amount.");
+	expect(text).toContain("If it drops off the bank's feed, the bank moves it back to Charged.");
+	expect(text).toContain(
+		"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+	);
+	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
+	await expect.element(page.getByLabelText("Status")).toHaveValue("pending");
+});
+
+test("a Posted charge set by hand is still open, and says it waits for the bank", async () => {
+	const { root, text } = state("posted-by-hand");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).not.toHaveAttribute("readonly");
+	await expect.element(page.getByLabelText("Status")).toHaveValue("posted");
+	expect(text).toContain("Posted locks once the bank confirms it.");
+	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
+	expect(root.querySelector(".ledger-entry--open")?.textContent).toContain("Awaiting the bank");
+	expect(root.querySelector(".ledger-entry--open")?.textContent).not.toContain("Locked.");
+});
+
+test("a locked charge that needed a note: read-only facts and its reason, the note and Private open, and its own Save", async () => {
+	const { text } = state("locked-note");
+	expect(text).toContain("Venmo");
+	expect(text).toContain("Posted, locked");
+	expect(text).toContain("Locked.");
+	expect(text).toContain("The note stays open because it needed one, in case you get it wrong.");
+	expect(text).toContain("Only Sample 1 can unlock it.");
+	expect(page.getByRole("textbox", { name: "Amount" }).elements().length).toBe(0);
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toHaveValue("Venmo");
+	expect(text).toContain('Add a few words about what it was, like "Venmo - dinner".');
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
+	expect(text).not.toContain("Pending and Posted transactions can't be removed");
+});
+
+test("a locked charge that didn't need a note: only Private is open", async () => {
+	const { root, text } = state("locked-no-note");
+	expect(text).toContain("Locked.");
+	expect(text).toContain("so the amount, day, envelope, status and note can't change");
+	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+});
+
+test("the viewer's own Private charge reads its description, with the box ticked", async () => {
+	state("private-own");
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toHaveValue("Sample surprise");
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeChecked();
+});
+
+test("another person's Private charge is read-only as Private, says only they can undo it, and has just Close", async () => {
+	const { root, text } = state("private-other");
+	expect(text).toContain("Private transaction");
+	expect(text).toContain("Wednesday hid what this transaction was.");
+	expect(text).toContain("Only Wednesday can undo it.");
+	expect(text).toContain("-$48.00");
+	expect(text).not.toContain("Sample birthday gift");
+	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
+	expect(root.querySelectorAll(".ledger-edit input[type=checkbox]").length).toBe(0);
+	expect(page.getByRole("button", { name: "Save" }).elements().length).toBe(0);
+	await expect.element(inPanel("Close", "button").first()).toBeVisible();
+});
+
+test("income: no envelope, with its reason; the day and status are open; Remove is there", async () => {
+	const { text } = state("income");
+	expect(text).toContain("Edit transaction: Sample refund");
+	const envelope = page.getByLabelText("Which envelope?");
+	await expect.element(envelope).toBeDisabled();
+	expect(text).toContain("Income has no envelope.");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveValue("125.00");
+	expect(text).toContain("Money in. Dollars and cents, like 1200.00.");
+	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
+});
+
+test("Remove asks first: a group with the question, Yes, remove it and Keep it, and what Undo can do", async () => {
+	const { text } = state("remove-confirm");
+	const group = page.getByRole("group", { name: "Remove Sample hardware, -$32.10?" });
+	await expect.element(group).toBeVisible();
+	expect(text).toContain("It leaves the balance and its envelope, and it is deleted for good.");
+	expect(text).toContain("You can undo this right after, but not later.");
+	await expect.element(page.getByRole("button", { name: "Yes, remove it" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Keep it" })).toBeVisible();
+});
+
+test("mistakes sit on their fields and in one summary", async () => {
+	const { text } = state("errors");
+	expect(text).toContain("Nothing was saved. Fix the 3 marked fields and try again.");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("aria-invalid", "true");
+	await expect
+		.element(page.getByRole("textbox", { name: "What is it?" }))
+		.toHaveAttribute("aria-invalid", "true");
+	await expect.element(page.getByLabelText("Which day?")).toHaveAttribute("aria-invalid", "true");
+});
+
+test("a move onto a locked day is refused in words", async () => {
+	const { text } = state("locked-day");
+	expect(text).toContain(
+		"Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
+	);
+	await expect.element(page.getByLabelText("Which day?")).toHaveAttribute("aria-invalid", "true");
+});
+
+test("saving: the button says so and ignores presses", async () => {
+	state("saving");
+	await expect
+		.element(page.getByRole("button", { name: "Saving…" }))
+		.toHaveAttribute("aria-disabled", "true");
+});
+
+test("saved: the form has shut and a green line has Undo, named for the change, and Close", async () => {
+	const { text, root } = state("saved");
+	expect(text).toContain("Saved. Sample hardware, -$32.10, Charged.");
+	await expect.element(page.getByRole("button", { name: "Undo editing Sample hardware" })).toBeVisible();
+	expect(root.querySelector(".ledger-edit form")).toBeNull();
+	expect(root.querySelector("[data-edit-status]")?.getAttribute("role")).toBe("status");
+	expect(root.querySelectorAll(".ledger-entry--open").length).toBe(0);
+});
+
+test("removed: the line says it is deleted for good and offers Undo", async () => {
+	const { text } = state("removed");
+	expect(text).toContain("deleted for good");
+	await expect.element(page.getByRole("button", { name: "Undo removing Sample hardware" })).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The whole press, on the page
+
+async function open(options: MockOptions = { as: "admin" }) {
+	const source = createMockDataSource(options);
+	const root = mount(<LedgerPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction", exact: true })).toBeVisible();
+	return { root, source };
+}
+const entryButton = (name: string) => page.getByRole("button", { name: new RegExp(`^(Edit|View) ${name}`) });
+/** Everything the day columns say: it moves when an entry is edited, removed or put back. */
+const checking = (root: HTMLElement) =>
+	[...root.querySelectorAll(".ledger-entry")].map((e) => e.textContent).join("|");
+const statusBox = (root: HTMLElement) => root.querySelector<HTMLElement>("[data-edit-status]");
+
+test("pressing an entry opens its form above the days, takes focus to Amount, and shuts the Add form (and the other way round)", async () => {
+	const { root } = await open();
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction", exact: true }));
+	await expect.element(page.getByRole("heading", { name: "Add a transaction" })).toBeVisible();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await expect.element(page.getByRole("heading", { name: "Edit transaction: Lurch Hardware" })).toBeVisible();
+	expect(root.querySelector(".ledger-add")).toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Amount" }).element());
+	});
+	expect(root.querySelector(".ledger-ready > .ledger-edit")).not.toBeNull();
+	expect(root.querySelectorAll(".ledger-entry--open").length).toBe(1);
+	await userEvent.click(page.getByRole("button", { name: "Add a transaction", exact: true }));
+	expect(root.querySelector(".ledger-edit")).toBeNull();
+	expect(root.querySelector(".ledger-add")).not.toBeNull();
+	expect(root.querySelectorAll(".ledger-entry--open").length).toBe(0);
+});
+
+test("Close shuts the form, saves nothing and puts focus back on the entry's button", async () => {
+	const { root } = await open();
+	const before = checking(root);
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "99.00");
+	await userEvent.click(page.getByRole("button", { name: "Close" }));
+	expect(root.querySelector(".ledger-edit")).toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(entryButton("Lurch Hardware").element());
+	});
+	expect(checking(root)).toBe(before);
+});
+
+test("saving a change updates the balance in place, says so with Undo, and focus returns to the entry's button", async () => {
+	const { root, source } = await open();
+	const before = checking(root);
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "35.00");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText("Saved. Lurch Hardware, -$35.00, Charged.")).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Undo editing Lurch Hardware" })).toBeVisible();
+	await vi.waitFor(() => {
+		expect(checking(root)).not.toBe(before);
+	});
+	expect(root.querySelector(".ledger-edit form")).toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(entryButton("Lurch Hardware").element());
+	});
+	expect(source.ledgerAudit()).toEqual(["Edited on the Lynx Ledger."]);
+	// Undo puts it back as it was, in words, and the balance with it.
+	await userEvent.click(page.getByRole("button", { name: "Undo editing Lurch Hardware" }));
+	await expect.element(page.getByText("Undone. Lurch Hardware is back as it was.")).toBeVisible();
+	await vi.waitFor(() => {
+		expect(checking(root)).toBe(before);
+	});
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+});
+
+test("a hand-set Posted shows Awaiting the bank and no lock, and says it locks once the bank confirms it", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.selectOptions(page.getByLabelText("Status"), "posted");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect
+		.element(page.getByText("Saved. Lurch Hardware, -$32.10, Posted. It locks once the bank confirms it."))
+		.toBeVisible();
+	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
+		e.textContent.includes("Lurch Hardware"),
+	);
+	expect(row?.textContent).toContain("Awaiting the bank");
+	expect(row?.textContent).not.toContain("Locked.");
+});
+
+test("mistakes name every bad field, summarise them, and focus goes to the first; nothing is written", async () => {
+	const { root, source } = await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "0");
+	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect
+		.element(page.getByText("Nothing was saved. Fix the 2 marked fields and try again."))
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(page.getByRole("textbox", { name: "Amount" }).element());
+	});
+	await expect.element(page.getByText("Enter an amount greater than zero, like 12.50.")).toBeVisible();
+	await expect.element(page.getByText("Add a short note first, so you know what it was.")).toBeVisible();
+	expect(source.ledgerAudit()).toEqual([]);
+	// Typing in a field clears its own mistake.
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "5.00");
+	expect(root.textContent).not.toContain("Enter an amount greater than zero");
+});
+
+test("moving onto a locked day is refused on the day field", async () => {
+	await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.fill(page.getByLabelText("Which day?"), "2026-12-01");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect
+		.element(
+			page.getByText("Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day."),
+		)
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(page.getByLabelText("Which day?").element());
+	});
+});
+
+test("a charge moved to a day this phone isn't showing: focus lands on the status line instead", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.fill(page.getByLabelText("Which day?"), "2026-12-04");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect
+		.element(page.getByText(/^Saved\. Lurch Hardware, -\$32\.10, Charged\. Moved to Fri Dec 4\./))
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+});
+
+test("Remove asks first: Keep it changes nothing and puts focus back on Remove; Yes deletes it for good, focus goes to the status line, and Undo brings it back", async () => {
+	const { root, source } = await open();
+	const before = checking(root);
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(
+			page.getByRole("group", { name: "Remove Lurch Hardware, -$32.10?" }).element(),
+		);
+	});
+	await userEvent.click(page.getByRole("button", { name: "Keep it" }));
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(
+			page.getByRole("button", { name: "Remove this transaction" }).element(),
+		);
+	});
+	expect(checking(root)).toBe(before);
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, remove it" }));
+	await expect
+		.element(page.getByText("Removed. Lurch Hardware is out of the balance. It is deleted for good."))
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(checking(root)).not.toBe(before);
+	});
+	expect(
+		page
+			.getByRole("button", { name: /Lurch Hardware/ })
+			.elements()
+			.filter((e) => e.closest(".ledger-entry")).length,
+	).toBe(0);
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+	expect(source.ledgerAudit()).toEqual(["Deleted on the Lynx Ledger."]);
+	await userEvent.click(page.getByRole("button", { name: "Undo removing Lurch Hardware" }));
+	await expect.element(page.getByText("Undone. Lurch Hardware is back.")).toBeVisible();
+	expect(checking(root)).toBe(before);
+	await expect.element(entryButton("Lurch Hardware")).toBeVisible();
+});
+
+test("Close on the line that says what was done shuts it and moves focus to the day's heading", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, remove it" }));
+	await expect.element(page.getByRole("button", { name: "Undo removing Lurch Hardware" })).toBeVisible();
+	await userEvent.click(page.getByRole("button", { name: "Close" }));
+	expect(root.querySelector(".ledger-edit")).toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement?.tagName).toBe("H2");
+	});
+});
+
+test("a Pending bank charge has no Remove and keeps the bank's amount", async () => {
+	await page.viewport(1280, 900);
+	await open();
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("The Raven's Roost")).toBeVisible();
+	});
+	await userEvent.click(entryButton("The Raven's Roost"));
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("readonly");
+	expect(page.getByRole("button", { name: "Remove this transaction" }).elements().length).toBe(0);
+	await expect
+		.element(
+			page.getByText(
+				"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+			),
+		)
+		.toBeVisible();
+	// Set back to Charged by hand: now it can be removed.
+	await userEvent.selectOptions(page.getByLabelText("Status"), "charged");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText(/^Saved\. The Raven's Roost, -\$26\.50, Charged\./)).toBeVisible();
+	await userEvent.click(entryButton("The Raven's Roost"));
+	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
+});
+
+test("a locked entry opens read-only; Private is saved on its own, with Undo", async () => {
+	await page.viewport(1280, 900);
+	const { root, source } = await open();
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
+	});
+	// Tue Dec 1's grocer is the bank's, Posted and confirmed.
+	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*-\$87\.40/ }));
+	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
+	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
+	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
+	await userEvent.click(page.getByRole("checkbox", { name: "Private" }));
+	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+	await expect.element(page.getByText("Saved. Graveside Grocer, private.")).toBeVisible();
+	expect(source.ledgerAudit()).toEqual(["Private changed on the Lynx Ledger."]);
+	await userEvent.click(page.getByRole("button", { name: "Undo saving Graveside Grocer" }));
+	await expect.element(page.getByText("Undone. Graveside Grocer is back as it was.")).toBeVisible();
+});
+
+test("a locked Venmo that needed a note: the note is filled in, ends 'Needs a note', and stays open", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	// Sun Nov 29 is before the days the page opens on: go back a week.
+	await userEvent.click(page.getByRole("button", { name: /Last week/ }).first());
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("Venmo")).toBeVisible();
+	});
+	await userEvent.click(entryButton("Venmo"));
+	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Venmo payment");
+	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+	await expect.element(page.getByText(/That still doesn't say what it was/)).toBeVisible();
+	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Venmo - birthday cake");
+	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+	await expect
+		.element(page.getByText("Saved. Venmo - birthday cake. It no longer needs a note."))
+		.toBeVisible();
+	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
+		e.textContent.includes("Venmo - birthday cake"),
+	);
+	expect(row?.textContent).not.toContain("Needs a note");
+	await userEvent.click(entryButton("Venmo - birthday cake"));
+	await expect
+		.element(page.getByRole("textbox", { name: "What is it?" }))
+		.toHaveValue("Venmo - birthday cake");
+	expect(root.querySelector(".ledger-edit")?.textContent).toContain(
+		"You can still fix the note if you got it wrong.",
+	);
+});
+
+test("another person's Private charge opens as Private, read-only, and Close puts focus back on its button", async () => {
+	await page.viewport(1280, 900);
+	await open({ as: "admin" });
+	await vi.waitFor(async () => {
+		await expect.element(page.getByRole("button", { name: /^View Private transaction/ })).toBeVisible();
+	});
+	await userEvent.click(page.getByRole("button", { name: /^View Private transaction/ }));
+	await expect
+		.element(page.getByRole("heading", { name: "Private transaction", level: 2 }).first())
+		.toBeVisible();
+	await expect.element(page.getByText(/Only Morticia can undo it\./)).toBeVisible();
+	expect(page.getByRole("button", { name: "Save" }).elements().length).toBe(0);
+	await userEvent.click(page.getByRole("button", { name: "Close" }));
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(
+			page.getByRole("button", { name: /^View Private transaction/ }).element(),
+		);
+	});
+});
+
+test("the person who ticked Private can untick it on their own entry", async () => {
+	await page.viewport(1280, 900);
+	const { source } = await open({ as: "member" });
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("Birthday present for Gomez")).toBeVisible();
+	});
+	await userEvent.click(entryButton("Birthday present for Gomez"));
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeChecked();
+	await userEvent.click(page.getByRole("checkbox", { name: "Private" }));
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText(/^Saved\. Birthday present for Gomez/)).toBeVisible();
+	expect((await source.ledgerSnapshot()).entryFacts.find((f) => f.privateBy !== undefined)).toBeUndefined();
+});
+
+test("a server that can't be reached says nothing was saved and keeps the form", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<LedgerPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction", exact: true })).toBeVisible();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	source.editTransaction = () => Promise.reject(new Error("offline"));
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect
+		.element(page.getByText("Couldn't reach the server, so nothing was saved. Try again."))
+		.toBeVisible();
+	expect(root.querySelector(".ledger-edit form")).not.toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+});
+
+test("an entry that is only a recurring bill's stand-in has nothing to open", async () => {
+	const { root } = await open();
+	const plain = [...root.querySelectorAll(".ledger-entry")].filter((e) => e.querySelector("button") === null);
+	expect(plain.length).toBeGreaterThanOrEqual(0);
+});

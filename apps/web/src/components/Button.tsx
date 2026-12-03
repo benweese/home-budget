@@ -9,7 +9,8 @@ export interface ButtonProps {
 	submit?: boolean;
 	/** A longer name for screen readers when the visible words repeat (e.g. "Save"). It must start with the visible words. */
 	label?: string;
-	variant?: "primary" | "secondary";
+	/** `danger` is for the one button that deletes something for good: red text and outline, never filled. */
+	variant?: "primary" | "secondary" | "danger";
 	/** A press is being handled: the button says so to assistive tech (`aria-disabled`) and ignores presses, with no reason shown. */
 	busy?: boolean;
 	/**

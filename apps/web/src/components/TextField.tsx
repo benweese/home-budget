@@ -16,6 +16,8 @@ export interface TextFieldProps {
 	maxLength?: number;
 	/** Lets the page move focus to the field (e.g. to the one that has an error). */
 	inputRef?: Ref<HTMLInputElement> | undefined;
+	/** The field shows its value and takes no typing (the hint says why, like "The bank sets this amount."). It stays focusable and is read out. */
+	readOnly?: boolean;
 }
 
 export function TextField({
@@ -28,6 +30,7 @@ export function TextField({
 	autoComplete,
 	maxLength,
 	inputRef,
+	readOnly = false,
 }: TextFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
@@ -55,6 +58,8 @@ export function TextField({
 				inputMode={inputMode}
 				autoComplete={autoComplete}
 				maxLength={maxLength}
+				readOnly={readOnly}
+				aria-readonly={readOnly ? "true" : undefined}
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
 			/>

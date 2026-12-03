@@ -14,13 +14,23 @@ import {
 	ledgerAddCheck,
 	ledgerAddForm,
 	ledgerDangerJump,
+	ledgerEditCheck,
+	ledgerEditForm,
+	ledgerPrivateCheck,
+	ledgerRemoveCheck,
 	ledgerView,
+	NOT_THERE,
 	shortDay,
 	type AddField,
+	type EntryStatus,
 	type IsoDate,
 	type LedgerAddForm,
 	type LedgerAddRequest,
 	type LedgerDirection,
+	type LedgerEditForm,
+	type LedgerEditRequest,
+	type LedgerEditResult,
+	type LedgerEntryView,
 	type LedgerSnapshot,
 	type LedgerView,
 } from "@home-budget/core";
@@ -35,6 +45,8 @@ export type LoadState =
 			readonly snapshot: LedgerSnapshot;
 			readonly view: LedgerView;
 			readonly form: LedgerAddForm;
+			/** The edit form of the open transaction (core's words for what is open), none when none is open. */
+			readonly edit?: LedgerEditForm;
 	  };
 
 /** What the last press of Add transaction or Undo told the person (in words, announced as a status). */
@@ -51,10 +63,36 @@ export type Notice =
 	| { readonly kind: "undo-refused"; readonly text: string }
 	| { readonly kind: "problem"; readonly text: string };
 
+/**
+ * What the last Save, Remove or Undo on an open transaction told the person (in words, announced as a status). Saved and
+ * removed carry the Undo that is good right after them.
+ */
+export type EditNotice =
+	| {
+			readonly kind: "saved" | "removed";
+			readonly text: string;
+			/** The source's Undo for this change: only good right after it. */
+			readonly undoId: string;
+			/** What Undo's name says: "Undo editing Gloom Coffee". */
+			readonly undoName: string;
+	  }
+	| { readonly kind: "undone"; readonly text: string }
+	| { readonly kind: "undo-refused"; readonly text: string }
+	| { readonly kind: "problem"; readonly text: string };
+
+/** Where focus goes next: an entry's button (after Close or Save), or the status line (after Remove, when the entry is gone). */
+export interface EditFocus {
+	readonly target: "entry" | "status";
+	readonly entryId: string;
+	readonly seq: number;
+}
+
 /** The field with a mistake on it, in the form's words; each `field` is one of core's. */
 export type FieldErrors = Readonly<Partial<Record<AddField, string>>>;
 
 export const UNREADABLE = "Can't load the ledger right now. Check the connection and try again.";
+export const UNSAVABLE = "Couldn't reach the server, so nothing was saved. Try again.";
+export const UNREMOVABLE = "Couldn't reach the server, so nothing was removed. Try again.";
 export const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 export const UNDO_UNWRITABLE = "Couldn't reach the server, so nothing was undone. Try again.";
 export const BEHIND = " The numbers on this page may be out of date: reload the page.";
@@ -106,6 +144,34 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/** The id of the Undo press still waiting for an answer, by entry: a retry of it reuses the id. */
 	const pendingUndos = new Map<string, string>();
 
+	// The edit form of one transaction. It shares the Add form's spot: opening one closes the other.
+	/** The transaction open for editing (its button has the brand outline); none = none. */
+	const editId = signal<string | undefined>(undefined);
+	const eAmount = signal("");
+	const eNote = signal("");
+	const eDay = signal("");
+	const eEnvelope = signal("");
+	const eStatus = signal<EntryStatus>("charged");
+	const ePrivate = signal(false);
+	const eErrors = signal<FieldErrors>({});
+	const eSummary = signal("");
+	const eInvalid = signal<{ readonly field: AddField; readonly seq: number } | undefined>(undefined);
+	let eInvalidSeq = 0;
+	/** Counts up each time a transaction opens, so the form can move focus to its first open field. */
+	const eOpenSeq = signal(0);
+	const saving = signal(false);
+	/** "Remove this transaction" was pressed: the confirm box is showing. */
+	const confirmRemove = signal(false);
+	const removing = signal(false);
+	const eNotice = signal<EditNotice | undefined>(undefined);
+	const eNoticeSeq = signal(0);
+	const eFocus = signal<EditFocus | undefined>(undefined);
+	let eFocusSeq = 0;
+	const eUndoing = signal<string | undefined>(undefined);
+	/** The id of the Save or Remove on screen: a retry of the same press reuses it, so a double tap writes once. */
+	let editRequestId = makeRequestId();
+	const pendingEditUndos = new Map<string, string>();
+
 	const readyData = (): Extract<LoadState, { kind: "ready" }> | undefined => {
 		const state = load.value;
 		return state.kind === "ready" ? state : undefined;
@@ -113,11 +179,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	const make = (snapshot: LedgerSnapshot, focus: IsoDate | undefined) => {
 		const view = ledgerView(snapshot, source.now(), focus);
+		const id = editId.value;
+		const edit = id === undefined ? undefined : ledgerEditForm(snapshot, id, source.now());
 		return {
 			kind: "ready" as const,
 			snapshot,
 			view,
 			form: ledgerAddForm(snapshot, source.now(), view.addDefaultDate),
+			...(edit === undefined ? {} : { edit }),
 		};
 	};
 
@@ -135,7 +204,15 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/** Reads again without hiding the page (after a write). A failure keeps what is on screen and says so by returning false. */
 	const refresh = async (): Promise<boolean> => {
 		try {
-			load.value = make(await source.ledgerSnapshot(), focusDate.value);
+			const next = make(await source.ledgerSnapshot(), focusDate.value);
+			load.value = next;
+			// The transaction being edited went away (someone removed it): close the form and say so.
+			if (editId.value !== undefined && next.edit === undefined) {
+				batch(() => {
+					closeEditState();
+					eSay({ kind: "problem", text: NOT_THERE });
+				});
+			}
 			return true;
 		} catch {
 			return false;
@@ -197,6 +274,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		const current = readyData();
 		if (current === undefined) return;
 		batch(() => {
+			closeEditState();
 			addOpen.value = true;
 			openSeq.value += 1;
 			day.value = date ?? current.view.addDefaultDate;
@@ -310,6 +388,248 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		}
 	};
 
+	// ---------------------------------------------------------------------------------------------------------------
+	// Editing one transaction (MR-115 to MR-117): core says what is open and checks every save; the source writes it.
+
+	/** Shuts the edit form and forgets what was typed (not the notice: that belongs to the last change). */
+	function closeEditState(): void {
+		editId.value = undefined;
+		confirmRemove.value = false;
+		eErrors.value = {};
+		eSummary.value = "";
+		eInvalid.value = undefined;
+		const current = load.value;
+		if (current.kind === "ready" && current.edit !== undefined)
+			load.value = make(current.snapshot, focusDate.value);
+	}
+
+	const focusAfter = (target: EditFocus["target"], entryId: string): void => {
+		eFocusSeq += 1;
+		eFocus.value = { target, entryId, seq: eFocusSeq };
+	};
+	const eSay = (next: EditNotice): void => {
+		eNotice.value = next;
+		eNoticeSeq.value += 1;
+	};
+	const eEdit = (field: { value: string }, value: string): void => {
+		field.value = value;
+		editRequestId = makeRequestId();
+	};
+	const clearEditError = (field: AddField): void => {
+		if (eErrors.value[field] !== undefined) {
+			eErrors.value = Object.fromEntries(Object.entries(eErrors.value).filter(([key]) => key !== field));
+		}
+	};
+
+	/** Opens a transaction (an entry button): the Add form shuts, and the fields take the transaction's own values. */
+	const openEntry = (entry: LedgerEntryView): void => {
+		const current = readyData();
+		if (current === undefined) return;
+		const form = ledgerEditForm(current.snapshot, entry.id, source.now());
+		if (form === undefined) return;
+		batch(() => {
+			addOpen.value = false;
+			notice.value = undefined;
+			editId.value = entry.id;
+			eAmount.value = form.values.amountText;
+			eNote.value = form.values.note;
+			eDay.value = form.values.date;
+			eEnvelope.value = form.values.envelopeId;
+			eStatus.value = form.values.status;
+			ePrivate.value = form.values.private;
+			eErrors.value = {};
+			eSummary.value = "";
+			eInvalid.value = undefined;
+			confirmRemove.value = false;
+			eNotice.value = undefined;
+			eFocus.value = undefined;
+			eOpenSeq.value += 1;
+			editRequestId = makeRequestId();
+			load.value = { ...current, edit: form };
+		});
+	};
+
+	/** Close: the form shuts, nothing is saved, and focus goes back to the transaction's button. */
+	const closeEdit = (): void => {
+		const id = editId.value;
+		batch(() => {
+			closeEditState();
+			eNotice.value = undefined;
+			if (id !== undefined) focusAfter("entry", id);
+		});
+	};
+
+	/** Close on the line that says what was saved, removed or undone: the line goes, and focus goes to the day's heading. */
+	const dismissNotice = (): void => {
+		batch(() => {
+			eNotice.value = undefined;
+			moved.value += 1;
+		});
+	};
+
+	const editRefuse = (result: Extract<LedgerEditResult, { readonly ok: false }>): void => {
+		if (result.kind === "fields") {
+			eInvalidSeq += 1;
+			batch(() => {
+				eErrors.value = Object.fromEntries(result.problems.map((p) => [p.field, p.message]));
+				eSummary.value = result.summary;
+				eInvalid.value = { field: result.firstField, seq: eInvalidSeq };
+				eNotice.value = undefined;
+			});
+			return;
+		}
+		batch(() => {
+			eErrors.value = {};
+			eSummary.value = "";
+			eSay({ kind: "problem", text: result.message });
+		});
+	};
+
+	/** What the page says after a write that worked: the form shuts, the page reads again, focus returns to the entry. */
+	const saved = async (
+		id: string,
+		text: string,
+		undoId: string,
+		undoName: string,
+		kind: "saved" | "removed",
+	): Promise<void> => {
+		const fresh = await refresh();
+		batch(() => {
+			closeEditState();
+			editRequestId = makeRequestId();
+			eSay({ kind, text: fresh ? text : withBehind(text), undoId, undoName });
+			focusAfter(kind === "removed" ? "status" : "entry", id);
+		});
+	};
+
+	/**
+	 * Save changes (an open transaction) or Save (a locked one: Private, and the note when it needed one). Core checks the
+	 * form first, each mistake on its own field; then the source writes it.
+	 */
+	const saveEdit = async (): Promise<void> => {
+		const current = readyData();
+		const id = editId.value;
+		if (current === undefined || id === undefined || saving.value) return;
+		const form = current.edit;
+		if (form === undefined) return;
+		const locked = form.mode === "locked";
+		if (form.mode === "withheld") return;
+		const request: LedgerEditRequest = {
+			entryId: id,
+			amountText: eAmount.value,
+			note: eNote.value,
+			date: eDay.value,
+			status: eStatus.value,
+			private: ePrivate.value,
+			...(form.direction === "out" && eEnvelope.value !== "" ? { envelopeId: eEnvelope.value } : {}),
+		};
+		const lockedRequest = {
+			entryId: id,
+			private: ePrivate.value,
+			...(form.note.editable ? { note: eNote.value } : {}),
+		};
+		const checked = locked
+			? ledgerPrivateCheck(current.snapshot, lockedRequest)
+			: ledgerEditCheck(current.snapshot, request, source.now());
+		if (!checked.ok) {
+			editRefuse(checked);
+			return;
+		}
+		saving.value = true;
+		batch(() => {
+			eErrors.value = {};
+			eSummary.value = "";
+			eNotice.value = undefined;
+		});
+		try {
+			const result = locked
+				? await source.setPrivate({ ...lockedRequest, requestId: editRequestId })
+				: await source.editTransaction({ ...request, requestId: editRequestId });
+			if (!result.ok) {
+				editRefuse(result);
+				return;
+			}
+			await saved(id, result.plan.confirmation, result.undoId, result.plan.undoName, "saved");
+		} catch (error) {
+			eSay({ kind: "problem", text: messageOf(error, UNSAVABLE) });
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** "Remove this transaction": the confirm box opens (nothing is deleted yet) and takes focus. */
+	const askRemove = (): void => {
+		const current = readyData();
+		const id = editId.value;
+		if (current === undefined || id === undefined) return;
+		const checked = ledgerRemoveCheck(current.snapshot, id);
+		if (!checked.ok) {
+			eSay({ kind: "problem", text: checked.message });
+			return;
+		}
+		batch(() => {
+			eNotice.value = undefined;
+			confirmRemove.value = true;
+			editRequestId = makeRequestId();
+		});
+	};
+	/** "Keep it": the confirm box goes, nothing was deleted. */
+	const keepIt = (): void => {
+		confirmRemove.value = false;
+	};
+	/** "Yes, remove it": deleted for good, with Undo right after. */
+	const removeIt = async (): Promise<void> => {
+		const current = readyData();
+		const id = editId.value;
+		if (current === undefined || id === undefined || removing.value) return;
+		const checked = ledgerRemoveCheck(current.snapshot, id);
+		if (!checked.ok) {
+			batch(() => {
+				confirmRemove.value = false;
+				eSay({ kind: "problem", text: checked.message });
+			});
+			return;
+		}
+		removing.value = true;
+		try {
+			const result = await source.removeTransaction({ entryId: id, requestId: editRequestId });
+			if (!result.ok) {
+				batch(() => {
+					confirmRemove.value = false;
+					eSay({ kind: "problem", text: result.message });
+				});
+				return;
+			}
+			await saved(id, result.plan.confirmation, result.undoId, result.plan.undoName, "removed");
+		} catch (error) {
+			eSay({ kind: "problem", text: messageOf(error, UNREMOVABLE) });
+		} finally {
+			removing.value = false;
+		}
+	};
+
+	/** Undo for the change just made: puts the transaction back exactly as it was, in the source's words. */
+	const undoEdit = async (undoId: string): Promise<void> => {
+		if (readyData() === undefined || eUndoing.value !== undefined) return;
+		const press = pendingEditUndos.get(undoId) ?? makeRequestId();
+		pendingEditUndos.set(undoId, press);
+		eUndoing.value = undoId;
+		try {
+			const result = await source.undoLedgerChange(undoId, press);
+			pendingEditUndos.delete(undoId);
+			const fresh = await refresh();
+			eSay(
+				result.kind === "undone"
+					? { kind: "undone", text: fresh ? result.message : withBehind(result.message) }
+					: { kind: "undo-refused", text: result.message },
+			);
+		} catch (error) {
+			eSay({ kind: "problem", text: messageOf(error, UNDO_UNWRITABLE) });
+		} finally {
+			eUndoing.value = undefined;
+		}
+	};
+
 	return {
 		load,
 		start,
@@ -367,6 +687,57 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		},
 		add,
 		undo,
+		// Editing one transaction.
+		editId,
+		eAmount,
+		eNote,
+		eDay,
+		eEnvelope,
+		eStatus,
+		ePrivate,
+		eErrors,
+		eSummary,
+		eInvalid,
+		eOpenSeq,
+		saving,
+		confirmRemove,
+		removing,
+		eNotice,
+		eNoticeSeq,
+		eFocus,
+		eUndoing,
+		openEntry,
+		closeEdit,
+		dismissNotice,
+		setEditAmount: (value: string) => {
+			clearEditError("amount");
+			eEdit(eAmount, value);
+		},
+		setEditNote: (value: string) => {
+			clearEditError("note");
+			eEdit(eNote, value);
+		},
+		setEditDay: (value: string) => {
+			clearEditError("day");
+			eEdit(eDay, value);
+		},
+		setEditEnvelope: (value: string) => {
+			clearEditError("envelope");
+			eEdit(eEnvelope, value);
+		},
+		setEditStatus: (value: EntryStatus) => {
+			eStatus.value = value;
+			editRequestId = makeRequestId();
+		},
+		setEditPrivate: (value: boolean) => {
+			ePrivate.value = value;
+			editRequestId = makeRequestId();
+		},
+		saveEdit,
+		askRemove,
+		keepIt,
+		removeIt,
+		undoEdit,
 	};
 }
 
