@@ -1,5 +1,5 @@
 /**
- * Made-up dashboards for `/gallery`: one household ("Sample 1" the admin, "Bo Chen" the member) read through core's
+ * Made-up dashboards for `/gallery`: one household ("Sample 1" the admin, "Wednesday" the member) read through core's
  * `dashboardHome`, so each state the dashboard can be in is drawn from the real view model. Nothing here is real
  * data, and none of it is the mock household (the API build must not carry that).
  */
@@ -69,7 +69,7 @@ const WITHOUT_SAVINGS: DashboardSnapshot = {
 	viewerId: "sample-1",
 	people: [
 		{ id: "sample-1", name: "Sample 1", role: "admin", avatar: "badge-1" },
-		{ id: "sample-b", name: "Bo Chen", role: "member", avatar: null },
+		{ id: "sample-b", name: "Wednesday", role: "member", avatar: null },
 	],
 	timeZone: "America/New_York",
 	cushionCents: 50_000,
