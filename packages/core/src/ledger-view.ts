@@ -55,14 +55,27 @@ export interface LedgerHeader {
 // ---------------------------------------------------------------------------------------------------------------
 // Danger zone
 
+/** One day under the cushion: "Mon Dec 7: $483.38 (under the cushion)". */
+export interface LedgerDangerDay {
+	readonly date: IsoDate;
+	readonly cents: number;
+	readonly tone: "under" | "below";
+	readonly text: string;
+}
+
+/** One column with a day under the cushion. A weekend folded into a Monday's column can hold up to three of them. */
 export interface LedgerDangerItem {
-	/** The day that ends under the cushion (the column's worst, when several of its days do). */
+	/** The lowest day under the cushion in the column (the earliest on a tie). */
 	readonly date: IsoDate;
 	/** The column to jump to. */
 	readonly columnKey: IsoDate;
+	/** The lowest day's balance. */
 	readonly cents: number;
+	/** "below" when any of the column's days is below zero. */
 	readonly tone: "under" | "below";
-	/** "Thu Dec 3: $483.38 (under the cushion)". */
+	/** Every day of the column under the cushion, earliest first, each with its own balance. */
+	readonly days: readonly LedgerDangerDay[];
+	/** The days' words joined: "Thu Dec 3: $483.38 (under the cushion)"; "Sat Dec 5: $120.00 (under the cushion); Sun Dec 6: $95.00 (under the cushion)". */
 	readonly text: string;
 	/** What the live region says on a jump: "Danger zone 1 of 2: Thu Dec 3. End of day $483.38, $16.62 under the cushion." */
 	readonly announcement: string;
@@ -73,7 +86,7 @@ export interface LedgerDanger {
 	readonly hidden: boolean;
 	/** The button's fill: red when any listed day is below zero, otherwise yellow. */
 	readonly tone: "yellow" | "red";
-	/** "2 days under the $500.00 cushion, at least one below zero"; "" when hidden. */
+	/** "2 days under the $500.00 cushion, at least one below zero"; "" when hidden. Counts calendar days, as the dashboard does. */
 	readonly headline: string;
 	readonly items: readonly LedgerDangerItem[];
 	/** "No day in the next 90 days goes under the $500.00 cushion." Always set; shown when the button is hidden. */
@@ -108,30 +121,53 @@ export function ledgerDangerJump(danger: LedgerDanger, after?: IsoDate): LedgerD
 	};
 }
 
+/** "Sat Dec 5", "Sat Dec 5 and Sun Dec 6", "Sat Dec 5, Sun Dec 6 and Mon Dec 7". */
+const joinDays = (days: readonly IsoDate[]): string => {
+	const names = days.map(shortDay);
+	return names.length < 2
+		? names.join("")
+		: `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join("")}`;
+};
+
 function dangerOf(ctx: LedgerContext): LedgerDanger {
 	const cushion = ctx.snapshot.cushionCents;
-	const worst = new Map<IsoDate, { date: IsoDate; cents: number }>();
+	const byColumn = new Map<IsoDate, LedgerDangerDay[]>();
 	for (const day of daysUnder(ctx.forecast, cushion)) {
-		const key = columnKeyOf(day.date);
-		const seen = worst.get(key);
-		if (seen === undefined || day.cents < seen.cents) worst.set(key, day);
-	}
-	const listed = [...worst].sort(([a], [b]) => daysBetween(b, a));
-	const items = listed.map(([columnKey, day], i): LedgerDangerItem => {
 		const balance = ledgerBalance(day.cents, cushion);
-		const tone = balance.tone === "below" ? "below" : "under";
-		return {
+		const entry: LedgerDangerDay = {
 			date: day.date,
-			columnKey,
 			cents: day.cents,
-			tone,
+			tone: balance.tone === "below" ? "below" : "under",
 			text: `${shortDay(day.date)}: ${balance.text} (${balance.words.toLowerCase()})`,
-			announcement:
-				`Danger zone ${String(i + 1)} of ${String(listed.length)}: ${shortDay(day.date)}. ` +
-				`End of day ${balance.text}, ${formatMoney(cushion - day.cents)} under the cushion` +
-				(tone === "below" ? ", below zero." : "."),
 		};
+		const key = columnKeyOf(day.date);
+		byColumn.set(key, [...(byColumn.get(key) ?? []), entry]);
+	}
+	const listed = [...byColumn].sort(([a], [b]) => daysBetween(b, a));
+	const items = listed.flatMap(([columnKey, days], i): LedgerDangerItem[] => {
+		const worst = days.reduce((low, day) => (day.cents < low.cents ? day : low));
+		const tone = days.some((day) => day.tone === "below") ? "below" : "under";
+		const where = `Danger zone ${String(i + 1)} of ${String(listed.length)}: ${joinDays(days.map((day) => day.date))}. `;
+		const worstBalance = ledgerBalance(worst.cents, cushion).text;
+		const low =
+			days.length === 1
+				? `End of day ${worstBalance}`
+				: `Lowest end of day ${worstBalance} on ${shortDay(worst.date)}`;
+		return [
+			{
+				date: worst.date,
+				columnKey,
+				cents: worst.cents,
+				tone,
+				days,
+				text: days.map((day) => day.text).join("; "),
+				announcement:
+					`${where}${low}, ${formatMoney(cushion - worst.cents)} under the cushion` +
+					(tone === "below" ? ", below zero." : "."),
+			},
+		];
 	});
+	const total = items.reduce((sum, item) => sum + item.days.length, 0);
 	const below = items.some((i) => i.tone === "below");
 	return {
 		hidden: items.length === 0,
@@ -139,7 +175,7 @@ function dangerOf(ctx: LedgerContext): LedgerDanger {
 		headline:
 			items.length === 0
 				? ""
-				: `${String(items.length)} ${items.length === 1 ? "day" : "days"} under the ${formatMoney(cushion)} cushion` +
+				: `${String(total)} ${total === 1 ? "day" : "days"} under the ${formatMoney(cushion)} cushion` +
 					(below ? ", at least one below zero" : ""),
 		items,
 		clearText: `No day in the next 90 days goes under the ${formatMoney(cushion)} cushion.`,
@@ -247,7 +283,7 @@ function navOf(ctx: LedgerContext, focusKey: IsoDate): LedgerNav {
 				? { available: false, reason: "You are already on today." }
 				: { available: true, focusDate: todayKey }),
 		},
-		pick: { label: "Pick a day", min: range.min, max: range.max, value: focusKey },
+		pick: { label: "Pick a day", min: range.min, max: range.max, value: clampToRange(focusKey, range) },
 	};
 }
 

@@ -606,19 +606,24 @@ interface TagInfo {
 	readonly warnings: string[];
 }
 
-/** What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. */
-function readTags(ctx: Context, c: Clean): TagInfo {
+/**
+ * What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. Income has no
+ * envelope, so its envelope tags (and their splits) are ignored and only the owner tag is read.
+ */
+function readTags(ctx: Context, c: Clean, income = false): TagInfo {
 	const tags = readNoteTags(c.note, c.amountCents, ctx.snapshot.tagVocabulary);
-	const problems = [...tags.splitProblems, ...tags.ownerProblems].map((p) => `The note's tags: ${p}.`);
+	const problems = [...(income ? [] : tags.splitProblems), ...tags.ownerProblems].map(
+		(p) => `The note's tags: ${p}.`,
+	);
 	const picked: EnvelopePart[] =
 		c.envelope === undefined ? [] : [{ envelopeId: c.envelope.id, cents: c.amountCents }];
-	const typed = tags.envelopeParts;
+	const typed = income ? undefined : tags.envelopeParts;
 	if (c.envelope !== undefined && typed !== undefined) {
 		const same = typed.length === 1 && typed.at(0)?.envelopeId === c.envelope.id;
 		if (!same) problems.push("The note's #tag and the envelope you picked don't match. Use just one.");
 	}
 	return {
-		parts: c.envelope === undefined ? (typed ?? []) : picked,
+		parts: income ? [] : c.envelope === undefined ? (typed ?? []) : picked,
 		ownerId: tags.owner ?? ctx.viewer.id,
 		problems,
 		warnings: tags.lookAlikes.map((l) => `${l.text} looks like ${l.suggestion}. Did you mean that?`),
@@ -1041,11 +1046,11 @@ export function addDraft(
 	const problems: AddProblem[] = "problems" in c ? [...c.problems] : [];
 	// With a bad field the tags can't be read against its envelope; the note's own checks still can.
 	const note = request.note.replace(/\s+/g, " ").trim();
-	const tags = "problems" in c ? undefined : readTags(ctx, c);
+	const tags = "problems" in c ? undefined : readTags(ctx, c, income);
 	if (note === "") problems.push({ field: "note", message: NOTE_REQUIRED });
 	for (const message of tags?.problems ?? []) problems.push({ field: "note", message });
 	if ("problems" in c || problems.length > 0 || tags === undefined) return { ok: false, problems };
-	return { ok: true, plan: planOf(ctx, c, income ? { ...tags, parts: [] } : tags, undefined, income) };
+	return { ok: true, plan: planOf(ctx, c, tags, undefined, income) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

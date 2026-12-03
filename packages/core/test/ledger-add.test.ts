@@ -187,6 +187,20 @@ describe("adding income", () => {
 		expect(plan.entry.parts).toEqual([]);
 	});
 
+	it("ignores a note's envelope tags and splits, but still reads its owner tag", () => {
+		const split = planned(ledgerAddCheck(snapshot, income({ note: "Refund #groceries:500" }), now));
+		expect(split.entry.parts).toEqual([]);
+		expect(split.entry.note).toBe("Refund #groceries:500");
+		const mismatch = planned(ledgerAddCheck(snapshot, income({ note: "Refund #groceries #shopping" }), now));
+		expect(mismatch.entry.parts).toEqual([]);
+		const owned = planned(ledgerAddCheck(snapshot, income({ note: "Refund #morticia" }), now));
+		expect(owned.entry.ownerId).toBe("morticia");
+		const two = failed(ledgerAddCheck(snapshot, income({ note: "Refund #morticia #gomez" }), now));
+		expect(two.problems).toEqual([
+			{ field: "note", message: "The note's tags: two owners in one note: keep one." },
+		]);
+	});
+
 	it("is held to the same size cap", () => {
 		const r = failed(ledgerAddCheck(snapshot, income({ amountText: "5000" }), now));
 		expect(r.problems.at(0)).toEqual({
