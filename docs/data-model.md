@@ -1,11 +1,12 @@
 # The data model, roles and the clock
 
-What the Worker stores, who may read and change it, how sign-in works for now, and how a local run pretends it is another
+What the Worker stores, who may read and change it, how sign-in works, and how a local run pretends it is another
 day. This page describes the code as it is. If the two ever disagree, the code wins: fix this page.
 
 ::: warning Local only for now
-Nothing is deployed. Sign-in is a local stub (below), and every example uses the made-up **Addams** household (Gomez is
-the admin, Morticia the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
+Nothing is deployed. Sign-in checks the Cloudflare Access token on every request; only local runs and tests use an
+unchecked stub login instead (below). Every example uses the made-up **Addams** household (Gomez is the admin, Morticia
+the member). The reasons behind the big choices are in [ADR 0014](./adr/0014-d1-data-model) and
 [ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock).
 :::
 
@@ -137,28 +138,30 @@ route is missing from the list, when a listed route doesn't exist, or when a Mem
 recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
 those are stubs for now: a Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
-## Sign-in is a stub
+## Sign-in
 
-Real sign-in (Cloudflare Access with its token checked on every request) is not built yet. Until it is, the Worker
-accepts a **stub**:
+Every route but `/api/health` needs a login: a `Cf-Access-Jwt-Assertion` header holding a token of three parts. Either
+way the Worker reads the token's `sub` (who it is), finds the person whose sign-in name matches, and uses **that
+person's role from the database** as the role of the request. A token naming nobody is 403, and so is a person who is
+archived or has no role. A role is never read from the token.
 
-1. The request carries a `Cf-Access-Jwt-Assertion` header holding a token of three parts.
-2. The Worker reads the token's `sub` (who it is) **without checking its signature**.
-3. It finds the person whose sign-in name matches. That person's role is the role of the request.
+What differs is whether the token is checked:
 
-It **fails closed**:
+| Mode           | When                                                                | What the Worker does with the token                                                                                |
+| -------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Verified**   | Every deployed environment (the variable `AUTH_MODE` is not `stub`) | Checks the signature, issuer, audience and expiry against the keys Cloudflare Access publishes for the team.       |
+| **Local stub** | Only when `AUTH_MODE` is exactly `stub`: the local config and tests | Reads the `sub` **without checking the signature**, so a local run and the tests can sign in as Gomez or Morticia. |
 
-| What arrives                                                  | What happens                         |
-| ------------------------------------------------------------- | ------------------------------------ |
-| The variable `AUTH_MODE` is missing or is anything but `stub` | 401 on every route but `/api/health` |
-| No token, or a token that isn't shaped like one               | 401                                  |
-| A token naming nobody                                         | 403                                  |
-| A person who is archived or has no role                       | 403                                  |
+In the verified mode a token that is unsigned, signed with the wrong key, meant for another team or application, expired,
+or using a swapped algorithm is the same 401. The Worker needs two settings, `TEAM_DOMAIN` and `POLICY_AUD`, which the
+generated demo and production configs carry; if either is missing or odd, every route but `/api/health` is 401 (it fails
+closed), and the unsigned stub tokens are refused. Who may sign in at all (the Access policy and MFA) is set in
+Cloudflare, not in this repo. The exact checks are in `apps/worker/CLAUDE.md`.
 
-`AUTH_MODE=stub` is set only in the local `wrangler.jsonc` and the test setup. The demo and production configs are made
-elsewhere and must never set it, so a deployment that forgets about it is locked, not open. Real checking replaces one
-function (`authenticate`); the routes and the role checks do not change. The `X-Now` override and the two local
-variables are cleaned out of the config at the same time (see [ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock)).
+`AUTH_MODE=stub` is set only in the local `wrangler.jsonc` and the test setup. The config generator never writes it, and a
+test proves a Worker with only the generated settings has the stub and the `X-Now` override off. The token is never
+logged. Because the roles come from the database, the role checks and the masking are the same in both modes (see
+[ADR 0018](./adr/0018-roles-stub-sign-in-and-the-clock)).
 
 ## The clock and the `now` override
 

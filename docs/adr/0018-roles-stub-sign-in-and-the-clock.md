@@ -1,13 +1,14 @@
-# 0018. Two roles, a route access table, a fail-closed stub sign-in and a gated clock
+# 0018. Two roles, a route access table, token sign-in with a local-only stub and a gated clock
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
 
 ## Context
 
-The app has two kinds of login with different rights (the Admin and the Member), and real sign-in through Cloudflare Access
-does not exist yet. Pages and routes were built before it, so the rules for who may do what had to live somewhere that
-real sign-in could be added later without touching every route. Tests and demos also need to pin "today".
+The app has two kinds of login with different rights (the Admin and the Member). Pages and routes were built before
+sign-in through Cloudflare Access, so the rules for who may do what had to live somewhere that real sign-in could be added
+later without touching every route (it has since been added, see below). Local runs, tests and demos also need to sign in
+as either person and to pin "today".
 
 ## Decision
 
@@ -20,21 +21,24 @@ real sign-in could be added later without touching every route. Tests and demos 
 - **The Worker redacts, the page does not hide.** What a role may not see (the trust balance, reconcile detail, Settings
   warnings, another person's private envelope, how another person's entry has changed) is removed before an answer leaves
   the Worker. A Member's request for an Admin route is refused (403) before its input is read.
-- **A stub sign-in that fails closed.** Until real verification exists, a token's `sub` is decoded without checking its
-  signature, and only when the variable `AUTH_MODE` is exactly `stub`. Anything else, or no variable, refuses every sign-in
-  (401). The variable is set only in the local config and the test setup. Replacing `authenticate` is the core of the change
-  when Access verification arrives; the same change removes `AUTH_MODE` and `NOW_OVERRIDE` from any config that still has
-  them, and drops the `X-Now` header from the real build.
+- **Verified sign-in everywhere it is deployed; a stub only locally.** The Worker matches the token's `sub` to a person
+  and takes the role from the database. In every deployed environment the token is verified (signature, issuer,
+  audience, expiry) against the keys Cloudflare Access publishes, and a missing or odd `TEAM_DOMAIN` or `POLICY_AUD`
+  refuses every sign-in (401). A second, unchecked **stub** mode decodes the `sub` without checking the signature, and
+  only when the variable `AUTH_MODE` is exactly `stub`; it exists so local runs and tests can sign in as either person.
+  `AUTH_MODE` is set only in the local config and the test setup, and the config generator never writes it.
 - **One clock, with a gated override.** Only `api/clock.ts` asks for the time. The `X-Now` header sets it only when the
   variable `NOW_OVERRIDE` is exactly `allowed`; with any other value the header is refused (400), never ignored. Both
   variables are local-only and the demo and production configs must leave them out.
 
 ## Consequences
 
-- The role checks and the masking are the same whether sign-in is the stub or real, so they are tested now, not later.
+- The role checks and the masking are the same whether sign-in is the stub or verified, so one set of tests covers both.
 - Moving the role into the token (or a second source) would touch every masking path: treat the database as the only
   source of roles.
 - Adding a route means adding a row to the access table in the same change.
-- A deployment that forgets the two variables is locked and on the real clock, which is the safe way to be wrong.
-- The stub is unsafe by design: it must never reach the demo or production configs. A review of any config change has
-  to check for the two variables.
+- A deployment that forgets the two clock and stub variables is verified and on the real clock, which is the safe way to
+  be wrong; one that forgets `TEAM_DOMAIN` or `POLICY_AUD` is locked.
+- The stub is unsafe by design: it must never reach the demo or production configs. The generated configs leave out both
+  variables and a test proves it, but a config written by hand is not checked, so a review of any config change has to
+  look for them.

@@ -9,19 +9,31 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** someone signs in as a household user and reads or changes household money data.
 - **Current control:** server-side role checks on every route (a table of who may call what, with a test that fails on
-  an unlisted route) and a local stub sign-in that fails closed (ADR 0018, [data model](../data-model)). Nothing is
-  deployed, so there is no runtime sign-in yet.
-- **Gap:** sign-in through Cloudflare Access with MFA and the Access token checked on every request (the stub decodes
-  a token without verifying it), rate limits on sign-in and money endpoints, recovery codes for each user.
+  an unlisted route; ADR 0018, [data model](../data-model)). Every API route but `/api/health` needs a login, the role is
+  read from the database on every request (never from the token), and the Worker verifies the Access token (next
+  section). Nothing is deployed yet, so there is no runtime sign-in yet.
+- **Gap:** sign-in through Cloudflare Access with MFA (set up in Cloudflare, not in this repo), rate limits on sign-in
+  and money endpoints, recovery codes for each user.
 
-## Local switches in a deployed config
+## Forged or unsigned login token
 
-- **Risk:** a deploy that carries `AUTH_MODE=stub` or `NOW_OVERRIDE=allowed` would accept forged logins (the stub trusts an
-  unsigned token) or a caller-chosen clock.
-- **Current control:** both switches exist only in the local config and the test setup, and fail closed when missing (ADR 0018).
-  Demo and production configs are meant to be generated in CI.
-- **Gap:** a CI check that the generated demo and production configs contain neither variable, and a test of the built
-  Worker that refuses a stub token.
+- **Risk:** someone calls the API directly with a made-up `Cf-Access-Jwt-Assertion` token (unsigned, signed with the
+  wrong key, another team's or application's token, expired, or with a swapped algorithm such as `none` or HS256) and
+  is treated as a household user.
+- **Current control:** the Worker verifies the token on every request outside local development: RS256 signature
+  against the keys Access publishes for the team domain (picked by `kid`, never from a URL in the token), issuer
+  equal to the team domain, audience containing this application's tag, `exp` and `nbf` with a 60 second tolerance,
+  and a `sub` that matches a known, unarchived person. Anything else is the same 401. A deployment without the two
+  settings (`TEAM_DOMAIN`, `POLICY_AUD`) refuses every sign-in. The unsigned stub login is only on with
+  `AUTH_MODE=stub`, which only the local config and tests set. Unit and route tests cover each check, with
+  generated keys and no network.
+- **Gap:** the Access application's policy and MFA live in Cloudflare and are set by hand; the config generator never
+  writes `AUTH_MODE` or `NOW_OVERRIDE` and its tests prove it, but nothing checks a deploy config written by hand
+  (deploy only with the generated one, see Deploying); the Worker is also reachable on its own URL if that is left
+  switched on: there the API (`/api/*`) answers 401 without a valid Access token, but the static app files are
+  public (they hold no household data); a stolen valid token works until it expires; no per-person revocation beyond
+  archiving the person; no stale-key fallback (fail-closed): if Cloudflare's key endpoint is down after the 10 minute
+  key cache expires, every sign-in is 401 until it returns.
 
 ## Leaked deploy token
 
