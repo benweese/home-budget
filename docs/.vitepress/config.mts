@@ -33,6 +33,7 @@ export default defineConfig({
 			{
 				text: "Using the app",
 				items: [
+					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },

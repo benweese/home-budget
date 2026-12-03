@@ -12,7 +12,8 @@ these pages record the rules and why the app is built the way it is.
 
 - [Supported devices](./devices): where the app has to work and look right.
 - [Accessibility](./accessibility): the WCAG target and the rules every page follows.
-- [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app.
+- [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
+- [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.

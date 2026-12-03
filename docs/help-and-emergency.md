@@ -4,6 +4,16 @@ Two plain-language pages for the people who use the app, linked from the end of 
 dashboard. They are not in the "Switch page" menu: they are footer links, so they stay out of the way until someone needs
 them.
 
+## In plain words
+
+- **Where they are.** Two small links, **Help** and **Emergency**, sit at the very end of [Partner's page](./partner-page)
+  and of [the dashboard](./dashboard). They show even when the page itself can't load, which is when someone needs them.
+- **Who reads them.** Everyone with a login. The words change a little for the admin and the member (for example, the
+  member is told to ask the admin, and the admin is not).
+- **They always open.** If the app can't read the admin's name, the pages say "the admin" and add a **Try again** button.
+- **The words are a draft.** Like Partner's page, the wording of both pages is a first draft for the household to read
+  through, and it may change after they have. What each page is for will not.
+
 ## Help (`/help`)
 
 What someone reads when the page leaves them unsure. It covers, in this order:
@@ -48,8 +58,8 @@ data (core's `partnerHelp`):
 
 - The name is the admin's name from settings. If the household has no named admin, or the name is blank, the pages say
   **"the admin"** (and capitalise it at the start of a sentence).
-- The link is the ready-made `sms:` link the server builds from the admin's phone setting. Neither role ever receives
-  the bare number. Any admin has no one to text, so an admin's pages show no link.
+- The link is the ready-made `sms:` link the server builds from the admin's phone setting. The number is never sent as a
+  field of its own: it appears only inside the ready-made link (and, for the Admin, in Settings). Any admin has no one to text, so an admin's pages show no link.
 - The pages show every word at once, with "the admin" until the name arrives, then swap the name in. If the data can't
   be read at all they keep "the admin" and add a "Try again" button. A help page that needs the app to work would help
   nobody.
