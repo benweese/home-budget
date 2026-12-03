@@ -54,9 +54,9 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await page.getByText("Switch page", { exact: true }).click();
+	await page.getByText("Menu", { exact: true }).click();
 	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?"]);
-	expect(root.querySelector(".signed-in")).toBeNull();
+	expect(root.querySelector(".site-person button")).toBeNull();
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	expect(rejections).toEqual([]);
 });
@@ -66,10 +66,10 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
 	control.failing = false;
 	await expect
-		.poll(() => root.querySelector(".signed-in")?.textContent, { timeout: 6000 })
-		.toBe("Signed in as Gomez");
+		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 6000 })
+		.toBe("Logged in as Gomez");
 	expect(root.querySelector(".site-person-note")).toBeNull();
-	await page.getByText("Switch page", { exact: true }).click();
+	await page.getByText("Menu", { exact: true }).click();
 	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
 });
 
@@ -79,14 +79,14 @@ test("it asks again when the person goes to another page, without waiting", asyn
 	control.failing = false;
 	navigate("/dashboard");
 	await expect
-		.poll(() => root.querySelector(".signed-in")?.textContent, { timeout: 1500 })
-		.toBe("Signed in as Gomez");
+		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 1500 })
+		.toBe("Logged in as Gomez");
 });
 
 test("once it works the session is not read again on every page change", async () => {
 	control.failing = false;
 	const root = await openShell("/spend");
-	await expect.poll(() => root.querySelector(".signed-in") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
 	const before = control.calls;
 	navigate("/dashboard");
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();

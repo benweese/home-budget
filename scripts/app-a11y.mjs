@@ -137,6 +137,9 @@ const onSpend =
 	};
 const seeHeading = (name) => (page) =>
 	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
+/** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
+const menuLink = (page, name) =>
+	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -388,11 +391,11 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: Switch page menu open (desktop width)",
+		name: "dashboard: the Menu open (phone and desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) await menu.click();
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
 		}),
 	},
 	{
@@ -459,25 +462,34 @@ interactions.push(
 		},
 	},
 	{
-		name: "reconcile: the Switch page menu lists Reconcile and marks it (admin, desktop width)",
+		name: "reconcile: the Menu lists Reconcile and marks it (admin, desktop width); a phone's Menu leaves it out",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) {
-				await menu.click();
-				await p.getByRole("link", { name: "Reconcile" }).waitFor();
-			} else await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+			await p.getByText("Menu", { exact: true }).click();
+			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
+			else {
+				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
+			}
 		},
 	},
 	{
-		name: "spend: the Switch page menu has no Reconcile for a member (desktop width)",
+		name: "spend: the Menu has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) await menu.click();
-			if ((await p.getByRole("link", { name: "Reconcile" }).count()) > 0)
-				throw new Error("a member sees Reconcile");
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
+			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+		}),
+	},
+	{
+		name: "spend: the demo login flips to the other person and back",
+		path: "spend",
+		run: onSpend(async (p) => {
+			await p.getByRole("button", { name: "Logged in as Morticia" }).click();
+			await p.getByRole("button", { name: "Logged in as Gomez" }).waitFor();
+			await p.getByText("Now logged in as Gomez.").waitFor({ state: "attached" });
 		}),
 	},
 	{

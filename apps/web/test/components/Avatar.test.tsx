@@ -121,3 +121,20 @@ test("the signed-in line writes the name after 'Signed in as', with the avatar o
 	expect(initials.querySelector(".hb-avatar-text")?.textContent).toBe("Wednesday Addams");
 	expect(initials.querySelector("svg text")?.textContent).toBe("WA");
 });
+
+test("with `after` the written name comes first in the page's order and the avatar sits to its right", () => {
+	const root = mount(
+		<AvatarName person={gomez} after>
+			{"Logged in as Gomez"}
+		</AvatarName>,
+	);
+	const [first, second] = [...(root.querySelector(".hb-avatar-name")?.children ?? [])];
+	expect(first?.className).toBe("hb-avatar-text");
+	expect(second?.tagName.toLowerCase()).toBe("svg");
+	expect(
+		(second?.getBoundingClientRect().left ?? 0) >= (first?.getBoundingClientRect().right ?? Infinity) - 0.5,
+	).toBe(true);
+	// And by default the avatar comes first.
+	const plain = mount(<AvatarName person={gomez} />);
+	expect(plain.querySelector(".hb-avatar-name")?.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+});

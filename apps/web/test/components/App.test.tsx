@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
+import { SiteHeader } from "../../src/components/SiteHeader.tsx";
 import { App } from "../../src/App.tsx";
 import { navigate } from "../../src/router.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
@@ -98,15 +99,51 @@ test("the landing page says so too when it can't tell who is using the app, and 
 	await expect.poll(() => location.pathname).toBe("/spend");
 });
 
-test("the header says who is signed in: their avatar beside their written name", async () => {
+test("the demo header says who is logged in: a button with the written name first and the avatar after it", async () => {
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect
-		.poll(() => root.querySelector(".site-header .signed-in .hb-avatar-text")?.textContent)
-		.toBe("Morticia");
+		.poll(() => root.querySelector(".site-header .site-person button .hb-avatar-text")?.textContent)
+		.toBe("Logged in as Morticia");
+	const button = root.querySelector(".site-header .site-person button");
+	expect(button?.textContent).toBe("Logged in as Morticia");
+	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
+	// In the demo this button is the whole login: no second "Signed in as" line next to it.
+	expect(root.querySelector(".site-header .signed-in")).toBeNull();
+});
+
+test("the header's order: the app name, the Menu button, then who is using the app", async () => {
+	history.replaceState(null, "", "/spend?as=member");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.poll(() => root.querySelector(".site-header .site-person button") !== null).toBe(true);
+	const order = [...root.querySelectorAll(".site-header > *")].map((el) => el.className);
+	expect(order).toEqual(["app-name", "site-nav", "site-person"]);
+});
+
+test("on the real app (no demo) the same slot is the 'Signed in as <name>' line: the name, with the avatar beside it", () => {
+	const root = mount(
+		<SiteHeader
+			links={[{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }]}
+			person={{ id: "morticia", name: "Morticia", avatar: "badge-2" }}
+			failed={false}
+			demo={false}
+		/>,
+	);
 	const line = root.querySelector(".site-header .signed-in");
 	expect(line?.textContent).toBe("Signed in as Morticia");
 	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-	expect(line?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
+	expect(root.querySelector(".site-person button")).toBeNull();
+	expect(root.querySelector("nav[aria-label='Switch page'] summary")?.textContent).toBe("Menu");
+});
+
+test("when the name can't be read the slot says so quietly, in the demo and on the real app", () => {
+	for (const demo of [false, true]) {
+		const root = mount(<SiteHeader links={[]} person={undefined} failed demo={demo} />);
+		expect(root.querySelector(".site-person-note")?.textContent).toBe(
+			"Couldn't load your name. Some links may be missing.",
+		);
+	}
 });
