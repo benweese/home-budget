@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lynx Ledger handoff</title>
+<style>
+:root {
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f27; --muted:#4f5868; --line:#d5d9e0; --accent:#3b44c4; --accent-ink:#ffffff;
+  --good:#17693d; --warn:#8a5a00; --bad:#a3261f; --code-bg:#eceef3; --shot-bg:#16181d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#121419; --card:#1b1e26; --ink:#e9ebf0; --muted:#aab0bd; --line:#363b47; --accent:#9aa3ff; --accent-ink:#10131a;
+    --good:#7bd69c; --warn:#f0c068; --bad:#ff9a92; --code-bg:#252a35; --shot-bg:#0c0d10;
+  }
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.wrap { max-width:64rem; margin:0 auto; padding:0 16px 4rem; }
+header.top { padding:2rem 0 1rem; }
+h1 { font-size:1.9rem; line-height:1.2; margin:0 0 .4rem; }
+h2 { font-size:1.4rem; margin:2.6rem 0 .6rem; padding-top:.5rem; border-top:1px solid var(--line); }
+h3 { font-size:1.2rem; margin:2rem 0 .3rem; }
+h4 { font-size:1rem; margin:0 0 .2rem; }
+p, li { overflow-wrap:anywhere; }
+a { color:var(--accent); }
+code { background:var(--code-bg); padding:.1em .35em; border-radius:4px; font-size:.9em; overflow-wrap:anywhere; }
+pre { background:var(--code-bg); padding:.8rem 1rem; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.88rem; line-height:1.5; }
+pre code { background:none; padding:0; }
+.lede { color:var(--muted); margin:.2rem 0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.9rem 1rem; margin:.8rem 0; }
+.tag { display:inline-block; font-size:.78rem; font-weight:600; padding:.05rem .5rem; border-radius:999px; border:1px solid currentColor; vertical-align:middle; }
+.tag.good { color:var(--good); } .tag.warn { color:var(--warn); } .tag.bad { color:var(--bad); } .tag.info { color:var(--accent); }
+ul.toc { display:flex; flex-wrap:wrap; gap:.2rem 1rem; margin:.8rem 0 0; padding:0; list-style:none; }
+ul.toc a { display:inline-block; padding:.35rem 0; }
+ul.plain { padding-left:1.2rem; }
+ul.plain li { margin:.3rem 0; }
+ol.prs { list-style:none; padding:0; margin:.6rem 0; }
+ol.prs li { display:flex; gap:.8rem; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.7rem .9rem; margin:.5rem 0; }
+ol.prs .ord { flex:none; width:1.9rem; height:1.9rem; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-weight:700; display:flex; align-items:center; justify-content:center; font-size:.9rem; }
+ol.prs .meta { color:var(--muted); font-size:.9rem; }
+ol.prs li > div { min-width:0; }
+.diagram { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.8rem; overflow-x:auto; }
+pre.mermaid { background:none; padding:0; margin:0; white-space:pre; font-size:.8rem; }
+.state { margin:1.2rem 0 2rem; }
+.state .cap { color:var(--muted); font-size:.92rem; margin:.1rem 0 .6rem; }
+.pair { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); align-items:start; }
+@media (min-width:44rem) { .pair { grid-template-columns:minmax(0,15rem) minmax(0,1fr); } .pair:has(.desk:only-child) { grid-template-columns:minmax(0,1fr); } .pair:has(.phone:only-child) { grid-template-columns:minmax(0,15rem); } }
+figure.shot { margin:0; min-width:0; }
+.frame { background:var(--shot-bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.frame img { display:block; width:100%; height:auto; }
+.phone .frame { max-width:20rem; }
+figcaption { font-size:.85rem; color:var(--muted); margin-top:.3rem; }
+.imglink { display:block; }
+.vids { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); }
+figure.vid { margin:0; min-width:0; }
+figure.vid.wide { grid-column:1 / -1; }
+video { width:100%; max-width:390px; height:auto; display:block; background:#000; border-radius:10px; border:1px solid var(--line); }
+figure.vid.wide video { max-width:100%; }
+dl.q dt { font-weight:650; margin-top:.9rem; }
+dl.q dd { margin:.15rem 0 0; color:var(--muted); }
+.note { color:var(--muted); font-size:.92rem; }
+table { border-collapse:collapse; width:100%; font-size:.92rem; }
+th, td { text-align:left; border-bottom:1px solid var(--line); padding:.4rem .5rem; vertical-align:top; overflow-wrap:anywhere; }
+th { color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>The Lynx Ledger overnight handoff</h1>
+  <p class="lede">Everything here is the fictional Addams household (Gomez is the admin, Morticia the member). The app is Budget Ben. Today in the demo is always Thursday, Dec 3.</p>
+  <p class="lede">Everything is draft PRs. Nothing is merged, deployed, or touched outside these repos. You merge.</p>
+  <nav aria-label="On this page"><ul class="toc">
+    <li><a href="#done">What got done</a></li><li><a href="#prs">PRs in merge order</a></li><li><a href="#diagrams">Diagrams</a></li>
+    <li><a href="#screens">Screenshots</a></li><li><a href="#videos">Videos</a></li><li><a href="#try">Try it yourself</a></li>
+    <li><a href="#questions">Questions for you</a></li><li><a href="#issues">Things I noticed</a></li><li><a href="#skipped">Not built, and why</a></li>
+  </ul></nav>
+</header>
+
+<h2 id="done">What got done</h2>
+<ul class="plain">
+  <li><strong>The Lynx Ledger exists.</strong> A new page at <code>/ledger</code>: one day at a time on a phone, five days on a wide screen, with weekends and bank holidays folded into the next business day.</li>
+  <li><strong>It answers the money questions:</strong> checking today, the end-of-day balance for every day, a Danger zone button that jumps to the days under the cushion (yellow) or below zero (red), the Open total for the week's envelopes, and a calm all-clear line.</li>
+  <li><strong>You can add a transaction</strong> (a charge with an envelope, or income, which has none), with every mistake named on its field, a locked day refused in words, and Undo.</li>
+  <li><strong>You can edit, make Private, and remove.</strong> Any status can be set by hand on an unconfirmed entry; only a bank-confirmed Posted entry locks. Remove always asks first and Undo brings it back.</li>
+  <li><strong>Private works for two people</strong>: the owner reads their words; the other person sees "Private transaction" with the amount.</li>
+  <li><strong>The shared envelope cards fold on a phone</strong> (a toggle plus "Open $X"). The dashboard starts folded; Partner's page starts open. A wide screen has no toggle.</li>
+  <li><strong>The page menu is one hamburger at every width,</strong> and there is one "Logged in as &lt;name&gt;" button that flips the demo person.</li>
+  <li><strong>The end-to-end tests follow</strong> the new menu and login, and a second e2e PR carries the Ledger flows, gated until the ledger exists in the app under test.</li>
+  <li><strong>All of it runs on the demo (mock) data only.</strong> The server side is not built yet (see "Not built").</li>
+</ul>
+
+<h2 id="prs">PRs in merge order</h2>
+<p class="note">Squash merge only. For the stack, after each merge, merge <code>main</code> into the next branch before merging it; GitHub then retargets it to <code>main</code>. Expect small textual conflicts between 92, 94 and 96 in <code>apps/web/CLAUDE.md</code>, <code>Icon.tsx</code>, <code>scripts/app-a11y.mjs</code> and the docs: keep both sides.</p>
+<ol class="prs">
+  <li><span class="ord">1</span><div><a href="https://github.com/benweese/home-budget-e2e/pull/21">https://github.com/benweese/home-budget-e2e/pull/21</a> <span class="tag info">e2e, independent</span><br>Tests follow the new menu and login and tolerate extra menu links. Works with the old and the new UI. <strong>Merge first</strong>: PR 92's e2e check is red until this is in.</div></li>
+  <li><span class="ord">2</span><div><a href="https://github.com/benweese/home-budget/pull/94">https://github.com/benweese/home-budget/pull/94</a> <span class="tag good">independent</span> <span class="tag good">CI green</span><br><code>feat(web)</code> shared envelope cards collapse on a phone (toggle, "Open $X", dashboard collapsed, Partner's page open) plus core <code>openCents</code>.</div></li>
+  <li><span class="ord">3</span><div><a href="https://github.com/benweese/home-budget/pull/92">https://github.com/benweese/home-budget/pull/92</a> <span class="tag good">independent</span> <span class="tag warn">e2e red until step 1</span><br><code>feat(web)</code> the page menu is one hamburger at every width, plus one "Logged in as &lt;name&gt;" login button.</div></li>
+  <li><span class="ord">4</span><div><a href="https://github.com/benweese/home-budget/pull/91">https://github.com/benweese/home-budget/pull/91</a> <span class="tag info">stack, bottom (independent: branches from main)</span> <span class="tag good">CI green</span><br><code>feat(core)</code> the Lynx Ledger view model: day columns, folding weekends and holidays, balances, danger list, locks, Open total, add rules, private redaction, mock ledger.</div></li>
+  <li><span class="ord">5</span><div><a href="https://github.com/benweese/home-budget/pull/96">https://github.com/benweese/home-budget/pull/96</a> <span class="tag info">stack, stacked on 91</span><br><code>feat(web)</code> the page at <code>/ledger</code>, with adding a transaction (charge or income).</div></li>
+  <li><span class="ord">6</span><div><a href="https://github.com/benweese/home-budget/pull/97">https://github.com/benweese/home-budget/pull/97</a> <span class="tag info">stack, stacked on 96 (the last, depth 3)</span><br><code>feat</code> edit, make private and remove transactions. Includes the status rule change in core: any status by hand on an unconfirmed entry; lock only for bank-confirmed Posted.</div></li>
+  <li><span class="ord">7</span><div><a href="https://github.com/benweese/home-budget-e2e/pull/E2E_LEDGER_PR">https://github.com/benweese/home-budget-e2e/pull/E2E_LEDGER_PR</a> <span class="tag info">e2e, stacked on e2e 21</span><br>Lynx Ledger flows. The <code>@ledger</code> tests are excluded until the ledger exists in the app under test.</div></li>
+  <li><span class="ord">8</span><div>One follow-up in each repo to remove the temporary gates (the e2e gates are temporary and fail open), and the one-line page follow-up after 94 merges (see "Things I noticed").</div></li>
+</ol>
+
+<h2 id="diagrams">Diagrams</h2>
+<h3>How the pieces fit</h3>
+<div class="diagram"><pre class="mermaid">flowchart LR
+  subgraph core[&quot;packages/core: pure money rules, tested&quot;]
+    days[&quot;ledger-days: day columns, folding weekends and holidays&quot;]
+    view[&quot;ledger-view: balances, danger list, locks, Open total, private redaction&quot;]
+    add[&quot;ledger-add: add rules and checks&quot;]
+    edit[&quot;ledger-edit: edit, status, remove rules&quot;]
+    open[&quot;openCents: Open total, shared&quot;]
+  end
+  subgraph mocks[&quot;packages/mocks&quot;]
+    seed[&quot;mock ledger: the Addams household&quot;]
+  end
+  subgraph web[&quot;apps/web&quot;]
+    ds[&quot;DataSource interface: ledgerSnapshot, addTransaction, editTransaction, setPrivate, removeTransaction, undoLedgerChange&quot;]
+    mockds[&quot;mock data source: in memory, Undo tokens&quot;]
+    apids[&quot;API data source: says the ledger isn&#x27;t connected yet&quot;]
+    ctl[&quot;ledger-controller: signals, no money maths&quot;]
+    page[&quot;LedgerPage: LedgerView, LedgerTop, DayColumn, Add and Edit forms&quot;]
+    env[&quot;EnvelopeCardsView: shared widget, phone fold&quot;]
+    spend[&quot;Partner&#x27;s page&quot;]
+    dash[&quot;Dashboard&quot;]
+    menu[&quot;routes table, SiteNav, SiteHeader: one hamburger and one login button&quot;]
+  end
+  days --&gt; view
+  add --&gt; view
+  edit --&gt; view
+  open --&gt; view
+  seed --&gt; mockds
+  ds --&gt; mockds
+  ds --&gt; apids
+  mockds --&gt; ctl
+  view --&gt; ctl
+  ctl --&gt; page
+  page --&gt; env
+  spend --&gt; env
+  dash --&gt; env
+  open --&gt; env
+  menu --&gt; page
+  menu --&gt; spend
+  menu --&gt; dash
+</pre></div>
+<h3>PR stack and merge order</h3>
+<div class="diagram"><pre class="mermaid">flowchart TB
+  main[&quot;main&quot;]
+  subgraph e2e[&quot;home-budget-e2e&quot;]
+    e21[&quot;1. e2e PR 21: tests follow the new menu and login&quot;]
+    e2l[&quot;6. e2e ledger flows PR: stacked on 21, gated&quot;]
+    e2f[&quot;7. follow-ups: remove the temporary gates&quot;]
+  end
+  subgraph indep[&quot;home-budget: independent, branch from main&quot;]
+    p94[&quot;2. PR 94: envelope collapse&quot;]
+    p92[&quot;3. PR 92: hamburger menu and one login button&quot;]
+  end
+  subgraph stack[&quot;home-budget: the stack, squash merge only&quot;]
+    p91[&quot;4. PR 91: core view model&quot;]
+    p96[&quot;5a. PR 96: the page and Add&quot;]
+    p97[&quot;5b. PR 97: edit, private, remove&quot;]
+  end
+  e21 --&gt; main
+  p94 --&gt; main
+  p92 --&gt; main
+  p91 --&gt; main
+  p91 -. &quot;merge main into 96, then merge&quot; .-&gt; p96
+  p96 -. &quot;merge main into 97, then merge&quot; .-&gt; p97
+  p97 --&gt; main
+  e21 --&gt; e2l
+  main --&gt; e2l
+  e2l --&gt; e2f
+</pre></div>
+<p class="note" id="mermaid-note">The diagrams are drawn by Mermaid 11.4.0 (pinned) loaded from a CDN. Offline, the text stays as written above.</p>
+
+<h2 id="screens">Screenshots</h2>
+<p class="note">Taken from a throwaway build that merges the Ledger stack (97) with the menu (92) and the envelope fold (94), because that is what the app will be once everything is merged. The Ledger is always dark. Tap or click any image for the full-size page. Phone shots are 390px wide, desktop shots 1440px; the first row, the red Danger zone and the Posted-by-hand edit have 2x versions.</p>
+<h3 id="g1">Days, folding and locks</h3>
+<section class="state"><h4>Today, one day on a phone; five days on a desktop</h4><p class="cap">The demo's Thursday, Dec 3, is today. A phone shows one day (Yesterday, Today, Tomorrow); a wide screen shows five with today in the middle and the weekend folded into Monday.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-today-390-hero.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-today-390-hero.png" width="780" height="3324" loading="lazy" alt="Today, one day on a phone; five days on a desktop, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-today-1440-hero.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-today-1440-hero.png" width="2880" height="3956" loading="lazy" alt="Today, one day on a phone; five days on a desktop, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Weekend folded into the next business day</h4><p class="cap">Mon Dec 7 says it includes Sat and Sun, and each folded entry carries a Sat or Sun tag. On the desktop this is the Mon Dec 7 column in the shot above.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-fold-weekend-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-fold-weekend-390.png" width="390" height="2123" loading="lazy" alt="Weekend folded into the next business day, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Holiday folded in (Thanksgiving)</h4><p class="cap">Fri Nov 27 says Thanksgiving Day and includes Thu Nov 26. Both are also a locked, posted day.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-fold-holiday-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-fold-holiday-390.png" width="390" height="1837" loading="lazy" alt="Holiday folded in (Thanksgiving), 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-fold-holiday-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-fold-holiday-1440.png" width="1440" height="2075" loading="lazy" alt="Holiday folded in (Thanksgiving), 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>A locked day</h4><p class="cap">Tue Dec 1 is posted and locked. It has no Add button of its own and says why in words.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-locked-day-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-locked-day-390.png" width="390" height="1728" loading="lazy" alt="A locked day, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-locked-day-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-locked-day-1440.png" width="1440" height="2075" loading="lazy" alt="A locked day, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Numbers that may be out of date (stale)</h4><p class="cap">A yellow banner with words; the page stays usable.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-stale-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-stale-390.png" width="390" height="1809" loading="lazy" alt="Numbers that may be out of date (stale), 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-stale-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-stale-1440.png" width="1440" height="2102" loading="lazy" alt="Numbers that may be out of date (stale), 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<h3 id="g2">Danger zone</h3>
+<section class="state"><h4>Yellow: days under the cushion</h4><p class="cap">The button jumps to the next tight day (here Mon Dec 14) and the list names each one. Press again for the next; after the last it starts over.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-yellow-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-yellow-390.png" width="390" height="2041" loading="lazy" alt="Yellow: days under the cushion, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-yellow-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-yellow-1440.png" width="1440" height="1920" loading="lazy" alt="Yellow: days under the cushion, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Red: a day below zero</h4><p class="cap">Mock <code>?mock=red</code>. The button turns red and the headline says "at least one below zero". The first shot is after the first jump.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-red-390-hero.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-red-390-hero.png" width="780" height="4156" loading="lazy" alt="Red: a day below zero, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-red-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-red-1440.png" width="1440" height="2256" loading="lazy" alt="Red: a day below zero, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Red: the list at the top, before any jump</h4><p class="cap">Each line says "(under the cushion)" or "(below zero)", so colour is never the only signal.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-red-list-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-red-list-390.png" width="390" height="2022" loading="lazy" alt="Red: the list at the top, before any jump, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-danger-red-list-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-danger-red-list-1440.png" width="1440" height="2314" loading="lazy" alt="Red: the list at the top, before any jump, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>All clear</h4><p class="cap">Mock <code>?mock=clear</code>. No Danger zone button; a line with a check says no day in the next 90 days goes under the cushion.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-all-clear-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-all-clear-390.png" width="390" height="1562" loading="lazy" alt="All clear, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-all-clear-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-all-clear-1440.png" width="1440" height="1970" loading="lazy" alt="All clear, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<h3 id="g3">Add a transaction</h3>
+<section class="state"><h4>The Add form, empty</h4><p class="cap">Opens in the page with focus on Amount. Charge is the default; the day starts as the focused day.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-form-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-form-390.png" width="390" height="2479" loading="lazy" alt="The Add form, empty, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-form-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-form-1440.png" width="1440" height="2536" loading="lazy" alt="The Add form, empty, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Add form with errors</h4><p class="cap">An empty form with a day too far ahead: every mistake sits on its field and once in a summary, focus on the first.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-errors-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-errors-390.png" width="390" height="2676" loading="lazy" alt="Add form with errors, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-errors-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-errors-1440.png" width="1440" height="2660" loading="lazy" alt="Add form with errors, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>A locked day is refused in words</h4><p class="cap">Tue Dec 1 is posted and locked, so nothing can be added to it, on the day field, with focus there.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-locked-day-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-locked-day-390.png" width="390" height="2628" loading="lazy" alt="A locked day is refused in words, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-locked-day-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-locked-day-1440.png" width="1440" height="2634" loading="lazy" alt="A locked day is refused in words, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Add income, before pressing Add</h4><p class="cap">Income has no envelope: the envelope field is switched off and says why.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-income-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-income-390.png" width="390" height="2507" loading="lazy" alt="Add income, before pressing Add, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-add-income-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-add-income-1440.png" width="1440" height="2564" loading="lazy" alt="Add income, before pressing Add, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Income added</h4><p class="cap">Today goes from $907.40 to $947.40; the status says what happened and Undo is right there.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-income-added-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-income-added-390.png" width="390" height="2711" loading="lazy" alt="Income added, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-income-added-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-income-added-1440.png" width="1440" height="2656" loading="lazy" alt="Income added, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>A charge added</h4><p class="cap">Test tea in Groceries: it shows on the day, the Open total moves, and Undo deletes it for good.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-charge-added-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-charge-added-390.png" width="390" height="2711" loading="lazy" alt="A charge added, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-charge-added-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-charge-added-1440.png" width="1440" height="2664" loading="lazy" alt="A charge added, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<h3 id="g4">Edit, status by hand, Remove</h3>
+<section class="state"><h4>Edit a Planned charge</h4><p class="cap">Every field is open. Remove is offered, and Status can be set by hand.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-planned-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-planned-390.png" width="390" height="2850" loading="lazy" alt="Edit a Planned charge, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-planned-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-planned-1440.png" width="1440" height="2508" loading="lazy" alt="Edit a Planned charge, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Edit a Pending charge from the bank: no Remove</h4><p class="cap">The amount is the bank's (read-only, dashed), and the page says why Remove is missing and how to get it back (set it to Charged first).</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-pending-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-pending-390.png" width="390" height="2707" loading="lazy" alt="Edit a Pending charge from the bank: no Remove, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-pending-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-pending-1440.png" width="1440" height="2683" loading="lazy" alt="Edit a Pending charge from the bank: no Remove, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Posted by hand: "Awaiting the bank"</h4><p class="cap">Lurch Hardware set to Posted. The row says Awaiting the bank and is not locked; it locks only once the bank confirms it. Reopened here: still editable, no Remove. See the question about today's balance below.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-posted-by-hand-390-hero.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-posted-by-hand-390-hero.png" width="780" height="5154" loading="lazy" alt="Posted by hand: &quot;Awaiting the bank&quot;, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-edit-posted-by-hand-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-edit-posted-by-hand-1440.png" width="1440" height="2560" loading="lazy" alt="Posted by hand: &quot;Awaiting the bank&quot;, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>A locked entry is read-only</h4><p class="cap">A bank-confirmed Posted entry: facts only. Only Private is open, with its own Save and Undo.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-locked-entry-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-locked-entry-390.png" width="390" height="2285" loading="lazy" alt="A locked entry is read-only, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-locked-entry-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-locked-entry-1440.png" width="1440" height="2561" loading="lazy" alt="A locked entry is read-only, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Remove asks first</h4><p class="cap">Keep it changes nothing; Yes, remove it deletes it for good, then Undo is offered.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-remove-confirm-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-remove-confirm-390.png" width="390" height="2739" loading="lazy" alt="Remove asks first, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-remove-confirm-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-remove-confirm-1440.png" width="1440" height="2660" loading="lazy" alt="Remove asks first, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<h3 id="g5">Private</h3>
+<section class="state"><h4>Private, seen by the other person (Gomez)</h4><p class="cap">Morticia's private charge reads "Private transaction" with its amount, day and envelope; her words stay hidden. It opens read-only and says only she can undo it.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-private-other-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-private-other-390.png" width="390" height="2344" loading="lazy" alt="Private, seen by the other person (Gomez), 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-private-other-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-private-other-1440.png" width="1440" height="2332" loading="lazy" alt="Private, seen by the other person (Gomez), 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Private, seen by its owner (Morticia)</h4><p class="cap">She reads her own words, sees the Private tag, and can untick Private (Save changes).</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-private-owner-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-private-owner-390.png" width="390" height="2850" loading="lazy" alt="Private, seen by its owner (Morticia), 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-private-owner-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-private-owner-1440.png" width="1440" height="2508" loading="lazy" alt="Private, seen by its owner (Morticia), 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<h3 id="g6">Envelopes on the Ledger (phone fold)</h3>
+<section class="state"><h4>Collapsed on a phone (the default)</h4><p class="cap">The heading is one native toggle button; the Open total shows as text underneath. The first shot of this page's "Today" row is this state. On a wide screen the heading is plain and the cards are always shown (the desktop shots above).</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/ledger-envelopes-open-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/ledger-envelopes-open-390.png" width="390" height="1822" loading="lazy" alt="Envelopes this week opened on a phone: the cards for Groceries, Shopping and Eating out"></a></div><figcaption>390px (phone)</figcaption></figure>
+</div></section>
+
+<h3 id="shared">The shared envelope cards: dashboard and Partner's page</h3>
+<p class="note">Budget Ben has a single dark palette: the light and dark colour schemes render pixel for pixel the same (checked), so one set is shown.</p>
+<section class="state"><h4>Dashboard (admin): the cards start collapsed on a phone</h4><p class="cap">One toggle "Envelopes this week" with "Open $755.10" under it, and the expanded shot beside it. From 60rem there is no toggle.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/dashboard-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/dashboard-390.png" width="390" height="2432" loading="lazy" alt="Dashboard (admin): the cards start collapsed on a phone, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/dashboard-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/dashboard-1440.png" width="1440" height="2144" loading="lazy" alt="Dashboard (admin): the cards start collapsed on a phone, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Dashboard, phone, after pressing the toggle</h4><p class="cap">The cards, with the More envelopes control inside.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/dashboard-390-expanded.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/dashboard-390-expanded.png" width="390" height="2592" loading="lazy" alt="Dashboard, phone, after pressing the toggle, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+</div></section>
+<section class="state"><h4>Partner's page "Can I spend this?" (member): starts open</h4><p class="cap">On Partner's page the envelopes are the main answer, so a phone starts with them open.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/spend-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/spend-390.png" width="390" height="2529" loading="lazy" alt="Partner&#x27;s page &quot;Can I spend this?&quot; (member): starts open, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/spend-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/spend-1440.png" width="1440" height="1670" loading="lazy" alt="Partner&#x27;s page &quot;Can I spend this?&quot; (member): starts open, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+
+<h3 id="menu">The page menu</h3>
+<section class="state"><h4>The page menu, open</h4><p class="cap">One hamburger button at every width, the same list of pages everywhere (Dashboard, Can I spend this?, The Lynx Ledger; Reconcile joins on a wide screen for the admin). One "Logged in as &lt;name&gt;" login button flips the demo person.</p><div class="pair">
+<figure class="shot phone"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/menu-390.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/menu-390.png" width="390" height="844" loading="lazy" alt="The page menu, open, 390px wide"></a></div><figcaption>390px (phone)</figcaption></figure>
+<figure class="shot desk"><div class="frame"><a class="imglink" href="handoff-lynx-ledger/img/menu-1440.png" target="_blank" rel="noopener"><img src="handoff-lynx-ledger/img/menu-1440.png" width="1440" height="900" loading="lazy" alt="The page menu, open, 1440px wide"></a></div><figcaption>1440px (desktop)</figcaption></figure>
+</div></section>
+
+<h2 id="videos">Videos</h2>
+<p class="note">Short, silent screen recordings (webm). A yellow ring marks each tap and a caption says the step. If one will not play in your browser, open the file from the link inside the player.</p>
+<div class="vids">
+<figure class="vid "><video controls muted playsinline preload="none" poster="handoff-lynx-ledger/video/v1-phone-days-poster.jpg"><source src="handoff-lynx-ledger/video/v1-phone-days.webm" type="video/webm"><a href="handoff-lynx-ledger/video/v1-phone-days.webm">Open the video file</a></video><figcaption><strong>1. A phone: one day, Yesterday and Tomorrow, the Danger zone jump</strong><br>28 s, 390px. Tomorrow, the weekend folded into Monday, a locked yesterday, then Danger zone twice.</figcaption></figure>
+<figure class="vid "><video controls muted playsinline preload="none" poster="handoff-lynx-ledger/video/v2-phone-add-poster.jpg"><source src="handoff-lynx-ledger/video/v2-phone-add.webm" type="video/webm"><a href="handoff-lynx-ledger/video/v2-phone-add.webm">Open the video file</a></video><figcaption><strong>2. Add a charge and income: an error, then success, then Undo</strong><br>26 s, 390px. Empty form errors, a charge with an envelope, Undo, then income (no envelope).</figcaption></figure>
+<figure class="vid "><video controls muted playsinline preload="none" poster="handoff-lynx-ledger/video/v3-phone-edit-poster.jpg"><source src="handoff-lynx-ledger/video/v3-phone-edit.webm" type="video/webm"><a href="handoff-lynx-ledger/video/v3-phone-edit.webm">Open the video file</a></video><figcaption><strong>3. Edit a charge, set its status by hand, Remove with confirm and Undo</strong><br>31 s, 390px. Change an amount, Undo, set Posted (Awaiting the bank), Remove with the question, Undo.</figcaption></figure>
+<figure class="vid "><video controls muted playsinline preload="none" poster="handoff-lynx-ledger/video/v4-phone-private-poster.jpg"><source src="handoff-lynx-ledger/video/v4-phone-private.webm" type="video/webm"><a href="handoff-lynx-ledger/video/v4-phone-private.webm">Open the video file</a></video><figcaption><strong>4. Private, seen by both people (flip with the login button)</strong><br>25 s, 390px. Gomez sees an amount only; the login button flips to Morticia, who reads her own words.</figcaption></figure>
+<figure class="vid wide"><video controls muted playsinline preload="none" poster="handoff-lynx-ledger/video/v5-desktop-week-poster.jpg"><source src="handoff-lynx-ledger/video/v5-desktop-week.webm" type="video/webm"><a href="handoff-lynx-ledger/video/v5-desktop-week.webm">Open the video file</a></video><figcaption><strong>5. Desktop: five columns and the week arrows</strong><br>21 s, 1440px. Next week twice, Last week, Back to today, then a Danger zone jump.</figcaption></figure>
+</div>
+
+<h2 id="try">Try it yourself</h2>
+<h3>The full ledger as it stands (stack only)</h3>
+<pre><code>git fetch origin
+git switch ledger/edit
+npm ci
+npm run dev:web      # terminal 1: builds the web app and keeps rebuilding
+npm run dev:worker   # terminal 2: serves it at http://localhost:8787</code></pre>
+<p><code>ledger/edit</code> is PR 97's branch, so it holds 91 and 96 under it. It still has the old menu and the old envelope cards.</p>
+<h3>Everything together (an integration build, never pushed)</h3>
+<pre><code>git switch -c try-ledger origin/ledger/edit
+git merge origin/ledger/page-menu origin/ledger/envelope-collapse
+# small conflicts in Icon.tsx and the gallery: keep both sides.
+# The page's envelope card then needs the one-line follow-up below.
+npm ci
+npm run dev:web      # terminal 1
+npm run dev:worker   # terminal 2: http://localhost:8787</code></pre>
+<p>After all PRs are merged, just <code>git switch main &amp;&amp; git pull</code> and the same two terminals.</p>
+<h3>Where to look</h3>
+<table>
+<tr><th>Open</th><th>What you see</th></tr>
+<tr><td><code>/ledger?as=admin</code></td><td>Gomez: today, one day on a phone, five on a wide screen. <code>?as=member</code> is Morticia.</td></tr>
+<tr><td><code>/ledger?as=admin&amp;mock=red</code></td><td>A stretch below zero: the red Danger zone.</td></tr>
+<tr><td><code>/ledger?as=admin&amp;mock=clear</code></td><td>All clear: no Danger zone button.</td></tr>
+<tr><td><code>/ledger?as=admin&amp;mock=stale</code></td><td>The "numbers may be out of date" banner.</td></tr>
+<tr><td><code>/dashboard?as=admin</code>, <code>/spend?as=member</code></td><td>The envelope fold: collapsed on the dashboard, open on Partner's page (phone width).</td></tr>
+</table>
+<h3>What to click (use a phone-width window, then a wide one)</h3>
+<ol class="plain">
+  <li>Open <code>/ledger?as=admin</code>. Press Tomorrow, then Day after: Mon Dec 7 says the weekend is folded in. Press Today.</li>
+  <li>Press Danger zone twice. Each press jumps to the next tight day and says so.</li>
+  <li>Press Add a transaction. Press Add transaction with nothing filled in: every mistake is named. Fill in 6.40, "Test tea", Groceries, press Add transaction, then Undo.</li>
+  <li>Press Lurch Hardware, change Status to Posted, Save changes: it says Awaiting the bank. Press it again: no Remove, and the page says why.</li>
+  <li>Press Gloom Coffee, Remove this transaction, Yes, remove it, then Undo.</li>
+  <li>Pick the day 2026-12-04, press "Private transaction" (read-only). Press the login button to become Morticia, pick the same day, and read her own words.</li>
+  <li>On a phone, press the "Envelopes this week" toggle on the ledger and on the dashboard.</li>
+  <li>Press Menu: one hamburger on every width, one login button that flips the person.</li>
+</ol>
+
+<h2 id="questions">Questions for you</h2>
+<p><strong>None blocking.</strong> These are the assumptions worth a glance (each is also on its PR's Assumptions line):</p>
+<ol class="plain">
+  <li><strong>Danger list:</strong> one item per column, naming every folded day in it; the headline counts days, not columns.</li>
+  <li><strong>Open total</strong> includes another person's private envelope (its card already shows the amount).</li>
+  <li><strong>Per-entry facts</strong> (what an entry says about itself: locked, awaiting the bank, needs a note, private) are computed in one place, <code>entryFacts</code> in core.</li>
+  <li><strong>Hand-set Posted</strong> reads "Awaiting the bank" until reconcile confirms it; only then does it lock.</li>
+  <li><strong>The size cap</strong> on an amount applies only to a changed amount on edit, so an old big entry can still be edited for other things.</li>
+  <li><strong>Close is blocked</strong> while an add is in flight, so the form cannot be closed on a write that is still on its way.</li>
+  <li><strong>The e2e gates are temporary and fail open</strong>: until the ledger or the new menu exists in the app under test, those tests are excluded rather than failing.</li>
+</ol>
+
+<h2 id="issues">Things I noticed (found while taking the screenshots)</h2>
+<dl class="q">
+  <dt>1. The ledger page needs a one-line follow-up after PR 94 merges</dt>
+  <dd>PR 96's envelope card draws its own heading and passes the shared widget the text "Open $832.50". After 94 the widget draws its own "Envelopes this week" heading (and toggle) and adds the word "Open" itself, so merged as-is you get a doubled heading and "Open Open $832.50". The follow-up in <code>apps/web/src/pages/ledger/LedgerTop.tsx</code> (<code>EnvelopesCard</code>): drop the page's own <code>&lt;h2&gt;</code>, pass <code>titleId</code> to the widget, and pass just the money (<code>formatMoney(envelopes.open.cents)</code>) as <code>openText</code>. I made exactly that change in the throwaway tree for the screenshots only. The week-range line ("Tue Dec 1 to Mon Dec 7") now sits under the cards there; putting it in the collapsed Open line is on the not-built list.</dd>
+  <dt>2. Setting an entry to Posted by hand moves today's balance up by that amount</dt>
+  <dd>Steps: open <code>/ledger?as=admin</code>, press Lurch Hardware (-$32.10, Charged), set Status to Posted, Save changes. Checking today goes from $907.40 to $939.50, while the day still says "Out $51.60". It looks like the existing forecast rule: a Posted entry is already in the bank balance, so it stops reducing the forecast. For a hand-set Posted that the bank has not confirmed yet, the balance may then be too high until the bank catches up. Not changed: it is the forecast's rule, not the page's. Worth a decision before the server side lands. Screenshot: "Posted by hand" above.</dd>
+  <dt>3. Cosmetic: the edit form on a wide screen</dt>
+  <dd>Steps: on a 1440px window press any entry (for example "Pugsley's school trip" on Fri Dec 4). The fields sit in narrow columns, and because the hint texts have different lengths the inputs are not on one line (Amount, What is it?, Which day?). The form's heading also sits tight above the first label. See the 1440px shot of "Edit a Planned charge". Nothing is lost; it just looks a little rough.</dd>
+  <dt>4. Merge conflicts to expect</dt>
+  <dd>Between 92, 94 and 96 in <code>apps/web/CLAUDE.md</code>, <code>Icon.tsx</code> (each adds icons: keep all), <code>Gallery.tsx</code>, <code>scripts/app-a11y.mjs</code>, and the menu tests. All "keep both".</dd>
+</dl>
+
+<h2 id="skipped">Not built, and why</h2>
+<ul class="plain">
+  <li><strong>The Worker ledger endpoint.</strong> The D1 reads and writes and the server-side Private redaction are not built. The API data source answers "The ledger isn't connected to the server yet.", so <code>/ledger</code> works on the demo (mock) only. Why: it is Worker and database work, outside this run's pages stack.</li>
+  <li><strong>Bank-balance match for the day lock.</strong> The seam is <code>bankBalanceForDayLock</code>; it is waiting for the server side.</li>
+  <li><strong>The 40px avatar token.</strong> Avatars stay 2rem.</li>
+  <li><strong>Week-range text in the collapsed Open line.</strong> It sits under the cards for now.</li>
+  <li><strong>Hide the menu entry in the API build</strong> (while the ledger is not connected there).</li>
+  <li><strong>WebKit and iPhone e2e were not run.</strong> Chromium only.</li>
+  <li><strong>Yours by hand:</strong> VoiceOver, Dynamic Type, Increase Contrast, Smart Invert and a real iPhone pass.</li>
+  <li><strong>Words still say "archived"</strong> in the Help and Recently-added Undo text (Partner pages, where the Worker archives). The Ledger says "deleted for good".</li>
+  <li><strong>A partner's "Needs a note" save</strong> does not set <code>neededNote</code>; the Worker has to.</li>
+  <li><strong>The ledger's mock seed rows</strong> are separate from the dashboard's household, so the two pages show different balances on the demo.</li>
+</ul>
+<p class="note">Screenshots and videos were made on Chromium from a build merging 97, 92 and 94; the scripts stayed outside the repos. No PR branch was changed for this page.</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  try {
+    if (typeof mermaid === "undefined") return;
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict", flowchart: { htmlLabels: true, useMaxWidth: true } });
+    mermaid.run({ querySelector: "pre.mermaid" });
+    var n = document.getElementById("mermaid-note"); if (n) n.hidden = true;
+  } catch (e) { /* the text stays */ }
+})();
+</script>
+</body>
+</html>
