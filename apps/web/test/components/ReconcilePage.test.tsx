@@ -139,6 +139,43 @@ test("reconcile off: says so, with a warning icon, and says nothing about a dry 
 	expect(root.querySelector(".rec-mode .hb-icon")).not.toBeNull();
 });
 
+test("a page left open past midnight rewords the ages on its next change, and does not read the data again", async () => {
+	let days = 0;
+	const reads = { count: 0 };
+	const { root } = await open({}, (source) => ({
+		...source,
+		now: () => new Date(source.now().getTime() + days * 86_400_000),
+		reconcileSnapshot: () => {
+			reads.count++;
+			return source.reconcileSnapshot();
+		},
+	}));
+	await ready();
+	const meta = () => items(root).map((li) => li.querySelector(".rec-item-meta")?.textContent);
+	const before = meta();
+	expect(before.join(" ")).toMatch(/Dated \d+ days? ago\./);
+	days = 1;
+	// Nothing has changed on the page yet (no timer rewrites it): the words are the same until something does.
+	expect(meta()).toEqual(before);
+	// Asking Drop this? and keeping the item is a change on the page that reads nothing.
+	await page.getByRole("button", { name: /^Drop this\?: Cobweb/ }).click();
+	await page.getByRole("button", { name: /^No, keep it: Cobweb/ }).click();
+	await expect.poll(() => meta().join("|")).not.toBe(before.join("|"));
+	const after = meta();
+	// Every age is a day older (the one 'today' stays a day-old entry: "Dated 1 day ago.").
+	expect(after.join(" ")).not.toContain("Dated today.");
+	expect(reads.count).toBe(1);
+});
+
+test("while the day has not changed, a re-render keeps the same words (the view is built once)", async () => {
+	const { root } = await open();
+	await ready();
+	const first = items(root).map((li) => li.textContent);
+	await page.getByRole("button", { name: /^Drop this\?: Cobweb/ }).click();
+	await page.getByRole("button", { name: /^No, keep it: Cobweb/ }).click();
+	expect(items(root).map((li) => li.textContent)).toEqual(first);
+});
+
 test("the dry-run setting says the lists come from the last live run", async () => {
 	const { root } = await open(
 		{},
@@ -656,4 +693,68 @@ test("a Member who somehow gets the page's data is refused by the source, and th
 	mount(<ReconcilePage role="admin" source={source} />);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
 	await expect.element(page.getByText("Only the admin can use the Reconcile page.")).toBeVisible();
+});
+
+test("keyboard only: Tab reaches the filter, every button and Show more in reading order, and nothing hidden is reachable", async () => {
+	const { root } = await open();
+	await ready();
+	const tabbable = (): string[] =>
+		[...root.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]")]
+			.filter((el) => el.tabIndex >= 0 && el.checkVisibility({ checkVisibilityCSS: true }))
+			.map(
+				(el) =>
+					el.getAttribute("aria-label") ??
+					(el instanceof HTMLInputElement ? el.labels?.[0]?.textContent : el.textContent)?.trim() ??
+					el.tagName,
+			);
+	const order = tabbable();
+	// The link back, the five groups' buttons, the filter's radios (one stop: arrow keys move inside), then the pulls table's region.
+	expect(order.at(0)).toBe("Back to the dashboard");
+	const buttons = order.filter((name) => /^(Still coming|Skip this one|Ended|Drop this\?):/.test(name));
+	expect(buttons).toEqual([
+		"Still coming: Thing's manicure, Mon, Nov 23",
+		"Skip this one: Thing's manicure, Mon, Nov 23",
+		"Ended: Thing's manicure, Mon, Nov 23",
+		"Still coming: Gomez's dividends, Wed, Nov 25",
+		"Skip this one: Gomez's dividends, Wed, Nov 25",
+		"Ended: Gomez's dividends, Wed, Nov 25",
+		"Drop this?: Cobweb subscription box, Fri, Nov 20",
+	]);
+	const at = (needle: RegExp) => order.findIndex((name) => needle.test(name));
+	expect(at(/^Still coming: Thing/)).toBeGreaterThan(0);
+	expect(at(/^Drop this\?:/)).toBeGreaterThan(at(/^Ended: Gomez/));
+	// Reading order: the groups of "Needs you", then the history (the filter), then the pulls table.
+	expect(at(/^All runs/)).toBeGreaterThan(at(/^Drop this\?:/));
+	// Nothing on the way is a hidden or negative tab stop, and no item row but the items' own buttons takes a Tab.
+	for (const li of items(root)) expect(li.tabIndex).toBe(-1);
+});
+
+test("every button, radio and link on the page is a 44px target, with the drop question open too", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: /^Drop this\?: Cobweb/ }).click();
+	await expect.element(page.getByRole("button", { name: /^Yes, drop it/ })).toBeVisible();
+	const small = [...root.querySelectorAll<HTMLElement>("a[href], button, input[type='radio'], .hb-choice")]
+		.filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
+		.map((el) => ({ el, box: el.getBoundingClientRect() }))
+		.filter(({ box }) => box.width < 44 || box.height < 44)
+		.map(({ el, box }) => `${el.textContent.trim().slice(0, 30)} ${String(box.width)}x${String(box.height)}`);
+	expect(small).toEqual([]);
+});
+
+test("with text at 200% nothing scrolls sideways and the history table scrolls inside its own region", async () => {
+	const { root } = await open();
+	await ready();
+	document.documentElement.style.setProperty("font-size", "32px", "important");
+	try {
+		await expect
+			.poll(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+			.toBe(true);
+		// The pulls table has its own focusable region, so a wide table never pushes the page.
+		const region = root.querySelector<HTMLElement>(".rec-table-wrap");
+		expect(region?.tabIndex).toBe(0);
+		expect(region?.getAttribute("role")).toBe("region");
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
 });

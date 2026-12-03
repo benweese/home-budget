@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { MoveNotice, SpendController } from "./spend-controller.ts";
 
@@ -50,6 +51,7 @@ export interface MoveMoneyViewProps {
 export function MoveMoneyView(props: MoveMoneyViewProps) {
 	const { form, errors, notice } = props;
 	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	const fromBox = useRef<HTMLSelectElement>(null);
 	const toBox = useRef<HTMLSelectElement>(null);
 	const amountBox = useRef<HTMLInputElement>(null);
@@ -67,7 +69,7 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 	const week = `${formatDay(form.week.start)} to ${formatDay(form.week.end)}`;
 	if (form.options.length < 2) {
 		return (
-			<section class="card spend-move" aria-labelledby={titleId}>
+			<section class="card spend-move" aria-labelledby={labelledBy}>
 				<h2 id={titleId}>Move money</h2>
 				<p>
 					Moving money needs at least two weekly envelopes you can use.
@@ -81,7 +83,7 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 		<form
 			class="card spend-form spend-move"
 			noValidate
-			aria-labelledby={titleId}
+			aria-labelledby={labelledBy}
 			onSubmit={(event) => {
 				event.preventDefault();
 				props.onSubmit();
