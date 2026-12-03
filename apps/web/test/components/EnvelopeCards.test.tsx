@@ -152,19 +152,32 @@ test("the boundary is 60rem: just under it has the toggle, from it has none", as
 	expect(from.querySelector("button")).toBeNull();
 });
 
-test("the toggle is a 44px target on the whole heading row, and wraps with large text", async () => {
+test("the toggle is a 44px target on the whole heading row", async () => {
 	await page.viewport(PHONE, 800);
 	const root = widget("week");
 	const button = root.querySelector("button");
 	expect(button?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-	const before = button?.getBoundingClientRect().width ?? 0;
-	expect(before).toBeGreaterThan(200);
-	root.ownerDocument.documentElement.style.fontSize = "32px";
+	expect(button?.getBoundingClientRect().width ?? 0).toBeGreaterThan(200);
+});
+
+test("at the largest text size (310%) the heading's words wrap inside the button and nothing pokes out, collapsed or open", async () => {
+	await page.viewport(390, 844);
+	document.documentElement.style.setProperty("font-size", "310%", "important");
 	try {
-		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+		const root = widget("week");
+		const pokesOut = () => {
+			const edge = root.getBoundingClientRect().right + 1;
+			return [...root.querySelectorAll("*")]
+				.filter((el) => shown(el) && el.getBoundingClientRect().right > edge)
+				.map((el) => el.className);
+		};
+		expect(pokesOut()).toEqual([]);
+		const button = root.querySelector("button");
 		expect(button?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		await toggle().click();
+		expect(pokesOut()).toEqual([]);
 	} finally {
-		root.ownerDocument.documentElement.style.fontSize = "";
+		document.documentElement.style.removeProperty("font-size");
 	}
 });
 
