@@ -175,6 +175,18 @@ async function record(db: Db, recordId: string, action: string, after: string, a
 }
 
 /**
+ * What a failed job leaves in the audit line and in the tick's answer: the error's class name, plus its `code` when it has a
+ * short plain one. Never the message: a real bank call's error text can carry account details, and the audit log is not
+ * where those belong.
+ */
+function failureLabel(error: unknown): string {
+	if (!(error instanceof Error)) return "unknown error";
+	const name = /^[A-Za-z0-9_]{1,40}$/.test(error.name) ? error.name : "Error";
+	const code: unknown = Reflect.get(error, "code");
+	return typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code) ? `${name}: ${code}` : name;
+}
+
+/**
  * One hourly tick at `now`: runs whatever is due at the household's local time and records it.
  *
  * A bad value for one Setting (the reconcile mode, or one job hour) never stops the jobs that don't depend on it: that
@@ -226,7 +238,7 @@ export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody):
 			await run(job);
 			ran.push({ job, action, message });
 		} catch (error) {
-			const reason = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+			const reason = failureLabel(error);
 			await record(
 				db,
 				`failed@${job.job}@${job.slot}`,

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { parseIsoDate } from "@home-budget/core";
 import app from "../../src/index.ts";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
@@ -120,7 +121,7 @@ describe("claiming a slot", () => {
 describe("Settings drive the schedule and the mode", () => {
 	test("defaults when no row exists; a row overrides one key at a time", async () => {
 		const rows = await db().select().from(t.settings);
-		expect(jobScheduleFrom(rows, "2026-12-03" as never)).toEqual({
+		expect(jobScheduleFrom(rows, parseIsoDate("2026-12-03"))).toEqual({
 			pullHours: [3, 9, 15, 21],
 			jobHealthHour: 6,
 			backupHour: 4,
@@ -128,12 +129,12 @@ describe("Settings drive the schedule and the mode", () => {
 		await setSetting(JOB_SETTING_KEYS.pullHours, "[22, 7]", "2026-12-10");
 		await setSetting(JOB_SETTING_KEYS.backupHour, "23", "2026-12-10");
 		const after = await db().select().from(t.settings);
-		expect(jobScheduleFrom(after, "2026-12-10" as never)).toEqual({
+		expect(jobScheduleFrom(after, parseIsoDate("2026-12-10"))).toEqual({
 			pullHours: [7, 22],
 			jobHealthHour: 6,
 			backupHour: 23,
 		});
-		expect(jobScheduleFrom(after, "2026-12-09" as never).pullHours).toEqual([3, 9, 15, 21]);
+		expect(jobScheduleFrom(after, parseIsoDate("2026-12-09")).pullHours).toEqual([3, 9, 15, 21]);
 	});
 
 	test("the configured hours are the ones that run, in the household's zone", async () => {
@@ -267,18 +268,33 @@ describe("a body that throws", () => {
 		const rows = await lines();
 		const failed = rows.filter((r) => r.action === "failed");
 		expect(failed.map((r) => [r.recordId, r.actorKind])).toEqual([["failed@pull@2027-01-15T07", "system"]]);
-		expect(JSON.parse(failed[0]?.after ?? "null")).toMatchObject({ job: "pull", error: "bank said no" });
+		expect(JSON.parse(failed[0]?.after ?? "null")).toMatchObject({ job: "pull", error: "Error" });
 		// The claim line stays (append-only): the slot is taken, so it isn't run again.
 		expect(rows.some((r) => r.recordId === "pull@2027-01-15T07")).toBe(true);
 		expect(jobs(await runDueJobs(db(), at("2027-01-15T13:30:00Z")))).toEqual([]);
 		expect((await lines()).filter((r) => r.action === "failed")).toHaveLength(1);
 	});
 
-	test("a long failure message is cut short", async () => {
-		const long = (): Promise<void> => Promise.reject(new Error("x".repeat(500)));
-		await runDueJobs(db(), at("2027-01-16T13:00:00Z"), long);
+	test("only the error's class (and a short code) is kept, never its message, which could carry account details", async () => {
+		class BankError extends Error {
+			override readonly name = "BankError";
+			readonly code = "login_required";
+		}
+		const secret = "the account on file was declined";
+		const failing = (): Promise<void> => Promise.reject(new BankError(secret));
+		const tick = await runDueJobs(db(), at("2027-01-16T13:00:00Z"), failing);
+		expect(tick.ran.find((r) => r.action === "failed")?.message).toBe("BankError: login_required");
 		const row = (await lines()).find((r) => r.recordId === "failed@pull@2027-01-16T07");
-		expect(z.object({ error: z.string() }).parse(JSON.parse(row?.after ?? "null")).error).toHaveLength(200);
+		expect(JSON.parse(row?.after ?? "null")).toMatchObject({ error: "BankError: login_required" });
+		expect(row?.after).not.toContain("declined");
+		// A name or code that isn't plain (it could hold text from the bank) is not kept, and a non-Error says nothing.
+		const odd = Object.assign(new Error(secret), { name: "bad name: acct", code: "has spaces" });
+		const oddTick = await runDueJobs(db(), at("2027-01-18T13:00:00Z"), () => Promise.reject(odd));
+		expect(oddTick.ran.find((r) => r.action === "failed")?.message).toBe("Error");
+		// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the point: a body may throw a non-Error
+		const thrown = (): Promise<void> => Promise.reject("just a string with an account in it");
+		const other = await runDueJobs(db(), at("2027-01-17T13:00:00Z"), thrown);
+		expect(other.ran.find((r) => r.action === "failed")?.message).toBe("unknown error");
 	});
 });
 
