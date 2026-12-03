@@ -7,8 +7,11 @@
 import {
 	noteTags,
 	parseIsoDate,
+	smsLinkFor,
 	type ForecastEntry,
 	type FreshnessFacts,
+	type FreshnessInput,
+	memberFreshness,
 	type PartnerSnapshot,
 } from "@home-budget/core";
 import { people, settings, tagVocabulary } from "./addams.ts";
@@ -21,7 +24,7 @@ const HOUR = 3_600_000;
 export const demoNow = new Date("2026-12-03T15:00:00Z");
 
 /** Gomez's number for "Text Gomez", built from parts: made up, not a real line. */
-export const demoAdminPhone = ["+1", "555", "010", "0199"].join("");
+export const demoAdminPhone = settings.adminPhone;
 
 /** Venmo payments: some need a note, some have one, and one is too old to list. */
 export const paymentEntries: readonly ForecastEntry[] = [
@@ -106,15 +109,30 @@ function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
+/** The ready-made start of the text-message link: the snapshot never carries the bare number. */
+const adminLink = (() => {
+	const link = smsLinkFor(demoAdminPhone);
+	return link === undefined ? {} : { adminSmsLink: link };
+})();
+
+/** What each viewer's snapshot carries about the bank pulls: the Admin all of it, a Member the small shape. */
+function freshnessFor(viewerId: string): FreshnessInput {
+	return viewerId === "gomez"
+		? freshFacts
+		: memberFreshness(freshFacts, demoNow, d("2026-12-03"), settings.timeZone);
+}
+
 /** The snapshot Morticia (or Gomez, as `viewerId`) reads at `demoNow`. */
 export function partnerSnapshot(viewerId: "morticia" | "gomez" = "morticia"): PartnerSnapshot {
 	return redactPrivate({
 		viewerId,
-		people: people.flatMap((p) => (p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role }])),
+		people: people.flatMap((p) =>
+			p.role === "kid" ? [] : [{ id: p.id, name: p.name, role: p.role, avatar: p.avatar ?? null }],
+		),
 		timeZone: settings.timeZone,
 		cushionCents: settings.cushionCents,
-		adminPhone: demoAdminPhone,
-		freshness: freshFacts,
+		...adminLink,
+		freshness: freshnessFor(viewerId),
 		tagVocabulary,
 		ledger: {
 			openingCents: forecastInput.openingCents,

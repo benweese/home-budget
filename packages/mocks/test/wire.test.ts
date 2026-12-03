@@ -19,7 +19,7 @@ import {
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
 } from "@home-budget/core/wire";
-import { dashboardSnapshot, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
+import { dashboardSnapshot, demoAdminPhone, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
 const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -105,8 +105,63 @@ describe("the wire schemas refuse what isn't the shape", () => {
 	});
 
 	it("an optional field is absent or right, never null", () => {
-		const snapshot = overTheWire({ ...partnerSnapshot("morticia"), adminPhone: null });
+		const snapshot = overTheWire({ ...partnerSnapshot("morticia"), adminSmsLink: null });
 		expect(partnerSnapshotSchema.safeParse(snapshot).success).toBe(false);
+	});
+
+	it("the text-message link is a ready-made start, and the bare number is never a field", () => {
+		const snapshot = partnerSnapshot("morticia");
+		expect(snapshot.adminSmsLink).toBe(`sms:${demoAdminPhone}?&body=`);
+		expect(Object.keys(snapshot)).not.toContain("adminPhone");
+		const ok = (link: unknown) =>
+			partnerSnapshotSchema.safeParse(overTheWire({ ...snapshot, adminSmsLink: link })).success;
+		expect(ok(`sms:${demoAdminPhone}?&body=`)).toBe(true);
+		expect(ok(`sms:${demoAdminPhone}?&body=hello`)).toBe(false);
+		expect(ok(`tel:${demoAdminPhone}`)).toBe(false);
+		expect(ok("https://example.com/?&body=")).toBe(false);
+		expect(ok(demoAdminPhone)).toBe(false);
+		// Left out entirely is fine: no link, the message can still be copied.
+		const without: Record<string, unknown> = { ...snapshot };
+		delete without.adminSmsLink;
+		expect(partnerSnapshotSchema.safeParse(overTheWire(without)).success).toBe(true);
+	});
+
+	it("a person's avatar is a built-in key or null, never a path or an image", () => {
+		const snapshot = partnerSnapshot("morticia");
+		const withAvatar = (avatar: unknown) =>
+			partnerSnapshotSchema.safeParse(
+				overTheWire({ ...snapshot, people: snapshot.people.map((p) => ({ ...p, avatar })) }),
+			).success;
+		expect(snapshot.people.map((p) => p.avatar)).toEqual(["badge-1", "badge-2"]);
+		expect(withAvatar("badge-3")).toBe(true);
+		expect(withAvatar(null)).toBe(true);
+		expect(withAvatar("badge-9")).toBe(false);
+		expect(withAvatar("data:image/png;base64,AAAA")).toBe(false);
+		expect(withAvatar(undefined)).toBe(false);
+	});
+
+	it("a Member's pull facts are the small shape only: one flag and a time, nothing else allowed", () => {
+		const snapshot = partnerSnapshot("morticia");
+		const small = { trouble: false, lastLiveOkAt: 1_700_000_000_000 };
+		const parse = (freshness: unknown) =>
+			partnerSnapshotSchema.safeParse(overTheWire({ ...snapshot, freshness }));
+		expect(parse(small).success).toBe(true);
+		expect(parse({ trouble: true }).success).toBe(true);
+		for (const extra of [
+			{ mode: "live" },
+			{ needsReauth: false },
+			{ lastGoodPullAt: 1 },
+			{ bankDate: "2026-12-02" },
+		]) {
+			expect(parse({ ...small, ...extra }).success).toBe(false);
+		}
+		const dash = dashboardSnapshot("morticia");
+		const dashParse = (freshness: unknown) =>
+			dashboardSnapshotSchema.safeParse(overTheWire({ ...dash, freshness }));
+		expect(dashParse(small).success).toBe(true);
+		expect(dashParse({ ...small, lastFailedAt: 1 }).success).toBe(false);
+		// The Admin's full facts still pass, with the last failure.
+		expect(dashParse({ ...partnerSnapshot("gomez").freshness, lastFailedAt: 1 }).success).toBe(true);
 	});
 
 	it("requests: fractional cents, unknown fields (an owner), a bad request id", () => {

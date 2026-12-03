@@ -55,7 +55,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
-  and look-alikes. The vocabulary comes from the envelopes and settings. Split problems block a save; look-alikes
+  and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):
+  `parseTagAliases` reads the stored JSON, `withTagAliases` adds each spelling beside its tag and reports clashes in words. Split problems block a save; look-alikes
   only warn.
 - **Spend check:** `checkCashFlow` (forecast balances minus the purchase through `spendHorizon`; under the
   cushion → no in the lock window or when the pot can't cover it, else ask), `checkEnvelope` (ok / over with
@@ -72,10 +73,15 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   banner, Text <admin>), `partnerCheck` (yes / ask / no / unknown, or a pull offer, with the reason in words and exactly
   what Add it writes), `partnerAdd` (re-checks an accepted pull before writing it), `partnerSaveNote`, `partnerMove`.
   A `PartnerSnapshot` is plain JSON (the API returns it); `now` is passed in. Composes the other modules and only adds
-  or subtracts cents. Stale = `judgeFreshness` (MR-102). `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
+  or subtracts cents. Stale = `judgeFreshness` (MR-102), from `FreshnessFacts` (Admin) or the Member's small
+  `MemberFreshnessFacts` (`memberFreshness` folds everything but age into one `trouble` flag; age is still judged on the page).
+  People carry `avatar` (`AVATAR_KEYS` in `avatars.ts`; `avatarOf` turns a stored value into a key or null = initials).
+  The admin's number is never in a snapshot: `adminSmsLink` is `smsLinkFor(phone)`, `sms:<number>?&body=`, and `smsHref`
+  puts the encoded message on the end. `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
   (no `Intl`, no floats).
 - **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict, tiles, the balance chart as data,
-  job-health line, needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
+  job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
+  `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
   an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`). A `DashboardSnapshot` is a `PartnerSnapshot`
   plus escrow, savings and family-loan facts; the trust's balance is never in it. Rules: MR-101 (verdict), MR-102 (job

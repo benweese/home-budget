@@ -780,6 +780,30 @@ describe("Forecast, verdict and freshness", () => {
 		expect(jobHealth(25).ok).toBe(true);
 		expect(jobHealth(26)).toMatchObject({ ok: false, warnings: ["No bank pull has worked in 26 hours."] });
 		expect(dashboardHome(withDashboardFacts(staleSnapshot(gomez)), demoNow).freshness.stale).toBe(true);
+
+		// A Member's line says only up to date / a little late / may be out of date, from the small facts.
+		const morticia = dashboardSnapshot("morticia");
+		const memberLine = (hoursAgo: number) =>
+			dashboardHome(
+				{ ...morticia, freshness: { trouble: false, lastLiveOkAt: demoNow.getTime() - hoursAgo * hour } },
+				demoNow,
+			).jobHealth.text;
+		expect(memberLine(25)).toBe("Bank numbers are up to date.");
+		expect(memberLine(26)).toBe("Bank numbers are a little late.");
+		expect(memberLine(35)).toBe("Bank numbers are a little late.");
+		expect(memberLine(36)).toBe("Bank numbers may be out of date.");
+
+		// The Admin is also warned when the set-aside amount isn't filled in.
+		const noSetAside = (cents: number) =>
+			dashboardHome(
+				withDashboardFacts({
+					...gomez,
+					ledger: { ...gomez.ledger, setAside: [{ from: parseIsoDate("2026-01-01"), cents }] },
+				}),
+				demoNow,
+			).jobHealth.warnings;
+		expect(noSetAside(72_500)).toEqual([]);
+		expect(noSetAside(0)).toEqual(["The mortgage set-aside amount isn't filled in. Add it in Settings."]);
 	});
 });
 

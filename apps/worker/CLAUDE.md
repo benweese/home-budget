@@ -126,8 +126,11 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
 - **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
   `PartnerSnapshot` / `DashboardSnapshot` exactly (built from the loaded household with `model.ts`, parsed through the wire
-  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither; a Member's snapshot
-  has no `lastGoodPullAt` / `lastFailedAt` (the staleness facts core needs stay). Notes' private tags read `#private`.
+  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither. Notes' private tags
+  read `#private`, and so does any other spelling of a private envelope's tag (`tag_aliases`, every row ever). **A Member's
+  pull facts are the small shape** (`memberFreshness`: `{ trouble, lastLiveOkAt? }`): no mode, login state, bank day, last
+  good pull or last failure, and no Settings problems; the Admin's are unchanged. Both snapshots' `people` carry
+  `avatar` (a built-in key, or null: a stored value core doesn't know reads as null) and both roles get `adminSmsLink`.
 - **Page writes** (`writes.ts`; Member and Admin): `POST /api/entries` (`kind: "add"` with an optional accepted pull, or
   `"charge"`), `PATCH /api/entries/:id/note`, `POST /api/envelope-moves`. Each loads fresh rows, runs core
   (`partnerAdd`, `dashboardAddCharge`, `partnerSaveNote`, `partnerMove`) on the viewer's masked snapshot, and persists only a
@@ -148,6 +151,19 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   two steps (two presses at once can both pass a check, e.g. an envelope's last dollar): a known limit. Nothing is replaced or
   deleted. Everything else (Settings, unlock, recurring...) is still an Admin-only 501 stub.
 - **`X-Server-Now`** is on every signed-in answer: the moment the request used (the override when one was sent).
+- **Settings the snapshots read** (all optional unless noted; effective-dated like every setting): `admin_phone` (text; the
+  Worker turns it into `adminSmsLink`, the ready-made start of the text link `sms:<number>?&body=`, and the bare number is
+  never a field of any answer. `GET /api/settings` is the Admin's own Settings page and does list the row. A value that
+  isn't a phone number gives no link and a warning for the Admin); `tag_aliases` (JSON `{ "<tag>": ["<other spelling>"] }`;
+  `withTagAliases` adds the spellings to the tag vocabulary beside their tag, an unreadable list means none plus a warning,
+  a spelling that clashes or a tag nothing uses is skipped with a warning; no editor yet); `set_aside` (`householdSettings`
+  no longer throws without it: the Admin's dashboard line warns "The mortgage set-aside amount isn't filled in"). The
+  Admin's warnings (`DashboardSnapshot.settingsProblems`, from `settings.settingsProblems` and the alias check) never reach a Member.
+  Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
+  only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
+  before hidden envelopes drop out.
+- **Avatars:** `people.avatar` (migration 0003) holds one of core's `AVATAR_KEYS` or nothing; no CHECK, so the list changes
+  in code alone. Never an image.
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with
   them and the app parses answers with them.
 - **Running it with the app** (API source, seeded local D1, stub login): `npm run db:reset:local -w @home-budget/worker`,
