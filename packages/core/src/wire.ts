@@ -36,6 +36,7 @@ import type {
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
+import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
@@ -441,3 +442,98 @@ export const reconcileActionResultSchema: z.ZodType<ReconcileActionResult> = z.u
 	z.object({ kind: z.literal("done"), itemId: z.string(), action: reconcileActionSchema, message: text }),
 	z.object({ kind: z.literal("refused"), message: text }),
 ]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the Reconcile page reads (admin only)
+
+const reconcileEntry: z.ZodType<ReconcilePageEntry> = z.object({
+	id,
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	previousAmountCents: centsSchema.nullable(),
+	note: text,
+	status: z.enum(["planned", "charged", "pending", "posted"]),
+	createdBy: id.nullable(),
+});
+
+const itemFields = {
+	id: z.string(),
+	entryId: id,
+	actions: z.array(reconcileActionSchema),
+	entry: reconcileEntry,
+};
+
+/** A real IANA zone name (what `Intl` can format in), so a bad one is a "couldn't load" and never a throw while drawing. */
+const timeZoneSchema = z
+	.string()
+	.min(1)
+	.max(64)
+	.refine((zone) => {
+		try {
+			new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+			return true;
+		} catch {
+			return false;
+		}
+	}, "Not a time zone");
+
+const runFacts = z.object({
+	id,
+	startedAt: momentSchema,
+	mode: z.enum(["live", "dry-run"]),
+	outcome: z.enum(["ok", "error", "needs-relogin"]),
+	matched: z.number().int().nonnegative(),
+	amountDiffers: z.number().int().nonnegative(),
+	missing: z.number().int().nonnegative(),
+	extra: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+	added: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	balanceDiffCents: centsSchema.nullable(),
+});
+
+/**
+ * What the Reconcile page reads: the settings' mode, every run and pull, and what needs the admin. The server's own
+ * answer carries more (the raw error text, the run's window); a schema that isn't strict drops what the page never reads.
+ */
+export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
+	timeZone: timeZoneSchema,
+	mode: z.enum(["live", "dry-run", "off"]),
+	runs: z.array(runFacts),
+	pulls: z.array(
+		z.object({
+			id,
+			runId: id,
+			accountRole: z.enum(["checking", "savings", "trust"]),
+			pulledAt: momentSchema,
+			ok: z.boolean(),
+			itemCount: z.number().int().nonnegative(),
+			pendingCount: z.number().int().nonnegative(),
+			bankUpdatedOn: isoDateSchema.nullable(),
+		}),
+	),
+	people: z.array(z.object({ id, name: z.string().max(100), avatar: z.enum(AVATAR_KEYS).nullable() })),
+	needsAdmin: z.object({
+		amountDiffers: z.array(reconcileEntry),
+		dropAsks: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("drop-ask"),
+				vanishedOn: isoDateSchema,
+				days: z.number().int(),
+			}),
+		),
+		didntPost: z.array(
+			z.object({
+				...itemFields,
+				kind: z.literal("didnt-post"),
+				origin: isoDateSchema,
+				businessDays: z.number().int(),
+				paycheck: z.boolean(),
+			}),
+		),
+		notAtBank: z.array(
+			z.object({ ...itemFields, kind: z.literal("not-at-bank"), daysAgo: z.number().int() }),
+		),
+	}),
+});

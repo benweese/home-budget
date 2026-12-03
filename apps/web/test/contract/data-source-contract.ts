@@ -9,7 +9,11 @@
  */
 
 import { dashboardHome, dateInZone, partnerHome } from "@home-budget/core";
-import { dashboardSnapshotSchema, partnerSnapshotSchema } from "@home-budget/core/wire";
+import {
+	dashboardSnapshotSchema,
+	partnerSnapshotSchema,
+	reconcileSnapshotSchema,
+} from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 
@@ -23,6 +27,11 @@ export interface ContractWorld {
 	readonly failing: () => Promise<DataSource>;
 	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
+	/**
+	 * Puts one "Didn't post" item into the store a source for the admin reads, and gives the id of its entry (the mock has
+	 * two already: ask for `nth` 0, then 1, for two different items).
+	 */
+	readonly ensureDidntPost: (nth?: number) => Promise<string>;
 }
 
 let counter = 0;
@@ -269,6 +278,119 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("the Reconcile page", () => {
+			it("the admin reads its data, which fits the wire shape and lists the people", async () => {
+				const snapshot = await (await world.open("gomez")).reconcileSnapshot();
+				expect(reconcileSnapshotSchema.safeParse(snapshot).success).toBe(true);
+				expect(snapshot.timeZone).not.toBe("");
+				expect(snapshot.people.find((p) => p.id === "gomez")).toMatchObject({ name: "Gomez" });
+			});
+
+			it("a Member is refused the page's data and every button, with a 403", async () => {
+				const source = await world.open("morticia");
+				const read: unknown = await source.reconcileSnapshot().then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(read).toBeInstanceOf(DataSourceError);
+				if (read instanceof DataSourceError) expect(read.status).toBe(403);
+				const press: unknown = await source
+					.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(press).toBeInstanceOf(DataSourceError);
+				if (press instanceof DataSourceError) expect(press.status).toBe(403);
+			});
+
+			it("a button on an item that isn't waiting is refused in words, and nothing changes", async () => {
+				const source = await world.open("gomez");
+				const before = await source.reconcileSnapshot();
+				const result = await source.reconcileAction({
+					itemId: "didnt-post:no-such-entry",
+					action: "skip",
+					requestId: requestId(),
+				});
+				expect(result.kind).toBe("refused");
+				if (result.kind === "refused") expect(result.message).not.toBe("");
+				expect(await source.reconcileSnapshot()).toEqual(before);
+			});
+
+			it("a button that works answers in words, the item is gone on the next read, and a retry of the press answers the same", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const itemId = `didnt-post:${entryId}`;
+				const listed = (await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id);
+				expect(listed).toContain(itemId);
+				const id = requestId();
+				const done = await source.reconcileAction({ itemId, action: "skip", requestId: id });
+				expect(done).toMatchObject({ kind: "done", itemId, action: "skip" });
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.id)).not.toContain(
+					itemId,
+				);
+				expect(await source.reconcileAction({ itemId, action: "skip", requestId: id })).toEqual(done);
+				const reused: unknown = await source.reconcileAction({ itemId, action: "ended", requestId: id }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(reused).toBeInstanceOf(DataSourceError);
+				if (reused instanceof DataSourceError) expect(reused.status).toBe(409);
+				// A second press with a new id finds nothing waiting: refused in words.
+				const again = await source.reconcileAction({ itemId, action: "skip", requestId: requestId() });
+				expect(again.kind).toBe("refused");
+			});
+
+			it("a request id belongs to its item: the same id on a different item is a new press, and on the same item with another button it is refused", async () => {
+				const first = await world.ensureDidntPost(0);
+				const second = await world.ensureDidntPost(1);
+				const source = await world.open("gomez");
+				const id = requestId();
+				const one = await source.reconcileAction({
+					itemId: `didnt-post:${first}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(one).toMatchObject({ kind: "done", itemId: `didnt-post:${first}`, action: "skip" });
+				// The same id on another item is not a replay of the first press: it does its own work.
+				const two = await source.reconcileAction({
+					itemId: `didnt-post:${second}`,
+					action: "skip",
+					requestId: id,
+				});
+				expect(two).toMatchObject({ kind: "done", itemId: `didnt-post:${second}`, action: "skip" });
+				const left = (await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.entryId);
+				expect(left).not.toContain(first);
+				expect(left).not.toContain(second);
+				// Each is still its own replay: the same id, item and button answers the same; another button is a 409.
+				expect(
+					await source.reconcileAction({ itemId: `didnt-post:${second}`, action: "skip", requestId: id }),
+				).toEqual(two);
+				const other: unknown = await source
+					.reconcileAction({ itemId: `didnt-post:${second}`, action: "ended", requestId: id })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+				expect(other).toBeInstanceOf(DataSourceError);
+				if (other instanceof DataSourceError) expect(other.status).toBe(409);
+			});
+
+			it("a button that doesn't belong to the item's kind is refused", async () => {
+				const entryId = await world.ensureDidntPost();
+				const source = await world.open("gomez");
+				const result = await source.reconcileAction({
+					itemId: `didnt-post:${entryId}`,
+					action: "drop",
+					requestId: requestId(),
+				});
+				expect(result.kind).toBe("refused");
+				expect((await source.reconcileSnapshot()).needsAdmin.didntPost.map((i) => i.entryId)).toContain(
+					entryId,
+				);
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -281,6 +403,9 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
 					undo: () => source.undo("entry-x", requestId()),
+					reconcileSnapshot: () => source.reconcileSnapshot(),
+					reconcileAction: () =>
+						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),
 					moveBetweenEnvelopes: () =>
 						source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 1 }),
 				};

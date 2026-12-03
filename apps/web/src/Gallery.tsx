@@ -1,8 +1,10 @@
 import {
 	AVATAR_KEYS,
 	parseIsoDate,
+	reconcilePage,
 	type PartnerHelp,
 	type RecentRow,
+	type ReconcileSnapshot,
 	type RecentlyAdded,
 } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
@@ -24,6 +26,7 @@ import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
+import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
@@ -102,6 +105,164 @@ const RECENT_ROWS: readonly RecentRow[] = [
 const RECENT_MANY: RecentlyAdded = { rows: RECENT_ROWS };
 const RECENT_ONE: RecentlyAdded = { rows: RECENT_ROWS.slice(0, 1) };
 const RECENT_NONE: RecentlyAdded = { rows: [] };
+
+// Made-up Reconcile data for the gallery: a run history with every outcome and an item of each kind.
+const RECON_NOW = new Date("2026-12-03T15:00:00Z");
+const reconRun = (id: string, startedAt: string, over: Partial<ReconcileSnapshot["runs"][number]> = {}) => ({
+	id,
+	startedAt,
+	mode: "live" as const,
+	outcome: "ok" as const,
+	matched: 12,
+	amountDiffers: 0,
+	missing: 0,
+	extra: 0,
+	pending: 1,
+	added: 0,
+	updated: 0,
+	balanceDiffCents: 0,
+	...over,
+});
+const reconPull = (runId: string, startedAt: string, ok = true) =>
+	(["checking", "savings"] as const).map((accountRole) => ({
+		id: `${runId}-${accountRole}`,
+		runId,
+		accountRole,
+		pulledAt: startedAt,
+		ok,
+		itemCount: ok ? 9 : 0,
+		pendingCount: 0,
+		bankUpdatedOn: ok ? parseIsoDate(startedAt.slice(0, 10)) : null,
+	}));
+const reconEntry = (id: string, note: string, cents: number, date: string, over = {}) => ({
+	id,
+	date: parseIsoDate(date),
+	amountCents: cents,
+	previousAmountCents: null,
+	note,
+	status: "charged" as const,
+	createdBy: null,
+	...over,
+});
+const RECON_PEOPLE = [
+	{ id: "sample-1", name: "Sample 1", avatar: "badge-3" as const },
+	{ id: "sample-2", name: "Sample 2", avatar: null },
+];
+const RECON_RUNS = [
+	reconRun("g1", "2026-12-03T08:00:00Z", { amountDiffers: 1, extra: 1, added: 1, updated: 1 }),
+	reconRun("g2", "2026-12-02T20:00:00Z", { mode: "dry-run" }),
+	reconRun("g3", "2026-12-02T14:00:00Z", { outcome: "error", balanceDiffCents: null }),
+	reconRun("g4", "2026-12-02T08:00:00Z", { balanceDiffCents: -1_250 }),
+];
+const RECON_BASE: ReconcileSnapshot = {
+	timeZone: "America/New_York",
+	mode: "live",
+	runs: RECON_RUNS,
+	pulls: [
+		...reconPull("g1", "2026-12-03T08:00:00Z"),
+		...reconPull("g3", "2026-12-02T14:00:00Z", false),
+		...reconPull("g4", "2026-12-02T08:00:00Z"),
+	],
+	people: RECON_PEOPLE,
+	needsAdmin: {
+		amountDiffers: [
+			reconEntry("e5", "Sample utility", -9_050, "2026-12-01", { previousAmountCents: -9_000 }),
+		],
+		dropAsks: [
+			{
+				id: "drop-ask:e3",
+				kind: "drop-ask",
+				entryId: "e3",
+				actions: ["drop"],
+				vanishedOn: parseIsoDate("2026-11-24"),
+				days: 9,
+				entry: reconEntry("e3", "Sample subscription", -1_200, "2026-11-20", { createdBy: "sample-1" }),
+			},
+		],
+		didntPost: [
+			{
+				id: "didnt-post:e1",
+				kind: "didnt-post",
+				entryId: "e1",
+				actions: ["still-coming", "skip", "ended"],
+				origin: parseIsoDate("2026-11-23"),
+				businessDays: 6,
+				paycheck: false,
+				entry: reconEntry("e1", "Sample service", -2_500, "2026-11-23"),
+			},
+			{
+				id: "didnt-post:e2",
+				kind: "didnt-post",
+				entryId: "e2",
+				actions: ["still-coming", "skip", "ended"],
+				origin: parseIsoDate("2026-11-25"),
+				businessDays: 5,
+				paycheck: true,
+				entry: reconEntry("e2", "Sample payroll", 90_000, "2026-11-25", { createdBy: "sample-2" }),
+			},
+		],
+		notAtBank: [
+			{
+				id: "not-at-bank:e4",
+				kind: "not-at-bank",
+				entryId: "e4",
+				actions: [],
+				daysAgo: 8,
+				entry: reconEntry("e4", "Sample shop", -1_875, "2026-11-25", { status: "posted" }),
+			},
+		],
+	},
+};
+const RECON_EMPTY = { amountDiffers: [], dropAsks: [], didntPost: [], notAtBank: [] };
+const RECON_CLEAN: ReconcileSnapshot = {
+	...RECON_BASE,
+	runs: RECON_RUNS.slice(0, 1).map((r) => ({ ...r, amountDiffers: 0, extra: 0 })),
+	pulls: reconPull("g1", "2026-12-03T08:00:00Z"),
+	needsAdmin: RECON_EMPTY,
+};
+const RECON_FAILED: ReconcileSnapshot = {
+	...RECON_CLEAN,
+	runs: [reconRun("g5", "2026-12-03T08:00:00Z", { outcome: "error", balanceDiffCents: null })],
+	pulls: reconPull("g5", "2026-12-03T08:00:00Z", false),
+};
+const RECON_NONE: ReconcileSnapshot = { ...RECON_BASE, runs: [], pulls: [], needsAdmin: RECON_EMPTY };
+const RECON_DRY: ReconcileSnapshot = {
+	...RECON_BASE,
+	mode: "dry-run",
+	runs: RECON_RUNS.slice(1),
+};
+// Read-only entries only: "Nothing needs you." with the For your information card under it.
+const RECON_INFO_ONLY: ReconcileSnapshot = {
+	...RECON_BASE,
+	needsAdmin: {
+		...RECON_EMPTY,
+		amountDiffers: RECON_BASE.needsAdmin.amountDiffers,
+		notAtBank: RECON_BASE.needsAdmin.notAtBank,
+	},
+};
+// Thirty runs, a minute apart: the history shows 25 and offers Show more.
+const RECON_MANY: ReconcileSnapshot = {
+	...RECON_CLEAN,
+	runs: Array.from({ length: 30 }, (_, i) =>
+		reconRun(`m${String(i)}`, new Date(Date.UTC(2026, 11, 3, 8, 0) - i * 3_600_000).toISOString()),
+	),
+	pulls: [],
+};
+const RECON_UI: ReconcileUi = {
+	pressed: undefined,
+	confirming: undefined,
+	notice: undefined,
+	stale: false,
+	onPress: () => {},
+	onCancelConfirm: () => {},
+	onFilter: () => {},
+	onShowMore: () => {},
+	onRefresh: () => {},
+};
+const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
+	reconcilePage(snapshot, RECON_NOW, filter, limit);
+const RECON_FOCUS = { id: "status", seq: 0 } as const;
+
 const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
 	loading: false,
 	error: undefined,
@@ -400,6 +561,160 @@ export function Gallery() {
 				<MoveMoneyView
 					{...MOVE_PROPS}
 					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
+				/>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-reconcile">
+				<h2 id="g-reconcile">Reconcile page states</h2>
+				<p>
+					Items waiting (every kind), only entries to read, a long history with Show more (and with every run
+					shown), a clean run, no runs yet, a failed latest pull, a dry-run setting with a filtered history,
+					Drop this? asking first, the words after a press (done, refused, a problem), a button on its way, a
+					list that may be out of date, loading and an error.
+				</p>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_INFO_ONLY)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_MANY)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_MANY, "all", 50)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_CLEAN)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_NONE)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_FAILED)}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_DRY, "dry-run")}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{ ...RECON_UI, confirming: "drop-ask:e3" }}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{
+						...RECON_UI,
+						notice: {
+							kind: "done",
+							text: "Skipped. It's archived, not deleted, and the item it came from carries on.",
+						},
+					}}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{
+						...RECON_UI,
+						notice: { kind: "refused", text: "That item isn't waiting on you any more. Reload the page." },
+					}}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{
+						...RECON_UI,
+						notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
+					}}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{
+						...RECON_UI,
+						pressed: { itemId: "didnt-post:e1", action: "skip" },
+						notice: { kind: "working", text: "Saving…" },
+					}}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="ready"
+					message=""
+					view={reconView(RECON_BASE)}
+					ui={{ ...RECON_UI, stale: true }}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="loading"
+					message=""
+					view={undefined}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
+				/>
+				<ReconcileView
+					state="error"
+					message="Can't load the Reconcile page right now. Check the connection and try again."
+					view={undefined}
+					ui={RECON_UI}
+					focus={RECON_FOCUS}
+					onRetry={() => {}}
 				/>
 			</section>
 

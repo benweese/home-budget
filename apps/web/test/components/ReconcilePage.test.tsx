@@ -1,0 +1,659 @@
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import type { ReconcileSnapshot } from "@home-budget/core";
+import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { ReconcilePage } from "../../src/pages/reconcile/ReconcilePage.tsx";
+import { mount } from "./render.tsx";
+
+/** The page as the admin, on a wide screen, in a mock state. `wrap` changes what the source does. */
+async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
+	await page.viewport(1280, 900);
+	const source = wrap(createMockDataSource({ as: "admin", ...options }));
+	const root = mount(<ReconcilePage role="admin" source={source} />);
+	return { root, source };
+}
+const ready = async (): Promise<void> => {
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+};
+
+const statusBox = (root: HTMLElement): HTMLElement => {
+	const found = root.querySelector<HTMLElement>(".rec-status");
+	if (found === null) throw new Error("no status box");
+	return found;
+};
+const items = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".rec-item")];
+const labelsOf = (root: HTMLElement): (string | undefined)[] =>
+	items(root).map((li) => li.querySelector(".rec-item-label")?.textContent);
+
+/** The mock's snapshot, changed. */
+const changed =
+	(change: (snapshot: ReconcileSnapshot) => ReconcileSnapshot) =>
+	(source: DataSource): DataSource => ({
+		...source,
+		reconcileSnapshot: () => source.reconcileSnapshot().then(change),
+	});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Loading, error, not for you
+
+test("loading: a status says Loading… and none of the page's data is there", async () => {
+	const { root } = await open({ scenario: "loading" });
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelector("h2")).toBeNull();
+	expect(root.querySelector("[role=status]")).not.toBeNull();
+});
+
+test("error: says it couldn't load, with Try again that reads it again and moves focus to the status box", async () => {
+	let calls = 0;
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileSnapshot: () => {
+			calls += 1;
+			return calls === 1
+				? Promise.reject(new DataSourceError("Can't reach the server right now."))
+				: source.reconcileSnapshot();
+		},
+	}));
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await ready();
+	expect(calls).toBe(2);
+	expect(root.querySelector(".load-status")?.textContent).toBe("");
+});
+
+test("a Member sees 'This page is for the admin' and the page never asks for its data", async () => {
+	await page.viewport(1280, 900);
+	const source = createMockDataSource();
+	const read = vi.spyOn(source, "reconcileSnapshot");
+	const root = mount(<ReconcilePage role="member" source={source} />);
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: "This page is for the admin" }))
+		.toBeVisible();
+	expect(read).not.toHaveBeenCalled();
+	expect(root.querySelector(".rec")).toBeNull();
+	expect(root.textContent).not.toContain("Last run");
+	expect(root.querySelectorAll("button")).toHaveLength(0);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The states of the data
+
+test("no runs yet: says so, nothing needs you, an empty history and no pulls", async () => {
+	const { root } = await open({ scenario: "noruns" });
+	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
+	await expect.element(page.getByText(/^No bank run has happened yet/).first()).toBeVisible();
+	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
+	await expect.element(page.getByText("No bank pulls in this list.")).toBeVisible();
+	expect(root.querySelector("table")).toBeNull();
+	expect(items(root)).toHaveLength(0);
+	// Without runs there is nothing to filter yet: the count line is empty.
+	expect(root.querySelector(".rec-filter-status")?.textContent).toBe("");
+});
+
+test("a clean run: it worked, the balance matches, nothing needs you, no buttons", async () => {
+	const { root } = await open({ scenario: "cleanrun" });
+	await ready();
+	expect(root.querySelector(".rec-last")?.textContent).toContain("It worked.");
+	await expect.element(page.getByText("The bank's balance and the record match.").first()).toBeVisible();
+	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
+	expect(items(root)).toHaveLength(0);
+	expect(root.querySelectorAll(".rec-actions")).toHaveLength(0);
+	await expect.element(page.getByText("Live: each run writes what it finds.")).toBeVisible();
+});
+
+test("a failed latest pull: says only 'The latest bank pull failed.' and marks the pull lines Failed", async () => {
+	const { root } = await open({ scenario: "failedpull" });
+	await ready();
+	await expect.element(page.getByText(/The latest bank pull failed\./).first()).toBeVisible();
+	expect(root.querySelector(".rec-last")?.textContent).toContain("The latest bank pull failed.");
+	const failedCells = [...root.querySelectorAll("td.rec-run-failed")].map((td) => td.textContent);
+	expect(failedCells).toEqual(["Failed", "Failed", "Failed"]);
+	expect(root.querySelector(".rec-last .rec-outcome--bad")).not.toBeNull();
+});
+
+test("a dry run is a warning and is marked Dry run in words", async () => {
+	const { root } = await open(
+		{ scenario: "cleanrun" },
+		changed((s) => ({ ...s, runs: s.runs.map((r, i) => (i === 0 ? { ...r, mode: "dry-run" } : r)) })),
+	);
+	await ready();
+	expect(root.querySelector(".rec-last .rec-outcome--caution")).not.toBeNull();
+	await expect
+		.element(page.getByText(/It was a dry run: it reported what it would do and wrote nothing\./))
+		.toBeVisible();
+	expect(root.querySelector(".rec-tag--dry")?.textContent).toBe("Dry run");
+});
+
+test("reconcile off: says so, with a warning icon, and says nothing about a dry run", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({ ...s, mode: "off" })),
+	);
+	await ready();
+	await expect.element(page.getByText("Off: bank pulls aren't running.")).toBeVisible();
+	expect(root.textContent).not.toContain("a dry run writes nothing");
+	expect(root.querySelector(".rec-needs-note")).toBeNull();
+	expect(root.querySelector(".rec-mode .hb-icon")).not.toBeNull();
+});
+
+test("the dry-run setting says the lists come from the last live run", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({ ...s, mode: "dry-run" })),
+	);
+	await ready();
+	await expect
+		.element(page.getByText("Dry run: runs report what they would do and write nothing."))
+		.toBeVisible();
+	await expect
+		.element(page.getByText("These come from the last live run: a dry run writes nothing."))
+		.toBeVisible();
+	expect(root.querySelectorAll(".rec-needs-note")).toHaveLength(1);
+});
+
+test("items that need the admin: every kind, in words, with the buttons its kind offers and no others", async () => {
+	const { root } = await open();
+	await ready();
+	await expect.element(page.getByText("3 items need you.")).toBeVisible();
+	expect([...root.querySelectorAll("h3")].map((h) => h.textContent.replace(/\s+/g, " ").trim())).toEqual([
+		"Didn't post (2)",
+		"Drop this? (1)",
+		"Not at bank (1)",
+		"Amount differs (1)",
+		"Bank pulls",
+	]);
+	expect(labelsOf(root)).toEqual([
+		"Thing's manicure",
+		"Gomez's dividends",
+		"Cobweb subscription box",
+		"Hardware store",
+		"Electric company",
+	]);
+	const manicure = items(root).at(0);
+	expect(manicure?.textContent).toContain("$35.00");
+	expect(manicure?.textContent).toContain("Mon, Nov 23");
+	expect(manicure?.textContent).toContain("Waiting 6 business days.");
+	expect(manicure?.textContent).toContain("It was expected Mon, Nov 23 and has not shown up at the bank.");
+	expect([...(manicure?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))).toEqual([
+		"Still coming: Thing's manicure, Mon, Nov 23",
+		"Skip this one: Thing's manicure, Mon, Nov 23",
+		"Ended: Thing's manicure, Mon, Nov 23",
+	]);
+	expect([...(manicure?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+		"Still coming",
+		"Skip this one",
+		"Ended",
+	]);
+	// Money in shows with a plus; a paycheck gets its own reason.
+	expect(items(root).at(1)?.textContent).toContain("+$1,250.00");
+	expect(items(root).at(1)?.textContent).toContain("A paycheck gets one business day");
+	// Drop this? has one button; Not at bank and Amount differs have none.
+	expect(items(root).at(2)?.querySelectorAll("button")).toHaveLength(1);
+	expect(items(root).at(3)?.querySelectorAll("button")).toHaveLength(0);
+	expect(items(root).at(4)?.querySelectorAll("button")).toHaveLength(0);
+	// Amount differs shows both amounts.
+	expect(items(root).at(4)?.textContent).toContain("Bank's amount$142.18");
+	expect(items(root).at(4)?.textContent).toContain("It was$140.00");
+	// Who added it: a name with an avatar that is decoration.
+	const added = items(root).at(2)?.querySelector(".hb-avatar-name");
+	expect(added?.textContent).toContain("Morticia");
+	expect(added?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(items(root).at(0)?.querySelector(".hb-avatar-name")).toBeNull();
+	// Every button is a 44px target.
+	for (const b of root.querySelectorAll("button")) {
+		expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(44);
+	}
+});
+
+test("Not at bank and Amount differs sit under For your information: no button, and they are not counted", async () => {
+	const { root } = await open();
+	await ready();
+	const info = root.querySelector(".rec-info");
+	expect(info?.querySelector("h2")?.textContent).toBe("For your information");
+	expect(info?.textContent).toContain("They don't count as needing you.");
+	expect([...(info?.querySelectorAll(".rec-item-label") ?? [])].map((l) => l.textContent)).toEqual([
+		"Hardware store",
+		"Electric company",
+	]);
+	expect(info?.querySelectorAll("button")).toHaveLength(0);
+	expect(root.querySelector(".rec-needs")?.textContent).not.toContain("Hardware store");
+});
+
+test("only read-only entries listed: 'Nothing needs you.' still shows", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({ ...s, needsAdmin: { ...s.needsAdmin, didntPost: [], dropAsks: [] } })),
+	);
+	await ready();
+	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
+	expect(root.querySelector(".rec-info")).not.toBeNull();
+	expect(root.querySelectorAll(".rec-needs .rec-item")).toHaveLength(0);
+});
+
+test("the page's structure: one h1, h2 sections, h3 groups, a status box that exists before any words", async () => {
+	const { root } = await open();
+	await ready();
+	expect([...root.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["Reconcile"]);
+	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([
+		"Last run",
+		"Needs you",
+		"For your information",
+		"History",
+	]);
+	const box = statusBox(root);
+	expect(box.getAttribute("role")).toBe("status");
+	expect(box.textContent).toBe("");
+	expect(box.getAttribute("tabindex")).toBe("-1");
+});
+
+test("the last run: when, mode, outcome, balance check and every count", async () => {
+	const { root } = await open();
+	await ready();
+	const last = root.querySelector(".rec-last")?.textContent ?? "";
+	expect(last).toContain("Live run, today, 3:00 AM. It worked.");
+	expect(last).toContain("The bank's balance and the record match.");
+	const counts = [...root.querySelectorAll(".rec-count")].map((c) => c.textContent);
+	expect(counts).toEqual([
+		"Matched15",
+		"Amount differs1",
+		"At the bank, not in the record0",
+		"In the record, not at the bank2",
+		"Still pending2",
+		"Added1",
+		"Changed1",
+	]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// History, the filter and the pulls
+
+test("history: every run newest first with dry runs marked, and a real table of pulls", async () => {
+	const { root } = await open();
+	await ready();
+	const runs = [...root.querySelectorAll(".rec-run")];
+	expect(runs).toHaveLength(5);
+	expect(runs.map((r) => r.querySelector(".rec-tag")?.textContent)).toEqual([
+		"Live run",
+		"Dry run",
+		"Live run",
+		"Live run",
+		"Dry run",
+	]);
+	expect(runs.at(2)?.textContent).toContain("The latest bank pull failed.");
+	expect(runs.at(3)?.textContent).toContain("The bank is $12.50 lower than the record.");
+	const table = root.querySelector("table");
+	expect(table?.querySelector("caption")?.textContent).toContain("Bank pulls");
+	expect([...(table?.querySelectorAll("thead th") ?? [])].map((th) => th.getAttribute("scope"))).toEqual(
+		Array.from({ length: 6 }, () => "col"),
+	);
+	expect([...(table?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual([
+		"When",
+		"Account",
+		"Result",
+		"Items",
+		"Pending",
+		"Bank updated",
+	]);
+	expect(table?.querySelectorAll("tbody tr")).toHaveLength(15);
+	expect(
+		[...(table?.querySelectorAll("tbody th") ?? [])].every((th) => th.getAttribute("scope") === "row"),
+	).toBe(true);
+	await expect.element(page.getByRole("table", { name: /Bank pulls/ })).toBeVisible();
+});
+
+test("the run filter: native radios; each choice narrows the runs and pulls, and says how many are shown", async () => {
+	const { root } = await open();
+	await ready();
+	const group = page.getByRole("group", { name: "Show runs" });
+	await expect.element(group).toBeVisible();
+	await expect.element(page.getByRole("radio", { name: "All runs (5)" })).toBeChecked();
+	await expect.element(page.getByText("Showing 5 of 5 runs.")).toBeVisible();
+	await page.getByRole("radio", { name: "Dry runs (2)" }).click();
+	await expect.element(page.getByText("Showing 2 of 2 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(2);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(6);
+	await page.getByRole("radio", { name: "Failed runs (1)" }).click();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(1);
+	expect(root.querySelector(".rec-run")?.textContent).toContain("The latest bank pull failed.");
+	await page.getByRole("radio", { name: "Live runs (3)" }).click();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(3);
+	// The last run and the needs-you list don't change with the filter.
+	expect(items(root)).toHaveLength(5);
+	expect(root.querySelector(".rec-last")?.textContent).toContain("Live run, today, 3:00 AM");
+});
+
+/** The mock's snapshot with `count` runs (a minute apart, each with a pull), for a long history. */
+const withRuns = (count: number) =>
+	changed((s) => {
+		const template = s.runs.at(0);
+		const pullTemplate = s.pulls.at(0);
+		if (template === undefined || pullTemplate === undefined) throw new Error("the mock has runs");
+		const runs = Array.from({ length: count }, (_, i) => ({
+			...template,
+			id: `long-${String(i)}`,
+			startedAt: new Date(Date.UTC(2026, 10, 1, 0, 0) + i * 60_000).toISOString(),
+		}));
+		const pulls = runs.map((r) => ({
+			...pullTemplate,
+			id: `${r.id}-pull`,
+			runId: r.id,
+			pulledAt: r.startedAt,
+		}));
+		return { ...s, runs, pulls };
+	});
+
+test("a long history shows the newest 25 runs, and Show more adds 25 more with focus staying on the button", async () => {
+	const { root } = await open({}, withRuns(60));
+	await ready();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(25);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(25);
+	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
+	const more = page.getByRole("button", { name: "Show more" });
+	await more.click();
+	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(50);
+	expect(document.activeElement?.textContent).toBe("Show more");
+	await more.click();
+	await expect.element(page.getByText("Showing 60 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(60);
+	// Nothing is left to show: the button stays (so focus isn't lost), says why, and does nothing.
+	expect(document.activeElement?.textContent).toBe("Show more");
+	const last = root.querySelector<HTMLElement>(".rec-more button");
+	expect(last?.getAttribute("aria-disabled")).toBe("true");
+	await expect.element(page.getByText("All runs are shown.")).toBeVisible();
+	await more.click({ force: true });
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(60);
+});
+
+test("changing the filter starts the history over at one page, and a short history has no Show more", async () => {
+	const { root } = await open({}, withRuns(60));
+	await ready();
+	await page.getByRole("button", { name: "Show more" }).click();
+	await expect.element(page.getByText("Showing 50 of 60 runs.")).toBeVisible();
+	await page.getByRole("radio", { name: /^Live runs/ }).click();
+	await expect.element(page.getByText("Showing 25 of 60 runs.")).toBeVisible();
+	expect(root.querySelectorAll(".rec-run")).toHaveLength(25);
+});
+
+test("a short history has no Show more", async () => {
+	const { root } = await open();
+	await ready();
+	await expect.element(page.getByText("Showing 5 of 5 runs.")).toBeVisible();
+	expect(root.querySelector(".rec-more")).toBeNull();
+});
+
+test("a filter with nothing in it says so, and the pulls say so too", async () => {
+	const { root } = await open({ scenario: "cleanrun" });
+	await ready();
+	await page.getByRole("radio", { name: "Dry runs (0)" }).click();
+	await expect.element(page.getByText("No runs match this filter.")).toBeVisible();
+	await expect.element(page.getByText("No bank pulls in this list.")).toBeVisible();
+	expect(root.querySelector("table")).toBeNull();
+	// The filter is a radio group: arrow keys move through it.
+	await page.getByRole("radio", { name: "Dry runs (0)" }).click();
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.element(page.getByRole("radio", { name: "Failed runs (0)" })).toBeChecked();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The buttons
+
+test("Skip this one: the status says it in words, the item is gone, and focus moves to the status box", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }).click();
+	await expect
+		.element(page.getByText("Skipped. It's archived, not deleted, and the item it came from carries on."))
+		.toBeVisible();
+	expect(labelsOf(root)).toEqual([
+		"Gomez's dividends",
+		"Cobweb subscription box",
+		"Hardware store",
+		"Electric company",
+	]);
+	await expect.element(page.getByText("2 items need you.")).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+	expect(statusBox(root).textContent).toContain("Skipped.");
+});
+
+test("Still coming: the item leaves Didn't post (its roll starts over) and focus moves to the status box", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Still coming: Thing's manicure, Mon, Nov 23" }).click();
+	await expect.element(page.getByText("Okay, it's still coming. It will roll forward again.")).toBeVisible();
+	expect(labelsOf(root)).not.toContain("Thing's manicure");
+	expect(root.querySelector(".rec-group h3")?.textContent).toContain("Didn't post (1)");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("Ended: the item is archived, the recurring item ends the day before its Monday, and focus moves to the status box", async () => {
+	await page.viewport(1280, 900);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ReconcilePage role="admin" source={source} />);
+	await ready();
+	await page.getByRole("button", { name: "Ended: Thing's manicure, Mon, Nov 23" }).click();
+	await expect
+		.element(page.getByText(/^Ended\. It's archived, and the item it came from ends here\./))
+		.toBeVisible();
+	expect(labelsOf(root)).not.toContain("Thing's manicure");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+	// The occurrence of Mon, Nov 23 is the one that didn't come, so the item's last day is the Sunday before: an
+	// off-by-one here would end it on the 23rd (or the 21st) instead.
+	const [write, ...rest] = source.reconcileWrites();
+	expect(rest).toEqual([]);
+	expect(write?.plan.endRecurring).toEqual({ id: "recurring-manicure", on: "2026-11-22" });
+	expect(write?.plan.archive).toBe(true);
+});
+
+test("the status box and a row show a visible ring when focus lands on them", async () => {
+	const { root } = await open();
+	await ready();
+	for (const el of [statusBox(root), items(root).at(0)]) {
+		el?.focus();
+		expect(document.activeElement).toBe(el);
+		const style = getComputedStyle(el ?? document.body);
+		expect(style.outlineStyle).not.toBe("none");
+		expect(Number.parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+	}
+});
+
+test("the last item to go: focus lands on the status box, which says Nothing needs you", async () => {
+	const { root } = await open(
+		{},
+		changed((s) => ({
+			...s,
+			needsAdmin: { ...s.needsAdmin, didntPost: [], notAtBank: [], amountDiffers: [] },
+		})),
+	);
+	await ready();
+	await expect.element(page.getByText("1 item needs you.")).toBeVisible();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("Dropped. It's archived, not deleted.")).toBeVisible();
+	await expect.element(page.getByText("Nothing needs you.")).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("Drop this? asks first: a second explicit choice; No, keep it changes nothing and focus goes back", async () => {
+	const { root, source } = await open();
+	await ready();
+	const drop = page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" });
+	await drop.click();
+	await expect.element(page.getByText("Drop this? It is archived, not deleted.")).toBeVisible();
+	await expect.poll(() => document.activeElement?.textContent).toBe("No, keep it");
+	// Nothing has been written yet.
+	expect((await source.reconcileSnapshot()).needsAdmin.dropAsks).toHaveLength(1);
+	await page.getByRole("button", { name: "No, keep it: Cobweb subscription box, Fri, Nov 20" }).click();
+	expect(root.textContent).not.toContain("It is archived, not deleted.");
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Drop this?: Cobweb subscription box, Fri, Nov 20");
+	expect((await source.reconcileSnapshot()).needsAdmin.dropAsks).toHaveLength(1);
+	expect(statusBox(root).textContent).toBe("");
+});
+
+test("Drop this? then Yes, drop it: it is archived and gone from the list", async () => {
+	const { root, source } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("Dropped. It's archived, not deleted.")).toBeVisible();
+	expect(labelsOf(root)).not.toContain("Cobweb subscription box");
+	expect((await source.reconcileSnapshot()).needsAdmin.dropAsks).toHaveLength(0);
+});
+
+test("Yes, drop it refused while the item is still listed: focus goes back to its Drop this? button", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () =>
+			Promise.resolve({
+				kind: "refused" as const,
+				message: "That entry is locked, so it can't change here.",
+			}),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("That entry is locked, so it can't change here.")).toBeVisible();
+	expect(labelsOf(root)).toContain("Cobweb subscription box");
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Drop this?: Cobweb subscription box, Fri, Nov 20");
+});
+
+test("Yes, drop it when the server can't be reached: nothing changes and focus goes back to Drop this?", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect.element(page.getByText("Nothing changed")).toBeVisible();
+	expect(labelsOf(root)).toContain("Cobweb subscription box");
+	await expect
+		.poll(() => document.activeElement?.getAttribute("aria-label"))
+		.toBe("Drop this?: Cobweb subscription box, Fri, Nov 20");
+});
+
+test("Yes, drop it refused because the item is gone: focus goes to the status box", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () =>
+			source
+				.reconcileAction({ itemId: "drop-ask:entry-008", action: "drop", requestId: "gone-0001" })
+				.then(() => ({
+					kind: "refused" as const,
+					message: "That item isn't waiting on you any more. Reload the page.",
+				})),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Drop this?: Cobweb subscription box, Fri, Nov 20" }).click();
+	await page.getByRole("button", { name: "Yes, drop it: Cobweb subscription box, Fri, Nov 20" }).click();
+	await expect
+		.element(page.getByText("That item isn't waiting on you any more. Reload the page."))
+		.toBeVisible();
+	expect(labelsOf(root)).not.toContain("Cobweb subscription box");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("in flight: the status says Saving… and presses on the row are ignored until the answer", async () => {
+	let release: () => void = () => undefined;
+	const { root, source } = await open({}, (inner) => ({
+		...inner,
+		reconcileAction: (request) =>
+			new Promise((resolve) => {
+				release = () => {
+					resolve(inner.reconcileAction(request));
+				};
+			}),
+	}));
+	await ready();
+	const spy = vi.spyOn(source, "reconcileAction");
+	await page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }).click();
+	await expect.element(page.getByText("Saving…").first()).toBeVisible();
+	const row = items(root).at(0);
+	expect(row?.querySelectorAll("button[aria-disabled=true]")).toHaveLength(3);
+	await page.getByRole("button", { name: "Ended: Thing's manicure, Mon, Nov 23" }).click({ force: true });
+	expect(spy).toHaveBeenCalledTimes(1);
+	release();
+	await expect.element(page.getByText(/^Skipped\./)).toBeVisible();
+});
+
+test("refused: the words say why, in a caution box, and the list is read again", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		reconcileAction: () =>
+			Promise.resolve({
+				kind: "refused" as const,
+				message: "That item isn't waiting on you any more. Reload the page.",
+			}),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }).click();
+	await expect
+		.element(page.getByText("That item isn't waiting on you any more. Reload the page."))
+		.toBeVisible();
+	expect(statusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
+	// It is still there (the mock didn't change it), and its buttons work again.
+	expect(labelsOf(root)).toContain("Thing's manicure");
+	await expect
+		.element(page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }))
+		.not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("can't reach the server: nothing changes, the words say so, and a retry of the same press writes once", async () => {
+	let attempts = 0;
+	const ids: string[] = [];
+	const { root, source } = await open({}, (inner) => ({
+		...inner,
+		reconcileAction: (request) => {
+			attempts += 1;
+			ids.push(request.requestId);
+			return attempts === 1
+				? Promise.reject(new DataSourceError("Can't reach the server right now."))
+				: inner.reconcileAction(request);
+		},
+	}));
+	await ready();
+	const skip = page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" });
+	await skip.click();
+	await expect.element(page.getByText("Nothing changed")).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	expect(statusBox(root).querySelector(".hb-banner--bad")).not.toBeNull();
+	expect(labelsOf(root)).toContain("Thing's manicure");
+	await skip.click();
+	await expect.element(page.getByText(/^Skipped\./)).toBeVisible();
+	expect(ids[1]).toBe(ids[0]);
+	expect((await source.reconcileSnapshot()).needsAdmin.didntPost).toHaveLength(1);
+});
+
+test("the button worked but the list can't be read again: it says so and offers Try again", async () => {
+	let reads = 0;
+	const { root } = await open({}, (inner) => ({
+		...inner,
+		reconcileSnapshot: () => {
+			reads += 1;
+			return reads === 2 ? Promise.reject(new DataSourceError("Offline.")) : inner.reconcileSnapshot();
+		},
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Skip this one: Thing's manicure, Mon, Nov 23" }).click();
+	await expect.element(page.getByText("Couldn't update the list")).toBeVisible();
+	expect(statusBox(root).textContent).toContain("The list below may be out of date.");
+	expect(labelsOf(root)).toContain("Thing's manicure");
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect.poll(() => labelsOf(root)).not.toContain("Thing's manicure");
+	expect(root.textContent).not.toContain("Couldn't update the list");
+});
+
+test("a Member who somehow gets the page's data is refused by the source, and the page shows the error", async () => {
+	await page.viewport(1280, 900);
+	const source = createMockDataSource({ as: "member" });
+	mount(<ReconcilePage role="admin" source={source} />);
+	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
+	await expect.element(page.getByText("Only the admin can use the Reconcile page.")).toBeVisible();
+});

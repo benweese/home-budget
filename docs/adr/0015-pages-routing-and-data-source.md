@@ -84,6 +84,12 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   written under the same condition as the change. No schema change: "who added it" is the `entries.created_by` column the
   Add it routes already write. The Reconcile page's "Not at bank" and "Didn't post" lists are worked out from the entries
   and the roll state the last live run kept, since the bank's lines are not stored.
+- **The Reconcile page and its data source calls.** The data source gets two more: `reconcileSnapshot()` (the page's data as core's
+  `ReconcileSnapshot`, admin only: a Member's read rejects with a 403) and `reconcileAction({ itemId, action, requestId })` (core's
+  `ReconcileActionResult`; a refusal is an answer with words). Core's `reconcilePage(snapshot, now, filter)` words the last run, the
+  four lists, the history (with its run filter) and the pulls. The API source reads `GET /api/reconcile` and adds the people from the
+  session (the route has no names), and the route now also names the household's `timeZone`, since run times show on its clock. The mock
+  keeps each button's effect in memory and shows it on the next read; the same contract tests run against both.
 - **Recently added and the data source's `undo`.** The data source gets one more call, `undo(entryId, requestId)`, that answers
   core's `UndoResult` (a refusal is an answer with words, not an error). Partner's snapshot gains an optional `added` list
   (`AddedFact`: entry id, who added it, when, when it last changed, confirmed by reconcile, a later audit line) for the

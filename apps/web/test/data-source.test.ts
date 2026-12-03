@@ -138,6 +138,9 @@ describe("each scenario puts the page in its state", () => {
 		locked: "yes",
 		recent: "yes",
 		unlocked: "yes",
+		noruns: "yes",
+		cleanrun: "yes",
+		failedpull: "yes",
 	};
 
 	it.each(MOCK_SCENARIOS.filter((s) => s !== "error" && s !== "loading"))("%s", async (scenario) => {

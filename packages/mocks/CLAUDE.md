@@ -19,3 +19,5 @@ Morticia the member, Wednesday and Pugsley the kids. Every name, date and amount
   holds one worked example per state. The demo clock is `demoNow` (Thu Dec 3); `unlockedNow` is Tue Dec 8.
 - `settings.adminPhone` (a made-up 555 number, built from parts) and `settings.tagAliases` seed the `admin_phone` and `tag_aliases`
   rows; `tagVocabulary` is the envelopes' tags plus those spellings (`withTagAliases`). Gomez and Morticia each have an `avatar` key.
+- `reconcileSnapshot(scenario)` (`items` | `clean` | `none` | `failed`) is what the Reconcile page reads at the demo Thursday: five runs with every outcome (live, dry run, failed, off-balance), three pulls each, and an item of
+  each kind (two Didn't post, a Drop this?, a Not at bank, an Amount differs). `reconcileRecurring` holds the recurring item behind the manicure, for "Ended". `test/golden.test.ts` has MR-106's worked example.
