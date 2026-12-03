@@ -44,7 +44,7 @@ part of WCAG, so nothing here is described as "compliant".
 - Every input has a visible label; native HTML controls first (native selects).
 - Visible focus; full keyboard use (iPad keyboard and desktop).
 - VoiceOver and Voice Control work: role and label first, the accessible name matches the visible label.
-- Money changes ask for confirmation and can be undone.
+- Money changes ask for confirmation and can be undone. Undo is a native button of at least 44px named for its row ("Undo socks, $15.00"); when an entry can't be undone the reason is written beside it, not hidden behind a greyed-out button. The words after an Undo go in a `role="status"` box that is on the page before the words and takes focus (the pressed button leaves with its row).
 
 ### Content
 

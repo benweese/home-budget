@@ -53,9 +53,21 @@ export {
 	UNDO_REFUSALS,
 	type UndoFacts,
 	type UndoRefusal,
+	type UndoResult,
 	type UndoVerdict,
 	type UndoViewer,
 } from "./undo.ts";
+export {
+	checkUndo,
+	RECENT_ADDS_DAYS,
+	RECENT_ADDS_LIMIT,
+	recentlyAdded,
+	UNDONE_MESSAGES,
+	undoFactsOf,
+	type AddedFact,
+	type RecentlyAdded,
+	type RecentRow,
+} from "./recently-added.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,

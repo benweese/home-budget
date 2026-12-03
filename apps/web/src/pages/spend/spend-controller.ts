@@ -11,10 +11,12 @@ import {
 	parseAmountText,
 	partnerCheck,
 	partnerHome,
+	recentlyAdded,
 	type NeedsNoteRow,
 	type PartnerCheckAnswer,
 	type PartnerHome,
 	type PullOffer,
+	type RecentlyAdded,
 	type SpendRequest,
 } from "@home-budget/core";
 import {
@@ -28,7 +30,13 @@ import { resultView, type PullChoice, type ResultView } from "./result-view.ts";
 export type LoadState =
 	| { readonly kind: "loading" }
 	| { readonly kind: "error"; readonly message: string }
-	| { readonly kind: "ready"; readonly snapshot: Snapshot; readonly home: PartnerHome };
+	| {
+			readonly kind: "ready";
+			readonly snapshot: Snapshot;
+			readonly home: PartnerHome;
+			/** The "Recently added" list, worked out by core from the snapshot. */
+			readonly recent: RecentlyAdded;
+	  };
 
 /** A check that is on screen: what was asked, the answer, and where the person is with a pull offer. */
 export interface Checked {
@@ -44,7 +52,15 @@ export interface Checked {
 
 /** What the last press told the person (shown in words, announced as a status). */
 export type Notice =
-	| { readonly kind: "added"; readonly text: string }
+	| {
+			readonly kind: "added";
+			readonly text: string;
+			/** The entry just written, when it can still be undone: the notice offers Undo for it. */
+			readonly undoEntryId?: string;
+	  }
+	/** An Undo that went through, or was refused (in the core's or the server's words). */
+	| { readonly kind: "undone"; readonly text: string }
+	| { readonly kind: "undo-refused"; readonly text: string }
 	| { readonly kind: "changed"; readonly text: string }
 	| { readonly kind: "problem"; readonly problems: readonly string[] };
 
@@ -54,6 +70,8 @@ const UNREADABLE = "Can't load the numbers right now. Check the connection and t
 const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 const BEHIND = " The numbers below may be out of date: reload the page.";
 const withBehind = (text: string): string => `${text}${text.endsWith(".") ? "" : "."}${BEHIND}`;
+const UNDO_UNWRITABLE = "Couldn't reach the server, so nothing was undone. Try again.";
+const RECENT_UNREADABLE = "Couldn't reload the list. Check the connection and try again.";
 const NOTE_UNWRITABLE = "Couldn't reach the server, so the note wasn't saved. Try again.";
 
 /** A fresh id for one Add it (a retry reuses it). */
@@ -99,23 +117,38 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	const noteNotice = signal<string | undefined>(undefined);
 	const noteNoticeSeq = signal(0);
 
-	const readyData = (): { snapshot: Snapshot; home: PartnerHome } | undefined => {
+	// Recently added: the list reloads after a write or an Undo (the rows stay while it does).
+	const recentLoading = signal(false);
+	const recentError = signal<string | undefined>(undefined);
+	/** The entry whose Undo is on its way: a second press does nothing, and its button says so. */
+	const undoing = signal<string | undefined>(undefined);
+	const listNotice = signal<Notice | undefined>(undefined);
+	const listNoticeSeq = signal(0);
+	/** The request id of each Undo press still waiting for an answer: a retry of it reuses the id, so it writes once. */
+	const pendingUndos = new Map<string, string>();
+
+	const readyData = (): { snapshot: Snapshot; home: PartnerHome; recent: RecentlyAdded } | undefined => {
 		const state = load.value;
 		return state.kind === "ready" ? state : undefined;
 	};
 
-	const readNow = async (): Promise<{ snapshot: Snapshot; home: PartnerHome }> => {
+	const readNow = async (): Promise<{ snapshot: Snapshot; home: PartnerHome; recent: RecentlyAdded }> => {
 		const snapshot = await source.partnerSnapshot();
-		return { snapshot, home: partnerHome(snapshot, source.now()) };
+		const now = source.now();
+		return { snapshot, home: partnerHome(snapshot, now), recent: recentlyAdded(snapshot, now) };
 	};
 
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
+		listNotice.value = undefined;
 		try {
 			const data = await readNow();
-			load.value = { kind: "ready", ...data };
-			day.value = data.home.today;
+			batch(() => {
+				load.value = { kind: "ready", ...data };
+				recentError.value = undefined;
+				day.value = data.home.today;
+			});
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, UNREADABLE) };
 		}
@@ -126,11 +159,19 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 	 * returning false: the write itself already happened, so the caller adds a line that the page may be behind.
 	 */
 	const refresh = async (): Promise<boolean> => {
+		recentLoading.value = true;
 		try {
-			load.value = { kind: "ready", ...(await readNow()) };
+			const data = await readNow();
+			batch(() => {
+				load.value = { kind: "ready", ...data };
+				recentError.value = undefined;
+			});
 			return true;
 		} catch {
+			recentError.value = RECENT_UNREADABLE;
 			return false;
+		} finally {
+			recentLoading.value = false;
 		}
 	};
 
@@ -138,6 +179,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 		checked.value = undefined;
 		confirmingLog.value = false;
 		notice.value = undefined;
+		listNotice.value = undefined;
 		problems.value = [];
 	};
 
@@ -221,6 +263,7 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			requestId: current.requestId,
 		};
 		adding.value = true;
+		listNotice.value = undefined;
 		// The answer on screen when Add it was pressed: if the person has edited or re-checked since, a late reply
 		// must not replace what they are now looking at.
 		const stillShown = (): boolean => checked.value?.seq === current.seq;
@@ -229,12 +272,21 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			if (result.kind === "write") {
 				const fresh = await refresh();
 				const text = fresh ? result.message : withBehind(result.message);
+				// Undo is offered only when the list we just read says this entry can still be taken back.
+				const row =
+					fresh && result.entryId !== undefined
+						? readyData()?.recent.rows.find((r) => r.entryId === result.entryId)
+						: undefined;
 				batch(() => {
 					if (stillShown()) {
 						clearAnswer();
 						resetForm();
 					}
-					say({ kind: "added", text });
+					say({
+						kind: "added",
+						text,
+						...(row?.canUndo === true ? { undoEntryId: row.entryId } : {}),
+					});
 				});
 			} else if (result.kind === "changed") {
 				// The numbers moved under the answer: read them again, so the next Check starts from fresh ones.
@@ -261,6 +313,39 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			}
 		} finally {
 			adding.value = false;
+		}
+	};
+
+	/**
+	 * Undo: takes back an entry added through the app. `where` is the status box that gets the words (and focus): the
+	 * one under the form, when the button was in the "Added" message, or the one in the list.
+	 */
+	const undo = async (entryId: string, where: "notice" | "list"): Promise<void> => {
+		if (undoing.value !== undefined) return;
+		undoing.value = entryId;
+		const tell = (next: Notice): void => {
+			if (where === "notice") say(next);
+			else {
+				listNotice.value = next;
+				listNoticeSeq.value += 1;
+			}
+		};
+		// A press that never got an answer (the server was unreachable) is retried with the same id.
+		const requestId = pendingUndos.get(entryId) ?? makeRequestId();
+		pendingUndos.set(entryId, requestId);
+		try {
+			const result = await source.undo(entryId, requestId);
+			pendingUndos.delete(entryId);
+			// The entry is archived (or the refusal changed what the list says): read the list again either way.
+			const fresh = await refresh();
+			const text = fresh || result.kind === "refused" ? result.message : withBehind(result.message);
+			batch(() => {
+				tell(result.kind === "undone" ? { kind: "undone", text } : { kind: "undo-refused", text });
+			});
+		} catch (error) {
+			tell({ kind: "problem", problems: [messageOf(error, UNDO_UNWRITABLE)] });
+		} finally {
+			undoing.value = undefined;
 		}
 	};
 
@@ -345,6 +430,15 @@ export function createSpendController(source: DataSource, makeRequestId: () => s
 			confirmingLog.value = false;
 		},
 		saveNote,
+		recentLoading,
+		recentError,
+		undoing,
+		listNotice,
+		listNoticeSeq,
+		undo,
+		reloadRecent: async (): Promise<void> => {
+			await refresh();
+		},
 	};
 }
 

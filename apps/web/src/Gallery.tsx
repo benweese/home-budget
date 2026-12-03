@@ -1,4 +1,4 @@
-import { AVATAR_KEYS } from "@home-budget/core";
+import { AVATAR_KEYS, parseIsoDate, type RecentRow, type RecentlyAdded } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
@@ -13,6 +13,7 @@ import { FooterLink } from "./components/FooterLink.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
 
@@ -42,6 +43,64 @@ const LONG_NAME: AvatarPerson = {
 	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
 	avatar: null,
 };
+/** Made-up "Recently added" rows: one Undo-able, and one for each reason a row can't be undone. */
+const RECENT_ROWS: readonly RecentRow[] = [
+	{
+		entryId: "sample-1",
+		date: parseIsoDate("2026-12-03"),
+		dayText: "Thu, Dec 3",
+		label: "Garden gloves",
+		amountCents: -1_500,
+		amountText: "$15.00",
+		envelope: "Shopping",
+		addedBy: { id: "sample-1", name: "Sample 1", avatar: "badge-1" },
+		addedText: "today, 9:00 AM",
+		status: "charged",
+		canUndo: true,
+	},
+	{
+		entryId: "sample-2",
+		date: parseIsoDate("2026-12-02"),
+		dayText: "Wed, Dec 2",
+		label: "Tea",
+		amountCents: -700,
+		amountText: "$7.00",
+		addedBy: { id: "sample-b", name: "Bo Chen", avatar: null },
+		addedText: "yesterday, 2:00 PM",
+		status: "charged",
+		canUndo: false,
+		undoReason: "not-yours",
+		undoWords: "Only the person who added this, or the admin, can undo it.",
+	},
+	{
+		entryId: "sample-3",
+		date: parseIsoDate("2026-12-01"),
+		dayText: "Tue, Dec 1",
+		label: "A lunch with a very long note that has to wrap instead of running off the card",
+		amountCents: -1_250,
+		amountText: "$12.50",
+		envelope: "Eating out",
+		addedBy: { id: "sample-long", name: LONG_NAME.name, avatar: null },
+		addedText: "Tue, Dec 1, 10:00 AM",
+		status: "posted",
+		canUndo: false,
+		undoReason: "locked",
+		undoWords: "The bank has already posted this one and reconcile locked it, so it can't be undone.",
+	},
+];
+const RECENT_MANY: RecentlyAdded = { rows: RECENT_ROWS };
+const RECENT_ONE: RecentlyAdded = { rows: RECENT_ROWS.slice(0, 1) };
+const RECENT_NONE: RecentlyAdded = { rows: [] };
+const RECENT_PROPS: Omit<RecentListProps, "recent"> = {
+	loading: false,
+	error: undefined,
+	undoing: undefined,
+	notice: undefined,
+	noticeSeq: 0,
+	onUndo: () => undefined,
+	onRetry: () => undefined,
+};
+
 const LOGINS: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
 	{ as: "member", id: "sample-b", name: "Bo Chen", avatar: null },
@@ -214,6 +273,40 @@ export function Gallery() {
 						<DemoLoginButton key={p.id} person={p} onChoose={() => {}} />
 					))}
 				</div>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-recent">
+				<h2 id="g-recent">Recently added states</h2>
+				<p>
+					Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error, and
+					the words after an Undo.
+				</p>
+				<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
+				<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_MANY}
+					{...RECENT_PROPS}
+					error="Couldn't reload the list. Check the connection and try again."
+				/>
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_ONE}
+					{...RECENT_PROPS}
+					undoing="sample-1"
+					notice={{
+						kind: "undo-refused",
+						text: "This one changed after it was added, so it can't be undone here.",
+					}}
+				/>
+				<RecentList
+					headingLevel={3}
+					recent={RECENT_NONE}
+					{...RECENT_PROPS}
+					notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
+				/>
 			</section>
 
 			<section class="card gallery-section" aria-labelledby="g-icons">

@@ -216,6 +216,37 @@ const interactions = [
 		run: onSpend(check("40", "shoes"), press("Add it"), (p) => p.getByText(/^Added \$40/).waitFor()),
 	},
 	{
+		name: "spend: entry added, then Undo from its message",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			check("15", "socks"),
+			press("Add it"),
+			(p) => p.getByText(/^Added \$15/).waitFor(),
+			press("Undo adding socks, $15.00"),
+			(p) => p.getByText("Undone. The entry is archived, not deleted.").waitFor(),
+		),
+	},
+	{
+		name: "spend: Recently added, many rows (one Undo, not theirs, locked, changed, private)",
+		path: `${SPEND}?mock=recent`,
+		forced: true,
+		run: onSpend((p) => p.getByRole("heading", { level: 2, name: "Recently added" }).waitFor()),
+	},
+	{
+		name: "spend: Recently added as the admin",
+		path: `${SPEND}?mock=recent&as=admin`,
+		run: onSpend((p) => p.getByRole("button", { name: "Undo tea, $7.00" }).waitFor()),
+	},
+	{
+		name: "spend: Undo from the list",
+		path: `${SPEND}?mock=recent`,
+		forced: true,
+		run: onSpend(press("Undo socks, $15.00"), (p) =>
+			p.getByText("Undone. The entry is archived, not deleted.").waitFor(),
+		),
+	},
+	{
 		name: "spend: note saved",
 		path: SPEND,
 		run: onSpend(
@@ -325,6 +356,8 @@ const result = await runA11yChecks({
 		"spend?mock=stale",
 		"spend?mock=empty",
 		"spend?mock=over",
+		"spend?mock=recent",
+		"spend?mock=recent&as=admin",
 		"spend?mock=loading",
 		"spend?mock=error",
 		"spend?as=admin",

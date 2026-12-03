@@ -63,6 +63,7 @@ test("headings go h1, then h2s in reading order; no level is skipped", async () 
 		"H1 Can I spend this?",
 		"H2 Next payday",
 		"H2 Envelopes this week",
+		"H2 Recently added",
 		"H2 Needs a note",
 	]);
 });

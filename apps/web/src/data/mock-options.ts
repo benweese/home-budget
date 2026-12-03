@@ -18,6 +18,7 @@ export const MOCK_SCENARIOS = [
 	"bad",
 	"locked",
 	"unlocked",
+	"recent",
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 

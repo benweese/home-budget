@@ -55,6 +55,11 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`
   checks a press and returns what to write (archive / restart the roll cap / end the recurring item). `canUndo(entry, viewer)`
   says whether an Add it entry can be taken back and gives the plain-words refusal. The wire shapes are in `wire.ts`.
+- **Recently added** (`recently-added.ts`, MR-105): `recentlyAdded(snapshot, now)` lists what people added through the app (last `RECENT_ADDS_DAYS` = 14, newest
+  first, at most `RECENT_ADDS_LIMIT` = 10) with who, when (`formatMoment`), the envelope (another person's private one reads "Private") and `canUndo` + plain words for the
+  viewer. The ledger's entries carry no author, so the snapshot's optional `added` holds `AddedFact`s (`entryId`, `addedBy`, `addedAt`, `updatedAt`, `confirmed`, `changedSince`);
+  `undoFactsOf` / `checkUndo` turn one into `canUndo`'s input. An undone entry is archived, so it is no longer in the ledger and drops off. `UNDONE_MESSAGES` are the words for a
+  successful undo (the Worker says the same).
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
   the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an

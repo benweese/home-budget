@@ -36,9 +36,13 @@ import type {
 } from "./partner.ts";
 import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
+import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
-import { UNDO_REFUSALS, type UndoRefusal } from "./undo.ts";
+import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
+
 import type { TagVocabulary } from "./tags.ts";
+
+export type { UndoResult };
 
 // No generated code: the app's CSP forbids `eval`, and Zod would otherwise probe for it with a caught `new Function("")`
 // that the browser still reports as a violation. Set before any schema below is built (`test/csp-eval.test.ts` in the app).
@@ -190,6 +194,18 @@ const person: z.ZodType<PartnerPerson> = z.object({
 	avatar: z.enum(AVATAR_KEYS).nullable(),
 });
 
+/** A moment as the Worker writes it: an ISO date and time with its zone. */
+const momentSchema = z.iso.datetime({ offset: true });
+
+const addedFact: z.ZodType<AddedFact> = z.object({
+	entryId: id,
+	addedBy: id,
+	addedAt: momentSchema,
+	updatedAt: momentSchema,
+	confirmed: z.boolean(),
+	changedSince: opt(z.boolean()),
+});
+
 const partnerFields = {
 	viewerId: id,
 	people: z.array(person),
@@ -198,6 +214,11 @@ const partnerFields = {
 	sanityCapCents: opt(centsSchema),
 	adminSmsLink: opt(z.string().regex(SMS_LINK_START)),
 	tagVocabulary,
+	added: opt(
+		z.array(addedFact).refine((facts) => new Set(facts.map((f) => f.entryId)).size === facts.length, {
+			error: "Each entry may appear once in the added list.",
+		}),
+	),
 	ledger: z.object({
 		openingCents: centsSchema,
 		entries: z.array(forecastEntry),
@@ -389,16 +410,6 @@ export const moveResultSchema: z.ZodType<MoveResult> = z.union([
 
 /** `POST /api/entries/:id/undo`: the entry is in the path; the request id makes a retry of one press write once. */
 export const undoBodySchema = z.object({ requestId: requestIdSchema }).strict();
-
-/** What an undo answers: it is undone (and whether the pull's move went back too), or why not, in words. */
-export type UndoResult =
-	| {
-			readonly kind: "undone";
-			readonly entryId: string;
-			readonly movedBack: boolean;
-			readonly message: string;
-	  }
-	| { readonly kind: "refused"; readonly reason: UndoRefusal; readonly message: string };
 
 export const undoResultSchema: z.ZodType<UndoResult> = z.union([
 	z.object({ kind: z.literal("undone"), entryId: id, movedBack: z.boolean(), message: text }),

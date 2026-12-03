@@ -1,26 +1,64 @@
-import { formatDay, formatMoney, type PartnerHome } from "@home-budget/core";
+import {
+	formatDay,
+	formatMoney,
+	type PartnerHome,
+	type RecentRow,
+	type RecentlyAdded as RecentlyAddedData,
+} from "@home-budget/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
+import { Button } from "../../components/Button.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { CheckForm } from "./CheckForm.tsx";
 import { EnvelopeCards } from "./EnvelopeCards.tsx";
 import { NeedsNote } from "./NeedsNote.tsx";
+import { RecentlyAdded } from "./RecentlyAdded.tsx";
 import { Result } from "./Result.tsx";
 import { createSpendController, type SpendController } from "./spend-controller.ts";
 import { updatedLine } from "./words.ts";
 
+/** "Undo" in the Added message: takes back the entry just written. */
+function UndoButton({ ctrl, row }: { ctrl: SpendController; row: RecentRow }) {
+	const busy = ctrl.undoing.value === row.entryId;
+	return (
+		<div class="spend-actions">
+			<Button
+				variant="secondary"
+				busy={busy}
+				label={`${busy ? "Undoing" : "Undo adding"} ${row.label}, ${row.amountText}`}
+				onPress={() => {
+					void ctrl.undo(row.entryId, "notice");
+				}}
+			>
+				{busy ? "Undoing…" : "Undo"}
+			</Button>
+		</div>
+	);
+}
+
 /** What happened to the last Add it: said in words, in a status region that exists before the words arrive. */
-function Notice({ ctrl }: { ctrl: SpendController }) {
+function Notice({ ctrl, recent }: { ctrl: SpendController; recent: RecentlyAddedData }) {
 	const notice = ctrl.notice.value;
 	const box = useRef<HTMLDivElement>(null);
+	// Undo is offered only while the list still says this entry can be taken back (it may have been undone, locked or changed since).
+	const undoRow =
+		notice?.kind === "added" && notice.undoEntryId !== undefined
+			? recent.rows.find((r) => r.entryId === notice.undoEntryId && r.canUndo)
+			: undefined;
 	useLayoutEffect(() => {
 		// Add it's button is gone once the entry is written: keep the keyboard where the news is.
 		if (ctrl.noticeSeq.value > 0) box.current?.focus();
 	}, [ctrl.noticeSeq.value]);
 	return (
 		<div ref={box} tabIndex={-1} role="status" class="spend-notice-box">
-			{notice?.kind === "added" && <Banner tone="good" title={notice.text} />}
+			{notice?.kind === "added" && (
+				<Banner tone="good" title={notice.text}>
+					{undoRow !== undefined && <UndoButton ctrl={ctrl} row={undoRow} />}
+				</Banner>
+			)}
+			{notice?.kind === "undone" && <Banner tone="good" title={notice.text} />}
+			{notice?.kind === "undo-refused" && <Banner tone="caution" title={notice.text} />}
 			{notice?.kind === "changed" && <Banner tone="caution" title={notice.text} />}
 			{notice?.kind === "problem" && (
 				<Banner tone="bad" title="Nothing was added">
@@ -51,7 +89,15 @@ function Payday({ home }: { home: PartnerHome }) {
 	);
 }
 
-function Ready({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
+function Ready({
+	ctrl,
+	home,
+	recent,
+}: {
+	ctrl: SpendController;
+	home: PartnerHome;
+	recent: RecentlyAddedData;
+}) {
 	const checked = ctrl.checked.value;
 	return (
 		<>
@@ -72,7 +118,8 @@ function Ready({ ctrl, home }: { ctrl: SpendController; home: PartnerHome }) {
 			<div class="spend-main">
 				<CheckForm ctrl={ctrl} home={home} />
 				{checked !== undefined && <Result ctrl={ctrl} checked={checked} />}
-				<Notice ctrl={ctrl} />
+				<Notice ctrl={ctrl} recent={recent} />
+				<RecentlyAdded ctrl={ctrl} recent={recent} />
 			</div>
 			<div class="spend-side">
 				<NeedsNote ctrl={ctrl} home={home} />
@@ -102,7 +149,7 @@ export function SpendPage({ source }: { source: DataSource }) {
 					void ctrl.start();
 				}}
 			/>
-			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} />}
+			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} recent={state.recent} />}
 		</div>
 	);
 }

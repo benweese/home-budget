@@ -18,6 +18,7 @@ import type {
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
+	UndoResult,
 } from "@home-budget/core";
 
 export type Role = "admin" | "member";
@@ -43,7 +44,13 @@ export type Snapshot = PartnerSnapshot;
 export interface AddEntryRequest extends PartnerAddRequest {
 	readonly requestId: string;
 }
-export type AddEntryResult = PartnerAddResult;
+/**
+ * What Add it answers. A write names the entry it made (`entryId`) when the source knows it, so the page can offer Undo
+ * for that entry straight away; without it the entry still shows (with its Undo button) in "Recently added".
+ */
+export type AddEntryResult =
+	| (Extract<PartnerAddResult, { kind: "write" }> & { readonly entryId?: string })
+	| Exclude<PartnerAddResult, { kind: "write" }>;
 
 /** Add a charge from the dashboard. `requestId` makes a double tap or a retry write once, as for {@link AddEntryRequest}. */
 export interface AddChargeRequest extends SpendRequest {
@@ -81,6 +88,12 @@ export interface DataSource {
 	 * `requestId` of the press so a retry of it writes once; without one every call is a new move.
 	 */
 	moveBetweenEnvelopes(request: MoveEnvelopesRequest): Promise<MoveResult>;
+	/**
+	 * Takes back an entry somebody added through the app, while it is unlocked and unchanged (core's `canUndo`): the entry
+	 * (and the move an accepted pull made) is archived, never deleted. A refusal is an answer, not an error: it carries the
+	 * words. Hand in the `requestId` of the press so a retry of it writes once.
+	 */
+	undo(entryId: string, requestId: string): Promise<UndoResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

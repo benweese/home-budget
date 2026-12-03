@@ -23,7 +23,14 @@ import {
 	undoBodySchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
-import { dashboardSnapshot, demoAdminPhone, demoNow, overSnapshot, partnerSnapshot } from "../src/index.ts";
+import {
+	dashboardSnapshot,
+	demoAdminPhone,
+	demoNow,
+	overSnapshot,
+	partnerSnapshot,
+	recentSnapshot,
+} from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
 const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
@@ -34,6 +41,33 @@ describe("the wire schemas accept exactly what core produces", () => {
 			const snapshot = partnerSnapshot(who);
 			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
+	});
+
+	it("the Recently-added facts survive JSON unchanged, for both people", () => {
+		for (const who of ["morticia", "gomez"] as const) {
+			const snapshot = recentSnapshot(partnerSnapshot(who));
+			expect(snapshot.added?.length).toBeGreaterThan(0);
+			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("a fact whose moment isn't a date and time, or an entry listed twice, is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const badMoment = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "yesterday" }] });
+		expect(partnerSnapshotSchema.safeParse(badMoment).success).toBe(false);
+		const twice = overTheWire({ ...snapshot, added: [first, first] });
+		expect(partnerSnapshotSchema.safeParse(twice).success).toBe(false);
+		// A moment with an offset is fine.
+		const offset = overTheWire({ ...snapshot, added: [{ ...first, addedAt: "2026-12-03T10:00:00-05:00" }] });
+		expect(partnerSnapshotSchema.safeParse(offset).success).toBe(true);
+	});
+
+	it("a fact with a missing field or an odd one is refused", () => {
+		const snapshot = recentSnapshot(partnerSnapshot("morticia"));
+		const first = snapshot.added?.at(0);
+		const broken = overTheWire({ ...snapshot, added: [{ ...first, confirmed: "yes" }] });
+		expect(partnerSnapshotSchema.safeParse(broken).success).toBe(false);
 	});
 
 	it("the dashboard's snapshot survives JSON unchanged", () => {
