@@ -345,6 +345,14 @@ describe("a day that is posted and locked", () => {
 		expect(r.firstField).toBe("day");
 	});
 
+	it("says a day out of the ledger's range once, even when the day it names is locked", () => {
+		const old = lockedEntry("2026-10-30", -4_000);
+		const far = ledgerOf({ entries: [old.entry], facts: [old.facts] });
+		const r = failed(ledgerAddCheck(far, charge({ date: "2026-10-30" }), now));
+		expect(r.problems.filter((p) => p.field === "day")).toHaveLength(1);
+		expect(r.problems.some((p) => p.message.includes("posted and locked"))).toBe(false);
+	});
+
 	it("refuses a folded day of a locked column, and says which one", () => {
 		const r = failed(ledgerAddCheck(s, charge({ date: "2026-11-26" }), now));
 		expect(r.problems.at(0)?.message).toBe(

@@ -492,6 +492,12 @@ describe("saving an edit", () => {
 		expect(plan.undoName).toBe("Undo editing Raven Eats");
 	});
 
+	it("signs a one-cent income with a plus", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("income", { amountText: "0.01" }), now)).confirmation).toBe(
+			"Saved. Refund, +$0.01, Planned.",
+		);
+	});
+
 	it("writes nothing different when nothing changed, and says no move", () => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("planned"), now));
 		expect(plan.write).toMatchObject({ amountCents: -4_500, date: "2026-12-08", status: "planned" });
@@ -788,6 +794,22 @@ describe("a note that needed one stays open", () => {
 		expect(plan.write.neededNote).toBe(true);
 	});
 
+	it("keeps the mark on an open entry whose note is already filled in", () => {
+		const marked: LedgerSnapshot = {
+			...snapshot,
+			entryFacts: snapshot.entryFacts.map((f) => (f.entryId === "planned" ? { ...f, neededNote: true } : f)),
+		};
+		expect(saved(ledgerEditCheck(marked, edit("planned"), now)).write.neededNote).toBe(true);
+	});
+
+	it("keeps the mark when a locked entry's filled-in note is changed again", () => {
+		const plan = saved(
+			ledgerPrivateCheck(snapshot, { entryId: "filled", private: false, note: "Venmo - dinner out" }),
+		);
+		expect(plan.write.note).toBe("Venmo - dinner out");
+		expect(plan.write.neededNote).toBe(true);
+	});
+
 	it("doesn't mark an ordinary entry", () => {
 		expect(saved(ledgerEditCheck(snapshot, edit("planned"), now)).write.neededNote).toBe(false);
 	});
@@ -1012,6 +1034,24 @@ describe("applying a write and putting it back", () => {
 			saved(ledgerEditCheck(snapshot, edit("planned"), now)).write,
 		);
 		expect("neededNote" in plain.facts).toBe(false);
+	});
+
+	it("keeps what a write doesn't touch: the amount the bank changed, the owner and who made it", () => {
+		const before = ledgerEntryState(snapshot, "planned");
+		if (before === undefined) throw new Error("no state");
+		const write = saved(ledgerEditCheck(snapshot, edit("planned"), now)).write;
+		const kept = applyLedgerWrite(
+			{ ...before, facts: { ...before.facts, previousAmountCents: -4_000, ownerId: "morticia" } },
+			write,
+		);
+		expect(kept.facts).toMatchObject({
+			previousAmountCents: -4_000,
+			ownerId: "morticia",
+			createdBy: "gomez",
+		});
+		// Nothing is invented when there was nothing: no keys at all, not undefined ones.
+		const bare = applyLedgerWrite({ ...before, facts: bank("planned") }, write);
+		expect(Object.keys(bare.facts).sort()).toEqual(["confirmed", "entryId", "source"]);
 	});
 
 	it("has no state for an entry that isn't there", () => {
