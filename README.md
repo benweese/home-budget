@@ -45,6 +45,7 @@ Workspaces: `packages/core` (pure money rules), `packages/mocks` (the fictional 
 `packages/ui-tokens`, `apps/worker`, `apps/web`, `docs` (the VitePress docs site: `npm run docs:build`, then
 `npm run docs:a11y` for the axe check;
 `npm run dev -w @home-budget/docs` to preview). After changing `apps/worker/wrangler.jsonc`, run `npm run cf-typegen -w @home-budget/worker`.
+Deploying the demo: [docs/deploy.md](docs/deploy.md).
 
 Secret scanning on commit: `npm install` / `npm ci` points Git at `.githooks/`, whose pre-commit hook runs gitleaks
 (pinned 8.30.0, the Fedora 44 package: `sudo dnf install gitleaks`) on the staged changes, then the privacy plugin's hook if
