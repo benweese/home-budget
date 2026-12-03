@@ -41,9 +41,9 @@ test("phone, collapsed by default: one toggle button, closed, with the Open tota
 	expect(root.querySelector("button svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(shown(root.querySelector(".spend-envelopes"))).toBe(false);
 	expect(shown(root.querySelector(".spend-more"))).toBe(false);
-	// A screen reader on the button hears the total, and it still reads it after the heading.
-	const describedBy = root.querySelector("button")?.getAttribute("aria-describedby") ?? "";
-	expect(root.ownerDocument.getElementById(describedBy)?.textContent).toContain("Open $496.10");
+	// Read once, after the heading: the button is not described by it (a screen reader would hear it twice).
+	expect(root.querySelector("button")?.hasAttribute("aria-describedby")).toBe(false);
+	expect(root.querySelector(".spend-env-open")?.previousElementSibling?.matches("h2")).toBe(true);
 	expect(root.querySelector(".visually-hidden + *, .spend-env-open .visually-hidden")?.textContent).toContain(
 		"held back for this week's envelopes",
 	);
@@ -208,6 +208,21 @@ test("numbers that may be out of date: As of shows with the heading even when co
 	await toggle().click();
 	expect(root.querySelectorAll(".spend-envelope--dimmed").length).toBe(4);
 	expect(shown(root.querySelector(".spend-envelope--dimmed"))).toBe(true);
+});
+
+test("numbers that may be out of date: the collapsed Open line is dimmed like the cards; fresh numbers are not", async () => {
+	await page.viewport(PHONE, 800);
+	const stale = widget("stale");
+	const staleAmount = stale.querySelector(".spend-env-open strong");
+	expect(stale.querySelector(".spend-env-open")?.classList.contains("spend-env-open--dimmed")).toBe(true);
+	const muted = getComputedStyle(stale).getPropertyValue("--hb-color-text-muted");
+	expect(muted).not.toBe("");
+	const fresh = widget("week");
+	expect(fresh.querySelector(".spend-env-open")?.classList.contains("spend-env-open--dimmed")).toBe(false);
+	// The dimmed amount is a different colour from the fresh one.
+	expect(getComputedStyle(staleAmount ?? stale).color).not.toBe(
+		getComputedStyle(fresh.querySelector(".spend-env-open strong") ?? fresh).color,
+	);
 });
 
 test("a private envelope: its owner sees its name, the other person sees Private, and both get the same total", async () => {

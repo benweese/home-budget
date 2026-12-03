@@ -53,7 +53,7 @@ export interface EnvelopeCardsViewProps {
  *
  * **Phone only (`narrow`):** the heading holds one native toggle button (`aria-expanded`, a written label, 44px).
  * Collapsed, the cards are `hidden` and the Open total (core's `openText`: what the forecast still holds back) shows as
- * text under the heading; the button is described by it. **From 60rem there is no toggle:** a plain heading and the
+ * text under the heading (read once, after the heading: the button is not described by it). When the numbers may be out of date it is dimmed like the cards. **From 60rem there is no toggle:** a plain heading and the
  * cards, always. Only one of the two headings is ever rendered (a screen reader hears one), and nothing animates.
  * Whether it is open is this mount's own state (`startOpen`), not saved. A household with no envelopes has nothing to
  * collapse: the same note at every width, no toggle.
@@ -61,7 +61,6 @@ export interface EnvelopeCardsViewProps {
 export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: EnvelopeCardsViewProps) {
 	const [open, setOpen] = useState(startOpen);
 	const bodyId = useId();
-	const openId = useId();
 	const { cards, more, openText } = home.envelopes;
 	const asOf = home.freshness.asOfText;
 	const none = cards.length === 0 && more.length === 0;
@@ -76,7 +75,6 @@ export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: 
 						class="spend-env-toggle"
 						aria-expanded={open}
 						aria-controls={bodyId}
-						{...(collapsed ? { "aria-describedby": openId } : {})}
 						onClick={() => {
 							setOpen(!open);
 						}}
@@ -90,7 +88,7 @@ export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: 
 			)}
 			{asOf !== undefined && <p class="spend-asof">{asOf}</p>}
 			{collapsed && (
-				<p class="spend-env-open" id={openId}>
+				<p class={`spend-env-open${asOf !== undefined ? " spend-env-open--dimmed" : ""}`}>
 					Open <strong class="hb-amount">{openText}</strong>
 					<span class="visually-hidden"> held back for this week's envelopes</span>
 				</p>

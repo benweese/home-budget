@@ -205,6 +205,10 @@
 	color: var(--hb-color-text);
 	font-size: var(--hb-text-lg);
 }
+/* Stale numbers: the same muted colour as the dimmed cards (the "As of" words say why). */
+.spend-env-open--dimmed strong {
+	color: var(--hb-color-text-muted);
+}
 .spend-more summary {
 	display: flex;
 	align-items: center;

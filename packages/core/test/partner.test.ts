@@ -384,6 +384,41 @@ describe("the Open total on the envelope cards (MR-054)", () => {
 		expect(partnerHome(s, now).envelopes.openCents).toBe(121_500);
 	});
 
+	it("a custom envelope that has not started adds its full amount", () => {
+		const only = withLedger({
+			envelopes: [
+				weekly("groceries", "Groceries", 22_500),
+				custom("ski", "Ski trip", "2027-01-05", "2027-01-20", 50_000),
+			],
+		});
+		const { envelopes } = partnerHome(only, now);
+		expect(envelopes.openCents).toBe(22_500 + 50_000);
+		// Its card says the full amount is left, so here the total is still the sum of the cards' left.
+		expect(shown(only)).toBe(22_500 + 50_000);
+	});
+
+	it("a move naming a custom envelope that has not started is refused, so it changes nothing; a move between weekly ones only shifts what each has left", () => {
+		const envelopes = [
+			weekly("groceries", "Groceries", 22_500),
+			weekly("shopping", "Shopping", 9_000),
+			custom("ski", "Ski trip", "2027-01-05", "2027-01-20", 50_000),
+		];
+		const move = (to: string) => ({
+			periodStart: d("2026-12-01"),
+			from: "groceries",
+			to,
+			cents: 4_000,
+			by: "morticia",
+			madeOn: today,
+		});
+		const intoCustom = withLedger({ envelopes, moves: [move("ski")] });
+		expect(partnerHome(intoCustom, now).envelopes.openCents).toBe(22_500 + 9_000 + 50_000);
+		expect(shown(intoCustom)).toBe(22_500 + 9_000 + 50_000);
+		const betweenWeekly = withLedger({ envelopes, moves: [move("shopping")] });
+		expect(partnerHome(betweenWeekly, now).envelopes.openCents).toBe(22_500 + 9_000 + 50_000);
+		expect(shown(betweenWeekly)).toBe(22_500 + 9_000 + 50_000);
+	});
+
 	it("counts only this week's envelopes: last week's leftover, still held by the forecast until Wednesday, is not in it", () => {
 		// Tue Dec 8 is the first day of the next week; last week's Groceries had all $225.00 left and the forecast still holds it.
 		const tuesday = new Date("2026-12-08T15:00:00Z");
