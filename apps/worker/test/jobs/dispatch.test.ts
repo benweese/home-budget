@@ -1,0 +1,352 @@
+import { env } from "cloudflare:workers";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import app from "../../src/index.ts";
+import { createDb } from "../../src/db/index.ts";
+import * as t from "../../src/db/schema.ts";
+import {
+	JOB_RECORD_TABLE,
+	JOB_SETTING_KEYS,
+	jobScheduleFrom,
+	loadLastRuns,
+	runDueJobs,
+} from "../../src/jobs/dispatch.ts";
+import { call, localBindings, refused, seedApi } from "../api/helpers.ts";
+
+seedApi();
+
+// What the seed holds in the tables a real job would write; the stubs must leave all of it as it was.
+const untouched = {
+	pulls: [] as (typeof t.pullLog.$inferSelect)[],
+	runs: [] as (typeof t.reconcileRuns.$inferSelect)[],
+	health: [] as (typeof t.jobHealth.$inferSelect)[],
+};
+beforeAll(async () => {
+	untouched.pulls = await createDb(env.DB).select().from(t.pullLog);
+	untouched.runs = await createDb(env.DB).select().from(t.reconcileRuns);
+	untouched.health = await createDb(env.DB).select().from(t.jobHealth);
+});
+
+const Tick = z.object({
+	date: z.string(),
+	hour: z.number(),
+	timeZone: z.string(),
+	ran: z.array(z.object({ job: z.string(), slot: z.string() })),
+});
+
+const db = () => createDb(env.DB);
+// New York: 2026-12-03 is UTC−5, so 14:00Z is 09:00 local.
+const at = (iso: string) => new Date(iso);
+const jobs = (tick: Awaited<ReturnType<typeof runDueJobs>>) =>
+	tick.ran.map((r) => `${r.job.job}@${r.job.slot}`);
+
+const lines = () =>
+	db().select().from(t.auditLog).where(eq(t.auditLog.tableName, JOB_RECORD_TABLE)).orderBy(t.auditLog.id);
+
+async function setSetting(key: string, value: string, effectiveFrom: string): Promise<void> {
+	await db().insert(t.settings).values({ key, value, label: key, effectiveFrom, notes: "" });
+}
+
+describe("one tick", () => {
+	test("runs what is due at the household's local time and records it as a stub run in the audit log", async () => {
+		// Seeded reconcile_mode is dry-run; 09:00 local on a Thursday: the 09:00 pull. Backup (04) and health (06) are 5 and 3
+		// hours old, inside the window, so they catch up too.
+		const tick = await runDueJobs(db(), at("2026-12-03T14:00:00Z"));
+		expect(tick).toMatchObject({
+			date: "2026-12-03",
+			hour: 9,
+			timeZone: "America/New_York",
+			mode: "dry-run",
+		});
+		expect(jobs(tick)).toEqual(["pull@2026-12-03T09", "job-health@2026-12-03T06", "backup@2026-12-03T04"]);
+		expect(tick.ran.map((r) => r.action)).toEqual(["dry-run", "would-run", "would-run"]);
+		expect(tick.ran[0]?.message).toMatch(/Would pull the bank/);
+
+		const rows = await lines();
+		expect(rows.map((r) => [r.actorKind, r.actorId, r.action, r.recordId])).toEqual([
+			["system", null, "dry-run", "pull@2026-12-03T09"],
+			["system", null, "would-run", "job-health@2026-12-03T06"],
+			["system", null, "would-run", "backup@2026-12-03T04"],
+		]);
+		expect(rows[0]?.at).toBe("2026-12-03T14:00:00.000Z");
+		expect(JSON.parse(rows[0]?.after ?? "null")).toMatchObject({
+			job: "pull",
+			slot: "2026-12-03T09",
+			mode: "dry-run",
+			caughtUp: false,
+			stub: true,
+		});
+		expect(JSON.parse(rows[1]?.after ?? "null")).toMatchObject({ caughtUp: true });
+	});
+
+	test("what ran is remembered: the same tick again, or one later in the hour, runs nothing", async () => {
+		expect(await loadLastRuns(db(), "2026-12-03T23")).toEqual({
+			pull: "2026-12-03T09",
+			"job-health": "2026-12-03T06",
+			backup: "2026-12-03T04",
+		});
+		expect(jobs(await runDueJobs(db(), at("2026-12-03T14:00:00Z")))).toEqual([]);
+		expect(jobs(await runDueJobs(db(), at("2026-12-03T14:40:00Z")))).toEqual([]);
+		expect(await lines()).toHaveLength(3);
+	});
+
+	test("a missed 15:00 tick is caught up by the next one, marked as caught up", async () => {
+		// The 20:00Z (15:00 local) tick never fired; the 21:00Z one is 16:00 local.
+		const tick = await runDueJobs(db(), at("2026-12-03T21:00:00Z"));
+		expect(jobs(tick)).toEqual(["pull@2026-12-03T15"]);
+		expect(tick.ran[0]?.job.caughtUp).toBe(true);
+		expect(jobs(await runDueJobs(db(), at("2026-12-03T22:00:00Z")))).toEqual([]);
+		// The newest slot per job is what it last ran for, however many lines came before.
+		expect((await loadLastRuns(db(), "2026-12-03T23")).pull).toBe("2026-12-03T15");
+	});
+});
+
+describe("claiming a slot", () => {
+	test("two ticks at once run each job once: the second finds the slot taken", async () => {
+		const [a, b] = await Promise.all([
+			runDueJobs(db(), at("2026-12-04T08:00:00Z")), // 03:00 local, Friday
+			runDueJobs(db(), at("2026-12-04T08:00:00Z")),
+		]);
+		const all = [...a.ran, ...b.ran].map((r) => `${r.job.job}@${r.job.slot}`).sort();
+		expect(all).toEqual(["pull@2026-12-04T03"]);
+		const rows = await lines();
+		const ids = rows.map((r) => r.recordId);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(ids).toContain("pull@2026-12-04T03");
+	});
+});
+
+describe("Settings drive the schedule and the mode", () => {
+	test("defaults when no row exists; a row overrides one key at a time", async () => {
+		const rows = await db().select().from(t.settings);
+		expect(jobScheduleFrom(rows, "2026-12-03" as never)).toEqual({
+			pullHours: [3, 9, 15, 21],
+			jobHealthHour: 6,
+			backupHour: 4,
+		});
+		await setSetting(JOB_SETTING_KEYS.pullHours, "[22, 7]", "2026-12-10");
+		await setSetting(JOB_SETTING_KEYS.backupHour, "23", "2026-12-10");
+		const after = await db().select().from(t.settings);
+		expect(jobScheduleFrom(after, "2026-12-10" as never)).toEqual({
+			pullHours: [7, 22],
+			jobHealthHour: 6,
+			backupHour: 23,
+		});
+		expect(jobScheduleFrom(after, "2026-12-09" as never).pullHours).toEqual([3, 9, 15, 21]);
+	});
+
+	test("the configured hours are the ones that run, in the household's zone", async () => {
+		// 2026-12-10 12:00Z = 07:00 local: the 07:00 pull (dry-run), health 06 caught up; backup at 23 not yet.
+		const tick = await runDueJobs(db(), at("2026-12-10T12:00:00Z"));
+		expect(jobs(tick)).toEqual(["pull@2026-12-10T07", "job-health@2026-12-10T06"]);
+		const late = await runDueJobs(db(), at("2026-12-11T04:00:00Z")); // 23:00 local on the 10th
+		expect(jobs(late)).toEqual(["pull@2026-12-10T22", "backup@2026-12-10T23"]);
+	});
+
+	test("reconcile_mode off: no pulls, still the health check and backup; live is recorded as would-run", async () => {
+		await setSetting("reconcile_mode", "off", "2027-01-05");
+		const off = await runDueJobs(db(), at("2027-01-05T15:00:00Z")); // 10:00 local
+		expect(off.mode).toBe("off");
+		expect(jobs(off)).toEqual(["job-health@2027-01-05T06"]); // the backup is at 23 (the Setting above);
+		await setSetting("reconcile_mode", "live", "2027-01-06");
+		const live = await runDueJobs(db(), at("2027-01-06T15:00:00Z"));
+		expect(live.mode).toBe("live");
+		const pull = live.ran.find((r) => r.job.job === "pull");
+		expect(pull?.action).toBe("would-run");
+		expect(pull?.message).toMatch(/\(live\)/);
+	});
+});
+
+describe("stubs touch nothing else", () => {
+	test("no pull log, no reconcile run, no job-health change", async () => {
+		expect(await db().select().from(t.pullLog)).toEqual(untouched.pulls);
+		expect(await db().select().from(t.reconcileRuns)).toEqual(untouched.runs);
+		expect(await db().select().from(t.jobHealth)).toEqual(untouched.health);
+	});
+});
+
+describe("the scheduled handler", () => {
+	test("is the default export's `scheduled`, and runs a tick at the trigger's scheduled time", async () => {
+		await app.scheduled({ scheduledTime: Date.parse("2027-01-08T14:00:00Z") }, localBindings());
+		const ids = (await lines()).map((r) => r.recordId);
+		expect(ids).toContain("pull@2027-01-08T07");
+		await app.scheduled({ scheduledTime: Date.parse("2027-01-08T14:00:00Z") }, localBindings());
+		expect((await lines()).filter((r) => r.recordId === "pull@2027-01-08T07")).toHaveLength(1);
+	});
+
+	test("the app still answers fetch", async () => {
+		expect((await call("/api/health")).status).toBe(200);
+	});
+});
+
+describe("POST /api/dev/run-jobs (local only)", () => {
+	// The route only accepts a moment near the real time, so the real clock is pinned to the day these tests use.
+	const REAL = "2027-01-09T13:00:00Z";
+	beforeAll(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date(REAL));
+	});
+	afterAll(() => {
+		vi.useRealTimers();
+	});
+
+	const post = (as: "gomez" | "morticia" | "nobody", now: string | null, bindings = {}) =>
+		call("/api/dev/run-jobs", { as, method: "POST", now, bindings });
+	const plus = (hours: number, extraSeconds = 0): string =>
+		new Date(Date.parse(REAL) + hours * 3_600_000 + extraSeconds * 1000).toISOString();
+
+	test("an Admin runs a tick at the X-Now moment and sees what ran", async () => {
+		const res = await post("gomez", REAL); // 08:00 local
+		expect(res.status).toBe(200);
+		const body = Tick.parse(await res.json());
+		expect(body).toMatchObject({ date: "2027-01-09", hour: 8, timeZone: "America/New_York" });
+		expect(body.ran.map((r) => `${r.job}@${r.slot}`)).toContain("pull@2027-01-09T07");
+		const again = Tick.parse(await (await post("gomez", REAL)).json());
+		expect(again.ran).toEqual([]);
+	});
+
+	test("a moment more than 6 hours from the real time is refused (400) and writes nothing; exactly 6 hours is fine", async () => {
+		const before = (await lines()).length;
+		for (const now of [plus(6, 1), plus(-6, -1), "2030-01-01T12:00:00Z"]) {
+			expect(await refused(await post("gomez", now)), now).toMatchObject({
+				status: 400,
+				code: "invalid_now",
+			});
+		}
+		expect((await lines()).length).toBe(before);
+		expect((await post("gomez", plus(6))).status).toBe(200);
+		expect((await post("gomez", plus(-6))).status).toBe(200);
+	});
+
+	test("a Member is refused, nobody signed in is 401", async () => {
+		expect((await post("morticia", REAL)).status).toBe(403);
+		expect((await post("nobody", REAL)).status).toBe(401);
+	});
+
+	test("where the override is not allowed it is a 404 for everyone, a Member and an Admin alike, and nothing is written", async () => {
+		const before = (await lines()).length;
+		for (const as of ["gomez", "morticia"] as const) {
+			expect(await refused(await post(as, null, { NOW_OVERRIDE: undefined })), as).toMatchObject({
+				status: 404,
+				code: "not_found",
+			});
+			expect((await post(as, null, { NOW_OVERRIDE: "denied" })).status, as).toBe(404);
+		}
+		expect((await lines()).length).toBe(before);
+	});
+});
+
+describe("record shape", () => {
+	test("every line is a system line keyed job@slot with a valid slot", async () => {
+		const rows = await db()
+			.select()
+			.from(t.auditLog)
+			.where(and(eq(t.auditLog.tableName, JOB_RECORD_TABLE)));
+		expect(rows.length).toBeGreaterThan(5);
+		for (const row of rows) {
+			expect(row.recordId).toMatch(
+				/^((pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}|failed@(pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}|config-error@[a-z_]+@\d{4}-\d{2}-\d{2})$/,
+			);
+			expect(row.actorKind).toBe("system");
+			expect(["would-run", "dry-run", "failed", "config-error"]).toContain(row.action);
+		}
+	});
+});
+
+describe("a body that throws", () => {
+	test("is recorded as failed, the rest of the tick still runs, and the slot is not retried", async () => {
+		const throwing = (job: { job: string }): Promise<void> =>
+			job.job === "pull" ? Promise.reject(new Error("bank said no")) : Promise.resolve();
+		// 08:00 local on 2027-01-15: the 07:00 pull and the 06:00 health check are due.
+		const tick = await runDueJobs(db(), at("2027-01-15T13:00:00Z"), throwing);
+		expect(tick.ran.map((r) => [r.job.job, r.action])).toEqual([
+			["pull", "failed"],
+			["job-health", "would-run"],
+		]);
+		const rows = await lines();
+		const failed = rows.filter((r) => r.action === "failed");
+		expect(failed.map((r) => [r.recordId, r.actorKind])).toEqual([["failed@pull@2027-01-15T07", "system"]]);
+		expect(JSON.parse(failed[0]?.after ?? "null")).toMatchObject({ job: "pull", error: "bank said no" });
+		// The claim line stays (append-only): the slot is taken, so it isn't run again.
+		expect(rows.some((r) => r.recordId === "pull@2027-01-15T07")).toBe(true);
+		expect(jobs(await runDueJobs(db(), at("2027-01-15T13:30:00Z")))).toEqual([]);
+		expect((await lines()).filter((r) => r.action === "failed")).toHaveLength(1);
+	});
+
+	test("a long failure message is cut short", async () => {
+		const long = (): Promise<void> => Promise.reject(new Error("x".repeat(500)));
+		await runDueJobs(db(), at("2027-01-16T13:00:00Z"), long);
+		const row = (await lines()).find((r) => r.recordId === "failed@pull@2027-01-16T07");
+		expect(z.object({ error: z.string() }).parse(JSON.parse(row?.after ?? "null")).error).toHaveLength(200);
+	});
+});
+
+describe("a slot recorded in the future", () => {
+	test("is ignored, so a far-future tick can't switch a job off until then", async () => {
+		await runDueJobs(db(), at("2027-06-01T14:00:00Z")); // plants pull@2027-06-01T07 and the rest
+		expect((await lines()).some((r) => r.recordId === "pull@2027-06-01T07")).toBe(true);
+		expect(await loadLastRuns(db(), "2027-01-20T10")).not.toHaveProperty("pull", "2027-06-01T07");
+		const tick = await runDueJobs(db(), at("2027-01-20T13:00:00Z")); // 08:00 local
+		expect(jobs(tick)).toContain("pull@2027-01-20T07");
+		expect(await loadLastRuns(db(), "2027-01-20T10")).toMatchObject({ pull: "2027-01-20T07" });
+		// ...and it counts again once its own moment comes.
+		expect((await loadLastRuns(db(), "2027-06-01T10")).pull).toBe("2027-06-01T07");
+	});
+});
+
+// Last: these Settings rows would break every tick after them (the keys' fallbacks apply, but the ticks above
+// expect the values they set).
+describe("a bad Setting", () => {
+	const configLines = async () => (await lines()).filter((r) => r.action === "config-error");
+
+	test("a bad job_pull_hours falls back to the default hours; the backup and the health check still run", async () => {
+		await setSetting(JOB_SETTING_KEYS.pullHours, "[9,9]", "2027-02-01");
+		await setSetting(JOB_SETTING_KEYS.backupHour, "9", "2027-02-01");
+		const tick = await runDueJobs(db(), at("2027-02-01T15:00:00Z")); // 10:00 local
+		expect(tick.configErrors).toEqual(["job_pull_hours"]);
+		expect(jobs(tick)).toEqual(["pull@2027-02-01T09", "job-health@2027-02-01T06", "backup@2027-02-01T09"]);
+		const [line] = await configLines();
+		expect([line?.recordId, line?.action, line?.actorKind]).toEqual([
+			"config-error@job_pull_hours@2027-02-01",
+			"config-error",
+			"system",
+		]);
+		expect(line?.after).not.toContain("[9,9]"); // the key is named, never the value
+		expect(JSON.parse(line?.after ?? "null")).toEqual({ key: "job_pull_hours", fallback: "default" });
+	});
+
+	test("one config error line a day per key, however many ticks", async () => {
+		await runDueJobs(db(), at("2027-02-01T15:30:00Z"));
+		await runDueJobs(db(), at("2027-02-01T16:00:00Z"));
+		expect(await configLines()).toHaveLength(1);
+		await runDueJobs(db(), at("2027-02-02T15:00:00Z"));
+		expect((await configLines()).map((r) => r.recordId)).toEqual([
+			"config-error@job_pull_hours@2027-02-01",
+			"config-error@job_pull_hours@2027-02-02",
+		]);
+	});
+
+	test("a bad job_health_hour only costs the health check its own hour (the default applies)", async () => {
+		await setSetting(JOB_SETTING_KEYS.jobHealthHour, "late", "2027-04-01");
+		const tick = await runDueJobs(db(), at("2027-04-01T15:00:00Z")); // 11:00 local
+		// (job_pull_hours is still the bad row from the first test.)
+		expect([...tick.configErrors].sort()).toEqual(["job_health_hour", "job_pull_hours"]);
+		expect(jobs(tick)).toEqual(["pull@2027-04-01T09", "job-health@2027-04-01T06", "backup@2027-04-01T09"]);
+	});
+
+	test("a bad reconcile_mode means no pulls, while the health check and the backup still run", async () => {
+		await setSetting("reconcile_mode", "sometimes", "2027-03-01");
+		const tick = await runDueJobs(db(), at("2027-03-01T15:00:00Z")); // 10:00 local
+		expect(tick.mode).toBe("off");
+		expect([...tick.configErrors].sort()).toEqual(["job_pull_hours", "reconcile_mode"]);
+		expect(jobs(tick)).toEqual(["job-health@2027-03-01T06", "backup@2027-03-01T09"]);
+		const row = (await configLines()).find((r) => r.recordId === "config-error@reconcile_mode@2027-03-01");
+		expect(JSON.parse(row?.after ?? "null")).toEqual({ key: "reconcile_mode", fallback: "off" });
+		expect(row?.after).not.toContain("sometimes");
+	});
+
+	test("a household with no time zone in force still throws: nothing can be scheduled without one", async () => {
+		await expect(runDueJobs(db(), at("2020-01-01T15:00:00Z"))).rejects.toThrow(/time zone isn't set/);
+	});
+});

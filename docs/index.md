@@ -18,6 +18,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Data model and roles](./data-model): the tables, what an Admin and a Member may read and do, how sign-in works and the `now` override.
+- [Hourly jobs](./hourly-jobs): the one hourly trigger and how it decides which jobs are due.
 - [Deploying](./deploy): the commands that put the demo on Cloudflare, and the generated config they use.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.

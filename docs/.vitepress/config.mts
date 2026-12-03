@@ -28,6 +28,7 @@ export default defineConfig({
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
+					{ text: "Hourly jobs", link: "/hourly-jobs" },
 				],
 			},
 			{

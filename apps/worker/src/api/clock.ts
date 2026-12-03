@@ -28,6 +28,9 @@ export const NOW_HEADER = "X-Now";
  */
 export const SERVER_NOW_HEADER = "X-Server-Now";
 
+/** The real time, ignoring any override. Only the local dev tick route uses it (to refuse a far-off `X-Now`). */
+export const realNow = (): Date => new Date();
+
 /** The value of `NOW_OVERRIDE` that allows the header. */
 export const NOW_OVERRIDE_ALLOWED = "allowed";
 
