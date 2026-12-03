@@ -63,6 +63,12 @@ describe("parseSetupToken: the claim URL inside a pasted token", () => {
 		["a .internal name", "https://metadata.google.internal/x"],
 		["a .lan name", "https://router.lan/x"],
 		["a .home.arpa name", "https://nas.home.arpa/x"],
+		["a .test name", "https://bridge.test/x"],
+		["a .example name", "https://bridge.example/x"],
+		["a .localdomain name", "https://box.localdomain/x"],
+		["a .svc name", "https://api.default.svc/x"],
+		["a .onion name", "https://abcdefghij.onion/x"],
+		["a .invalid name", "https://bridge.invalid/x"],
 		["a port", "https://bridge.example.com:8443/x"],
 		["a trailing dot", "https://bridge.example.com./x"],
 		["a wrong-looking name", "https://-bridge.example.com/x"],
@@ -84,7 +90,7 @@ describe("isPublicHostName", () => {
 			"bridge.example.com",
 			"a.bc",
 			"beta-bridge.example.org",
-			"xn--bcher-kva.example",
+			"xn--bcher-kva.com",
 			"x.co",
 		]) {
 			expect(isPublicHostName(host), host).toBe(true);

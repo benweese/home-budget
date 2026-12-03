@@ -35,13 +35,13 @@ export type KeyOutcome =
 
 /**
  * The key from the `SETTINGS_KEY` secret: 32 bytes written in base64 (`openssl rand -base64 32`). Nothing, or only spaces,
- * is `missing`; anything that isn't exactly 32 bytes of base64, or is all zeros, is `invalid`.
+ * is `missing`; anything that isn't exactly 32 bytes of base64, or is one byte repeated (all zeros, all 0xFF, ...), is `invalid`.
  */
 export async function loadSettingsKey(secret: string | undefined): Promise<KeyOutcome> {
 	const text = secret?.trim() ?? "";
 	if (text === "") return { ok: false, problem: "missing" };
 	const bytes = fromBase64(text);
-	if (bytes === undefined || bytes.length !== KEY_BYTES || bytes.every((byte) => byte === 0))
+	if (bytes === undefined || bytes.length !== KEY_BYTES || bytes.every((byte) => byte === bytes[0]))
 		return { ok: false, problem: "invalid" };
 	const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
 	return { ok: true, key };

@@ -52,7 +52,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   stored value, its ciphertext, the setup token and the keys. The key is a secret binding, never a variable: the config
   generator never writes or prints it (a test sets it and looks). Requests to the bank bridge send the credentials as a
   Basic `Authorization` header split from the address, never inside the URL. The key is checked before the token is sent
-  anywhere, so a missing key doesn't use the token up.
+  anywhere, so a missing key doesn't use the token up. A connection that opens is never silently replaced by a second paste ("Disconnect first", token not used); one the key can't open may be. A write that stores nothing leaves no audit line. The key must not be one repeated byte, and the claim host may not end in a private-use name (`local`, `internal`, `test`, `example`, `svc`, `onion`, ...).
 - **Gap:** anyone who can read the Worker's secrets (a Cloudflare account owner, a deploy token with Workers secrets
   access) can decrypt a stolen database copy; the key and the database live in the same Cloudflare account. There is no
   automatic re-encryption on key rotation (the next connect re-seals it, see Deploying). A claimed token whose answer

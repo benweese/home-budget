@@ -5,7 +5,7 @@
  * audit line says only that the connection was made or removed.
  */
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 
@@ -22,16 +22,16 @@ export async function loadSealed(db: Db): Promise<string | null> {
 	return row?.sealed ?? null;
 }
 
+/**
+ * The audit line (a conditional INSERT ... SELECT, NULL id = the next number), written only while the row is there: a write
+ * that stored nothing leaves no line saying it did. The line says only that the connection was made or removed.
+ */
 const auditLine = (db: Db, action: "connect" | "disconnect", personId: string, at: string) =>
-	db.insert(t.auditLog).values({
-		at,
-		actorKind: "person",
-		actorId: personId,
-		action,
-		tableName: "settings",
-		recordId: `${SIMPLEFIN_KEY}@${SIMPLEFIN_DAY}`,
-		after: JSON.stringify({ connected: action === "connect" }),
-	});
+	db.insert(t.auditLog).select(
+		sql`SELECT NULL, ${at}, 'person', ${personId}, ${action}, 'settings', ${`${SIMPLEFIN_KEY}@${SIMPLEFIN_DAY}`}, NULL,
+			${JSON.stringify({ connected: action === "connect" })}, NULL
+			WHERE EXISTS (SELECT 1 FROM settings WHERE key = ${SIMPLEFIN_KEY} AND effective_from = ${SIMPLEFIN_DAY})`,
+	);
 
 /**
  * Sets the stored value (null wipes it) and writes the audit line, in one batch. Throws when the row isn't there, so a

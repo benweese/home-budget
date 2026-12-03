@@ -15,6 +15,7 @@ z.config({ jitless: true });
 export const SIMPLEFIN_REFUSAL_REASONS = [
 	"key-missing",
 	"key-invalid",
+	"already-connected",
 	"bad-token",
 	"bad-host",
 	"already-used",
@@ -32,6 +33,8 @@ export const SIMPLEFIN_REFUSAL_WORDS: Readonly<Record<SimplefinRefusalReason, st
 		"This app can't keep the SimpleFIN connection safe yet, because its encryption key (SETTINGS_KEY) isn't set up. Nothing was saved and the token was not used. Add the key as the deploy guide says, then try again.",
 	"key-invalid":
 		"The app's encryption key (SETTINGS_KEY) isn't a usable key, so nothing was saved and the token was not used. It must be 32 random bytes written in base64. Make a new one as the deploy guide says, then try again.",
+	"already-connected":
+		"A SimpleFIN connection is already saved, so nothing was changed and this token was not used. Disconnect first, then paste the new token.",
 	"bad-token":
 		"That doesn't look like a SimpleFIN setup token. Copy the whole token from SimpleFIN Bridge and paste it again.",
 	"bad-host":

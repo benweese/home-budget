@@ -363,6 +363,12 @@ export const adminRoutes = new Hono<AppEnv>()
 			if (!key.ok) {
 				return c.json(simplefinRefusal(key.problem === "missing" ? "key-missing" : "key-invalid"));
 			}
+			// A connection that opens is not replaced by a re-paste (the token would be spent for nothing): Disconnect first.
+			// One that can't be opened (stored under another key) may be replaced: saving again re-encrypts it.
+			const existing = await loadSealed(c.get("db"));
+			if (existing !== null && (await openText(key.key, existing, SIMPLEFIN_KEY)) !== undefined) {
+				return c.json(simplefinRefusal("already-connected"));
+			}
 			const claimed = await claimSetupToken(token);
 			if (!claimed.ok) return c.json(simplefinRefusal(claimed.reason));
 			try {

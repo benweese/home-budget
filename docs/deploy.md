@@ -171,7 +171,9 @@ step 7 (a secret needs the Worker to exist):
 
 2. **Keep a copy somewhere safe before you go on**, such as the household password manager, named for the
    deployment (for example "home-budget demo SETTINGS_KEY"). A Worker secret can't be read back from Cloudflare, so
-   that copy is the only one. Keep it out of the repository, chats, tickets and pull requests.
+   that copy is the only one. Keep it out of the repository, chats, tickets and pull requests. The nightly backups
+   contain the sealed connection, and it opens only with this same `SETTINGS_KEY`, so keep `SETTINGS_KEY` safe next to
+   the backup key.
 
 3. Give it to the Worker. The command asks you to paste the value and shows nothing as you do:
 
@@ -190,6 +192,8 @@ Settings says "The saved connection can't be read". The fix is the same for a lo
 2. In SimpleFIN Bridge, disable the old token and make a new setup token. A setup token works once and the old one was
    used, so the saved connection can't be rebuilt from anything the app holds.
 3. Paste the new token in Settings. Saving seals the new connection with the new key: that is the re-encryption.
+   (A connection that still opens is never replaced by pasting: the app says "Disconnect first" and does not use the
+   token. One that can't be opened is replaced, which is why this step works.)
 
 To remove a connection without replacing it, use Disconnect in Settings; it works without the key.
 

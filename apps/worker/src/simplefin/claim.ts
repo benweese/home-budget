@@ -15,7 +15,10 @@ export type ClaimOutcome =
 	| { readonly ok: true; readonly accessUrl: string }
 	| {
 			readonly ok: false;
-			readonly reason: Exclude<SimplefinRefusalReason, "key-missing" | "key-invalid" | "not-saved">;
+			readonly reason: Exclude<
+				SimplefinRefusalReason,
+				"key-missing" | "key-invalid" | "already-connected" | "not-saved"
+			>;
 	  };
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;

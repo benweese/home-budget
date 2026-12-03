@@ -29,6 +29,8 @@ describe("loadSettingsKey", () => {
 		["too long (33 bytes)", toBase64(new Uint8Array(33).fill(9))],
 		["16 bytes", toBase64(new Uint8Array(16).fill(9))],
 		["32 zero bytes", toBase64(new Uint8Array(32))],
+		["32 bytes of 0xFF", toBase64(new Uint8Array(32).fill(255))],
+		["32 bytes of one repeated byte", toBase64(new Uint8Array(32).fill(65))],
 		["missing padding", TEST_KEY.replace(/=+$/, "")],
 		["URL-safe alphabet", TEST_KEY.replaceAll("+", "-").replaceAll("/", "_") + "-"],
 	])("is invalid: %s", async (_name, secret) => {

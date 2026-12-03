@@ -26,6 +26,11 @@ const PRIVATE_SUFFIXES: ReadonlySet<string> = new Set([
 	"private",
 	"arpa",
 	"invalid",
+	"test",
+	"example",
+	"localdomain",
+	"svc",
+	"onion",
 ]);
 
 const LABEL_CHARS = /^[a-z0-9-]+$/;

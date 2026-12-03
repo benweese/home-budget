@@ -172,6 +172,7 @@ describe("POST /api/simplefin/token: connecting", () => {
 		bridge();
 		await connect();
 		const first = await stored();
+		await call("/api/simplefin", { as: "gomez", method: "DELETE", ...withKey });
 		bridge();
 		await connect();
 		const second = await stored();
@@ -341,10 +342,22 @@ describe("POST /api/simplefin/token: connecting", () => {
 			const trigger = await env.DB.prepare(
 				`SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'settings_no_delete'`,
 			).first<{ sql: string }>();
+			const auditLines = async () =>
+				(
+					await env.DB.prepare(
+						`SELECT count(*) AS n FROM audit_log WHERE record_id = 'simplefin_access@2000-01-01'`,
+					).first<{ n: number }>()
+				)?.n;
+			const linesBefore = await auditLines();
 			await sql(`DROP TRIGGER settings_no_delete`);
 			await sql(`DELETE FROM settings WHERE key = 'simplefin_access'`);
 			try {
 				expect(await answerOf(await connect())).toEqual(refusal("not-saved"));
+				// A write that stored nothing leaves no audit line saying it did (connect or disconnect).
+				expect((await call("/api/simplefin", { as: "gomez", method: "DELETE", ...withKey })).status).toBe(
+					500,
+				);
+				expect(await auditLines()).toBe(linesBefore);
 			} finally {
 				await sql(
 					`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('simplefin_access', '2000-01-01', '', 'SimpleFIN connection', '')`,
@@ -352,6 +365,33 @@ describe("POST /api/simplefin/token: connecting", () => {
 				await sql(trigger?.sql ?? "SELECT 1");
 			}
 			await nothingStored();
+		});
+
+		test("already connected: asks to Disconnect first, and the token is NOT spent", async () => {
+			bridge();
+			await connect();
+			const before = await stored();
+			const fetched = bridge();
+			fetched.mockClear();
+			const res = await connect();
+			expect(await answerOf(res)).toEqual(refusal("already-connected"));
+			expect(refusal("already-connected").message).toMatch(/Disconnect first/);
+			expect(fetched).not.toHaveBeenCalled();
+			expect(await stored()).toBe(before);
+			// After a Disconnect the same paste goes through.
+			expect((await call("/api/simplefin", { as: "gomez", method: "DELETE", ...withKey })).status).toBe(200);
+			bridge();
+			expect(await answerOf(await connect())).toEqual({ kind: "connected" });
+		});
+
+		test("a saved value the current key can't open may be replaced by pasting again (key rotation)", async () => {
+			bridge();
+			await connect(TOKEN, { as: "gomez", bindings: { SETTINGS_KEY: OTHER_KEY } });
+			const old = await stored();
+			bridge();
+			expect(await answerOf(await connect())).toEqual({ kind: "connected" });
+			expect(await stored()).not.toBe(old);
+			expect(await status()).toMatchObject({ connected: true, unreadable: false });
 		});
 
 		test("a refusal never changes what was stored before", async () => {

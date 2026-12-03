@@ -166,6 +166,7 @@ function Card({ status, ui, focus }: { status: SimplefinStatus; ui: SettingsUi; 
 						value={ui.token}
 						onInput={ui.onToken}
 						autoComplete="off"
+						verbatim
 						error={ui.tokenError}
 						inputRef={tokenBox}
 					/>

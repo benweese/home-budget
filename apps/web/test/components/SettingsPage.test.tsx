@@ -89,6 +89,11 @@ test("not connected: says so in words, with a labelled token field, hint and a C
 	const input = root.querySelector("input");
 	expect(input?.getAttribute("aria-describedby")).toBeTruthy();
 	expect(root.querySelector(`label[for="${input?.id ?? "x"}"]`)?.textContent).toBe(W.tokenLabel);
+	// A pasted token is code, not words: the phone must not spell-check, capitalise or auto-correct it.
+	expect(input?.getAttribute("spellcheck")).toBe("false");
+	expect(input?.getAttribute("autocapitalize")).toBe("off");
+	expect(input?.getAttribute("autocorrect")).toBe("off");
+	expect(input?.getAttribute("autocomplete")).toBe("off");
 	// Nothing is said about disconnecting.
 	expect(root.textContent).not.toContain(W.disconnect);
 	// The status box is in the page before it has words.
