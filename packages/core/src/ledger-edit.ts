@@ -228,7 +228,7 @@ export function ledgerEditForm(
 						value: mode === "locked" ? `${STATUS_WORDS[entry.status]}, locked` : STATUS_WORDS[entry.status],
 					},
 					{ label: "Envelope", value: envelopeName },
-					...(facts.postedOn === undefined
+					...(!bank || facts.postedOn === undefined || facts.postedOn === entry.date
 						? []
 						: [{ label: "Bank posted it", value: shortDay(facts.postedOn) }]),
 					...(mode === "locked"

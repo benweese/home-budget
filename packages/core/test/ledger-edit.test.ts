@@ -14,6 +14,7 @@ import {
 	NOT_THERE,
 	REMOVE_LOCKED,
 	REMOVE_NOT_OFFERED,
+	redactLedgerFor,
 	type ForecastEntry,
 	type LedgerEditRequest,
 	type LedgerEditResult,
@@ -415,9 +416,31 @@ describe("the day the bank posted it, in the form", () => {
 		});
 	});
 
-	it("says it even when the bank posted it on the same day, and says nothing when there is no posted day", () => {
-		expect(facts(dated("2026-11-27"))).toContainEqual({ label: "Bank posted it", value: "Fri Nov 27" });
+	it("says nothing when the bank posted it on the day it sits on, or when there is no posted day", () => {
+		expect(facts(dated("2026-11-27")).some((f) => f.label === "Bank posted it")).toBe(false);
 		expect(facts(dated()).some((f) => f.label === "Bank posted it")).toBe(false);
+	});
+
+	it("says nothing for a typed entry that carries a posted day", () => {
+		const s = ledgerOf({
+			entries: [row("fri", "2026-11-27", -11_240, { status: "posted", note: "Grocer" })],
+			facts: [{ ...typed("fri"), confirmed: true, postedOn: d("2026-12-02") }],
+		});
+		expect(facts(s).some((f) => f.label === "Bank posted it")).toBe(false);
+	});
+
+	it("says a posted day before the day it sits on as it is (no guard)", () => {
+		expect(facts(dated("2026-11-25"))).toContainEqual({ label: "Bank posted it", value: "Wed Nov 25" });
+	});
+
+	it("stays on another person's Private entry, which is a date only", () => {
+		const s = ledgerOf({
+			entries: [row("fri", "2026-11-27", -11_240, { status: "posted", note: "Grocer" })],
+			facts: [{ ...bank("fri", { confirmed: true }), privateBy: "morticia", postedOn: d("2026-12-02") }],
+		});
+		const f = form("fri", redactLedgerFor(s, "gomez"));
+		expect(f.mode).toBe("withheld");
+		expect(f.facts).toContainEqual({ label: "Bank posted it", value: "Wed Dec 2" });
 	});
 
 	it("is kept when the entry is written again (Private, Undo)", () => {

@@ -138,9 +138,10 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 
 test("a locked charge that didn't need a note: only Private is open", async () => {
 	const { root, text } = state("locked-no-note");
-	// The bank posted it a day after the day it sits on: said in the form, beside Day.
-	expect(text).toContain("Bank posted it");
-	expect(text).toContain("Thu Dec 3");
+	// The bank posted it a day after the day it sits on: said in the form's facts, beside Day.
+	const facts = root.querySelector(".ledger-facts")?.textContent ?? "";
+	expect(facts).toContain("Bank posted it");
+	expect(facts).toContain("Thu Dec 3");
 	expect(text).toContain("Locked.");
 	expect(text).toContain("so the amount, day, envelope, status and note can't change");
 	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);

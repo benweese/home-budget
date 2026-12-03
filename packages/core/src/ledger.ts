@@ -80,7 +80,8 @@ export const isWithheldFrom = (facts: LedgerEntryFacts, viewerId: string): boole
  * The snapshot as `viewerId` may see it: the note of every Private entry that someone else ticked is replaced by
  * {@link PRIVATE_DESCRIPTION} (the whole note, so a #tag or an owner word can't give it away). The amount, day, status,
  * envelope and who made it stay. The Worker calls this before a snapshot leaves it; the mock calls it too. The viewer
- * who ticked it keeps the note, and so does everyone else's snapshot of an entry that isn't Private.
+ * who ticked it keeps the note, and so does everyone else's snapshot of an entry that isn't Private. The bank's posted
+ * day (`postedOn`, a date only) stays, so the "Posted Wed Dec 9" note shows on a Private entry too.
  */
 export function redactLedgerFor(snapshot: LedgerSnapshot, viewerId: string): LedgerSnapshot {
 	const withheld = new Set(

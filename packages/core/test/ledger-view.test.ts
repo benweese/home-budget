@@ -4,6 +4,8 @@ import {
 	ledgerBalance,
 	ledgerDangerJump,
 	ledgerView,
+	PRIVATE_DESCRIPTION,
+	redactLedgerFor,
 	shortDay,
 	type ForecastRecurring,
 	type LedgerSnapshot,
@@ -451,13 +453,13 @@ describe("entries and their marks", () => {
 	describe("the day the bank posted it", () => {
 		// Bought on Fri Nov 27 and placed on that day, but the bank posted it on Wed Dec 2.
 		const bought = lockedEntry("2026-11-27", -11_240, "Grocer");
-		const withPosted = (postedOn: string | undefined, date = "2026-11-27") => {
+		const withPosted = (postedOn: string | undefined, date = "2026-11-27", key = date) => {
 			const row = lockedEntry(date, -11_240, "Grocer");
 			const s = ledgerOf({
 				entries: [row.entry],
 				facts: [{ ...row.facts, ...(postedOn === undefined ? {} : { postedOn: d(postedOn) }) }],
 			});
-			const [v] = col(ledgerView(s, now, d("2026-11-27")), date).entries;
+			const [v] = col(ledgerView(s, now, d("2026-11-27")), key).entries;
 			return v;
 		};
 
@@ -466,18 +468,50 @@ describe("entries and their marks", () => {
 			expect(withPosted("2026-12-02")?.postedNote).toBe("Posted Wed Dec 2");
 		});
 
-		it("says nothing when it is the same day, when there is no posted day, or for a typed entry", () => {
+		it("says nothing when it is the same day, or when there is no posted day", () => {
 			expect(withPosted("2026-11-27")?.postedNote).toBeUndefined();
 			expect(withPosted(undefined)?.postedNote).toBeUndefined();
+		});
+
+		it("says nothing for a typed entry, even one that carries a posted day", () => {
 			const typed = entry("2026-12-03", -500, { status: "charged" });
 			const [v] = col(
 				ledgerView(
-					ledgerOf({ entries: [typed], facts: [{ entryId: typed.id, source: "typed", confirmed: false }] }),
+					ledgerOf({
+						entries: [typed],
+						facts: [{ entryId: typed.id, source: "typed", confirmed: false, postedOn: d("2026-12-08") }],
+					}),
 					now,
 				),
 				"2026-12-03",
 			).entries;
 			expect(v?.postedNote).toBeUndefined();
+		});
+
+		it("says nothing when the bank posted it on the day of the column it is folded into", () => {
+			// Sun Nov 29 folds into Mon Nov 30; the bank posted it that Monday: the column header already says so.
+			const sun = withPosted("2026-11-30", "2026-11-29", "2026-11-30");
+			expect(sun).toMatchObject({ foldedTag: "Sun" });
+			expect(sun?.postedNote).toBeUndefined();
+			// Posted the Tuesday instead: that is news.
+			expect(withPosted("2026-12-01", "2026-11-29", "2026-11-30")?.postedNote).toBe("Posted Tue Dec 1");
+		});
+
+		it("a posted day before the day it sits on is still said (no guard)", () => {
+			expect(withPosted("2026-11-25")?.postedNote).toBe("Posted Wed Nov 25");
+		});
+
+		it("is kept on another person's Private entry (a date only), whose description stays withheld", () => {
+			const row = lockedEntry("2026-11-27", -11_240, "Grocer");
+			const s = redactLedgerFor(
+				ledgerOf({
+					entries: [row.entry],
+					facts: [{ ...row.facts, privateBy: "morticia", postedOn: d("2026-12-02") }],
+				}),
+				"gomez",
+			);
+			const [v] = col(ledgerView(s, now, d("2026-11-27")), "2026-11-27").entries;
+			expect(v).toMatchObject({ withheld: true, name: PRIVATE_DESCRIPTION, postedNote: "Posted Wed Dec 2" });
 		});
 
 		it("changes no balance and no lock", () => {

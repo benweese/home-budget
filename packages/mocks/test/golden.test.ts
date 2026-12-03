@@ -1336,7 +1336,7 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 		const at = (snapshot: typeof gomez, key: string, note: string) =>
 			column(ledgerView(snapshot, demoNow, d(key)), key).entries.find((e) => e.name === note);
 
-		it("a Friday purchase the bank posted on Wednesday sits on Friday and says 'Posted Wed Dec 2'; so does a Sunday one posted on Monday", () => {
+		it("a Friday purchase the bank posted on Wednesday sits on Friday and says 'Posted Wed Dec 2'; a Sunday one posted on its Monday column says nothing", () => {
 			expect(at(gomez, "2026-11-27", "Graveside Grocer")).toMatchObject({
 				date: friday,
 				postedNote: "Posted Wed Dec 2",
@@ -1346,7 +1346,8 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			const pharmacy = column(monday, "2026-11-30").entries.find(
 				(e) => e.name === "Nevermore Pharmacy" && e.date === sunday,
 			);
-			expect(pharmacy).toMatchObject({ foldedTag: "Sun", postedNote: "Posted Mon Nov 30" });
+			expect(pharmacy?.foldedTag).toBe("Sun");
+			expect(pharmacy?.postedNote).toBeUndefined();
 		});
 
 		it("says nothing for an entry the bank posted on the day it sits on, or one that has no posted day", () => {

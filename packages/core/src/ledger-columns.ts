@@ -232,7 +232,10 @@ export function entryView(
 						text: `Amount changed to the bank's. Was ${formatMoney(facts.previousAmountCents)}.`,
 					},
 				}),
-		...(facts.postedOn === undefined || facts.postedOn === entry.date
+		...(facts.source !== "bank" ||
+		facts.postedOn === undefined ||
+		facts.postedOn === entry.date ||
+		facts.postedOn === key
 			? {}
 			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
