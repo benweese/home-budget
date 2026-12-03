@@ -10,12 +10,12 @@
  * The rows' values are never logged; only counts leave this module's callers.
  */
 
-import { BackupError } from "./crypto.ts";
+import { MAX_DUMP_BYTES } from "./compress.ts";
+import { BackupError } from "./errors.ts";
+
+export { MAX_DUMP_BYTES };
 
 export const FORMAT_LINE = "-- home-budget backup v1";
-
-/** The biggest dump (plain text) the job will encrypt: the Worker holds the dump and its encrypted copy in memory. */
-export const MAX_DUMP_BYTES = 24 * 1024 * 1024;
 
 /** The row counts and facts at the top of a backup. */
 export interface Manifest {

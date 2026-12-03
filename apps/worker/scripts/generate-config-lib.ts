@@ -124,6 +124,10 @@ export function buildConfig(inputs: Inputs) {
 				bucket_name: inputs.mode === "demo" ? "home-budget-demo-backups" : "home-budget-backups",
 			},
 		],
+		// One hourly Cron Trigger (UTC). It is the dispatcher's only entry (src/jobs/scheduled.ts): which job is due at the
+		// household's local time comes from Settings, not from here. It is in both modes on purpose: the demo is the one place
+		// the backup and the restore drill run on a real bucket and database before production.
+		triggers: { crons: ["0 * * * *"] },
 	};
 }
 

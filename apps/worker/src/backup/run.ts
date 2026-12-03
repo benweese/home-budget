@@ -7,7 +7,8 @@
  *    written in plaintext, and nothing is written at all.
  * 2. Idempotent per day: an object for the day already there means "done" (one `head`, no dump). The write itself is
  *    conditional (`onlyIf` etag does not match anything), so two runs at once can't overwrite each other.
- * 3. The dump is checked against a size limit, encrypted (`crypto.ts`) and written in Standard storage.
+ * 3. The dump is checked against a size limit, compressed and encrypted (`crypto.ts`; the day is authenticated in the
+ *    header) and written in Standard storage.
  * 4. The weekly copy (the first backup of each Monday-to-Sunday week) is the same bytes under the weekly name.
  * 5. Only then does retention delete, and only the keys `names.ts` selects: its own names, beyond the keep counts. A
  *    failed write returns before this step, so a bad night never costs an older copy.
@@ -44,6 +45,9 @@ export type BackupOutcome =
 			readonly day: IsoDate;
 			readonly tables: number;
 			readonly rows: number;
+			/** The dump as text, before it is compressed. */
+			readonly dumpBytes: number;
+			/** What is stored: the dump compressed, then encrypted. */
 			readonly bytes: number;
 			readonly weekly: boolean;
 			readonly removed: number;
@@ -53,7 +57,7 @@ export type BackupOutcome =
 /** One plain line about what happened: counts and the day, never a value. */
 export function describeOutcome(outcome: BackupOutcome): string {
 	if (outcome.status === "skipped") return `Backup for ${outcome.day} already exists: nothing written.`;
-	return `Backup written for ${outcome.day}: ${String(outcome.tables)} tables, ${String(outcome.rows)} rows, ${String(outcome.bytes)} bytes encrypted${outcome.weekly ? ", weekly copy kept" : ""}${outcome.removed > 0 ? `, ${String(outcome.removed)} old copies removed` : ""}.`;
+	return `Backup written for ${outcome.day}: ${String(outcome.tables)} tables, ${String(outcome.rows)} rows, ${String(outcome.dumpBytes)} bytes of dump, ${String(outcome.bytes)} bytes stored (compressed, encrypted)${outcome.weekly ? ", weekly copy kept" : ""}${outcome.removed > 0 ? `, ${String(outcome.removed)} old copies removed` : ""}.`;
 }
 
 /** Every key under `prefix`, across all pages of the listing. */
@@ -92,7 +96,7 @@ export async function runBackup(
 	);
 	const plain = new TextEncoder().encode(text);
 	if (plain.length > limits.maxBytes) throw new BackupError("too_large");
-	const sealed = await encryptBackup(env.BACKUP_KEY, plain);
+	const sealed = await encryptBackup(env.BACKUP_KEY, day, plain);
 
 	// Standard storage (no minimum storage period, nothing to pay to read it back); never over an existing object.
 	const options = { storageClass: "Standard", onlyIf: { etagDoesNotMatch: "*" } };
@@ -112,6 +116,7 @@ export async function runBackup(
 		day,
 		tables: tables.length,
 		rows: tables.reduce((sum, table) => sum + table.rows.length, 0),
+		dumpBytes: plain.length,
 		bytes: sealed.length,
 		weekly,
 		removed: doomed.length,

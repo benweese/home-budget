@@ -99,7 +99,9 @@ describe("a backup", () => {
 		]);
 		const stored = await bucket().get(backupKey("daily", d("2026-12-03")));
 		const sealed = new Uint8Array((await stored?.arrayBuffer()) ?? new ArrayBuffer(0));
-		const text = new TextDecoder().decode(await decryptBackup(KEY, sealed));
+		const opened = await decryptBackup(KEY, sealed, { expectedDay: "2026-12-03" });
+		expect(opened.day).toBe("2026-12-03");
+		const text = new TextDecoder().decode(opened.plain);
 		const manifest = readManifest(text);
 		expect(manifest).toMatchObject({ day: "2026-12-03", createdAt: "2026-12-03T09:00:00.000Z" });
 		expect(manifest?.tables.map((x) => x.name)).toEqual([...DUMP_TABLES]);
@@ -110,6 +112,19 @@ describe("a backup", () => {
 		expect(text).toContain(SECRET_NOTE);
 		expect(outcome.status === "written" && outcome.rows).toBe(
 			manifest?.tables.reduce((sum, x) => sum + x.rows, 0),
+		);
+		// The outcome reports both sizes: the dump as text, and what is stored (compressed, then encrypted).
+		expect(outcome.status === "written" && outcome.dumpBytes).toBe(new TextEncoder().encode(text).length);
+		expect(outcome.status === "written" && outcome.bytes).toBe(sealed.length);
+		expect(sealed.length).toBeLessThan(new TextEncoder().encode(text).length);
+	});
+
+	test("the day is bound into the object: the same bytes under another day's name are refused when that day is expected", async () => {
+		await runBackup(good(), d("2026-12-03"), NOW);
+		const stored = await bucket().get(backupKey("daily", d("2026-12-03")));
+		const sealed = new Uint8Array((await stored?.arrayBuffer()) ?? new ArrayBuffer(0));
+		await expect(decryptBackup(KEY, sealed, { expectedDay: "2026-12-04" })).rejects.toThrow(
+			expect.objectContaining({ code: "day_mismatch" }),
 		);
 	});
 
@@ -144,7 +159,7 @@ describe("a backup", () => {
 		await runBackup(good(), d("2026-12-04"), NOW);
 		const nonce = async (key: string) =>
 			Array.from(
-				new Uint8Array((await (await bucket().get(key))?.arrayBuffer()) ?? new ArrayBuffer(0)).slice(4, 16),
+				new Uint8Array((await (await bucket().get(key))?.arrayBuffer()) ?? new ArrayBuffer(0)).slice(14, 26),
 			).join(",");
 		expect(await nonce(backupKey("daily", d("2026-12-03")))).not.toBe(
 			await nonce(backupKey("daily", d("2026-12-04"))),
@@ -308,7 +323,9 @@ describe("logs", () => {
 	test("the summary line has counts only", async () => {
 		const outcome = await runBackup(good(), d("2026-12-03"), NOW);
 		const line = describeOutcome(outcome);
-		expect(line).toMatch(/^Backup written for 2026-12-03: \d+ tables, \d+ rows, \d+ bytes encrypted/);
+		expect(line).toMatch(
+			/^Backup written for 2026-12-03: \d+ tables, \d+ rows, \d+ bytes of dump, \d+ bytes stored \(compressed, encrypted\)/,
+		);
 		expect(line).not.toContain(SECRET_NOTE);
 		expect(describeOutcome({ status: "skipped", day: d("2026-12-03") })).toBe(
 			"Backup for 2026-12-03 already exists: nothing written.",

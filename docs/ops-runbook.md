@@ -13,19 +13,19 @@ command's help, not run on an account.
 
 ## The nightly backup, in short
 
-| Question                | Answer                                                                                                                                                               |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What is saved           | Every row of every data table, as one plain SQL text file, encrypted.                                                                                                |
-| When                    | Once a day, at `backup_hour` (a Setting, default 04:00 household time), by the hourly job runner ([Hourly jobs](./hourly-jobs)).                                     |
-| Where                   | An R2 bucket: `home-budget-demo-backups` (demo) or `home-budget-backups` (production). It is bound to the Worker as `BACKUPS`.                                       |
-| Names                   | `backups/daily/<day>.hbb`, and a second copy `backups/weekly/<day>.hbb` of the first backup of each Monday-to-Sunday week. `<day>` is `YYYY-MM-DD`.                  |
-| Kept                    | The newest 14 daily copies and the newest 8 weekly copies (about eight weeks). Counted by copies, so a stretch of missed nights never empties the bucket.            |
-| Deleted                 | Only objects whose names match the two patterns above, beyond those counts, and only after the new backup was written. Anything else in the bucket is never touched. |
-| Encrypted with          | AES-256-GCM, a fresh random nonce for every object, using the secret `BACKUP_KEY` (32 random bytes in base64). A wrong key or a changed byte makes it fail to open.  |
-| Storage class           | Standard (no minimum storage period, nothing extra to read it back).                                                                                                 |
-| Already there for today | Skipped: running it twice in a day changes nothing.                                                                                                                  |
-| If the key is missing   | The job fails with a plain message and writes nothing. It never writes an unencrypted copy.                                                                          |
-| Size limit              | A dump over 24 MiB is refused (the Worker holds it in memory). A household budget is far below that.                                                                 |
+| Question                | Answer                                                                                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What is saved           | Every row of every data table, as one plain SQL text file, compressed (gzip) and then encrypted.                                                                                                                                                                 |
+| When                    | Once a day, at `backup_hour` (a Setting, default 04:00 household time), by the hourly job runner ([Hourly jobs](./hourly-jobs)). A failed try is repeated at each hourly tick for up to 6 hours after `backup_hour`.                                             |
+| Where                   | An R2 bucket: `home-budget-demo-backups` (demo) or `home-budget-backups` (production). It is bound to the Worker as `BACKUPS`.                                                                                                                                   |
+| Names                   | `backups/daily/<day>.hbb`, and a second copy `backups/weekly/<day>.hbb` of the first backup of each Monday-to-Sunday week. `<day>` is `YYYY-MM-DD`.                                                                                                              |
+| Kept                    | The newest 14 daily copies and the newest 8 weekly copies (about eight weeks). Counted by copies, so a stretch of missed nights never empties the bucket.                                                                                                        |
+| Deleted                 | Only objects whose names match the two patterns above, beyond those counts, and only after the new backup was written. Anything else in the bucket is never touched.                                                                                             |
+| Encrypted with          | AES-256-GCM, a fresh random nonce for every object, using the secret `BACKUP_KEY` (32 random bytes in base64). A wrong key or a changed byte makes it fail to open. The backup's day is part of what is checked, so a file can't be passed off as another day's. |
+| Storage class           | Standard (no minimum storage period, nothing extra to read it back).                                                                                                                                                                                             |
+| Already there for today | Skipped: running it twice in a day changes nothing.                                                                                                                                                                                                              |
+| If the key is missing   | The job fails with a plain message and writes nothing. It never writes an unencrypted copy.                                                                                                                                                                      |
+| Size limit              | A dump over 24 MiB (as text, before compression) is refused (the Worker holds it in memory). See [how big it gets](#how-big-it-gets).                                                                                                                            |
 
 The file holds the **data tables only**. The tables themselves come from the migrations, so a restore is "make an empty
 database with the migrations, then load the file".
@@ -39,8 +39,21 @@ its own `DB` binding: the list of tables and one `SELECT *` per table in a **sin
 as one SQL transaction, so every table is read from the same moment. A table in the database that the backup's list
 doesn't name stops the backup with a message instead of being silently left out.
 
+The text is then compressed (gzip) and encrypted, in that order (encrypted bytes can't be compressed). Compression
+shows a little about the data to someone who holds the object (its size); the object's size already did.
+
 Nothing in the logs holds a key or a row: the job logs one plain sentence on a problem, and the audit log keeps only the
-error's class and a short code.
+error's class and a short code. A good night's line in the audit log gives counts and sizes only: tables, rows, bytes
+of dump and bytes stored.
+
+### How big it gets
+
+- **Measured:** the fictional demo household (17 tables, 92 rows, as seeded in the tests) is about 25 KB of dump and
+  about 3.5 KB stored.
+- **Unmeasured:** a real household's size. Nobody has run this against real data. Read it off the first real night's line
+  in the audit log (`bytes of dump`, `bytes stored`) and write it here.
+- **It only grows.** `audit_log` and `pull_log` are append-only and are never trimmed, so the dump grows every day. At
+  24 MiB the job fails with `too_large` (see below) until the job streams the dump; that is a code change.
 
 ### D1 Time Travel is a second layer, not a replacement
 
@@ -50,17 +63,26 @@ Cloudflare (see [the monthly copy](#the-monthly-off-site-copy)).
 
 ## Setting it up (once)
 
-The commands are in [Deploying](./deploy): create the bucket (step 3), deploy, then set the key (step 9). In short:
+The commands are in [Deploying](./deploy): create the bucket (step 3), set the key (step 5), then deploy (step 9). In
+short:
 
 1. Create the bucket, Standard storage: `npx wrangler r2 bucket create <bucket> --storage-class Standard`.
 2. Make the key: `openssl rand -base64 32`. It prints 44 characters ending in `=`. **Put it in your password
    manager now**, before the next step (see [key custody](#key-custody)).
-3. Give it to the Worker: `npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc`, and paste it when asked.
-4. Check on the next night (or the day after, at `backup_hour`): the bucket holds `backups/daily/<day>.hbb`.
+3. Give it to the Worker **before the first deploy**: `npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc`,
+   and paste it when asked. Whether `wrangler secret put` works for a Worker that hasn't been deployed yet is
+   **unconfirmed** (the documentation search found nothing either way). If it refuses, deploy first and run the same
+   command straight away.
+4. Deploy. The generated config carries the hourly Cron Trigger, so the first deploy starts it.
+5. Check on the next night (or the day after, at `backup_hour`): the bucket holds `backups/daily/<day>.hbb`.
 
-::: warning The hourly trigger isn't switched on yet
-The job runs from the hourly Cron Trigger. The generated config doesn't set it yet (see [Hourly jobs](./hourly-jobs)),
-so **no backup runs on a deployed Worker until the trigger is added**. When it is, it is one cron, `0 * * * *`.
+::: warning A first tick without the key fails
+The backup is due once a day, from `backup_hour` (04:00 household time) until 6 hours after. A tick in that window
+without a key fails and writes nothing. It does **not** use the day up: the next hourly ticks try again, so setting the
+key within those hours still gives that night's backup. Past the window the night is lost (the next night is
+unaffected). A failed night looks like this: a failed invocation in the Worker's **Issues** with the text `Scheduled job
+failed: backup (BackupError: key_missing)`, a `failed@backup@...` line in the audit log (see
+[When a backup fails](#when-a-backup-fails)), and no new file in the bucket.
 :::
 
 ## Key custody
@@ -113,9 +135,13 @@ Make a folder outside the repository for the files (they hold your household's d
    ```
 
    ✅ You should see `Decrypted ... (readable by you only)`, the backup day, "Migrations in force then", and a list of
-   every table with its row count, ending in a total. **Write the list down**: step 7 compares against it. ❌ If you see "the
-   key is wrong, or the file is damaged", you used the wrong key or the file was changed: nothing was written. ❌ "The rows in
-   the file don't match its header" means the file is incomplete: nothing was written.
+   every table with its row count, ending in a total. **Check the printed day**: the line reads `Backup day <day> ... It
+matches the date in the file name (expected day <day>)`, with the day you picked in step 1. **Write the row list
+   down**: step 7 compares against it. ❌ If you see "the key is wrong, or the file is damaged", you used the wrong key or
+   the file was changed: nothing was written. ❌ "The file name says X but this genuine backup is for Y" means the file was
+   renamed or is another day's: nothing was written; go back to step 2. ❌ "The rows in the file don't match its header" means
+   the file is incomplete: nothing was written. If the file name has no date, the script says nothing checked the day:
+   compare the printed day with the one you meant.
 
 4. **Make a scratch database** and write its config (use your own team name; the audience tag isn't needed for this):
 
@@ -162,10 +188,15 @@ Make a folder outside the repository for the files (they hold your household's d
 
    ```sh
    npx wrangler d1 delete home-budget-restore-drill
-   rm ~/restore-drill/restore.sql ~/restore-drill/<day>.hbb apps/worker/restore-drill.generated.jsonc
+   rm ~/restore-drill/restore.sql ~/restore-drill/<day>.hbb
+   cd apps/worker
+   rm restore-drill.generated.jsonc
    ```
 
-   ✅ The database is gone from `npx wrangler d1 list`, and no file named `restore.sql` is left anywhere.
+   The last two lines run in the `apps/worker` folder (from the repository root, that is `cd apps/worker`): that is where
+   step 4 wrote the config file, which holds the scratch database's id. It is gitignored, but delete it anyway.
+   ✅ The database is gone from `npx wrangler d1 list`, and no file named `restore.sql` or
+   `restore-drill.generated.jsonc` is left anywhere.
 
 9. **Write down** the date, which backup you used and that it passed. A drill that nobody wrote down didn't happen.
 
@@ -230,7 +261,8 @@ Both are set by hand in the Cloudflare dashboard, once, by the account owner.
 
 A failed night shows up as an Issue (above) and as a line in the audit log.
 
-1. To read the last few failures, from `apps/worker`:
+1. To read the last few failures, from `apps/worker`. This is a **read-only** `SELECT` against the **live** database
+   (`--remote` means the real one): it changes nothing, so keep it exactly as written and don't swap in another statement:
 
    ```sh
    npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
@@ -249,18 +281,34 @@ A failed night shows up as an Issue (above) and as a line in the audit log.
 | `unsupported_value`  | A value of a kind the file format can't write (never seen).       | A code change is needed.                                                                                |
 | another error name   | R2 or D1 refused something (a permission, a quota, an outage).    | Check the Cloudflare status page and the Worker's logs; the next night tries again.                     |
 
-**A failed night is not retried that day** (the hourly runner records the slot as taken). Fix the cause; the next
-night's backup runs as usual. If you can't wait, take a manual export: `npx wrangler d1 export <database> --remote
---output=<file>` (a plaintext file: keep it as carefully as the household's data and delete it after).
+**A failed backup is tried again at each hourly tick**, until 6 hours after `backup_hour`: the hourly runner leaves the
+day unclaimed until the backup has succeeded, so fixing the cause inside that window still saves the night (the backup
+is safe to run twice: it checks for today's object first and never overwrites one). Every failed try is its own failed
+invocation (so up to seven Issues for one bad night) and its own `failed@backup@<slot>@<time>` line. Past the window the
+night is lost; the next night's backup runs as usual. If you can't wait, take a manual export:
+`npx wrangler d1 export <database> --remote --output=<file>` — that file is **plaintext**: keep it as carefully as the
+household's data and delete it after.
 
 ## What is checked, and what isn't
 
 - **Checked by tests:** the encryption (round trip, wrong key, every single byte changed, a short or cut-off file, a
-  fresh nonce each time); the names and the retention rules (14 and 8, only its own names, never a stray file, never a
+  fresh nonce each time); the compression (a gzip bomb is refused at the size cap) and the day being part of what is
+  authenticated (an edited day fails; a renamed or swapped file is named by the script); a failed backup being tried
+  again the next hour and the day claimed only once it worked (the other jobs claim first, as before); the names and the retention rules (14 and 8, only its own names, never a stray file, never a
   future-dated one); the whole job against a simulated bucket (one object per day, idempotent, weekly copy, nothing
   written with a missing or bad key, nothing deleted after a failed write, no key or row in the logs); the dump loading
   into a second empty database with identical rows; the decrypt script's refusals; this page's bucket names and the
   counts file against the code.
 - **Checked locally, once:** the drill above against the local simulation.
 - **Not checked:** anything against a real Cloudflare account (R2 write and conditional write, the real D1 file load, the
-  Issues automation, the billing alert), and that the hourly trigger fires.
+  Issues automation, the billing alert), that the hourly trigger fires, and a real household's size.
+
+## Known gaps
+
+- **Nothing tells you if the backup silently doesn't run.** The Issues alert needs something to fail. If the Cron Trigger
+  is removed, the Worker is deleted, or the dispatcher stops picking the job, no job fails and nothing is sent. The
+  job-health check that would notice is still a stub. Until it is real, **the monthly check** (look at the bucket for a
+  file dated today or yesterday, below) is the only detection.
+- The restore drill has not been run on a real account; the billing and Issues alerts are set by hand and checked by
+  nothing here; the monthly off-site copy is manual.
+- `audit_log` and `pull_log` grow without limit, and so does the dump (see [how big it gets](#how-big-it-gets)).

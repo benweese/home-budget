@@ -69,18 +69,23 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** the database is lost or corrupted (a bad migration, a bug, a deleted database, a lost or taken-over
   Cloudflare account) and the household's history goes with it.
-- **Current control:** a nightly backup of every data table, encrypted (AES-256-GCM, a fresh random nonce for every
-  object) with a key that is a Worker secret, into its own R2 bucket: 14 daily and 8 weekly copies, deleted only by
+- **Current control:** a nightly backup of every data table, compressed and encrypted (AES-256-GCM, a fresh random nonce
+  for every object, the backup's day authenticated so a file can't be passed off as another day's) with a key that is a
+  Worker secret, into its own R2 bucket: 14 daily and 8 weekly copies, deleted only by
   the backup's own naming scheme, never written unencrypted (a missing or bad key fails the job with a plain message
-  and writes nothing). Tests cover the encryption (wrong key, any changed byte), retention, idempotence and a dump
-  that loads into an empty database with identical rows. D1's own Time Travel (30 days on the paid plan) is a second
+  and writes nothing). Tests cover the encryption (wrong key, any changed byte, a changed or swapped day, a
+  decompression bomb), retention, idempotence, a failed try being repeated the next hour and a dump that loads into an
+  empty database with identical rows. D1's own Time Travel (30 days on the paid plan) is a second
   layer. Steps for the restore drill, the monthly off-site copy and the alerts are in the
   [runbook](../ops-runbook).
-- **Gap:** the restore drill has **not been run on a real account**; the hourly Cron Trigger that starts the job is not
-  in the generated config yet, so nothing runs on a deployed Worker; the billing alert (at $1) and the Worker-errors
-  alert are set by hand in the dashboard and are not checked by anything here; the backups and the database are in one
-  account, so the monthly off-site copy is manual; a failed night is not retried that day; a dump over 24 MiB is
-  refused until the job streams it.
+- **Gap:** the restore drill has **not been run on a real account**; the hourly Cron Trigger that starts the job is in
+  the generated config but has never been seen firing on a real account; the billing alert (at $1) and the
+  Worker-errors alert are set by hand in the dashboard and are not checked by anything here; the backups and the
+  database are in one account, so the monthly off-site copy is manual; **nothing alerts if the backup silently doesn't
+  run** (the job-health check is still a stub), so the monthly look at the bucket is the only detection; a failed
+  backup is retried for 6 hours after the backup hour and then the night is lost; a dump over 24 MiB is refused until
+  the job streams it, and the append-only `audit_log` and `pull_log` make the dump grow every day (a real household's
+  size is unmeasured).
 
 ## Backup key lost or leaked
 

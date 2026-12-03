@@ -13,6 +13,7 @@ import {
 	loadLastRuns,
 	runDueJobs,
 } from "../../src/jobs/dispatch.ts";
+import type { DueJob, JobKind } from "@home-budget/core";
 import { call, localBindings, refused, seedApi } from "../api/helpers.ts";
 
 seedApi();
@@ -246,9 +247,16 @@ describe("record shape", () => {
 			.where(and(eq(t.auditLog.tableName, JOB_RECORD_TABLE)));
 		expect(rows.length).toBeGreaterThan(5);
 		for (const row of rows) {
-			expect(row.recordId).toMatch(
-				/^((pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}|failed@(pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}|config-error@[a-z_]+@\d{4}-\d{2}-\d{2})$/,
-			);
+			// One of: a claim, a failure (a retried job's failure also names the tick), or a config error.
+			expect(
+				[
+					/^(pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}$/,
+					/^failed@(pull|job-health|backup)@\d{4}-\d{2}-\d{2}T\d{2}$/,
+					/^failed@backup@\d{4}-\d{2}-\d{2}T\d{2}@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+					/^config-error@[a-z_]+@\d{4}-\d{2}-\d{2}$/,
+				].some((shape) => shape.test(row.recordId)),
+				row.recordId,
+			).toBe(true);
 			expect(row.actorKind).toBe("system");
 			expect(["would-run", "dry-run", "failed", "config-error"]).toContain(row.action);
 		}
@@ -295,6 +303,155 @@ describe("a body that throws", () => {
 		const thrown = (): Promise<undefined> => Promise.reject("just a string with an account in it");
 		const other = await runDueJobs(db(), at("2027-01-17T13:00:00Z"), thrown);
 		expect(other.ran.find((r) => r.action === "failed")?.message).toBe("unknown error");
+	});
+});
+
+describe("a real backup that fails is tried again on a later tick, inside its catch-up window", () => {
+	const REAL: ReadonlySet<JobKind> = new Set<JobKind>(["backup"]);
+	// The backup hour is 04:00 from here on (an earlier test moved it); these tests use days in 2028.
+	beforeAll(() => setSetting(JOB_SETTING_KEYS.backupHour, "4", "2028-02-01"));
+	/** A body that throws for `failing` jobs and says what it did for the rest. */
+	const body =
+		(failing: readonly string[], calls: string[] = []) =>
+		(job: DueJob): Promise<string | undefined> => {
+			calls.push(job.job);
+			return failing.includes(job.job)
+				? Promise.reject(new Error("boom"))
+				: Promise.resolve(job.job === "backup" ? "Backup written (counts)." : undefined);
+		};
+	// New York is UTC-5 in March before the 14th: 14:00Z is 09:00 local, so the 04:00 backup slot is 5 hours old; 15:00Z is
+	// 10:00 local, exactly 6 hours late (the last tick it can still run); 16:00Z is 11:00, too late.
+	const backupLines = async (day: string) =>
+		(await lines()).filter((r) => r.recordId.includes(`backup@${day}T04`));
+
+	test("a failed backup does not claim its slot: the failure is recorded, the next hour's tick runs it, and that claims it", async () => {
+		const first = await runDueJobs(db(), at("2028-03-01T14:00:00Z"), body(["backup"]), REAL);
+		expect(first.ran.map((r) => [r.job.job, r.action])).toEqual([
+			["pull", "would-run"],
+			["job-health", "would-run"],
+			["backup", "failed"],
+		]);
+		expect((await backupLines("2028-03-01")).map((r) => [r.recordId, r.action])).toEqual([
+			["failed@backup@2028-03-01T04@2028-03-01T14:00:00.000Z", "failed"],
+		]);
+
+		const second = await runDueJobs(db(), at("2028-03-01T15:00:00Z"), body([]), REAL);
+		expect(second.ran.map((r) => [r.job.job, r.action, r.message])).toEqual([
+			["backup", "run", "Backup written (counts)."],
+		]);
+		expect(second.taken).toEqual([]); // it ran and claimed: nothing was "already taken"
+		expect((await backupLines("2028-03-01")).map((r) => [r.recordId, r.action])).toEqual([
+			["failed@backup@2028-03-01T04@2028-03-01T14:00:00.000Z", "failed"],
+			["backup@2028-03-01T04", "run"],
+		]);
+		// The claim says what the body reported, and that it was a real run.
+		const claim = (await backupLines("2028-03-01")).find((r) => r.recordId === "backup@2028-03-01T04");
+		expect(JSON.parse(claim?.after ?? "null")).toMatchObject({
+			job: "backup",
+			stub: false,
+			caughtUp: true,
+			message: "Backup written (counts).",
+		});
+
+		// Done for the day: later ticks run nothing.
+		const calls: string[] = [];
+		await runDueJobs(db(), at("2028-03-01T15:30:00Z"), body([], calls), REAL);
+		expect(calls).toEqual([]);
+	});
+
+	test("every failed try is recorded, once; the window ends 6 hours after the slot's hour, and a failure is not retried after it", async () => {
+		await runDueJobs(db(), at("2028-03-02T14:00:00Z"), body(["backup"]), REAL);
+		await runDueJobs(db(), at("2028-03-02T14:20:00Z"), body(["backup"]), REAL);
+		await runDueJobs(db(), at("2028-03-02T14:20:00Z"), body(["backup"]), REAL); // the same moment twice: one line
+		const last = await runDueJobs(db(), at("2028-03-02T15:00:00Z"), body(["backup"]), REAL);
+		expect(last.ran.map((r) => [r.job.job, r.action])).toEqual([["backup", "failed"]]);
+		const calls: string[] = [];
+		await runDueJobs(db(), at("2028-03-02T16:00:00Z"), body(["backup"], calls), REAL);
+		expect(calls).toEqual([]); // 11:00 local: 7 hours after the slot, out of the window
+		const rows = await backupLines("2028-03-02");
+		expect(rows.map((r) => r.recordId)).toEqual([
+			"failed@backup@2028-03-02T04@2028-03-02T14:00:00.000Z",
+			"failed@backup@2028-03-02T04@2028-03-02T14:20:00.000Z",
+			"failed@backup@2028-03-02T04@2028-03-02T15:00:00.000Z",
+		]);
+		expect(rows.every((r) => r.action === "failed")).toBe(true);
+		// The next day's slot is new and runs as usual.
+		const next = await runDueJobs(db(), at("2028-03-03T14:00:00Z"), body([]), REAL);
+		expect(next.ran.find((r) => r.job.job === "backup")?.action).toBe("run");
+	});
+
+	test("the failure line keeps only the error's class and code, like every other failure", async () => {
+		class KeyError extends Error {
+			override readonly name = "KeyError";
+			readonly code = "key_missing";
+		}
+		const result = await runDueJobs(
+			db(),
+			at("2028-03-04T14:00:00Z"),
+			() => Promise.reject(new KeyError("the key hunter2 is wrong")),
+			REAL,
+		);
+		expect(result.ran.find((r) => r.job.job === "backup")?.message).toBe("KeyError: key_missing");
+		const rows = JSON.stringify(await backupLines("2028-03-04"));
+		expect(rows).toContain("KeyError: key_missing");
+		expect(rows).not.toContain("hunter2");
+	});
+
+	test("nothing is claimed while the body runs, so a tick that dies mid-run leaves the slot free", async () => {
+		let during: string[] = [];
+		await runDueJobs(
+			db(),
+			at("2028-03-05T14:00:00Z"),
+			async (job) => {
+				if (job.job === "backup") during = (await backupLines("2028-03-05")).map((r) => r.recordId);
+				return undefined;
+			},
+			REAL,
+		);
+		expect(during).toEqual([]);
+		expect((await backupLines("2028-03-05")).map((r) => r.recordId)).toEqual(["backup@2028-03-05T04"]);
+	});
+
+	test("two ticks at once may both run the (idempotent) body, but the day is claimed once", async () => {
+		const calls: string[] = [];
+		const results = await Promise.all([
+			runDueJobs(db(), at("2028-03-08T13:00:00Z"), body([], calls), REAL), // 08:00 local (EST until the 14th)
+			runDueJobs(db(), at("2028-03-08T13:00:00Z"), body([], calls), REAL),
+		]);
+		expect(results.flatMap((r) => r.ran).filter((r) => r.job.job === "backup").length).toBeGreaterThanOrEqual(
+			1,
+		);
+		expect((await backupLines("2028-03-08")).map((r) => r.recordId)).toEqual(["backup@2028-03-08T04"]);
+	});
+
+	test("the other jobs keep claiming first: a failed pull is not retried, even when the backup is real", async () => {
+		const first = await runDueJobs(db(), at("2028-03-09T14:00:00Z"), body(["pull", "backup"]), REAL);
+		expect(first.ran.map((r) => [r.job.job, r.action])).toEqual([
+			["pull", "failed"],
+			["job-health", "would-run"],
+			["backup", "failed"],
+		]);
+		const calls: string[] = [];
+		const again = await runDueJobs(db(), at("2028-03-09T14:30:00Z"), body([], calls), REAL);
+		expect(again.ran.map((r) => r.job.job)).toEqual(["backup"]); // the pull's slot is taken (claim line + failure)
+		expect(calls).toEqual(["backup"]);
+	});
+
+	test("only the backup is retried, even when the pull is real too: a real pull still claims first", async () => {
+		const both: ReadonlySet<JobKind> = new Set<JobKind>(["pull", "backup"]);
+		await runDueJobs(db(), at("2028-03-06T14:00:00Z"), body(["pull", "backup"]), both);
+		const calls: string[] = [];
+		const again = await runDueJobs(db(), at("2028-03-06T14:30:00Z"), body([], calls), both);
+		expect(calls).toEqual(["backup"]); // the pull's slot stays taken; the backup's is free
+		expect(again.ran.map((r) => [r.job.job, r.action])).toEqual([["backup", "run"]]);
+	});
+
+	test("a stub backup (not real) is claimed first and never retried, as before", async () => {
+		const first = await runDueJobs(db(), at("2028-03-10T14:00:00Z"), body(["backup"]));
+		expect(first.ran.find((r) => r.job.job === "backup")?.action).toBe("failed");
+		const calls: string[] = [];
+		await runDueJobs(db(), at("2028-03-10T15:00:00Z"), body([], calls));
+		expect(calls).toEqual([]);
 	});
 });
 

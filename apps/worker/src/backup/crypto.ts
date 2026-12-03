@@ -1,61 +1,34 @@
 /**
- * The backup's encryption: AES-256-GCM with a fresh random nonce for every object. Pure (WebCrypto only, no imports), so
- * the Worker and the restore script (`scripts/backup-decrypt.mjs`) use this one file and can never drift apart.
+ * The backup's encryption: AES-256-GCM with a fresh random nonce for every object. Pure (WebCrypto only), so the Worker
+ * and the restore script (`scripts/backup-decrypt.mjs`) use this one file and can never drift apart.
  *
- * An encrypted object is `HBB1` (4 bytes, also authenticated as the associated data) + the 12 byte nonce + the ciphertext,
- * which ends with GCM's 16 byte tag. Any change to any byte makes decryption fail; nothing is ever returned for a wrong
- * key or a damaged object. A missing or bad key fails before anything is read or written: plaintext never leaves here.
+ * The dump is gzipped, then encrypted. An encrypted object is `HBB2` (4 bytes, the format and its version) + the backup's
+ * day as 10 characters (`YYYY-MM-DD`) + the 12 byte nonce + the ciphertext, which ends with GCM's 16 byte tag. The first
+ * 14 bytes (format and day) are also the authenticated "associated data": changing the day in the header, like any other
+ * byte, makes decryption fail, so an object can't be passed off as another day's by editing it. Renaming or swapping whole
+ * objects is caught the other way round: a caller that knows which day it expects (`expectedDay`, taken from the file or
+ * object name) is told when the authentic object is for another day.
  *
- * Errors are `BackupError`s with a short `code`. Their messages are fixed plain sentences: they never contain the key, a
- * value from the database or anything a caller passed in, so they are safe to log.
+ * Nothing is ever returned for a wrong key or a damaged object. A missing or bad key fails before anything is read or
+ * written: plaintext never leaves here. Errors are `BackupError`s (`errors.ts`): fixed plain sentences, no key, no data.
  */
+
+import { gunzip, gzip, MAX_DUMP_BYTES } from "./compress.ts";
+import { BackupError } from "./errors.ts";
+
+export { BackupError, problemText, type BackupErrorCode } from "./errors.ts";
 
 export const KEY_BYTES = 32;
 export const NONCE_BYTES = 12;
 export const TAG_BYTES = 16;
-/** The first four bytes of every encrypted backup: the format, version 1. */
-export const MAGIC = "HBB1";
+/** The first four bytes of every encrypted backup: the format, version 2 (gzipped dump, the day authenticated). */
+export const MAGIC = "HBB2";
+/** The day in the header: `YYYY-MM-DD`. */
+export const DAY_BYTES = 10;
+/** Format + day: the start of the object, and the associated data GCM authenticates. */
+export const HEADER_BYTES = MAGIC.length + DAY_BYTES;
 
-export type BackupErrorCode =
-	| "key_missing"
-	| "key_invalid"
-	| "not_a_backup"
-	| "wrong_key_or_damaged"
-	| "bucket_missing"
-	| "too_large"
-	| "table_list_changed"
-	| "unsupported_value";
-
-/** A plain sentence for each code: what went wrong and what to do. Never a value from the key or the data. */
-export function problemText(code: BackupErrorCode): string {
-	switch (code) {
-		case "key_missing":
-			return "No backup key is set (the BACKUP_KEY secret). Nothing was written.";
-		case "key_invalid":
-			return "The backup key (BACKUP_KEY) is not 32 random bytes written in base64, as `openssl rand -base64 32` prints. Nothing was written.";
-		case "not_a_backup":
-			return "This is not an encrypted backup from this app (the start of the file is wrong).";
-		case "wrong_key_or_damaged":
-			return "The backup could not be decrypted: the key is wrong, or the file is damaged or was changed.";
-		case "bucket_missing":
-			return "No backup bucket is connected to the Worker (the BACKUPS binding). Nothing was written.";
-		case "too_large":
-			return "The backup is bigger than this job allows, so nothing was written.";
-		case "table_list_changed":
-			return "The database has a table the backup does not know about, so nothing was written. Add it to the table list.";
-		case "unsupported_value":
-			return "The database holds a value of a kind the backup cannot write, so nothing was written.";
-	}
-}
-
-export class BackupError extends Error {
-	override readonly name = "BackupError";
-	readonly code: BackupErrorCode;
-	constructor(code: BackupErrorCode) {
-		super(problemText(code));
-		this.code = code;
-	}
-}
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/;
 
 // 32 bytes are 43 base64 characters plus one `=`. Standard alphabet only, no spaces inside.
 const KEY_TEXT = /^[A-Za-z0-9+/]{43}=$/;
@@ -74,7 +47,8 @@ export function parseKey(value: string | undefined): Uint8Array<ArrayBuffer> {
 const importKey = (value: string | undefined) =>
 	crypto.subtle.importKey("raw", parseKey(value), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 
-const MAGIC_BYTES = new TextEncoder().encode(MAGIC);
+const ENCODER = new TextEncoder();
+const MAGIC_BYTES = ENCODER.encode(MAGIC);
 
 /** A fresh random nonce from the platform's random source. */
 export function randomNonce(): Uint8Array<ArrayBuffer> {
@@ -82,50 +56,84 @@ export function randomNonce(): Uint8Array<ArrayBuffer> {
 }
 
 /**
- * Encrypts `plaintext` for storage. The key is checked first (a bad one throws before any work). `nonce` is for tests
- * only: the default is a fresh random one per call, and a nonce must never be reused with the same key.
+ * The day an object says it is for, or undefined when it isn't one of ours. Reads the header only: no key, and what it
+ * says is not trusted until `decryptBackup` has authenticated it.
+ */
+export function backupDay(data: Uint8Array): string | undefined {
+	// A shorter object yields a shorter day, which the pattern below refuses.
+	if (!MAGIC_BYTES.every((byte, i) => data.at(i) === byte)) return undefined;
+	const day = new TextDecoder().decode(data.slice(MAGIC_BYTES.length, HEADER_BYTES));
+	return DAY_TEXT.test(day) ? day : undefined;
+}
+
+/**
+ * Compresses and encrypts `plaintext` (the dump) for storage as the backup of `day`. The key is checked first (a bad one
+ * throws before any work). `nonce` is for tests only: the default is a fresh random one per call, and a nonce must never
+ * be reused with the same key.
  */
 export async function encryptBackup(
 	key: string | undefined,
+	day: string,
 	plaintext: Uint8Array,
 	nonce: () => Uint8Array = randomNonce,
 ): Promise<Uint8Array<ArrayBuffer>> {
 	const cryptoKey = await importKey(key);
+	if (!DAY_TEXT.test(day)) throw new RangeError("The day must be written YYYY-MM-DD.");
 	const iv = new Uint8Array(nonce());
 	if (iv.length !== NONCE_BYTES) throw new RangeError("The nonce must be 12 bytes.");
+	const header = ENCODER.encode(`${MAGIC}${day}`);
 	const sealed = new Uint8Array(
 		await crypto.subtle.encrypt(
-			{ name: "AES-GCM", iv, additionalData: MAGIC_BYTES },
+			{ name: "AES-GCM", iv, additionalData: header },
 			cryptoKey,
-			new Uint8Array(plaintext),
+			new Uint8Array(await gzip(plaintext)),
 		),
 	);
-	const out = new Uint8Array(MAGIC_BYTES.length + NONCE_BYTES + sealed.length);
-	out.set(MAGIC_BYTES, 0);
-	out.set(iv, MAGIC_BYTES.length);
-	out.set(sealed, MAGIC_BYTES.length + NONCE_BYTES);
+	const out = new Uint8Array(HEADER_BYTES + NONCE_BYTES + sealed.length);
+	out.set(header, 0);
+	out.set(iv, HEADER_BYTES);
+	out.set(sealed, HEADER_BYTES + NONCE_BYTES);
 	return out;
 }
 
-/** Decrypts an object `encryptBackup` made. Throws `not_a_backup`, or `wrong_key_or_damaged` for anything else wrong. */
+export interface DecryptOptions {
+	/** The day the caller expects (from the file or object name). An authentic object for another day is `day_mismatch`. */
+	readonly expectedDay?: string;
+	/** The most the dump may expand to (default {@link MAX_DUMP_BYTES}); more is `expands_too_large`. */
+	readonly maxBytes?: number;
+}
+
+/**
+ * Decrypts and decompresses an object `encryptBackup` made. Throws `not_a_backup`; `wrong_key_or_damaged` for anything
+ * wrong with the key, the header or the bytes; `day_mismatch` when it is genuine but for another day than `expectedDay`;
+ * `expands_too_large` / `bad_contents` for what is inside. Returns the dump and the (authenticated) day.
+ */
 export async function decryptBackup(
 	key: string | undefined,
 	data: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
+	options: DecryptOptions = {},
+): Promise<{ readonly day: string; readonly plain: Uint8Array }> {
 	const cryptoKey = await importKey(key);
-	const head = MAGIC_BYTES.length;
-	if (data.length < head + NONCE_BYTES + TAG_BYTES || !MAGIC_BYTES.every((byte, i) => data.at(i) === byte))
+	const day = backupDay(data);
+	if (day === undefined || data.length < HEADER_BYTES + NONCE_BYTES + TAG_BYTES)
 		throw new BackupError("not_a_backup");
-	const iv = data.slice(head, head + NONCE_BYTES);
+	let packed: Uint8Array;
 	try {
-		return new Uint8Array(
+		packed = new Uint8Array(
 			await crypto.subtle.decrypt(
-				{ name: "AES-GCM", iv, additionalData: MAGIC_BYTES },
+				{
+					name: "AES-GCM",
+					iv: data.slice(HEADER_BYTES, HEADER_BYTES + NONCE_BYTES),
+					additionalData: data.slice(0, HEADER_BYTES),
+				},
 				cryptoKey,
-				data.slice(head + NONCE_BYTES),
+				data.slice(HEADER_BYTES + NONCE_BYTES),
 			),
 		);
 	} catch {
 		throw new BackupError("wrong_key_or_damaged");
 	}
+	// Only an authenticated header is compared, so this names a swap and never a corrupted object.
+	if (options.expectedDay !== undefined && options.expectedDay !== day) throw new BackupError("day_mismatch");
+	return { day, plain: await gunzip(packed, options.maxBytes ?? MAX_DUMP_BYTES) };
 }

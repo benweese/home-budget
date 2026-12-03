@@ -4,12 +4,12 @@ One Cron Trigger fires every hour (UTC). It runs a small dispatcher that looks a
 starts whichever jobs are due. That is one of the five free-plan triggers, and clock changes are handled in one place,
 with tests.
 
-::: warning Built locally, not switched on
+::: warning Built and tested, never seen firing on a real account
 The dispatcher and its record are built and tested. The **backup** body is real (it writes an encrypted copy of the
 database to R2: see the [runbook](./ops-runbook)). The bank pull and the health check are still stubs that only write
-down what they would do: no bank calls, no network. The Cron Trigger itself is production setup and is not in any
-config yet (the local `wrangler.jsonc` stays local only), so nothing runs on a deployed Worker yet. When it is switched
-on it is one hourly cron, `0 * * * *`.
+down what they would do: no bank calls, no network. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
+generated config for both the demo and production, so a deploy starts it; it is not in the local `wrangler.jsonc`
+(`wrangler dev --test-scheduled` fires it by hand). It has not been seen firing on a real account.
 :::
 
 ## The jobs
@@ -67,7 +67,8 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
 - **The record is the audit log**, no new table: one system line per run, table `scheduled_job`, record id
   `<job>@<slot>`, details in the line. The newest line per job is what it last ran for. A slot is claimed with a
   conditional insert before its body runs, so two triggers at once run it once. A body that throws is recorded as a
-  `failed@<job>@<slot>` line (append-only; the claim line stays) and the rest of the tick still runs. A stub's claim
+  `failed@<job>@<slot>` line (append-only; the claim line stays) and the rest of the tick still runs. **The real backup
+  is the exception: it is claimed after it succeeds** (see below). A stub's claim
   line has action `would-run` (`dry-run` for a dry-run pull) and `stub: true`; a real body's has action `run` and
   `stub: false`.
 - **A failure is also reported.** After the whole tick has run, `scheduled` throws one error naming the failed jobs and
@@ -85,7 +86,14 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
 
 ## Known limits
 
-- The pull and health bodies are stubs. A failed run (the backup, today) is recorded and reported but not retried that
-  day (the next slot runs as usual); retry rules are settled when the real pull lands.
+- **A failed backup is tried again.** It runs first and claims its slot only on success (it is safe to run twice: one
+  `head` says "done" and its write never replaces an object), so a failure leaves the slot free and each later hourly
+  tick in the catch-up window (6 hours after the slot's hour) tries again. Each failed try leaves its own
+  `failed@backup@<slot>@<time>` line and fails its invocation, so one bad night can raise up to seven alerts. Two ticks
+  at once may both run it; one claim line lands. Past the window the night is lost. The stubs, and the real pull when it
+  lands, still claim first and are not retried (a bank pull is not something to repeat blindly: that rule is settled
+  with it).
+- The health body is a stub. Nothing alerts when the backup silently doesn't run (the trigger removed, the Worker
+  deleted): the job-health check that would notice is not built.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
 - The Settings page doesn't list the three new keys until it reads them; until then they are set as plain Settings rows.

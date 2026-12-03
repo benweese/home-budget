@@ -25,7 +25,8 @@ const dump = renderDump(
 		{ name: "settings", columns: ["key"], rows: [] },
 	],
 );
-const sealed = async (text = dump, key = KEY) => encryptBackup(key, new TextEncoder().encode(text));
+const sealed = async (text = dump, key = KEY, day = "2026-12-03") =>
+	encryptBackup(key, day, new TextEncoder().encode(text));
 
 /** In-memory files, so the refusals are tested without a disk. */
 function memory(files: Record<string, Uint8Array>) {
@@ -166,6 +167,69 @@ describe("decryptFile", () => {
 	});
 });
 
+describe("the day is bound into the file", () => {
+	test("a file name with the right date: the day is checked and the report says so", async () => {
+		const { io } = memory({ "2026-12-03.hbb": await sealed() });
+		const result = await decryptFile(["2026-12-03.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.exitCode).toBe(0);
+		expect(result.messages.join("\n")).toContain(
+			"matches the date in the file name (expected day 2026-12-03)",
+		);
+	});
+
+	test("a date anywhere in the name counts, in a folder path too, and only the last part of the path is read", async () => {
+		const { io } = memory({ "/home/me/2026-01-01/backup-2026-12-03.hbb": await sealed() });
+		const ok = await decryptFile(
+			["/home/me/2026-01-01/backup-2026-12-03.hbb", "o.sql"],
+			{ BACKUP_KEY: KEY },
+			io,
+		);
+		expect(ok.exitCode).toBe(0);
+		// A folder with a date and a file name without one: nothing to check, and the report says so.
+		const none = memory({ "/home/me/2026-01-01/latest.hbb": await sealed() });
+		const result = await decryptFile(
+			["/home/me/2026-01-01/latest.hbb", "o.sql"],
+			{ BACKUP_KEY: KEY },
+			none.io,
+		);
+		expect(result.exitCode).toBe(0);
+		expect(result.messages.join("\n")).toContain("The file name has no date, so nothing checked it");
+	});
+
+	test("a genuine backup under another day's name is refused, with both days named, and nothing is written", async () => {
+		const { io, written } = memory({ "2026-12-04.hbb": await sealed() }); // the 3rd's backup, named as the 4th
+		const result = await decryptFile(["2026-12-04.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toContain(
+			"The file name says 2026-12-04 but this genuine backup is for 2026-12-03",
+		);
+		expect(written.size).toBe(0);
+	});
+
+	test("the day in the dump must be the day it is sealed for", async () => {
+		const { io, written } = memory({ "in.hbb": await sealed(dump, KEY, "2026-12-05") });
+		const result = await decryptFile(["in.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toContain("sealed for 2026-12-05 but its dump says 2026-12-03");
+		expect(written.size).toBe(0);
+	});
+
+	test("a backup that expands past the cap is refused plainly and nothing is written", async () => {
+		const { io, written } = memory({ "in.hbb": await sealed("x".repeat(30 * 1024 * 1024)) });
+		const result = await decryptFile(["in.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.exitCode).toBe(1);
+		expect(result.messages.join(" ")).toMatch(/expands to more than this app ever writes/);
+		expect(written.size).toBe(0);
+	});
+
+	test("the old format (HBB1) is not a backup any more", async () => {
+		const old = new TextEncoder().encode("HBB1" + "x".repeat(60));
+		const { io } = memory({ "in.hbb": old });
+		const result = await decryptFile(["in.hbb", "out.sql"], { BACKUP_KEY: KEY }, io);
+		expect(result.messages.join(" ")).toMatch(/not an encrypted backup/);
+	});
+});
+
 describe("the command line (real files, in a temporary folder)", () => {
 	const dir = mkdtempSync(path.join(tmpdir(), "backup-decrypt-"));
 	afterAll(() => {
@@ -199,6 +263,18 @@ describe("the command line (real files, in a temporary folder)", () => {
 		});
 		expect(result.status).toBe(0);
 		expect(readFileSync(path.join(dir, "rel.sql"), "utf8")).toBe(dump);
+	});
+
+	test("a renamed file exits 1 with both days named and leaves no output file", async () => {
+		const input = path.join(dir, "2026-12-09.hbb");
+		const output = path.join(dir, "renamed.sql");
+		writeFileSync(input, await sealed());
+		const result = run([input, output], { BACKUP_KEY: KEY });
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain(
+			"The file name says 2026-12-09 but this genuine backup is for 2026-12-03",
+		);
+		expect(existsSync(output)).toBe(false);
 	});
 
 	test("the wrong key exits 1 and leaves no output file", async () => {

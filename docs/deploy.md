@@ -16,8 +16,10 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
 - **`apps/worker/wrangler.generated.jsonc`** is for a deployment. `npm run config:generate` writes it from three
   settings. It sets two variables, `TEAM_DOMAIN` and `POLICY_AUD`, and never `AUTH_MODE` or `NOW_OVERRIDE`, so every
   login is verified against Cloudflare Access and the dev routes and the clock override stay off. Tests keep that true.
-  It also binds the nightly backup's R2 bucket as `BACKUPS` and turns on Workers Issues (error alerts). It holds no
-  secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 9).
+  It also binds the nightly backup's R2 bucket as `BACKUPS`, turns on Workers Issues (error alerts) and sets one hourly
+  Cron Trigger (`0 * * * *`, UTC) in both modes. The demo gets it too: it is the one place the backup and the restore drill
+  run on a real bucket and database before production. It holds no
+  secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 5).
 
 | Setting          | What it is                                                      | The generator refuses when                                                       |
 | ---------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -72,7 +74,7 @@ the placeholders they are: type your own values on your own computer.
 
 3. Create the bucket the nightly backup writes to (R2 may need switching on for the account first, in the dashboard's
    R2 object storage page; **unconfirmed**). Use the name for the mode you deploy, from the table above, and Standard storage. The
-   deploy in step 8 fails if the bucket isn't there:
+   deploy in step 9 fails if the bucket isn't there:
 
    ```sh
    npx wrangler r2 bucket create home-budget-demo-backups --storage-class Standard
@@ -88,7 +90,28 @@ the placeholders they are: type your own values on your own computer.
      npm run config:generate -w @home-budget/worker -- --mode demo
    ```
 
-5. Build the app for the API, from the repository root. The default build runs on in-memory mock data and talks to
+5. Set the backup's encryption key, **before the first deploy**. Make 32 random bytes in base64, **put the result in
+   your password manager before you go on** (lose it and every backup is unreadable; see the
+   [runbook](./ops-runbook#key-custody)), then give it to the Worker and paste it when asked. Don't type it into the
+   command line, a file in the repository or a chat:
+
+   ```sh
+   openssl rand -base64 32
+   npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc
+   ```
+
+   Why before the deploy: the generated config carries the hourly Cron Trigger, so the first deploy starts it, and a tick
+   in the backup's window (04:00 to 10:00 household time) without a key fails. Whether `wrangler secret put` works for a
+   Worker that doesn't exist yet is **unconfirmed** (a documentation search found nothing either way). If it refuses or
+   asks to create the Worker, you have two choices: let it, or skip this step, deploy (step 9) and run the same
+   `secret put` straight away. A miss costs at most one night, and only if the key is set more than 6 hours after
+   the backup hour: a failed tick leaves the day free, and the next hourly ticks try again. A failed night shows up as
+   a failed invocation in the Worker's Issues (`Scheduled job failed: backup (BackupError: key_missing)`), a
+   `failed@backup@...` line in the audit log and no new file in the bucket. Until the key is set the backup writes
+   nothing: it never writes an unencrypted copy. The [runbook](./ops-runbook#setting-it-up-once) has the rest (the
+   restore drill, alerts, the monthly off-site copy).
+
+6. Build the app for the API, from the repository root. The default build runs on in-memory mock data and talks to
    no server, so it would look fine and prove nothing. Then go to the Worker folder for the rest:
 
    ```sh
@@ -100,19 +123,19 @@ the placeholders they are: type your own values on your own computer.
    `dist`; the source is public anyway. "Source maps left out" in the modes section covers only the Worker's own
    upload.
 
-6. Create the tables (it asks you to confirm):
+7. Create the tables (it asks you to confirm):
 
    ```sh
    npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc
    ```
 
-7. Load the fictional household:
+8. Load the fictional household:
 
    ```sh
    node scripts/write-seed-sql.mjs && npx wrangler d1 execute DB --remote --file=.wrangler/seed.sql -c wrangler.generated.jsonc
    ```
 
-8. Deploy:
+9. Deploy:
 
    ```sh
    npx wrangler deploy -c wrangler.generated.jsonc
@@ -121,20 +144,6 @@ the placeholders they are: type your own values on your own computer.
    Until step 11 is done nobody can sign in: the Worker answers 401 everywhere except `/api/health`.
    Until step 10 the app's static files (no household data) are public on the Worker's own address; the API
    already answers 401 without a valid Access token.
-
-9. Set the backup's encryption key. Make 32 random bytes in base64, **put the result in your password manager before
-   you go on** (lose it and every backup is unreadable; see the [runbook](./ops-runbook#key-custody)), then give it to
-   the Worker and paste it when asked. Don't type it into the command line, a file in the repository or a chat:
-
-   ```sh
-   openssl rand -base64 32
-   npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc
-   ```
-
-   Until it is set the nightly backup fails with a plain message and writes nothing: it never writes an unencrypted
-   copy. Whether `secret put` works before a Worker's first deploy isn't checked here, which is why it comes after the
-   deploy. The nightly job also needs the hourly Cron Trigger, which the generated config doesn't set yet: see the
-   [runbook](./ops-runbook#setting-it-up-once) for the rest (the restore drill, alerts, the monthly off-site copy).
 
 10. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
     Protect this Worker behind Access. Set who may sign in in the policy it creates.
@@ -179,16 +188,19 @@ the placeholders they are: type your own values on your own computer.
     dashboard shows the household. ✅ In the browser's network tab the page's requests go to `/api/...` (a mock
     build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
 
-Deploying again later: step 4 (only if a setting changed), the build in step 5, then step 8. The bucket (step 3) and
-the key (step 9) are one-time.
+Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9. The bucket (step 3) and
+the key (step 5) are one-time.
 
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
   the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` and `BACKUPS` bindings) match
-  `wrangler.jsonc`; no secret is in a generated file;
+  `wrangler.jsonc`; the Cron Trigger is in both modes' generated files and not in `wrangler.jsonc`; no secret is in a
+  generated file;
   and a Worker with only the generated variables answers `/api/dev/*` with 404 and refuses an `X-Now` header.
 - **Not checked:** the Access policy itself (who may sign in, MFA) lives in Cloudflare, and the commands above were
   checked against `wrangler --help`, not run against an account in this repository's tests. The backup bucket and key
-  steps (3 and 9) are the same: the bucket and secret commands come from `wrangler --help`, and the restore drill that
-  proves a backup can be read back has not been run on a real account ([runbook](./ops-runbook)).
+  steps (3 and 5) are the same: the bucket and secret commands come from `wrangler --help`, that a secret can be set
+  before a Worker's first deploy is unconfirmed, that the hourly trigger fires on a real account has not been seen, and
+  the restore drill that proves a backup can be read back has not been run on a real account
+  ([runbook](./ops-runbook)).

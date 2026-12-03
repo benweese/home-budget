@@ -214,6 +214,7 @@ describe("buildConfig", () => {
 			vars: { TEAM_DOMAIN: TEAM, POLICY_AUD: AUD },
 			d1_databases: [{ binding: "DB", database_id: UUID, migrations_dir: "migrations" }],
 			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-demo-backups" }],
+			triggers: { crons: ["0 * * * *"] },
 		});
 	});
 
@@ -278,6 +279,13 @@ describe("buildConfig", () => {
 		},
 	);
 
+	test.each([demo, production])(
+		"$mode: one hourly Cron Trigger (the dispatcher decides what is due), in both modes so the demo can run the restore drill",
+		(inputs) => {
+			expect(buildConfig(inputs).triggers).toEqual({ crons: ["0 * * * *"] });
+		},
+	);
+
 	test("the two modes never share a backup bucket", () => {
 		expect(buildConfig(demo).r2_buckets).not.toEqual(buildConfig(production).r2_buckets);
 	});
@@ -316,6 +324,7 @@ describe("buildConfig", () => {
 			"migrations",
 			"BACKUPS",
 			"home-budget-backups",
+			"0 * * * *",
 		]);
 		// And each input appears exactly once.
 		const text = JSON.stringify(buildConfig(inputs));
@@ -346,6 +355,10 @@ describe("the fixed parts stay in step with the local wrangler.jsonc", () => {
 			d1_databases: [{ binding: "DB", migrations_dir: "migrations" }],
 			r2_buckets: [{ binding: "BACKUPS" }],
 		});
+	});
+
+	test("the Cron Trigger is deployed wiring only: the local file has none (wrangler dev --test-scheduled fires it by hand)", () => {
+		expect(local).not.toHaveProperty("triggers");
 	});
 
 	test("the local file is the one with the dev switches, the generated one never has them", () => {

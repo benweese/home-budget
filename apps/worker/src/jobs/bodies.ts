@@ -44,6 +44,13 @@ export const runStubBody: JobBody = () => Promise.resolve(undefined);
 /** The jobs whose body does real work in a given set of bodies. Stubs only say what they would do. */
 export const NO_REAL_JOBS: ReadonlySet<JobKind> = new Set<JobKind>();
 
+/**
+ * The real jobs that may run again after a failure: the dispatcher does not claim their slot until they have succeeded, so
+ * a later tick inside the catch-up window tries again. Only for a body that is safe to run twice (the backup: one `head`
+ * says "done", and its write never replaces an object). Every other job claims its slot first and is not retried.
+ */
+export const RETRY_AFTER_FAILURE: ReadonlySet<JobKind> = new Set<JobKind>(["backup"]);
+
 export interface LiveBodies {
 	readonly run: JobBody;
 	/** The jobs `run` really does (the others are stubs). */

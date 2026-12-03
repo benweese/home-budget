@@ -34,7 +34,7 @@ describe("the hourly trigger runs the real backup", () => {
 		expect(JSON.parse(claim?.after ?? "null")).toMatchObject({
 			job: "backup",
 			stub: false,
-			message: "Writing the nightly backup.",
+			message: expect.stringMatching(/^Backup written for 2027-02-10: /) as unknown,
 		});
 		// The bank pull and the health check are still stubs, recorded as such.
 		const pull = rows.find((r) => r.recordId === "pull@2027-02-10T09");
@@ -48,12 +48,13 @@ describe("the hourly trigger runs the real backup", () => {
 		const backup = result.ran.find((r) => r.job.job === "backup");
 		expect(backup?.action).toBe("run");
 		expect(backup?.message).toMatch(
-			/^Backup written for 2027-02-15: \d+ tables, \d+ rows, \d+ bytes encrypted/,
+			/^Backup written for 2027-02-15: \d+ tables, \d+ rows, \d+ bytes of dump, \d+ bytes stored/,
 		);
 		const stored = await env.BACKUPS.get("backups/daily/2027-02-15.hbb");
-		const plain = await decryptBackup(
+		const { plain } = await decryptBackup(
 			TEST_BACKUP_KEY,
 			new Uint8Array((await stored?.arrayBuffer()) ?? new ArrayBuffer(0)),
+			{ expectedDay: "2027-02-15" },
 		);
 		expect(readManifest(new TextDecoder().decode(plain))).toMatchObject({
 			day: "2027-02-15",
@@ -87,7 +88,9 @@ describe("a backup that can't be written", () => {
 		);
 		expect(await objects()).toEqual(before);
 		const rows = await lines();
-		const failed = rows.find((r) => r.recordId === "failed@backup@2027-02-16T04");
+		// A failed backup does not claim its slot (it is tried again the next hour); the failure line names the tick.
+		expect(rows.some((r) => r.recordId === "backup@2027-02-16T04")).toBe(false);
+		const failed = rows.find((r) => r.recordId === "failed@backup@2027-02-16T04@2027-02-16T14:00:00.000Z");
 		expect(failed?.action).toBe("failed");
 		expect(JSON.parse(failed?.after ?? "null")).toMatchObject({
 			job: "backup",
@@ -123,14 +126,36 @@ describe("a backup that can't be written", () => {
 		);
 	});
 
-	test("the failed night is not retried that day, and the next night's backup works once the key is fixed", async () => {
+	test("a failed tick is retried the next hour: fixing the key within the window saves that night's backup", async () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		await expect(
 			tick("2027-02-19T14:00:00Z", { ...localBindings(), BACKUP_KEY: undefined }),
 		).rejects.toThrow();
-		await tick("2027-02-19T15:00:00Z", { ...localBindings(), BACKUP_KEY: TEST_BACKUP_KEY });
 		expect(await objects()).not.toContain("backups/daily/2027-02-19.hbb");
-		await tick("2027-02-20T14:00:00Z");
-		expect(await objects()).toContain("backups/daily/2027-02-20.hbb");
+		await tick("2027-02-19T15:00:00Z", { ...localBindings(), BACKUP_KEY: TEST_BACKUP_KEY });
+		expect(await objects()).toContain("backups/daily/2027-02-19.hbb");
+		// And it is done for the day.
+		const claims = (await lines()).filter((r) => r.recordId === "backup@2027-02-19T04");
+		expect(claims).toHaveLength(1);
+	});
+
+	test("a key fixed after the window (6 hours after the slot) waits for the next night", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		await expect(
+			tick("2027-02-21T14:00:00Z", { ...localBindings(), BACKUP_KEY: undefined }),
+		).rejects.toThrow();
+		await tick("2027-02-21T16:00:00Z", { ...localBindings(), BACKUP_KEY: TEST_BACKUP_KEY }); // 11:00 local
+		expect(await objects()).not.toContain("backups/daily/2027-02-21.hbb");
+		await tick("2027-02-22T14:00:00Z");
+		expect(await objects()).toContain("backups/daily/2027-02-22.hbb");
+	});
+
+	test("every failed hour is a failed invocation (so an alert can fire), and a failure inside the retry never stops the other jobs", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const bindings = { ...localBindings(), BACKUP_KEY: undefined };
+		await expect(tick("2027-02-23T14:00:00Z", bindings)).rejects.toThrow("backup (BackupError: key_missing)");
+		await expect(tick("2027-02-23T15:00:00Z", bindings)).rejects.toThrow("backup (BackupError: key_missing)");
+		const failures = (await lines()).filter((r) => r.recordId.startsWith("failed@backup@2027-02-23T04@"));
+		expect(failures).toHaveLength(2);
 	});
 });

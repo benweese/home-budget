@@ -213,20 +213,24 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   only say what they would do (no SimpleFIN, no network). `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
-  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad
+  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. The
+  real backup (`RETRY_AFTER_FAILURE` in `bodies.ts`) is the exception: it runs first and claims on success, so a failure
+  leaves the slot free for the next hourly tick in the catch-up window (failures are `failed@backup@<slot>@<time>`). A bad
   Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
 - `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role) unless `NOW_OVERRIDE=allowed`;
   400 when the moment is more than 6 hours from the real time.
-- The Cron Trigger is production wiring and is not in `wrangler.jsonc`; when it is added it is `0 * * * *`.
+- The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
+  compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.
 - `scheduled` runs `liveBodies(env)` (the real backup) and, once the tick is done, throws one error naming any failed jobs
   and their codes, so Workers Issues sees a failed invocation. `POST /api/dev/run-jobs` stays all stubs (never the bucket).
 
 ## Nightly backup (`src/backup/`, `docs/ops-runbook.md`, ADR 0019)
 
-- **Files:** `crypto.ts` (AES-GCM, `BackupError` + its plain messages; no imports, because `scripts/backup-decrypt*` runs it in
-  Node) · `names.ts` (keys, the keep counts, `selectDeletions`: only its own names) · `format.ts` (the SQL text, no imports but
-  `crypto.ts`) · `tables.ts` (`DUMP_TABLES` from the schema's `TABLES`) · `dump.ts` (`readTables`: one `batch()`) · `run.ts` (the job:
+- **Files:** `crypto.ts` (AES-GCM; the object is `HBB2` + day + nonce + ciphertext, header = the authenticated data; imports
+  only `compress.ts` and `errors.ts`, because `scripts/backup-decrypt*` runs it in Node) · `compress.ts` (gzip, and gunzip with a
+  size cap) · `errors.ts` (`BackupError` + its plain messages) · `names.ts` (keys, the keep counts, `selectDeletions`: only its own names) · `format.ts` (the SQL text, no imports but
+  `compress.ts` / `errors.ts`) · `tables.ts` (`DUMP_TABLES` from the schema's `TABLES`) · `dump.ts` (`readTables`: one `batch()`) · `run.ts` (the job:
   key check first, then head/dump/encrypt/put/weekly/retention). `jobs/bodies.ts` wires it in.
 - **Bindings:** `BACKUPS` (R2, in `wrangler.jsonc` and the generated config) and the **secret** `BACKUP_KEY` (32 random bytes
   in base64): never in a config file; locally in a git-ignored `.dev.vars`. A missing or bad key (or no bucket) throws

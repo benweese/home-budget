@@ -7,14 +7,17 @@
  *   history and process lists. Any option, and any argument beyond the two file names, is refused, and the refusal
  *   never repeats it.
  * - The decryption is the Worker's own (`src/backup/crypto.ts`): a wrong key or a changed byte fails, and nothing is
- *   written.
+ *   written. The dump is gzipped inside; it is expanded here with a cap (a small file can't fill your memory).
+ * - The day is bound into the file: when the input's file name holds a date (`2026-12-03.hbb`), that day is the one
+ *   expected, and a genuine backup for another day (a renamed or swapped file) is refused with both days named. The day
+ *   in the dump's own header must also match the day the file is sealed for.
  * - Before writing, the rows in the file are counted against the header's counts, table by table: a file that doesn't
  *   add up is refused.
  * - It never overwrites a file, and the output is readable by its owner only (the file is your household's data).
  * - It prints the day, the migrations and the row counts: never a row.
  */
 
-import { BackupError, decryptBackup, problemText } from "../src/backup/crypto.ts";
+import { BackupError, backupDay, decryptBackup, problemText } from "../src/backup/crypto.ts";
 import { readManifest } from "../src/backup/format.ts";
 
 export interface DecryptIo {
@@ -60,6 +63,12 @@ function plainFileError(error: unknown, action: "read" | "write", file: string):
 	}
 }
 
+/** The date in a file's name (`2026-12-03.hbb`, `/x/backup-2026-12-03.hbb`), or undefined when it has none. */
+function dayInName(file: string): string | undefined {
+	const name = file.split(/[\\/]/).at(-1) ?? "";
+	return /(\d{4}-\d{2}-\d{2})/.exec(name)?.[1];
+}
+
 /** Rows per table actually in the file: its `INSERT INTO "<table>"` lines. */
 function countInserts(text: string): Map<string, number> {
 	const counts = new Map<string, number>();
@@ -91,16 +100,22 @@ export async function decryptFile(
 		return refuse(plainFileError(error, "read", input));
 	}
 
+	const expectedDay = dayInName(input);
 	let plain: Uint8Array;
+	let day: string;
 	try {
-		plain = await decryptBackup(env["BACKUP_KEY"], data);
+		({ plain, day } = await decryptBackup(env["BACKUP_KEY"], data, {
+			...(expectedDay === undefined ? {} : { expectedDay }),
+		}));
 	} catch (error) {
 		if (error instanceof BackupError) {
 			const extra = error.code === "key_missing" ? USAGE : [];
 			const message =
 				error.code === "not_a_backup"
 					? `${input} is not an encrypted backup from this app (the start of the file is wrong).`
-					: problemText(error.code);
+					: error.code === "day_mismatch"
+						? `The file name says ${expectedDay ?? "a day"} but this genuine backup is for ${backupDay(data) ?? "another day"}: the file was renamed or swapped. Nothing was written.`
+						: problemText(error.code);
 			return refuse(message, ...extra);
 		}
 		throw error;
@@ -112,6 +127,8 @@ export async function decryptFile(
 		return refuse(
 			"The file decrypted, but it is not a dump from this app (its header is missing). Nothing was written.",
 		);
+	if (manifest.day !== day)
+		return refuse(`The backup is sealed for ${day} but its dump says ${manifest.day}. Nothing was written.`);
 	const inFile = countInserts(text);
 	const problems = manifest.tables
 		.filter((table) => (inFile.get(table.name) ?? 0) !== table.rows)
@@ -137,7 +154,11 @@ export async function decryptFile(
 		exitCode: 0,
 		messages: [
 			`Decrypted ${input} to ${output} (readable by you only). It holds your household's data: don't commit or share it, and delete it when the drill is done.`,
-			`Backup day ${manifest.day}, made ${manifest.createdAt}.`,
+			`Backup day ${manifest.day}, made ${manifest.createdAt}. ${
+				expectedDay === undefined
+					? "The file name has no date, so nothing checked it: make sure this is the day you meant."
+					: `It matches the date in the file name (expected day ${expectedDay}).`
+			}`,
 			`Migrations in force then: ${manifest.migrations.length === 0 ? "not recorded" : String(manifest.migrations.length)}.`,
 			"Rows per table (the restore must show the same):",
 			...manifest.tables.map((table) => `  ${table.name.padEnd(width)}  ${String(table.rows)}`),

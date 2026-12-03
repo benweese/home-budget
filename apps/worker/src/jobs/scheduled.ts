@@ -1,7 +1,7 @@
 /**
  * The Cron Trigger entry point. Cloudflare calls `scheduled` once an hour (UTC) with the moment it was due
- * (`scheduledTime`); everything else is `runDueJobs`. The trigger itself is production wiring and isn't set up here
- * (`wrangler.jsonc` is local only): when it is, it is a single hourly cron, `0 * * * *`.
+ * (`scheduledTime`); everything else is `runDueJobs`. The trigger is one hourly cron, `0 * * * *`, set in the generated
+ * config for both modes (`scripts/generate-config-lib.ts`); the local `wrangler.jsonc` has none.
  *
  * A job that failed is already in the audit log; it is also thrown once the whole tick is done, so the invocation counts
  * as failed in Cloudflare's error monitoring (Workers Issues) and Ben hears about a backup that didn't happen. The
