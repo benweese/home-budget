@@ -45,6 +45,9 @@ import {
 	type AddEntryRequest,
 	type AddEntryResult,
 	type AddTransactionResult,
+	type EditTransactionResult,
+	type LedgerChangeUndoResult,
+	type RemoveTransactionResult,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
 	type DataSource,
@@ -208,6 +211,18 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
 
 		undoTransaction: (): Promise<UndoResult> => Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		editTransaction: (): Promise<EditTransactionResult> =>
+			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		setPrivate: (): Promise<EditTransactionResult> =>
+			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		removeTransaction: (): Promise<RemoveTransactionResult> =>
+			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		undoLedgerChange: (): Promise<LedgerChangeUndoResult> =>
+			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
 
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>
 			call(async () =>

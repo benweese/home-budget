@@ -205,6 +205,19 @@ describe("the Lynx Ledger (no endpoint on the Worker yet)", () => {
 			() => source.ledgerSnapshot(),
 			() => source.addTransaction(asked),
 			() => source.undoTransaction("entry-x", "press-ledger-0002"),
+			() =>
+				source.editTransaction({
+					entryId: "entry-x",
+					amountText: "1",
+					note: "x",
+					date: "2026-12-03",
+					status: "charged",
+					private: false,
+					requestId: "press-ledger-0003",
+				}),
+			() => source.setPrivate({ entryId: "entry-x", private: true, requestId: "press-ledger-0004" }),
+			() => source.removeTransaction({ entryId: "entry-x", requestId: "press-ledger-0005" }),
+			() => source.undoLedgerChange("undo-x", "press-ledger-0006"),
 		];
 		for (const attempt of attempts) {
 			const error: unknown = await attempt().then(

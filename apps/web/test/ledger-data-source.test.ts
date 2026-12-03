@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { ledgerView, parseIsoDate, PRIVATE_DESCRIPTION, type LedgerAddRequest } from "@home-budget/core";
+import {
+	LEDGER_AUDIT_NOTES,
+	ledgerView,
+	parseIsoDate,
+	PRIVATE_DESCRIPTION,
+	type LedgerAddRequest,
+} from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
-import { createMockDataSource } from "../src/data/mock-data-source.ts";
-import { DataSourceError, LEDGER_UNDONE_MESSAGE } from "../src/data/data-source.ts";
+import { createMockDataSource, LEDGER_UNDO_STALE } from "../src/data/mock-data-source.ts";
+import {
+	DataSourceError,
+	LEDGER_UNDONE_MESSAGE,
+	type EditTransactionRequest,
+} from "../src/data/data-source.ts";
 
 // The mock's Lynx Ledger: what each switch shows, who sees what, and that every page reads one store.
 
@@ -232,5 +242,352 @@ describe("the ledger and the other pages' writes", () => {
 		const before = (await source.ledgerSnapshot()).ledger.moves.length;
 		await source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 100 });
 		expect((await source.ledgerSnapshot()).ledger.moves).toHaveLength(before + 1);
+	});
+});
+
+// Edit, Private, remove and their Undo on the mock (the contract tests run the same promises on any source).
+
+const entryNamed = async (source: ReturnType<typeof createMockDataSource>, note: string, date: string) => {
+	const found = (await source.ledgerSnapshot()).ledger.entries.find(
+		(e) => e.note === note && e.date === date,
+	);
+	if (found === undefined) throw new Error(`no ${note} on ${date}`);
+	return found;
+};
+const editOf = (id: string, over: Partial<EditTransactionRequest> = {}): EditTransactionRequest => ({
+	entryId: id,
+	amountText: "32.10",
+	note: "Lurch Hardware",
+	date: "2026-12-03",
+	envelopeId: "shopping",
+	status: "charged",
+	private: false,
+	requestId: `edit-${id}`,
+	...over,
+});
+const statusOn = async (source: ReturnType<typeof createMockDataSource>, id: string) => {
+	const snapshot = await source.ledgerSnapshot();
+	return {
+		entry: snapshot.ledger.entries.find((e) => e.id === id),
+		facts: snapshot.entryFacts.find((f) => f.entryId === id),
+	};
+};
+
+describe("editing a household transaction", () => {
+	it("saves the change, shows it on the ledger, and a hand-set Posted stays unconfirmed (not locked)", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const result = await source.editTransaction(
+			editOf(hardware.id, { amountText: "35.00", status: "posted" }),
+		);
+		expect(result.ok).toBe(true);
+		const { entry, facts } = await statusOn(source, hardware.id);
+		expect(entry).toMatchObject({ amountCents: -3_500, status: "posted" });
+		expect(facts).toMatchObject({ confirmed: false, source: "typed" });
+		const view = ledgerView(await source.ledgerSnapshot(), source.now());
+		const shown = view.columns.flatMap((c) => c.entries).find((e) => e.id === hardware.id);
+		expect(shown).toMatchObject({ amountText: "-$35.00", awaitingBank: true, lock: false });
+	});
+
+	it("moves the balances: the day it left and the day it landed on", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const at = async (key: string) =>
+			ledgerView(await source.ledgerSnapshot(), source.now(), parseIsoDate("2026-12-04")).columns.find(
+				(c) => c.key === key,
+			)?.end?.cents ?? 0;
+		const before = await at("2026-12-04");
+		await source.editTransaction(editOf(hardware.id, { date: "2026-12-04" }));
+		expect(await at("2026-12-04")).toBe(before - 3_210);
+	});
+
+	it("keeps the bank's amount on a bank row, and lets a Pending one be set back to Charged by hand", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const roost = await entryNamed(source, "The Raven's Roost", "2026-12-02");
+		const result = await source.editTransaction(
+			editOf(roost.id, {
+				amountText: "1.00",
+				note: "The Raven's Roost",
+				date: "2026-12-02",
+				envelopeId: "eatingout",
+				status: "charged",
+			}),
+		);
+		expect(result.ok).toBe(true);
+		expect((await statusOn(source, roost.id)).entry).toMatchObject({
+			amountCents: -2_650,
+			status: "charged",
+		});
+	});
+
+	it("refuses a locked row and a move onto a locked day, in words, and writes nothing", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		const locked = await source.editTransaction(editOf(grocer.id, { requestId: "e-1" }));
+		expect(locked).toMatchObject({ ok: false, kind: "refused" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const moved = await source.editTransaction(editOf(hardware.id, { date: "2026-12-01", requestId: "e-2" }));
+		expect(moved).toMatchObject({ ok: false, kind: "fields", firstField: "day" });
+		expect(source.ledgerAudit()).toEqual([]);
+		expect((await statusOn(source, hardware.id)).entry?.date).toBe("2026-12-03");
+	});
+
+	it("a retry of the same press writes once and gets the same answer", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const first = await source.editTransaction(
+			editOf(hardware.id, { amountText: "40.00", requestId: "same" }),
+		);
+		const again = await source.editTransaction(
+			editOf(hardware.id, { amountText: "99.00", requestId: "same" }),
+		);
+		expect(again).toEqual(first);
+		expect(source.ledgerAudit()).toHaveLength(1);
+		expect((await statusOn(source, hardware.id)).entry?.amountCents).toBe(-4_000);
+	});
+
+	it("a request id belongs to one kind of change", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		await source.editTransaction(editOf(hardware.id, { requestId: "mixed" }));
+		await expect(
+			source.removeTransaction({ entryId: hardware.id, requestId: "mixed" }),
+		).rejects.toMatchObject({
+			status: 409,
+		});
+		await expect(source.undoLedgerChange("whatever", "mixed")).rejects.toMatchObject({ status: 409 });
+	});
+
+	it("an edit shows on the other pages when the row was added through a page, and Undo adding then refuses (changed since)", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const added = await source.addTransaction({ ...charge({ note: "To edit" }), requestId: "led-edit-1" });
+		if (!added.ok) throw new Error("add");
+		const edited = await source.editTransaction(
+			editOf(added.entryId, { amountText: "9.99", note: "Edited here", date: "2026-12-04", envelopeId: "" }),
+		);
+		expect(edited.ok).toBe(true);
+		const onDashboard = (await source.dashboardSnapshot()).ledger.entries.find((e) => e.id === added.entryId);
+		expect(onDashboard).toMatchObject({ note: "Edited here", amountCents: -999 });
+		expect(await source.undoTransaction(added.entryId, "undo-after-edit")).toMatchObject({
+			kind: "refused",
+			reason: "changed",
+		});
+	});
+});
+
+describe("Private on the ledger", () => {
+	it("ticks Private on the person's own row: they still read it, and the tag shows", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		await source.editTransaction(editOf(hardware.id, { private: true }));
+		const view = ledgerView(await source.ledgerSnapshot(), source.now());
+		expect(view.columns.flatMap((c) => c.entries).find((e) => e.id === hardware.id)).toMatchObject({
+			name: "Lurch Hardware",
+			private: true,
+			withheld: false,
+		});
+		expect((await statusOn(source, hardware.id)).facts?.privateBy).toBe("gomez");
+	});
+
+	it("the other person's Private row opens read-only and refuses every change, even the admin's", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const gift = (await source.ledgerSnapshot()).ledger.entries.find((e) => e.amountCents === -4_800);
+		if (gift === undefined) throw new Error("no gift");
+		expect(gift.note).toBe(PRIVATE_DESCRIPTION);
+		const edit = await source.editTransaction(editOf(gift.id, { requestId: "p-1" }));
+		expect(edit).toMatchObject({
+			ok: false,
+			kind: "refused",
+			message: expect.stringContaining("Only Morticia"),
+		});
+		const untick = await source.setPrivate({ entryId: gift.id, private: false, requestId: "p-2" });
+		expect(untick).toMatchObject({ ok: false, kind: "refused" });
+		expect(await source.removeTransaction({ entryId: gift.id, requestId: "p-3" })).toMatchObject({
+			ok: false,
+		});
+	});
+
+	it("only the person who ticked it can untick it", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "member" });
+		const gift = (await source.ledgerSnapshot()).ledger.entries.find((e) => e.amountCents === -4_800);
+		if (gift === undefined) throw new Error("no gift");
+		expect(gift.note).toBe("Birthday present for Gomez");
+		const untick = await source.setPrivate({ entryId: gift.id, private: false, requestId: "p-4" });
+		expect(untick.ok).toBe(true);
+		expect((await statusOn(source, gift.id)).facts?.privateBy).toBeUndefined();
+	});
+
+	it("a locked row takes Private, and a locked Venmo that needed a note takes its note, which stays open", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		expect((await source.setPrivate({ entryId: grocer.id, private: true, requestId: "p-5" })).ok).toBe(true);
+		expect((await statusOn(source, grocer.id)).facts).toMatchObject({ privateBy: "gomez", confirmed: true });
+		expect((await statusOn(source, grocer.id)).entry?.status).toBe("posted");
+		const venmo = await entryNamed(source, "Venmo", "2026-11-29");
+		const filled = await source.setPrivate({
+			entryId: venmo.id,
+			private: false,
+			note: "Venmo - birthday cake",
+			requestId: "p-6",
+		});
+		expect(filled.ok && filled.plan.confirmation).toBe(
+			"Saved. Venmo - birthday cake. It no longer needs a note.",
+		);
+		const view = ledgerView(await source.ledgerSnapshot(), source.now(), parseIsoDate("2026-11-30"));
+		expect(view.columns.flatMap((c) => c.entries).find((e) => e.id === venmo.id)?.needsNote).toBe(false);
+		const again = await source.setPrivate({
+			entryId: venmo.id,
+			private: false,
+			note: "Venmo - birthday cake and candles",
+			requestId: "p-7",
+		});
+		expect(again.ok).toBe(true);
+	});
+
+	it("a locked row without a note to fill refuses a note", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		expect(
+			await source.setPrivate({ entryId: grocer.id, private: false, note: "Other", requestId: "p-8" }),
+		).toMatchObject({ ok: false, kind: "refused" });
+	});
+});
+
+describe("removing and Undo", () => {
+	it("deletes a Charged row for good: gone from the ledger and its day, and the audit says only that it happened", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const result = await source.removeTransaction({ entryId: hardware.id, requestId: "r-1" });
+		expect(result.ok).toBe(true);
+		expect((await source.ledgerSnapshot()).ledger.entries.some((e) => e.id === hardware.id)).toBe(false);
+		expect((await source.ledgerSnapshot()).entryFacts.some((f) => f.entryId === hardware.id)).toBe(false);
+		expect(source.ledgerAudit()).toEqual([LEDGER_AUDIT_NOTES.remove]);
+		expect(JSON.stringify(source.ledgerAudit())).not.toMatch(/Hardware|32\.10|3210/);
+	});
+
+	it("says why a Pending, a Posted-by-hand and a locked row can't be removed, and writes nothing", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const before = (await source.ledgerSnapshot()).ledger.entries.length;
+		for (const [note, date] of [
+			["The Raven's Roost", "2026-12-02"],
+			["Fester's Bulb Barn", "2026-11-30"],
+			["Graveside Grocer", "2026-12-01"],
+		] as const) {
+			const row = await entryNamed(source, note, date);
+			expect(await source.removeTransaction({ entryId: row.id, requestId: `r-${row.id}` })).toMatchObject({
+				ok: false,
+			});
+		}
+		expect((await source.ledgerSnapshot()).ledger.entries).toHaveLength(before);
+		expect(source.ledgerAudit()).toEqual([]);
+	});
+
+	it("Undo of a remove creates it again with the same id, once, and only right after", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const removed = await source.removeTransaction({ entryId: hardware.id, requestId: "r-2" });
+		if (!removed.ok) throw new Error("remove");
+		const undone = await source.undoLedgerChange(removed.undoId, "u-1");
+		expect(undone).toEqual({ kind: "undone", message: "Undone. Lurch Hardware is back." });
+		expect((await statusOn(source, hardware.id)).entry).toEqual(hardware);
+		expect((await statusOn(source, hardware.id)).facts).toBeDefined();
+		expect(await source.undoLedgerChange(removed.undoId, "u-2")).toEqual({
+			kind: "refused",
+			message: "That was already undone.",
+		});
+		// A retry of the first press is the same answer.
+		expect(await source.undoLedgerChange(removed.undoId, "u-1")).toEqual(undone);
+		expect(source.ledgerAudit()).toEqual([LEDGER_AUDIT_NOTES.remove, LEDGER_AUDIT_NOTES.restore]);
+	});
+
+	it("Undo of a remove puts back a row added through a page, where it was in the order", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const first = await source.addTransaction({ ...charge({ note: "First" }), requestId: "r-a" });
+		const second = await source.addTransaction({ ...charge({ note: "Second" }), requestId: "r-b" });
+		if (!first.ok || !second.ok) throw new Error("add");
+		const removed = await source.removeTransaction({ entryId: first.entryId, requestId: "r-3" });
+		if (!removed.ok) throw new Error("remove");
+		expect(source.writes().map((w) => w.entryId)).toEqual([second.entryId]);
+		await source.undoLedgerChange(removed.undoId, "u-3");
+		expect(source.writes().map((w) => w.entryId)).toEqual([first.entryId, second.entryId]);
+		expect((await source.ledgerSnapshot()).ledger.entries.some((e) => e.note === "First")).toBe(true);
+	});
+
+	it("Undo of an edit puts the entry back as it was, with its facts", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const before = await statusOn(source, hardware.id);
+		const edited = await source.editTransaction(
+			editOf(hardware.id, { amountText: "50.00", status: "posted", private: true, requestId: "u-e1" }),
+		);
+		if (!edited.ok) throw new Error("edit");
+		expect(await source.undoLedgerChange(edited.undoId, "u-4")).toEqual({
+			kind: "undone",
+			message: "Undone. Lurch Hardware is back as it was.",
+		});
+		expect(await statusOn(source, hardware.id)).toEqual(before);
+	});
+
+	it("Undo is refused once anything else has written to that entry", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		const one = await source.editTransaction(editOf(hardware.id, { amountText: "11.00", requestId: "s-1" }));
+		const two = await source.editTransaction(editOf(hardware.id, { amountText: "12.00", requestId: "s-2" }));
+		if (!one.ok || !two.ok) throw new Error("edit");
+		expect(await source.undoLedgerChange(one.undoId, "u-5")).toEqual({
+			kind: "refused",
+			message: LEDGER_UNDO_STALE,
+		});
+		expect((await source.undoLedgerChange(two.undoId, "u-6")).kind).toBe("undone");
+		expect((await statusOn(source, hardware.id)).entry?.amountCents).toBe(-1_100);
+		// Another entry's writes don't matter.
+		const coffee = await entryNamed(source, "Gloom Coffee", "2026-12-03");
+		const c = await source.editTransaction(
+			editOf(coffee.id, {
+				note: "Gloom Coffee",
+				amountText: "19.50",
+				envelopeId: "eatingout",
+				requestId: "s-3",
+			}),
+		);
+		const other = await source.editTransaction(
+			editOf(hardware.id, { amountText: "13.00", requestId: "s-4" }),
+		);
+		if (!c.ok || !other.ok) throw new Error("edit");
+		expect((await source.undoLedgerChange(c.undoId, "u-7")).kind).toBe("undone");
+	});
+
+	it("an Undo that isn't there is refused in words, and the member can undo her own edit", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		expect(await source.undoLedgerChange("nope", "u-8")).toEqual({
+			kind: "refused",
+			message: "That can't be undone any more.",
+		});
+		const member = createMockDataSource({ now: demoNow, as: "member" });
+		const coats = await entryNamed(member, "Winter coats", "2026-12-11");
+		const edited = await member.editTransaction(
+			editOf(coats.id, {
+				note: "Winter coats",
+				amountText: "200.00",
+				envelopeId: "",
+				date: "2026-12-11",
+				status: "planned",
+				requestId: "x-1",
+			}),
+		);
+		if (!edited.ok) throw new Error(JSON.stringify(edited));
+		expect((await member.undoLedgerChange(edited.undoId, "u-9")).kind).toBe("undone");
+	});
+
+	it("error and loading scenarios reject or hang like every write", async () => {
+		const bad = createMockDataSource({ scenario: "error" });
+		await expect(bad.editTransaction(editOf("x"))).rejects.toBeInstanceOf(DataSourceError);
+		await expect(bad.setPrivate({ entryId: "x", private: true, requestId: "z" })).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		await expect(bad.removeTransaction({ entryId: "x", requestId: "z2" })).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		await expect(bad.undoLedgerChange("x", "z3")).rejects.toBeInstanceOf(DataSourceError);
 	});
 });
