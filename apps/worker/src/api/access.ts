@@ -103,6 +103,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
+	// Paste a setup token (the Worker claims it and keeps the access URL encrypted), and disconnect (wipes it). Written for real.
+	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin" },
+	{ method: "DELETE", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
@@ -112,9 +115,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
-	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
-	{ method: "DELETE", path: "/api/simplefin", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
 	{

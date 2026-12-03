@@ -70,7 +70,7 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 		.toBe("Signed in as Gomez");
 	expect(root.querySelector(".site-person-note")).toBeNull();
 	await page.getByText("Switch page", { exact: true }).click();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile", "Settings"]);
 });
 
 test("it asks again when the person goes to another page, without waiting", async () => {

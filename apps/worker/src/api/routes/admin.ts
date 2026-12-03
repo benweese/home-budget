@@ -10,9 +10,14 @@ import { isLocked, parseIsoDate, parseReconcileItemId, planReconcileAction } fro
 import {
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	simplefinRefusal,
+	simplefinTokenRequestSchema,
 	type ReconcileActionResult,
+	type SimplefinConnectResult,
+	type SimplefinDisconnectResult,
+	type SimplefinStatus,
 } from "@home-budget/core/wire";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
@@ -40,6 +45,9 @@ import {
 	validate,
 } from "../schemas.ts";
 import { entryViews, settingsOn } from "../views.ts";
+import { claimSetupToken } from "../../simplefin/claim.ts";
+import { loadSettingsKey, openText, sealText } from "../../simplefin/sealed.ts";
+import { loadSealed, saveSealed, SIMPLEFIN_KEY, wipeSealed } from "../../simplefin/store.ts";
 
 /** Setting rows grouped by key: the value in force today and every value it has had. */
 export interface SettingView {
@@ -61,8 +69,9 @@ export const adminRoutes = new Hono<AppEnv>()
 		const today = c.get("clock").today;
 		const rows = await c
 			.get("db")
-			.select()
+			.select(t.settingColumns)
 			.from(t.settings)
+			.where(ne(t.settings.key, SIMPLEFIN_KEY))
 			.orderBy(asc(t.settings.key), asc(t.settings.effectiveFrom));
 		const keys = [...new Set(rows.map((r) => r.key))];
 		const settings: SettingView[] = keys.map((key) => {
@@ -318,17 +327,60 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 	})
 
-	// SimpleFIN status: connected / last test / needs re-login. The access URL is never stored in a readable column
-	// and never returned. Until its encrypted store exists, "connected" means a bank pull has worked and the bank
-	// hasn't asked for a new login, and the last test is the last pull that worked.
+	// SimpleFIN: whether a connection is stored and the encryption key is usable. Never the access URL (nor the sealed
+	// text): the status is yes / no and the key's state. "Connected" means stored AND readable with the current key.
 	.get("/simplefin", requireAdmin("simplefin"), validate("query", emptyQuery), async (c) => {
-		const { row } = await loadJobHealth(c.get("db"));
+		const db = c.get("db");
+		const [{ row }, sealed, key] = await Promise.all([
+			loadJobHealth(db),
+			loadSealed(db),
+			loadSettingsKey(c.env.SETTINGS_KEY),
+		]);
+		const readable =
+			sealed !== null && key.ok && (await openText(key.key, sealed, SIMPLEFIN_KEY)) !== undefined;
 		const needsRelogin = row?.needsRelogin ?? false;
-		return c.json({
-			connected: row?.lastGoodPullAt != null && !needsRelogin,
+		const body: SimplefinStatus = {
+			connected: readable,
+			key: key.ok ? "ready" : key.problem,
+			unreadable: sealed !== null && !readable,
 			lastTestAt: row?.lastGoodPullAt ?? null,
 			needsRelogin,
-		});
+		};
+		return c.json(body);
+	})
+
+	// Paste a setup token: the key is checked FIRST (a token is one-use, so a missing key must not spend it), the Worker
+	// claims the token, and the access URL is stored encrypted. Every refusal is a 200 with plain words and writes nothing.
+	// Nothing about the token, the claim URL or the access URL is logged, echoed, put in an error or audited.
+	.post(
+		"/simplefin/token",
+		requireAdmin("simplefin"),
+		smallBody,
+		validate("json", simplefinTokenRequestSchema),
+		async (c) => {
+			const { token } = c.req.valid("json");
+			const key = await loadSettingsKey(c.env.SETTINGS_KEY);
+			if (!key.ok) {
+				return c.json(simplefinRefusal(key.problem === "missing" ? "key-missing" : "key-invalid"));
+			}
+			const claimed = await claimSetupToken(token);
+			if (!claimed.ok) return c.json(simplefinRefusal(claimed.reason));
+			try {
+				const sealed = await sealText(key.key, claimed.accessUrl, SIMPLEFIN_KEY);
+				await saveSealed(c.get("db"), sealed, c.get("viewer").id, c.get("clock").now.toISOString());
+			} catch {
+				return c.json(simplefinRefusal("not-saved"));
+			}
+			const answer: SimplefinConnectResult = { kind: "connected" };
+			return c.json(answer);
+		},
+	)
+
+	// Disconnect: wipes the stored value. Needs no key (a lost key must not trap an old value), and a repeat is fine.
+	.delete("/simplefin", requireAdmin("simplefin"), validate("query", emptyQuery), async (c) => {
+		await wipeSealed(c.get("db"), c.get("viewer").id, c.get("clock").now.toISOString());
+		const answer: SimplefinDisconnectResult = { kind: "disconnected" };
+		return c.json(answer);
 	})
 
 	.get(

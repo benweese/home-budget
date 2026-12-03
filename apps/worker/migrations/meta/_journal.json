@@ -29,6 +29,13 @@
       "when": 1796100984711,
       "tag": "0003_people_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796282697170,
+      "tag": "0004_settings_sealed_value",
+      "breakpoints": true
     }
   ]
 }

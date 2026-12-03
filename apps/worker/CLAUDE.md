@@ -99,7 +99,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons and the SimpleFIN token / disconnect routes, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -204,11 +204,36 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
   the seed has no Venmo payment, so Needs a note is empty until you add one).
 
+## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
+
+- **Routes (Admin only, `access.ts`):** `GET /api/simplefin` → `{ connected, key: ready|missing|invalid, unreadable, lastTestAt, needsRelogin }` (never the value),
+  `POST /api/simplefin/token` (body `{ token }`, a setup token) → `{ kind: "connected" }` or `{ kind: "refused", reason, message }` (200: a refusal is an answer;
+  the reasons and their plain words are `SIMPLEFIN_REFUSAL_WORDS` in core's `simplefin-wire.ts`, shared with the app's mock), `DELETE /api/simplefin` → `{ kind: "disconnected" }`
+  (wipes the value, works without the key, a repeat is fine). `POST /api/simplefin/test` is still a 501 stub. Wire schemas: `@home-budget/core/wire`.
+- **Where it lives:** one column, `settings.sealed_value` (migration 0004), on one row, `simplefin_access` (day `2000-01-01`, empty `value`, made by the migration). No new table.
+  Only `simplefin/store.ts` touches the column; every other read of Settings selects `settingColumns` (all but the sealed one) and the Settings list leaves that row out. A test
+  (`test/simplefin/source-rules.test.ts`) fails on a bare read, on any other file naming the column, on `.SETTINGS_KEY` outside `admin.ts` and on any `console` in `simplefin/`.
+  The migration's row is not seed data: `expectSeeded` ignores it.
+- **Encryption** (`sealed.ts`): AES-256-GCM, a fresh random 12-byte nonce per write, the row's name bound in as additional data; stored as `v1.<nonce>.<ciphertext+tag>` (base64). The key is the
+  Worker secret `SETTINGS_KEY` (32 random bytes, base64; a binding, never a var, never in the generated config; `docs/deploy.md`). Missing → `key-missing`, not 32 bytes of base64 or all zeros →
+  `key-invalid`. **The key is checked before the token is sent anywhere** (a token works once). A value the current key can't open is `unreadable` in the status; key rotation = connect again with a
+  new token (the save re-seals it). No re-encryption job exists.
+- **Claim** (`claim.ts`, `setup-token.ts`): the setup token is Base64 of a claim URL (URL-safe alphabet, spaces and missing padding tolerated). The address must be `https`, no credentials, no port, a public-looking
+  host (never an IP in any spelling, `localhost` or a private suffix). One `POST` with `redirect: "manual"` (a 3xx is a refusal), a 10 s limit, the answer read to 2 KB, and the access URL in it checked again and split
+  by `splitAccessUrl` into an address and a Basic `Authorization` header (**every request to the bridge sends the header and the bare address, never credentials in the URL**; the pulls will use it). A 403 is "already used".
+  Failures are reasons, never text from the token, the address, the answer or an error. Nothing in `simplefin/` logs; the audit line (`connect` / `disconnect`, `settings`, `simplefin_access@2000-01-01`) says only that.
+- **Protocol (SimpleFIN's published `protocol.md`, read from its GitHub source):** confirmed: the token is Base64 of a URL; the claim is a POST to it; the answer is the access URL (`https://user:pass@host/simplefin`);
+  403 = used or unknown (could mean the data is compromised, so tell the person to disable the token); only `https`; `GET <access url>/accounts` with HTTP Basic auth; verify certificates (the platform does).
+  **Unconfirmed:** that the POST needs no body or `Content-Length: 0` (the docs' example is `curl -X POST`), whether credentials in the access URL are percent-encoded (the code decodes them either way),
+  how a real bridge behaves on a 4xx other than 403, and URL-safe or unpadded Base64 tokens (accepted anyway). Nothing here has talked to a real SimpleFIN server; the tests use a fake `fetch`.
+- **Tests:** `test/simplefin/` (sealed, setup-token, claim, source-rules; `keys.ts` has made-up keys), `test/api/simplefin.test.ts` (routes, with `vi.spyOn(globalThis, "fetch")`), `test/api/simplefin-source.test.ts` (the app's
+  API source against the Worker), and the SimpleFIN block at the end of `test/api/masking.test.ts` (every GET route and write answer, three viewers, with and without the key, for the value, its ciphertext, the token and the keys).
+
 ## Hourly jobs (`src/jobs/`, `docs/hourly-jobs.md`)
 
 - One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
-  and runs what is due. The bodies (`bodies.ts`) are stubs that only say what they would do: no SimpleFIN, no network.
+  and runs what is due. The bodies (`bodies.ts`) are stubs that only say what they would do: no SimpleFIN pulls, no network (the connection exists, see above, but nothing reads it yet).
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
   claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad

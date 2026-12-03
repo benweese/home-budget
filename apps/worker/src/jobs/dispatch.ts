@@ -195,7 +195,7 @@ function failureLabel(error: unknown): string {
  * (`failed@<job>@<slot>`) and the rest of the tick still runs; a failed slot is not retried.
  */
 export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody): Promise<TickResult> {
-	const rows = await db.select().from(t.settings);
+	const rows = await db.select(t.settingColumns).from(t.settings);
 	const { timeZone, today } = clockAt(now, false, rows);
 	const at = now.toISOString();
 	const bad = new Set<string>();

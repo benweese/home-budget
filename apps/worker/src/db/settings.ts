@@ -12,9 +12,12 @@ import {
 	type IsoDate,
 	type TagAliases,
 } from "@home-budget/core";
-import type { settings } from "./schema.ts";
+import type { settingColumns } from "./schema.ts";
 
-export type SettingRow = typeof settings.$inferSelect;
+/** One Settings row as every read sees it: never the sealed secret (see `settingColumns`). */
+export type SettingRow = {
+	readonly [K in keyof typeof settingColumns]: string;
+};
 
 /** The row in force for `key` on `day`, or undefined when none has started yet. */
 export function settingOn(rows: readonly SettingRow[], key: string, day: IsoDate): SettingRow | undefined {

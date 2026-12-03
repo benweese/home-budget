@@ -6,6 +6,10 @@
  *
  * The local `wrangler.jsonc` turns the dev switches on (`AUTH_MODE=stub`, `NOW_OVERRIDE=allowed`). A deployed config
  * must never have them, and this is the only way one is made: it sets `TEAM_DOMAIN` and `POLICY_AUD` and nothing else.
+ *
+ * `SETTINGS_KEY` (the key that encrypts the SimpleFIN access URL in Settings) is a Worker SECRET: it is set once with
+ * `wrangler secret put SETTINGS_KEY`, never read here, never written into a generated file and never printed (a test
+ * proves it with the variable set). See docs/deploy.md.
  */
 
 export type Mode = "demo" | "production";
