@@ -17,7 +17,7 @@ import {
 	addChargeResultSchema,
 	dashboardSnapshotSchema,
 	moveResultSchema,
-	partnerAddResultSchema,
+	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
@@ -208,7 +208,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 							requestId: request.requestId,
 						},
 					}),
-					partnerAddResultSchema,
+					partnerAddAnswerSchema,
 				),
 			),
 
@@ -233,7 +233,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			call(async () =>
 				parsed(
 					await client.api.entries[":id"].note.$patch({
-						param: { id: request.entryId },
+						param: { id: encodeURIComponent(request.entryId) },
 						json: { amountCents: request.amountCents, text: request.text },
 					}),
 					saveNoteResultSchema,
@@ -258,7 +258,10 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		undo: (entryId: string, requestId: string): Promise<UndoResult> =>
 			call(async () =>
 				parsed(
-					await client.api.entries[":id"].undo.$post({ param: { id: entryId }, json: { requestId } }),
+					await client.api.entries[":id"].undo.$post({
+						param: { id: encodeURIComponent(entryId) },
+						json: { requestId },
+					}),
 					undoResultSchema,
 				),
 			),

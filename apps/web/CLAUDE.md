@@ -53,7 +53,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
   PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
 - **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
-  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `undo(entryId, requestId)` (answers core's `UndoResult`; a refusal is an answer, not an error), `reconcileSnapshot()` + `reconcileAction({ itemId, action, requestId })` (the Reconcile page; admin only, a Member's call rejects 403), `now`). `addEntry`'s write may carry the new `entryId`. `createMockDataSource` backs it with `@home-budget/mocks` and an
+  `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `undo(entryId, requestId)` (answers core's `UndoResult`; a refusal is an answer, not an error), `reconcileSnapshot()` + `reconcileAction({ itemId, action, requestId })` (the Reconcile page; admin only, a Member's call rejects 403), `now`). `addEntry`'s write carries the new `entryId` (the mock and the API both set it; the wire's `PartnerAddAnswer`). `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and
   tests only (`mockOptionsFromSearch(search, enabled)`): `?mock=stale|empty|error|loading|over|lock|unknown|tight|bad|locked|unlocked`,
   `?as=member|admin`, `?now=<instant>`, `?avatars=none` (everyone shows initials), `recent` (five seeded "Recently added" rows: undoable, not yours, locked, changed, private), `noruns` / `cleanrun` / `failedpull` (the Reconcile page with no runs, a clean run, a failed latest pull; every other state shows items of every kind waiting). `unlocked` moves the clock to Tue Dec 8 (the mortgage window is open); the
@@ -70,6 +70,11 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   both and looks). The `?mock=` / `?as=` switches are inert in an API build. Run both sources through
   `test/contract/data-source-contract.ts` (mock: `test/data-source-contract.test.ts`; API: `apps/worker/test/api/data-source-contract.test.ts`).
   Local run: `npm run db:reset:local -w @home-budget/worker`, `npm run app:build:local`, `npm run dev:worker`, open `/dashboard?login=gomez`.
+- **API source: Undo, Recently added, moves** (`api-data-source.ts`): `undo(entryId, requestId)` posts `{ requestId }` to `/api/entries/:id/undo` (the id is URL-encoded: hono's client doesn't) and parses
+  core's `UndoResult` with the wire schema; a refusal (locked, changed, not yours, already undone) is an answer, a reused request id (409), an odd answer or no connection is a `DataSourceError` in words.
+  "Recently added" needs nothing of its own: the Worker fills `snapshot.added` and the page's `recentlyAdded(snapshot, now)` builds the rows, so the mock and the API show the same list. A move sends the press's
+  `requestId` (or makes one). Tests: `test/api-data-source.test.ts` (fake `fetch`: what is sent, how answers and failures read), the shared contract (`test/contract`, "Undo and Recently added", mock and API) and
+  `apps/worker/test/api/data-source-contract.test.ts` (one store, two people). Smoke it in a real browser against the local Worker: `npm run smoke:local` (see the root README / `scripts/smoke-local.mjs`).
 - **Recently added and Undo** (`pages/spend/RecentlyAdded.tsx`, controller `undo` / `recentLoading` / `recentError` / `listNotice`): under the
   Add-it form. The rows come from core's `recentlyAdded(snapshot, now)` (in the controller's ready state as `recent`); the page decides nothing about who may
   undo what: a row has an Undo button only when core says `canUndo`, else the reason is visible text. `RecentList` is the pure component (props: rows, loading,

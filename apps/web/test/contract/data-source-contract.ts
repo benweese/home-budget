@@ -8,7 +8,7 @@
  * it asserts what a write does, what a read shows afterwards, who sees what, and how failures read.
  */
 
-import { dashboardHome, dateInZone, partnerHome } from "@home-budget/core";
+import { dashboardHome, dateInZone, partnerCheck, partnerHome, recentlyAdded } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
 	partnerSnapshotSchema,
@@ -28,6 +28,11 @@ export interface ContractWorld {
 	/** Puts one Venmo payment that needs a note into the store a source for `who` reads (the mock has them already). */
 	readonly ensureNeedsNote: () => Promise<void>;
 	/**
+	 * A source for Morticia on a household where one weekly envelope (`envelopeId`) is over for the week and another has
+	 * room, so a $30 spend on it offers a pull. The API makes it by adding a posted bank entry to the store.
+	 */
+	readonly openOverspent: () => Promise<{ readonly source: DataSource; readonly envelopeId: string }>;
+	/**
 	 * Puts one "Didn't post" item into the store a source for the admin reads, and gives the id of its entry (the mock has
 	 * two already: ask for `nth` 0, then 1, for two different items).
 	 */
@@ -36,7 +41,7 @@ export interface ContractWorld {
 
 let counter = 0;
 const unique = (prefix: string): string => `${prefix}${String((counter += 1)).padStart(4, "0")}`;
-/** A request id the API accepts (8 to 64 letters, digits, - or _). */
+/** A request id the API accepts (8 to 58 letters, digits, - or _). */
 const requestId = (): string => unique("contract-request-");
 
 const noteCount = (snapshot: { ledger: { entries: readonly { note: string }[] } }, note: string): number =>
@@ -275,6 +280,101 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					cents: 100,
 				});
 				expect(result.kind).toBe("problem");
+			});
+		});
+
+		describe("Undo and Recently added", () => {
+			const rowFor = async (source: DataSource, entryId: string) =>
+				recentlyAdded(await source.partnerSnapshot(), source.now()).rows.find((r) => r.entryId === entryId);
+
+			it("Add it names its entry; the list shows it with Undo; Undo takes it off both pages, and a repeat says the same", async () => {
+				const source = await world.open("morticia");
+				const note = unique("contract undo ");
+				const added = await source.addEntry({
+					amountCents: 1_100,
+					note,
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				expect(added.kind).toBe("write");
+				if (added.kind !== "write") return;
+				const entryId = added.entryId;
+				expect(entryId).toBeTruthy();
+				if (entryId === undefined) return;
+				expect(await rowFor(source, entryId)).toMatchObject({
+					entryId,
+					label: note,
+					addedBy: { id: "morticia", name: "Morticia" },
+					canUndo: true,
+				});
+
+				const press = requestId();
+				const undone = await source.undo(entryId, press);
+				expect(undone).toMatchObject({ kind: "undone", entryId, movedBack: false });
+				expect(await source.undo(entryId, press)).toEqual(undone);
+				expect(await rowFor(source, entryId)).toBeUndefined();
+				expect(noteCount(await source.partnerSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(0);
+				// A new press on what is already undone is an answer in words, not an error.
+				expect(await source.undo(entryId, requestId())).toMatchObject({
+					kind: "refused",
+					reason: "already-undone",
+				});
+			});
+
+			it("the Admin adds and takes back their own entry the same way", async () => {
+				const admin = await world.open("gomez");
+				const added = await admin.addEntry({
+					amountCents: 900,
+					note: unique("contract admin add "),
+					date: "2026-12-03",
+					requestId: requestId(),
+				});
+				if (added.kind !== "write" || added.entryId === undefined) throw new Error("the Add it should write");
+				expect(await rowFor(admin, added.entryId)).toMatchObject({
+					addedBy: { id: "gomez" },
+					canUndo: true,
+				});
+				expect(await admin.undo(added.entryId, requestId())).toMatchObject({ kind: "undone" });
+				expect(await rowFor(admin, added.entryId)).toBeUndefined();
+			});
+
+			it("an entry that isn't there reads as not found to the Admin, and as not theirs to a Member", async () => {
+				expect(await (await world.open("gomez")).undo("entry-no-such-entry", requestId())).toMatchObject({
+					kind: "refused",
+					reason: "not-found",
+				});
+				expect(await (await world.open("morticia")).undo("entry-no-such-entry", requestId())).toMatchObject({
+					kind: "refused",
+					reason: "not-yours",
+				});
+			});
+
+			it("an accepted pull's move goes back with the entry", async () => {
+				const over = await world.openOverspent();
+				const source = over.source;
+				const request = {
+					amountCents: 3_000,
+					note: unique("contract pull "),
+					date: "2026-12-03",
+					envelopeId: over.envelopeId,
+				};
+				const check = partnerCheck(await source.partnerSnapshot(), request, source.now());
+				const offer = check.ok ? check.pulls.at(0) : undefined;
+				if (offer === undefined) throw new Error("this household should offer a pull from another envelope");
+				const before = (await source.partnerSnapshot()).ledger.moves.length;
+				const added = await source.addEntry({
+					...request,
+					pull: { fromEnvelopeId: offer.fromEnvelopeId, cents: offer.cents },
+					requestId: requestId(),
+				});
+				if (added.kind !== "write" || added.entryId === undefined) throw new Error("the Add it should write");
+				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before + 1);
+				expect(await source.undo(added.entryId, requestId())).toMatchObject({
+					kind: "undone",
+					movedBack: true,
+				});
+				expect((await source.partnerSnapshot()).ledger.moves.length).toBe(before);
 			});
 		});
 
