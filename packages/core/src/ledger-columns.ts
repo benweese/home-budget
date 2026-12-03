@@ -182,7 +182,7 @@ function envelopeWords(ctx: LedgerContext, entry: ForecastEntry): string | undef
 
 const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
 
-function entryView(
+export function entryView(
 	ctx: LedgerContext,
 	entry: ForecastEntry,
 	facts: LedgerEntryFacts,
@@ -262,7 +262,7 @@ function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): Ledger
 }
 
 /** An entry as the entry rules read it. */
-const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
+export const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
 	date: entry.date,
 	amountCents: entry.amountCents,
 	status: entry.status,

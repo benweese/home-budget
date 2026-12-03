@@ -10,7 +10,14 @@
 
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import { formatMoney, parseAmountText } from "./format.ts";
-import { addDraft, type AddField, type AddProblem, type EnvelopeOption, type NewEntry } from "./partner.ts";
+import {
+	addDraft,
+	type AddField,
+	type AddPlan,
+	type AddProblem,
+	type EnvelopeOption,
+	type NewEntry,
+} from "./partner.ts";
 import { ledgerColumn, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
 import { clampToRange, columnKeyOf } from "./ledger-days.ts";
 import type { LedgerSnapshot } from "./ledger.ts";
@@ -141,32 +148,57 @@ export function ledgerAddForm(snapshot: LedgerSnapshot, now: Date, defaultDate?:
 	};
 }
 
+/** What a locked day refuses: a transaction added to it, or one moved onto it. */
+export type LockedDayVerb = "added" | "moved";
+
 /** Why a locked day refuses a transaction: the day typed, and the locked column it falls in when that differs. */
-function lockedWords(day: IsoDate, key: IsoDate): string {
+export function lockedDayWords(day: IsoDate, key: IsoDate, verb: LockedDayVerb): string {
+	const what = verb === "added" ? "added to" : "moved onto";
 	return day === key
-		? `${shortDay(day)} is posted and locked, so nothing can be added to it. Pick another day.`
-		: `${shortDay(day)} falls on ${shortDay(key)}, which is posted and locked, so nothing can be added to it. Pick another day.`;
+		? `${shortDay(day)} is posted and locked, so nothing can be ${what} it. Pick another day.`
+		: `${shortDay(day)} falls on ${shortDay(key)}, which is posted and locked, so nothing can be ${what} it. Pick another day.`;
 }
 
+/** The fields an add and an edit share, as the person typed them. The amount is typed text, or whole cents (the bank's). */
+export interface LedgerFieldsRequest {
+	readonly direction: LedgerDirection;
+	readonly amount: { readonly text: string } | { readonly cents: number };
+	readonly note: string;
+	readonly date: string;
+	readonly envelopeId?: string;
+}
+
+export type LedgerFieldsResult =
+	| { readonly ok: true; readonly plan: AddPlan }
+	| { readonly ok: false; readonly problems: readonly AddProblem[] };
+
 /**
- * Checks one add and plans its write (MR-114). Problems come back one per field, with words, in the form's order; a day
- * that is posted and locked (the column holding it) is refused.
+ * The checks an add and an edit share (MR-114, MR-115): Partner's own (`addDraft`), the income rule, and the locked day. One
+ * function, so the two forms can't drift. Problems come back one per field, in the form's order. `verb` says what a locked
+ * day refuses ("added to it" or "moved onto it").
  */
-export function ledgerAddCheck(
+export function checkLedgerFields(
 	snapshot: LedgerSnapshot,
-	request: LedgerAddRequest,
+	request: LedgerFieldsRequest,
 	now: Date,
-): LedgerAddResult {
+	verb: LockedDayVerb,
+): LedgerFieldsResult {
 	const income = request.direction === "in";
-	const amount = parseAmountText(request.amountText);
 	const problems: AddProblem[] = [];
-	if ("problem" in amount) problems.push({ field: "amount", message: amount.problem });
+	let cents: number | undefined;
+	if ("text" in request.amount) {
+		const amount = parseAmountText(request.amount.text);
+		if ("problem" in amount) problems.push({ field: "amount", message: amount.problem });
+		else cents = amount.cents;
+	} else {
+		cents = request.amount.cents;
+	}
 	const envelopeId = request.envelopeId ?? "";
 	if (income && envelopeId !== "") problems.push({ field: "envelope", message: INCOME_NO_ENVELOPE });
 	const draft = addDraft(
 		snapshot,
 		{
-			amountCents: "cents" in amount ? amount.cents : undefined,
+			amountCents: cents,
 			note: request.note,
 			date: request.date,
 			...(income || envelopeId === "" ? {} : { envelopeId }),
@@ -179,20 +211,50 @@ export function ledgerAddCheck(
 	if (isIsoDate(request.date) && !problems.some((p) => p.field === "day")) {
 		const key = columnKeyOf(request.date);
 		if (ledgerColumn(ledgerContext(snapshot, now), key).locked) {
-			problems.push({ field: "day", message: lockedWords(request.date, key) });
+			problems.push({ field: "day", message: lockedDayWords(request.date, key, verb) });
 		}
 	}
 	if (!draft.ok || problems.length > 0) {
-		const ordered = FIELD_ORDER.flatMap((field) => problems.filter((p) => p.field === field));
-		const fields = new Set(ordered.map((p) => p.field));
 		return {
 			ok: false,
-			problems: ordered,
-			firstField: ordered.at(0)?.field ?? "amount",
+			problems: FIELD_ORDER.flatMap((field) => problems.filter((p) => p.field === field)),
+		};
+	}
+	return { ok: true, plan: draft.plan };
+}
+
+/**
+ * Checks one add and plans its write (MR-114). Problems come back one per field, with words, in the form's order; a day
+ * that is posted and locked (the column holding it) is refused.
+ */
+export function ledgerAddCheck(
+	snapshot: LedgerSnapshot,
+	request: LedgerAddRequest,
+	now: Date,
+): LedgerAddResult {
+	const income = request.direction === "in";
+	const checked = checkLedgerFields(
+		snapshot,
+		{
+			direction: request.direction,
+			amount: { text: request.amountText },
+			note: request.note,
+			date: request.date,
+			...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+		},
+		now,
+		"added",
+	);
+	if (!checked.ok) {
+		const fields = new Set(checked.problems.map((p) => p.field));
+		return {
+			ok: false,
+			problems: checked.problems,
+			firstField: checked.problems.at(0)?.field ?? "amount",
 			summary: `Nothing was added. Fix the ${String(fields.size)} marked ${fields.size === 1 ? "field" : "fields"} and try again.`,
 		};
 	}
-	const { entry, summary } = draft.plan;
+	const { entry, summary } = checked.plan;
 	const status = STATUS_WORDS[entry.status];
 	return {
 		ok: true,

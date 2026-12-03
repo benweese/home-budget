@@ -38,6 +38,11 @@ export interface LedgerEntryFacts {
 	readonly createdBy?: string;
 	/** The person who ticked Private: only they see the description. None = not private. */
 	readonly privateBy?: string;
+	/**
+	 * The entry once needed a note (a bare Venmo): its note stays open to edit after it is locked, even once it is filled in,
+	 * in case it was filled in wrong. Set when the bank brought it in without a note, or when a note was filled in on it.
+	 */
+	readonly neededNote?: boolean;
 }
 
 /** Everything the Lynx Ledger reads, as plain JSON. */

@@ -1,0 +1,1033 @@
+import { describe, expect, it } from "vitest";
+import {
+	applyLedgerWrite,
+	canChangePrivate,
+	canRemoveStatus,
+	INCOME_NO_ENVELOPE,
+	ledgerEditCheck,
+	ledgerEditForm,
+	ledgerEntryState,
+	ledgerPrivateCheck,
+	ledgerRemoveCheck,
+	LEDGER_AUDIT_NOTES,
+	NOT_THERE,
+	REMOVE_LOCKED,
+	REMOVE_NOT_OFFERED,
+	type ForecastEntry,
+	type LedgerEditRequest,
+	type LedgerEditResult,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
+} from "../src/index.ts";
+import { d, ledgerOf, now, weekly } from "./ledger-fixture.ts";
+
+const groceries = weekly("groceries", "Groceries", 20_000);
+const shopping = weekly("shopping", "Shopping", 9_000);
+
+const row = (
+	id: string,
+	date: string,
+	amountCents: number,
+	extra: Partial<ForecastEntry> = {},
+): ForecastEntry => ({
+	id,
+	date: d(date),
+	amountCents,
+	status: "charged",
+	note: `Note ${id}`,
+	parts: [],
+	...extra,
+});
+const typed = (id: string, extra: Partial<LedgerEntryFacts> = {}): LedgerEntryFacts => ({
+	entryId: id,
+	source: "typed",
+	confirmed: false,
+	createdBy: "gomez",
+	...extra,
+});
+const bank = (id: string, extra: Partial<LedgerEntryFacts> = {}): LedgerEntryFacts => ({
+	entryId: id,
+	source: "bank",
+	confirmed: false,
+	...extra,
+});
+
+const entries: ForecastEntry[] = [
+	row("planned", "2026-12-08", -4_500, {
+		status: "planned",
+		note: "Raven Eats",
+		parts: [{ envelopeId: "groceries", cents: 4_500 }],
+	}),
+	row("charged", "2026-12-03", -3_210, { note: "Lurch Hardware" }),
+	row("pending", "2026-12-02", -2_650, {
+		status: "pending",
+		note: "Roost",
+		parts: [{ envelopeId: "shopping", cents: 2_650 }],
+	}),
+	row("hand", "2026-12-02", -1_875, { status: "posted", note: "Bulbs" }),
+	row("income", "2026-12-08", 12_500, { status: "planned", note: "Refund" }),
+	// Dec 1: every entry on it is Posted and confirmed, so the day is locked.
+	row("locked", "2026-12-01", -11_240, { status: "posted", note: "Grocer" }),
+	// Nov 30: a Venmo with no note, and one that was filled in (both locked, neither the day).
+	row("venmo", "2026-11-30", -1_800, { status: "posted", note: "Venmo" }),
+	row("filled", "2026-11-30", -2_000, { status: "posted", note: "Venmo - dinner" }),
+	row("plain", "2026-11-30", -900, { status: "posted", note: "Pharmacy" }),
+	row("open-venmo", "2026-12-03", -500, { note: "Venmo" }),
+	row("mine", "2026-12-09", -2_500, { status: "planned", note: "Surprise" }),
+	row("hers", "2026-12-09", -4_800, { status: "planned", note: "Gift" }),
+	row("split", "2026-12-09", -6_000, {
+		status: "planned",
+		note: "Big shop",
+		parts: [
+			{ envelopeId: "groceries", cents: 4_000 },
+			{ envelopeId: "shopping", cents: 2_000 },
+		],
+	}),
+	row("recurring", "2026-12-10", -23_000, {
+		status: "planned",
+		note: "Insurance",
+		recurring: { itemId: "ins", scheduled: d("2026-12-10") },
+	}),
+	row("shopped", "2026-12-04", -1_000, {
+		status: "planned",
+		note: "Bits",
+		parts: [{ envelopeId: "shopping", cents: 1_000 }],
+	}),
+	row("later", "2026-12-09", -700, { status: "planned", note: "Later" }),
+];
+const facts: LedgerEntryFacts[] = [
+	typed("planned"),
+	typed("charged"),
+	bank("pending"),
+	typed("hand"),
+	typed("income"),
+	bank("locked", { confirmed: true }),
+	bank("venmo", { confirmed: true }),
+	bank("filled", { confirmed: true, neededNote: true }),
+	bank("plain", { confirmed: true }),
+	typed("open-venmo"),
+	typed("mine", { privateBy: "gomez" }),
+	typed("hers", { privateBy: "morticia", createdBy: "morticia", ownerId: "morticia" }),
+	typed("split"),
+	typed("recurring"),
+	typed("shopped"),
+	typed("later"),
+];
+const snapshot: LedgerSnapshot = {
+	...ledgerOf({ entries, facts, envelopes: [groceries, shopping] }),
+	ledger: {
+		...ledgerOf({ entries, facts, envelopes: [groceries, shopping] }).ledger,
+		recurring: [
+			{
+				id: "ins",
+				name: "Insurance",
+				amountCents: -23_000,
+				schedule: { unit: "month", every: 1, day: 10, start: d("2026-01-01"), shift: "none" },
+			},
+		],
+	},
+};
+const asMorticia: LedgerSnapshot = { ...snapshot, viewerId: "morticia" };
+
+const edit = (id: string, extra: Partial<LedgerEditRequest> = {}): LedgerEditRequest => {
+	const entryRow = entries.find((e) => e.id === id);
+	if (entryRow === undefined) throw new Error(id);
+	const cents = Math.abs(entryRow.amountCents);
+	return {
+		entryId: id,
+		amountText: `${String(Math.floor(cents / 100))}.${String(cents % 100).padStart(2, "0")}`,
+		note: entryRow.note,
+		date: entryRow.date,
+		envelopeId: entryRow.parts.length === 1 ? (entryRow.parts.at(0)?.envelopeId ?? "") : "",
+		status: entryRow.status,
+		private: facts.find((f) => f.entryId === id)?.privateBy !== undefined,
+		...extra,
+	};
+};
+const form = (id: string, s: LedgerSnapshot = snapshot) => {
+	const f = ledgerEditForm(s, id, now);
+	if (f === undefined) throw new Error(`no form for ${id}`);
+	return f;
+};
+const saved = (r: LedgerEditResult) => {
+	if (!r.ok) throw new Error(`expected a plan: ${JSON.stringify(r)}`);
+	return r.plan;
+};
+const fields = (r: LedgerEditResult) => {
+	if (r.ok || r.kind !== "fields") throw new Error("expected field problems");
+	return r;
+};
+const refused = (r: LedgerEditResult) => {
+	if (r.ok || r.kind !== "refused") throw new Error("expected a refusal");
+	return r.message;
+};
+
+describe("who may do what", () => {
+	it("lets anyone tick Private and only the person who ticked it untick it", () => {
+		expect(canChangePrivate(typed("x"), "gomez")).toBe(true);
+		expect(canChangePrivate(typed("x", { privateBy: "gomez" }), "gomez")).toBe(true);
+		expect(canChangePrivate(typed("x", { privateBy: "gomez" }), "morticia")).toBe(false);
+	});
+
+	it("removes only Planned and Charged", () => {
+		expect(canRemoveStatus("planned")).toBe(true);
+		expect(canRemoveStatus("charged")).toBe(true);
+		expect(canRemoveStatus("pending")).toBe(false);
+		expect(canRemoveStatus("posted")).toBe(false);
+	});
+});
+
+describe("the edit form: a Planned charge", () => {
+	const f = form("planned");
+
+	it("opens every field, titled with the name", () => {
+		expect(f.mode).toBe("open");
+		expect(f.title).toBe("Edit transaction: Raven Eats");
+		expect(f.direction).toBe("out");
+		expect(f.facts).toEqual([]);
+		expect(f.banner).toBeUndefined();
+		expect(f.values).toEqual({
+			amountText: "45.00",
+			note: "Raven Eats",
+			date: "2026-12-08",
+			envelopeId: "groceries",
+			status: "planned",
+			private: false,
+		});
+		expect([
+			f.amount.editable,
+			f.note.editable,
+			f.day.editable,
+			f.envelope.editable,
+			f.status.editable,
+		]).toEqual([true, true, true, true, true]);
+		expect(f.amount.hint).toBe("Dollars and cents, like 12.50.");
+		expect(f.note.hint).toBe("A few words, so you know what it was.");
+		expect(f.note.maxLength).toBe(100);
+		expect(f.day).toMatchObject({ min: "2026-11-05", max: "2027-04-02" });
+		expect(f.envelope.hint).toBeUndefined();
+		expect(f.envelope.options.map((o) => o.value)).toEqual(["", "groceries", "shopping"]);
+	});
+
+	it("offers all four statuses with the hand-set note", () => {
+		expect(f.status.options).toEqual([
+			{ value: "planned", label: "Planned" },
+			{ value: "charged", label: "Charged" },
+			{ value: "pending", label: "Pending" },
+			{ value: "posted", label: "Posted" },
+		]);
+		expect(f.status.hint).toBe(
+			"You can set any status by hand, for when the bank is slow. The bank updates it too, and Posted locks once the bank confirms it.",
+		);
+	});
+
+	it("has Save changes, Close and a Remove with its confirm words", () => {
+		expect(f.saveLabel).toBe("Save changes");
+		expect(f.closeLabel).toBe("Close");
+		expect(f.private).toMatchObject({ label: "Private" });
+		expect(f.remove).toMatchObject({
+			available: true,
+			label: "Remove this transaction",
+			question: "Remove Raven Eats, -$45.00?",
+			yesLabel: "Yes, remove it",
+			noLabel: "Keep it",
+		});
+		expect(f.remove.reason).toBeUndefined();
+		expect(f.remove.consequence).toBe(
+			"It leaves the balance and its envelope, and it is deleted for good. You can undo this right after, but not later.",
+		);
+	});
+});
+
+describe("the edit form: other states", () => {
+	it("a Charged one can be removed", () => {
+		expect(form("charged").remove.available).toBe(true);
+		expect(form("charged").values.envelopeId).toBe("");
+	});
+
+	it("a Pending one from the bank has no Remove, says why, and keeps the bank's amount", () => {
+		const f = form("pending");
+		expect(f.remove.available).toBe(false);
+		expect(f.remove.reason).toBe(REMOVE_NOT_OFFERED);
+		expect(f.amount).toEqual({ editable: false, hint: "The bank sets this amount." });
+		expect(f.status.hint).toContain("If it drops off the bank's feed, the bank moves it back to Charged.");
+		expect(f.day.editable).toBe(true);
+		expect(f.envelope.editable).toBe(true);
+	});
+
+	it("a typed Pending one doesn't mention the bank's feed", () => {
+		const s = ledgerOf({
+			entries: [row("p", "2026-12-02", -100, { status: "pending", note: "X" })],
+			facts: [typed("p")],
+		});
+		expect(form("p", s).status.hint).not.toContain("feed");
+		expect(form("p", s).amount.editable).toBe(true);
+	});
+
+	it("a Posted one set by hand is still open, with no Remove", () => {
+		const f = form("hand");
+		expect(f.mode).toBe("open");
+		expect(f.remove.available).toBe(false);
+		expect(f.remove.reason).toBe(REMOVE_NOT_OFFERED);
+		expect(f.status.editable).toBe(true);
+	});
+
+	it("income: no envelope (with its reason), Which day and Status open, same title", () => {
+		const f = form("income");
+		expect(f.direction).toBe("in");
+		expect(f.title).toBe("Edit transaction: Refund");
+		expect(f.envelope.editable).toBe(false);
+		expect(f.envelope.hint).toBe(INCOME_NO_ENVELOPE);
+		expect(f.amount.hint).toBe("Money in. Dollars and cents, like 1200.00.");
+		expect(f.note.hint).toBe('A few words, like "Paycheck" or "Refund".');
+		expect(f.remove.available).toBe(true);
+		expect(f.remove.consequence).toBe(
+			"It leaves the balance, and it is deleted for good. You can undo this right after, but not later.",
+		);
+		expect(f.values.amountText).toBe("125.00");
+	});
+
+	it("a recurring item's entry says it changes that one entry only", () => {
+		const f = form("recurring");
+		expect(f.note.hint).toBe("Changes this one entry only, not the recurring item.");
+		expect(f.remove.consequence).toContain(
+			"The recurring item stays, so this day shows it as planned again.",
+		);
+	});
+
+	it("an entry split across envelopes keeps its split: amount and envelope are read-only", () => {
+		const f = form("split");
+		expect(f.amount.editable).toBe(false);
+		expect(f.envelope.editable).toBe(false);
+		expect(f.envelope.hint).toBe("This one is split across envelopes, which isn't changed on this page.");
+		expect(f.amount.hint).toBe("This one is split across envelopes, which isn't changed on this page.");
+		expect(f.values.envelopeId).toBe("");
+	});
+
+	it("keeps an entry's own envelope among the options when the viewer couldn't pick it today", () => {
+		const s = ledgerOf({
+			entries: [row("o", "2026-12-02", -100, { note: "X", parts: [{ envelopeId: "gone", cents: 100 }] })],
+			facts: [typed("o")],
+			envelopes: [groceries],
+		});
+		const options = form("o", s).envelope.options;
+		expect(options.at(-1)).toEqual({ value: "gone", label: "Private" });
+		expect(form("planned").envelope.options).toHaveLength(3);
+	});
+
+	it("has no form for an entry that isn't there or a recurring occurrence", () => {
+		expect(ledgerEditForm(snapshot, "nope", now)).toBeUndefined();
+		expect(ledgerEditForm(snapshot, "recurring:ins:2026-12-10", now)).toBeUndefined();
+	});
+});
+
+describe("the edit form: a locked entry", () => {
+	it("opens read-only with the reason, the facts and a Private checkbox with its own Save", () => {
+		const f = form("locked");
+		expect(f.mode).toBe("locked");
+		expect(f.title).toBe("Grocer");
+		expect(f.facts).toEqual([
+			{ label: "Amount", value: "-$112.40" },
+			{ label: "Day", value: "Tue Dec 1" },
+			{ label: "Status", value: "Posted, locked" },
+			{ label: "Envelope", value: "None" },
+			{ label: "From", value: "The bank" },
+		]);
+		expect(f.banner).toEqual({
+			icon: "lock",
+			lead: "Locked.",
+			text: "The bank confirmed it as posted, so the amount, day, envelope, status and note can't change and it can't be removed. Only Gomez can unlock it. Private is always available.",
+		});
+		expect([
+			f.amount.editable,
+			f.note.editable,
+			f.day.editable,
+			f.envelope.editable,
+			f.status.editable,
+		]).toEqual([false, false, false, false, false]);
+		expect(f.private).toBeDefined();
+		expect(f.saveLabel).toBe("Save");
+		expect(f.remove.available).toBe(false);
+		expect(f.remove.reason).toBeUndefined();
+	});
+
+	it("opens the note on one that needed a note, with a hint for the empty one", () => {
+		const f = form("venmo");
+		expect(f.note.editable).toBe(true);
+		expect(f.note.hint).toBe('Add a few words about what it was, like "Venmo - dinner".');
+		expect(f.banner?.text).toContain(
+			"so the amount, day, envelope and status can't change and it can't be removed. The note stays open because it needed one, in case you get it wrong.",
+		);
+		expect(f.banner?.text).not.toContain("and note");
+		expect(f.amount.editable).toBe(false);
+	});
+
+	it("keeps the note open after it is filled in", () => {
+		const f = form("filled");
+		expect(f.note.editable).toBe(true);
+		expect(f.note.hint).toBe("You can still fix the note if you got it wrong.");
+	});
+
+	it("has no note on any other locked entry", () => {
+		expect(form("plain").note.editable).toBe(false);
+	});
+
+	it("says a typed locked entry was typed by hand", () => {
+		const s = ledgerOf({
+			entries: [row("t", "2026-12-01", -100, { status: "posted", note: "T" })],
+			facts: [typed("t", { confirmed: true })],
+		});
+		expect(form("t", s).facts.at(4)).toEqual({ label: "From", value: "Typed by hand" });
+	});
+
+	it("names the envelope in the facts", () => {
+		const s = ledgerOf({
+			entries: [
+				row("g", "2026-12-01", -100, {
+					status: "posted",
+					note: "G",
+					parts: [{ envelopeId: "groceries", cents: 100 }],
+				}),
+			],
+			facts: [bank("g", { confirmed: true })],
+			envelopes: [groceries],
+		});
+		expect(form("g", s).facts.at(3)).toEqual({ label: "Envelope", value: "Groceries" });
+	});
+});
+
+describe("the edit form: Private", () => {
+	it("opens the viewer's own Private entry with the box ticked and the description", () => {
+		const f = form("mine");
+		expect(f.mode).toBe("open");
+		expect(f.values.private).toBe(true);
+		expect(f.values.note).toBe("Surprise");
+		expect(f.private).toBeDefined();
+	});
+
+	it("opens another person's Private entry read-only as Private, saying only they can undo it", () => {
+		const f = form("hers"); // the viewer is Gomez; Morticia ticked it
+		expect(f.mode).toBe("withheld");
+		expect(f.title).toBe("Private transaction");
+		expect(f.facts).toEqual([
+			{ label: "Amount", value: "-$48.00" },
+			{ label: "Day", value: "Wed Dec 9" },
+			{ label: "Status", value: "Planned" },
+			{ label: "Envelope", value: "None" },
+			{ label: "Made by", value: "Morticia" },
+		]);
+		expect(f.banner).toEqual({
+			icon: "eye-off",
+			lead: "Private.",
+			text: "Morticia hid what this transaction was. You can see the amount, the day and the envelope. Only Morticia can undo it.",
+		});
+		expect(f.private).toBeUndefined();
+		expect(f.saveLabel).toBeUndefined();
+		expect(f.closeLabel).toBe("Close");
+		expect(f.remove.available).toBe(false);
+		expect(f.remove.reason).toBeUndefined();
+		expect([f.amount.editable, f.note.editable, f.day.editable, f.status.editable]).toEqual([
+			false,
+			false,
+			false,
+			false,
+		]);
+	});
+
+	it("shows the same entry as the owner's own to the person who ticked it", () => {
+		expect(form("hers", asMorticia).mode).toBe("open");
+	});
+
+	it("falls back to the owner, or nothing, when nobody made it", () => {
+		const s = ledgerOf({
+			entries: [row("w", "2026-12-09", -100, { status: "planned", note: "W" })],
+			facts: [{ entryId: "w", source: "bank", confirmed: false, privateBy: "morticia", ownerId: "morticia" }],
+		});
+		expect(form("w", s).facts.at(4)).toEqual({ label: "Made by", value: "Morticia" });
+		const t = ledgerOf({
+			entries: [row("w", "2026-12-09", -100, { status: "planned", note: "W" })],
+			facts: [{ entryId: "w", source: "bank", confirmed: false, privateBy: "morticia" }],
+		});
+		expect(form("w", t).facts).toHaveLength(4);
+	});
+
+	it("names an unknown person generically", () => {
+		const s = ledgerOf({
+			entries: [row("w", "2026-12-09", -100, { status: "planned", note: "W" })],
+			facts: [{ entryId: "w", source: "typed", confirmed: false, privateBy: "nobody" }],
+		});
+		expect(form("w", s).banner?.text).toBe(
+			"Another person hid what this transaction was. You can see the amount, the day and the envelope. Only Another person can undo it.",
+		);
+	});
+});
+
+describe("saving an edit", () => {
+	it("writes the new amount, note, day, envelope and status", () => {
+		const plan = saved(
+			ledgerEditCheck(
+				snapshot,
+				edit("planned", {
+					amountText: "52.25",
+					note: "  Raven   Eats  late ",
+					date: "2026-12-04",
+					envelopeId: "shopping",
+					status: "charged",
+				}),
+				now,
+			),
+		);
+		expect(plan.write).toEqual({
+			entryId: "planned",
+			date: "2026-12-04",
+			amountCents: -5_225,
+			note: "Raven Eats late",
+			status: "charged",
+			parts: [{ envelopeId: "shopping", cents: 5_225 }],
+			confirmed: false,
+			neededNote: false,
+		});
+		expect(plan.confirmation).toBe("Saved. Raven Eats late, -$52.25, Charged. Moved to Fri Dec 4.");
+		expect(plan.undone).toBe("Undone. Raven Eats is back as it was.");
+		expect(plan.undoName).toBe("Undo editing Raven Eats");
+	});
+
+	it("writes nothing different when nothing changed, and says no move", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("planned"), now));
+		expect(plan.write).toMatchObject({ amountCents: -4_500, date: "2026-12-08", status: "planned" });
+		expect(plan.confirmation).toBe("Saved. Raven Eats, -$45.00, Planned.");
+	});
+
+	it("keeps income positive and has no envelope", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("income", { amountText: "130" }), now));
+		expect(plan.write).toMatchObject({ amountCents: 13_000, parts: [] });
+		expect(plan.confirmation).toBe("Saved. Refund, +$130.00, Planned.");
+		expect(
+			fields(ledgerEditCheck(snapshot, edit("income", { envelopeId: "groceries" }), now)).problems,
+		).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
+	});
+
+	it("never changes which way the money goes", () => {
+		const out = saved(ledgerEditCheck(snapshot, edit("charged", { amountText: "5" }), now));
+		expect(out.write.amountCents).toBe(-500);
+	});
+
+	it("keeps the bank's amount whatever was typed", () => {
+		const plan = saved(
+			ledgerEditCheck(snapshot, edit("pending", { amountText: "999.99", status: "posted" }), now),
+		);
+		expect(plan.write.amountCents).toBe(-2_650);
+		expect(plan.write.parts).toEqual([{ envelopeId: "shopping", cents: 2_650 }]);
+		// A blank or unreadable amount doesn't matter either: the bank's is kept.
+		expect(saved(ledgerEditCheck(snapshot, edit("pending", { amountText: "" }), now)).write.amountCents).toBe(
+			-2_650,
+		);
+	});
+
+	it("keeps a split as it is", () => {
+		const plan = saved(
+			ledgerEditCheck(snapshot, edit("split", { amountText: "1", note: "Big shop 2" }), now),
+		);
+		expect(plan.write.amountCents).toBe(-6_000);
+		expect(plan.write.parts).toEqual([
+			{ envelopeId: "groceries", cents: 4_000 },
+			{ envelopeId: "shopping", cents: 2_000 },
+		]);
+		expect(plan.write.note).toBe("Big shop 2");
+	});
+
+	it("keeps an envelope the viewer could no longer pick, and rescales its one part with the amount", () => {
+		const s = ledgerOf({
+			entries: [
+				row("o", "2026-12-08", -100, {
+					status: "planned",
+					note: "X",
+					parts: [{ envelopeId: "gone", cents: 100 }],
+				}),
+			],
+			facts: [typed("o")],
+			envelopes: [groceries],
+		});
+		const plan = saved(
+			ledgerEditCheck(
+				s,
+				{
+					entryId: "o",
+					amountText: "2.00",
+					note: "X",
+					date: "2026-12-08",
+					envelopeId: "gone",
+					status: "planned",
+					private: false,
+				},
+				now,
+			),
+		);
+		expect(plan.write.amountCents).toBe(-200);
+		expect(plan.write.parts).toEqual([{ envelopeId: "gone", cents: 200 }]);
+		// Picking a different one is read the usual way.
+		const other = saved(
+			ledgerEditCheck(
+				s,
+				{
+					entryId: "o",
+					amountText: "2.00",
+					note: "X",
+					date: "2026-12-08",
+					envelopeId: "groceries",
+					status: "planned",
+					private: false,
+				},
+				now,
+			),
+		);
+		expect(other.write.parts).toEqual([{ envelopeId: "groceries", cents: 200 }]);
+	});
+
+	it("moves a transaction to the note's envelope tag when none is picked", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("charged", { note: "Milk #groceries" }), now));
+		expect(plan.write.parts).toEqual([{ envelopeId: "groceries", cents: 3_210 }]);
+	});
+
+	it("keeps who it belongs to and who made it (an edit changes neither)", () => {
+		const state = ledgerEntryState(snapshot, "planned");
+		if (state === undefined) throw new Error("no state");
+		const plan = saved(ledgerEditCheck(snapshot, edit("planned", { note: "New #morticia" }), now));
+		const after = applyLedgerWrite(state, plan.write);
+		expect(after.facts).toMatchObject({ createdBy: "gomez", source: "typed" });
+		expect(after.facts.ownerId).toBeUndefined();
+	});
+});
+
+describe("a status moved by hand", () => {
+	it.each(["planned", "charged", "pending", "posted"] as const)("takes a Planned one to %s", (status) => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("planned", { status }), now));
+		expect(plan.write.status).toBe(status);
+		expect(plan.write.confirmed).toBe(false);
+	});
+
+	it("moves a Pending bank charge back to Charged by hand", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("pending", { status: "charged" }), now)).write.status).toBe(
+			"charged",
+		);
+	});
+
+	it("moves a hand-set Posted back to Charged and on to Pending", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("hand", { status: "charged" }), now)).write.status).toBe(
+			"charged",
+		);
+		expect(saved(ledgerEditCheck(snapshot, edit("hand", { status: "pending" }), now)).write.status).toBe(
+			"pending",
+		);
+	});
+
+	it("stores a hand-set Posted as unconfirmed and says it locks once the bank confirms", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("charged", { status: "posted" }), now));
+		expect(plan.write.confirmed).toBe(false);
+		expect(plan.confirmation).toBe(
+			"Saved. Lurch Hardware, -$32.10, Posted. It locks once the bank confirms it.",
+		);
+		const state = ledgerEntryState(snapshot, "charged");
+		if (state === undefined) throw new Error("no state");
+		expect(applyLedgerWrite(state, plan.write).facts.confirmed).toBe(false);
+	});
+
+	it("says nothing about locking when it stays Posted and unchanged? it does: it is still awaiting the bank", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("hand"), now)).confirmation).toContain(
+			"It locks once the bank confirms it.",
+		);
+	});
+});
+
+describe("mistakes on the edit form", () => {
+	it("puts each on its own field, in the form's order, with a summary", () => {
+		const r = fields(
+			ledgerEditCheck(
+				snapshot,
+				edit("planned", { amountText: "0", note: "  ", date: "2020-01-01", envelopeId: "nope" }),
+				now,
+			),
+		);
+		expect(r.problems.map((p) => p.field)).toEqual(["amount", "note", "day", "envelope"]);
+		expect(r.firstField).toBe("amount");
+		expect(r.summary).toBe("Nothing was saved. Fix the 4 marked fields and try again.");
+	});
+
+	it("says one field in the singular and focuses it", () => {
+		const r = fields(ledgerEditCheck(snapshot, edit("planned", { note: "" }), now));
+		expect(r.summary).toBe("Nothing was saved. Fix the 1 marked field and try again.");
+		expect(r.firstField).toBe("note");
+		expect(r.problems.at(0)?.message).toBe("Add a short note first, so you know what it was.");
+	});
+
+	it("has words for an amount that isn't one, and one over the limit", () => {
+		expect(
+			fields(ledgerEditCheck(snapshot, edit("planned", { amountText: "twelve" }), now)).problems.at(0)?.field,
+		).toBe("amount");
+		expect(
+			fields(ledgerEditCheck(snapshot, edit("planned", { amountText: "5000.00" }), now)).problems.at(0)
+				?.message,
+		).toContain("limit for the app");
+	});
+
+	it("refuses a day outside 28 days back to 120 ahead", () => {
+		expect(fields(ledgerEditCheck(snapshot, edit("planned", { date: "2026-11-04" }), now)).problems).toEqual([
+			{ field: "day", message: "That day is too far back to add here." },
+		]);
+		expect(fields(ledgerEditCheck(snapshot, edit("planned", { date: "2027-04-03" }), now)).problems).toEqual([
+			{ field: "day", message: "That day is too far ahead." },
+		]);
+		expect(saved(ledgerEditCheck(snapshot, edit("planned", { date: "2026-11-05" }), now)).write.date).toBe(
+			"2026-11-05",
+		);
+		expect(saved(ledgerEditCheck(snapshot, edit("planned", { date: "2027-04-02" }), now)).write.date).toBe(
+			"2027-04-02",
+		);
+		expect(
+			fields(ledgerEditCheck(snapshot, edit("planned", { date: "soon" }), now)).problems.at(0)?.message,
+		).toBe("Pick a valid day.");
+	});
+
+	it("refuses moving onto a day that is posted and locked", () => {
+		expect(fields(ledgerEditCheck(snapshot, edit("planned", { date: "2026-12-01" }), now)).problems).toEqual([
+			{
+				field: "day",
+				message: "Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
+			},
+		]);
+	});
+
+	it("names the locked column when the day folds into it", () => {
+		// Sat Dec 5 folds into Mon Dec 7, which is not locked: fine. Lock Mon by making its entries all confirmed.
+		const s = ledgerOf({
+			entries: [
+				row("x", "2026-12-07", -100, { status: "posted", note: "X" }),
+				row("y", "2026-12-03", -100, { note: "Y" }),
+			],
+			facts: [bank("x", { confirmed: true }), typed("y")],
+		});
+		const r = fields(
+			ledgerEditCheck(
+				s,
+				{
+					entryId: "y",
+					amountText: "1.00",
+					note: "Y",
+					date: "2026-12-06",
+					status: "charged",
+					private: false,
+				},
+				now,
+			),
+		);
+		expect(r.problems.at(0)?.message).toBe(
+			"Sun Dec 6 falls on Mon Dec 7, which is posted and locked, so nothing can be moved onto it. Pick another day.",
+		);
+	});
+
+	it("refuses an envelope that doesn't cover the day and tags that disagree", () => {
+		expect(
+			fields(
+				ledgerEditCheck(snapshot, edit("charged", { note: "Milk #shopping", envelopeId: "groceries" }), now),
+			).problems.at(0)?.field,
+		).toBe("note");
+	});
+});
+
+describe("refusals", () => {
+	it("says an entry isn't there", () => {
+		expect(refused(ledgerEditCheck(snapshot, edit("planned", { entryId: "nope" }), now))).toBe(NOT_THERE);
+		expect(
+			refused(ledgerEditCheck(snapshot, { ...edit("planned"), entryId: "recurring:ins:2026-12-10" }, now)),
+		).toBe(NOT_THERE);
+	});
+
+	it("refuses a locked entry", () => {
+		expect(refused(ledgerEditCheck(snapshot, edit("locked", { note: "x" }), now))).toBe(
+			"That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.",
+		);
+	});
+
+	it("refuses another person's Private entry, naming who can change it", () => {
+		expect(refused(ledgerEditCheck(snapshot, edit("hers", { note: "x" }), now))).toBe(
+			"That one is Private. Only Morticia can change it.",
+		);
+		expect(refused(ledgerEditCheck(snapshot, edit("hers", { note: "x" }), now))).toContain("Morticia");
+	});
+});
+
+describe("the Private tick on an edit", () => {
+	it("ticks it for the person editing", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("planned", { private: true }), now));
+		expect(plan.write.privateBy).toBe("gomez");
+	});
+
+	it("lets the person who ticked it untick it", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("mine", { private: false }), now));
+		expect(plan.write.privateBy).toBeUndefined();
+	});
+
+	it("keeps it when still ticked", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("mine"), now)).write.privateBy).toBe("gomez");
+	});
+
+	it("keeps the person who ticked it, whoever saves", () => {
+		expect(saved(ledgerEditCheck(asMorticia, edit("hers"), now)).write.privateBy).toBe("morticia");
+	});
+
+	it("hides only the description: the write still has the note for the one who ticked it", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("mine", { note: "Surprise 2" }), now)).write.note).toBe(
+			"Surprise 2",
+		);
+	});
+});
+
+describe("a note that needed one stays open", () => {
+	it("remembers an open entry whose note was bare, so the note stays open once it locks", () => {
+		const plan = saved(ledgerEditCheck(snapshot, edit("open-venmo", { note: "Venmo - dinner" }), now));
+		expect(plan.write.neededNote).toBe(true);
+	});
+
+	it("doesn't mark an ordinary entry", () => {
+		expect(saved(ledgerEditCheck(snapshot, edit("planned"), now)).write.neededNote).toBe(false);
+	});
+});
+
+describe("Private (and the note) on a locked entry", () => {
+	it("ticks Private on a locked entry and changes nothing else", () => {
+		const plan = saved(ledgerPrivateCheck(snapshot, { entryId: "locked", private: true }));
+		expect(plan.write).toEqual({
+			entryId: "locked",
+			date: "2026-12-01",
+			amountCents: -11_240,
+			note: "Grocer",
+			status: "posted",
+			parts: [],
+			confirmed: true,
+			privateBy: "gomez",
+			neededNote: false,
+		});
+		expect(plan.confirmation).toBe("Saved. Grocer, private.");
+		expect(plan.undone).toBe("Undone. Grocer is back as it was.");
+		expect(plan.undoName).toBe("Undo saving Grocer");
+	});
+
+	it("unticks it for the person who ticked it", () => {
+		const s = ledgerOf({
+			entries: [row("t", "2026-12-01", -100, { status: "posted", note: "T" })],
+			facts: [bank("t", { confirmed: true, privateBy: "gomez" })],
+		});
+		const plan = saved(ledgerPrivateCheck(s, { entryId: "t", private: false }));
+		expect(plan.write.privateBy).toBeUndefined();
+		expect(plan.confirmation).toBe("Saved. T.");
+	});
+
+	it("refuses another person's untick or tick", () => {
+		expect(refused(ledgerPrivateCheck(snapshot, { entryId: "hers", private: false }))).toBe(
+			"That one is Private. Only Morticia can change it.",
+		);
+	});
+
+	it("fills in a note that was needed, and then it no longer needs one", () => {
+		const plan = saved(
+			ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: "  Venmo - dinner " }),
+		);
+		expect(plan.write.note).toBe("Venmo - dinner");
+		expect(plan.write.neededNote).toBe(true);
+		expect(plan.confirmation).toBe("Saved. Venmo - dinner. It no longer needs a note.");
+	});
+
+	it("lets a filled-in note be fixed again", () => {
+		const plan = saved(
+			ledgerPrivateCheck(snapshot, { entryId: "filled", private: false, note: "Venmo - lunch" }),
+		);
+		expect(plan.write.note).toBe("Venmo - lunch");
+		expect(plan.confirmation).toBe("Saved. Venmo - lunch.");
+	});
+
+	it("says no to a note that still says nothing, a blank one and one that is too long", () => {
+		const bare = fields(
+			ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: "Venmo payment" }),
+		);
+		expect(bare.problems).toEqual([
+			{
+				field: "note",
+				message: 'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".',
+			},
+		]);
+		expect(bare.firstField).toBe("note");
+		expect(bare.summary).toBe("Nothing was saved. Fix the 1 marked field and try again.");
+		expect(
+			fields(ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: "   " })).problems.at(0)
+				?.message,
+		).toBe("Add a short note first, so you know what it was.");
+		expect(
+			fields(
+				ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: `Venmo ${"x".repeat(100)}` }),
+			).problems.at(0)?.message,
+		).toBe("Keep the note under 100 characters.");
+		expect(
+			saved(
+				ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: `Venmo ${"x".repeat(94)}` }),
+			).write.note.length,
+		).toBe(100);
+	});
+
+	it("doesn't ask for a new note when the note is left as it is", () => {
+		const plan = saved(ledgerPrivateCheck(snapshot, { entryId: "venmo", private: true, note: "Venmo" }));
+		expect(plan.write.note).toBe("Venmo");
+		expect(plan.write.neededNote).toBe(true);
+		expect(plan.write.privateBy).toBe("gomez");
+		expect(plan.confirmation).toBe("Saved. Venmo, private.");
+	});
+
+	it("refuses a note on a locked entry that didn't need one", () => {
+		expect(refused(ledgerPrivateCheck(snapshot, { entryId: "plain", private: false, note: "Chemist" }))).toBe(
+			"The note can't change on a locked transaction, because it didn't need one.",
+		);
+		// The same note (as it is) is fine.
+		expect(
+			saved(ledgerPrivateCheck(snapshot, { entryId: "plain", private: true, note: "Pharmacy" })).write.note,
+		).toBe("Pharmacy");
+	});
+
+	it("sends an open entry's note to the edit form", () => {
+		expect(refused(ledgerPrivateCheck(snapshot, { entryId: "planned", private: false, note: "x" }))).toBe(
+			"Use Save changes on the edit form to change the note.",
+		);
+		expect(saved(ledgerPrivateCheck(snapshot, { entryId: "planned", private: true })).write.privateBy).toBe(
+			"gomez",
+		);
+	});
+
+	it("keeps a locked note's #tags as they are", () => {
+		const s = ledgerOf({
+			entries: [row("t", "2026-12-01", -100, { status: "posted", note: "Venmo #groceries" })],
+			facts: [bank("t", { confirmed: true })],
+			envelopes: [groceries],
+		});
+		const keep = saved(
+			ledgerPrivateCheck(s, { entryId: "t", private: false, note: "Venmo - milk #groceries" }),
+		);
+		expect(keep.write.note).toBe("Venmo - milk #groceries");
+		expect(
+			fields(
+				ledgerPrivateCheck(s, { entryId: "t", private: false, note: "Venmo - milk #shopping" }),
+			).problems.at(0)?.message,
+		).toBe("A locked transaction's #tags can't change. Keep the tags as they are.");
+		expect(
+			fields(ledgerPrivateCheck(s, { entryId: "t", private: false, note: "Venmo - milk" })).problems.at(0)
+				?.field,
+		).toBe("note");
+	});
+
+	it("says an entry isn't there", () => {
+		expect(refused(ledgerPrivateCheck(snapshot, { entryId: "nope", private: true }))).toBe(NOT_THERE);
+	});
+});
+
+describe("removing", () => {
+	it("plans the removal of a Planned or Charged transaction", () => {
+		const plan = ledgerRemoveCheck(snapshot, "planned");
+		expect(plan).toEqual({
+			ok: true,
+			plan: {
+				entryId: "planned",
+				confirmation: "Removed. Raven Eats is out of the balance. It is deleted for good.",
+				undoName: "Undo removing Raven Eats",
+				undone: "Undone. Raven Eats is back.",
+			},
+		});
+		expect(ledgerRemoveCheck(snapshot, "charged").ok).toBe(true);
+		expect(ledgerRemoveCheck(snapshot, "income").ok).toBe(true);
+	});
+
+	it("refuses a Pending or Posted one, telling the person to set it back to Charged", () => {
+		expect(ledgerRemoveCheck(snapshot, "pending")).toEqual({ ok: false, message: REMOVE_NOT_OFFERED });
+		expect(ledgerRemoveCheck(snapshot, "hand")).toEqual({ ok: false, message: REMOVE_NOT_OFFERED });
+		expect(REMOVE_NOT_OFFERED).toBe(
+			"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+		);
+	});
+
+	it("never removes a bank-confirmed Posted one", () => {
+		expect(ledgerRemoveCheck(snapshot, "locked")).toEqual({ ok: false, message: REMOVE_LOCKED });
+	});
+
+	it("never removes another person's Private one", () => {
+		expect(ledgerRemoveCheck(snapshot, "hers")).toEqual({
+			ok: false,
+			message: "That one is Private. Only Morticia can change it.",
+		});
+		expect(ledgerRemoveCheck(asMorticia, "hers").ok).toBe(true);
+	});
+
+	it("says an entry isn't there", () => {
+		expect(ledgerRemoveCheck(snapshot, "nope")).toEqual({ ok: false, message: NOT_THERE });
+	});
+});
+
+describe("applying a write and putting it back", () => {
+	it("applies a write to the entry and its facts, and Undo is the state as it was", () => {
+		const before = ledgerEntryState(snapshot, "planned");
+		if (before === undefined) throw new Error("no state");
+		const plan = saved(
+			ledgerEditCheck(snapshot, edit("planned", { amountText: "50", private: true, status: "posted" }), now),
+		);
+		const after = applyLedgerWrite(before, plan.write);
+		expect(after.entry).toMatchObject({
+			id: "planned",
+			amountCents: -5_000,
+			status: "posted",
+			parts: [{ envelopeId: "groceries", cents: 5_000 }],
+		});
+		expect(after.facts).toMatchObject({ entryId: "planned", privateBy: "gomez", confirmed: false });
+		// The state before is untouched (plain values), so Undo can put it back as it was.
+		expect(before.entry.amountCents).toBe(-4_500);
+		expect(before.facts.privateBy).toBeUndefined();
+	});
+
+	it("drops a Private tick that was cleared and keeps one that stays", () => {
+		const before = ledgerEntryState(snapshot, "mine");
+		if (before === undefined) throw new Error("no state");
+		const cleared = applyLedgerWrite(
+			before,
+			saved(ledgerEditCheck(snapshot, edit("mine", { private: false }), now)).write,
+		);
+		expect("privateBy" in cleared.facts).toBe(false);
+		const kept = applyLedgerWrite(before, saved(ledgerEditCheck(snapshot, edit("mine"), now)).write);
+		expect(kept.facts.privateBy).toBe("gomez");
+	});
+
+	it("records that a note was needed", () => {
+		const before = ledgerEntryState(snapshot, "venmo");
+		if (before === undefined) throw new Error("no state");
+		const after = applyLedgerWrite(
+			before,
+			saved(ledgerPrivateCheck(snapshot, { entryId: "venmo", private: false, note: "Venmo - dinner" })).write,
+		);
+		expect(after.facts).toMatchObject({ neededNote: true, confirmed: true });
+		const plain = applyLedgerWrite(
+			ledgerEntryState(snapshot, "planned") ?? before,
+			saved(ledgerEditCheck(snapshot, edit("planned"), now)).write,
+		);
+		expect("neededNote" in plain.facts).toBe(false);
+	});
+
+	it("has no state for an entry that isn't there", () => {
+		expect(ledgerEntryState(snapshot, "nope")).toBeUndefined();
+	});
+});
+
+describe("the audit notes", () => {
+	it("say what kind of change and nothing about what it held", () => {
+		expect(Object.values(LEDGER_AUDIT_NOTES).every((n) => !/\d|\$/.test(n))).toBe(true);
+		expect(LEDGER_AUDIT_NOTES.remove).toBe("Deleted on the Lynx Ledger.");
+	});
+});
+
+describe("the page reads the same entry the form does", () => {
+	it("a day-locked entry is read-only and the form says so", () => {
+		expect(form("locked").mode).toBe("locked");
+	});
+});
