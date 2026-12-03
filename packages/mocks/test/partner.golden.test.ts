@@ -63,6 +63,17 @@ describe("Partner's home", () => {
 		expect(JSON.stringify(snap)).not.toMatch(/trains|train set/);
 	});
 
+	it("has the Open total of what the cards show, the same for both people (golden: $127.60 + $58.00 + $48.50 + $271.00 + $250.00)", () => {
+		expect(home.envelopes).toMatchObject({ openCents: 75_510, openText: "$755.10" });
+		expect(partnerHome(partnerSnapshot("gomez"), demoNow).envelopes).toMatchObject({
+			openCents: 75_510,
+			openText: "$755.10",
+		});
+		// It is exactly the sum of what the cards say is left.
+		const cards = [...home.envelopes.cards, ...home.envelopes.more];
+		expect(cards.reduce((sum, c) => sum + (c.leftCents ?? 0), 0)).toBe(home.envelopes.openCents);
+	});
+
 	it("lists No envelope first, then every open envelope she may use: not Gomez's private one", () => {
 		expect(home.envelopeOptions.map((o) => o.label)).toEqual([
 			"No envelope",

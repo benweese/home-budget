@@ -3,7 +3,16 @@ import type { BannerTone } from "../../src/components/Banner.tsx";
 import { Icon, type IconName } from "../../src/components/Icon.tsx";
 import { mount } from "./render.tsx";
 
-const NAMES: readonly IconName[] = ["check", "alert", "cross", "info", "question", "lock"];
+const NAMES: readonly IconName[] = [
+	"check",
+	"alert",
+	"cross",
+	"info",
+	"question",
+	"lock",
+	"chevron-up",
+	"chevron-down",
+];
 
 function draw(name: IconName): SVGSVGElement {
 	const svg = mount(<Icon name={name} />).querySelector("svg");
@@ -35,6 +44,9 @@ describe("Icon", () => {
 		// The bare marks stay bare.
 		expect(d("check")).not.toMatch(/z/i);
 		expect(d("cross")).not.toMatch(/z/i);
+		// The two arrows point opposite ways: down (closed) and up (open).
+		expect(d("chevron-down")).not.toBe(d("chevron-up"));
+		expect(d("chevron-down")).not.toMatch(/z/i);
 	});
 
 	it("sits on the text's baseline, measured in the browser: inline, and as the first item of a flex row (a banner's title)", () => {

@@ -325,6 +325,97 @@ describe("home cards", () => {
 	});
 });
 
+describe("the Open total on the envelope cards (MR-054)", () => {
+	const spendFrom = (envelopeId: string, cents: number, date = today) => ({
+		id: `spend-${envelopeId}-${date}`,
+		date,
+		amountCents: -cents,
+		status: "posted" as const,
+		note: "sample spend",
+		parts: [{ envelopeId, cents }],
+	});
+	const withLedger = (ledger: Partial<PartnerSnapshot["ledger"]>): PartnerSnapshot => ({
+		...base,
+		ledger: { ...base.ledger, ...ledger },
+	});
+	const shown = (s: PartnerSnapshot) => {
+		const { cards, more } = partnerHome(s, now).envelopes;
+		return [...cards, ...more].reduce((sum, c) => sum + (c.leftCents ?? 0), 0);
+	};
+
+	it("adds up what every open envelope still holds back, in cents and in words", () => {
+		// Groceries $225.00 + Shopping $90.00 + the private one $300.00 + Gift fund $100.00 + Ski trip $500.00 (a custom
+		// envelope that has not started holds its full amount). The closed envelope holds nothing.
+		const { envelopes } = partnerHome(base, now);
+		expect(envelopes.openCents).toBe(121_500);
+		expect(envelopes.openText).toBe("$1,215.00");
+	});
+
+	it("is the same for both people, and is exactly what the cards show (a private envelope reads Private, with its amount)", () => {
+		for (const viewerId of ["morticia", "gomez"]) {
+			const s: PartnerSnapshot = { ...base, viewerId };
+			expect(partnerHome(s, now).envelopes.openCents).toBe(shown(s));
+		}
+		expect(partnerHome(base, now).envelopes.cards.map((c) => c.name)).toContain("Private");
+		expect(JSON.stringify(partnerHome(base, now).envelopes)).not.toContain("Surprise");
+	});
+
+	it("goes down as money is spent, and an over-spent envelope holds back $0.00, never less", () => {
+		const s = withLedger({ entries: [spendFrom("groceries", 10_000), spendFrom("shopping", 12_000)] });
+		// Groceries $125.00 left; Shopping is $30.00 over and holds nothing.
+		expect(partnerHome(s, now).envelopes.openCents).toBe(121_500 - 10_000 - 9_000);
+		expect(partnerHome(s, now).envelopes.openText).toBe("$1,025.00");
+		expect(partnerHome(s, now).envelopes.openCents).toBe(shown(s));
+	});
+
+	it("does not change when money moves between envelopes", () => {
+		const s = withLedger({
+			moves: [
+				{
+					periodStart: d("2026-12-01"),
+					from: "shopping",
+					to: "groceries",
+					cents: 4_000,
+					by: "morticia",
+					madeOn: today,
+				},
+			],
+		});
+		expect(partnerHome(s, now).envelopes.openCents).toBe(121_500);
+	});
+
+	it("counts only this week's envelopes: last week's leftover, still held by the forecast until Wednesday, is not in it", () => {
+		// Tue Dec 8 is the first day of the next week; last week's Groceries had all $225.00 left and the forecast still holds it.
+		const tuesday = new Date("2026-12-08T15:00:00Z");
+		const home = partnerHome(base, tuesday);
+		expect(home.envelopes.openCents).toBe(121_500);
+	});
+
+	it("is $0.00 when there are no envelopes, or none has an amount", () => {
+		const none = withLedger({ envelopes: [] });
+		expect(partnerHome(none, now).envelopes).toMatchObject({ openCents: 0, openText: "$0.00" });
+		const unset = withLedger({
+			envelopes: [
+				weekly("later", "Starts later", 1_000, {
+					cadence: { kind: "weekly", amounts: [{ from: d("2027-01-05"), cents: 1_000 }] },
+				}),
+			],
+		});
+		expect(partnerHome(unset, now).envelopes.openCents).toBe(0);
+	});
+
+	it("leaves out an envelope that has closed, and one whose dates are backwards", () => {
+		const s = withLedger({
+			envelopes: [
+				weekly("groceries", "Groceries", 22_500),
+				weekly("old", "Old one", 5_000, { closedOn: d("2026-11-30"), builtIn: false }),
+				custom("bad", "Backwards", "2026-12-20", "2026-12-10", 100),
+			],
+		});
+		expect(partnerHome(s, now).envelopes.openCents).toBe(22_500);
+	});
+});
+
 describe("what can be checked", () => {
 	it("needs an amount in whole cents, more than zero, under the app's limit", () => {
 		const amount = "Enter an amount greater than zero, like 12.50.";

@@ -1,6 +1,7 @@
 /** Small inline icons drawn in currentColor, so they follow the text colour and forced colours. Always
  * decorative here (aria-hidden): the words next to them carry the meaning. */
-export type IconName = "check" | "alert" | "cross" | "info" | "question" | "lock";
+export type IconName =
+	"check" | "alert" | "cross" | "info" | "question" | "lock" | "chevron-up" | "chevron-down";
 
 const paths: Record<IconName, string> = {
 	check: "M5 12.5l4.5 4.5L19 7.5",
@@ -10,6 +11,9 @@ const paths: Record<IconName, string> = {
 	// A ring with an "i".
 	info: "M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4zM12 11v6M12 7.6h.01",
 	lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
+	// The disclosure arrows: down = closed, up = open (the words beside them say which).
+	"chevron-up": "M6 15l6-6 6 6",
+	"chevron-down": "M6 9l6 6 6-6",
 	// A ring with a "?".
 	question:
 		"M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4zM9.7 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.1.9-1.1 1.7M12 17.2h.01",

@@ -98,3 +98,45 @@ test("the gallery names every state of the three pages it holds (Recently added,
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-dash")).toBe(13);
 });
+
+test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states.length).toBe(11);
+	const toggles = states.map(
+		(s) => s.querySelector(".spend-env-toggle")?.getAttribute("aria-expanded") ?? "none",
+	);
+	// collapsed, open, wide, over (collapsed, open), no amount, stale (collapsed, open), private x2, none.
+	expect(toggles).toEqual([
+		"false",
+		"true",
+		"none",
+		"false",
+		"true",
+		"true",
+		"false",
+		"true",
+		"true",
+		"true",
+		"none",
+	]);
+	// The collapsed ones say the Open total as text; the others do not.
+	const open = states.map((s) => s.querySelector(".spend-env-open")?.textContent.replace(/\s+/g, " ").trim());
+	expect(open).toEqual([
+		"Open $496.10 held back for this week's envelopes",
+		undefined,
+		undefined,
+		"Open $395.00 held back for this week's envelopes",
+		undefined,
+		undefined,
+		"Open $496.10 held back for this week's envelopes",
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+	]);
+	expect(section?.querySelectorAll(".spend-envelope--over").length).toBe(2);
+	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
+});

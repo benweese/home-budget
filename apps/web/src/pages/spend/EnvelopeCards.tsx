@@ -1,5 +1,7 @@
 import type { EnvelopeCard } from "@home-budget/core";
+import { useId, useState } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
+import { ENVELOPES_WIDE, useMatchMedia } from "../../use-match-media.ts";
 
 /** One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". */
 function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) {
@@ -26,35 +28,110 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 
 /** What the cards need of a page's view model: both Partner's page and the dashboard have it. */
 export interface EnvelopeCardsHome {
-	readonly envelopes: { readonly cards: readonly EnvelopeCard[]; readonly more: readonly EnvelopeCard[] };
+	readonly envelopes: {
+		readonly cards: readonly EnvelopeCard[];
+		readonly more: readonly EnvelopeCard[];
+		/** What the forecast still holds back for these cards, as money ("$258.50"): core's Open total. */
+		readonly openText: string;
+	};
 	readonly admin: { readonly name: string };
 	readonly freshness: { readonly asOfText?: string };
 }
 
-/** The three weekly envelopes, then the open custom ones behind a native "More envelopes" control. */
-export function EnvelopeCards({ home }: { home: EnvelopeCardsHome }) {
-	const { cards, more } = home.envelopes;
+export interface EnvelopeCardsViewProps {
+	readonly home: EnvelopeCardsHome;
+	/** The id of the "Envelopes this week" heading (the page's section is named by it). */
+	readonly titleId: string;
+	/** On a phone: start open (Partner's page, where the envelopes are the main answer). Default: collapsed. */
+	readonly startOpen?: boolean;
+	/** A phone width (below 60rem): the cards collapse behind a toggle. From 60rem there is no toggle. */
+	readonly narrow: boolean;
+}
+
+/**
+ * The weekly envelopes, then the open custom ones behind a native "More envelopes" control, under their own heading.
+ *
+ * **Phone only (`narrow`):** the heading holds one native toggle button (`aria-expanded`, a written label, 44px).
+ * Collapsed, the cards are `hidden` and the Open total (core's `openText`: what the forecast still holds back) shows as
+ * text under the heading; the button is described by it. **From 60rem there is no toggle:** a plain heading and the
+ * cards, always. Only one of the two headings is ever rendered (a screen reader hears one), and nothing animates.
+ * Whether it is open is this mount's own state (`startOpen`), not saved. A household with no envelopes has nothing to
+ * collapse: the same note at every width, no toggle.
+ */
+export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: EnvelopeCardsViewProps) {
+	const [open, setOpen] = useState(startOpen);
+	const bodyId = useId();
+	const openId = useId();
+	const { cards, more, openText } = home.envelopes;
 	const asOf = home.freshness.asOfText;
-	if (cards.length === 0 && more.length === 0) {
-		return <p>No envelopes are set up yet. Ask {home.admin.name} to add them.</p>;
-	}
+	const none = cards.length === 0 && more.length === 0;
+	const toggles = narrow && !none;
+	const collapsed = toggles && !open;
 	return (
 		<>
-			<ul class="spend-envelopes">
-				{cards.map((c) => (
-					<Card key={c.id} card={c} asOf={asOf} />
-				))}
-			</ul>
-			{more.length > 0 && (
-				<details class="spend-more">
-					<summary>{`More envelopes (${String(more.length)})`}</summary>
+			{toggles ? (
+				<h2 id={titleId} class="spend-env-heading">
+					<button
+						type="button"
+						class="spend-env-toggle"
+						aria-expanded={open}
+						aria-controls={bodyId}
+						{...(collapsed ? { "aria-describedby": openId } : {})}
+						onClick={() => {
+							setOpen(!open);
+						}}
+					>
+						<Icon name={open ? "chevron-up" : "chevron-down"} />
+						<span>Envelopes this week</span>
+					</button>
+				</h2>
+			) : (
+				<h2 id={titleId}>Envelopes this week</h2>
+			)}
+			{asOf !== undefined && <p class="spend-asof">{asOf}</p>}
+			{collapsed && (
+				<p class="spend-env-open" id={openId}>
+					Open <strong class="hb-amount">{openText}</strong>
+					<span class="visually-hidden"> held back for this week's envelopes</span>
+				</p>
+			)}
+			{none ? (
+				<p>No envelopes are set up yet. Ask {home.admin.name} to add them.</p>
+			) : (
+				<div id={bodyId} hidden={collapsed}>
 					<ul class="spend-envelopes">
-						{more.map((c) => (
+						{cards.map((c) => (
 							<Card key={c.id} card={c} asOf={asOf} />
 						))}
 					</ul>
-				</details>
+					{more.length > 0 && (
+						<details class="spend-more">
+							<summary>{`More envelopes (${String(more.length)})`}</summary>
+							<ul class="spend-envelopes">
+								{more.map((c) => (
+									<Card key={c.id} card={c} asOf={asOf} />
+								))}
+							</ul>
+						</details>
+					)}
+				</div>
 			)}
 		</>
+	);
+}
+
+/** The shared widget on a page: the phone/desktop choice is read from the screen (`useMatchMedia`, no flash). */
+export function EnvelopeCards({
+	home,
+	titleId,
+	startOpen,
+}: {
+	home: EnvelopeCardsHome;
+	titleId: string;
+	startOpen?: boolean;
+}) {
+	const wide = useMatchMedia(ENVELOPES_WIDE);
+	return (
+		<EnvelopeCardsView home={home} titleId={titleId} narrow={!wide} {...(startOpen ? { startOpen } : {})} />
 	);
 }

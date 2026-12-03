@@ -173,6 +173,34 @@
 .spend-more {
 	margin-top: var(--hb-space-3);
 }
+
+/* The phone's collapse toggle (the heading holds one native button; from 60rem it is not rendered). It is the whole
+   heading row, at least 44px tall, with the arrow beside the written label; no animation. */
+.spend-env-toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	width: 100%;
+	min-height: var(--hb-target-min);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--hb-radius-control);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+.spend-env-open {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.spend-env-open strong {
+	color: var(--hb-color-text);
+	font-size: var(--hb-text-lg);
+}
 .spend-more summary {
 	display: flex;
 	align-items: center;
