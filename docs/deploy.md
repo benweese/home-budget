@@ -153,12 +153,70 @@ the placeholders they are: type your own values on your own computer.
     dashboard shows the household. ✅ In the browser's network tab the page's requests go to `/api/...` (a mock
     build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
 
-Deploying again later: step 3 (only if a setting changed), the build in step 4, then step 7.
+12. Check the deployed site from the outside, as a stranger. See the next section.
+
+Deploying again later: step 3 (only if a setting changed), the build in step 4, then step 7, then the check below.
+
+## Check the deployed site
+
+This asks your own deployed address a few questions as someone who is **not signed in**, and says whether the answers
+are safe. It sends plain GET requests (eight), with no cookie, no token and no password, and it never follows a
+redirect.
+
+1. From the repository root, run it with your own address in place of `demo.example.com` (https only; `http://localhost`
+   works for a local `wrangler dev`):
+
+   ```sh
+   npm run security:check -- https://demo.example.com
+   ```
+
+2. Read the lines it prints: one per check, then a result line. **PASS** means it saw the answer and it was right.
+   **FAIL** means it saw a wrong answer: stop and fix that before anyone relies on the site. **UNSEEN** means it could
+   not see the answer, so it proves nothing about that point. The exit code is 0 unless a check failed (1), or the
+   address was wrong (2).
+
+**What you should see on a demo behind Access** (the normal case after step 8):
+
+- ✅ `PASS` on the three `GET /api/...` lines: Access sends a stranger to its login and no data comes back.
+- `UNSEEN` on the rest: the Worker's health answer and headers, `/api/dev/*`, the `X-Now` refusal and the cross-origin rule. Access answers
+  every request first, so the Worker never gets to speak. This is expected, not a fault.
+- ✅ The last line reads `RESULT: PASS, BUT 12 CHECKS COULD NOT BE SEEN (3 passed)`: nothing is wrong, and nothing more is proved.
+
+**What you should see when the Worker answers for itself** (a local `wrangler dev`, or a deploy where Access is off or the
+Worker's own address is open): `RESULT: PASS (15 of 15 checks)`, every line `PASS`, including the 404 for `/api/dev/*`.
+(A Worker run with the local `wrangler.jsonc` allows the clock override and the stub login, so it fails the `X-Now` line
+and shows `UNSEEN` for `/api/dev/*`, on purpose: that file is never for a deployment.)
+
+Any `FAIL` line says in words what it saw. It never prints a response body, so even a failing run leaks no household data.
+
+### What it can and cannot prove
+
+- **Can:** that a stranger gets Access's login (or a plain 401/403), never JSON data, on three data addresses; that the
+  Worker, when it does answer, sends the security headers (HSTS of a year or more with `includeSubDomains`,
+  `Cache-Control: no-store`, `default-src 'none'` and `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
+  `no-referrer`, a closed Permissions-Policy), refuses `X-Now`, and sets no `Access-Control-Allow-Origin` of `*` or of
+  the caller.
+- **Cannot:** anything that needs a login. It never signs in, so it can't see what Access's policy lets a person do, who
+  is allowed in, whether MFA is on, what a Member can read, or the Worker's headers behind Access. Those are proved by the
+  Worker's tests (headers, `/api/dev/*` as a 404, `X-Now` refused) or live in Cloudflare (the policy).
+- **Cannot:** show that the page is the code you built, that the database holds only fictional data, or that the Worker's
+  own address is switched off. It checks one address, the one you give it.
+- Add `--strict` to count UNSEEN as a failure (exit 1). Use it against a local run or an open Worker address, where
+  everything should be visible; behind Access it always fails, by design.
+- Checked here (not on a real Access application): the 15 of 15 above is a real run of the generated demo config under a local
+  `wrangler dev` (no Cloudflare account involved).
+
+**Unconfirmed:** the output above for a real Access-protected deployment is what the check does with the answers
+Cloudflare Access is documented to give (a redirect to its login, or its login or denial page); this repository's tests
+use made-up copies of those answers, and the check has not been run against a real Access application.
 
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
   the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` binding) match `wrangler.jsonc`;
-  and a Worker with only the generated variables answers `/api/dev/*` with 404 and refuses an `X-Now` header.
+  and a Worker with only the generated variables answers `/api/dev/*` with 404 (signed in or not) and refuses an `X-Now`
+  header; every `/api/*` answer (errors included) has the security headers; a thrown database error is a plain 500.
+- **Checked by the deployed-site check (above), from outside:** that a stranger gets no data. The Worker's own headers and
+  its dev-route 404 are seen only where Access is not in front.
 - **Not checked:** the Access policy itself (who may sign in, MFA) lives in Cloudflare, and the commands above were
   checked against `wrangler --help`, not run against an account in this repository's tests.
