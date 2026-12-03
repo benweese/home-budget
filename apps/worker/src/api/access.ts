@@ -104,6 +104,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	{ method: "GET", path: "/api/envelopes/:id/weekly-amounts", access: "admin", action: "weeklyAmounts" },
+	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
+	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
 	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },

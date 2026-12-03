@@ -29,11 +29,13 @@ export default defineConfig({
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "Importing the history", link: "/import" },
+					{ text: "Hourly jobs", link: "/hourly-jobs" },
 				],
 			},
 			{
 				text: "Using the app",
 				items: [
+					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },

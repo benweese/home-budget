@@ -3,6 +3,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { api } from "./api/app.ts";
 import type { AppEnv } from "./api/env.ts";
 import { notFound, onError } from "./api/errors.ts";
+import { scheduled } from "./jobs/scheduled.ts";
 
 /**
  * The home-budget Worker. Static files (the built front end in apps/web/dist) are served by Workers Static
@@ -26,4 +27,8 @@ const app = new Hono<AppEnv>()
 /** The route types for Hono RPC: `hc<AppType>("/")` in apps/web is a typed client of these routes. */
 export type AppType = typeof app;
 
-export default app;
+/**
+ * The Worker's entry: `fetch` (the app) and `scheduled` (the one hourly Cron Trigger, see `jobs/`). `app` itself is
+ * returned so tests can call `app.request`.
+ */
+export default Object.assign(app, { scheduled });

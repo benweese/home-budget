@@ -23,6 +23,9 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 - Before every PR: `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`.
 - PR titles are Conventional Commits (CONTRIBUTING.md; a required check); CI green before merge; squash merge
   only. release-please writes CHANGELOG.md and the version from them: never edit either by hand.
+- Keep PR stacks at most three deep. Squash merge rewrites each PR into a new commit, so the PR stacked on top of
+  it conflicts once the one below merges. Prefer independent PRs from `main`; where a PR needs another, stack it
+  and merge the lower one first, then merge `main` into the next before it is merged.
 - Unit tests: Vitest. Worker code runs in workerd (`@cloudflare/vitest-plugin`); build-time packages in
   Node. Coverage is Istanbul (V8 isn't supported by the Workers integration). E2E lives in home-budget-e2e.
 - Claude plugins (benweese marketplace): docs, workflow, accessibility, privacy, guardrails — see README.
