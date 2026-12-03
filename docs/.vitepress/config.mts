@@ -27,6 +27,7 @@ export default defineConfig({
 					{ text: "Accessibility", link: "/accessibility" },
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Data model and roles", link: "/data-model" },
+					{ text: "Help and Emergency", link: "/help-and-emergency" },
 				],
 			},
 			{
@@ -35,7 +36,6 @@ export default defineConfig({
 					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
-					{ text: "Help and Emergency", link: "/help-and-emergency" },
 					{ text: "Deploying", link: "/deploy" },
 				],
 			},
