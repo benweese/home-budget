@@ -7,7 +7,8 @@
 	"workspaces": [
 		"packages/*",
 		"apps/*",
-		"docs"
+		"docs",
+		"scripts/import"
 	],
 	"engines": {
 		"node": ">=24"
@@ -24,6 +25,10 @@
 		"app:build": "npm run build -w @home-budget/web",
 		"app:build:local": "npm run build:local -w @home-budget/web",
 		"app:a11y": "node scripts/app-a11y.mjs",
+		"import:run": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts run",
+		"import:check": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts check",
+		"import:compare": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts compare",
+		"import:fixture": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts fixture",
 		"smoke:local": "node scripts/smoke-local.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",

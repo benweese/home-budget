@@ -1,0 +1,15 @@
+{
+	"name": "@home-budget/import",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@home-budget/core": "*",
+		"zod": "4.6.6"
+	},
+	"devDependencies": {
+		"@home-budget/mocks": "*"
+	}
+}

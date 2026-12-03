@@ -8,6 +8,7 @@ export default defineConfig({
 		projects: [
 			"packages/*",
 			"apps/*",
+			"scripts/import",
 			"apps/web/vitest.components.config.ts",
 			"apps/worker/vitest.scripts.config.ts",
 		],
