@@ -14,6 +14,7 @@ these pages record the rules and why the app is built the way it is.
 - [Accessibility](./accessibility): the WCAG target and the rules every page follows.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank. Never run on a real download yet.
+- [Deploying](./deploy): the commands that put the demo on Cloudflare, and the generated config they use.
 - [Threat model](./security/threat-model): the risks, what controls them today and what's still missing.
 - [Decisions](./adr/): architecture decision records (ADRs), one per decision, with the reasons.
 

@@ -27,6 +27,7 @@ export default defineConfig({
 					{ text: "Accessibility", link: "/accessibility" },
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Importing the history", link: "/import" },
+					{ text: "Deploying", link: "/deploy" },
 				],
 			},
 			{

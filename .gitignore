@@ -161,6 +161,8 @@ vite.config.ts.timestamp-*
 .wrangler/
 .dev.vars
 .dev.vars.*
+# Generated deploy configs (scripts/generate-config.mjs): they hold a deployment's own ids, never commit them.
+*.generated.jsonc
 
 # Claude Code: personal settings + privacy denylist cache
 .claude/settings.local.json
