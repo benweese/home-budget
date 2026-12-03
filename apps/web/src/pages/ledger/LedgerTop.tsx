@@ -1,4 +1,4 @@
-import { formatMoney, type LedgerView } from "@home-budget/core";
+import type { LedgerView } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
@@ -11,7 +11,9 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 	const tone = header.checking.tone;
 	return (
 		<div class="card ledger-checking">
-			<p class="ledger-label">{header.label}</p>
+			<p class="ledger-label" aria-hidden="true">
+				{header.label}
+			</p>
 			<p class="ledger-checking-amount hb-amount">
 				<span class="visually-hidden">{header.label} </span>
 				{header.checking.text}
@@ -102,7 +104,7 @@ export function EnvelopesCard({ view, adminName }: { view: LedgerView; adminName
 	const labelledBy = useLabelledBy(titleId);
 	const { envelopes } = view;
 	const home = {
-		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: formatMoney(envelopes.open.cents) },
+		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: envelopes.open.text },
 		admin: { name: adminName },
 		freshness: {},
 	};

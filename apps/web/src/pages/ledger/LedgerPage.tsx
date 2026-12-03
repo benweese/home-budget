@@ -55,6 +55,7 @@ const actionsOf = (ctrl: LedgerController): LedgerActions => ({
 	go: ctrl.go,
 	jumpDanger: ctrl.jumpDanger,
 	pick: ctrl.pick,
+	typePick: ctrl.typePick,
 	toggleAdd: ctrl.toggleAdd,
 	openAdd: ctrl.openAdd,
 	closeAdd: ctrl.closeAdd,

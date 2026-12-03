@@ -58,6 +58,8 @@ export interface AddTransactionProps {
 	id: string;
 	/** The title's id, so the section is named by it. */
 	titleId: string;
+	/** An add is out: Close says why it can't be pressed now (its outcome would have nowhere to be said). */
+	closeBlocked?: boolean;
 }
 
 /**
@@ -66,7 +68,14 @@ export interface AddTransactionProps {
  * field; what happened after an add is said in a status box that is on the page before it has words and takes focus, with
  * Undo for the transaction just added (a deleted-for-good Undo, so its words say so).
  */
-export function AddTransaction({ form, ui, actions, id, titleId }: AddTransactionProps) {
+export function AddTransaction({
+	form,
+	ui,
+	actions,
+	id,
+	titleId,
+	closeBlocked = false,
+}: AddTransactionProps) {
 	const amountBox = useRef<HTMLInputElement>(null);
 	const noteBox = useRef<HTMLInputElement>(null);
 	const dayBox = useRef<HTMLInputElement>(null);
@@ -181,7 +190,11 @@ export function AddTransaction({ form, ui, actions, id, titleId }: AddTransactio
 					<Button submit busy={ui.adding}>
 						{ui.adding ? "Adding…" : form.submitLabel}
 					</Button>
-					<Button variant="secondary" onPress={actions.close}>
+					<Button
+						variant="secondary"
+						onPress={actions.close}
+						{...(closeBlocked ? { unavailableReason: "Wait until it is added." } : {})}
+					>
 						Close
 					</Button>
 				</div>

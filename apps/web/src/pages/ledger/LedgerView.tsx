@@ -35,6 +35,8 @@ export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	readonly go: (date: IsoDate) => void;
 	readonly jumpDanger: () => void;
 	readonly pick: (value: string) => void;
+	/** Typing in Pick a day: its mistake goes away. */
+	readonly typePick: () => void;
 	readonly toggleAdd: () => void;
 	readonly openAdd: (date: IsoDate) => void;
 	readonly closeAdd: () => void;
@@ -109,12 +111,19 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 							addButton.current?.focus();
 						},
 					}}
+					closeBlocked={ui.add.adding}
 				/>
 			)}
 			{(editForm !== undefined || ui.edit.notice !== undefined) && !ui.addOpen && (
 				<EditTransaction form={editForm} ui={ui.edit} actions={actions.edit} titleId={editTitleId} />
 			)}
-			<LedgerNav view={view} onGo={actions.go} onPick={actions.pick} pickError={ui.pickError} />
+			<LedgerNav
+				view={view}
+				onGo={actions.go}
+				onPick={actions.pick}
+				onType={actions.typePick}
+				pickError={ui.pickError}
+			/>
 			<div class="ledger-days">
 				{view.columns.map((day) => (
 					<DayColumn

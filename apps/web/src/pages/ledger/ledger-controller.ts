@@ -243,6 +243,11 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		go(jump.focusDate, jump.item.announcement);
 	};
 
+	/** Typing in "Pick a day" takes its mistake away (the next press of Show checks again). */
+	const typePick = (): void => {
+		pickError.value = undefined;
+	};
+
 	/** "Pick a day": any day in the ledger; anything else is said on the field. */
 	const pick = (value: string): void => {
 		const current = readyData();
@@ -284,7 +289,9 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			requestId = makeRequestId();
 		});
 	};
+	/** Close does nothing while an add is out: the form's status box is where its outcome (or a lost connection) is said. */
 	const closeAdd = (): void => {
+		if (adding.value) return;
 		addOpen.value = false;
 	};
 	const toggleAdd = (): void => {
@@ -336,7 +343,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			notice.value = undefined;
 		});
 		// What was sent: a field the person has edited while the write was out is theirs, and is kept.
-		const sent = { amount: amount.value, note: note.value, day: day.value, envelope: envelopeId.value };
+		const sent = {
+			amount: amount.value,
+			note: note.value,
+			day: day.value,
+			envelope: envelopeId.value,
+			private: isPrivate.value,
+			direction: direction.value,
+		};
 		try {
 			const result = await source.addTransaction({ ...request, requestId });
 			if (!result.ok) {
@@ -349,8 +363,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 				if (note.value === sent.note) note.value = "";
 				if (envelopeId.value === sent.envelope) envelopeId.value = "";
 				if (day.value === sent.day) day.value = current.view.addDefaultDate;
-				isPrivate.value = false;
-				direction.value = "out";
+				if (isPrivate.value === sent.private) isPrivate.value = false;
+				if (direction.value === sent.direction) direction.value = "out";
 				requestId = makeRequestId();
 				say({
 					kind: "added",
@@ -424,7 +438,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/** Opens a transaction (an entry button): the Add form shuts, and the fields take the transaction's own values. */
 	const openEntry = (entry: LedgerEntryView): void => {
 		const current = readyData();
-		if (current === undefined) return;
+		// An Add that is on its way keeps the spot until it has answered (its Close is blocked the same way).
+		if (current === undefined || adding.value) return;
 		const form = ledgerEditForm(current.snapshot, entry.id, source.now());
 		if (form === undefined) return;
 		batch(() => {
@@ -640,6 +655,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		go,
 		jumpDanger,
 		pick,
+		typePick,
 		addOpen,
 		openSeq,
 		openAdd,

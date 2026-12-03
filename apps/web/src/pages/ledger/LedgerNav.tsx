@@ -62,10 +62,12 @@ function NavButton({
 function PickDay({
 	view,
 	onPick,
+	onType,
 	pickError,
 }: {
 	view: LedgerView;
 	onPick: (value: string) => void;
+	onType: () => void;
 	pickError?: string | undefined;
 }) {
 	const { pick } = view.nav;
@@ -85,7 +87,10 @@ function PickDay({
 				min={pick.min}
 				max={pick.max}
 				error={pickError}
-				onInput={setTyped}
+				onInput={(value) => {
+					setTyped(value);
+					onType();
+				}}
 			/>
 			<Button submit variant="secondary">
 				<Icon name="calendar" /> Show this day
@@ -98,6 +103,7 @@ export interface LedgerNavProps {
 	view: LedgerView;
 	onGo: (date: IsoDate) => void;
 	onPick: (value: string) => void;
+	onType: () => void;
 	pickError?: string | undefined;
 }
 
@@ -108,7 +114,7 @@ export interface LedgerNavProps {
  * typing a date doesn't move focus until it is asked for. An end of the ledger makes its button unavailable, with the reason
  * beside it.
  */
-export function LedgerNav({ view, onGo, onPick, pickError }: LedgerNavProps) {
+export function LedgerNav({ view, onGo, onPick, onType, pickError }: LedgerNavProps) {
 	const { nav } = view;
 	return (
 		<div class="ledger-nav">
@@ -143,7 +149,7 @@ export function LedgerNav({ view, onGo, onPick, pickError }: LedgerNavProps) {
 					onGo={onGo}
 				/>
 			</div>
-			<PickDay key={nav.pick.value} view={view} onPick={onPick} pickError={pickError} />
+			<PickDay key={nav.pick.value} view={view} onPick={onPick} onType={onType} pickError={pickError} />
 		</div>
 	);
 }

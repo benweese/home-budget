@@ -18,6 +18,7 @@ const ACTIONS: LedgerActions = {
 	go: noop,
 	jumpDanger: noop,
 	pick: noop,
+	typePick: noop,
 	toggleAdd: noop,
 	openAdd: noop,
 	closeAdd: noop,
