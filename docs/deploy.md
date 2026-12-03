@@ -206,7 +206,19 @@ Any `FAIL` line says in words what it saw. It never prints a response body, so e
 - Checked here (not on a real Access application): the 15 of 15 above is a real run of the generated demo config under a local
   `wrangler dev` (no Cloudflare account involved).
 
-**Unconfirmed:** the output above for a real Access-protected deployment is what the check does with the answers
+- A redirect counts as the Access login when it goes to any `*.cloudflareaccess.com` address (it is a smoke check: it
+  doesn't know which team is yours) or to Access's own path on the site; a 401 or 403 HTML page counts only with
+  Access's markers in it. A 2xx page never counts, even one that mentions Access.
+- Anything the server says is cleaned before it is printed (odd characters become `?`), so a hostile answer can't
+  repaint your terminal. `Access-Control-Allow-Credentials` is not checked.
+
+**HSTS and the edge.** The Worker sends `max-age=63072000; includeSubDomains`. If the Cloudflare zone has its own edge
+HSTS switched on, the edge's value may replace the Worker's, and the check will show what a browser really gets.
+`includeSubDomains` is effectively one-way once browsers have seen it: use it only on a host whose subdomains are all
+yours, never on a parent domain others share (an apex, for example).
+
+**Unconfirmed:** a bare `/api` (no slash): the Worker's app answers it in tests, but with `run_worker_first` set to
+`["/api/*"]` production routing may never send it to the Worker. The check doesn't ask for it. And the output above for a real Access-protected deployment is what the check does with the answers
 Cloudflare Access is documented to give (a redirect to its login, or its login or denial page); this repository's tests
 use made-up copies of those answers, and the check has not been run against a real Access application.
 

@@ -3,6 +3,7 @@ import {
 	MIN_HSTS_SECONDS,
 	OTHER_ORIGIN,
 	parseTarget,
+	printable,
 	report,
 	runChecks,
 	type CheckResult,
@@ -156,14 +157,6 @@ describe("behind Access (what a deployed site shows without a login)", () => {
 			() => new Response(null, { status: 302, headers: { location: `${ORIGIN}/cdn-cgi/access/login/x` } }),
 		],
 		[
-			"a 200 login page",
-			() =>
-				new Response("<html><title>Sign in · Cloudflare Access</title></html>", {
-					status: 200,
-					headers: { "content-type": "text/html" },
-				}),
-		],
-		[
 			"a 403 Access page",
 			() =>
 				new Response("<html>Cloudflare Access: forbidden, https://example-team.cloudflareaccess.com</html>", {
@@ -175,6 +168,29 @@ describe("behind Access (what a deployed site shows without a login)", () => {
 		const { fetcher } = site(response);
 		const results = await runChecks(ORIGIN, fetcher);
 		expect(byName(results, "GET /api/me").status).toBe("pass");
+	});
+
+	test("a 2xx HTML page that mentions Access is not the login: it fails", async () => {
+		const { fetcher } = site(
+			() =>
+				new Response("<html>cdn-cgi/access leak rows: Cloudflare Access cloudflareaccess.com</html>", {
+					status: 200,
+					headers: { "content-type": "text/html" },
+				}),
+		);
+		const result = byName(await runChecks(ORIGIN, fetcher), "GET /api/me");
+		expect(result.status).toBe("fail");
+	});
+
+	test("a 401/403 HTML page needs the Access markers to count", async () => {
+		const { fetcher } = site(
+			() =>
+				new Response("<html>nothing to see</html>", {
+					status: 403,
+					headers: { "content-type": "text/html" },
+				}),
+		);
+		expect(byName(await runChecks(ORIGIN, fetcher), "GET /api/me").status).toBe("fail");
 	});
 
 	test("a redirect to somewhere that is not Access fails", async () => {
@@ -591,9 +607,84 @@ describe("CORS", () => {
 		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("fail");
 	});
 
+	test("Access-Control-Allow-Origin: null fails", async () => {
+		const { fetcher } = site((path, h) => {
+			const res = exposedWorker(path, h);
+			return h.has("origin")
+				? new Response(res.body, {
+						status: res.status,
+						headers: { ...GOOD, "access-control-allow-origin": "null", "content-type": "application/json" },
+					})
+				: res;
+		});
+		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("fail");
+	});
+
+	test("a pass needs the cross-origin probes themselves answered by the Worker: health alone is unseen", async () => {
+		const { fetcher, seen } = site((path) =>
+			path === "/api/health" ? json(200, { status: "ok" }) : redirectToAccess(),
+		);
+		const results = await runChecks(ORIGIN, fetcher);
+		expect(byName(results, "Access-Control-Allow-Origin").status).toBe("unseen");
+		const health = seen.find((s) => new URL(s.url).pathname === "/api/health");
+		expect(new Headers(health?.init.headers).get("origin")).toBe(OTHER_ORIGIN);
+	});
+
+	test("the check's wording says Allow-Credentials is not checked", async () => {
+		const { fetcher } = site(exposedWorker);
+		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").name).toMatch(
+			/Allow-Credentials not checked/,
+		);
+	});
+
 	test("an Access view with no CORS header: unseen for the Worker", async () => {
 		const { fetcher } = site(() => redirectToAccess());
 		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("unseen");
+	});
+});
+
+describe("text the server chose is never printed raw", () => {
+	const ESC = "\u001b[31m";
+	const printed = (results: readonly CheckResult[]): string =>
+		JSON.stringify([results, report(results, { strict: false }).lines]);
+
+	test("an error code is echoed only in the Worker's own shape", async () => {
+		const { fetcher } = site(() => json(401, { error: { code: `${ESC}red`, message: "x" } }));
+		const results = await runChecks(ORIGIN, fetcher);
+		expect(printed(results)).not.toContain("u001b");
+		expect(report(results, { strict: false }).lines.join("\n")).not.toContain("\u001b");
+		expect(byName(results, "GET /api/me").detail).toContain("unknown code");
+	});
+
+	test("a content type, a redirect host, an error reason and a header value are cleaned too", async () => {
+		const kinds: Record<string, () => Response | Error> = {
+			type: () => new Response("x", { status: 200, headers: { "content-type": `${ESC}evil/x` } }),
+			host: () => new Response(null, { status: 302, headers: { location: `https://a${ESC}b.example/` } }),
+			error: () => new Error(`${ESC}boom`),
+		};
+		for (const [name, make] of Object.entries(kinds)) {
+			const { fetcher } = site(make);
+			const out = report(await runChecks(ORIGIN, fetcher), { strict: false }).lines.join("\n");
+			expect(out, name).not.toContain("\u001b");
+		}
+		const { fetcher } = site((path, h) =>
+			path === "/api/health"
+				? json(200, { status: "ok" }, { ...GOOD, "x-frame-options": `${ESC}DENY` })
+				: exposedWorker(path, h),
+		);
+		const out = report(await runChecks(ORIGIN, fetcher), { strict: false }).lines.join("\n");
+		expect(out).not.toContain("\u001b");
+		expect(out).toMatch(/X-Frame-Options/);
+	});
+
+	test("printable keeps ordinary text, swaps the rest and cuts long text", () => {
+		expect(printable("max-age=1; ok")).toBe("max-age=1; ok");
+		expect(printable("a\nb\u0000c\u00e9")).toBe("a?b?c?");
+		expect(printable("x".repeat(130))).toBe(`${"x".repeat(120)}...`);
+		expect(printable("x".repeat(10), 5)).toBe("xxxxx...");
+		expect(printable("a\u007fb")).toBe("a?b");
+		expect(printable("x".repeat(120))).toBe("x".repeat(120));
+		expect(printable("~ ")).toBe("~ ");
 	});
 });
 

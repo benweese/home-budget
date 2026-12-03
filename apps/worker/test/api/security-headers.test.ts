@@ -44,7 +44,9 @@ const cases: readonly Case[] = [
 	{ name: "health, 200", path: "/api/health", status: 200 },
 	{ name: "a signed-in read, 200", path: "/api/me", status: 200, options: { as: "gomez" } },
 	{ name: "no login, 401", path: "/api/me", status: 401 },
-	{ name: "the bare /api, 401", path: "/api", status: 401 },
+	// The app answers a bare /api in these tests; whether production routing (`run_worker_first: ["/api/*"]`) sends it
+	// to the Worker at all is unconfirmed.
+	{ name: "the app given a bare /api, 401", path: "/api", status: 401 },
 	{ name: "/api/ with a slash, 401", path: "/api/", status: 401 },
 	{ name: "an unknown path with no login, 401", path: "/api/nope", status: 401 },
 	{ name: "an unknown path signed in, 404", path: "/api/nope", status: 404, options: { as: "gomez" } },
@@ -206,7 +208,7 @@ describe("a database failure is a plain 500 with no detail", () => {
 });
 
 describe("logs: no request body, token, note or amount is ever written", () => {
-	const LOGS = ["log", "info", "warn", "error", "debug", "trace"] as const;
+	const LOGS = ["log", "info", "warn", "error", "debug", "trace", "dir", "table", "assert"] as const;
 	const NOTE = "NOTE-TEXT-5519";
 	const TOKEN_PART = "TOKEN-PART-8842";
 
@@ -266,15 +268,16 @@ describe("the Worker's source", () => {
 	const sources = import.meta.glob("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 
 	/**
-	 * The audit's finding, kept as a test: the only log call in the Worker is the one in `errors.ts`, which writes
-	 * "Unhandled <error name>". A new `console` call (or a `logger`) must be added here on purpose, with a reason.
+	 * The audit's finding, kept as a test: the only mention of `console` in the Worker's code is the one call in
+	 * `errors.ts`, which writes "Unhandled <error name>". Any other use of the identifier (a call, an alias, a
+	 * destructure) must be added here on purpose, with a reason.
 	 */
-	test("has exactly one log call, and it logs the error's kind only", () => {
+	test("uses the console identifier once, and that logs the error's kind only", () => {
 		const hits = Object.entries(sources).flatMap(([file, text]) =>
 			typeof text === "string"
 				? text
 						.split("\n")
-						.filter((line) => /\bconsole\s*\./.test(line) && !line.trimStart().startsWith("*"))
+						.filter((line) => /\bconsole\b/.test(line) && !/^\s*(\*|\/\/|\/\*)/.test(line))
 						.map((line) => `${file.replace("../../src/", "")}: ${line.trim()}`)
 				: [],
 		);

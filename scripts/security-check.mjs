@@ -25,4 +25,4 @@ const fetcher = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout
 const results = await runChecks(target.origin, fetcher);
 const { lines, exitCode } = report(results, { strict });
 for (const line of lines) console.log(line);
-process.exit(exitCode);
+process.exitCode = exitCode;

@@ -120,6 +120,27 @@ function isAccessLocation(location: string, origin: string): boolean {
 	return url.origin === origin && url.pathname.startsWith("/cdn-cgi/access/");
 }
 
+/**
+ * Text the server chose never reaches the terminal raw: anything outside printable ASCII becomes "?" (so no escape
+ * sequence can move the cursor or recolour the report) and long values are cut.
+ */
+export function printable(value: string, max = 120): string {
+	const clean = value.replace(/[^\x20-\x7e]/g, "?");
+	return clean.length > max ? `${clean.slice(0, max)}...` : clean;
+}
+
+/** An error code is echoed only in the shape the Worker's own codes have. */
+const safeCode = (code: string): string => (/^[a-z_]{1,40}$/.test(code) ? code : "unknown code");
+
+/** A content type is echoed only when it looks like one. */
+const safeType = (type: string): string =>
+	/^[a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,40}$/.test(type) ? type : "an unreadable content type";
+
+/**
+ * Markers on Access's own denial page. Only a 401 or 403 with them counts as Access: a 2xx page that merely mentions
+ * Access is not a login, and it is not data we may call safe. Any `*.cloudflareaccess.com` team is accepted for a
+ * redirect (this is a smoke check: it doesn't know which team is yours).
+ */
 const ACCESS_PAGE = /cloudflare access|cdn-cgi\/access|cloudflareaccess\.com/i;
 
 async function readAnswer(origin: string, path: string, res: Response): Promise<Answer> {
@@ -137,7 +158,7 @@ async function readAnswer(origin: string, path: string, res: Response): Promise<
 		}
 		let host = "nowhere";
 		try {
-			host = new URL(location, origin).host;
+			host = printable(new URL(location, origin).host, 80);
 		} catch {
 			// an unreadable Location stays "nowhere"
 		}
@@ -158,7 +179,8 @@ async function readAnswer(origin: string, path: string, res: Response): Promise<
 			body = undefined;
 		}
 		if (isRecord(body) && isRecord(body.error) && typeof body.error.code === "string") {
-			return { ...base, kind: "app", code: body.error.code, note: `${String(status)} ${body.error.code}` };
+			const code = safeCode(body.error.code);
+			return { ...base, kind: "app", code, note: `${String(status)} ${code}` };
 		}
 		if (is2xx(status)) {
 			const healthy = isRecord(body) && Object.keys(body).length === 1 && body.status === "ok";
@@ -168,14 +190,14 @@ async function readAnswer(origin: string, path: string, res: Response): Promise<
 		}
 		return { ...base, kind: "other", code: undefined, note: `${String(status)} JSON in an unknown shape` };
 	}
-	if (type.includes("html") && ACCESS_PAGE.test(text)) {
+	if (type.includes("html") && (status === 401 || status === 403) && ACCESS_PAGE.test(text)) {
 		return { ...base, kind: "access", code: undefined, note: `a ${String(status)} Access page` };
 	}
 	return {
 		...base,
 		kind: "other",
 		code: undefined,
-		note: `${String(status)} ${type === "" ? "with no content type" : (type.split(";").at(0) ?? "")}`,
+		note: `${String(status)} ${type === "" ? "with no content type" : safeType(type.split(";").at(0)?.trim() ?? "")}`,
 	};
 }
 
@@ -196,7 +218,7 @@ async function probe(
 		});
 		return await readAnswer(origin, path, res);
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : "unknown error";
+		const reason = error instanceof Error ? printable(error.message, 80) : "unknown error";
 		return {
 			path,
 			status: undefined,
@@ -305,7 +327,11 @@ function headerCheck(rule: HeaderRule, workerAnswers: readonly Answer[], why: st
 		const value = answer.headers?.get(rule.header) ?? null;
 		const problem = value === null ? `${rule.header} is missing` : rule.problem(value);
 		if (problem !== undefined)
-			return { name: rule.title, status: "fail", detail: `${answer.path} (${answer.note}): ${problem}` };
+			return {
+				name: rule.title,
+				status: "fail",
+				detail: `${answer.path} (${answer.note}): ${printable(problem, 160)}`,
+			};
 	}
 	return {
 		name: rule.title,
@@ -369,19 +395,29 @@ function nowCheck(answer: Answer): CheckResult {
 	return { name, status: "fail", detail: `expected 400 now_override_not_allowed, got ${answer.note}` };
 }
 
-function corsCheck(answers: readonly Answer[], workerAnswers: readonly Answer[], why: string): CheckResult {
-	const name = "Access-Control-Allow-Origin is never * or the caller's origin";
+/**
+ * The probes that claim to come from another origin must have been answered by the Worker itself, or this can't pass:
+ * Access's answer says nothing about the Worker's CORS. (`Access-Control-Allow-Credentials` is not checked here.)
+ */
+function corsCheck(answers: readonly Answer[], origined: readonly Answer[], why: string): CheckResult {
+	const name =
+		"Access-Control-Allow-Origin is never *, null or the caller's origin (Allow-Credentials not checked)";
 	for (const answer of answers) {
 		const value = answer.headers?.get("access-control-allow-origin") ?? null;
-		if (value === "*" || value === OTHER_ORIGIN) {
-			return { name, status: "fail", detail: `${answer.path} (${answer.note}) sends "${value}"` };
+		if (value === "*" || value === "null" || value === OTHER_ORIGIN) {
+			return {
+				name,
+				status: "fail",
+				detail: `${answer.path} (${answer.note}) sends "${printable(value, 60)}"`,
+			};
 		}
 	}
-	if (workerAnswers.length === 0) return { name, status: "unseen", detail: why };
+	const fromWorker = (a: Answer): boolean => a.kind === "app" || a.kind === "health";
+	if (!origined.every(fromWorker)) return { name, status: "unseen", detail: why };
 	return {
 		name,
 		status: "pass",
-		detail: `none of the ${String(workerAnswers.length)} answers from the Worker allows another origin`,
+		detail: `none of the ${String(origined.length)} answers to a cross-origin request allows another origin`,
 	};
 }
 
@@ -389,7 +425,8 @@ function corsCheck(answers: readonly Answer[], workerAnswers: readonly Answer[],
 export async function runChecks(origin: string, fetcher: Fetcher): Promise<CheckResult[]> {
 	const data = [];
 	for (const path of DATA_PATHS) data.push(await probe(origin, fetcher, path));
-	const health = await probe(origin, fetcher, HEALTH_PATH);
+	// The health probe also claims another origin, so the CORS check has two Worker answers to judge.
+	const health = await probe(origin, fetcher, HEALTH_PATH, { Origin: OTHER_ORIGIN });
 	const dev = [];
 	for (const path of DEV_PATHS) dev.push(await probe(origin, fetcher, path));
 	const now = await probe(origin, fetcher, "/api/me", { "X-Now": NOW_PROBE });
@@ -404,7 +441,7 @@ export async function runChecks(origin: string, fetcher: Fetcher): Promise<Check
 		...HEADER_RULES.map((rule) => headerCheck(rule, workerAnswers, why)),
 		...dev.map(devCheck),
 		nowCheck(now),
-		corsCheck(all, workerAnswers, why),
+		corsCheck(all, [health, cors], why),
 	];
 }
 

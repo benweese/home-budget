@@ -222,7 +222,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
   claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad
   Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
-- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role, signed in or not: `devRoutesOff` runs before the login) unless `NOW_OVERRIDE=allowed`;
+- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role, signed in or not: `devRoutesOff` runs before the login on purpose, so the deployed check can see it; it reveals only that the prefix is special, everything else is still a 401) unless `NOW_OVERRIDE=allowed`;
   400 when the moment is more than 6 hours from the real time.
 - The Cron Trigger is production wiring and is not in `wrangler.jsonc`; when it is added it is `0 * * * *`.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.

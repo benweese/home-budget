@@ -5,13 +5,14 @@ import type { AppEnv } from "./api/env.ts";
 import { notFound, onError } from "./api/errors.ts";
 import { scheduled } from "./jobs/scheduled.ts";
 
+/** One year is the floor for HSTS preload; two years is chosen here. Subdomains are included, never "preload". */
+const HSTS = "max-age=63072000; includeSubDomains";
+
 /**
  * The home-budget Worker. Static files (the built front end in apps/web/dist) are served by Workers Static
  * Assets before this code runs; only `/api/*` reaches the Worker (`run_worker_first` in wrangler.jsonc), and
  * any other unknown path falls back to the app's index.html.
  */
-/** One year of HSTS is the usual floor; two is Cloudflare's own maximum. Subdomains are included, never "preload". */
-const HSTS = "max-age=63072000; includeSubDomains";
 
 const app = new Hono<AppEnv>()
 	// Every /api answer, errors and 404s included (they are built after these run): private household data is never

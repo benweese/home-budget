@@ -27,8 +27,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
   settings (`TEAM_DOMAIN`, `POLICY_AUD`) refuses every sign-in. The unsigned stub login is only on with
   `AUTH_MODE=stub`, which only the local config and tests set. Unit and route tests cover each check, with
   generated keys and no network. The Worker also treats everything under `/api/dev/` (the local-only tools) as a plain
-  404 for everyone, signed in or not, wherever the clock override is off, so a deployed Worker gives a visitor no hint
-  those routes exist.
+  404 for everyone, signed in or not, wherever the clock override is off. That is before the login on purpose, so the
+  deployed check can see it; it reveals only that the `dev` prefix is special (every other unknown path is a 401 before
+  login), no data, and everything else still fails closed with a 401.
 - **Check from outside:** `npm run security:check -- https://<site>` (see [Deploying](../deploy)) makes a few requests
   with no login and fails if any of them gets household data back, if the Worker's headers are wrong, if `X-Now` is
   accepted, or if a cross-origin header is open. Behind Access it can only see Access's answer: it proves "no data
@@ -83,7 +84,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Current control, headers:** every `/api/*` answer, errors and 404s included, carries `Cache-Control: no-store`,
   `Strict-Transport-Security` (two years, `includeSubDomains`), `frame-ancestors 'none'` and `X-Frame-Options: DENY`,
   `nosniff`, `Referrer-Policy: no-referrer` and a closed `Permissions-Policy`; no CORS header is ever sent. The
-  static files carry the same HSTS and framing rules.
+  static files carry the same HSTS and framing rules. **Unconfirmed:** whether a bare `/api` (no slash) reaches the
+  Worker in production (`run_worker_first` is `["/api/*"]`), and whether a zone's edge HSTS setting would replace the
+  Worker's value.
 - **Gap:** encrypted backups with a tested restore (the backup job is still a stub).
 
 ## Data dump

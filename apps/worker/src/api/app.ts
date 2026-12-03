@@ -18,7 +18,9 @@ export const api = new Hono<AppEnv>()
 	/** Liveness check for the shell and the e2e smoke tests. No login, and it ignores `X-Now`. */
 	.get("/health", (c) => c.json({ status: "ok" }))
 	.use("*", readNowHeader)
-	// Before the login: where the dev routes are off they are a 404 for everyone, not a 401 that hints they exist.
+	// Before the login, on purpose: where the dev routes are off they are a 404 for everyone, so a deployment check can
+	// see it without a login. That reveals only that the prefix is special, never data; every other path still fails
+	// closed with a 401.
 	.use("/dev/*", devRoutesOff)
 	.use("*", authenticate, readClock)
 	.route("/", readRoutes)

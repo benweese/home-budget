@@ -18,9 +18,10 @@ import { runDueJobs } from "../../jobs/dispatch.ts";
 export const DEV_TICK_MAX_SKEW_HOURS = 6;
 
 /**
- * Everything under `/api/dev/` is a plain 404 wherever the override isn't allowed. The app runs it before the login, so
- * the answer is the same for someone who isn't signed in (a visitor can't tell the dev routes from any other missing
- * address, and a deployment check can see it), a Member and an Admin.
+ * Everything under `/api/dev/` is a plain 404 wherever the override isn't allowed. The app runs it before the login, on
+ * purpose: the answer is the same for someone who isn't signed in, a Member and an Admin, so a deployment check can see
+ * the 404 without a login. It reveals only that the `dev` prefix is special (every other unknown path is a 401 before the
+ * login), and no data; everything else still fails closed.
  */
 export const devRoutesOff = createMiddleware<AppEnv>(async (c, next) => {
 	if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
