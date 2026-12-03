@@ -228,6 +228,9 @@ export function ledgerEditForm(
 						value: mode === "locked" ? `${STATUS_WORDS[entry.status]}, locked` : STATUS_WORDS[entry.status],
 					},
 					{ label: "Envelope", value: envelopeName },
+					...(facts.postedOn === undefined
+						? []
+						: [{ label: "Bank posted it", value: shortDay(facts.postedOn) }]),
 					...(mode === "locked"
 						? [{ label: "From", value: bank ? "The bank" : "Typed by hand" }]
 						: view.madeBy === undefined
@@ -355,7 +358,7 @@ export function ledgerEntryState(snapshot: LedgerSnapshot, entryId: string): Led
 /** The entry and facts after a write: the same code the mock and the Worker apply, so they can't differ. */
 export function applyLedgerWrite(state: LedgerEntryState, write: LedgerEntryWrite): LedgerEntryState {
 	// Every fact an edit doesn't write is kept; Private and "needed a note" are rewritten from the write.
-	const { entryId, source, previousAmountCents, ownerId, createdBy } = state.facts;
+	const { entryId, source, previousAmountCents, ownerId, createdBy, postedOn } = state.facts;
 	return {
 		entry: {
 			...state.entry,
@@ -371,6 +374,7 @@ export function applyLedgerWrite(state: LedgerEntryState, write: LedgerEntryWrit
 			...(previousAmountCents === undefined ? {} : { previousAmountCents }),
 			...(ownerId === undefined ? {} : { ownerId }),
 			...(createdBy === undefined ? {} : { createdBy }),
+			...(postedOn === undefined ? {} : { postedOn }),
 			confirmed: write.confirmed,
 			...(write.privateBy === undefined ? {} : { privateBy: write.privateBy }),
 			...(write.neededNote ? { neededNote: true } : {}),

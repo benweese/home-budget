@@ -261,6 +261,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	createdBy: opt(id),
 	privateBy: opt(id),
 	neededNote: opt(z.boolean()),
+	postedOn: opt(isoDateSchema),
 });
 
 /** What the Lynx Ledger reads: the dashboard's snapshot and the per-entry facts. Not strict: the Worker may say more. */

@@ -660,6 +660,22 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: a Friday purchase the bank posted on Wednesday says so, in the entry and in its form",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			async (p) => {
+				await p.getByLabel("Pick a day").fill("2026-11-27");
+				await p.getByRole("button", { name: "Show this day" }).click();
+			},
+			(p) => p.getByText("Posted Wed Dec 2").first().waitFor({ timeout: 5_000 }),
+			async (p) => {
+				await p.getByRole("button", { name: /^View Graveside Grocer.*\$112\.40/ }).click();
+			},
+			(p) => p.getByText("Bank posted it").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: a locked Venmo that needs a note keeps the note open (the member)",
 		path: LEDGER_MEMBER,
 		run: onLedger(

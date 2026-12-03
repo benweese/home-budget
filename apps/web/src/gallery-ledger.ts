@@ -50,6 +50,8 @@ interface Row {
 	readonly bank?: boolean;
 	readonly confirmed?: boolean;
 	readonly was?: number;
+	/** The day the bank posted it, when it sits on another day. */
+	readonly postedOn?: string;
 	readonly owner?: string;
 	readonly by?: string;
 	readonly envelope?: string;
@@ -86,6 +88,7 @@ const ROWS: readonly Row[] = [
 		status: "posted",
 		bank: true,
 		confirmed: true,
+		postedOn: "2026-12-03",
 	},
 	{ date: "2026-12-02", cents: -2_650, note: "Sample diner", status: "pending", bank: true, envelope: "fun" },
 	// Today: Charged, Posted by hand (Awaiting the bank), an amount the bank changed, and a payment that needs a note.
@@ -192,6 +195,7 @@ function entriesOf(rows: readonly Row[]): { entries: ForecastEntry[]; facts: Led
 			source: row.bank === true ? "bank" : "typed",
 			confirmed: row.confirmed === true,
 			...(row.was === undefined ? {} : { previousAmountCents: row.was }),
+			...(row.postedOn === undefined ? {} : { postedOn: d(row.postedOn) }),
 			...(row.owner === undefined ? {} : { ownerId: row.owner }),
 			...(row.by === undefined ? {} : { createdBy: row.by }),
 			...(row.privateBy === undefined ? {} : { privateBy: row.privateBy }),

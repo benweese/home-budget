@@ -1330,6 +1330,41 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 		},
 	);
 
+	describe("MR-109: the day the bank posted it", () => {
+		const friday = d("2026-11-27");
+		const sunday = d("2026-11-29");
+		const at = (snapshot: typeof gomez, key: string, note: string) =>
+			column(ledgerView(snapshot, demoNow, d(key)), key).entries.find((e) => e.name === note);
+
+		it("a Friday purchase the bank posted on Wednesday sits on Friday and says 'Posted Wed Dec 2'; so does a Sunday one posted on Monday", () => {
+			expect(at(gomez, "2026-11-27", "Graveside Grocer")).toMatchObject({
+				date: friday,
+				postedNote: "Posted Wed Dec 2",
+				lock: true,
+			});
+			const monday = ledgerView(gomez, demoNow, d("2026-11-30"));
+			const pharmacy = column(monday, "2026-11-30").entries.find(
+				(e) => e.name === "Nevermore Pharmacy" && e.date === sunday,
+			);
+			expect(pharmacy).toMatchObject({ foldedTag: "Sun", postedNote: "Posted Mon Nov 30" });
+		});
+
+		it("says nothing for an entry the bank posted on the day it sits on, or one that has no posted day", () => {
+			expect(at(gomez, "2026-11-30", "Crypt insurance")?.postedNote).toBeUndefined();
+			expect(at(gomez, "2026-12-03", "Lurch Hardware")?.postedNote).toBeUndefined();
+		});
+
+		it("is in the form of a locked bank entry beside its Day", () => {
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-27");
+			expect(ledgerEditForm(gomez, grocer, demoNow)?.facts).toEqual(
+				expect.arrayContaining([
+					{ label: "Day", value: "Fri Nov 27" },
+					{ label: "Bank posted it", value: "Wed Dec 2" },
+				]),
+			);
+		});
+	});
+
 	rule(
 		"MR-116",
 		"a locked transaction is read-only but for Private and a note that was needed; only the person who ticked Private unticks it",

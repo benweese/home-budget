@@ -138,6 +138,9 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 
 test("a locked charge that didn't need a note: only Private is open", async () => {
 	const { root, text } = state("locked-no-note");
+	// The bank posted it a day after the day it sits on: said in the form, beside Day.
+	expect(text).toContain("Bank posted it");
+	expect(text).toContain("Thu Dec 3");
 	expect(text).toContain("Locked.");
 	expect(text).toContain("so the amount, day, envelope, status and note can't change");
 	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
@@ -612,4 +615,42 @@ test("the confirm box is described by its sentence, so what Remove does is read 
 	);
 	expect(sentence?.textContent).toContain("Remove Gloom Coffee, -$19.50?");
 	expect(group?.contains(sentence)).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The day the bank posted it
+
+test("an entry the bank posted on another day than it sits on says 'Posted ...' in words on its button", () => {
+	const { root } = state("locked-no-note");
+	const insurance = [...root.querySelectorAll<HTMLElement>(".ledger-entry")].find((e) =>
+		e.textContent.includes("Sample insurance"),
+	);
+	expect(insurance?.textContent).toContain("Posted Thu Dec 3");
+	// Entries with no posted day, or the same day, have no such chip.
+	const market = [...root.querySelectorAll<HTMLElement>(".ledger-entry")].find((e) =>
+		e.textContent.includes("Sample hardware"),
+	);
+	expect(market?.textContent).not.toContain("Posted ");
+	expect(root.querySelectorAll(".ledger-chip--posted").length).toBe(1);
+});
+
+test("on the page, a Friday purchase the bank posted on Wednesday says so, and its form does too", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	await userEvent.fill(page.getByLabelText("Pick a day"), "2026-11-27");
+	await userEvent.click(page.getByRole("button", { name: "Show this day" }));
+	await vi.waitFor(async () => {
+		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
+	});
+	const grocer = [...root.querySelectorAll<HTMLElement>(".ledger-entry")].find(
+		(e) => e.textContent.includes("Graveside Grocer") && e.textContent.includes("$112.40"),
+	);
+	expect(grocer?.textContent).toContain("Posted Wed Dec 2");
+	expect(grocer?.querySelector("button")?.textContent).toContain("Posted Wed Dec 2");
+	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$112\.40/ }));
+	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
+	const facts = root.querySelector(".ledger-facts")?.textContent ?? "";
+	expect(facts).toContain("Fri Nov 27");
+	expect(facts).toContain("Bank posted it");
+	expect(facts).toContain("Wed Dec 2");
 });

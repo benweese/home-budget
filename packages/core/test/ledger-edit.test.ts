@@ -397,6 +397,46 @@ describe("the edit form: a locked entry", () => {
 	});
 });
 
+describe("the day the bank posted it, in the form", () => {
+	const dated = (postedOn?: string): LedgerSnapshot =>
+		ledgerOf({
+			entries: [row("fri", "2026-11-27", -11_240, { status: "posted", note: "Grocer" })],
+			facts: [
+				{ ...bank("fri", { confirmed: true }), ...(postedOn === undefined ? {} : { postedOn: d(postedOn) }) },
+			],
+		});
+	const facts = (s: LedgerSnapshot) => form("fri", s).facts;
+
+	it("a locked bank entry says when the bank posted it, beside the day it sits on", () => {
+		expect(facts(dated("2026-12-02"))).toContainEqual({ label: "Bank posted it", value: "Wed Dec 2" });
+		expect(facts(dated("2026-12-02")).find((f) => f.label === "Day")).toEqual({
+			label: "Day",
+			value: "Fri Nov 27",
+		});
+	});
+
+	it("says it even when the bank posted it on the same day, and says nothing when there is no posted day", () => {
+		expect(facts(dated("2026-11-27"))).toContainEqual({ label: "Bank posted it", value: "Fri Nov 27" });
+		expect(facts(dated()).some((f) => f.label === "Bank posted it")).toBe(false);
+	});
+
+	it("is kept when the entry is written again (Private, Undo)", () => {
+		const s = dated("2026-12-02");
+		const before = ledgerEntryState(s, "fri");
+		if (before === undefined) throw new Error("no state");
+		const after = applyLedgerWrite(
+			before,
+			saved(ledgerPrivateCheck(s, { entryId: "fri", private: true })).write,
+		);
+		expect(after.facts.postedOn).toBe("2026-12-02");
+		const bare = applyLedgerWrite(
+			{ ...before, facts: bank("fri", { confirmed: true }) },
+			saved(ledgerPrivateCheck(dated(), { entryId: "fri", private: true })).write,
+		);
+		expect("postedOn" in bare.facts).toBe(false);
+	});
+});
+
 describe("the edit form: Private", () => {
 	it("opens the viewer's own Private entry with the box ticked and the description", () => {
 		const f = form("mine");

@@ -132,6 +132,8 @@ export interface LedgerEntryView {
 	readonly madeBy?: { readonly id: string; readonly name: string };
 	/** "Amount changed to the bank's. Was -$62.00." */
 	readonly amountChanged?: { readonly previousCents: number; readonly text: string };
+	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
+	readonly postedNote?: string;
 	readonly needsNote: boolean;
 }
 
@@ -230,6 +232,9 @@ export function entryView(
 						text: `Amount changed to the bank's. Was ${formatMoney(facts.previousAmountCents)}.`,
 					},
 				}),
+		...(facts.postedOn === undefined || facts.postedOn === entry.date
+			? {}
+			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
 	};

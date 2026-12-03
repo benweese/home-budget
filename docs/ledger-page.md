@@ -87,6 +87,11 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   added and Help keep their own word, "archived".
 - **Close** puts the form away and saves nothing.
 
+**The bank's posted day.** A bank entry sits on the day placement gave it (a weekend folds into the next bank day, a card
+line goes on the day it was used). When the bank posted it on another day, the entry says so in words: "Posted Wed Dec 2"
+on the entry, and "Bank posted it: Wed Dec 2" in its form. It changes no balance, lock or placement. Try Pick a day
+Nov 27 on the demo.
+
 A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
 
 The server's audit log records only that a change happened ("Edited on the Lynx Ledger."), never what it held.

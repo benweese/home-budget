@@ -448,6 +448,53 @@ describe("entries and their marks", () => {
 		});
 	});
 
+	describe("the day the bank posted it", () => {
+		// Bought on Fri Nov 27 and placed on that day, but the bank posted it on Wed Dec 2.
+		const bought = lockedEntry("2026-11-27", -11_240, "Grocer");
+		const withPosted = (postedOn: string | undefined, date = "2026-11-27") => {
+			const row = lockedEntry(date, -11_240, "Grocer");
+			const s = ledgerOf({
+				entries: [row.entry],
+				facts: [{ ...row.facts, ...(postedOn === undefined ? {} : { postedOn: d(postedOn) }) }],
+			});
+			const [v] = col(ledgerView(s, now, d("2026-11-27")), date).entries;
+			return v;
+		};
+
+		it("says 'Posted Wed Dec 2' in words when that is not the day it sits on", () => {
+			expect(bought.entry.date).toBe("2026-11-27");
+			expect(withPosted("2026-12-02")?.postedNote).toBe("Posted Wed Dec 2");
+		});
+
+		it("says nothing when it is the same day, when there is no posted day, or for a typed entry", () => {
+			expect(withPosted("2026-11-27")?.postedNote).toBeUndefined();
+			expect(withPosted(undefined)?.postedNote).toBeUndefined();
+			const typed = entry("2026-12-03", -500, { status: "charged" });
+			const [v] = col(
+				ledgerView(
+					ledgerOf({ entries: [typed], facts: [{ entryId: typed.id, source: "typed", confirmed: false }] }),
+					now,
+				),
+				"2026-12-03",
+			).entries;
+			expect(v?.postedNote).toBeUndefined();
+		});
+
+		it("changes no balance and no lock", () => {
+			const row = lockedEntry("2026-11-27", -11_240, "Grocer");
+			const plain = ledgerOf({ entries: [row.entry], facts: [row.facts] });
+			const posted = ledgerOf({
+				entries: [row.entry],
+				facts: [{ ...row.facts, postedOn: d("2026-12-02") }],
+			});
+			const a = ledgerView(plain, now, d("2026-11-27"));
+			const b = ledgerView(posted, now, d("2026-11-27"));
+			expect(b.columns.map((c) => [c.key, c.locked, c.end?.cents, c.endWords])).toEqual(
+				a.columns.map((c) => [c.key, c.locked, c.end?.cents, c.endWords]),
+			);
+		});
+	});
+
 	it("a bare Venmo needs a note; one with words does not", () => {
 		const items = viewOf([mk({ note: "Venmo" }), mk({ note: "Venmo - swim lessons" })]).entries;
 		expect(items.map((i) => i.needsNote)).toEqual([true, false]);

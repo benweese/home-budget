@@ -39,6 +39,20 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 		},
 		...(entry.awaitingBank ? [{ key: "awaiting", node: "Awaiting the bank" }] : []),
 		...(entry.fromBank ? [{ key: "bank", node: "From the bank" }] : []),
+		...(entry.postedNote === undefined
+			? []
+			: [
+					{
+						key: "posted",
+						extra: " ledger-chip--posted",
+						node: (
+							<>
+								<Icon name="calendar" />
+								{entry.postedNote}
+							</>
+						),
+					},
+				]),
 		...(entry.recurring
 			? [
 					{

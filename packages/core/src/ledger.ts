@@ -16,6 +16,7 @@
  * description either way.
  */
 
+import type { IsoDate } from "./dates.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
 import type { EntrySource } from "./entries.ts";
 
@@ -45,6 +46,12 @@ export interface LedgerEntryFacts {
 	 * entry's note reads as closed once it locks.
 	 */
 	readonly neededNote?: boolean;
+	/**
+	 * The day the bank posted a bank-sourced entry. Placement can put the entry on another day (a weekend, or the day a
+	 * card was used), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:
+	 * it changes no balance, lock or placement.
+	 */
+	readonly postedOn?: IsoDate;
 }
 
 /** Everything the Lynx Ledger reads, as plain JSON. */
