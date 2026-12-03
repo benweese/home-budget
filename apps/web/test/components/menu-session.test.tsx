@@ -55,7 +55,7 @@ test("the session can't be read: the page opens, the menu has no Reconcile, a qu
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
 	await page.getByText("Switch page", { exact: true }).click();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
 	expect(root.querySelector(".signed-in")).toBeNull();
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	expect(rejections).toEqual([]);
@@ -70,7 +70,7 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 		.toBe("Signed in as Gomez");
 	expect(root.querySelector(".site-person-note")).toBeNull();
 	await page.getByText("Switch page", { exact: true }).click();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile"]);
 });
 
 test("it asks again when the person goes to another page, without waiting", async () => {

@@ -29,6 +29,7 @@ import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	DashboardSnapshot,
+	LedgerSnapshot,
 	MoveResult,
 	ReconcileSnapshot,
 	SaveNoteRequest,
@@ -43,12 +44,19 @@ import {
 	type AddChargeRequest,
 	type AddEntryRequest,
 	type AddEntryResult,
+	type AddTransactionResult,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
+
+/**
+ * What the Lynx Ledger's methods say until the Worker has a ledger endpoint (a later change): the page shows it with a
+ * Try again button. Nothing is sent.
+ */
+export const LEDGER_NOT_CONNECTED = "The ledger isn't connected to the server yet.";
 
 export interface ApiSourceOptions {
 	/** Where the API is. Default: this page's own address (a relative `/api/...`). */
@@ -193,6 +201,13 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 			call(async () =>
 				parsed(await client.api.snapshot.dashboard.$get({ query: {} }), dashboardSnapshotSchema),
 			),
+
+		ledgerSnapshot: (): Promise<LedgerSnapshot> => Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		addTransaction: (): Promise<AddTransactionResult> =>
+			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+
+		undoTransaction: (): Promise<UndoResult> => Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
 
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>
 			call(async () =>

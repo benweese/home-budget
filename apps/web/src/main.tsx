@@ -5,6 +5,7 @@ import "./components/components.css";
 import "./pages/spend/spend.css";
 import "./pages/dashboard/dashboard.css";
 import "./pages/help/help.css";
+import "./pages/ledger/ledger.css";
 import "./pages/reconcile/reconcile.css";
 import { render } from "preact";
 import { App } from "./App.tsx";

@@ -3,7 +3,24 @@ import type { BannerTone } from "../../src/components/Banner.tsx";
 import { Icon, type IconName } from "../../src/components/Icon.tsx";
 import { mount } from "./render.tsx";
 
-const NAMES: readonly IconName[] = ["check", "alert", "cross", "info", "question", "lock"];
+const NAMES: readonly IconName[] = [
+	"check",
+	"alert",
+	"cross",
+	"info",
+	"question",
+	"lock",
+	"planned",
+	"charged",
+	"pending",
+	"posted",
+	"eye-off",
+	"left",
+	"right",
+	"plus",
+	"calendar",
+	"recurring",
+];
 
 function draw(name: IconName): SVGSVGElement {
 	const svg = mount(<Icon name={name} />).querySelector("svg");
@@ -21,6 +38,22 @@ describe("Icon", () => {
 			expect(svg.getAttribute("fill"), name).toBe("none");
 			expect(svg.querySelector("title, desc"), name).toBeNull();
 		}
+	});
+
+	it("the four status marks are rings that differ in shape: only Planned is dashed", () => {
+		for (const name of ["planned", "charged", "pending", "posted"] as const) {
+			expect(draw(name).querySelector("path")?.getAttribute("d"), name).toMatch(/^M12 3\.5a8\.5 8\.5/);
+		}
+		expect(draw("planned").getAttribute("stroke-dasharray")).toBe("3.2 3.2");
+		for (const name of ["charged", "pending", "posted", "check", "lock"] as const) {
+			expect(draw(name).hasAttribute("stroke-dasharray"), name).toBe(false);
+		}
+		const marks = ["planned", "charged", "pending", "posted"].map((n) =>
+			draw(n as IconName)
+				.querySelector("path")
+				?.getAttribute("d"),
+		);
+		expect(new Set(marks).size).toBe(4);
 	});
 
 	it("alert is a triangle and info and question are rings, so the shape is there without colour", () => {

@@ -1,4 +1,4 @@
-import { MIN_TEXT, MIN_UI } from "./contrast.ts";
+import { MIN_DANGER_BUTTON, MIN_TEXT, MIN_UI } from "./contrast.ts";
 import { AVATAR_TONES, type ColorName } from "./tokens.ts";
 
 /** A foreground/background pairing the UI uses, with the minimum contrast it must meet. */
@@ -19,6 +19,9 @@ export const pairs: readonly Pair[] = [
 	),
 	{ fg: "onBrand", bg: "brand", min: MIN_TEXT, use: "button text on periwinkle" },
 	{ fg: "onBrand", bg: "tight", min: MIN_TEXT, use: "caution banner text on amber" },
+	// The Lynx Ledger's Danger zone button: dark text on a yellow or a red fill, 6:1 or better (Ben, 2026-12-01).
+	{ fg: "onBrand", bg: "tight", min: MIN_DANGER_BUTTON, use: "Danger zone button text on yellow" },
+	{ fg: "onBrand", bg: "bad", min: MIN_DANGER_BUTTON, use: "Danger zone button text on red" },
 	// Answer-card left borders, banner borders and the selected-choice outline (non-text, so 3:1).
 	...surfaces.flatMap((bg) =>
 		(["good", "tight", "bad", "text", "brand"] as const).map((fg) => ({

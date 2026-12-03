@@ -1,0 +1,102 @@
+import type { IsoDate, LedgerDay, LedgerEntryView } from "@home-budget/core";
+import { useId } from "preact/hooks";
+import { Button } from "../../components/Button.tsx";
+import { Icon } from "../../components/Icon.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
+import { EntryButton } from "./EntryButton.tsx";
+
+export interface DayColumnProps {
+	day: LedgerDay;
+	/** The column the page is on: a phone shows only this one, and focus goes to its heading. */
+	focused: boolean;
+	/** Opens the "Add a transaction" form on this day. */
+	onAdd: (date: IsoDate) => void;
+	/** Opens an entry (editing, a later change). Without it entries are plain text. */
+	onOpenEntry?: ((entry: LedgerEntryView) => void) | undefined;
+}
+
+/** One day: its date, tags, end-of-day balance with words, In and Out, the entries and its own Add button. */
+export function DayColumn({ day, focused, onAdd, onOpenEntry }: DayColumnProps) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	const tone = day.end?.tone ?? "ok";
+	return (
+		<section
+			class={`ledger-day ledger-day--bar-${day.bar}${day.isToday ? " ledger-day--today" : ""}${focused ? " ledger-day--focus" : ""}`}
+			aria-labelledby={labelledBy}
+			aria-current={day.isToday ? "date" : undefined}
+		>
+			<div class="ledger-day-top">
+				<h2 id={headingId} tabIndex={-1} data-ledger-focus={focused ? "" : undefined}>
+					<span class="ledger-dow">{day.weekdayText}</span> {day.dateText}
+				</h2>
+				{day.tags.length > 0 && (
+					<ul class="ledger-tags">
+						{day.tags.map((tag) => (
+							<li key={tag.kind + tag.text} class={`ledger-tag ledger-tag--${tag.kind}`}>
+								{tag.kind === "locked" && <Icon name="lock" />}
+								{tag.kind === "payday" && <Icon name="check" />}
+								{tag.text}
+							</li>
+						))}
+					</ul>
+				)}
+				{day.foldNote !== undefined && <p class="ledger-note">{day.foldNote}</p>}
+				{day.todayNote !== undefined && <p class="ledger-note">{day.todayNote}</p>}
+			</div>
+			<div class="ledger-eod">
+				<p class="ledger-eod-label">
+					End of day
+					{day.locked && (
+						<>
+							{" "}
+							<Icon name="lock" />
+							<span class="visually-hidden">(locked)</span>
+						</>
+					)}
+				</p>
+				{day.end === undefined ? (
+					<p class="ledger-eod-none">{day.endWords}</p>
+				) : (
+					<>
+						<p class={`ledger-eod-amount hb-amount ledger-tone--${tone}`}>
+							<span class="visually-hidden">Balance </span>
+							{day.end.text}
+						</p>
+						<p class={`ledger-eod-words ledger-tone--${tone}`}>
+							<Icon name={day.end.icon} />
+							{day.end.words}
+						</p>
+					</>
+				)}
+				{day.dipNote !== undefined && <p class="ledger-note">{day.dipNote}</p>}
+				<p class="ledger-io hb-amount">
+					In <span class="ledger-in">{day.totals.inText}</span> · Out{" "}
+					<span class="ledger-out">{day.totals.outText}</span>
+				</p>
+			</div>
+			<ul class="ledger-entries">
+				{day.entries.map((entry) => (
+					<EntryButton key={entry.id} entry={entry} onOpen={onOpenEntry} />
+				))}
+			</ul>
+			{day.emptyText !== "" && <p class="ledger-empty">{day.emptyText}</p>}
+			<div class="ledger-day-foot">
+				{day.add.available ? (
+					<Button
+						variant="secondary"
+						label={`${day.add.label}${day.add.hiddenSuffix}`}
+						onPress={() => {
+							onAdd(day.add.defaultDate);
+						}}
+					>
+						<Icon name="plus" /> {day.add.label}
+						<span class="visually-hidden">{day.add.hiddenSuffix}</span>
+					</Button>
+				) : (
+					day.add.reason !== undefined && <p class="ledger-note">{day.add.reason}</p>
+				)}
+			</div>
+		</section>
+	);
+}

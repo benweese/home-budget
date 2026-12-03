@@ -10,6 +10,9 @@ import type {
 	AddChargeResult,
 	AvatarKey,
 	DashboardSnapshot,
+	LedgerAddRequest,
+	LedgerAddResult,
+	LedgerSnapshot,
 	MoveRequest,
 	MoveResult,
 	PartnerAddRequest,
@@ -70,6 +73,25 @@ export interface ReconcileActionRequest {
 	readonly requestId: string;
 }
 
+/**
+ * Add a transaction on the Lynx Ledger, charge or income (core's `LedgerAddRequest`). `requestId` makes a double tap or a
+ * retry write once: the second call returns the first answer.
+ */
+export interface AddTransactionRequest extends LedgerAddRequest {
+	readonly requestId: string;
+}
+
+/**
+ * What an add answers: core's own result (`ledgerAddCheck`: the plan that was written, or the problems on each field) and,
+ * for a write, the id of the entry made, so the page can offer Undo for it straight away.
+ */
+export type AddTransactionResult =
+	| (Extract<LedgerAddResult, { readonly ok: true }> & { readonly entryId: string })
+	| Extract<LedgerAddResult, { readonly ok: false }>;
+
+/** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
+export const LEDGER_UNDONE_MESSAGE = "Undone. It is deleted for good: no copy is kept.";
+
 export interface DataSource {
 	session(): Promise<Session>;
 	/** Rejects with {@link DataSourceError} when the data can't be read. */
@@ -79,6 +101,24 @@ export interface DataSource {
 	 * {@link DataSourceError} when the data can't be read. Both pages read one store: a charge added from either shows in both.
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;
+	/**
+	 * Everything the Lynx Ledger reads, as plain JSON: the dashboard's snapshot plus the facts about each entry (who made it,
+	 * Private, confirmed by the bank). Another person's Private descriptions are already withheld (core's `redactLedgerFor`).
+	 * Rejects with {@link DataSourceError} when the data can't be read. One store with the other pages: what is added on one
+	 * shows on the others.
+	 */
+	ledgerSnapshot(): Promise<LedgerSnapshot>;
+	/**
+	 * Add a transaction from the Lynx Ledger, charge or income, as the person adding it (core's `ledgerAddCheck` checks it
+	 * on the source's own numbers). A request that isn't good writes nothing and comes back as problems, one per field.
+	 */
+	addTransaction(request: AddTransactionRequest): Promise<AddTransactionResult>;
+	/**
+	 * Takes back a transaction just added from the Lynx Ledger. The same rule as {@link DataSource.undo} (the person who
+	 * added it, or the admin, while it is unlocked and unchanged), but the ledger's words are the plan's: the transaction is
+	 * **deleted for good**, no copy kept. A refusal is an answer, not an error. Hand in the `requestId` of the press.
+	 */
+	undoTransaction(entryId: string, requestId: string): Promise<UndoResult>;
 	/**
 	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
 	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.

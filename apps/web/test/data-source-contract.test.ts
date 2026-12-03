@@ -7,6 +7,7 @@ describeDataSourceContract("the mock", () => {
 	// The admin source most recently opened: where the mock keeps what a press wrote.
 	let lastAdmin: MockDataSource | undefined;
 	return {
+		ledger: true,
 		open: (who) => {
 			const source = createMockDataSource({ as: who === "gomez" ? "admin" : "member", now: demoNow });
 			if (who === "gomez") lastAdmin = source;

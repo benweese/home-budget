@@ -1,0 +1,525 @@
+/* The Lynx Ledger. Mobile first: one day on a phone, five columns from 60rem (rem, so large text drops back to one day,
+   and the shared envelope cards switch at the same width). Always dark like the rest of the app: nothing here sets a theme.
+   Colours, sizes and spacing are tokens; every state has words, an icon or a shape as well as a colour; no motion. */
+
+.ledger {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.ledger > *,
+.ledger-ready > * {
+	min-width: 0;
+}
+.ledger-ready {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+
+/* Tones: words and an icon always come with the colour. */
+.ledger-tone--ok {
+	color: var(--hb-color-good);
+}
+.ledger-tone--under {
+	color: var(--hb-color-tight);
+}
+.ledger-tone--below {
+	color: var(--hb-color-bad);
+}
+.ledger-muted,
+.ledger-label,
+.ledger-note,
+.ledger-empty,
+.ledger-eod-label,
+.ledger-eod-none {
+	color: var(--hb-color-text-muted);
+}
+.ledger-note,
+.ledger-empty,
+.ledger-small {
+	margin: 0;
+}
+.ledger-note {
+	font-size: var(--hb-text-sm);
+}
+
+/* The top: "Checking today", and the buttons. */
+.ledger-top {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+@media (min-width: 40rem) {
+	.ledger-top {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.ledger-checking,
+.ledger-actions {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.ledger-checking .ledger-label,
+.ledger-checking p {
+	margin: 0;
+}
+.ledger-checking-amount {
+	font-size: var(--hb-text-3xl);
+	font-weight: 700;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+.ledger-status,
+.ledger-line {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: baseline;
+	font-weight: 700;
+}
+.ledger-line.ledger-muted {
+	font-weight: 400;
+}
+.ledger-status {
+	margin: 0;
+}
+.ledger-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.ledger-buttons .hb-button {
+	flex: 1 1 11rem;
+}
+/* The Danger zone button: a yellow fill (red when a listed day is below zero) with dark text, 6:1 or better (the pairs
+   are in ui-tokens). The words "Danger zone" and the alert icon say it too, so the colour is never the only sign. */
+.ledger-danger {
+	color: var(--hb-color-on-brand);
+}
+.ledger-danger--yellow {
+	background: var(--hb-color-tight);
+	border-color: var(--hb-color-tight);
+}
+.ledger-danger--red {
+	background: var(--hb-color-bad);
+	border-color: var(--hb-color-bad);
+}
+.ledger-danger-list p,
+.ledger-danger-list ul,
+.ledger-actions p {
+	margin: 0;
+}
+.ledger-danger-list ul {
+	list-style: none;
+	padding: 0 0 0 calc(1em + var(--hb-space-2));
+}
+.ledger-actions .ledger-line {
+	font-weight: 700;
+}
+.ledger-actions .ledger-line.ledger-muted {
+	font-weight: 400;
+}
+
+.ledger-envelopes .spend-asof {
+	margin-bottom: var(--hb-space-3);
+}
+
+/* The Add a transaction form: on the page, no dialog; it stops at 40rem so a date control can't push outside it. */
+.ledger-add-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	max-width: 40rem;
+}
+.ledger-add-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.ledger-add-grid > * {
+	min-width: 0;
+}
+.ledger-add-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.ledger-notice-box:empty {
+	display: none;
+}
+.ledger-notice-box:focus {
+	outline: none;
+}
+.ledger-notice-box:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+	border-radius: var(--hb-radius-card);
+}
+.ledger-notice-box .hb-banner-body {
+	margin-top: var(--hb-space-2);
+}
+
+/* Moving between days. A phone: Yesterday / Today / Tomorrow. From 60rem: Last week / the range / Next week / Back to today.
+   Only one of the two is displayed, so a screen reader meets one. */
+.ledger-nav {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--hb-space-3);
+}
+.ledger-nav-wide,
+.ledger-nav-narrow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+}
+.ledger-nav-wide {
+	display: none;
+	flex: 1 1 auto;
+	justify-content: space-between;
+}
+.ledger-nav-narrow {
+	flex: 1 1 100%;
+}
+.ledger-range {
+	margin: 0;
+	font-weight: 700;
+	flex: 1 1 auto;
+	text-align: center;
+}
+.ledger-pick {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	min-width: 0;
+}
+.ledger-pick .hb-field {
+	min-width: 0;
+}
+.ledger-pick .hb-button-wrap {
+	align-self: flex-start;
+}
+.ledger-pick .hb-label + .hb-input {
+	max-width: 100%;
+}
+@media (min-width: 60rem) {
+	.ledger-nav-wide {
+		display: flex;
+	}
+	.ledger-nav-narrow {
+		display: none;
+	}
+	.ledger-pick {
+		flex-wrap: nowrap;
+		align-items: flex-end;
+	}
+}
+
+/* The days. A phone shows the day in focus only; from 60rem all five, with the balances in one row (a subgrid). */
+.ledger-days {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-items: start;
+}
+.ledger-day {
+	box-sizing: border-box;
+	display: none;
+	min-width: 0;
+	background: var(--hb-color-surface-raised);
+	border: 2px solid var(--hb-color-divider);
+	border-radius: var(--hb-radius-card);
+	overflow-wrap: break-word;
+}
+.ledger-day--focus {
+	display: block;
+}
+.ledger-day--today {
+	border-color: var(--hb-color-brand);
+}
+/* An amber bar for a day under the cushion, a red one for a day below zero (the words under the balance say it too). */
+.ledger-day--bar-under {
+	border-inline-start: 0.375rem solid var(--hb-color-tight);
+}
+.ledger-day--bar-below {
+	border-inline-start: 0.375rem solid var(--hb-color-bad);
+}
+.ledger-day h2 {
+	margin: 0;
+	font-size: var(--hb-text-xl);
+	line-height: 1.2;
+}
+.ledger-day h2:focus {
+	outline: none;
+}
+.ledger-day h2:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ledger-dow {
+	display: block;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-md);
+	font-weight: 400;
+}
+.ledger-day-top,
+.ledger-eod {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	align-content: start;
+	padding: var(--hb-space-3) var(--hb-space-3) 0;
+}
+.ledger-eod {
+	padding-bottom: var(--hb-space-3);
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.ledger-day-top p,
+.ledger-eod p {
+	margin: 0;
+}
+.ledger-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ledger-tag {
+	display: inline-flex;
+	gap: var(--hb-space-1);
+	align-items: baseline;
+	padding: 0.1rem var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-pill);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+}
+.ledger-tag--today {
+	background: var(--hb-color-brand);
+	border-color: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+}
+.ledger-eod-amount.ledger-tone--ok {
+	color: var(--hb-color-text);
+}
+.ledger-eod-amount {
+	font-size: var(--hb-text-2xl);
+	font-weight: 700;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+.ledger-eod-words {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: baseline;
+	font-weight: 700;
+}
+.ledger-io {
+	color: var(--hb-color-text-muted);
+}
+/* Money in is green with a plus, money out red with a minus (the sign and the words say it as well). */
+.ledger-in,
+.ledger-entry-money--in {
+	color: var(--hb-color-good);
+	font-weight: 700;
+}
+.ledger-out,
+.ledger-entry-money--out {
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+.ledger-entries {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	margin: 0;
+	padding: var(--hb-space-3);
+	list-style: none;
+}
+.ledger-entries:empty {
+	display: none;
+}
+.ledger-empty {
+	padding: var(--hb-space-3);
+}
+.ledger-day-foot {
+	padding: 0 var(--hb-space-3) var(--hb-space-3);
+	display: grid;
+	gap: var(--hb-space-1);
+	align-content: end;
+}
+.ledger-day-foot .hb-button-wrap {
+	display: flex;
+}
+.ledger-day-foot .hb-button {
+	width: 100%;
+}
+.ledger-day-foot:empty {
+	display: none;
+}
+
+/* An entry: the outline says its status (Planned dashed; Charged thin; Pending dotted and thick; Posted solid and thick),
+   with the same in an icon and a word. */
+.ledger-entry {
+	box-sizing: border-box;
+	background: var(--hb-color-bg);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	min-width: 0;
+}
+.ledger-entry--planned {
+	border: 2px dashed var(--hb-color-border);
+}
+.ledger-entry--pending {
+	border: 3px dotted var(--hb-color-border);
+}
+.ledger-entry--posted {
+	border: 3px solid var(--hb-color-border);
+}
+.ledger-entry--open {
+	border-color: var(--hb-color-brand);
+}
+.ledger-entry-body {
+	box-sizing: border-box;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	width: 100%;
+	min-height: var(--hb-target-min);
+	padding: var(--hb-space-2);
+	background: transparent;
+	border: 0;
+	border-radius: var(--hb-radius-control);
+	color: inherit;
+	font: inherit;
+	text-align: start;
+}
+.ledger-entry-button {
+	cursor: pointer;
+}
+.ledger-entry-l1 {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.ledger-entry-name {
+	flex: 1 1 6rem;
+	min-width: 0;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.ledger-entry-money {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+}
+.ledger-mark {
+	display: inline-flex;
+	color: var(--hb-color-text);
+}
+.ledger-entry-was {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.ledger-entry-l2 {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+}
+.ledger-chip-wrap {
+	display: inline-flex;
+	max-width: 100%;
+}
+.ledger-chip {
+	display: inline-flex;
+	gap: var(--hb-space-1);
+	align-items: baseline;
+	max-width: 100%;
+	padding: 0.1rem var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	font-size: var(--hb-text-sm);
+	overflow-wrap: anywhere;
+}
+.ledger-chip--status {
+	font-weight: 700;
+}
+.ledger-chip--private {
+	color: var(--hb-color-text-muted);
+	font-weight: 700;
+}
+.ledger-chip--attention {
+	border-color: var(--hb-color-tight);
+	color: var(--hb-color-tight);
+	font-weight: 700;
+}
+
+@media (min-width: 60rem) {
+	.ledger-days {
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		grid-template-rows: auto auto 1fr auto;
+		column-gap: var(--hb-space-3);
+		row-gap: 0;
+		align-items: stretch;
+	}
+	.ledger-day {
+		display: grid;
+		grid-row: span 4;
+		grid-template-rows: subgrid;
+		align-content: start;
+	}
+	/* A day with no entries still has the rows, so the Add buttons line up at the foot. */
+	.ledger-empty {
+		grid-row: 3;
+	}
+	.ledger-entries {
+		grid-row: 3;
+	}
+	.ledger-day-foot {
+		grid-row: 4;
+	}
+	.ledger-day-foot:empty {
+		display: block;
+	}
+}
+
+/* Forced colours: the system palette replaces ours, so the shapes carry the meaning (dashed, dotted, thick, solid outlines;
+   the bar is a thick border; the words and icons are all still there). */
+@media (forced-colors: active) {
+	.ledger-day {
+		border-color: CanvasText;
+	}
+	.ledger-day--today {
+		border-color: Highlight;
+	}
+	.ledger-entry {
+		border-color: CanvasText;
+	}
+	.ledger-entry--planned,
+	.ledger-entry--pending,
+	.ledger-entry--posted {
+		border-color: CanvasText;
+	}
+	.ledger-entry--open {
+		border-color: Highlight;
+	}
+	.ledger-tag,
+	.ledger-chip {
+		border-color: CanvasText;
+	}
+	.ledger-day--bar-under,
+	.ledger-day--bar-below {
+		border-inline-start-color: CanvasText;
+	}
+}

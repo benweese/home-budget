@@ -14,6 +14,7 @@ import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
 import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
+import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { PATHS } from "./paths.ts";
@@ -71,6 +72,23 @@ export function DashboardRoute({ load = getDataSource }: { load?: () => Promise<
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Dashboard</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/** The Lynx Ledger once its data source is ready (or "Loading…" / an error with Try again until then). */
+export function LedgerRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <LedgerPage source={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">The Lynx Ledger</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -167,6 +185,12 @@ export const routes: readonly Route[] = [
 		title: "Can I spend this?",
 		nav: "Can I spend this?",
 		render: () => <SpendRoute />,
+	},
+	{
+		path: PATHS.ledger,
+		title: "The Lynx Ledger",
+		nav: "The Lynx Ledger",
+		render: () => <LedgerRoute />,
 	},
 	{
 		path: PATHS.reconcile,

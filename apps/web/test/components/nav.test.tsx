@@ -92,18 +92,23 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the shell lists the registry's pages (Dashboard and Can I spend this?), not Reconcile or the gallery", async () => {
+test("the shell lists the registry's pages (Dashboard, Can I spend this? and The Lynx Ledger), not Reconcile or the gallery", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.element(page.getByRole("navigation", { name: "Switch page" })).toBeVisible();
-	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
+		"/ledger?as=admin",
 	]);
-	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([null, "page"]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null]);
 });
 
 test("Switch page: a click changes the page without a reload, keeps the query, and focus lands on main", async () => {

@@ -412,3 +412,59 @@
 		stroke: ButtonFace;
 	}
 }
+
+/* Checkbox: a native checkbox that covers its whole label (so the input is the 44px target), with a drawn box and tick. */
+.hb-check {
+	box-sizing: border-box;
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-3);
+	max-width: 100%;
+	min-height: var(--hb-target-min);
+	cursor: pointer;
+}
+.hb-check input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+.hb-check-mark {
+	flex: none;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	font-size: 1.1rem;
+}
+.hb-check:has(input:checked) .hb-check-mark {
+	border-color: var(--hb-color-brand);
+	color: var(--hb-color-brand);
+}
+.hb-check:has(input:focus-visible) {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.hb-check-label {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-weight: 700;
+}
+.hb-select:disabled {
+	color: var(--hb-color-text-muted);
+	border-style: dashed;
+}
+@media (forced-colors: active) {
+	.hb-check-mark {
+		border-color: ButtonText;
+	}
+}
