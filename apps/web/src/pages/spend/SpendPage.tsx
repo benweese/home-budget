@@ -8,6 +8,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { CheckForm } from "./CheckForm.tsx";
@@ -156,6 +157,7 @@ export function SpendPage({ source }: { source: DataSource }) {
 				}}
 			/>
 			{state.kind === "ready" && <Ready ctrl={ctrl} home={state.home} recent={state.recent} />}
+			<HelpLinks />
 		</div>
 	);
 }

@@ -390,6 +390,57 @@ interactions.push(
 	},
 );
 
+// Help and Emergency: reached from the footer links on Partner's page and the dashboard, and from each other.
+interactions.push(
+	{
+		name: "help: opened from Partner's page footer",
+		path: SPEND,
+		forced: true,
+		run: onSpend(
+			(p) =>
+				p.getByRole("navigation", { name: "Help and emergency" }).getByRole("link", { name: "Help" }).click(),
+			(p) => p.getByRole("heading", { level: 2, name: "What each answer means" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "emergency: opened from Partner's page footer",
+		path: SPEND,
+		run: onSpend(
+			(p) =>
+				p
+					.getByRole("navigation", { name: "Help and emergency" })
+					.getByRole("link", { name: "Emergency" })
+					.click(),
+			(p) => p.getByRole("heading", { level: 2, name: /cannot be reached$/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "help: opened from the dashboard footer",
+		path: DASH,
+		run: onDash(
+			(p) =>
+				p.getByRole("navigation", { name: "Help and emergency" }).getByRole("link", { name: "Help" }).click(),
+			(p) => p.getByRole("heading", { level: 2, name: "What each answer means" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "emergency: opened from the Help card",
+		path: "help",
+		run: async (p) => {
+			await p.getByRole("link", { name: "Open the Emergency page" }).click();
+			await p.getByRole("heading", { level: 2, name: /cannot be reached$/ }).waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "help: Try again after the data failed",
+		path: "help?mock=error",
+		run: async (p) => {
+			await p.getByRole("button", { name: "Try again" }).click();
+			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -418,6 +469,14 @@ const result = await runA11yChecks({
 		"dashboard?mock=stale",
 		"reconcile?as=admin",
 		"reconcile",
+		"help",
+		"help?as=admin",
+		"help?mock=error",
+		"help?mock=loading",
+		"emergency",
+		"emergency?as=admin",
+		"emergency?mock=error",
+		"emergency?mock=loading",
 		"some/unknown/page",
 	],
 	forcedPages: [
@@ -431,6 +490,9 @@ const result = await runA11yChecks({
 		`${DASH}&mock=stale`,
 		"dashboard",
 		"reconcile?as=admin",
+		"help",
+		"help?mock=error",
+		"emergency",
 	],
 	interactions,
 	inlineLinks: "main p",

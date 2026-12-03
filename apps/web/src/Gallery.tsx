@@ -1,4 +1,10 @@
-import { AVATAR_KEYS, parseIsoDate, type RecentRow, type RecentlyAdded } from "@home-budget/core";
+import {
+	AVATAR_KEYS,
+	parseIsoDate,
+	type PartnerHelp,
+	type RecentRow,
+	type RecentlyAdded,
+} from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import type { AvatarPerson } from "./avatar-model.ts";
 import { AnswerCard } from "./components/AnswerCard.tsx";
@@ -10,9 +16,11 @@ import { DateField } from "./components/DateField.tsx";
 import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
@@ -125,6 +133,17 @@ const MOVE_PROPS: MoveMoneyViewProps = {
 	onTo: () => undefined,
 	onAmount: () => undefined,
 	onSubmit: () => undefined,
+};
+
+/** Made-up facts for the Help card: a named admin and a ready-made text link (the number stays in the link). */
+const HELP_FACTS: PartnerHelp = {
+	admin: { id: "sample-1", name: "Sample 1", known: true },
+	viewer: { id: "sample-b", name: "Bo Chen", isAdmin: false },
+	textAdmin: {
+		label: "Text Sample 1",
+		message: "Hi Sample 1, I need help with the budget app.",
+		smsHref: "sms:?&body=Hi%20Sample%201",
+	},
 };
 
 const LOGINS: readonly DemoPerson[] = [
@@ -380,6 +399,17 @@ export function Gallery() {
 					{...MOVE_PROPS}
 					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
 				/>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-help">
+				<h2 id="g-help">Help links and card</h2>
+				<p>
+					The links at the end of Partner's page and the dashboard, and the card both pages carry. The full
+					pages (with the admin's name, without it, as each role, loading and failed) are checked at /help and
+					/emergency.
+				</p>
+				<HelpLinks />
+				<BreaksCard help={HELP_FACTS} here="help" />
 			</section>
 
 			<section class="card gallery-section" aria-labelledby="g-icons">
