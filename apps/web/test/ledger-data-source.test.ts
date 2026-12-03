@@ -395,11 +395,8 @@ describe("Private on the ledger", () => {
 		if (gift === undefined) throw new Error("no gift");
 		expect(gift.note).toBe(PRIVATE_DESCRIPTION);
 		const edit = await source.editTransaction(editOf(gift.id, { requestId: "p-1" }));
-		expect(edit).toMatchObject({
-			ok: false,
-			kind: "refused",
-			message: expect.stringContaining("Only Morticia"),
-		});
+		expect(edit).toMatchObject({ ok: false, kind: "refused" });
+		expect(!edit.ok && edit.kind === "refused" ? edit.message : "").toContain("Only Morticia");
 		const untick = await source.setPrivate({ entryId: gift.id, private: false, requestId: "p-2" });
 		expect(untick).toMatchObject({ ok: false, kind: "refused" });
 		expect(await source.removeTransaction({ entryId: gift.id, requestId: "p-3" })).toMatchObject({

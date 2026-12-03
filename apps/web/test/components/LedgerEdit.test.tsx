@@ -234,7 +234,7 @@ async function open(options: MockOptions = { as: "admin" }) {
 	await expect.element(page.getByRole("button", { name: "Add a transaction", exact: true })).toBeVisible();
 	return { root, source };
 }
-const entryButton = (name: string) => page.getByRole("button", { name: new RegExp(`^(Edit|View) ${name}`) });
+const entryButton = (name: string) => page.getByRole("button", { name: new RegExp(`^(Edit|View) ${name}`) }); // eslint-disable-line security/detect-non-literal-regexp -- fixed names in this file
 /** Everything the day columns say: it moves when an entry is edited, removed or put back. */
 const checking = (root: HTMLElement) =>
 	[...root.querySelectorAll(".ledger-entry")].map((e) => e.textContent).join("|");

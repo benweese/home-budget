@@ -512,10 +512,8 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const id = await add(source, unique("ledger remove pending "));
 				await source.editTransaction(same(id, "keep", { status: "pending" }));
 				const refused = await source.removeTransaction({ entryId: id, requestId: requestId() });
-				expect(refused).toMatchObject({
-					ok: false,
-					message: expect.stringContaining("set it back to Charged"),
-				});
+				expect(refused.ok).toBe(false);
+				expect(refused.ok ? "" : refused.message).toContain("set it back to Charged");
 				expect((await rowOf(source, id)).entry).toBeDefined();
 				await source.editTransaction(same(id, "keep", { status: "charged" }));
 				expect((await source.removeTransaction({ entryId: id, requestId: requestId() })).ok).toBe(true);

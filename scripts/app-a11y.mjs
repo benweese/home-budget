@@ -569,6 +569,7 @@ const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const pressEntry =
 	(name, way = "ahead", day = undefined) =>
 	async (page) => {
+		// eslint-disable-next-line security/detect-non-literal-regexp -- the name is escaped
 		const entry = page.getByRole("button", { name: new RegExp(`^(Edit|View) ${escapeRe(name)}`) }).first();
 		if (day !== undefined) {
 			await page.getByLabel("Pick a day").fill(day);
@@ -576,7 +577,10 @@ const pressEntry =
 		}
 		for (let step = 0; step < 14; step += 1) {
 			if (await entry.isVisible()) break;
-			await page.getByRole("button", { name: WAY[way] }).first().click();
+			await page
+				.getByRole("button", { name: way === "back" ? WAY.back : WAY.ahead })
+				.first()
+				.click();
 		}
 		await entry.click();
 	};
