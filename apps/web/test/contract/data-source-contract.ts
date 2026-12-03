@@ -42,6 +42,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const member = await (await world.open("morticia")).session();
 				expect(member).toMatchObject({ role: "member", personId: "morticia" });
 				expect(member.displayNames).toMatchObject({ gomez: "Gomez", morticia: "Morticia" });
+				expect(member.avatars).toMatchObject({ gomez: "badge-1", morticia: "badge-2" });
 				const admin = await (await world.open("gomez")).session();
 				expect(admin).toMatchObject({ role: "admin", personId: "gomez" });
 			});

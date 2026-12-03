@@ -1,12 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Role } from "../data/data-source.ts";
 import { demoState } from "../data/demo.ts";
+import type { AvatarPerson } from "../avatar-model.ts";
+import { AvatarName } from "./Avatar.tsx";
 import { Button } from "./Button.tsx";
 
 /** One person the demo can be used as. */
-export interface DemoPerson {
+export interface DemoPerson extends AvatarPerson {
 	readonly as: Role;
-	readonly name: string;
 }
 
 /** The address that starts the demo as `person`: the home page (which picks the page), other mock switches kept. */
@@ -22,8 +23,8 @@ export function loginAs(person: DemoPerson): void {
 }
 
 /**
- * One "Log in as <name>" button. Its own component so what sits beside the name (a badge, later an avatar) changes
- * in one place; the visible name is always the button's text.
+ * One "Log in as <name>" button: the person's avatar (or initials) on the left, the words beside it. The visible words
+ * are the button's name (the avatar is decoration and hidden from screen readers), and the button is at least 44px tall.
  */
 export function DemoLoginButton({
 	person,
@@ -39,7 +40,7 @@ export function DemoLoginButton({
 				onChoose(person);
 			}}
 		>
-			{`Log in as ${person.name}`}
+			<AvatarName person={person}>{`Log in as ${person.name}`}</AvatarName>
 		</Button>
 	);
 }
@@ -52,15 +53,20 @@ export function DemoLogin({
 	people,
 	current,
 	onChoose = loginAs,
+	youAre = true,
 }: {
 	people: readonly DemoPerson[];
 	current: Role;
 	onChoose?: (person: DemoPerson) => void;
+	/** Say who the demo is being used as. The app header turns it off: its "Signed in as" line already says so. */
+	youAre?: boolean;
 }) {
 	const who = people.find((p) => p.as === current)?.name;
 	return (
 		<div class="demo-login" role="group" aria-label="Demo login">
-			{who !== undefined && <p class="demo-login-note">{`Demo data. You are ${who}.`}</p>}
+			{who !== undefined && (
+				<p class="demo-login-note">{youAre ? `Demo data. You are ${who}.` : "Demo data."}</p>
+			)}
 			<div class="demo-login-buttons">
 				{people.map((p) => (
 					<DemoLoginButton key={p.as} person={p} onChoose={onChoose} />
@@ -91,5 +97,7 @@ export function DemoLoginBar({ load = demoState }: { load?: () => Promise<DemoSt
 			live = false;
 		};
 	}, [load]);
-	return state === undefined ? null : <DemoLogin people={state.people} current={state.current} />;
+	return state === undefined ? null : (
+		<DemoLogin people={state.people} current={state.current} youAre={false} />
+	);
 }

@@ -288,3 +288,111 @@
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
 }
+
+/* Avatar: a round badge, 2rem so it grows with the text size. Decoration only (aria-hidden): the name is always written
+   next to it. Colours are tokens (--hb-color-avatar1 to -6): the badge, with the glyph or initials in the dark
+   "on brand" colour (each pair is checked in ui-tokens' pairs). The ring uses the control-outline colour, so Increase
+   Contrast makes it stronger. Smart Invert: nothing special (ADR 0010); the badge inverts with the page it sits on. */
+.hb-avatar {
+	flex: none;
+	-webkit-user-select: none;
+	user-select: none;
+	width: 2rem;
+	height: 2rem;
+	vertical-align: middle;
+}
+.hb-avatar--tone-1 {
+	--hb-avatar-tone: var(--hb-color-avatar1);
+}
+.hb-avatar--tone-2 {
+	--hb-avatar-tone: var(--hb-color-avatar2);
+}
+.hb-avatar--tone-3 {
+	--hb-avatar-tone: var(--hb-color-avatar3);
+}
+.hb-avatar--tone-4 {
+	--hb-avatar-tone: var(--hb-color-avatar4);
+}
+.hb-avatar--tone-5 {
+	--hb-avatar-tone: var(--hb-color-avatar5);
+}
+.hb-avatar--tone-6 {
+	--hb-avatar-tone: var(--hb-color-avatar6);
+}
+.hb-avatar-disc {
+	fill: var(--hb-avatar-tone);
+	stroke: var(--hb-color-border);
+	stroke-width: 1.5;
+}
+.hb-avatar-glyph,
+.hb-avatar-initials {
+	fill: var(--hb-color-on-brand);
+}
+.hb-avatar-initials {
+	font-family: inherit;
+	font-size: 15px;
+	font-weight: 700;
+}
+.hb-avatar-line {
+	fill: none;
+	stroke: var(--hb-color-on-brand);
+	stroke-width: 3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.hb-avatar-cut {
+	fill: none;
+	stroke: var(--hb-avatar-tone);
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+
+/* An avatar and a name, side by side. The name wraps (no cutting off) and the badge stays put and the same size. */
+.hb-avatar-name {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	max-width: 100%;
+	min-width: 0;
+	text-align: start;
+}
+.hb-avatar-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Forced colours: system colours only, with a visible ring, so the badge is still there and still a circle. */
+@media (forced-colors: active) {
+	.hb-avatar {
+		forced-color-adjust: none;
+	}
+	.hb-avatar-disc {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+	.hb-avatar-glyph,
+	.hb-avatar-initials {
+		fill: CanvasText;
+	}
+	.hb-avatar-line {
+		stroke: CanvasText;
+	}
+	.hb-avatar-cut {
+		stroke: Canvas;
+	}
+	/* Inside a button the badge sits on the button's colours, so it uses the button's. */
+	.hb-button .hb-avatar-disc {
+		fill: ButtonFace;
+		stroke: ButtonText;
+	}
+	.hb-button .hb-avatar-glyph,
+	.hb-button .hb-avatar-initials {
+		fill: ButtonText;
+	}
+	.hb-button .hb-avatar-line {
+		stroke: ButtonText;
+	}
+	.hb-button .hb-avatar-cut {
+		stroke: ButtonFace;
+	}
+}

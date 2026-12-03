@@ -65,6 +65,21 @@ describe("the session", () => {
 		expect(admin).toMatchObject({ role: "admin", personId: "gomez" });
 	});
 
+	it("carries each person's built-in avatar key, or null for initials (the no-avatars switch)", async () => {
+		const session = await createMockDataSource().session();
+		expect(session.avatars).toEqual({
+			gomez: "badge-1",
+			morticia: "badge-2",
+			wednesday: null,
+			pugsley: null,
+		});
+		const none = await createMockDataSource({ noAvatars: true }).session();
+		expect(none.avatars).toEqual({ gomez: null, morticia: null, wednesday: null, pugsley: null });
+		expect(mockOptionsFromSearch("?avatars=none", true)).toEqual({ noAvatars: true });
+		expect(mockOptionsFromSearch("?avatars=none", false)).toEqual({});
+		expect(mockOptionsFromSearch("?avatars=all", true)).toEqual({});
+	});
+
 	it("reads the snapshot as that person", async () => {
 		expect((await createMockDataSource({ as: "admin" }).partnerSnapshot()).viewerId).toBe("gomez");
 	});

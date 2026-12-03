@@ -97,3 +97,16 @@ test("the landing page says so too when it can't tell who is using the app, and 
 	await page.getByRole("button", { name: "Try again" }).click();
 	await expect.poll(() => location.pathname).toBe("/spend");
 });
+
+test("the header says who is signed in: their avatar beside their written name", async () => {
+	history.replaceState(null, "", "/spend?as=member");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect
+		.poll(() => root.querySelector(".site-header .signed-in .hb-avatar-text")?.textContent)
+		.toBe("Morticia");
+	const line = root.querySelector(".site-header .signed-in");
+	expect(line?.textContent).toBe("Signed in as Morticia");
+	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(line?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
+});

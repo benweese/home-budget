@@ -1,10 +1,13 @@
 import { signal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { DemoLoginBar } from "./components/DemoLogin.tsx";
+import { SignedIn } from "./components/SignedIn.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
+import type { AvatarPerson } from "./avatar-model.ts";
+import { signedInPerson } from "./data/signed-in.ts";
 import { MOCK_MODE } from "./data/index.ts";
 import { checkHealth, statusText, type ApiStatus } from "./health.ts";
 import { matchRoute, navLinks } from "./route-match.ts";
@@ -17,6 +20,20 @@ const apiStatus = signal<ApiStatus>("checking");
 export function App() {
 	const route = matchRoute(routes, currentPath.value);
 	const title = route === undefined ? "Page not found" : route.title;
+
+	const [person, setPerson] = useState<AvatarPerson | undefined>(undefined);
+	useEffect(() => {
+		let live = true;
+		signedInPerson().then(
+			(p) => {
+				if (live) setPerson(p);
+			},
+			() => undefined,
+		);
+		return () => {
+			live = false;
+		};
+	}, []);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -35,6 +52,11 @@ export function App() {
 			<header class="site-header">
 				<p class="app-name">{APP_NAME}</p>
 				<SiteNav links={navLinks(routes, currentPath.value)} />
+				{person !== undefined && (
+					<div class="site-person">
+						<SignedIn person={person} />
+					</div>
+				)}
 				{MOCK_MODE && <DemoLoginBar />}
 			</header>
 			<main id="main" tabIndex={-1} class="layout">
