@@ -166,6 +166,8 @@ export interface LedgerFieldsRequest {
 	readonly note: string;
 	readonly date: string;
 	readonly envelopeId?: string;
+	/** An edit that leaves the amount as it was: that amount is not held to the size limit again (a big bank charge stays editable). */
+	readonly unchangedCents?: number;
 }
 
 export type LedgerFieldsResult =
@@ -202,6 +204,7 @@ export function checkLedgerFields(
 			note: request.note,
 			date: request.date,
 			...(income || envelopeId === "" ? {} : { envelopeId }),
+			...(request.unchangedCents === undefined ? {} : { capExemptCents: request.unchangedCents }),
 		},
 		now,
 		income,

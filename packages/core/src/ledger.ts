@@ -40,7 +40,9 @@ export interface LedgerEntryFacts {
 	readonly privateBy?: string;
 	/**
 	 * The entry once needed a note (a bare Venmo): its note stays open to edit after it is locked, even once it is filled in,
-	 * in case it was filled in wrong. Set when the bank brought it in without a note, or when a note was filled in on it.
+	 * in case it was filled in wrong. Set by the ledger's own save when a note is
+	 * filled in on it. A note filled in through Partner's "Needs a note" does not set it yet (the server must): such an
+	 * entry's note reads as closed once it locks.
 	 */
 	readonly neededNote?: boolean;
 }

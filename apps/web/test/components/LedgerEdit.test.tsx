@@ -543,3 +543,73 @@ test("an entry that is only a recurring bill's stand-in has nothing to open", as
 	const plain = [...root.querySelectorAll(".ledger-entry")].filter((e) => e.querySelector("button") === null);
 	expect(plain.length).toBeGreaterThanOrEqual(0);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The status line is one node for the whole life of the section, so words put into it are announced
+
+test("the status line is the same node before and after a Save, and sits under the title", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Lurch Hardware"));
+	await expect.element(page.getByRole("heading", { name: "Edit transaction: Lurch Hardware" })).toBeVisible();
+	const before = statusBox(root);
+	expect(before).not.toBeNull();
+	expect(before?.textContent).toBe("");
+	expect(before?.previousElementSibling?.tagName).toBe("H2");
+	expect(before?.getAttribute("role")).toBe("status");
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "35.00");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText("Saved. Lurch Hardware, -$35.00, Charged.")).toBeVisible();
+	expect(root.querySelector(".ledger-edit form")).toBeNull();
+	expect(statusBox(root)).toBe(before);
+	expect(statusBox(root)?.textContent).toContain("Saved.");
+});
+
+test("the status line is the same node through a mistake, a Remove and its Undo", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Gloom Coffee"));
+	const before = statusBox(root);
+	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "abc");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText(/^Nothing was saved/)).toBeVisible();
+	expect(statusBox(root)).toBe(before);
+	await userEvent.click(page.getByRole("button", { name: "Close" }));
+	await userEvent.click(entryButton("Gloom Coffee"));
+	const second = statusBox(root);
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, remove it" }));
+	await expect.element(page.getByRole("button", { name: "Undo removing Gloom Coffee" })).toBeVisible();
+	expect(statusBox(root)).toBe(second);
+	expect(root.querySelectorAll("[data-edit-status]").length).toBe(1);
+});
+
+test("a Remove says only that it was removed: no 'isn't there any more' line on the way", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Gloom Coffee"));
+	const seen: string[] = [];
+	const watch = new MutationObserver(() => {
+		seen.push(statusBox(root)?.textContent ?? "");
+	});
+	const box = statusBox(root);
+	if (box === null) throw new Error("no status box");
+	watch.observe(box, { childList: true, subtree: true, characterData: true });
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, remove it" }));
+	await expect.element(page.getByText(/^Removed\. Gloom Coffee/)).toBeVisible();
+	watch.disconnect();
+	expect(seen.some((text) => text.includes("isn't there"))).toBe(false);
+});
+
+test("the confirm box is described by its sentence, so what Remove does is read when it takes focus", async () => {
+	const { root } = await open();
+	await userEvent.click(entryButton("Gloom Coffee"));
+	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
+	const group = root.querySelector<HTMLElement>(".ledger-confirm");
+	const describedBy = group?.getAttribute("aria-describedby") ?? "";
+	expect(describedBy).not.toBe("");
+	const sentence = document.getElementById(describedBy);
+	expect(sentence?.textContent).toContain(
+		"It leaves the balance and its envelope, and it is deleted for good.",
+	);
+	expect(sentence?.textContent).toContain("Remove Gloom Coffee, -$19.50?");
+	expect(group?.contains(sentence)).toBe(true);
+});

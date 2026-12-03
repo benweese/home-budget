@@ -87,6 +87,8 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   added and Help keep their own word, "archived".
 - **Close** puts the form away and saves nothing.
 
+A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
+
 The server's audit log records only that a change happened ("Edited on the Lynx Ledger."), never what it held.
 
 ## What a Member sees

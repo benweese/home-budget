@@ -537,6 +537,8 @@ export interface AddDraftRequest {
 	readonly note: string;
 	readonly date: string;
 	readonly envelopeId?: string;
+	/** An amount equal to this one (an edit that leaves the amount alone) is not held to the size limit again. */
+	readonly capExemptCents?: number;
 }
 
 /** The note an entry must have (the check and the add form say the same words). */
@@ -552,7 +554,11 @@ function clean(ctx: Context, request: AddDraftRequest): Clean | { readonly probl
 		// The caller reported the amount; the rest is still checked.
 	} else if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
 		found("amount", "Enter an amount greater than zero, like 12.50.");
-	} else if (ctx.snapshot.sanityCapCents !== undefined && amountCents >= ctx.snapshot.sanityCapCents) {
+	} else if (
+		ctx.snapshot.sanityCapCents !== undefined &&
+		amountCents >= ctx.snapshot.sanityCapCents &&
+		amountCents !== request.capExemptCents
+	) {
 		found(
 			"amount",
 			`That's ${formatMoney(amountCents)}, more than the ${formatMoney(ctx.snapshot.sanityCapCents)} limit for the app. Ask ${ctx.admin.name} to add it.`,

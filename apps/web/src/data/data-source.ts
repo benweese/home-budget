@@ -125,7 +125,8 @@ export type RemoveTransactionResult =
 
 /**
  * What {@link DataSource.undoLedgerChange} answers. A refusal is an answer, not an error: the change was already undone, or
- * something wrote to the entry since (Undo is only good right after), or the person isn't the one who made it (or the admin).
+ * something wrote to the entry since (Undo is only good right after). Who may undo a change (the person who made it, or the
+ * admin) is the server's rule to define: the mock lets whoever holds the token undo it.
  */
 export type LedgerChangeUndoResult =
 	| { readonly kind: "undone"; readonly message: string }

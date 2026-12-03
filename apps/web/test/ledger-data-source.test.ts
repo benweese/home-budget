@@ -356,6 +356,37 @@ describe("editing a household transaction", () => {
 			status: 409,
 		});
 		await expect(source.undoLedgerChange("whatever", "mixed")).rejects.toMatchObject({ status: 409 });
+		// An edit and a Private change are two kinds too: one id across them is refused, not answered with the first's answer.
+		await expect(
+			source.setPrivate({ entryId: hardware.id, private: true, requestId: "mixed" }),
+		).rejects.toMatchObject({ status: 409 });
+		await source.setPrivate({ entryId: hardware.id, private: true, requestId: "priv" });
+		await expect(source.editTransaction(editOf(hardware.id, { requestId: "priv" }))).rejects.toMatchObject({
+			status: 409,
+		});
+	});
+
+	it("a row added through a page and then removed on the ledger is gone from the dashboard and Partner's page too, and Undo puts it back on all of them", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const added = await source.addTransaction({ ...charge({ note: "To remove" }), requestId: "led-rm-1" });
+		if (!added.ok) throw new Error("add");
+		const gone = await source.removeTransaction({ entryId: added.entryId, requestId: "led-rm-2" });
+		if (!gone.ok) throw new Error("remove");
+		for (const snapshot of [await source.dashboardSnapshot(), await source.partnerSnapshot()]) {
+			expect(snapshot.ledger.entries.some((e) => e.id === added.entryId)).toBe(false);
+		}
+		await source.undoLedgerChange(gone.undoId, "led-rm-3");
+		for (const snapshot of [await source.dashboardSnapshot(), await source.partnerSnapshot()]) {
+			expect(snapshot.ledger.entries.some((e) => e.id === added.entryId)).toBe(true);
+		}
+	});
+
+	it("an edit of one of the ledger household's own rows stays on the ledger: the other pages' households are a different set of rows", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");
+		await source.removeTransaction({ entryId: hardware.id, requestId: "led-seed-rm" });
+		const other = (await source.dashboardSnapshot()).ledger.entries;
+		expect(other.some((e) => e.id === hardware.id || e.note === "Lurch Hardware")).toBe(false);
 	});
 
 	it("an edit shows on the other pages when the row was added through a page, and Undo adding then refuses (changed since)", async () => {

@@ -4,6 +4,7 @@ import {
 	canChangePrivate,
 	canRemoveStatus,
 	INCOME_NO_ENVELOPE,
+	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEditForm,
 	ledgerEntryState,
@@ -642,6 +643,96 @@ describe("a status moved by hand", () => {
 		expect(saved(ledgerEditCheck(snapshot, edit("hand"), now)).confirmation).toContain(
 			"It locks once the bank confirms it.",
 		);
+	});
+});
+
+describe("the size limit on an edit", () => {
+	// The cap is $5,000.00 here. A big bank charge (or one that is split) must stay editable.
+	const big = [
+		row("big-bank", "2026-12-02", -600_000, { status: "pending", note: "Roof" }),
+		row("big-typed", "2026-12-04", -500_000, { status: "planned", note: "Car" }),
+		row("big-split", "2026-12-09", -700_000, {
+			status: "planned",
+			note: "Remodel",
+			parts: [
+				{ envelopeId: "groceries", cents: 400_000 },
+				{ envelopeId: "shopping", cents: 300_000 },
+			],
+		}),
+	];
+	const bigSnapshot: LedgerSnapshot = ledgerOf({
+		entries: big,
+		facts: [bank("big-bank"), typed("big-typed"), typed("big-split")],
+		envelopes: [groceries, shopping],
+	});
+	const bigEdit = (id: string, extra: Partial<LedgerEditRequest> = {}): LedgerEditRequest => {
+		const e = big.find((r) => r.id === id);
+		if (e === undefined) throw new Error(id);
+		const cents = Math.abs(e.amountCents);
+		return {
+			entryId: id,
+			amountText: `${String(Math.floor(cents / 100))}.${String(cents % 100).padStart(2, "0")}`,
+			note: e.note,
+			date: e.date,
+			envelopeId: e.parts.length === 1 ? (e.parts.at(0)?.envelopeId ?? "") : "",
+			status: e.status,
+			private: false,
+			...extra,
+		};
+	};
+
+	it("lets a bank charge over the limit have its status, note and Private changed (its amount is the bank's)", () => {
+		const plan = saved(
+			ledgerEditCheck(
+				bigSnapshot,
+				bigEdit("big-bank", { status: "charged", note: "Roof deposit", private: true }),
+				now,
+			),
+		);
+		expect(plan.write).toMatchObject({
+			amountCents: -600_000,
+			status: "charged",
+			note: "Roof deposit",
+			privateBy: "gomez",
+		});
+	});
+
+	it("lets a split entry over the limit be saved with its amount as it was", () => {
+		const plan = saved(ledgerEditCheck(bigSnapshot, bigEdit("big-split", { note: "Remodel, phase 2" }), now));
+		expect(plan.write.amountCents).toBe(-700_000);
+	});
+
+	it("lets a typed entry exactly at the limit be saved when its amount is left alone", () => {
+		const plan = saved(ledgerEditCheck(bigSnapshot, bigEdit("big-typed", { status: "charged" }), now));
+		expect(plan.write.amountCents).toBe(-500_000);
+	});
+
+	it("still refuses a typed entry whose amount is changed to the limit or over it", () => {
+		const over = fields(ledgerEditCheck(bigSnapshot, bigEdit("big-typed", { amountText: "5000.01" }), now));
+		expect(over.problems).toEqual([
+			{
+				field: "amount",
+				message: "That's $5,000.01, more than the $5,000.00 limit for the app. Ask Gomez to add it.",
+			},
+		]);
+		const at = fields(ledgerEditCheck(snapshot, edit("planned", { amountText: "5000.00" }), now));
+		expect(at.firstField).toBe("amount");
+	});
+
+	it("still refuses a small typed entry that is raised over the limit", () => {
+		expect(fields(ledgerEditCheck(snapshot, edit("charged", { amountText: "9000" }), now)).firstField).toBe(
+			"amount",
+		);
+	});
+
+	it("keeps the limit on the Add form", () => {
+		expect(
+			ledgerAddCheck(
+				snapshot,
+				{ direction: "out", amountText: "5000.00", note: "Car", date: "2026-12-03", private: false },
+				now,
+			).ok,
+		).toBe(false);
 	});
 });
 

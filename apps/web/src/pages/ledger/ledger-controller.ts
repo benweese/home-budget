@@ -201,10 +201,20 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		}
 	};
 
-	/** Reads again without hiding the page (after a write). A failure keeps what is on screen and says so by returning false. */
-	const refresh = async (): Promise<boolean> => {
+	/**
+	 * Reads again without hiding the page (after a write). A failure keeps what is on screen and says so by returning false.
+	 * `keepForm`: the caller is about to say what it did and shut the form itself (after a Save or a Remove), so the form
+	 * that was open stays on screen until then and a transaction that is gone is not reported as "not there any more".
+	 */
+	const refresh = async (keepForm = false): Promise<boolean> => {
 		try {
+			const before = load.value;
 			const next = make(await source.ledgerSnapshot(), focusDate.value);
+			if (keepForm) {
+				const form = before.kind === "ready" ? before.edit : undefined;
+				load.value = next.edit === undefined && form !== undefined ? { ...next, edit: form } : next;
+				return true;
+			}
 			load.value = next;
 			// The transaction being edited went away (someone removed it): close the form and say so.
 			if (editId.value !== undefined && next.edit === undefined) {
@@ -274,12 +284,17 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		}
 	};
 
+	/** A Save, a Remove or an Undo of an edit is out: nothing else takes the form's spot until it has answered. */
+	const editWriteOut = (): boolean => saving.value || removing.value || eUndoing.value !== undefined;
+
 	/** Opens the form on `date` (the focus column's day when none): one form, so opening it again just moves it to that day. */
 	const openAdd = (date?: IsoDate): void => {
 		const current = readyData();
-		if (current === undefined) return;
+		// A Save, Remove or Undo that is on its way keeps the spot until it has answered.
+		if (current === undefined || editWriteOut()) return;
 		batch(() => {
 			closeEditState();
+			eNotice.value = undefined;
 			addOpen.value = true;
 			openSeq.value += 1;
 			day.value = date ?? current.view.addDefaultDate;
@@ -439,7 +454,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const openEntry = (entry: LedgerEntryView): void => {
 		const current = readyData();
 		// An Add that is on its way keeps the spot until it has answered (its Close is blocked the same way).
-		if (current === undefined || adding.value) return;
+		if (current === undefined || adding.value || editWriteOut()) return;
 		const form = ledgerEditForm(current.snapshot, entry.id, source.now());
 		if (form === undefined) return;
 		batch(() => {
@@ -508,12 +523,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		undoName: string,
 		kind: "saved" | "removed",
 	): Promise<void> => {
-		const fresh = await refresh();
+		const fresh = await refresh(true);
 		batch(() => {
-			closeEditState();
+			// Close only the form this write came from: if it was closed meanwhile, the line is still said, focus stays put.
+			const stillOpen = editId.value === id;
+			if (stillOpen) closeEditState();
 			editRequestId = makeRequestId();
 			eSay({ kind, text: fresh ? text : withBehind(text), undoId, undoName });
-			focusAfter(kind === "removed" ? "status" : "entry", id);
+			if (stillOpen) focusAfter(kind === "removed" ? "status" : "entry", id);
 		});
 	};
 
@@ -590,7 +607,11 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	};
 	/** "Keep it": the confirm box goes, nothing was deleted. */
 	const keepIt = (): void => {
-		confirmRemove.value = false;
+		batch(() => {
+			confirmRemove.value = false;
+			// A Remove that was refused or lost may have used the id: whatever is pressed next is a new press.
+			editRequestId = makeRequestId();
+		});
 	};
 	/** "Yes, remove it": deleted for good, with Undo right after. */
 	const removeIt = async (): Promise<void> => {
@@ -611,6 +632,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			if (!result.ok) {
 				batch(() => {
 					confirmRemove.value = false;
+					editRequestId = makeRequestId();
 					eSay({ kind: "problem", text: result.message });
 				});
 				return;

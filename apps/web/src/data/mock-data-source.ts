@@ -225,7 +225,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenEdits = new Map<string, EditTransactionResult>();
 	const seenRemoves = new Map<string, RemoveTransactionResult>();
 	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
-	const claims = new Map<string, "edit" | "remove" | "undo">();
+	const claims = new Map<string, "edit" | "private" | "remove" | "undo">();
 	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
@@ -433,7 +433,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		return id;
 	};
 	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
-	const claim = (requestId: string, kind: "edit" | "remove" | "undo"): DataSourceError | undefined => {
+	const claim = (
+		requestId: string,
+		kind: "edit" | "private" | "remove" | "undo",
+	): DataSourceError | undefined => {
 		const first = claims.get(requestId);
 		if (first !== undefined && first !== kind) {
 			return new DataSourceError("That request id was already used for another change. Make a new request.", {
@@ -566,7 +569,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		setPrivate: (request: SetPrivateRequest): Promise<EditTransactionResult> => {
 			if (broken) return unreachable();
 			const { requestId, ...asked } = request;
-			const mixed = claim(requestId, "edit");
+			const mixed = claim(requestId, "private");
 			if (mixed !== undefined) return Promise.reject(mixed);
 			const first = seenEdits.get(requestId);
 			if (first !== undefined) return Promise.resolve(first);

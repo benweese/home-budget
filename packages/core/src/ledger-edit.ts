@@ -497,6 +497,7 @@ export function ledgerEditCheck(
 			note: request.note,
 			date: request.date,
 			...(!keepEnvelope && request.envelopeId !== undefined ? { envelopeId: request.envelopeId } : {}),
+			unchangedCents: Math.abs(entry.amountCents),
 		},
 		now,
 		"moved",

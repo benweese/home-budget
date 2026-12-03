@@ -1,5 +1,5 @@
 import type { AddField, EntryStatus, LedgerEditForm } from "@home-budget/core";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -125,6 +125,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 	const confirmBox = useRef<HTMLDivElement>(null);
 	const removeButton = useRef<HTMLButtonElement>(null);
 	const labelledBy = useLabelledBy(titleId);
+	const confirmId = useId();
 	const invalid = ui.invalid;
 	const notice = ui.notice;
 	useLayoutEffect(() => {
@@ -164,6 +165,8 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 		</div>
 	);
 
+	// One return for both: the status box stays in the same place among the section's children, so it is one node for the
+	// whole life of the section and a screen reader announces the words put into it (a node that arrives with words is not).
 	if (form === undefined) {
 		return (
 			<section ref={section} class="card ledger-edit" aria-labelledby={labelledBy}>
@@ -183,6 +186,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 	return (
 		<section ref={section} class="card ledger-edit" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{form.title}</h2>
+			{status}
 			{form.facts.length > 0 && (
 				<dl class="ledger-facts">
 					{form.facts.map((fact) => (
@@ -286,16 +290,16 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						onChange={actions.setPrivate}
 					/>
 				)}
-				{status}
 				{confirming && (
 					<div
 						ref={confirmBox}
 						tabIndex={-1}
 						role="group"
 						aria-label={form.remove.question}
+						aria-describedby={confirmId}
 						class="ledger-confirm"
 					>
-						<p>
+						<p id={confirmId}>
 							<strong>{form.remove.question}</strong> {form.remove.consequence}
 						</p>
 						<div class="ledger-add-buttons">
