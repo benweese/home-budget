@@ -10,7 +10,16 @@ import { scheduled } from "./jobs/scheduled.ts";
  * Assets before this code runs; only `/api/*` reaches the Worker (`run_worker_first` in wrangler.jsonc), and
  * any other unknown path falls back to the app's index.html.
  */
+/** One year of HSTS is the usual floor; two is Cloudflare's own maximum. Subdomains are included, never "preload". */
+const HSTS = "max-age=63072000; includeSubDomains";
+
 const app = new Hono<AppEnv>()
+	// Every /api answer, errors and 404s included (they are built after these run): private household data is never
+	// stored by a browser or a proxy, never framed, and a browser is told to use https for two years.
+	.use("/api/*", async (c, next) => {
+		await next();
+		c.header("Cache-Control", "no-store");
+	})
 	.use(
 		"/api/*",
 		secureHeaders({
@@ -18,6 +27,8 @@ const app = new Hono<AppEnv>()
 			referrerPolicy: "no-referrer",
 			crossOriginOpenerPolicy: "same-origin",
 			permissionsPolicy: { camera: [], microphone: [], geolocation: [] },
+			strictTransportSecurity: HSTS,
+			xFrameOptions: "DENY",
 		}),
 	)
 	.route("/api", api)

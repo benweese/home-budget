@@ -17,15 +17,22 @@ import { runDueJobs } from "../../jobs/dispatch.ts";
 /** A dev tick may be at most this far from the real time, so one can't plant a far-future slot in the record. */
 export const DEV_TICK_MAX_SKEW_HOURS = 6;
 
+/**
+ * Everything under `/api/dev/` is a plain 404 wherever the override isn't allowed. The app runs it before the login, so
+ * the answer is the same for someone who isn't signed in (a visitor can't tell the dev routes from any other missing
+ * address, and a deployment check can see it), a Member and an Admin.
+ */
+export const devRoutesOff = createMiddleware<AppEnv>(async (c, next) => {
+	if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
+		throw new ApiError(404, "not_found", "There is nothing at that address.");
+	}
+	await next();
+});
+
 export const devJobRoutes = new Hono<AppEnv>().post(
 	"/dev/run-jobs",
-	// First, so the address is a plain 404 for everyone (a Member included) wherever the override isn't allowed.
-	createMiddleware<AppEnv>(async (c, next) => {
-		if (c.env.NOW_OVERRIDE !== NOW_OVERRIDE_ALLOWED) {
-			throw new ApiError(404, "not_found", "There is nothing at that address.");
-		}
-		await next();
-	}),
+	// Also here, so the route is safe on its own wherever it is mounted.
+	devRoutesOff,
 	requireAdmin("reconcile"),
 	async (c) => {
 		const skewHours = Math.abs(c.get("clock").now.getTime() - realNow().getTime()) / 3_600_000;
