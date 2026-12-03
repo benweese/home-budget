@@ -12,7 +12,7 @@ Merge order (stack marked): e2e PR 21 first, then PR 94 and PR 92 (independent),
 | 4 | Lynx Ledger view model (core) | PR open (draft), CI green. Independent from main | ledger/core-view | https://github.com/benweese/home-budget/pull/91 | Owner merges |
 | 5 | Lynx Ledger page and Add a transaction | PR open (draft). Stacked on 91 | ledger/page | https://github.com/benweese/home-budget/pull/96 | Merge main into the branch after 91, then merge |
 | 6 | Edit, make private, remove | PR open (draft). Stacked on 96 (depth 3) | ledger/edit | https://github.com/benweese/home-budget/pull/97 | Merge main into the branch after 96, then merge |
-| 7 | e2e: Lynx Ledger flows (gated) | PR open (draft). Stacked on e2e 21 | see PR | https://github.com/benweese/home-budget-e2e/pull/E2E_LEDGER_PR | Owner merges after the ledger is in the app under test |
+| 7 | e2e: Lynx Ledger flows (gated) | PR open (draft). Stacked on e2e 21 | see PR | https://github.com/benweese/home-budget-e2e/pull/22 | Owner merges after the ledger is in the app under test |
 | 8 | Page follow-up after 94 merges: the ledger's envelope card passes `titleId` and the money-only `openText`, and drops its own heading | Not started (one line, in the handoff under "Things I noticed") | – | – | Ask before starting |
 | 9 | Handoff page (this branch) | done: `handoff-lynx-ledger.html`, `handoff-lynx-ledger/`, this file | handoff/overnight | – (no PR, never merge) | Owner reads it |
 
