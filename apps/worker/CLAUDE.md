@@ -9,7 +9,12 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `worker-configuration.d.ts`.
 - The plugin adds `nodejs_compat` during tests even if the config lacks it: keep the flag in `wrangler.jsonc`.
 - Fake timers don't reach the KV / R2 / cache simulators.
-- `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets).
+- `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
+  config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
+  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` (logic and refusals in
+  `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
+  `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`) and
+  the generator's copy together: a test fails when they differ.
 - `/api/*` gets Hono's `secureHeaders` (CSP `default-src 'none'`); static files get `apps/web/public/_headers`.
 - Unknown `/api/*` paths are JSON 404s. `GET /api/health` → `{ "status": "ok" }`, `no-store`.
 - `npm run app:a11y` (repo root) runs this under `wrangler dev` and checks the real responses.
@@ -37,7 +42,7 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - **Local database:** `npm run db:reset:local -w @home-budget/worker` wipes the local D1, migrates and seeds it;
   `db:migrate:local` and `db:seed:local` do the two steps. `wrangler dev` uses the same local state. The seed is a
   script on `--local` only; there is no seed route. The `DB` binding in `wrangler.jsonc` is a placeholder
-  (`"local"`): demo and production bind their own in CI-generated configs.
+  (`"local"`): demo and production bind their own in the generated config (above).
 - **Stored but checked in the Worker:** an entry's or alias's `owner` is a person id or `household` (no FK, there is
   no household row); a weekly amount only belongs to a weekly envelope; envelope parts add up (`resolveSplit`).
 - **Mapping conventions:** optional core fields are absent, never `undefined` / `null`; a read re-checks dates
@@ -68,12 +73,29 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   is 400 `invalid_request` with `issues`; unknown path 404 `not_found`; anything thrown 500 `internal` with no detail.
 - **Who may call what:** `access.ts` `API_ROUTES` lists every route as `public` | `any` | `admin`. A test fails when a
   registered route is missing from the table. Add the route to the table in the same change.
-- **Auth is a stub for now:** `AUTH_MODE=stub` (a var in the local `wrangler.jsonc` and the test bindings) makes the
-  Worker read the `Cf-Access-Jwt-Assertion` header, decode the payload WITHOUT verifying it, and match `sub` to
-  `people.access_subject`. The role comes from `people.role`. It fails closed: no var or any other value → 401 on every
-  route but `/api/health`; missing, malformed or unknown token → 401; archived person or no role → 403. Real
-  verification replaces `authenticate` in `auth.ts`; the routes and `requireRole` do not change.
-  Never set `AUTH_MODE` in demo or production config.
+- **Auth has two modes** (`auth.ts`, `access-jwt.ts`); either way the token's `sub` is matched to
+  `people.access_subject`, the role comes from `people.role`, and an unknown login is 403, an archived person or no
+  role is 403.
+  - **Stub** (`AUTH_MODE=stub` exactly; a var in the local `wrangler.jsonc` and the test bindings): reads the
+    `Cf-Access-Jwt-Assertion` header and decodes the payload WITHOUT verifying it. Never set `AUTH_MODE` in demo or
+    production config: the generator (`config:generate`) never writes it, and `test/api/deployed-config.test.ts` proves a
+    Worker with only the generated vars has the dev routes and `X-Now` off.
+  - **Verified** (any other value, or no `AUTH_MODE`: every deployed environment): `jose` checks the token. RS256
+    only, key chosen by the token's `kid` from `${TEAM_DOMAIN}/cdn-cgi/access/certs` (the URL comes from the var,
+    never from the token), `iss` equals `TEAM_DOMAIN`, `aud` contains `POLICY_AUD`, `exp` required, `exp` and `nbf`
+    with 60 s tolerance. Keys are cached per isolate (10 min) and an unknown `kid` refetches at most every 30 s.
+    The unsigned stub tokens are refused here. There is no stale-key fallback: a key endpoint that fails
+    (non-200, bad body, redirect, offline) after the cache expires means 401 for everyone until it answers.
+  - **Two vars, set in the generated demo and production config (not in `wrangler.jsonc`):** `TEAM_DOMAIN`
+    (`https://<name>.cloudflareaccess.com`: https, one name, no path, no trailing slash, no port; anything else counts
+    as missing) and `POLICY_AUD` (the Access application's audience tag, non-blank). If either is missing or odd,
+    every route but `/api/health` is 401 (fails closed). A failed check is the same 401 ("Sign in to use the
+    budget.") whatever the reason, and the token is never logged. Not covered: the Access policy itself (who may
+    sign in) lives in Cloudflare.
+  - **Tests:** `test/api/jwt-helpers.ts` makes RSA keys and signs tokens; `access-jwt.test.ts` is the verifier with an
+    injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
+    that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
+    touches the network.
 - **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
