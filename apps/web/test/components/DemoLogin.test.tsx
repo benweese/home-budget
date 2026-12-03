@@ -132,3 +132,21 @@ test("a long name wraps inside the button, which grows taller and stays inside a
 	expect(rect?.height ?? 0).toBeGreaterThan(60);
 	expect(button?.scrollWidth ?? Infinity).toBeLessThanOrEqual((button?.clientWidth ?? 0) + 1);
 });
+
+test("one button on its own: the visible text is the name it is announced by, and pressing hands over the person", async () => {
+	const choose = vi.fn();
+	const root = mount(
+		<DemoLoginButton
+			person={{ as: "admin", id: "gomez", name: "Gomez", avatar: "badge-1" }}
+			onChoose={choose}
+		/>,
+	);
+	expect(root.querySelector("button")?.textContent).toBe("Log in as Gomez");
+	await page.getByRole("button", { name: "Log in as Gomez" }).click();
+	expect(choose).toHaveBeenCalledExactlyOnceWith({
+		as: "admin",
+		id: "gomez",
+		name: "Gomez",
+		avatar: "badge-1",
+	});
+});

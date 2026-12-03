@@ -35,6 +35,7 @@ export default defineConfig({
 				items: [
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "Deploying", link: "/deploy" },
 				],
 			},
 			{
