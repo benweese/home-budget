@@ -26,9 +26,19 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { StateScope } from "./components/StateScope.tsx";
+import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
+import {
+	galleryAddUi,
+	galleryLedger,
+	galleryLedgerUi,
+	type GalleryAdd,
+	type GalleryLedger,
+} from "./gallery-ledger.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
+import { DayColumn } from "./pages/ledger/DayColumn.tsx";
+import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
@@ -336,6 +346,42 @@ const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["dry-run", "A dry-run setting with a failed pull"],
 	["not-set-up", "Savings, Owed to family and the escrow target not set up"],
 ];
+
+const LEDGER_STATES: readonly (readonly [GalleryLedger, string])[] = [
+	["default", "Under the cushion on one day: a yellow Danger zone button"],
+	["red", "Below zero: a red Danger zone button"],
+	["clear", "All clear: no Danger zone, a calm Danger zone line"],
+	["locked-day", "A locked day (the day before today, Posted and confirmed by the bank)"],
+	["stale", "The ledger with numbers that may be out of date"],
+	["empty", "Nothing on the calendar"],
+	["member", "The other person's view (a Private note of the viewer's own, the admin's withheld)"],
+];
+
+const LEDGER_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
+	["empty", "Add a transaction: empty, a charge"],
+	["errors", "Add a transaction: a mistake on every field"],
+	["locked-day", "Add a transaction: a locked day"],
+	["income", "Add a transaction: income (the envelope is off, with its reason)"],
+	["adding", "Add a transaction: adding (the button is busy)"],
+	["added", "Add a transaction: added, with Undo"],
+];
+
+const LEDGER_NO_ACTIONS: LedgerActions = {
+	go: () => {},
+	jumpDanger: () => {},
+	pick: () => {},
+	toggleAdd: () => {},
+	openAdd: () => {},
+	closeAdd: () => {},
+	setDirection: () => {},
+	setAmount: () => {},
+	setNote: () => {},
+	setDay: () => {},
+	setEnvelope: () => {},
+	setPrivate: () => {},
+	add: () => {},
+	undo: () => {},
+};
 
 /**
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
@@ -845,6 +891,71 @@ export function Gallery() {
 						</div>
 					</State>
 				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-ledger">
+				<h2 id="g-ledger">Lynx Ledger states</h2>
+				<p>
+					The ledger read from made-up facts through core's view model: the Danger zone button as yellow, red
+					and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
+					person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
+					the page loading and failed. The page shows one day on a phone and five on a wide screen.
+				</p>
+				{LEDGER_STATES.map(([which, title]) => {
+					const { view, form, adminName } = galleryLedger(which);
+					return (
+						<State key={which} title={title}>
+							<div class="ledger">
+								<LedgerReady
+									view={view}
+									form={form}
+									adminName={adminName}
+									ui={galleryLedgerUi()}
+									actions={LEDGER_NO_ACTIONS}
+								/>
+							</div>
+						</State>
+					);
+				})}
+				{LEDGER_ADD_STATES.map(([which, title]) => {
+					const { view, form, adminName } = galleryLedger("default");
+					return (
+						<State key={which} title={title}>
+							<div class="ledger">
+								<LedgerReady
+									view={view}
+									form={form}
+									adminName={adminName}
+									ui={galleryLedgerUi(galleryAddUi(which))}
+									actions={LEDGER_NO_ACTIONS}
+								/>
+							</div>
+						</State>
+					);
+				})}
+				<State title="Entries that open for editing (each is a button)">
+					<div class="ledger">
+						<div class="ledger-days">
+							{galleryLedger("default")
+								.view.columns.filter((day) => day.entries.length > 0)
+								.slice(2, 4)
+								.map((day) => (
+									<DayColumn key={day.key} day={day} focused onAdd={() => {}} onOpenEntry={() => {}} />
+								))}
+						</div>
+					</div>
+				</State>
+				<State title="Loading">
+					<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
+				</State>
+				<State title="An error">
+					<LoadStatus
+						state="error"
+						title="Couldn't load the page"
+						message="Can't load the ledger right now. Check the connection and try again."
+						onRetry={() => {}}
+					/>
+				</State>
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-desktop">

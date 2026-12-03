@@ -97,4 +97,37 @@ test("the gallery names every state of the three pages it holds (Recently added,
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-dash")).toBe(13);
+	expect(count("g-ledger")).toBe(16);
+});
+
+test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-ledger']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
+	expect(titles.slice(0, 7)).toEqual([
+		"Under the cushion on one day: a yellow Danger zone button",
+		"Below zero: a red Danger zone button",
+		"All clear: no Danger zone, a calm Danger zone line",
+		"A locked day (the day before today, Posted and confirmed by the bank)",
+		"The ledger with numbers that may be out of date",
+		"Nothing on the calendar",
+		"The other person's view (a Private note of the viewer's own, the admin's withheld)",
+	]);
+	expect(titles.slice(-2)).toEqual(["Loading", "An error"]);
+	// The red state says "below zero" in words, the yellow one does not.
+	expect(states[0]?.textContent).toContain("1 day under the $500.00 cushion");
+	expect(states[0]?.textContent).not.toContain("below zero");
+	expect(states[1]?.textContent).toContain("at least one below zero");
+	expect(states[2]?.textContent).toContain("No day in the next 90 days goes under the $500.00 cushion.");
+	expect(states[3]?.textContent).toContain("locked");
+	expect(states[4]?.textContent).toContain("Numbers may be out of date.");
+	// The form states: forms open, with their words.
+	const forms = states.slice(7, 13).map((s) => s.querySelector(".ledger-add")?.textContent ?? "");
+	expect(forms.filter((f) => f !== "").length).toBe(6);
+	expect(forms[1]).toContain("Nothing was added. Fix the 3 marked fields and try again.");
+	expect(forms[2]).toContain("posted and locked");
+	expect(forms[3]).toContain("Income has no envelope.");
+	expect(forms[5]).toContain("Undo");
 });

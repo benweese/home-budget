@@ -11,6 +11,7 @@ import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { FieldErrors, Notice } from "./ledger-controller.ts";
 
@@ -87,7 +88,7 @@ export function AddTransaction({ form, ui, actions, id, titleId }: AddTransactio
 	const direction = form.directions.find((d) => d.value === ui.direction);
 	const notice = ui.notice;
 	return (
-		<section id={id} class="card ledger-add" aria-labelledby={titleId}>
+		<section id={id} class="card ledger-add" aria-labelledby={useLabelledBy(titleId)}>
 			<h2 id={titleId}>{form.title}</h2>
 			<form
 				class="ledger-add-form"

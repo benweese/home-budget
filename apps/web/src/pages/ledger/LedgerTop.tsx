@@ -79,9 +79,9 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef 
 						<span>{danger.headline}:</span>
 					</p>
 					<ul>
-						{danger.items.map((item) => (
-							<li key={item.columnKey}>{item.text}</li>
-						))}
+						{danger.items.flatMap((item) =>
+							item.days.map((day) => <li key={`${item.columnKey}${day.date}`}>{day.text}</li>),
+						)}
 					</ul>
 				</div>
 			)}
