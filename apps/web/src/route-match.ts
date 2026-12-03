@@ -1,14 +1,21 @@
 /** Pure path matching for the router (no browser needed, so it has plain Node tests). */
 
 import type { ComponentChild } from "preact";
+import type { Role } from "./data/data-source.ts";
 
 export interface Route {
 	/** Exact path, no trailing slash (except "/"). */
 	readonly path: string;
 	/** The page title (the tab and the screen-reader page name), before the app name. */
 	readonly title: string;
-	/** The words for this page in the "Switch page" navigation; a page without it isn't listed there. */
+	/** The words for this page in the "Switch page" navigation. A page without them says why in `navExcluded`. */
 	readonly nav?: string;
+	/** Why this page is deliberately not in the navigation (a footer link, a redirect, a developer page). */
+	readonly navExcluded?: string;
+	/** "admin": only the admin is offered this page in the navigation (the page itself still checks the role). */
+	readonly audience?: Extract<Role, "admin">;
+	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
+	readonly desktopOnly?: true;
 	readonly render: () => ComponentChild;
 }
 
@@ -30,12 +37,24 @@ export interface NavLink {
 	readonly label: string;
 	/** True for the page being shown (it gets `aria-current="page"`). */
 	readonly current: boolean;
+	/** True for a page that needs a wide screen: the phone's row of links leaves it out. */
+	readonly desktopOnly: boolean;
 }
 
-/** The pages that have a `nav` label, in the registry's order, marking the one at `path`. */
-export function navLinks(routes: readonly Route[], path: string): NavLink[] {
+/** Whether a person with this role (undefined while it isn't known) is offered the route in the navigation. */
+export function offeredTo(route: Route, role: Role | undefined): boolean {
+	return route.audience === undefined || route.audience === role;
+}
+
+/**
+ * The pages that have a `nav` label and are offered to this role, in the registry's order, marking the one at `path`.
+ * A role that isn't known yet (still loading, or unreadable) gets what everyone gets: nothing admin-only.
+ */
+export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
 	const here = normalizePath(path);
 	return routes.flatMap((r) =>
-		r.nav === undefined ? [] : [{ path: r.path, label: r.nav, current: r.path === here }],
+		r.nav === undefined || !offeredTo(r, role)
+			? []
+			: [{ path: r.path, label: r.nav, current: r.path === here, desktopOnly: r.desktopOnly === true }],
 	);
 }

@@ -6,9 +6,11 @@ import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { LayoutLink } from "../../components/LayoutLink.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { PATHS } from "../../paths.ts";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { updatedLine } from "../spend/words.ts";
 import { AddCharge } from "./AddCharge.tsx";
@@ -35,7 +37,7 @@ function JobHealth({ home }: { home: DashboardHome }) {
 				<span>{jobHealth.text}</span>
 			</p>
 			{reconcile.enabled ? (
-				<LinkButton href="/reconcile" internal>
+				<LinkButton href={PATHS.reconcile} internal>
 					{reconcile.label}
 				</LinkButton>
 			) : (
@@ -176,6 +178,7 @@ function Widget({
 function Ready({ ctrl, home }: { ctrl: DashboardController; home: DashboardHome }) {
 	return (
 		<>
+			<LayoutLink href={PATHS.spend}>Open Can I spend this?</LayoutLink>
 			{home.banner !== undefined && (
 				<Banner tone="caution" title={home.banner.text}>
 					<p>The numbers below show the last ones we have.</p>

@@ -384,6 +384,36 @@ interactions.push(
 		}),
 	},
 	{
+		name: "reconcile: the Switch page menu lists Reconcile and marks it (admin, desktop width)",
+		path: "reconcile?as=admin",
+		run: async (p) => {
+			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) {
+				await menu.click();
+				await p.getByRole("link", { name: "Reconcile" }).waitFor();
+			} else await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+		},
+	},
+	{
+		name: "spend: the Switch page menu has no Reconcile for a member (desktop width)",
+		path: "spend",
+		run: onSpend(async (p) => {
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) await menu.click();
+			if ((await p.getByRole("link", { name: "Reconcile" }).count()) > 0)
+				throw new Error("a member sees Reconcile");
+		}),
+	},
+	{
+		name: "spend: the dashboard link (admin) leads to the dashboard",
+		path: "spend?as=admin",
+		run: onSpend(async (p) => {
+			await p.getByRole("link", { name: "Open the dashboard" }).click();
+			await p.getByRole("link", { name: "Open Can I spend this?" }).waitFor({ timeout: 5_000 });
+		}),
+	},
+	{
 		name: "dashboard: error, Try again",
 		path: `${DASH}&mock=error`,
 		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),

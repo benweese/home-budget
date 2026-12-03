@@ -20,8 +20,8 @@ afterEach(async () => {
 });
 
 const links = [
-	{ path: "/dashboard", label: "Dashboard", current: true },
-	{ path: "/spend", label: "Can I spend this?", current: false },
+	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
+	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 ];
 
 const visibleLinks = (root: HTMLElement) =>
@@ -201,6 +201,7 @@ test("the dashboard route: Try again keeps focus (on the status box) while it lo
 });
 
 test("/reconcile: the admin gets a stub in the shell that says it is coming in a later phase", async () => {
+	await page.viewport(1280, 900);
 	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
 	await expect.element(page.getByText("Reconcile page: coming in a later phase")).toBeVisible();
@@ -217,6 +218,7 @@ test("/reconcile: anyone else gets a plain 'Not available', no stub, no hint of 
 });
 
 test("/reconcile: loading and a failed session read say so, with Try again", async () => {
+	await page.viewport(1280, 900);
 	const load = flaky(1);
 	mount(<ReconcileRoute load={load} />);
 	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();

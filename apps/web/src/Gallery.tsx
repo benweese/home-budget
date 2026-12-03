@@ -16,6 +16,8 @@ import { DateField } from "./components/DateField.tsx";
 import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
+import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
+import { LayoutLink } from "./components/LayoutLink.tsx";
 import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
@@ -399,6 +401,19 @@ export function Gallery() {
 					{...MOVE_PROPS}
 					form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
 				/>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-desktop">
+				<h2 id="g-desktop">Desktop-only card and layout links</h2>
+				<p>
+					The card a phone shows in place of a page that needs a wide screen (here shown at every width), and
+					the link between Partner's page and the dashboard.
+				</p>
+				<DesktopOnly title="Sample page" links={ADMIN_PHONE_LINKS} showCard>
+					<p>The page itself.</p>
+				</DesktopOnly>
+				<LayoutLink href="/dashboard">Open the dashboard</LayoutLink>
+				<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-help">

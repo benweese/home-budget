@@ -237,10 +237,89 @@ ul.gallery-row {
 	}
 }
 
+/* A page that needs a wide screen. Mobile first: below 56rem (the width the "Switch page" menu starts at, in rem so large
+   text counts) only the card shows; from 56rem only the page does. The other is display: none, so it is also out of the
+   reading order, and nothing waits for a script to measure the screen. */
+.desktop-only {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.desktop-only-phone {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 44rem;
+}
+.desktop-only-phone > * {
+	min-width: 0;
+	margin: 0;
+}
+.desktop-only-page {
+	display: none;
+}
+.desktop-only-card {
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.desktop-only-card h2 {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	margin: 0;
+}
+.desktop-only-links {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-5);
+}
+@media (min-width: 56rem) {
+	.desktop-only-phone {
+		display: none;
+	}
+	.desktop-only-page {
+		display: block;
+	}
+}
+/* On paper the page is what is wanted, whatever the width of the screen it was opened on. */
+@media print {
+	.desktop-only-phone {
+		display: none;
+	}
+	.desktop-only-page {
+		display: block;
+	}
+}
+.desktop-only--card .desktop-only-phone {
+	display: grid;
+}
+.desktop-only--card .desktop-only-page {
+	display: none;
+}
+@media (forced-colors: active) {
+	.desktop-only-card {
+		border: 1px solid CanvasText;
+	}
+}
+
+/* The link from one layout to the other (Partner's page and the dashboard). */
+.layout-link {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
 /* Who is signed in: the person's avatar and name, in the header on every screen size. On a phone it wraps below the
    links; from 56rem it sits next to the "Switch page" menu. */
 .site-person {
 	min-width: 0;
+}
+.site-person-note {
+	margin: 0;
+	min-width: 0;
+	color: var(--hb-color-text-muted);
 }
 .signed-in {
 	display: flex;
