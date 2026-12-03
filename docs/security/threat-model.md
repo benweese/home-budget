@@ -40,8 +40,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a leaked Cloudflare token lets someone deploy their own Worker or read and change the database.
 - **Current control:** gitleaks in the pre-commit hook and in CI, GitHub secret scanning with push protection,
   `wrangler.jsonc` holds no account IDs or secrets, nothing with secrets runs on fork PRs (ADR 0009).
-- **Gap:** deploy tokens scoped to Workers + D1 only, a separate token per Cloudflare account, deploys only from
-  `main`, yearly rotation, a billing alert.
+- **Gap:** deploy tokens scoped to Workers + D1 + R2 only, a separate token per Cloudflare account, deploys only from
+  `main`, yearly rotation. A billing alert at $1 is in the [runbook](../ops-runbook#alerts); it is set by hand and
+  not checked here.
 
 ## Bad npm package
 
@@ -62,7 +63,36 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Current control:** strict TypeScript, money in integer cents (ADR 0006), unit tests in workerd, a strict CSP
   and security headers proven in CI (ADR 0011), Claude review on the owner's PRs.
 - **Current control, roles:** authorization tests for every route and role (`roles.test.ts`, `masking.test.ts`).
-- **Gap:** error responses that never carry data, encrypted backups with a tested restore.
+- **Gap:** error responses that never carry data.
+
+## Lost or damaged data
+
+- **Risk:** the database is lost or corrupted (a bad migration, a bug, a deleted database, a lost or taken-over
+  Cloudflare account) and the household's history goes with it.
+- **Current control:** a nightly backup of every data table, encrypted (AES-256-GCM, a fresh random nonce for every
+  object) with a key that is a Worker secret, into its own R2 bucket: 14 daily and 8 weekly copies, deleted only by
+  the backup's own naming scheme, never written unencrypted (a missing or bad key fails the job with a plain message
+  and writes nothing). Tests cover the encryption (wrong key, any changed byte), retention, idempotence and a dump
+  that loads into an empty database with identical rows. D1's own Time Travel (30 days on the paid plan) is a second
+  layer. Steps for the restore drill, the monthly off-site copy and the alerts are in the
+  [runbook](../ops-runbook).
+- **Gap:** the restore drill has **not been run on a real account**; the hourly Cron Trigger that starts the job is not
+  in the generated config yet, so nothing runs on a deployed Worker; the billing alert (at $1) and the Worker-errors
+  alert are set by hand in the dashboard and are not checked by anything here; the backups and the database are in one
+  account, so the monthly off-site copy is manual; a failed night is not retried that day; a dump over 24 MiB is
+  refused until the job streams it.
+
+## Backup key lost or leaked
+
+- **Risk:** lose the key and every backup is unreadable; leak it and anyone who also gets a backup object (they are in
+  the same Cloudflare account) can read the household's data.
+- **Current control:** the key lives only as a Worker secret (never in a config file, the generated config or the
+  repository; a test proves the generated config holds no secret and the decrypt script refuses a key on the command
+  line). A bad key stops the job loudly instead of weakening the encryption. The runbook says to keep the key in two
+  independent places outside the repository and to keep an old key until the backups written under it have aged out.
+- **Gap:** where the owner keeps the key is the owner's call and nothing checks it; there is no automatic key
+  rotation (a new key applies to new backups only); a Worker secret can't be read back, so a key held only there is
+  already lost.
 
 ## Parent-domain cookie tossing
 

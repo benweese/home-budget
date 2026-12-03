@@ -42,7 +42,7 @@ import {
 	type ReconcileMode,
 	type SettingRow,
 } from "../db/settings.ts";
-import { runStubBody, wouldRun, type JobBody } from "./bodies.ts";
+import { NO_REAL_JOBS, runStubBody, startedRunning, wouldRun, type JobBody } from "./bodies.ts";
 
 /** The Settings keys the dispatcher reads (the reconcile mode is `SETTING_KEYS.reconcileMode`). */
 export const JOB_SETTING_KEYS = {
@@ -155,7 +155,8 @@ export interface TickResult {
 
 export interface RanJob {
 	readonly job: DueJob;
-	readonly action: "would-run" | "dry-run" | "failed";
+	/** `would-run` / `dry-run`: a stub; `run`: a real body ran; `failed`: it threw. */
+	readonly action: "would-run" | "dry-run" | "run" | "failed";
 	readonly message: string;
 }
 
@@ -194,7 +195,13 @@ function failureLabel(error: unknown): string {
  * day, never the value. Only a bad time zone throws: nothing can be scheduled without one. A body that throws is recorded
  * (`failed@<job>@<slot>`) and the rest of the tick still runs; a failed slot is not retried.
  */
-export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody): Promise<TickResult> {
+export async function runDueJobs(
+	db: Db,
+	now: Date,
+	run: JobBody = runStubBody,
+	/** The jobs `run` really does; every other job is a stub and is recorded as one. */
+	real: ReadonlySet<JobKind> = NO_REAL_JOBS,
+): Promise<TickResult> {
 	const rows = await db.select().from(t.settings);
 	const { timeZone, today } = clockAt(now, false, rows);
 	const at = now.toISOString();
@@ -218,8 +225,9 @@ export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody):
 	const ran: RanJob[] = [];
 	const taken: DueJob[] = [];
 	for (const job of due.jobs) {
-		const action = job.job === "pull" && job.mode === "dry-run" ? "dry-run" : "would-run";
-		const message = wouldRun(job);
+		const isReal = real.has(job.job);
+		const action = isReal ? "run" : job.job === "pull" && job.mode === "dry-run" ? "dry-run" : "would-run";
+		const started = isReal ? startedRunning(job) : wouldRun(job);
 		const after = JSON.stringify({
 			job: job.job,
 			slot: job.slot,
@@ -227,16 +235,16 @@ export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody):
 			caughtUp: job.caughtUp,
 			localDate: due.date,
 			localHour: due.hour,
-			stub: true,
-			message,
+			stub: !isReal,
+			message: started,
 		});
 		if (!(await record(db, `${job.job}@${job.slot}`, action, after, at))) {
 			taken.push(job);
 			continue;
 		}
 		try {
-			await run(job);
-			ran.push({ job, action, message });
+			const result = await run(job, now);
+			ran.push({ job, action, message: result ?? started });
 		} catch (error) {
 			const reason = failureLabel(error);
 			await record(

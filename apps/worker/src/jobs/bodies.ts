@@ -1,10 +1,12 @@
 /**
- * What each job does when it runs. For now every body is a stub that only says what it WOULD do: no bank (SimpleFIN)
- * call, no backup written, no network. The real bodies replace these one at a time (the bank pull and reconcile, the
- * job-health check, the encrypted backup); the dispatcher and its record do not change.
+ * What each job does when it runs. The backup is real (`../backup/`); the bank pull and the job-health check are still
+ * stubs that only say what they WOULD do: no bank (SimpleFIN) call, no network. The real bodies replace the stubs one at
+ * a time; the dispatcher and its record do not change.
  */
 
-import type { DueJob } from "@home-budget/core";
+import type { DueJob, JobKind } from "@home-budget/core";
+import { BackupError } from "../backup/crypto.ts";
+import { describeOutcome, runBackup, type BackupEnv } from "../backup/run.ts";
 
 /** What a stub says it would have done, kept in the record of the run. */
 export function wouldRun(job: DueJob): string {
@@ -20,7 +22,48 @@ export function wouldRun(job: DueJob): string {
 	}
 }
 
-/** What running a job does. Stubs do nothing; a real body (a pull, a backup) goes here and may throw. */
-export type JobBody = (job: DueJob) => Promise<void>;
+/** What a real body says when it starts, kept in the claim line (its outcome is in the bucket, or in a failure line). */
+export function startedRunning(job: DueJob): string {
+	switch (job.job) {
+		case "backup":
+			return "Writing the nightly backup.";
+		case "pull":
+		case "job-health":
+			return wouldRun(job);
+	}
+}
 
-export const runStubBody: JobBody = () => Promise.resolve();
+/**
+ * What running a job does. It may throw (the dispatcher records the failure and the tick goes on) and may return one
+ * plain line about what it did (counts, never values). `now` is the tick's moment.
+ */
+export type JobBody = (job: DueJob, now: Date) => Promise<string | undefined>;
+
+export const runStubBody: JobBody = () => Promise.resolve(undefined);
+
+/** The jobs whose body does real work in a given set of bodies. Stubs only say what they would do. */
+export const NO_REAL_JOBS: ReadonlySet<JobKind> = new Set<JobKind>();
+
+export interface LiveBodies {
+	readonly run: JobBody;
+	/** The jobs `run` really does (the others are stubs). */
+	readonly real: ReadonlySet<JobKind>;
+}
+
+/**
+ * The bodies the hourly trigger runs: the real backup, stubs for the rest. A backup problem (no key, a bad key, no
+ * bucket, an unknown table) is logged once as a plain sentence that holds no key and no data, then thrown, so it is a
+ * failed run in the audit log and a failed invocation in Cloudflare's error monitoring.
+ */
+export function liveBodies(env: BackupEnv): LiveBodies {
+	const run: JobBody = async (job, now) => {
+		if (job.job !== "backup") return undefined;
+		try {
+			return describeOutcome(await runBackup(env, job.slotDate, now));
+		} catch (error) {
+			if (error instanceof BackupError) console.error(error.message);
+			throw error;
+		}
+	};
+	return { run, real: new Set<JobKind>(["backup"]) };
+}

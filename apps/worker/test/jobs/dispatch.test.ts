@@ -257,8 +257,8 @@ describe("record shape", () => {
 
 describe("a body that throws", () => {
 	test("is recorded as failed, the rest of the tick still runs, and the slot is not retried", async () => {
-		const throwing = (job: { job: string }): Promise<void> =>
-			job.job === "pull" ? Promise.reject(new Error("bank said no")) : Promise.resolve();
+		const throwing = (job: { job: string }): Promise<undefined> =>
+			job.job === "pull" ? Promise.reject(new Error("bank said no")) : Promise.resolve(undefined);
 		// 08:00 local on 2027-01-15: the 07:00 pull and the 06:00 health check are due.
 		const tick = await runDueJobs(db(), at("2027-01-15T13:00:00Z"), throwing);
 		expect(tick.ran.map((r) => [r.job.job, r.action])).toEqual([
@@ -281,7 +281,7 @@ describe("a body that throws", () => {
 			readonly code = "login_required";
 		}
 		const secret = "the account on file was declined";
-		const failing = (): Promise<void> => Promise.reject(new BankError(secret));
+		const failing = (): Promise<undefined> => Promise.reject(new BankError(secret));
 		const tick = await runDueJobs(db(), at("2027-01-16T13:00:00Z"), failing);
 		expect(tick.ran.find((r) => r.action === "failed")?.message).toBe("BankError: login_required");
 		const row = (await lines()).find((r) => r.recordId === "failed@pull@2027-01-16T07");
@@ -292,7 +292,7 @@ describe("a body that throws", () => {
 		const oddTick = await runDueJobs(db(), at("2027-01-18T13:00:00Z"), () => Promise.reject(odd));
 		expect(oddTick.ran.find((r) => r.action === "failed")?.message).toBe("Error");
 		// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the point: a body may throw a non-Error
-		const thrown = (): Promise<void> => Promise.reject("just a string with an account in it");
+		const thrown = (): Promise<undefined> => Promise.reject("just a string with an account in it");
 		const other = await runDueJobs(db(), at("2027-01-17T13:00:00Z"), thrown);
 		expect(other.ran.find((r) => r.action === "failed")?.message).toBe("unknown error");
 	});

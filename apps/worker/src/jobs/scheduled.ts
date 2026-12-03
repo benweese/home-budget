@@ -2,10 +2,15 @@
  * The Cron Trigger entry point. Cloudflare calls `scheduled` once an hour (UTC) with the moment it was due
  * (`scheduledTime`); everything else is `runDueJobs`. The trigger itself is production wiring and isn't set up here
  * (`wrangler.jsonc` is local only): when it is, it is a single hourly cron, `0 * * * *`.
+ *
+ * A job that failed is already in the audit log; it is also thrown once the whole tick is done, so the invocation counts
+ * as failed in Cloudflare's error monitoring (Workers Issues) and Ben hears about a backup that didn't happen. The
+ * message holds the job names and error codes only, never a value.
  */
 
 import { createDb } from "../db/index.ts";
 import type { Bindings } from "../api/env.ts";
+import { liveBodies } from "./bodies.ts";
 import { runDueJobs } from "./dispatch.ts";
 
 /** The part of Cloudflare's `ScheduledController` used here (the app's own type checking has no Workers globals). */
@@ -14,5 +19,16 @@ export interface Tick {
 }
 
 export async function scheduled(controller: Tick, env: Bindings): Promise<void> {
-	await runDueJobs(createDb(env.DB), new Date(controller.scheduledTime));
+	const bodies = liveBodies(env);
+	const tick = await runDueJobs(
+		createDb(env.DB),
+		new Date(controller.scheduledTime),
+		bodies.run,
+		bodies.real,
+	);
+	const failed = tick.ran.filter((ran) => ran.action === "failed");
+	if (failed.length > 0)
+		throw new Error(
+			`Scheduled job failed: ${failed.map((ran) => `${ran.job.job} (${ran.message})`).join(", ")}. See the scheduled_job lines in the audit log.`,
+		);
 }

@@ -16,6 +16,8 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
 - **`apps/worker/wrangler.generated.jsonc`** is for a deployment. `npm run config:generate` writes it from three
   settings. It sets two variables, `TEAM_DOMAIN` and `POLICY_AUD`, and never `AUTH_MODE` or `NOW_OVERRIDE`, so every
   login is verified against Cloudflare Access and the dev routes and the clock override stay off. Tests keep that true.
+  It also binds the nightly backup's R2 bucket as `BACKUPS` and turns on Workers Issues (error alerts). It holds no
+  secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 9).
 
 | Setting          | What it is                                                      | The generator refuses when                                                       |
 | ---------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -30,13 +32,13 @@ folder or a symbolic link, its folder is missing or read-only). The file is writ
 `--out <name>.generated.jsonc` exists for the tests: wrangler reads `main`, the assets and the migrations relative to
 the config file, so a deploy config belongs in `apps/worker`, where the default puts it.
 
-| Mode         | Worker name        | `workers.dev` address   | Preview URLs |
-| ------------ | ------------------ | ----------------------- | ------------ |
-| `demo`       | `home-budget-demo` | on (Access protects it) | off          |
-| `production` | `home-budget`      | off                     | off          |
+| Mode         | Worker name        | `workers.dev` address   | Preview URLs | Backup bucket (`BACKUPS`)  |
+| ------------ | ------------------ | ----------------------- | ------------ | -------------------------- |
+| `demo`       | `home-budget-demo` | on (Access protects it) | off          | `home-budget-demo-backups` |
+| `production` | `home-budget`      | off                     | off          | `home-budget-backups`      |
 
-The two names differ, so deploying one can never overwrite the other. Both modes turn Workers observability on and
-leave source maps out of the Worker upload.
+The two names differ, so deploying one can never overwrite the other (and each mode has its own backup bucket). Both
+modes turn Workers observability on (with Issues) and leave source maps out of the Worker upload.
 
 Production mode has `workers_dev` off and no routes, so a production Worker is unreachable until a production
 runbook (its routes and Access application) exists. Use `demo` for now.
@@ -44,8 +46,8 @@ runbook (its routes and Access application) exists. Use `demo` for now.
 ## Before you start
 
 - A Cloudflare account with Zero Trust turned on. The first time you open Zero Trust the dashboard asks for a team
-  name: that is `<team>` below (your team domain is `https://<team>.cloudflareaccess.com`). Step 3 needs it, and it
-  must exist before step 8.
+  name: that is `<team>` below (your team domain is `https://<team>.cloudflareaccess.com`). Step 4 needs it, and it
+  must exist before step 10.
 - Node 24 (`node -v`) and the repository's packages: `npm ci` at the repository root.
 - A bash or zsh shell. `NAME=value command` sets a variable for one command there. (PowerShell and cmd.exe don't
   read that form: use WSL or Git Bash.)
@@ -68,7 +70,17 @@ the placeholders they are: type your own values on your own computer.
    npx wrangler d1 create home-budget-demo
    ```
 
-3. Generate the config. The audience tag doesn't exist yet, so use `pending` (allowed in demo mode only; until it
+3. Create the bucket the nightly backup writes to (R2 may need switching on for the account first, in the dashboard's
+   R2 object storage page; **unconfirmed**). Use the name for the mode you deploy, from the table above, and Standard storage. The
+   deploy in step 8 fails if the bucket isn't there:
+
+   ```sh
+   npx wrangler r2 bucket create home-budget-demo-backups --storage-class Standard
+   ```
+
+   If it offers to add the binding to a config file, answer no.
+
+4. Generate the config. The audience tag doesn't exist yet, so use `pending` (allowed in demo mode only; until it
    is replaced, the Worker rejects every login):
 
    ```sh
@@ -76,7 +88,7 @@ the placeholders they are: type your own values on your own computer.
      npm run config:generate -w @home-budget/worker -- --mode demo
    ```
 
-4. Build the app for the API, from the repository root. The default build runs on in-memory mock data and talks to
+5. Build the app for the API, from the repository root. The default build runs on in-memory mock data and talks to
    no server, so it would look fine and prove nothing. Then go to the Worker folder for the rest:
 
    ```sh
@@ -88,42 +100,56 @@ the placeholders they are: type your own values on your own computer.
    `dist`; the source is public anyway. "Source maps left out" in the modes section covers only the Worker's own
    upload.
 
-5. Create the tables (it asks you to confirm):
+6. Create the tables (it asks you to confirm):
 
    ```sh
    npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc
    ```
 
-6. Load the fictional household:
+7. Load the fictional household:
 
    ```sh
    node scripts/write-seed-sql.mjs && npx wrangler d1 execute DB --remote --file=.wrangler/seed.sql -c wrangler.generated.jsonc
    ```
 
-7. Deploy:
+8. Deploy:
 
    ```sh
    npx wrangler deploy -c wrangler.generated.jsonc
    ```
 
-   Until step 9 is done nobody can sign in: the Worker answers 401 everywhere except `/api/health`.
-   Until step 8 the app's static files (no household data) are public on the Worker's own address; the API
+   Until step 11 is done nobody can sign in: the Worker answers 401 everywhere except `/api/health`.
+   Until step 10 the app's static files (no household data) are public on the Worker's own address; the API
    already answers 401 without a valid Access token.
 
-8. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
-   Protect this Worker behind Access. Set who may sign in in the policy it creates.
-
-9. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
-   Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
-   `npm run -w` works from any folder):
+9. Set the backup's encryption key. Make 32 random bytes in base64, **put the result in your password manager before
+   you go on** (lose it and every backup is unreadable; see the [runbook](./ops-runbook#key-custody)), then give it to
+   the Worker and paste it when asked. Don't type it into the command line, a file in the repository or a chat:
 
    ```sh
-   D1_DATABASE_ID=<database_id> TEAM_DOMAIN=https://<team>.cloudflareaccess.com POLICY_AUD=<aud tag> \
-     npm run config:generate -w @home-budget/worker -- --mode demo
-   npx wrangler deploy -c wrangler.generated.jsonc
+   openssl rand -base64 32
+   npx wrangler secret put BACKUP_KEY -c wrangler.generated.jsonc
    ```
 
-10. Link each person to their Access login. The Worker matches the token's `sub` claim to the person's
+   Until it is set the nightly backup fails with a plain message and writes nothing: it never writes an unencrypted
+   copy. Whether `secret put` works before a Worker's first deploy isn't checked here, which is why it comes after the
+   deploy. The nightly job also needs the hourly Cron Trigger, which the generated config doesn't set yet: see the
+   [runbook](./ops-runbook#setting-it-up-once) for the rest (the restore drill, alerts, the monthly off-site copy).
+
+10. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
+    Protect this Worker behind Access. Set who may sign in in the policy it creates.
+
+11. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
+    Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
+    `npm run -w` works from any folder):
+
+    ```sh
+    D1_DATABASE_ID=<database_id> TEAM_DOMAIN=https://<team>.cloudflareaccess.com POLICY_AUD=<aud tag> \
+      npm run config:generate -w @home-budget/worker -- --mode demo
+    npx wrangler deploy -c wrangler.generated.jsonc
+    ```
+
+12. Link each person to their Access login. The Worker matches the token's `sub` claim to the person's
     `access_subject`; a login that matches nobody is a 403. First sign in to the Worker's address once, so Access
     sets its cookie. Then read your own `sub` from the `CF_Authorization` cookie (browser dev tools, Application or
     Storage, Cookies).
@@ -149,16 +175,20 @@ the placeholders they are: type your own values on your own computer.
 
     The seed pre-fills placeholder subjects (`dev-<id>`) that Access never issues; this step replaces them.
 
-11. Check it works. Open the Worker's address in a private window. ✅ Access asks you to sign in first, then the
+13. Check it works. Open the Worker's address in a private window. ✅ Access asks you to sign in first, then the
     dashboard shows the household. ✅ In the browser's network tab the page's requests go to `/api/...` (a mock
     build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
 
-Deploying again later: step 3 (only if a setting changed), the build in step 4, then step 7.
+Deploying again later: step 4 (only if a setting changed), the build in step 5, then step 8. The bucket (step 3) and
+the key (step 9) are one-time.
 
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
-  the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` binding) match `wrangler.jsonc`;
+  the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` and `BACKUPS` bindings) match
+  `wrangler.jsonc`; no secret is in a generated file;
   and a Worker with only the generated variables answers `/api/dev/*` with 404 and refuses an `X-Now` header.
 - **Not checked:** the Access policy itself (who may sign in, MFA) lives in Cloudflare, and the commands above were
-  checked against `wrangler --help`, not run against an account in this repository's tests.
+  checked against `wrangler --help`, not run against an account in this repository's tests. The backup bucket and key
+  steps (3 and 9) are the same: the bucket and secret commands come from `wrangler --help`, and the restore drill that
+  proves a backup can be read back has not been run on a real account ([runbook](./ops-runbook)).

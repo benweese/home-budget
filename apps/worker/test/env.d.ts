@@ -6,6 +6,8 @@ declare global {
 	namespace Cloudflare {
 		interface Env {
 			TEST_MIGRATIONS: D1Migration[];
+			/** An empty second database, for the restore test. */
+			SCRATCH: D1Database;
 		}
 	}
 }

@@ -5,18 +5,20 @@ starts whichever jobs are due. That is one of the five free-plan triggers, and c
 with tests.
 
 ::: warning Built locally, not switched on
-The dispatcher and its record are built and tested. The job bodies are stubs that only write down what they would
-do: no bank calls, no backup, no network. The Cron Trigger itself is production setup and is not in any config yet
-(the local `wrangler.jsonc` stays local only). When it is switched on it is one hourly cron, `0 * * * *`.
+The dispatcher and its record are built and tested. The **backup** body is real (it writes an encrypted copy of the
+database to R2: see the [runbook](./ops-runbook)). The bank pull and the health check are still stubs that only write
+down what they would do: no bank calls, no network. The Cron Trigger itself is production setup and is not in any
+config yet (the local `wrangler.jsonc` stays local only), so nothing runs on a deployed Worker yet. When it is switched
+on it is one hourly cron, `0 * * * *`.
 :::
 
 ## The jobs
 
-| Job          | When (household local time)                                | What it will do               |
-| ------------ | ---------------------------------------------------------- | ----------------------------- |
-| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, then reconcile |
-| `job-health` | once a day (default 06)                                    | Check the job-health line     |
-| `backup`     | once a day (default 04)                                    | Write the nightly backup      |
+| Job          | When (household local time)                                | What it will do                 |
+| ------------ | ---------------------------------------------------------- | ------------------------------- |
+| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, then reconcile   |
+| `job-health` | once a day (default 06)                                    | Check the job-health line       |
+| `backup`     | once a day (default 04)                                    | Write the nightly backup (real) |
 
 The defaults put the backup after the first pull (so it holds the newest data) and the health check after both.
 
@@ -60,23 +62,30 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
 - `packages/core/src/job-dispatch.ts`: `dueJobs`, the schedule checks and the Settings readers. Pure, with golden
   tests across New York, Los Angeles, Sydney, Kolkata and Lord Howe clock changes.
 - `apps/worker/src/jobs/`: `scheduled` (the Cron entry point, on the Worker's default export), `runDueJobs` (reads
-  Settings, runs what is due, records it) and `bodies.ts` (the stubs).
+  Settings, runs what is due, records it) and `bodies.ts` (the stubs, and `liveBodies`: the real backup).
+- `apps/worker/src/backup/`: the backup itself (names and retention, encryption, the dump, the job).
 - **The record is the audit log**, no new table: one system line per run, table `scheduled_job`, record id
   `<job>@<slot>`, details in the line. The newest line per job is what it last ran for. A slot is claimed with a
   conditional insert before its body runs, so two triggers at once run it once. A body that throws is recorded as a
-  `failed@<job>@<slot>` line (append-only; the claim line stays) and the rest of the tick still runs.
+  `failed@<job>@<slot>` line (append-only; the claim line stays) and the rest of the tick still runs. A stub's claim
+  line has action `would-run` (`dry-run` for a dry-run pull) and `stub: true`; a real body's has action `run` and
+  `stub: false`.
+- **A failure is also reported.** After the whole tick has run, `scheduled` throws one error naming the failed jobs and
+  their codes (never a value), so the invocation counts as failed in Cloudflare's error monitoring and an alert can fire.
 
 ## Trying it locally
 
 With the local server running, an Admin can run one tick at any moment. The Worker's notes show how to print a ready `curl` with `npm run dev:token -- gomez --curl /api/dev/run-jobs`; send it as a
 POST with an `X-Now` header such as `2026-03-08T14:00:00Z`.
 
-`POST /api/dev/run-jobs` does what the Cron Trigger does at the `X-Now` moment and answers with what ran. It exists
+`POST /api/dev/run-jobs` runs one tick of the stubs at the `X-Now` moment and answers with what ran. It never runs the
+real backup (it never touches the bucket); the `scheduled` entry point does, as the Cron Trigger would. It exists
 only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere else it is a 404 for everyone who is signed in. The
 `X-Now` moment must be within six hours of the real time (else 400), so a far-future slot can't be planted.
 
 ## Known limits
 
-- The bodies are stubs; a failed run is recorded but not retried (the next slot runs as usual); retry rules are settled when the real bodies land.
+- The pull and health bodies are stubs. A failed run (the backup, today) is recorded and reported but not retried that
+  day (the next slot runs as usual); retry rules are settled when the real pull lands.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
 - The Settings page doesn't list the three new keys until it reads them; until then they are set as plain Settings rows.

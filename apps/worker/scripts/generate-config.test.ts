@@ -205,7 +205,7 @@ describe("buildConfig", () => {
 			workers_dev: true,
 			preview_urls: false,
 			upload_source_maps: false,
-			observability: { enabled: true },
+			observability: { enabled: true, issues: { enabled: true } },
 			assets: {
 				directory: "../web/dist",
 				not_found_handling: "single-page-application",
@@ -213,6 +213,7 @@ describe("buildConfig", () => {
 			},
 			vars: { TEAM_DOMAIN: TEAM, POLICY_AUD: AUD },
 			d1_databases: [{ binding: "DB", database_id: UUID, migrations_dir: "migrations" }],
+			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-demo-backups" }],
 		});
 	});
 
@@ -222,6 +223,7 @@ describe("buildConfig", () => {
 			name: "home-budget",
 			workers_dev: false,
 			preview_urls: false,
+			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-backups" }],
 		});
 	});
 
@@ -243,10 +245,10 @@ describe("buildConfig", () => {
 	);
 
 	test.each([demo, production])(
-		"$mode: observability on, no source map upload, preview URLs off",
+		"$mode: observability on (with Issues, so a failed backup raises an alert), no source map upload, preview URLs off",
 		(inputs) => {
 			const config = buildConfig(inputs);
-			expect(config.observability).toEqual({ enabled: true });
+			expect(config.observability).toEqual({ enabled: true, issues: { enabled: true } });
 			expect(config.upload_source_maps).toBe(false);
 			expect(config.preview_urls).toBe(false);
 		},
@@ -262,6 +264,23 @@ describe("buildConfig", () => {
 			]);
 		},
 	);
+
+	test.each([
+		[demo, "home-budget-demo-backups"],
+		[production, "home-budget-backups"],
+	])(
+		"$mode: the backup bucket is bound as BACKUPS, with its own name per mode, never a secret",
+		(inputs, bucket) => {
+			const config = buildConfig(inputs);
+			expect(config.r2_buckets).toEqual([{ binding: "BACKUPS", bucket_name: bucket }]);
+			// The encryption key is a Worker secret (wrangler secret put), so it is in no config file.
+			expect(renderConfig(config)).not.toMatch(/BACKUP_KEY|secret/i);
+		},
+	);
+
+	test("the two modes never share a backup bucket", () => {
+		expect(buildConfig(demo).r2_buckets).not.toEqual(buildConfig(production).r2_buckets);
+	});
 
 	test("carries no value except the three inputs and fixed structure", () => {
 		const inputs: Inputs = {
@@ -289,11 +308,14 @@ describe("buildConfig", () => {
 			false,
 			false,
 			true,
+			true,
 			"../web/dist",
 			"single-page-application",
 			"/api/*",
 			"DB",
 			"migrations",
+			"BACKUPS",
+			"home-budget-backups",
 		]);
 		// And each input appears exactly once.
 		const text = JSON.stringify(buildConfig(inputs));
@@ -322,6 +344,7 @@ describe("the fixed parts stay in step with the local wrangler.jsonc", () => {
 			compatibility_flags: config.compatibility_flags,
 			assets: config.assets,
 			d1_databases: [{ binding: "DB", migrations_dir: "migrations" }],
+			r2_buckets: [{ binding: "BACKUPS" }],
 		});
 	});
 
