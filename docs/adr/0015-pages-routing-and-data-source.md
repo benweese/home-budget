@@ -57,3 +57,10 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   a needs-a-note save (`PATCH /api/entries/:id/note`) and a move (`POST /api/envelope-moves`) exist now, thin: the Worker
   re-checks with core on fresh rows and stores exactly core's plan; idempotent on the request id; the owner and creator
   are the session person.
+- **Undo and the Reconcile buttons.** Undo after Add it (`POST /api/entries/:id/undo`, either role) and the Admin's
+  Reconcile buttons (`POST /api/reconcile/actions`) are writes too. Both only archive (an entry, the move a pull made) or
+  move a working-state day (`roll_state.origin`) or end a recurring item; nothing is deleted. The rules are core's
+  (`canUndo`, `reconcileLists`, `planReconcileAction`); the Worker persists in one `db.batch` whose audit lines are
+  written under the same condition as the change. No schema change: "who added it" is the `entries.created_by` column the
+  Add it routes already write. The Reconcile page's "Not at bank" and "Didn't post" lists are worked out from the entries
+  and the roll state the last live run kept, since the bank's lines are not stored.

@@ -130,8 +130,8 @@ describe("the refusals the plan names, one by one", () => {
 describe("an Admin passes the same routes", () => {
 	test.each(adminRoutes.map((r) => [`${r.method} ${r.path}`, r] as const))("%s", async (_name, route) => {
 		const res = await call(fill(route.path), { as: "gomez", method: route.method });
-		// Reads answer; a write that isn't built yet says so (501) and writes nothing.
-		expect(res.status).toBe(route.stub === true ? 501 : 200);
+		// Reads answer; a write that isn't built yet says so (501) and writes nothing; a built write reads its body (400 when empty).
+		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" ? 200 : 400);
 		if (route.stub === true) {
 			expect(await refused(res)).toMatchObject({ code: "not_implemented", message: "This isn't built yet." });
 		}
@@ -160,6 +160,7 @@ describe("routes any signed-in person may call", () => {
 		expect(pageWrites.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
 			"PATCH /api/entries/:id/note",
 			"POST /api/entries",
+			"POST /api/entries/:id/undo",
 			"POST /api/envelope-moves",
 		]);
 		for (const route of pageWrites) {
