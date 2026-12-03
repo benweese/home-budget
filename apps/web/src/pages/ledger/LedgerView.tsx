@@ -95,9 +95,9 @@ export function LedgerReady({ view, form, adminName, ui, actions }: LedgerViewPr
 					/>
 				))}
 			</div>
-			<p class="visually-hidden" role="status">
+			<div class="visually-hidden ledger-live" role="status">
 				{ui.announcement}
-			</p>
+			</div>
 		</div>
 	);
 }

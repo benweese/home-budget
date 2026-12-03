@@ -174,3 +174,63 @@ describe("Undo of an added transaction", () => {
 		expect(result).toMatchObject({ kind: "refused", reason: "not-found" });
 	});
 });
+
+describe("the ledger and the other pages' writes", () => {
+	it("a request id used by another page's add can't be used to undo a ledger transaction", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const added = await source.addTransaction({ ...charge(), requestId: "led-0010" });
+		if (!added.ok) throw new Error("add");
+		await source.addEntry({
+			amountCents: 500,
+			note: "Partner add",
+			date: "2026-12-03",
+			requestId: "partner-0010",
+		});
+		await source.addCharge({
+			amountCents: 500,
+			note: "Dash add",
+			date: "2026-12-03",
+			requestId: "dash-0010",
+		});
+		for (const used of ["led-0010", "partner-0010", "dash-0010"]) {
+			await expect(source.undoTransaction(added.entryId, used)).rejects.toMatchObject({ status: 409 });
+		}
+		expect((await source.undoTransaction(added.entryId, "fresh-0010")).kind).toBe("undone");
+	});
+
+	it("Undo of the same press is answered the same way (a retry), and a different press sees the row gone", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const added = await source.addTransaction({ ...charge(), requestId: "led-0011" });
+		if (!added.ok) throw new Error("add");
+		const first = await source.undoTransaction(added.entryId, "press-a");
+		expect(await source.undoTransaction(added.entryId, "press-a")).toEqual(first);
+		expect(await source.undoTransaction(added.entryId, "press-b")).toMatchObject({
+			kind: "refused",
+			reason: "already-undone",
+		});
+		// The same press on another entry is its own answer.
+		const other = await source.addTransaction({ ...charge({ note: "Other" }), requestId: "led-0012" });
+		if (!other.ok) throw new Error("add");
+		expect(await source.undoTransaction(other.entryId, "press-a")).toMatchObject({
+			kind: "undone",
+			entryId: other.entryId,
+		});
+		expect((await source.ledgerSnapshot()).ledger.entries.some((e) => e.note === "Other")).toBe(false);
+	});
+
+	it("a transaction the Partner page undoes (archives) is gone from the ledger too", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const added = await source.addTransaction({ ...charge({ note: "Archive me" }), requestId: "led-0013" });
+		if (!added.ok) throw new Error("add");
+		await source.undo(added.entryId, "partner-undo-0013");
+		const entries = (await source.ledgerSnapshot()).ledger.entries;
+		expect(entries.some((e) => e.note === "Archive me")).toBe(false);
+	});
+
+	it("a move made on Partner's page shows in the ledger's envelopes", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const before = (await source.ledgerSnapshot()).ledger.moves.length;
+		await source.moveBetweenEnvelopes({ fromEnvelopeId: "shopping", toEnvelopeId: "eatingout", cents: 100 });
+		expect((await source.ledgerSnapshot()).ledger.moves).toHaveLength(before + 1);
+	});
+});

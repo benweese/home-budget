@@ -52,6 +52,16 @@ const ICONS: readonly (readonly [IconName, string])[] = [
 	["info", "Note"],
 	["question", "Unknown"],
 	["lock", "Locked"],
+	["planned", "Planned"],
+	["charged", "Charged"],
+	["pending", "Pending"],
+	["posted", "Posted"],
+	["eye-off", "Private"],
+	["left", "Earlier"],
+	["right", "Later"],
+	["plus", "Add"],
+	["calendar", "A day"],
+	["recurring", "Recurring"],
 ];
 
 /** Made-up people for the avatar section: each built-in avatar, initials only, and a name too long for one line. */

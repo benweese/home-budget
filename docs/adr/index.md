@@ -24,3 +24,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0016](./0016-view-models-in-core)                        | Page view models live in core; mock scenarios are switches                    | Accepted |
 | [0017](./0017-history-import)                             | History import: local one-time tool, replace by archiving                     | Accepted |
 | [0018](./0018-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, token sign-in with a local stub, gated clock | Accepted |
+| [0019](./0019-the-lynx-ledger-page)                       | The Lynx Ledger page: rem breakpoint, folded columns, mock first, own Undo    | Accepted |

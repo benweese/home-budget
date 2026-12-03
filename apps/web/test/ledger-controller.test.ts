@@ -168,13 +168,13 @@ describe("the Danger zone button", () => {
 		ctrl.jumpDanger();
 		expect(view(ctrl).focusKey).toBe(items[0]?.columnKey);
 		expect(ctrl.announcement.value).toBe(items[0]?.announcement);
-		expect(ctrl.announcement.value).toMatch(new RegExp(`^Danger zone 1 of ${String(items.length)}: `));
+		expect(ctrl.announcement.value.startsWith(`Danger zone 1 of ${String(items.length)}: `)).toBe(true);
 		expect(ctrl.moved.value).toBe(1);
 		ctrl.jumpDanger();
 		expect(view(ctrl).focusKey).toBe(items[1]?.columnKey);
 		expect(ctrl.announcement.value).toMatch(/^Danger zone 2 of /);
 		for (let i = 2; i < items.length; i++) ctrl.jumpDanger();
-		expect(ctrl.announcement.value).toMatch(new RegExp(`^Danger zone ${String(items.length)} of `));
+		expect(ctrl.announcement.value.startsWith(`Danger zone ${String(items.length)} of `)).toBe(true);
 		ctrl.jumpDanger();
 		expect(view(ctrl).focusKey).toBe(items[0]?.columnKey);
 		expect(ctrl.announcement.value).toMatch(/^Danger zone 1 of /);
@@ -499,5 +499,226 @@ describe("the member", () => {
 		fill(ctrl, "6.40", "Hers");
 		await ctrl.add();
 		expect(dayOf(ctrl, "2026-12-04").entries.find((e) => e.name === "Hers")?.madeBy?.id).toBe("morticia");
+	});
+});
+
+// What a mutation sweep of the controller found the tests above did not pin down.
+describe("the small rules behind adding and Undo", () => {
+	/** A source whose add waits until `release()`, counting how many times it was called. */
+	const held = async () => {
+		const calls: string[] = [];
+		let release: () => void = () => undefined;
+		const made = await ready({}, (m) => ({
+			...m,
+			addTransaction: async (request) => {
+				calls.push(request.requestId);
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return m.addTransaction(request);
+			},
+		}));
+		return {
+			...made,
+			calls,
+			release: () => {
+				release();
+			},
+		};
+	};
+
+	it("while an add is out it says so, and a second press sends nothing", async () => {
+		const { ctrl, calls, release } = await held();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40");
+		const first = ctrl.add();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(ctrl.adding.value).toBe(true);
+		await ctrl.add();
+		expect(calls).toHaveLength(1);
+		release();
+		await first;
+		expect(ctrl.adding.value).toBe(false);
+	});
+
+	it("what the person changed while the write was out stays: the amount, the day and the envelope", async () => {
+		const { ctrl, release } = await held();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40", "First");
+		const pending = ctrl.add();
+		await new Promise((r) => setTimeout(r, 0));
+		ctrl.setAmount("9.99");
+		ctrl.setDay("2026-12-07");
+		ctrl.setEnvelope("eatingout");
+		release();
+		await pending;
+		expect([ctrl.amount.value, ctrl.day.value, ctrl.envelopeId.value]).toEqual([
+			"9.99",
+			"2026-12-07",
+			"eatingout",
+		]);
+		expect(ctrl.note.value).toBe("");
+	});
+
+	it("after an add the form is back to a plain charge on the day shown, not Private", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-07"));
+		ctrl.setDirection("in");
+		ctrl.setPrivate(true);
+		fill(ctrl, "5.00", "Gift");
+		ctrl.setDay("2026-12-04");
+		await ctrl.add();
+		expect(ctrl.isPrivate.value).toBe(false);
+		expect(ctrl.direction.value).toBe("out");
+		expect(ctrl.day.value).toBe(view(ctrl).addDefaultDate);
+	});
+
+	it("a retry after a lost answer is a new request once Private, the direction or the envelope changed", async () => {
+		for (const change of [
+			(c: LedgerController) => {
+				c.setPrivate(true);
+			},
+			(c: LedgerController) => {
+				c.setDirection("in");
+			},
+			(c: LedgerController) => {
+				c.setEnvelope("eatingout");
+			},
+			(c: LedgerController) => {
+				c.setDay("2026-12-07");
+			},
+		]) {
+			const seen: string[] = [];
+			const { ctrl } = await ready({}, (m) => ({
+				...m,
+				addTransaction: (request) => {
+					seen.push(request.requestId);
+					return seen.length === 1 ? Promise.reject(new Error("lost")) : m.addTransaction(request);
+				},
+			}));
+			ctrl.openAdd(d("2026-12-04"));
+			fill(ctrl, "6.40");
+			await ctrl.add();
+			change(ctrl);
+			await ctrl.add();
+			expect(seen[1]).not.toBe(seen[0]);
+		}
+	});
+
+	it("opening the form again makes a new request, so a form left over from before is a different add", async () => {
+		const seen: string[] = [];
+		const { ctrl } = await ready({}, (m) => ({
+			...m,
+			addTransaction: (request) => {
+				seen.push(request.requestId);
+				return seen.length === 1 ? Promise.reject(new Error("lost")) : m.addTransaction(request);
+			},
+		}));
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40");
+		await ctrl.add();
+		ctrl.openAdd(d("2026-12-04"));
+		await ctrl.add();
+		expect(seen[1]).not.toBe(seen[0]);
+	});
+
+	it("opening the form again clears what the last press said, and a refused add clears an old 'Added'", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40");
+		await ctrl.add();
+		expect(ctrl.notice.value?.kind).toBe("added");
+		await ctrl.add();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(ctrl.summary.value).not.toBe("");
+		fill(ctrl, "6.40");
+		await ctrl.add();
+		expect(ctrl.notice.value?.kind).toBe("added");
+		ctrl.openAdd();
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(ctrl.summary.value).toBe("");
+	});
+
+	it("opening the form opens it on the day asked, or the day shown, and the button toggles it", async () => {
+		const { ctrl } = await ready();
+		ctrl.go(d("2026-12-04"));
+		ctrl.toggleAdd();
+		expect(ctrl.addOpen.value).toBe(true);
+		expect(ctrl.day.value).toBe("2026-12-04");
+		ctrl.toggleAdd();
+		expect(ctrl.addOpen.value).toBe(false);
+		ctrl.openAdd(d("2026-12-07"));
+		expect(ctrl.day.value).toBe("2026-12-07");
+		expect(ctrl.openSeq.value).toBe(2);
+	});
+
+	it("a mistake on the envelope stays until the envelope changes or income is chosen", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "5.00", "Refund");
+		ctrl.setEnvelope("not-an-envelope");
+		await ctrl.add();
+		expect(ctrl.errors.value.envelope).toBe("Pick one of the envelopes, or No envelope.");
+		ctrl.setDirection("in");
+		expect(ctrl.errors.value.envelope).toBeUndefined();
+	});
+
+	it("typing in the note or the day clears only that field's mistake", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd();
+		ctrl.setDay("2030-01-01");
+		await ctrl.add();
+		expect(Object.keys(ctrl.errors.value).sort()).toEqual(["amount", "day", "note"]);
+		ctrl.setNote("Tea");
+		expect(Object.keys(ctrl.errors.value).sort()).toEqual(["amount", "day"]);
+		ctrl.setDay("2026-12-04");
+		expect(Object.keys(ctrl.errors.value)).toEqual(["amount"]);
+	});
+
+	it("a retry of the page's reading shows 'loading' while it waits", async () => {
+		const good = createMockDataSource({ now: demoNow, as: "admin" });
+		let release: () => void = () => undefined;
+		const slow: DataSource = {
+			...good,
+			ledgerSnapshot: async () => {
+				await new Promise<void>((resolve) => {
+					release = resolve;
+				});
+				return good.ledgerSnapshot();
+			},
+		};
+		const ctrl = createLedgerController(slow, ids());
+		const first = ctrl.start();
+		release();
+		await first;
+		const again = ctrl.start();
+		expect(ctrl.load.value.kind).toBe("loading");
+		release();
+		await again;
+		expect(ctrl.load.value.kind).toBe("ready");
+	});
+
+	it("undoing the same transaction again is a new press (it is refused: already gone), not the old answer replayed", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		fill(ctrl, "6.40", "Once");
+		await ctrl.add();
+		const added = ctrl.notice.value;
+		if (added?.kind !== "added") throw new Error("not added");
+		await ctrl.undo(added.entryId);
+		expect(ctrl.notice.value?.kind).toBe("undone");
+		await ctrl.undo(added.entryId);
+		expect(ctrl.notice.value?.kind).toBe("undo-refused");
+	});
+
+	it("income sends no envelope even if one was picked after choosing it", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd(d("2026-12-04"));
+		ctrl.setDirection("in");
+		ctrl.setEnvelope("eatingout");
+		fill(ctrl, "5.00", "Refund");
+		await ctrl.add();
+		expect(ctrl.errors.value).toEqual({});
+		expect(ctrl.notice.value?.kind).toBe("added");
 	});
 });

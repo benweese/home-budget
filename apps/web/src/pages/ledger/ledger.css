@@ -85,6 +85,11 @@
 .ledger-line.ledger-muted {
 	font-weight: 400;
 }
+/* A line's words may break anywhere, so a long amount in large text can't push the page sideways. */
+.ledger-line > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
 .ledger-status {
 	margin: 0;
 }

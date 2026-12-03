@@ -27,7 +27,7 @@ const heading = (name: string | RegExp) => page.getByRole("heading", { name });
 const shown = (el: Element): boolean => getComputedStyle(el).display !== "none";
 const shownDays = (root: HTMLElement) =>
 	[...root.querySelectorAll(".ledger-day")].filter(shown).map((e) => e.querySelector("h2")?.textContent);
-const status = (root: HTMLElement) => root.querySelector("p[role='status']")?.textContent;
+const status = (root: HTMLElement) => root.querySelector(".ledger-live")?.textContent;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page, as each person sees it
@@ -315,7 +315,7 @@ test("an entry is plain text when nothing opens it, and one native button (Edit 
 	expect(onOpen).toHaveBeenCalledWith(entry);
 });
 
-test("a locked entry says View, not Edit, and a recurring one no row stands for is never a button", async () => {
+test("a locked entry says View, not Edit, and a recurring one no row stands for is never a button", () => {
 	const { view } = galleryLedger("default");
 	const locked = view.columns.find((c) => c.key === "2026-12-01")?.entries.at(0);
 	const virtual = view.columns.flatMap((c) => c.entries).find((e) => e.virtual);

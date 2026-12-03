@@ -37,6 +37,7 @@ export default defineConfig({
 				items: [
 					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
+					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },
 				],

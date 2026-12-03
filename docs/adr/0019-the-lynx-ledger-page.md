@@ -1,0 +1,43 @@
+# 0019. The Lynx Ledger page
+
+- **Status:** Accepted
+- **Date:** 2026-12-03
+
+## Context
+
+The Lynx Ledger is the day-by-day page: checking today, the days that go under the cushion, every transaction by day,
+and "Add a transaction". Its view model is already in `packages/core` ([ADR 0016](./0016-view-models-in-core)). The page
+has to work on a phone and a wide screen, for people with large text, and the server has no ledger endpoint yet.
+
+## Decision
+
+- **Layout by CSS, in rem.** Every day is in the page. Below `60rem` only the focused day shows; from `60rem` five
+  columns show, with a subgrid so the balances and entries line up across days. The width is in rem (the same
+  breakpoint as the shared envelope widget), so a person whose text is large falls back to one day instead of five
+  cramped ones. Navigation has both sets of buttons in the page and CSS shows one, so a screen reader meets one.
+- **Always dark.** The whole app already is ([ADR 0010](./0010-typography-and-reader-settings)); the ledger adds no theme
+  toggle and no Smart Invert rule of its own. Status is never colour alone: outline shape, icon and a word.
+- **Columns fold.** A weekend or a bank holiday is folded into the next bank day, because the bank posts it then; the
+  column says what it holds. That is core's rule (MR-107), not the page's.
+- **Mock first.** The page reads and writes only through `DataSource`: `ledgerSnapshot`, `addTransaction` and
+  `undoTransaction`. The mock implements them on the same in-memory store as the other pages; the API source rejects
+  with "The ledger isn't connected to the server yet." and the page shows that with Try again. The server work is a
+  separate change, so this one ships and can be tested without it.
+- **Undo is its own call.** Partner's Recently added Undo archives. A transaction just added on the ledger is deleted
+  for good in the mock, so `undoTransaction` is separate from the archive Undo, uses the same `canUndo` rule for who may
+  and when, and its words say "deleted for good". A retry reuses its request id; an id used for an add is refused for an
+  Undo.
+- **Entries are plain text until editing lands.** An entry becomes one native button only when the page passes an open
+  handler (`onOpen`); until then a button that does nothing would only mislead. The editing change turns it on.
+- **A controller, not state in components.** `ledger-controller.ts` holds loading, the focused day, the Danger zone jump,
+  the form and Undo as signals, and the components only show them. Focus moves and announcements are signals too, so
+  tests see them without a screen reader.
+
+## Consequences
+
+- The page has no money math; its tests are about states, focus and words. Every state is on `/gallery`.
+- Until the server has a ledger endpoint the live app shows the not-connected message. When it does, only the API
+  source changes.
+- The phone shows one day, so a person cannot compare days side by side there; the Danger zone list is the way to see
+  what is ahead.
+- Two Undo meanings (archive and delete for good) exist side by side; the words keep them apart.

@@ -19,7 +19,7 @@ export const pairs: readonly Pair[] = [
 	),
 	{ fg: "onBrand", bg: "brand", min: MIN_TEXT, use: "button text on periwinkle" },
 	{ fg: "onBrand", bg: "tight", min: MIN_TEXT, use: "caution banner text on amber" },
-	// The Lynx Ledger's Danger zone button: dark text on a yellow or a red fill, 6:1 or better (Ben, 2026-12-01).
+	// The Lynx Ledger's Danger zone button: dark text on a yellow or a red fill, 6:1 or better (the approved design).
 	{ fg: "onBrand", bg: "tight", min: MIN_DANGER_BUTTON, use: "Danger zone button text on yellow" },
 	{ fg: "onBrand", bg: "bad", min: MIN_DANGER_BUTTON, use: "Danger zone button text on red" },
 	// Answer-card left borders, banner borders and the selected-choice outline (non-text, so 3:1).
