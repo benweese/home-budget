@@ -17,13 +17,14 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
   settings. It sets two variables, `TEAM_DOMAIN` and `POLICY_AUD`, and never `AUTH_MODE` or `NOW_OVERRIDE`, so every
   login is verified against Cloudflare Access and the dev routes and the clock override stay off. Tests keep that true.
 
-| Setting          | What it is                                                      | The generator refuses when                                                       |
-| ---------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `D1_DATABASE_ID` | The database's id, from `wrangler d1 create`                    | missing or empty; not a lowercase UUID                                           |
-| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                           | missing or empty; any other shape (path, trailing slash, port, capitals, `http`) |
-| `POLICY_AUD`     | The Access application's audience tag (64 lowercase hex digits) | missing or empty; not 64 hex digits; `pending` anywhere but demo mode            |
-| `--mode`         | `demo` or `production`                                          | missing or anything else                                                         |
-| the output file  | `wrangler.generated.jsonc` next to `wrangler.jsonc`             | it exists and its first line isn't the marker the generator writes               |
+| Setting          | What it is                                                       | The generator refuses when                                                                                   |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `D1_DATABASE_ID` | The database's id, from `wrangler d1 create`                     | missing or empty; not a lowercase UUID                                                                       |
+| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                            | missing or empty; any other shape (path, trailing slash, port, capitals, `http`)                             |
+| `POLICY_AUD`     | The Access application's audience tag (64 lowercase hex digits)  | missing or empty; not 64 hex digits; `pending` anywhere but demo mode                                        |
+| `CUSTOM_DOMAIN`  | Optional. A bare hostname for the Worker, like `app.example.com` | set but empty; not a lowercase hostname of at least three parts (see Custom domain); a `workers.dev` address |
+| `--mode`         | `demo` or `production`                                           | missing or anything else                                                                                     |
+| the output file  | `wrangler.generated.jsonc` next to `wrangler.jsonc`              | it exists and its first line isn't the marker the generator writes                                           |
 
 A refusal prints a plain message, exits with an error and writes nothing; so does a file problem (the output is a
 folder or a symbolic link, its folder is missing or read-only). The file is written readable by its owner only.
@@ -38,8 +39,8 @@ the config file, so a deploy config belongs in `apps/worker`, where the default 
 The two names differ, so deploying one can never overwrite the other. Both modes turn Workers observability on and
 leave source maps out of the Worker upload.
 
-Production mode has `workers_dev` off and no routes, so a production Worker is unreachable until a production
-runbook (its routes and Access application) exists. Use `demo` for now.
+Production mode has `workers_dev` off and, unless you set `CUSTOM_DOMAIN`, no routes, so a production Worker is
+unreachable until a production runbook (its routes and Access application) exists. Use `demo` for now.
 
 ## Before you start
 
@@ -111,7 +112,9 @@ the placeholders they are: type your own values on your own computer.
    already answers 401 without a valid Access token.
 
 8. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
-   Protect this Worker behind Access. Set who may sign in in the policy it creates.
+   Protect this Worker behind Access. Choose **All traffic**. (Cloudflare's documentation
+   describes Previews only as covering preview addresses, not the production `workers.dev` address; not tried on an
+   account.) Set who may sign in in the policy it creates.
 
 9. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
    Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
@@ -154,6 +157,67 @@ the placeholders they are: type your own values on your own computer.
     build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
 
 Deploying again later: step 3 (only if a setting changed), the build in step 4, then step 7.
+
+## Custom domain (optional)
+
+`CUSTOM_DOMAIN` serves the Worker on your own hostname as well, for example `app.example.com`. The generator writes it
+into the config as a custom domain route (`{ "pattern": "<host>", "custom_domain": true }`, in either mode), so a
+deploy keeps it. Without `CUSTOM_DOMAIN` the generated file has no `routes` at all, byte for byte as before.
+
+What the generator accepts: a lowercase hostname of at least three parts (`app.example.com`, not `example.com`). The
+three-part rule is only a typo guard: it catches a bare domain typed by mistake, and it does not know which names are
+a zone's apex (`example.co.uk` passes). Labels are 1 to 63 letters, digits and hyphens (no hyphen at either end),
+253 characters at most, and the last part isn't all digits (that would be an IP address). Punycode hosts
+(`xn--` names, which are plain ASCII) are accepted. It
+refuses a scheme, path, port, wildcard, underscore, trailing dot, spaces, capitals, and any `workers.dev` address
+(that is the Worker's own address, not a custom domain). Set but empty is refused like the other settings.
+
+**Before the deploy that adds the domain, make sure Access covers it.** Otherwise the app's static files (no household
+data; the API still answers 401 without a valid Access token) are public on the new address.
+
+- The one-click **Protect this Worker behind Access** from step 8, with **All traffic**, creates an Access
+  application for the Worker itself. Cloudflare's documentation says that covers the Worker's routes, custom
+  domains, `workers.dev` address and previews. **Previews only** is described as covering preview addresses only: switch it to All traffic first (Workers &
+  Pages, the Worker, the Access tab).
+- Use **one** Access application for every address. The Worker accepts exactly one `POLICY_AUD`, and each Access
+  application has its own audience tag. A separate hostname-based application for the custom domain would, as we understand Cloudflare's
+  rules, take precedence on that host (most specific rule first) and carry a different tag, so the Worker would
+  probably refuse every login there with a 401 (not confirmed). If your protection is a hostname-based application, add the custom hostname to
+  that same application instead (Zero Trust, Access controls, Applications, the application, Edit, its hostnames).
+- The domain's DNS zone must already be on the same Cloudflare account, and the hostname must not already have a
+  CNAME record (Cloudflare refuses to create a custom domain over one). Cloudflare creates the DNS record and the
+  certificate itself.
+
+Then, from `apps/worker`, generate again with the real audience tag and the domain, and deploy:
+
+```sh
+D1_DATABASE_ID=<database_id> TEAM_DOMAIN=https://<team>.cloudflareaccess.com POLICY_AUD=<aud tag> \
+  CUSTOM_DOMAIN=app.example.com \
+  npm run config:generate -w @home-budget/worker -- --mode demo
+npx wrangler deploy -c wrangler.generated.jsonc
+```
+
+Keep `CUSTOM_DOMAIN` in every later generate, or the config has no route again. Finally, open
+`https://app.example.com` in a private window. ✅ Access asks you to sign in first, then the dashboard shows the
+household. ✅ Before signing in, no page or file is served: Access answers first. If you see the app without being
+asked to sign in, Access does not cover the domain, and the app's static files are public on that address until you
+fix it. Delete the custom domain under the Worker's Settings, Domains & Routes (and/or add the host to the same
+Access application) right away. Generating and deploying again without `CUSTOM_DOMAIN` may not remove it (see below).
+
+**Not confirmed** (the Cloudflare documentation was searched, not tried on an account):
+
+- Whether a domain added by hand in the dashboard survives a `wrangler deploy` that doesn't list it. That is why the
+  generator puts it in the config. After a deploy, check the Worker's Settings, Domains & Routes.
+- Whether removing `CUSTOM_DOMAIN` and deploying again removes the domain from Cloudflare. Check the same page.
+- That the Worker-level Access application covers a custom domain in practice. The private-window check above is
+  the test: do it right after the deploy.
+- That Cloudflare applies the most specific Access rule first, so a separate hostname-based application on the
+  custom host would win there, and that every login on that host would then be refused with a 401 (different
+  audience tag).
+- That **Previews only** leaves the production `workers.dev` address open (the documentation describes it as covering
+  previews only; not tried on an account).
+- The exact dashboard path to edit a hostname-based application's hostnames; the page that describes it could not
+  be read from this environment.
 
 ## What is checked, and what isn't
 

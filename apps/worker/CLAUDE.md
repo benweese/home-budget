@@ -11,7 +11,8 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - Fake timers don't reach the KV / R2 / cache simulators.
 - `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
   config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
-  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` (logic and refusals in
+  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` and an optional `CUSTOM_DOMAIN`
+  (a `routes` entry; Access must cover that host before the deploy, see `docs/deploy.md`) (logic and refusals in
   `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
   `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`) and
   the generator's copy together: a test fails when they differ.
