@@ -168,8 +168,9 @@ describe("reconcilePlan: the next run finds what it wrote", () => {
 	const applied = (r: ReturnType<typeof plan>): ReconcileEntry[] =>
 		r.adds.map((a, i) => ({ id: `added-${String(i)}`, note: a.note, ...a.entry }));
 
-	it("a Labor Day weekend: bought Thursday, posted Tuesday, placed on its purchase day, then found again", () => {
-		// Labor Day is Monday Sep 6, 2027: Tuesday's posting covers Sat 4 – Tue 7; the envelope week ends Mon 6.
+	it("a Labor Day weekend: four lines posted Tuesday, one of them bought Thursday, spread over Sat to Tue (not on its purchase day), then found again", () => {
+		// Labor Day is Monday Sep 6, 2027: Tuesday's posting covers Sat 4 – Tue 7. The Thursday line posted Tuesday too,
+		// so it goes on Tuesday, the bank's posted day, though the envelope week ended Monday.
 		const w = { from: d("2027-09-01"), to: d("2027-09-07"), today: d("2027-09-07") };
 		const items = ["Sat", "Sun", "Mon", "Thu"].map((when, i) =>
 			bank(
@@ -184,7 +185,7 @@ describe("reconcilePlan: the next run finds what it wrote", () => {
 			"2027-09-04",
 			"2027-09-05",
 			"2027-09-06",
-			"2027-09-02",
+			"2027-09-07",
 		]);
 		const again = plan(items, applied(first), w);
 		expect(again.adds).toEqual([]);

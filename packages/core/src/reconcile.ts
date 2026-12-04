@@ -10,13 +10,13 @@ import {
 	matchLine,
 	matchWords,
 	MOVEMENT_KINDS,
+	purchaseDate,
 	wordsMatch,
 	type AliasRow,
 	type BankLineWords,
 	type MovementRow,
 } from "./matching.ts";
 import { fallbackNoteWords, resolveMerchant, sameCanonical } from "./merchants.ts";
-import { purchaseDate } from "./placement.ts";
 import { stripNoteTags } from "./tags.ts";
 
 /** How far (in days) an entry may sit from its bank item's dates and still match. */
@@ -33,7 +33,7 @@ export interface BankItem {
 	readonly canonical?: string;
 	/**
 	 * The day the bank posted it (missing while pending). The bank's "transacted" date isn't used: it's often just the
-	 * posted date, so a card line's own purchase date ({@link purchaseDate}) stands in for when it happened.
+	 * posted date, so matching also counts a card line's own purchase date ({@link purchaseDate}); placement never does.
 	 */
 	readonly posted?: IsoDate;
 	readonly pending: boolean;

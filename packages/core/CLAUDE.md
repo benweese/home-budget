@@ -44,8 +44,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   same, different = not); the word fallback runs only when one side has none, and never for a useless note name
   (`nameProblem`, `fallbackNoteWords`). The word matching itself is not to be made smarter: fix names instead.
 - **Reconcile placement:** `placementDates(bankItems, match, paycheckWords, words)` gives each posted bank item its
-  day: weekend / holiday spread by count in bank order, paychecks and splits kept, card lines moved to their purchase
-  day when it's in another envelope week (`spreadPostings`, `purchaseDate`, `postingCoveredDays`).
+  day: its bank posted day, except a weekend / holiday posting is spread by count in bank order; paychecks and splits
+  kept (`spreadPostings`, `postingCoveredDays`). A card line's own purchase day never moves it (`purchaseDate`, in
+  `matching.ts`, is for matching only: MR-085).
 - **Reconcile write plan:** `reconcilePlan(bankItems, match, window, ctx, paycheckWords)` lists adds, updates and
   skipped changes (with the entry rules' reason) for a run; `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
