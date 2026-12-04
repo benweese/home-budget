@@ -66,6 +66,12 @@ function identifier(name: string): string {
 	return `"${name}"`;
 }
 
+/**
+ * Tables whose rows a migration can seed, so a restore into a freshly migrated database meets the same key. Only these
+ * are written with INSERT OR REPLACE (their guard triggers allow it; every other table's would refuse it).
+ */
+const SEEDED_TABLES: ReadonlySet<string> = new Set(["settings"]);
+
 /** The whole file: header, then every table's rows in the order given. */
 export function renderDump(
 	meta: Pick<Manifest, "day" | "createdAt" | "migrations">,
@@ -80,7 +86,8 @@ export function renderDump(
 		"PRAGMA defer_foreign_keys = ON;",
 	];
 	for (const table of tables) {
-		const head = `INSERT INTO ${identifier(table.name)} (${table.columns.map(identifier).join(", ")}) VALUES (`;
+		const verb = SEEDED_TABLES.has(table.name) ? "INSERT OR REPLACE INTO" : "INSERT INTO";
+		const head = `${verb} ${identifier(table.name)} (${table.columns.map(identifier).join(", ")}) VALUES (`;
 		for (const row of table.rows) {
 			if (row.length !== table.columns.length) throw new BackupError("unsupported_value");
 			lines.push(`${head}${row.map(sqlLiteral).join(", ")});`);

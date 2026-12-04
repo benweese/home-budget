@@ -13,8 +13,8 @@
 import { dateInZone, parseIsoDate } from "@home-budget/core";
 import { eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
-import { settings } from "../db/index.ts";
-import { SETTING_KEYS, settingOn } from "../db/settings.ts";
+import { settingColumns, settings } from "../db/index.ts";
+import { SETTING_KEYS, settingOn, type SettingRow } from "../db/settings.ts";
 import type { AppEnv, Clock } from "./env.ts";
 import { isDayInRange } from "./limits.ts";
 import { ApiError } from "./errors.ts";
@@ -80,11 +80,7 @@ export const readNowHeader = createMiddleware<AppEnv>(async (c, next) => {
  * The clock for a moment. The household time zone is the `time_zone` setting in force on the moment's UTC day (the
  * zone itself can't be needed to find the day its own setting started).
  */
-export function clockAt(
-	now: Date,
-	overridden: boolean,
-	settingRows: readonly (typeof settings.$inferSelect)[],
-): Clock {
+export function clockAt(now: Date, overridden: boolean, settingRows: readonly SettingRow[]): Clock {
 	const zone = settingOn(settingRows, SETTING_KEYS.timeZone, parseIsoDate(now.toISOString().slice(0, 10)));
 	if (zone === undefined) {
 		throw new ApiError(500, "misconfigured", "The household time zone isn't set in Settings.");
@@ -98,7 +94,11 @@ export function clockAt(
 
 /** Sets `clock` for the request: the real time, or the accepted override. Runs after sign-in. */
 export const readClock = createMiddleware<AppEnv>(async (c, next) => {
-	const rows = await c.get("db").select().from(settings).where(eq(settings.key, SETTING_KEYS.timeZone));
+	const rows = await c
+		.get("db")
+		.select(settingColumns)
+		.from(settings)
+		.where(eq(settings.key, SETTING_KEYS.timeZone));
 	const override = c.get("nowOverride");
 	const clock = clockAt(override ?? new Date(), override !== undefined, rows);
 	c.set("clock", clock);

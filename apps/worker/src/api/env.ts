@@ -28,6 +28,11 @@ export interface Bindings {
 	readonly POLICY_AUD?: string | undefined;
 	/** `allowed` lets a request set the server's clock with the `X-Now` header (see `clock.ts`). */
 	readonly NOW_OVERRIDE?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put SETTINGS_KEY`): 32 random bytes in base64 that encrypts the SimpleFIN access URL in
+	 * Settings. Never a var, never in a config file or a log. Missing or unusable → the SimpleFIN page refuses to save.
+	 */
+	readonly SETTINGS_KEY?: string | undefined;
 }
 
 /** The signed-in person. */

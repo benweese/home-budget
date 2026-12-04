@@ -807,6 +807,68 @@ describe("the command line, the awkward cases", () => {
 	});
 });
 
+describe("SETTINGS_KEY is a Worker secret: never in a config file, never printed", () => {
+	// A made-up 32-byte key, built here (base64 of 32 bytes), not written out as a literal.
+	const KEY = btoa("settings-key-test-value-32-bytes");
+	const dir = mkdtempSync(path.join(tmpdir(), "generate-config-key-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const script = path.join(import.meta.dirname, "generate-config.mjs");
+	const run = (args: string[], env: Record<string, string>) =>
+		spawnSync(process.execPath, [script, ...args], {
+			env: { PATH: process.env["PATH"] ?? "", ...env },
+			encoding: "utf8",
+		});
+
+	test("with it in the environment, the generated file and every message hold neither its value nor its name", () => {
+		for (const mode of ["demo", "production"] as const) {
+			const out = path.join(dir, `${mode}.generated.jsonc`);
+			const result = run(["--mode", mode, "--out", out], { ...GOOD, SETTINGS_KEY: KEY });
+			expect(result.status, result.stderr).toBe(0);
+			const text = readFileSync(out, "utf8");
+			expect(text).not.toContain(KEY);
+			expect(text).not.toContain("SETTINGS_KEY");
+			expect(parseJsonc(text)).toEqual(buildConfig(mode === "demo" ? demo : production));
+			expect(result.stdout + result.stderr).not.toContain(KEY);
+		}
+	});
+
+	test("a refusal never prints it either", () => {
+		const result = run(["--mode", "demo"], { SETTINGS_KEY: KEY });
+		expect(result.status).toBe(1);
+		expect(result.stdout + result.stderr).not.toContain(KEY);
+		const asArgument = run(["--mode", "demo", `SETTINGS_KEY=${KEY}`], GOOD);
+		expect(asArgument.status).toBe(1);
+		expect(asArgument.stdout + asArgument.stderr).not.toContain(KEY);
+	});
+
+	test("the config's own vars are the two Access settings and nothing else, whatever the environment has", () => {
+		const fake: string[] = [];
+		const result = generate(
+			["--mode", "production"],
+			{ ...GOOD, SETTINGS_KEY: KEY },
+			{
+				defaultOut: "/x/wrangler.generated.jsonc",
+				readExisting: () => undefined,
+				write: (_file, text) => {
+					fake.push(text);
+				},
+			},
+		);
+		expect(result.exitCode).toBe(0);
+		expect(Object.keys(buildConfig(production).vars).sort()).toEqual(["POLICY_AUD", "TEAM_DOMAIN"]);
+		expect(fake.join("")).not.toContain(KEY);
+	});
+
+	test("the local wrangler.jsonc doesn't carry it either (it is set with `wrangler secret put`, or in a git-ignored .dev.vars locally)", () => {
+		const localText = readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
+		expect(localText).not.toMatch(/SETTINGS_KEY\s*"?\s*:/);
+		const ignored = readFileSync(path.join(import.meta.dirname, "..", "..", "..", ".gitignore"), "utf8");
+		expect(ignored).toMatch(/\.dev\.vars/);
+	});
+});
+
 describe("CUSTOM_DOMAIN", () => {
 	const HOST = "app.example.com";
 	const withHost = (value: string | undefined) => ({ ...GOOD, CUSTOM_DOMAIN: value });

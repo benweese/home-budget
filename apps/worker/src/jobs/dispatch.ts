@@ -211,7 +211,7 @@ export async function runDueJobs(
 	/** The jobs `run` really does; every other job is a stub and is recorded as one. */
 	real: ReadonlySet<JobKind> = NO_REAL_JOBS,
 ): Promise<TickResult> {
-	const rows = await db.select().from(t.settings);
+	const rows = await db.select(t.settingColumns).from(t.settings);
 	const { timeZone, today } = clockAt(now, false, rows);
 	const at = now.toISOString();
 	const bad = new Set<string>();

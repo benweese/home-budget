@@ -322,6 +322,51 @@ Access application) right away. Generating and deploying again without `CUSTOM_D
 - The exact dashboard path to edit a hostname-based application's hostnames; the page that describes it could not
   be read from this environment.
 
+## Add the SimpleFIN encryption key (`SETTINGS_KEY`)
+
+Settings has a SimpleFIN page where the admin pastes a setup token. The Worker keeps the connection it gets from that
+token **encrypted** in the database, with one key: the Worker secret `SETTINGS_KEY`. Until the key is there, the page
+says so and refuses to save (and does not use up the token). The key is **not** a setting in the generated config: that
+file never has it, nothing prints it, and no route or log shows it. Do this once per deployment, in `apps/worker`, after
+step 7 (a secret needs the Worker to exist):
+
+1. Make a key: 32 random bytes in base64. It prints one line:
+
+   ```sh
+   openssl rand -base64 32
+   ```
+
+2. **Keep a copy somewhere safe before you go on**, such as the household password manager, named for the
+   deployment (for example "home-budget demo SETTINGS_KEY"). A Worker secret can't be read back from Cloudflare, so
+   that copy is the only one. Keep it out of the repository, chats, tickets and pull requests. The nightly backups
+   contain the sealed connection, and it opens only with this same `SETTINGS_KEY`, so keep `SETTINGS_KEY` safe next to
+   the backup key.
+
+3. Give it to the Worker. The command asks you to paste the value and shows nothing as you do:
+
+   ```sh
+   npx wrangler secret put SETTINGS_KEY -c wrangler.generated.jsonc
+   ```
+
+4. Check. `npx wrangler secret list -c wrangler.generated.jsonc` names `SETTINGS_KEY` (it never shows a value). ✅ Open
+   Settings as the admin: there is no "The encryption key isn't set up" notice, and Connect works.
+
+**If the key is lost or replaced.** A connection is sealed with the key that was in place when it was saved, and
+nothing re-encrypts it later (the key is only used when a connection is saved or read). With another key, or none,
+Settings says "The saved connection can't be read". The fix is the same for a lost key and for a rotation:
+
+1. Put the new key in place (steps 1 to 3). Keep its copy.
+2. In SimpleFIN Bridge, disable the old token and make a new setup token. A setup token works once and the old one was
+   used, so the saved connection can't be rebuilt from anything the app holds.
+3. Paste the new token in Settings. Saving seals the new connection with the new key: that is the re-encryption.
+   (A connection that still opens is never replaced by pasting: the app says "Disconnect first" and does not use the
+   token. One that can't be opened is replaced, which is why this step works.)
+
+To remove a connection without replacing it, use Disconnect in Settings; it works without the key.
+
+**Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
+the real one. The tests use made-up keys of their own and never touch a network.
+
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
@@ -332,7 +377,10 @@ Access application) right away. Generating and deploying again without `CUSTOM_D
   is a plain 500.
 - **Checked by the deployed-site check (above), from outside:** that a stranger gets no data. The Worker's own headers and
   its dev-route 404 are seen only where Access is not in front.
-- **Not checked:** the Access policy itself (who may sign in, MFA) lives in Cloudflare, and the commands above were
+- **Checked by tests, SimpleFIN:** the generator never reads, writes or prints `SETTINGS_KEY` even when it is set in
+  the environment; a missing or unusable key makes Settings refuse to save before the token is sent anywhere.
+- **Not checked:** that the secrets were really put on the Worker (only a person can see that), the Access policy itself
+  (who may sign in, MFA) lives in Cloudflare, and the commands above were
   checked against `wrangler --help`, not run against an account in this repository's tests. The backup bucket and key
   steps (3 and 5) are the same: the bucket and secret commands come from `wrangler --help`, that a secret can be set
   before a Worker's first deploy is unconfirmed, that the hourly trigger fires on a real account has not been seen, and

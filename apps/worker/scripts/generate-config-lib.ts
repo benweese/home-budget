@@ -8,6 +8,10 @@
  * must never have them, and this is the only way one is made: it sets `TEAM_DOMAIN` and `POLICY_AUD` and nothing else
  * (no secret is ever in it: the backup key, `BACKUP_KEY`, is set with `wrangler secret put`).
  * The one optional setting, `CUSTOM_DOMAIN`, adds a `routes` entry and no variable.
+ *
+ * `SETTINGS_KEY` (the key that encrypts the SimpleFIN access URL in Settings) is a Worker SECRET like `BACKUP_KEY`: it is
+ * set once with `wrangler secret put SETTINGS_KEY`, never read here, never written into a generated file and never
+ * printed (a test proves it with the variable set). See docs/deploy.md.
  */
 
 export type Mode = "demo" | "production";

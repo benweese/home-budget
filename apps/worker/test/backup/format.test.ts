@@ -92,6 +92,17 @@ describe("renderDump", () => {
 		]);
 	});
 
+	test("only settings rows replace what a migration already seeded; every other table is a plain INSERT", () => {
+		const seeded = renderDump(meta, [
+			{ name: "settings", columns: ["key", "value"], rows: [["k", "v"]] },
+			{ name: "job_health", columns: ["id"], rows: [["j"]] },
+			{ name: "people", columns: ["id"], rows: [["p"]] },
+		]).split("\n");
+		expect(seeded).toContain(`INSERT OR REPLACE INTO "settings" ("key", "value") VALUES ('k', 'v');`);
+		expect(seeded).toContain(`INSERT INTO "job_health" ("id") VALUES ('j');`);
+		expect(seeded).toContain(`INSERT INTO "people" ("id") VALUES ('p');`);
+	});
+
 	test("one INSERT per row, one per line, in the tables' order, columns named", () => {
 		expect(lines.slice(8)).toEqual([
 			`INSERT INTO "people" ("id", "name") VALUES ('p1', 'Gomez');`,
