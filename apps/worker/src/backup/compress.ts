@@ -12,8 +12,8 @@ import { BackupError } from "./errors.ts";
 
 /**
  * The biggest dump (plain text) the job will compress and encrypt, and the most the restore script will expand a backup
- * to. The Worker holds the dump, its compressed copy and the sealed copy in memory, so this stays far below the
- * 128 MB a Worker has.
+ * to. The Worker holds the dump, its compressed copy and the sealed copy in memory, so this sits well under the
+ * 128 MB a Worker has. The real peak is unmeasured.
  */
 export const MAX_DUMP_BYTES = 24 * 1024 * 1024;
 
