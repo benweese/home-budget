@@ -4,6 +4,7 @@
  */
 
 import type { IsoDate } from "@home-budget/core";
+import type { BackupBucket, BackupDb } from "../backup/types.ts";
 import type { Db, Role } from "../db/index.ts";
 
 /**
@@ -13,7 +14,12 @@ import type { Db, Role } from "../db/index.ts";
  * `TEAM_DOMAIN` and `POLICY_AUD` instead.
  */
 export interface Bindings {
-	readonly DB: D1Database;
+	/** The database. `BackupDb` is the part the backup calls (a `D1Database` has it already); naming it here keeps the front end's type check of these types, which has no Workers globals, working. */
+	readonly DB: D1Database & BackupDb;
+	/** The R2 bucket the nightly backup writes to (`src/backup/`). Missing → the backup job fails (nothing is written). */
+	readonly BACKUPS?: BackupBucket | undefined;
+	/** The backup's encryption key: 32 random bytes in base64, a Worker secret (never a plain variable, never in a config file). Missing or bad → the backup job fails. */
+	readonly BACKUP_KEY?: string | undefined;
 	/** `stub` accepts an unsigned dev token (see `auth.ts`). Anything else (or nothing) verifies the real Access token. */
 	readonly AUTH_MODE?: string | undefined;
 	/** The Cloudflare Access team domain, `https://<name>.cloudflareaccess.com`: the token's issuer and where its keys are. Missing or malformed → every sign-in refused. */
@@ -22,6 +28,11 @@ export interface Bindings {
 	readonly POLICY_AUD?: string | undefined;
 	/** `allowed` lets a request set the server's clock with the `X-Now` header (see `clock.ts`). */
 	readonly NOW_OVERRIDE?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put SETTINGS_KEY`): 32 random bytes in base64 that encrypts the SimpleFIN access URL in
+	 * Settings. Never a var, never in a config file or a log. Missing or unusable → the SimpleFIN page refuses to save.
+	 */
+	readonly SETTINGS_KEY?: string | undefined;
 }
 
 /** The signed-in person. */

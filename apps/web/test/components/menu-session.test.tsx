@@ -71,7 +71,7 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 		.toBe("Logged in as Gomez");
 	expect(root.querySelector(".site-person-note")).toBeNull();
 	await page.getByText("Menu", { exact: true }).click();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile", "Settings"]);
 });
 
 test("it asks again when the person goes to another page, without waiting", async () => {
@@ -99,7 +99,9 @@ test("after the demo's person switch the old role is not used while the new read
 	control.failing = false;
 	const root = await openShell("/spend");
 	await expect.poll(() => root.querySelector(".site-person button")?.textContent).toBe("Logged in as Gomez");
-	await expect.poll(() => menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+	await expect
+		.poll(() => menuTexts(root))
+		.toEqual(["Dashboard", "Can I spend this?", "Reconcile", "Settings"]);
 	// A switch whose re-read fails: the old admin must not keep the admin's menu.
 	control.failing = true;
 	demoEpoch.value += 1;
@@ -112,5 +114,5 @@ test("after the demo's person switch the old role is not used while the new read
 		.toBe("Logged in as Gomez");
 	await expect
 		.poll(() => menuTexts(root), { timeout: 6000 })
-		.toEqual(["Dashboard", "Can I spend this?", "Reconcile"]);
+		.toEqual(["Dashboard", "Can I spend this?", "Reconcile", "Settings"]);
 });

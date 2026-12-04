@@ -22,6 +22,9 @@ import {
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
+	simplefinConnectResultSchema,
+	simplefinDisconnectResultSchema,
+	simplefinStatusSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import type { ReconcileActionResult } from "@home-budget/core/wire";
@@ -281,6 +284,19 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					}),
 					reconcileActionResultSchema,
 				),
+			),
+
+		simplefinStatus: () =>
+			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),
+
+		simplefinConnect: (token: string) =>
+			call(async () =>
+				parsed(await client.api.simplefin.token.$post({ json: { token } }), simplefinConnectResultSchema),
+			),
+
+		simplefinDisconnect: () =>
+			call(async () =>
+				parsed(await client.api.simplefin.$delete({ query: {} }), simplefinDisconnectResultSchema),
 			),
 
 		now: (): Date => {

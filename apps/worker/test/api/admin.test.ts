@@ -230,26 +230,27 @@ describe("the editor lists (Admin)", () => {
 });
 
 describe("GET /api/simplefin (Admin)", () => {
-	test("says connected / last test / needs re-login, and never the access URL", async () => {
+	// Connecting, disconnecting and the key are in simplefin.test.ts; here: the shape, and the job-health facts it carries.
+	test("says connected (a stored, readable connection) / key / last test / needs re-login, and never the access URL", async () => {
 		const res = await gomez.api.simplefin.$get({ query: {} });
 		const text = await res.text();
 		expect(JSON.parse(text)).toEqual({
-			connected: true,
+			connected: false,
+			key: "missing",
+			unreadable: false,
 			lastTestAt: "2026-12-03T14:00:00.000Z",
 			needsRelogin: false,
 		});
 		expect(text.toLowerCase()).not.toMatch(/url|token|secret|https?:/);
 	});
 
-	test("needs re-login means not connected", async () => {
+	test("needs re-login is reported, and the job-health line says so to the Admin and only 'stale' to a Member", async () => {
 		await env.DB.prepare(`UPDATE job_health SET needs_relogin = 1 WHERE id = 1`).run();
 		const res = await gomez.api.simplefin.$get({ query: {} });
-		expect(ok(res, await res.json())).toEqual({
-			connected: false,
-			lastTestAt: "2026-12-03T14:00:00.000Z",
+		expect(ok(res, await res.json())).toMatchObject({
 			needsRelogin: true,
+			lastTestAt: "2026-12-03T14:00:00.000Z",
 		});
-		// The job-health line says so to the Admin, and only "stale" to a Member.
 		const admin = await gomez.api["job-health"].$get({ query: {} });
 		expect(ok(admin, await admin.json())).toMatchObject({
 			status: "needs-relogin",
@@ -261,12 +262,12 @@ describe("GET /api/simplefin (Admin)", () => {
 		expect(JSON.stringify(memberBody)).not.toContain("relogin");
 	});
 
-	test("never connected: no good pull on record", async () => {
+	test("never pulled: no last test on record", async () => {
 		await env.DB.prepare(
 			`UPDATE job_health SET needs_relogin = 0, last_good_pull_at = NULL WHERE id = 1`,
 		).run();
 		const res = await gomez.api.simplefin.$get({ query: {} });
-		expect(ok(res, await res.json())).toEqual({ connected: false, lastTestAt: null, needsRelogin: false });
+		expect(ok(res, await res.json())).toMatchObject({ lastTestAt: null, needsRelogin: false });
 	});
 });
 
@@ -304,7 +305,7 @@ describe("the writes that aren't built yet", () => {
 			["POST", "/api/recurring"],
 			["POST", "/api/entries/entry-001/unlock"],
 			["POST", "/api/days/2026-12-01/unlock"],
-			["DELETE", "/api/simplefin"],
+			["POST", "/api/simplefin/test"],
 		] as const) {
 			expect((await refused(await call(path, { as: "gomez", method }))).status, `${method} ${path}`).toBe(
 				501,
