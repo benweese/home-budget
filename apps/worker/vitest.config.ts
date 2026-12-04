@@ -12,7 +12,11 @@ export default defineProject(async () => {
 				wrangler: { configPath: "./wrangler.jsonc" },
 				// The stub login and the clock override are on in tests (as in wrangler.jsonc's local vars); the tests that need
 				// them off call the app with their own bindings.
-				miniflare: { bindings: { TEST_MIGRATIONS: migrations, AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" } },
+				// SCRATCH is a second, empty D1 database for the restore test (test/backup/restore.test.ts); it is not in any config.
+				miniflare: {
+					bindings: { TEST_MIGRATIONS: migrations, AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" },
+					d1Databases: { SCRATCH: "scratch-restore-test" },
+				},
 			}),
 		],
 		// scripts/ is plain Node code with its own project (vitest.scripts.config.ts).

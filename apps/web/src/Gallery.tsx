@@ -43,6 +43,8 @@ import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
+import { SettingsView, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
+import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core/wire";
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
@@ -287,6 +289,39 @@ const RECON_UI: ReconcileUi = {
 	onShowMore: () => {},
 	onRefresh: () => {},
 };
+// Made-up SimpleFIN settings for the gallery: the status and what the page says after each kind of press.
+const SET_STATUS: SimplefinStatus = {
+	connected: false,
+	key: "ready",
+	unreadable: false,
+	lastTestAt: null,
+	needsRelogin: false,
+};
+const SET_UI: SettingsUi = {
+	token: "",
+	tokenError: undefined,
+	connecting: false,
+	disconnecting: false,
+	confirming: false,
+	notice: undefined,
+	onToken: () => {},
+	onConnect: () => {},
+	onAskDisconnect: () => {},
+	onCancelDisconnect: () => {},
+	onDisconnect: () => {},
+};
+const SET_FOCUS = { id: "status", seq: 0 } as const;
+const setView = (status: SimplefinStatus, ui: Partial<SettingsUi> = {}) => (
+	<SettingsView
+		state="ready"
+		message=""
+		status={status}
+		ui={{ ...SET_UI, ...ui }}
+		focus={SET_FOCUS}
+		onRetry={() => {}}
+	/>
+);
+
 const reconView = (snapshot: ReconcileSnapshot, filter: "all" | "dry-run" | "failed" = "all", limit = 25) =>
 	reconcilePage(snapshot, RECON_NOW, filter, limit);
 const RECON_FOCUS = { id: "status", seq: 0 } as const;
@@ -918,6 +953,81 @@ export function Gallery() {
 						view={undefined}
 						ui={RECON_UI}
 						focus={RECON_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-settings">
+				<h2 id="g-settings">Settings page states</h2>
+				<p>
+					Not connected, a token on its way, connected, Disconnect asking first, the words after a press
+					(connected, a token already used, SimpleFIN not reachable, a call that failed), the encryption key
+					missing or unusable, a saved connection the key can't open, loading and an error. The connection
+					itself is never on screen: only whether there is one.
+				</p>
+				<State title="Not connected">{setView(SET_STATUS)}</State>
+				<State title="A token on its way">
+					{setView(SET_STATUS, {
+						token: "(pasted)",
+						connecting: true,
+						notice: { kind: "working", text: "Connecting…" },
+					})}
+				</State>
+				<State title="Connected">{setView({ ...SET_STATUS, connected: true })}</State>
+				<State title="Disconnect asking first">
+					{setView({ ...SET_STATUS, connected: true }, { confirming: true })}
+				</State>
+				<State title="After connecting">
+					{setView({ ...SET_STATUS, connected: true }, { notice: { kind: "connected" } })}
+				</State>
+				<State title="After disconnecting">{setView(SET_STATUS, { notice: { kind: "disconnected" } })}</State>
+				<State title="A token that was already used">
+					{setView(SET_STATUS, {
+						notice: {
+							kind: "refused",
+							reason: "already-used",
+							text: SIMPLEFIN_REFUSAL_WORDS["already-used"],
+						},
+					})}
+				</State>
+				<State title="SimpleFIN not reachable">
+					{setView(SET_STATUS, {
+						notice: { kind: "refused", reason: "unreachable", text: SIMPLEFIN_REFUSAL_WORDS.unreachable },
+					})}
+				</State>
+				<State title="A call that failed">
+					{setView(SET_STATUS, {
+						notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
+					})}
+				</State>
+				<State title="An empty paste">
+					{setView(SET_STATUS, { tokenError: "Paste the setup token first." })}
+				</State>
+				<State title="No encryption key">{setView({ ...SET_STATUS, key: "missing" })}</State>
+				<State title="An encryption key that can't be used">
+					{setView({ ...SET_STATUS, key: "invalid" })}
+				</State>
+				<State title="A saved connection the key can't open">
+					{setView({ ...SET_STATUS, unreadable: true })}
+				</State>
+				<State title="Loading">
+					<SettingsView
+						state="loading"
+						message=""
+						status={undefined}
+						ui={SET_UI}
+						focus={SET_FOCUS}
+						onRetry={() => {}}
+					/>
+				</State>
+				<State title="An error">
+					<SettingsView
+						state="error"
+						message="Can't load the SimpleFIN settings right now. Check the connection and try again."
+						status={undefined}
+						ui={SET_UI}
+						focus={SET_FOCUS}
 						onRetry={() => {}}
 					/>
 				</State>

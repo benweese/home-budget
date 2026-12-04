@@ -31,4 +31,8 @@
 			"migrations_dir": "migrations",
 		},
 	],
+	// The nightly backup's bucket (src/backup/). Local only here: `wrangler dev` and the tests use a simulated bucket, and
+	// "home-budget-backups-local" is a placeholder name. Demo and production bind their own bucket in the generated config.
+	// The key that encrypts the backups is a secret (BACKUP_KEY), never in this file: locally it goes in .dev.vars.
+	"r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "home-budget-backups-local" }],
 }

@@ -29,7 +29,13 @@ import type {
 	SpendRequest,
 	UndoResult,
 } from "@home-budget/core";
-import type { PartnerAddAnswer, ReconcileActionResult } from "@home-budget/core/wire";
+import type {
+	PartnerAddAnswer,
+	ReconcileActionResult,
+	SimplefinConnectResult,
+	SimplefinDisconnectResult,
+	SimplefinStatus,
+} from "@home-budget/core/wire";
 
 export type Role = "admin" | "member";
 
@@ -218,6 +224,18 @@ export interface DataSource {
 	 * `requestId` of the press so a retry of it writes once.
 	 */
 	reconcileAction(request: ReconcileActionRequest): Promise<ReconcileActionResult>;
+	/**
+	 * Settings: is a SimpleFIN connection stored and readable, and is the encryption key in place (admin only: a Member's call
+	 * rejects 403). Never the connection itself: there is no field for it.
+	 */
+	simplefinStatus(): Promise<SimplefinStatus>;
+	/**
+	 * Settings: paste a SimpleFIN setup token (admin only). The server claims it and keeps the result encrypted. A token that can't
+	 * be used (already used, no key, can't be reached ...) comes back as `refused` with plain words: an answer, not an error.
+	 */
+	simplefinConnect(token: string): Promise<SimplefinConnectResult>;
+	/** Settings: wipes the stored connection (admin only). Fine when there is none. */
+	simplefinDisconnect(): Promise<SimplefinDisconnectResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

@@ -92,6 +92,7 @@ import {
 } from "./data-source.ts";
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
+import { createMockSimplefin } from "./mock-simplefin.ts";
 
 /** What a write left in the store, for tests to look at. */
 export interface MockWrite {
@@ -792,6 +793,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (result.kind === "done") seenReconcile.set(replayKey, result);
 			return Promise.resolve(result);
 		},
+		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

@@ -85,12 +85,27 @@ export const settings = sqliteTable(
 		value: text("value").notNull(),
 		label: text("label").notNull(),
 		notes: text("notes").notNull().default(""),
+		/**
+		 * An encrypted secret (`v1.<nonce>.<ciphertext>`, see `simplefin/sealed.ts`), null when there is none. Only the
+		 * `simplefin_access` row uses it (the SimpleFIN access URL); `value` stays empty there. No query reads it by accident:
+		 * every other read selects `settingColumns`, and no route returns it.
+		 */
+		sealedValue: text("sealed_value"),
 	},
 	(t) => [
 		primaryKey({ columns: [t.key, t.effectiveFrom] }),
 		check("settings_effective_from", isoDate(t.effectiveFrom)),
 	],
 );
+
+/** What every read of Settings selects: all columns except the sealed secret, which only the SimpleFIN code reads. */
+export const settingColumns = {
+	key: settings.key,
+	effectiveFrom: settings.effectiveFrom,
+	value: settings.value,
+	label: settings.label,
+	notes: settings.notes,
+};
 
 /** A recurring item (bill, paycheck, transfer): its schedule fields are `Schedule` from core, flattened. */
 export const recurring = sqliteTable(

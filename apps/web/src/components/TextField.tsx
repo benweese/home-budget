@@ -12,6 +12,8 @@ export interface TextFieldProps {
 	error?: string | undefined;
 	inputMode?: "text" | "decimal" | "numeric" | "email" | "search";
 	autoComplete?: string;
+	/** For text that is code, not words (a pasted token): no spell-check, no capital letters, no auto-correct. */
+	verbatim?: boolean;
 	/** The longest text the field takes (the browser stops typing there). */
 	maxLength?: number;
 	/** Lets the page move focus to the field (e.g. to the one that has an error). */
@@ -28,6 +30,7 @@ export function TextField({
 	error,
 	inputMode,
 	autoComplete,
+	verbatim = false,
 	maxLength,
 	inputRef,
 	readOnly = false,
@@ -57,6 +60,7 @@ export function TextField({
 				}}
 				inputMode={inputMode}
 				autoComplete={autoComplete}
+				{...(verbatim ? { spellcheck: false, autoCapitalize: "off", autoCorrect: "off" } : {})}
 				maxLength={maxLength}
 				readOnly={readOnly}
 				aria-readonly={readOnly ? "true" : undefined}

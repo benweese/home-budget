@@ -1,7 +1,10 @@
-import { beforeAll, describe, expect, test } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { API_ROUTES } from "../../src/api/access.ts";
 import { privacyFor, PRIVATE_NAME } from "../../src/api/privacy.ts";
 import type { Household } from "../../src/api/load.ts";
 import { call, client, ok, seedApi, sql } from "./helpers.ts";
+import { OTHER_KEY, TEST_KEY } from "../simplefin/keys.ts";
 
 seedApi();
 
@@ -266,5 +269,154 @@ describe("archiving a private envelope", () => {
 		expect(ok(own, await own.json()).entries.find((e) => e.id === "entry-004")?.note).toBe(
 			"Model Rail Emporium #trains",
 		);
+	});
+});
+
+describe("a stored SimpleFIN connection never appears in any answer", () => {
+	const PLAIN_PASSWORD = "mask-pass-4c1e";
+	const PLAIN_USER = "mask-user";
+	const ACCESS_URL = `https://${PLAIN_USER}:${PLAIN_PASSWORD}@bridge.example.com/simplefin`;
+	const TOKEN = btoa("https://bridge.example.com/simplefin/claim/MASK-ONE-TIME-CODE");
+	/** Everything that must never leave the Worker: the plain value, its ciphertext (and each part of it), the setup token and the keys. */
+	let needles: string[] = [];
+	const bodies: { where: string; text: string }[] = [];
+
+	/** The first needle a response's text (headers included) carries, if any. */
+	const leak = (text: string): string | undefined => needles.find((needle) => text.includes(needle));
+	const read = async (where: string, res: Response): Promise<number> => {
+		bodies.push({ where, text: `${[...res.headers].join("\n")}\n${await res.text()}` });
+		return res.status;
+	};
+
+	beforeAll(async () => {
+		vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response(ACCESS_URL)));
+		const connected = await call("/api/simplefin/token", {
+			as: "gomez",
+			method: "POST",
+			body: { token: TOKEN },
+			bindings: { SETTINGS_KEY: TEST_KEY },
+		});
+		expect(await connected.json()).toEqual({ kind: "connected" });
+		vi.restoreAllMocks();
+		const row = await env.DB.prepare(
+			`SELECT sealed_value AS s FROM settings WHERE key = 'simplefin_access'`,
+		).first<{
+			s: string;
+		}>();
+		const sealed = row?.s ?? "";
+		expect(sealed).toMatch(/^v1\./);
+		needles = [
+			PLAIN_PASSWORD,
+			PLAIN_USER,
+			ACCESS_URL,
+			"MASK-ONE-TIME-CODE",
+			TOKEN,
+			TEST_KEY,
+			OTHER_KEY,
+			...sealed.split(".").slice(1),
+			sealed,
+		];
+	});
+	afterAll(() => {
+		vi.restoreAllMocks();
+	});
+
+	test("the scan can see a leak (it is not vacuous)", () => {
+		expect(leak(`x ${PLAIN_PASSWORD} y`)).toBe(PLAIN_PASSWORD);
+		expect(leak(`{"a":"${needles.at(-1) ?? "missing"}"}`)).toBeDefined();
+		expect(leak("nothing to see")).toBeUndefined();
+		expect(needles.length).toBeGreaterThan(8);
+	});
+
+	test("every GET route, as the Admin, a Member and nobody, with and without the key", async () => {
+		const gets = API_ROUTES.filter((r) => r.method === "GET");
+		expect(gets.length).toBeGreaterThanOrEqual(15);
+		let answered = 0;
+		for (const route of gets) {
+			const path = route.path.replace(":id", "groceries");
+			for (const as of ["gomez", "morticia", "nobody"] as const) {
+				for (const bindings of [{ SETTINGS_KEY: TEST_KEY }, { SETTINGS_KEY: OTHER_KEY }, {}]) {
+					const status = await read(`${as} ${path}`, await call(path, { as, bindings }));
+					if (status === 200) answered += 1;
+				}
+			}
+		}
+		// Real answers, not a wall of refusals: the Admin and the Member both read plenty.
+		expect(answered).toBeGreaterThan(60);
+		for (const { where, text } of bodies) expect(leak(text), where).toBeUndefined();
+	});
+
+	test("the Settings list, the snapshots and the dashboard also hold nothing of it, whatever the layout", async () => {
+		for (const path of [
+			"/api/settings",
+			"/api/snapshot/partner",
+			"/api/snapshot/dashboard",
+			"/api/dashboard?layout=admin",
+			"/api/dashboard?layout=member",
+			"/api/job-health",
+			"/api/reconcile",
+		]) {
+			for (const as of ["gomez", "morticia"] as const) {
+				const res = await call(path, { as, bindings: { SETTINGS_KEY: TEST_KEY } });
+				expect(leak(await res.text()), `${as} ${path}`).toBeUndefined();
+			}
+		}
+	});
+
+	test("every write's answer, success or refusal, holds nothing of it either", async () => {
+		const withKey = { SETTINGS_KEY: TEST_KEY };
+		vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response(ACCESS_URL)));
+		const answers: [string, Response][] = [
+			[
+				"connect again",
+				await call("/api/simplefin/token", {
+					as: "gomez",
+					method: "POST",
+					body: { token: TOKEN },
+					bindings: withKey,
+				}),
+			],
+			[
+				"connect, no key",
+				await call("/api/simplefin/token", { as: "gomez", method: "POST", body: { token: TOKEN } }),
+			],
+			[
+				"connect, a Member",
+				await call("/api/simplefin/token", {
+					as: "morticia",
+					method: "POST",
+					body: { token: TOKEN },
+					bindings: withKey,
+				}),
+			],
+			[
+				"connect, bad body",
+				await call("/api/simplefin/token", {
+					as: "gomez",
+					method: "POST",
+					body: { token: TOKEN, more: ACCESS_URL },
+					bindings: withKey,
+				}),
+			],
+			[
+				"the test stub",
+				await call("/api/simplefin/test", { as: "gomez", method: "POST", bindings: withKey }),
+			],
+			["an unknown path", await call(`/api/simplefin/${PLAIN_USER}`, { as: "gomez", bindings: withKey })],
+			["the wrong method", await call("/api/simplefin", { as: "gomez", method: "PUT", bindings: withKey })],
+		];
+		for (const [where, res] of answers) {
+			await read(where, res);
+			const { text } = bodies.at(-1) ?? { text: "" };
+			// The answers repeat what was sent only where it is the caller's own request (a path); never the stored value.
+			const stored = needles.filter((n) => n !== TOKEN && n !== PLAIN_USER && n !== ACCESS_URL);
+			expect(
+				stored.find((n) => text.includes(n)),
+				where,
+			).toBeUndefined();
+			if (!where.startsWith("an unknown")) expect(leak(text), where).toBeUndefined();
+		}
+		const gone = await call("/api/simplefin", { as: "gomez", method: "DELETE", bindings: withKey });
+		expect(leak(await gone.text())).toBeUndefined();
 	});
 });
