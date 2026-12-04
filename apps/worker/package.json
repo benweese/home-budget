@@ -27,8 +27,8 @@
 		"@home-budget/core": "*",
 		"@hono/zod-validator": "0.9.1",
 		"drizzle-orm": "0.45.4",
-		"hono": "4.13.22",
-		"jose": "6.2.17",
-		"zod": "4.6.6"
+		"hono": "4.13.23",
+		"jose": "6.2.19",
+		"zod": "4.6.7"
 	}
 }
