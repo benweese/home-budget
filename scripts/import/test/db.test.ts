@@ -236,7 +236,8 @@ describe("running it again", () => {
 		expect(count(db, "SELECT count(*) FROM entries")).toBe(66);
 		expect(count(db, "SELECT count(*) FROM envelopes")).toBe(3);
 		expect(count(db, "SELECT count(*) FROM people")).toBe(4);
-		expect(count(db, "SELECT count(*) FROM settings")).toBe(25);
+		// The migration's own empty simplefin_access row is not the import's.
+		expect(count(db, "SELECT count(*) FROM settings WHERE key != 'simplefin_access'")).toBe(25);
 		expect(count(db, "SELECT count(*) FROM envelope_weekly_amounts")).toBe(4);
 		expect(count(db, "SELECT count(*) FROM accounts WHERE archived_at IS NULL")).toBe(3);
 		expect(db.prepare("SELECT archived_at FROM entries WHERE id = 'imp-1-entry-0'").get()).toEqual({
@@ -440,7 +441,7 @@ describe("all or nothing", () => {
 		expect(() => applyPlan(db, bad, NOW)).toThrow(/constraint/i);
 		expect(count(db, "SELECT count(*) FROM entries")).toBe(0);
 		expect(count(db, "SELECT count(*) FROM people")).toBe(0);
-		expect(count(db, "SELECT count(*) FROM settings")).toBe(0);
+		expect(count(db, "SELECT count(*) FROM settings WHERE key != 'simplefin_access'")).toBe(0);
 		expect(latestRun(db)).toBe(0);
 		expect(applyPlan(db, plan, NOW).run).toBe(1);
 	});

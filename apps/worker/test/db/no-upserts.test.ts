@@ -3,7 +3,9 @@ import { describe, expect, test } from "vitest";
 // The REPLACE guards are triggers, but code shouldn't try in the first place. Only `settings` (a setting may be
 // replaced) and `job_health` (one row, rewritten each run) may be upserted, and nothing in the Worker does it yet.
 // If one of them needs it, name its file here and say why.
-const MAY_UPSERT: readonly string[] = [];
+// - src/backup/format.ts: a migration seeds a `settings` row, so a restore into a freshly migrated database replaces
+//   it (settings only; the dump test proves no other table is written that way).
+const MAY_UPSERT: readonly string[] = ["src/backup/format.ts"];
 
 const sources = import.meta.glob("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 

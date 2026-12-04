@@ -17,6 +17,13 @@ const generatedVars = buildConfig({
 	teamDomain: TEAM,
 	policyAud: AUD,
 }).vars;
+const withDomain = buildConfig({
+	mode: "demo",
+	databaseId: "00000000-0000-4000-8000-000000000000",
+	teamDomain: TEAM,
+	policyAud: AUD,
+	customDomain: "app.example.com",
+}).vars;
 const deployed = { AUTH_MODE: undefined, NOW_OVERRIDE: undefined, ...generatedVars };
 
 const key = await makeKey("deployed-key");
@@ -42,6 +49,10 @@ describe("with the settings a generated deploy config produces, the dev switches
 		expect(Object.keys(deployed).sort()).toEqual(["AUTH_MODE", "NOW_OVERRIDE", "POLICY_AUD", "TEAM_DOMAIN"]);
 		expect(deployed.AUTH_MODE).toBeUndefined();
 		expect(deployed.NOW_OVERRIDE).toBeUndefined();
+	});
+
+	test("a custom domain in the generated config adds no variable", () => {
+		expect(withDomain).toEqual(generatedVars);
 	});
 
 	test("a verified login works (so the 404s below are the routes, not a failed sign-in)", async () => {

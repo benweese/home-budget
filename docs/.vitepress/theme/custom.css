@@ -69,6 +69,11 @@
 	min-width: var(--hb-target-min);
 	min-height: var(--hb-target-min);
 }
+/* The copy button on a code block (VitePress makes it 40px). */
+.vp-doc [class*="language-"] > button.copy {
+	width: var(--hb-target-min);
+	height: var(--hb-target-min);
+}
 .VPLocalNav .menu {
 	min-height: var(--hb-target-min);
 }
