@@ -236,6 +236,7 @@ export function validatePublicDemo(
  * `workers.dev` is on only when no custom domain is given, so the demo has one address, not two.
  */
 export function buildPublicDemoConfig(inputs: PublicDemoInputs) {
+	const noCrons: string[] = [];
 	return {
 		name: PUBLIC_DEMO_NAME,
 		compatibility_date: "2026-11-01",
@@ -244,6 +245,9 @@ export function buildPublicDemoConfig(inputs: PublicDemoInputs) {
 		...(inputs.customDomain === undefined
 			? {}
 			: { routes: [{ pattern: inputs.customDomain, custom_domain: true }] }),
+		// An empty list, not an absent one: Wrangler leaves a Worker's schedules alone when `triggers` is missing, and only
+		// `crons: []` removes the hourly trigger the Access-protected demo had.
+		triggers: { crons: noCrons },
 		// No `run_worker_first`: there is no Worker, so every request is answered from the files (an unknown path gets the
 		// app's index.html, the app routes itself).
 		assets: { directory: "../web/dist", not_found_handling: "single-page-application" },

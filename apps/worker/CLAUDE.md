@@ -18,7 +18,7 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
   `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`, `BACKUPS`) and
   the generator's copy together: a test fails when they differ.
 - **Public demo (`--mode public-demo`, ADR 0020):** the generator's third mode writes an assets-only config (no `main`, no bindings,
-  no variables, no cron: a stranger can only be given the built files). Same Worker name as `demo`. It takes only `CUSTOM_DOMAIN`
+  no variables, an empty `crons` list that removes the old hourly trigger: a stranger can only be given the built files). Same Worker name as `demo`. It takes only `CUSTOM_DOMAIN`
   (`workers_dev` is on only without one) and ignores the Access settings. Logic in `scripts/generate-config-lib.ts`
   (`validatePublicDemo`, `buildPublicDemoConfig`), tests in `scripts/public-demo-config.test.ts` against the fixture
   `public-demo-config.golden.ts`. Don't add a binding or a variable to it: the deployed site is checked by `npm run security:check:public`

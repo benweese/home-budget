@@ -23,7 +23,7 @@ Options for making it safe to open:
 ## Decision
 
 Option 3. `config:generate --mode public-demo` writes an **assets-only** config: the built `apps/web/dist`, a name, a
-date and nothing else (no `main`, bindings, variables, cron, observability or secret). A visitor can only be given a
+date and an empty cron list (so the old demo's hourly trigger is removed on deploy), and nothing else (no `main`, bindings, variables, observability or secret). A visitor can only be given a
 file, so there is no identity to leak, no write to persist, no secret to reach and no code to rate limit. Static asset
 requests are answered by Cloudflare without running code.
 
@@ -48,4 +48,4 @@ requests are answered by Cloudflare without running code.
   (docs/deploy.md, Public demo); nothing in the repository can do it.
 - Rate limiting is Cloudflare's edge, not application code (there is none to put it in). A per-address cap is an optional
   WAF rule, in the same doc.
-- The demo is indexable by search engines unless `X-Robots-Tag` is added to `apps/web/public/_headers`.
+- The demo is indexable by search engines (only `/gallery` sends `noindex`) unless `X-Robots-Tag` is added to `/*` in `apps/web/public/_headers`.

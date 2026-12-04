@@ -60,7 +60,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Gap:** the account still holds what the Access-protected demo left (its D1 database with the linked login, the backup
   bucket, any Worker secrets, the Access application and its policy emails) until someone deletes it (docs/deploy.md, Public
   demo, step 6); nothing in the repository can; per-address rate limiting is an optional Cloudflare edge rule, not code;
-  the demo is indexable by search engines; the source maps of the demo are public (so is the source).
+  the demo is indexable by search engines (except `/gallery`); the source maps of the demo are public (so is the source).
 
 ## The stored SimpleFIN connection leaks
 

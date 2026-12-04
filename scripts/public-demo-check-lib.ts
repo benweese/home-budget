@@ -62,6 +62,31 @@ interface Answer {
 	readonly error: string | undefined;
 }
 
+/** The body as text, but only the first `MAX_FILE_BYTES` of it: the stream is cancelled at the cap, never read to the end. */
+async function readCapped(res: Response): Promise<string> {
+	if (res.body === null) return "";
+	const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (let part = await reader.read(); !part.done; part = await reader.read()) {
+		chunks.push(part.value);
+		total += part.value.byteLength;
+		if (total >= MAX_FILE_BYTES) {
+			await reader.cancel();
+			break;
+		}
+	}
+	const bytes = new Uint8Array(Math.min(total, MAX_FILE_BYTES));
+	let at = 0;
+	for (const chunk of chunks) {
+		const room = bytes.length - at;
+		if (room <= 0) break;
+		bytes.set(chunk.subarray(0, room), at);
+		at += Math.min(chunk.byteLength, room);
+	}
+	return new TextDecoder().decode(bytes);
+}
+
 async function get(
 	origin: string,
 	fetcher: Fetcher,
@@ -75,7 +100,7 @@ async function get(
 			credentials: "omit",
 			headers: { Accept: options.read ? "text/html,*/*" : "application/json", ...options.extra },
 		});
-		const text = options.read ? (await res.text()).slice(0, MAX_FILE_BYTES) : "";
+		const text = options.read ? await readCapped(res) : "";
 		return {
 			path,
 			status: res.status,
@@ -244,17 +269,23 @@ export async function runPublicChecks(origin: string, fetcher: Fetcher): Promise
 	results.push(pass(openName, `${String(page.status)} HTML`));
 	results.push(...HEADER_RULES.map((rule) => headerCheck(rule, page)));
 
-	// No address under /api answers with data: with no Worker behind the files, each gets the page or a 404.
+	// No address under /api answers with data. With no Worker behind the files, an address that isn't a file is a 404 (a
+	// script's fetch) or the app's home page (a browser's navigation). Anything else, even a 2xx that isn't JSON or a 401,
+	// would mean something other than the files is answering.
 	const api: Answer[] = [];
 	for (const path of API_PATHS) api.push(await get(origin, fetcher, path, { read: false }));
 	for (const answer of api) {
 		const name = `GET ${answer.path}: no data (the demo has no server behind it)`;
 		if (answer.error !== undefined) results.push(fail(name, `could not reach it (${answer.error})`));
-		else if (answer.type.includes("json"))
-			results.push(fail(name, `${String(answer.status)} JSON came back`));
+		else if (answer.status === 404 && !answer.type.includes("json")) results.push(pass(name, "404, no data"));
+		else if (is2xx(answer.status) && answer.type.includes("html") && !answer.type.includes("json"))
+			results.push(pass(name, `${String(answer.status)} the home page`));
 		else
 			results.push(
-				pass(name, `${String(answer.status)} ${answer.type.includes("html") ? "the page" : "no JSON"}`),
+				fail(
+					name,
+					`expected a 404 or the home page, got ${String(answer.status)} ${printable(answer.type || "with no content type", 40)}`,
+				),
 			);
 	}
 

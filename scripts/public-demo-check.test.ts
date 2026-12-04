@@ -4,6 +4,7 @@ import {
 	API_PATHS,
 	DEMO_MARKER,
 	MAX_FILES,
+	MAX_FILE_BYTES,
 	OTHER_ORIGIN,
 	runPublicChecks,
 	scriptPaths,
@@ -70,8 +71,10 @@ const run = (answer: (path: string, headers: Headers) => Response | Error) => {
 
 const byName = (results: readonly CheckResult[], part: string): CheckResult => {
 	const found = results.filter((r) => r.name.includes(part));
-	if (found.length !== 1) throw new Error(`expected one check named ${part}, got ${String(found.length)}`);
-	return found[0] as CheckResult;
+	const [only] = found;
+	if (only === undefined || found.length !== 1)
+		throw new Error(`expected one check named ${part}, got ${String(found.length)}`);
+	return only;
 };
 
 describe("the public demo as it should be", () => {
@@ -252,6 +255,35 @@ describe("each check can fail", () => {
 		expect(failed[0]?.name).toContain(path);
 	});
 
+	test.each([
+		[
+			"a 200 text/plain (a Worker still answering)",
+			() => new Response("id,amount\n1,2", { headers: { "content-type": "text/plain" } }),
+		],
+		["a 200 CSV", () => new Response("a,b", { headers: { "content-type": "text/csv" } })],
+		["a 200 with no content type", () => new Response("x")],
+		["a 401 page", () => html("sign in", GOOD, 401)],
+		["a 500 page", () => html("oops", GOOD, 500)],
+		[
+			"a 404 that is JSON",
+			() => new Response("{}", { status: 404, headers: { "content-type": "application/json" } }),
+		],
+		["a redirect", () => new Response(null, { status: 302, headers: { location: "/login" } })],
+	])("%s on an /api address fails (only a 404 or the home page is right)", async (_name, answer) => {
+		const { results } = await run(publicDemo({ "/api/entries": answer }));
+		expect(byName(results, "GET /api/entries").status).toBe("fail");
+	});
+
+	test("a plain 404 on an /api address passes (what a script's fetch gets from the files)", async () => {
+		const { results } = await run(
+			publicDemo({
+				"/api/me": () =>
+					new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } }),
+			}),
+		);
+		expect(byName(results, "GET /api/me")).toMatchObject({ status: "pass", detail: "404, no data" });
+	});
+
 	test("a JSON error from a Worker that is still there fails too (this is not the assets-only demo)", async () => {
 		const { results } = await run(
 			publicDemo({
@@ -386,10 +418,32 @@ describe("the work is bounded", () => {
 		expect(results.length).toBeGreaterThan(0);
 	});
 
-	test("a file is read only up to a size cap (a hostile answer can't fill the memory)", async () => {
-		const huge = `${INDEX_JS}${"x".repeat(5_000_000)}gomez@example.com`;
+	test("a file is read only up to a size cap, and the stream is cancelled there (a hostile answer can't fill the memory)", async () => {
+		let sent = 0;
+		let cancelled = false;
+		const endless = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				sent += 1_000_000;
+				controller.enqueue(new TextEncoder().encode("x".repeat(1_000_000)));
+			},
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const { results } = await run(
+			publicDemo({
+				"/assets/index-AAA.js": () =>
+					new Response(endless, { status: 200, headers: { ...GOOD, "content-type": "text/javascript" } }),
+			}),
+		);
+		expect(cancelled).toBe(true);
+		expect(sent).toBeLessThanOrEqual(MAX_FILE_BYTES + 2_000_000);
+		expect(results.length).toBeGreaterThan(0);
+	});
+
+	test("an address past the cap is not seen: the cap is a bound, not a promise to read everything", async () => {
+		const huge = `${INDEX_JS}${"x".repeat(MAX_FILE_BYTES)}gomez@example.com`;
 		const { results } = await run(publicDemo({ "/assets/index-AAA.js": () => js(huge) }));
-		// The address is past the cap, so it is not seen: the cap is a bound, not a promise to read everything.
 		expect(byName(results, "No email address").status).toBe("pass");
 	});
 });

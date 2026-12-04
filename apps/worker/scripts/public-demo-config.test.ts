@@ -85,6 +85,7 @@ describe("buildPublicDemoConfig", () => {
 			compatibility_date: "2026-11-01",
 			workers_dev: true,
 			preview_urls: false,
+			triggers: { crons: [] },
 			assets: { directory: "../web/dist", not_found_handling: "single-page-application" },
 		});
 	});
@@ -96,11 +97,12 @@ describe("buildPublicDemoConfig", () => {
 			workers_dev: false,
 			preview_urls: false,
 			routes: [{ pattern: HOST, custom_domain: true }],
+			triggers: { crons: [] },
 			assets: { directory: "../web/dist", not_found_handling: "single-page-application" },
 		});
 	});
 
-	test.each([{}, { customDomain: HOST }])("%j: no code, binding, trigger, variable or secret", (inputs) => {
+	test.each([{}, { customDomain: HOST }])("%j: no code, binding, variable or secret", (inputs) => {
 		const config: Record<string, unknown> = { ...buildPublicDemoConfig(inputs) };
 		for (const key of [
 			"main",
@@ -112,7 +114,6 @@ describe("buildPublicDemoConfig", () => {
 			"services",
 			"queues",
 			"ai",
-			"triggers",
 			"observability",
 			"compatibility_flags",
 			"unsafe",
@@ -132,6 +133,12 @@ describe("buildPublicDemoConfig", () => {
 			"run_worker_first",
 		])
 			expect(text.toLowerCase(), word).not.toContain(word.toLowerCase());
+	});
+
+	test("it removes the Access-protected demo's hourly trigger: an empty list, because an absent one leaves it in place", () => {
+		expect(buildPublicDemoConfig({}).triggers).toEqual({ crons: [] });
+		expect(buildPublicDemoConfig({ customDomain: HOST }).triggers).toEqual({ crons: [] });
+		expect(renderPublicDemoConfig(buildPublicDemoConfig({}))).not.toMatch(/\d+ \* \* \*/);
 	});
 
 	test("it takes the same Worker name as the Access-protected demo, so one deploy replaces that one", () => {

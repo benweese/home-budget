@@ -215,12 +215,12 @@ their own browser tab and is gone on reload. Nothing is sent anywhere, so nothin
 | A stranger asks for…                             | What happens                                                                        |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | a page or a file                                 | the built file (an unknown address gets the app's home page, the app routes itself) |
-| `/api/...` (the real app's API)                  | the same home page, never data: no Worker is there to answer it                     |
+| `/api/...` (the real app's API)                  | a 404 or the app's home page, never data: no Worker is there to answer it           |
 | adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing leaves the browser            |
 | a cookie, a login, an account                    | none is set or needed                                                               |
 
 The Worker's name is the same as the Access-protected demo's (`home-budget-demo`), so one deploy replaces that Worker: its
-code, database binding, backup bucket binding and cron trigger go, and the files stay. Only the demo can be switched this
+code, database binding, backup bucket binding and hourly trigger go (the config lists an empty schedule on purpose: Wrangler leaves a Worker's schedules alone when none is listed), and the files stay. Its **secrets stay** (Wrangler keeps them across a deploy), which is why step 6 deletes them. Only the demo can be switched this
 way; `--mode production` is untouched.
 
 ### Put the demo up for everyone
@@ -275,7 +275,7 @@ address). Run these on your own computer, from the repository root.
    - the backup bucket: empty it, then `npx wrangler r2 bucket delete home-budget-demo-backups` (the dashboard's R2 page can
      empty it in one go)
    - the Worker's secrets, if you set them: `npx wrangler secret delete BACKUP_KEY --name home-budget-demo`, and the same
-     for `SETTINGS_KEY`
+     for `SETTINGS_KEY` (**unconfirmed** on a Worker that no longer has code; the dashboard's Worker settings can delete a secret too)
    - the Access application and its policies (the allowed emails are in the policy), if step 4 left it in place
 
    Access's own sign-in logs are Cloudflare's and expire there; this repository can't delete them.
@@ -293,7 +293,7 @@ step 6, so they need creating again).
 - It does not prove the API, the database, the backup or the Access login work: nothing runs them. Use the Access-protected
   demo for that, before production. The two use the same Worker name, so only one is deployed at a time.
 - It does not hide the source: the repository is public and the built files carry source maps.
-- Search engines may index it (no `noindex` is sent). To stop that, add `X-Robots-Tag: noindex` to `/*` in
+- Search engines may index it (no `noindex` is sent, except on `/gallery`). To stop that, add `X-Robots-Tag: noindex` to `/*` in
   `apps/web/public/_headers` (the production app is behind Access anyway).
 
 ## Check the deployed site
