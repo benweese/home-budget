@@ -100,7 +100,7 @@ const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.posted ?? tod
 
 /**
  * Days between an entry's date and the nearer of the bank item's day (posted, or today while pending) and a card
- * line's purchase date, so an entry placed on its purchase day is found however late the bank posts.
+ * line's purchase date, so an entry typed on its purchase day is found however late the bank posts.
  */
 function gapDays(item: BankItem, date: IsoDate, today: IsoDate, words: BankLineWords): number {
 	const dates = [bankDate(item, today)];

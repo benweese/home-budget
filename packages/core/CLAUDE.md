@@ -43,7 +43,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   `canonical` on bank items / entries. `reconcileMatch` compares canonical names first (both present: equal =
   same, different = not); the word fallback runs only when one side has none, and never for a useless note name
   (`nameProblem`, `fallbackNoteWords`). The word matching itself is not to be made smarter: fix names instead.
-- **Reconcile placement:** `placementDates(bankItems, match, paycheckWords, words)` gives each posted bank item its
+- **Reconcile placement:** `placementDates(bankItems, match, paycheckWords)` gives each posted bank item its
   day: its bank posted day, except a weekend / holiday posting is spread by count in bank order; paychecks and splits
   kept (`spreadPostings`, `postingCoveredDays`). A card line's own purchase day never moves it (`purchaseDate`, in
   `matching.ts`, is for matching only: MR-085).
