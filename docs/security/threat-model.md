@@ -49,8 +49,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Risk:** a leaked Cloudflare token lets someone deploy their own Worker or read and change the database.
 - **Current control:** gitleaks in the pre-commit hook and in CI, GitHub secret scanning with push protection,
   `wrangler.jsonc` holds no account IDs or secrets, nothing with secrets runs on fork PRs (ADR 0009).
-- **Gap:** deploy tokens scoped to Workers + D1 only, a separate token per Cloudflare account, deploys only from
-  `main`, yearly rotation, a billing alert.
+- **Gap:** deploy tokens scoped to Workers + D1 + R2 only, a separate token per Cloudflare account, deploys only from
+  `main`, yearly rotation. A billing alert at $1 is in the [runbook](../ops-runbook#alerts); it is set by hand and
+  not checked here.
 
 ## Bad npm package
 
@@ -75,7 +76,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
   sentence: no message, SQL, stack or row value. Only the error's kind is logged (`Unhandled Error`). A test makes the
   database fail at three different points, with SQL, a note and a token in the failure's own text, and checks neither
   the answer nor the log holds any of it (`security-headers.test.ts`).
-- **Current control, logs:** audited: the only `console` call in the Worker is that one line. No request body, token,
+- **Current control, logs:** audited: the only `console` calls in the Worker are that one line and the backup job's one line, which writes a fixed sentence per problem (never a key, row or table value). No request body, token,
   note, amount or query is logged, and a test fails if another `console` call appears. Tests also run successful,
   refused, forged-token and failing requests with sentinel notes and amounts and check nothing is written.
   **Unconfirmed:** what Cloudflare's own Workers observability records about a request (the generated config turns it
@@ -88,7 +89,40 @@ today and what's still missing. Later work fills in the detail and adds threats 
   static files carry the same HSTS and framing rules. **Unconfirmed:** whether a bare `/api` (no slash) reaches the
   Worker in production (`run_worker_first` is `["/api/*"]`), and whether a zone's edge HSTS setting would replace the
   Worker's value.
-- **Gap:** encrypted backups with a tested restore (the backup job is still a stub).
+
+## Lost or damaged data
+
+- **Risk:** the database is lost or corrupted (a bad migration, a bug, a deleted database, a lost or taken-over
+  Cloudflare account) and the household's history goes with it.
+- **Current control:** a nightly backup of every data table, compressed and encrypted (AES-256-GCM, a fresh random nonce
+  for every object, the backup's day authenticated so a file can't be passed off as another day's) with a key that is a
+  Worker secret, into its own R2 bucket: 14 daily and 8 weekly copies, deleted only by
+  the backup's own naming scheme, never written unencrypted (a missing or bad key fails the job with a plain message
+  and writes nothing). Tests cover the encryption (wrong key, any changed byte, a changed or swapped day, a
+  decompression bomb), retention, idempotence, a failed try being repeated the next hour and a dump that loads into an
+  empty database with identical rows. D1's own Time Travel (30 days on the paid plan) is a second
+  layer. Steps for the restore drill, the monthly off-site copy and the alerts are in the
+  [runbook](../ops-runbook).
+- **Gap:** the restore drill has **not been run on a real account**; the hourly Cron Trigger that starts the job is in
+  the generated config but has never been seen firing on a real account; the billing alert (at $1) and the
+  Worker-errors alert are set by hand in the dashboard and are not checked by anything here; the backups and the
+  database are in one account, so the monthly off-site copy is manual; **nothing alerts if the backup silently doesn't
+  run** (the job-health check is still a stub), so the monthly look at the bucket is the only detection; a failed
+  backup is retried for 6 hours after the backup hour and then the night is lost; a dump over 24 MiB is refused until
+  the job streams it, and the append-only `audit_log` and `pull_log` make the dump grow every day (a real household's
+  size is unmeasured).
+
+## Backup key lost or leaked
+
+- **Risk:** lose the key and every backup is unreadable; leak it and anyone who also gets a backup object (they are in
+  the same Cloudflare account) can read the household's data.
+- **Current control:** the key lives only as a Worker secret (never in a config file, the generated config or the
+  repository; a test proves the generated config holds no secret and the decrypt script refuses a key on the command
+  line). A bad key stops the job loudly instead of weakening the encryption. The runbook says to keep the key in two
+  independent places outside the repository and to keep an old key until the backups written under it have aged out.
+- **Gap:** where the owner keeps the key is the owner's call and nothing checks it; there is no automatic key
+  rotation (a new key applies to new backups only); a Worker secret can't be read back, so a key held only there is
+  already lost.
 
 ## Data dump
 
@@ -105,8 +139,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
 - **Gap:** a stolen valid token can still read everything its person may read until it expires, and nothing limits how
   fast it reads (no rate limits yet). A database export (`wrangler d1 export`) or a Cloudflare dashboard download is
   made by someone with the Cloudflare account, and the repo can't see where that file goes: keep one only on the
-  owner's computer, never in a chat, ticket, pull request or shared drive, and delete it when done. The encrypted
-  nightly backup, where it is stored and a tested restore are not built (the job is a stub). **Unconfirmed:** that
+  owner's computer, never in a chat, ticket, pull request or shared drive, and delete it when done. The nightly
+  backup is encrypted and kept in its own bucket (see "Lost or damaged data"); a restored or downloaded copy is as
+  sensitive as the database itself. **Unconfirmed:** that
   Cloudflare's own audit logs would show an export; check this in the dashboard when production is set up.
 
 ## Parent-domain cookie tossing

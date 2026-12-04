@@ -12,9 +12,10 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
   config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
   `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` and an optional `CUSTOM_DOMAIN`
-  (a `routes` entry; Access must cover that host before the deploy, see `docs/deploy.md`) (logic and refusals in
+  (a `routes` entry; Access must cover that host before the deploy, see `docs/deploy.md`). It also binds the backup
+  bucket `BACKUPS`, named per mode, and turns on Workers Issues (logic and refusals in
   `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
-  `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`) and
+  `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`, `BACKUPS`) and
   the generator's copy together: a test fails when they differ.
 - **`/api/*` headers** (`src/index.ts`, on every answer: errors, 404s, 405s, 413s and the 500 included): `Cache-Control: no-store`,
   `Strict-Transport-Security: max-age=63072000; includeSubDomains`, CSP `default-src 'none'; frame-ancestors 'none'`,
@@ -218,12 +219,36 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 - One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
-  and runs what is due. The bodies (`bodies.ts`) are stubs that only say what they would do: no SimpleFIN, no network.
+  and runs what is due. The bodies (`bodies.ts`): the backup is real (below); the pull and the health check are stubs that
+  only say what they would do (no SimpleFIN, no network). `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
-  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. A bad
+  claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. The
+  real backup (`RETRY_AFTER_FAILURE` in `bodies.ts`) is the exception: it runs first and claims on success, so a failure
+  leaves the slot free for the next hourly tick in the catch-up window (failures are `failed@backup@<slot>@<time>`). A bad
   Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
 - `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role, signed in or not: `devRoutesOff` runs before the login on purpose, so the deployed check can see it; it reveals only that the prefix is special, everything else is still a 401) unless `NOW_OVERRIDE=allowed`;
   400 when the moment is more than 6 hours from the real time.
-- The Cron Trigger is production wiring and is not in `wrangler.jsonc`; when it is added it is `0 * * * *`.
+- The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
+  compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.
+- `scheduled` runs `liveBodies(env)` (the real backup) and, once the tick is done, throws one error naming any failed jobs
+  and their codes, so Workers Issues sees a failed invocation. `POST /api/dev/run-jobs` stays all stubs (never the bucket).
+
+## Nightly backup (`src/backup/`, `docs/ops-runbook.md`, ADR 0019)
+
+- **Files:** `crypto.ts` (AES-GCM; the object is `HBB2` + day + nonce + ciphertext, header = the authenticated data; imports
+  only `compress.ts` and `errors.ts`, because `scripts/backup-decrypt*` runs it in Node) · `compress.ts` (gzip, and gunzip with a
+  size cap) · `errors.ts` (`BackupError` + its plain messages) · `names.ts` (keys, the keep counts, `selectDeletions`: only its own names) · `format.ts` (the SQL text, no imports but
+  `compress.ts` / `errors.ts`) · `tables.ts` (`DUMP_TABLES` from the schema's `TABLES`) · `dump.ts` (`readTables`: one `batch()`) · `run.ts` (the job:
+  key check first, then head/dump/encrypt/put/weekly/retention). `jobs/bodies.ts` wires it in.
+- **Bindings:** `BACKUPS` (R2, in `wrangler.jsonc` and the generated config) and the **secret** `BACKUP_KEY` (32 random bytes
+  in base64): never in a config file; locally in a git-ignored `.dev.vars`. A missing or bad key (or no bucket) throws
+  before the database is read: no plaintext is ever written.
+- **Never log a key or a row.** The job's only console line is a `BackupError`'s fixed message; the dispatcher keeps only the
+  error class and `code`.
+- **A new table** goes in `schema.ts`'s `TABLES` (parents first) AND `scripts/backup-counts.sql`; `test/backup/dump.test.ts` and
+  `scripts/backup-docs.test.ts` fail until both are done. Never `INSERT OR REPLACE` into a restore (the guard triggers).
+- **Tests:** `test/backup/*` and `test/jobs/backup-job.test.ts` run in workerd with a simulated R2 (`env.BACKUPS`; it keeps no
+  storage class, so that is asserted on the `put` call) and a second empty D1 (`env.SCRATCH`) for the restore round trip.
+  `scripts/backup-decrypt.test.ts` is the Node side. Try it locally: `docs/ops-runbook.md` ("The same drill on your own computer").

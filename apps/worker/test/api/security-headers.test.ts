@@ -268,11 +268,12 @@ describe("the Worker's source", () => {
 	const sources = import.meta.glob("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
 
 	/**
-	 * The audit's finding, kept as a test: the only mention of `console` in the Worker's code is the one call in
-	 * `errors.ts`, which writes "Unhandled <error name>". Any other use of the identifier (a call, an alias, a
-	 * destructure) must be added here on purpose, with a reason.
+	 * The audit's finding, kept as a test: the only mentions of `console` in the Worker's code are the call in
+	 * `errors.ts`, which writes "Unhandled <error name>", and the backup job's one line in `bodies.ts`, which writes a
+	 * `BackupError`'s message (a fixed sentence per problem, never a key, row or table value). Any other use of the
+	 * identifier (a call, an alias, a destructure) must be added here on purpose, with a reason.
 	 */
-	test("uses the console identifier once, and that logs the error's kind only", () => {
+	test("uses the console identifier twice: the error's kind, and the backup's fixed sentence", () => {
 		const hits = Object.entries(sources).flatMap(([file, text]) =>
 			typeof text === "string"
 				? text
@@ -281,7 +282,10 @@ describe("the Worker's source", () => {
 						.map((line) => `${file.replace("../../src/", "")}: ${line.trim()}`)
 				: [],
 		);
-		expect(hits).toEqual(["api/errors.ts: console.error(`Unhandled ${error.name}`);"]);
+		expect(hits).toEqual([
+			"api/errors.ts: console.error(`Unhandled ${error.name}`);",
+			"jobs/bodies.ts: if (error instanceof BackupError) console.error(error.message);",
+		]);
 	});
 });
 

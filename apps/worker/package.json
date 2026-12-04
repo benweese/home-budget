@@ -11,6 +11,7 @@
 		"dev:token": "node scripts/stub-token.mjs",
 		"typecheck": "tsc --noEmit -p . && tsc --noEmit -p scripts",
 		"config:generate": "node scripts/generate-config.mjs",
+		"backup:decrypt": "node scripts/backup-decrypt.mjs",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local",
 		"db:seed:local": "node scripts/write-seed-sql.mjs && wrangler d1 execute DB --local --file=.wrangler/seed.sql",

@@ -1,7 +1,7 @@
 /**
  * The Worker side of the hourly dispatcher. One trigger fires every hour (UTC); `runDueJobs` reads the household's
  * time zone, job hours and `reconcile_mode` from Settings, finds what already ran, asks core's `dueJobs` which jobs are
- * due, and runs them. Today every job body is a stub (see `bodies.ts`): the run is recorded, nothing else happens.
+ * due, and runs them. The backup body is real, the others are stubs (see `bodies.ts`): a stub's run is recorded, nothing else happens.
  *
  * - **Record = the audit log** (no new table): one `system` line per run, `table_name` `scheduled_job`, `record_id`
  *   `<job>@<slot>` (e.g. `pull@2026-03-08T09`), action `would-run` (a dry-run pull is `dry-run`), the details in
@@ -9,7 +9,9 @@
  * - **A slot is claimed before it runs**: the line goes in with a conditional INSERT (only when no line for that slot
  *   exists), so a second trigger in the same hour, or two at once, finds it taken and skips it. A body that throws is
  *   recorded as a `failed` line (`failed@<job>@<slot>`, append-only) and the rest of the tick still runs. A failed slot is
- *   not retried (a known limit; the next slot runs as usual).
+ *   not retried (the next slot runs as usual), except a real job in `RETRY_AFTER_FAILURE` (the backup): it is claimed only
+ *   after it succeeded, so a failure leaves the slot free and each later tick in the catch-up window tries again (its
+ *   failure lines are `failed@<job>@<slot>@<tick time>`, one per try).
  * - **Future slots are ignored**: "last ran" only looks at slots up to the household's current local slot, so a dev tick
  *   at a far-future moment or a time zone change can't switch a job off.
  * - **Settings** (all optional; the default applies when a key has no value in force): `job_pull_hours` (JSON list of 1
@@ -42,7 +44,14 @@ import {
 	type ReconcileMode,
 	type SettingRow,
 } from "../db/settings.ts";
-import { runStubBody, wouldRun, type JobBody } from "./bodies.ts";
+import {
+	NO_REAL_JOBS,
+	RETRY_AFTER_FAILURE,
+	runStubBody,
+	startedRunning,
+	wouldRun,
+	type JobBody,
+} from "./bodies.ts";
 
 /** The Settings keys the dispatcher reads (the reconcile mode is `SETTING_KEYS.reconcileMode`). */
 export const JOB_SETTING_KEYS = {
@@ -155,7 +164,8 @@ export interface TickResult {
 
 export interface RanJob {
 	readonly job: DueJob;
-	readonly action: "would-run" | "dry-run" | "failed";
+	/** `would-run` / `dry-run`: a stub; `run`: a real body ran; `failed`: it threw. */
+	readonly action: "would-run" | "dry-run" | "run" | "failed";
 	readonly message: string;
 }
 
@@ -192,9 +202,15 @@ function failureLabel(error: unknown): string {
  * A bad value for one Setting (the reconcile mode, or one job hour) never stops the jobs that don't depend on it: that
  * key falls back (the mode to `off`, so no pulls; an hour to its default) and a `config-error` line names the key, once a
  * day, never the value. Only a bad time zone throws: nothing can be scheduled without one. A body that throws is recorded
- * (`failed@<job>@<slot>`) and the rest of the tick still runs; a failed slot is not retried.
+ * (`failed@<job>@<slot>`) and the rest of the tick still runs; a failed slot is not retried (the backup excepted, above).
  */
-export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody): Promise<TickResult> {
+export async function runDueJobs(
+	db: Db,
+	now: Date,
+	run: JobBody = runStubBody,
+	/** The jobs `run` really does; every other job is a stub and is recorded as one. */
+	real: ReadonlySet<JobKind> = NO_REAL_JOBS,
+): Promise<TickResult> {
 	const rows = await db.select().from(t.settings);
 	const { timeZone, today } = clockAt(now, false, rows);
 	const at = now.toISOString();
@@ -218,8 +234,9 @@ export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody):
 	const ran: RanJob[] = [];
 	const taken: DueJob[] = [];
 	for (const job of due.jobs) {
-		const action = job.job === "pull" && job.mode === "dry-run" ? "dry-run" : "would-run";
-		const message = wouldRun(job);
+		const isReal = real.has(job.job);
+		const action = isReal ? "run" : job.job === "pull" && job.mode === "dry-run" ? "dry-run" : "would-run";
+		const started = isReal ? startedRunning(job) : wouldRun(job);
 		const after = JSON.stringify({
 			job: job.job,
 			slot: job.slot,
@@ -227,16 +244,45 @@ export async function runDueJobs(db: Db, now: Date, run: JobBody = runStubBody):
 			caughtUp: job.caughtUp,
 			localDate: due.date,
 			localHour: due.hour,
-			stub: true,
-			message,
+			stub: !isReal,
+			message: started,
 		});
+		if (isReal && RETRY_AFTER_FAILURE.has(job.job)) {
+			// Run first, claim on success: a failure leaves the slot free, so the next hourly tick (inside the catch-up
+			// window) tries again. Two ticks at once may both run the body; it is idempotent, and only one claim line lands.
+			let result: string | undefined;
+			try {
+				result = await run(job, now);
+			} catch (error) {
+				const reason = failureLabel(error);
+				await record(
+					db,
+					`failed@${job.job}@${job.slot}@${at}`,
+					"failed",
+					JSON.stringify({ job: job.job, slot: job.slot, error: reason }),
+					at,
+				);
+				ran.push({ job, action: "failed", message: reason });
+				continue;
+			}
+			const message = result ?? started;
+			await record(
+				db,
+				`${job.job}@${job.slot}`,
+				action,
+				JSON.stringify({ ...JSON.parse(after), message }),
+				at,
+			);
+			ran.push({ job, action, message });
+			continue;
+		}
 		if (!(await record(db, `${job.job}@${job.slot}`, action, after, at))) {
 			taken.push(job);
 			continue;
 		}
 		try {
-			await run(job);
-			ran.push({ job, action, message });
+			const result = await run(job, now);
+			ran.push({ job, action, message: result ?? started });
 		} catch (error) {
 			const reason = failureLabel(error);
 			await record(

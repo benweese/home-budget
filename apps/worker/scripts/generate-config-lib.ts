@@ -5,7 +5,8 @@
  * `generate-config.mjs` is the thin command line around it.
  *
  * The local `wrangler.jsonc` turns the dev switches on (`AUTH_MODE=stub`, `NOW_OVERRIDE=allowed`). A deployed config
- * must never have them, and this is the only way one is made: it sets `TEAM_DOMAIN` and `POLICY_AUD` and nothing else.
+ * must never have them, and this is the only way one is made: it sets `TEAM_DOMAIN` and `POLICY_AUD` and nothing else
+ * (no secret is ever in it: the backup key, `BACKUP_KEY`, is set with `wrangler secret put`).
  * The one optional setting, `CUSTOM_DOMAIN`, adds a `routes` entry and no variable.
  */
 
@@ -154,7 +155,9 @@ export function buildConfig(inputs: Inputs) {
 			? {}
 			: { routes: [{ pattern: inputs.customDomain, custom_domain: true }] }),
 		upload_source_maps: false,
-		observability: { enabled: true },
+		// Issues turns a thrown or logged error into an alert (the failed-backup notification, docs/ops-runbook). It is set
+		// here because a deploy with Wrangler switches it off again when the config doesn't say it is on.
+		observability: { enabled: true, issues: { enabled: true } },
 		assets: {
 			directory: "../web/dist",
 			not_found_handling: "single-page-application",
@@ -163,6 +166,18 @@ export function buildConfig(inputs: Inputs) {
 		// Never AUTH_MODE, never NOW_OVERRIDE: without them every login is verified and X-Now is refused.
 		vars: { TEAM_DOMAIN: inputs.teamDomain, POLICY_AUD: inputs.policyAud },
 		d1_databases: [{ binding: "DB", database_id: inputs.databaseId, migrations_dir: "migrations" }],
+		// The nightly backup's bucket (docs/deploy.md creates it). One name per mode, like the Worker names, so the demo and
+		// production can never write into each other's bucket. The encryption key is a Worker secret, not config.
+		r2_buckets: [
+			{
+				binding: "BACKUPS",
+				bucket_name: inputs.mode === "demo" ? "home-budget-demo-backups" : "home-budget-backups",
+			},
+		],
+		// One hourly Cron Trigger (UTC). It is the dispatcher's only entry (src/jobs/scheduled.ts): which job is due at the
+		// household's local time comes from Settings, not from here. It is in both modes on purpose: the demo is the one place
+		// the backup and the restore drill run on a real bucket and database before production.
+		triggers: { crons: ["0 * * * *"] },
 	};
 }
 

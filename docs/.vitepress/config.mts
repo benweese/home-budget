@@ -39,6 +39,7 @@ export default defineConfig({
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },
+					{ text: "Operations runbook", link: "/ops-runbook" },
 				],
 			},
 			{
@@ -73,6 +74,7 @@ export default defineConfig({
 						text: "0018 Roles, stub sign-in, clock",
 						link: "/adr/0018-roles-stub-sign-in-and-the-clock",
 					},
+					{ text: "0019 Nightly backup", link: "/adr/0019-nightly-encrypted-backup" },
 				],
 			},
 		],
