@@ -73,7 +73,7 @@ interface Row {
 	/** Reconcile confirmed it (only means anything when Posted). */
 	readonly confirmed?: boolean;
 	readonly was?: number;
-	/** The day the bank posted it, when placement put the row on another day (a purchase day, or a closed day). */
+	/** The day the bank posted it, when the row sits on another day (older data, a line moved by hand, a closed day). */
 	readonly postedOn?: string;
 	readonly owner?: string;
 	readonly by?: string;
@@ -164,7 +164,7 @@ const history: Row[] = [
 		"2026-11-30",
 	]),
 	bankPosted("2026-11-26", -5_830, "Raven Eats", { owner: HOUSEHOLD, envelope: "eatingout" }),
-	// Bought on Friday, posted by the bank on Wednesday: placement puts it on the day it was bought.
+	// Left on Friday Nov 27, though the bank posted it on Wednesday Dec 2: the ledger says so in words.
 	bankPosted("2026-11-27", -11_240, "Graveside Grocer", {
 		owner: "morticia",
 		envelope: "groceries",

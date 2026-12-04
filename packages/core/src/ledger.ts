@@ -47,8 +47,8 @@ export interface LedgerEntryFacts {
 	 */
 	readonly neededNote?: boolean;
 	/**
-	 * The day the bank posted a bank-sourced entry. Placement can put the entry on another day (a weekend, or the day a
-	 * card was used), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:
+	 * The day the bank posted a bank-sourced entry. An entry can sit on another day than the one the bank posted it
+	 * (older data, a line moved by hand, imported history), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:
 	 * it changes no balance, lock or placement.
 	 */
 	readonly postedOn?: IsoDate;

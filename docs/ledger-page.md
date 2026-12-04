@@ -87,9 +87,10 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   added and Help keep their own word, "archived".
 - **Close** puts the form away and saves nothing.
 
-**The bank's posted day.** A bank entry sits on the day placement gave it (a weekend folds into the next bank day, a card
-line goes on the day it was used). When the bank posted it on a day that is neither the day it sits on nor the column
-it is folded into, the entry says so in words: "Posted Wed Dec 2", and so do the read-only facts of its form (a locked or
+**The bank's posted day.** Reconcile places a bank entry on the bank's posted day (a weekend folds into the next bank
+day). It can still sit on a different day than the bank posted it (older data, a line moved by hand, imported history).
+When the bank posted it on a day that is neither the day it sits on nor the column it is folded into, the entry says so
+in words: "Posted Wed Dec 2", and so do the read-only facts of its form (a locked or
 someone else's Private entry): "Bank posted it: Wed Dec 2". An open form shows no such line. Typed entries never have it;
 Private entries keep it (a date only). It changes no balance, lock or placement. Try Pick a day Nov 27 on the demo.
 

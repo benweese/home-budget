@@ -451,7 +451,7 @@ describe("entries and their marks", () => {
 	});
 
 	describe("the day the bank posted it", () => {
-		// Bought on Fri Nov 27 and placed on that day, but the bank posted it on Wed Dec 2.
+		// A line left on Fri Nov 27 that the bank posted on Wed Dec 2.
 		const bought = lockedEntry("2026-11-27", -11_240, "Grocer");
 		const withPosted = (postedOn: string | undefined, date = "2026-11-27", key = date) => {
 			const row = lockedEntry(date, -11_240, "Grocer");
