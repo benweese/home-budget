@@ -95,6 +95,20 @@ describe("entries", () => {
 		expect(await failure(() => insertEntry({ scheduledDate: "2027-13-01" }))).toMatch(/CHECK|constraint/i);
 	});
 
+	test("keep the bank's posted day only as a real 'YYYY-MM-DD' day, or none", async () => {
+		for (const postedOn of ["2026-02-30", "12/04/2026", "2026-12-04T00:00:00Z", ""]) {
+			expect(await failure(() => insertEntry({ postedOn })), postedOn).toMatch(/CHECK|constraint/i);
+		}
+		const row = entry({ status: "posted", source: "bank", confirmed: true, postedOn: "2026-12-07" });
+		await db.insert(t.entries).values(row);
+		const stored = await db.select().from(t.entries).where(eq(t.entries.id, row.id));
+		expect(stored.map((r) => r.postedOn)).toEqual(["2026-12-07"]);
+		// A later bad write is refused too, and nothing changes.
+		expect(
+			await failure(() => sqlRun(`UPDATE entries SET posted_on = '2026-02-30' WHERE id = '${row.id}'`)),
+		).toMatch(/CHECK|constraint/i);
+	});
+
 	test("refuse timestamps that aren't ISO UTC, in each timestamp column", async () => {
 		for (const stamp of [
 			"2026-12-04 09:00:00",

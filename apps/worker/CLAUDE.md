@@ -65,7 +65,8 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **No upserts in the Worker:** never write `INSERT OR REPLACE`, `REPLACE INTO` or `onConflictDoUpdate` (a test greps
   `src/`). Only `settings` (a setting) and `job_health` (one row) may be replaced, by design; the database allows it
   for them alone. Change a row with UPDATE and archive it; a setting change is a new row from a later date.
-- **Rebuild migrations:** SQLite can't add a CHECK in place, so drizzle-kit rebuilds the table (create, copy, drop,
+- **Adding a column with a CHECK:** `ALTER TABLE … ADD col … CHECK(…)` works in place when the column's default is null, and keeps the table's triggers. Prefer it to the rebuild below: `0005_entries_posted_on.sql` is hand-written that way (drizzle-kit's own output rebuilt `entries`, which would have dropped its guard triggers; its `meta` snapshot is kept).
+- **Rebuild migrations:** SQLite can't add a CHECK to an existing column, so drizzle-kit rebuilds the table (create, copy, drop,
   rename), which drops that table's triggers. Any migration that rebuilds a table must recreate its triggers
   (0001 and 0002), and use `PRAGMA defer_foreign_keys = ON`. The first three migrations were regenerated together
   because nothing had applied them yet; from here never edit an applied one.
@@ -189,7 +190,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
-  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`.
+  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`, and `postedOn` (`entries.posted_on`, migration 0005: the day the bank posted the entry, null until then; a date only, so it is sent even for a Private note). Reconcile's write plan sets it; nothing in the Worker writes it yet (no pulls), and the Ledger's `entryFacts.postedOn` will read it.
 - **Reconcile demo rows (local only, opt-in):** the Addams seed has a live run and one amount that differs but nothing waiting on the Admin. `npm run db:seed:demo:local -w @home-budget/worker`
   (after `db:reset:local`) adds made-up rows from `src/dev/demo-reconcile.ts`: three Didn't post (one is Thing's manicure, so Ended has a schedule), one Drop this?, one Not at bank, none with an
   envelope or a creator (they stay out of Partner's envelopes and Recently added). Each statement is guarded by a "row isn't there yet" check (the guard triggers refuse an insert over an existing key, so

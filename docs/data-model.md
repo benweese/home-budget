@@ -42,15 +42,15 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### The plan and the ledger
 
-| Table                     | What it holds                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.   |
-| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                 |
-| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                              |
-| `envelope_moves`          | Money moved from one envelope to another inside one period.                                               |
-| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note.       |
-| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).            |
-| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished. |
+| Table                     | What it holds                                                                                                                                              |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                    |
+| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                  |
+| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                               |
+| `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                |
+| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did. |
+| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                             |
+| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                  |
 
 ### Matching words
 
@@ -74,6 +74,8 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 - **Locks.** An entry stores only whether reconcile confirmed it. A Posted, confirmed entry is locked; a day locks from
   its entries and the bank's balance. Both are worked out when asked.
+- **The bank's posted day.** An entry's day is where it sits (a weekend's posts spread over the closed days, an older entry typed on another day). `entries.posted_on` keeps the day the bank itself posted it, set by reconcile when it adds or posts an entry, and
+  `GET /api/entries` sends it as `postedOn` (null until then, and for entries written before it was kept). It is a fact for words only: it changes no balance, lock or placement.
 - **Balances.** The only balances kept are the ones the bank last reported (on `accounts`). Every other balance is
   worked out from the entries.
 - **The forecast.** The day-by-day balances and each envelope's reserve are built each time they are asked for.
