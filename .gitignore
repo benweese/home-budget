@@ -196,3 +196,8 @@ import-report-*.txt
 review-list-*.txt
 compare-report-*.txt
 check-report-*.txt
+
+# Encrypted nightly backups and the decrypted dumps of the restore drill (docs/ops-runbook): household data, never committed.
+*.hbb
+restore.sql
+restore-drill.generated.jsonc
