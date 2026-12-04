@@ -271,7 +271,7 @@ describe("reconcilePlan: the bank's posted day is kept", () => {
 		expect(r.updates.map((u) => u.after.postedOn)).toEqual(["2026-12-09"]);
 	});
 
-	it("a split gets the first part's posted day", () => {
+	it("a split gets its first matched part's posted day", () => {
 		const r = plan(
 			[
 				bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),

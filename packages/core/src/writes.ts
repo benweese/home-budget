@@ -186,7 +186,7 @@ export function reconcilePlan<T extends ReconcileEntry>(
 				const r = confirmByReconcile(after);
 				if (r.ok) after = r.entry;
 			}
-			// The bank's own day, kept as a fact (a split's is its first part's).
+			// The bank's own day, kept as a fact (a split's is its first matched part's; it is only a display fact).
 			if (pair.bank.posted !== undefined) after = { ...after, postedOn: pair.bank.posted };
 		}
 		if (!sameEntry(before, after)) updates.push({ bank: pair.bank, before: pair.entry, after });
