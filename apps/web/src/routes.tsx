@@ -15,6 +15,7 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
+import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
@@ -135,6 +136,30 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 	);
 }
 
+/**
+ * Settings: needs to know the role first. The admin gets the page (the SimpleFIN connection); anyone else gets a plain "This
+ * page is for the admin" note and the page's data is never read. It fits a phone, so no desktop-only wrapper.
+ */
+export function SettingsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <SettingsPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Settings</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
@@ -175,6 +200,13 @@ export const routes: readonly Route[] = [
 		audience: "admin",
 		desktopOnly: true,
 		render: () => <ReconcileRoute />,
+	},
+	{
+		path: PATHS.settings,
+		title: "Settings",
+		nav: "Settings",
+		audience: "admin",
+		render: () => <SettingsRoute />,
 	},
 	{
 		path: PATHS.help,

@@ -138,7 +138,9 @@ describe("an Admin passes the same routes", () => {
 			...(now === undefined ? {} : { now }),
 		});
 		// Reads answer; a write that isn't built yet says so (501) and writes nothing; a built write reads its body (400 when empty); the dev tick needs no body.
-		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || isTick ? 200 : 400);
+		// (Disconnecting SimpleFIN takes no body and answers 200 whether or not anything was stored.)
+		const takesNoBody = isTick || (route.method === "DELETE" && route.path === "/api/simplefin");
+		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || takesNoBody ? 200 : 400);
 		if (route.stub === true) {
 			expect(await refused(res)).toMatchObject({ code: "not_implemented", message: "This isn't built yet." });
 		}

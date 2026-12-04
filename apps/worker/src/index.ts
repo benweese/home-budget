@@ -5,12 +5,22 @@ import type { AppEnv } from "./api/env.ts";
 import { notFound, onError } from "./api/errors.ts";
 import { scheduled } from "./jobs/scheduled.ts";
 
+/** One year is the floor for HSTS preload; two years is chosen here. Subdomains are included, never "preload". */
+const HSTS = "max-age=63072000; includeSubDomains";
+
 /**
  * The home-budget Worker. Static files (the built front end in apps/web/dist) are served by Workers Static
  * Assets before this code runs; only `/api/*` reaches the Worker (`run_worker_first` in wrangler.jsonc), and
  * any other unknown path falls back to the app's index.html.
  */
+
 const app = new Hono<AppEnv>()
+	// Every /api answer, errors and 404s included (they are built after these run): private household data is never
+	// stored by a browser or a proxy, never framed, and a browser is told to use https for two years.
+	.use("/api/*", async (c, next) => {
+		await next();
+		c.header("Cache-Control", "no-store");
+	})
 	.use(
 		"/api/*",
 		secureHeaders({
@@ -18,6 +28,8 @@ const app = new Hono<AppEnv>()
 			referrerPolicy: "no-referrer",
 			crossOriginOpenerPolicy: "same-origin",
 			permissionsPolicy: { camera: [], microphone: [], geolocation: [] },
+			strictTransportSecurity: HSTS,
+			xFrameOptions: "DENY",
 		}),
 	)
 	.route("/api", api)

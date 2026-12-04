@@ -34,7 +34,10 @@ export async function count(table: string): Promise<number> {
 /** Every table holds exactly the seed rows (and nothing else), each row carrying at least the seeded values. */
 export async function expectSeeded(db: Db, rows: SeedRows): Promise<void> {
 	for (const { table, rows: expected } of seedTables(rows)) {
-		const stored = await db.select().from(table);
+		// Migration 0004 makes one Settings row for the SimpleFIN connection; it is not part of any seed.
+		const stored = (await db.select().from(table)).filter(
+			(row) => !("key" in row && row.key === "simplefin_access"),
+		);
 		expect(stored, getTableName(table)).toHaveLength(expected.length);
 		const keys = Object.keys(getTableColumns(table));
 		for (const row of expected) {

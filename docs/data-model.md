@@ -35,6 +35,11 @@ Settings include the time zone, the cushion, the mortgage set-aside, the reconci
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
 it appears only inside the ready-made text-message link (and, for the Admin, in Settings).
 
+One Settings row, `simplefin_access`, is not a household fact: its `value` is empty and its `sealed_value` column holds the
+SimpleFIN connection, **encrypted** (migration 0004; no new table). It is never listed or returned: the Admin's Settings
+page shows only connected or not connected, and a disconnect sets the column back to empty. How it is kept safe is in the
+[threat model](./security/threat-model); the key (`SETTINGS_KEY`) is in [Deploying](./deploy).
+
 ### The plan and the ledger
 
 | Table                     | What it holds                                                                                             |
@@ -108,6 +113,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Undo an entry somebody else added                                              | Yes   | No     |
 | Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
+| Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
 | Open the Reconcile page and press its buttons                                  | Yes   | No     |
 | See the trust account's balance                                                | Yes   | No     |
 | See the reconcile mode, last good pull and errors                              | Yes   | No     |
@@ -136,7 +142,8 @@ The Worker removes these before an answer leaves it, so the page never has them 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
 recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
-those are stubs for now: a Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
+those are stubs for now (except the Reconcile buttons and the SimpleFIN token and disconnect routes, which are real): a
+Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
 ## Sign-in
 
@@ -215,8 +222,9 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 - The scheduled bank pull and reconcile run. There is no scheduled handler and no bank client in the Worker: the runs, pulls
   and job-health row on this page's tables are seeded rows only.
 - Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
-- Writes for Settings, recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts: Admin
-  only, and an Admin gets "not implemented" for now.
+- Writes for Settings, recurring items, aliases, cards, money movements, unlocking and weekly amounts: Admin only, and an
+  Admin gets "not implemented" for now. (SimpleFIN's token and disconnect are real; its "test the connection" route and
+  the bank pulls themselves are not built.)
 - The list of tag spellings has no editor; it is a Settings row.
 - Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The
   write is one atomic batch, but the check and the write are two steps.
