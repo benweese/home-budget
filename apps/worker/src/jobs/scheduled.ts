@@ -4,7 +4,7 @@
  * config for both modes (`scripts/generate-config-lib.ts`); the local `wrangler.jsonc` has none.
  *
  * A job that failed is already in the audit log; it is also thrown once the whole tick is done, so the invocation counts
- * as failed in Cloudflare's error monitoring (Workers Issues) and Ben hears about a backup that didn't happen. The
+ * as failed in Cloudflare's error monitoring (Workers Issues) and the owner hears about a backup that didn't happen. The
  * message holds the job names and error codes only, never a value.
  */
 
