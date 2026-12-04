@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import app from "../../src/index.ts";
 import { createDb } from "../../src/db/index.ts";
@@ -31,11 +32,11 @@ describe("the hourly trigger runs the real backup", () => {
 		const rows = await lines();
 		const claim = rows.find((r) => r.recordId === "backup@2027-02-10T04");
 		expect(claim?.action).toBe("run");
-		expect(JSON.parse(claim?.after ?? "null")).toMatchObject({
-			job: "backup",
-			stub: false,
-			message: expect.stringMatching(/^Backup written for 2027-02-10: /) as unknown,
-		});
+		const after = z
+			.object({ job: z.string(), stub: z.boolean(), message: z.string() })
+			.parse(JSON.parse(claim?.after ?? "null"));
+		expect(after).toMatchObject({ job: "backup", stub: false });
+		expect(after.message).toMatch(/^Backup written for 2027-02-10: /);
 		// The bank pull and the health check are still stubs, recorded as such.
 		const pull = rows.find((r) => r.recordId === "pull@2027-02-10T09");
 		expect(pull?.action).toBe("dry-run");
