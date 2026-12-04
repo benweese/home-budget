@@ -61,9 +61,10 @@ export function selectDeletions(keys: readonly string[], today: IsoDate): string
 		["weekly", KEEP_WEEKLY],
 	] as const) {
 		const days = keys
-			.map((key) => parseBackupKey(key))
-			.filter((name) => name?.kind === kind && name.day <= today)
-			.map((name) => name?.day ?? today)
+			.flatMap((key) => {
+				const name = parseBackupKey(key);
+				return name?.kind === kind && name.day <= today ? [name.day] : [];
+			})
 			.sort()
 			.reverse();
 		for (const day of days.slice(keep).reverse()) doomed.push(backupKey(kind, day));

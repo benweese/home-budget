@@ -182,6 +182,18 @@ describe("idempotent per day", () => {
 		expect((await bucket().head(backupKey("daily", d("2026-12-03"))))?.etag).toBe(before?.etag);
 	});
 
+	test("a night that failed after the daily write is healed the next night: the week still gets its weekly copy", async () => {
+		// Thursday's daily object is there, but its weekly copy and the thinning never happened (a later step threw).
+		await put(backupKey("daily", d("2026-12-03")));
+		// Thursday's own retry stops at the existing object, on purpose: nothing is rewritten and no weekly is made.
+		expect((await runBackup(good(), d("2026-12-03"), NOW)).status).toBe("skipped");
+		expect(await keys(WEEKLY_PREFIX)).toEqual([]);
+		// Friday is the first backup of that week to write, so it makes the week's weekly copy and thins the old ones.
+		const friday = await runBackup(good(), d("2026-12-04"), NOW);
+		expect(friday).toMatchObject({ status: "written", weekly: true });
+		expect(await keys(WEEKLY_PREFIX)).toEqual([backupKey("weekly", d("2026-12-04"))]);
+	});
+
 	test("an object that appears between the check and the write is never overwritten", async () => {
 		await put(backupKey("daily", d("2026-12-03")), "the first writer's bytes");
 		const spy = watched({ head: () => Promise.resolve(null) }); // the check saw nothing

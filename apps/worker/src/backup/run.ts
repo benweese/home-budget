@@ -6,7 +6,9 @@
  * 1. The key is checked first. A missing or bad key (or no bucket) throws before the database is read: nothing is ever
  *    written in plaintext, and nothing is written at all.
  * 2. Idempotent per day: an object for the day already there means "done" (one `head`, no dump). The write itself is
- *    conditional (`onlyIf` etag does not match anything), so two runs at once can't overwrite each other.
+ *    conditional (`onlyIf` etag does not match anything), so two runs at once can't overwrite each other. If a night
+ *    fails after the daily write (the weekly copy or the thinning), the retry stops here and does not repair it: the
+ *    next night does, because it is the week's first write (its weekly copy) and thins the old copies.
  * 3. The dump is checked against a size limit, compressed and encrypted (`crypto.ts`; the day is authenticated in the
  *    header) and written in Standard storage.
  * 4. The weekly copy (the first backup of each Monday-to-Sunday week) is the same bytes under the weekly name.
