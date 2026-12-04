@@ -21,13 +21,14 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
   run on a real bucket and database before production. It holds no
   secret: the backup's encryption key, `BACKUP_KEY`, is a Worker secret you set with `wrangler secret put` (step 5).
 
-| Setting          | What it is                                                      | The generator refuses when                                                       |
-| ---------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `D1_DATABASE_ID` | The database's id, from `wrangler d1 create`                    | missing or empty; not a lowercase UUID                                           |
-| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                           | missing or empty; any other shape (path, trailing slash, port, capitals, `http`) |
-| `POLICY_AUD`     | The Access application's audience tag (64 lowercase hex digits) | missing or empty; not 64 hex digits; `pending` anywhere but demo mode            |
-| `--mode`         | `demo` or `production`                                          | missing or anything else                                                         |
-| the output file  | `wrangler.generated.jsonc` next to `wrangler.jsonc`             | it exists and its first line isn't the marker the generator writes               |
+| Setting          | What it is                                                       | The generator refuses when                                                                                   |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `D1_DATABASE_ID` | The database's id, from `wrangler d1 create`                     | missing or empty; not a lowercase UUID                                                                       |
+| `TEAM_DOMAIN`    | `https://<team>.cloudflareaccess.com`                            | missing or empty; any other shape (path, trailing slash, port, capitals, `http`)                             |
+| `POLICY_AUD`     | The Access application's audience tag (64 lowercase hex digits)  | missing or empty; not 64 hex digits; `pending` anywhere but demo mode                                        |
+| `CUSTOM_DOMAIN`  | Optional. A bare hostname for the Worker, like `app.example.com` | set but empty; not a lowercase hostname of at least three parts (see Custom domain); a `workers.dev` address |
+| `--mode`         | `demo` or `production`                                           | missing or anything else                                                                                     |
+| the output file  | `wrangler.generated.jsonc` next to `wrangler.jsonc`              | it exists and its first line isn't the marker the generator writes                                           |
 
 A refusal prints a plain message, exits with an error and writes nothing; so does a file problem (the output is a
 folder or a symbolic link, its folder is missing or read-only). The file is written readable by its owner only.
@@ -42,8 +43,8 @@ the config file, so a deploy config belongs in `apps/worker`, where the default 
 The two names differ, so deploying one can never overwrite the other (and each mode has its own backup bucket). Both
 modes turn Workers observability on (with Issues) and leave source maps out of the Worker upload.
 
-Production mode has `workers_dev` off and no routes, so a production Worker is unreachable until a production
-runbook (its routes and Access application) exists. Use `demo` for now.
+Production mode has `workers_dev` off and, unless you set `CUSTOM_DOMAIN`, no routes, so a production Worker is
+unreachable until a production runbook (its routes and Access application) exists. Use `demo` for now.
 
 ## Before you start
 
@@ -146,7 +147,9 @@ the placeholders they are: type your own values on your own computer.
    already answers 401 without a valid Access token.
 
 10. Protect the Worker behind Access, in the Cloudflare dashboard: Workers & Pages, open the Worker, the Access tab,
-    Protect this Worker behind Access. Set who may sign in in the policy it creates.
+    Protect this Worker behind Access. Choose **All traffic**. (Cloudflare's documentation
+    describes Previews only as covering preview addresses, not the production `workers.dev` address; not tried on an
+    account.) Set who may sign in in the policy it creates.
 
 11. Copy the application's audience tag: Zero Trust, Access controls, Applications, the new application, Edit,
     Additional settings. Generate again with the real tag and deploy again (you are still in `apps/worker`;
@@ -188,16 +191,147 @@ the placeholders they are: type your own values on your own computer.
     dashboard shows the household. ✅ In the browser's network tab the page's requests go to `/api/...` (a mock
     build makes none). ✅ A signed-in person who isn't linked yet gets a 403 from `/api/me`, not a dashboard.
 
-Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9. The bucket (step 3) and
-the key (step 5) are one-time.
+14. Check the deployed site from the outside, as a stranger. See the next section.
+
+Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
+(step 3) and the key (step 5) are one-time.
+
+## Check the deployed site
+
+This asks your own deployed address a few questions as someone who is **not signed in**, and says whether the answers
+are safe. It sends plain GET requests (eight), with no cookie, no token and no password, and it never follows a
+redirect.
+
+1. From the repository root, run it with your own address in place of `demo.example.com` (https only; `http://localhost`
+   works for a local `wrangler dev`):
+
+   ```sh
+   npm run security:check -- https://demo.example.com
+   ```
+
+2. Read the lines it prints: one per check, then a result line. **PASS** means it saw the answer and it was right.
+   **FAIL** means it saw a wrong answer: stop and fix that before anyone relies on the site. **UNSEEN** means it could
+   not see the answer, so it proves nothing about that point. The exit code is 0 unless a check failed (1), or the
+   address was wrong (2).
+
+**What you should see on a demo behind Access** (the normal case after step 10):
+
+- ✅ `PASS` on the three `GET /api/...` lines: Access sends a stranger to its login and no data comes back.
+- `UNSEEN` on the rest: the Worker's health answer and headers, `/api/dev/*`, the `X-Now` refusal and the cross-origin rule. Access answers
+  every request first, so the Worker never gets to speak. This is expected, not a fault.
+- ✅ The last line reads `RESULT: PASS, BUT 12 CHECKS COULD NOT BE SEEN (3 passed)`: nothing is wrong, and nothing more is proved.
+
+**What you should see when the Worker answers for itself** (a local `wrangler dev`, or a deploy where Access is off or the
+Worker's own address is open): `RESULT: PASS (15 of 15 checks)`, every line `PASS`, including the 404 for `/api/dev/*`.
+(A Worker run with the local `wrangler.jsonc` allows the clock override and the stub login, so it fails the `X-Now` line
+and shows `UNSEEN` for `/api/dev/*`, on purpose: that file is never for a deployment.)
+
+Any `FAIL` line says in words what it saw. It never prints a response body, so even a failing run leaks no household data.
+
+### What it can and cannot prove
+
+- **Can:** that a stranger gets Access's login (or a plain 401/403), never JSON data, on three data addresses; that the
+  Worker, when it does answer, sends the security headers (HSTS of a year or more with `includeSubDomains`,
+  `Cache-Control: no-store`, `default-src 'none'` and `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`,
+  `no-referrer`, a closed Permissions-Policy), refuses `X-Now`, and sets no `Access-Control-Allow-Origin` of `*` or of
+  the caller.
+- **Cannot:** anything that needs a login. It never signs in, so it can't see what Access's policy lets a person do, who
+  is allowed in, whether MFA is on, what a Member can read, or the Worker's headers behind Access. Those are proved by the
+  Worker's tests (headers, `/api/dev/*` as a 404, `X-Now` refused) or live in Cloudflare (the policy).
+- **Cannot:** show that the page is the code you built, that the database holds only fictional data, or that the Worker's
+  own address is switched off. It checks one address, the one you give it.
+- Add `--strict` to count UNSEEN as a failure (exit 1). Use it against a local run or an open Worker address, where
+  everything should be visible; behind Access it always fails, by design.
+- Checked here (not on a real Access application): the 15 of 15 above is a real run of the generated demo config under a local
+  `wrangler dev` (no Cloudflare account involved).
+
+- A redirect counts as the Access login when it goes to any `*.cloudflareaccess.com` address (it is a smoke check: it
+  doesn't know which team is yours) or to Access's own path on the site; a 401 or 403 HTML page counts only with
+  Access's markers in it. A 2xx page never counts, even one that mentions Access.
+- Anything the server says is cleaned before it is printed (odd characters become `?`), so a hostile answer can't
+  repaint your terminal. `Access-Control-Allow-Credentials` is not checked.
+
+**HSTS and the edge.** The Worker sends `max-age=63072000; includeSubDomains`. If the Cloudflare zone has its own edge
+HSTS switched on, the edge's value may replace the Worker's, and the check will show what a browser really gets.
+`includeSubDomains` is effectively one-way once browsers have seen it: use it only on a host whose subdomains are all
+yours, never on a parent domain others share (an apex, for example).
+
+**Unconfirmed:** a bare `/api` (no slash): the Worker's app answers it in tests, but with `run_worker_first` set to
+`["/api/*"]` production routing may never send it to the Worker. The check doesn't ask for it. And the output above for a real Access-protected deployment is what the check does with the answers
+Cloudflare Access is documented to give (a redirect to its login, or its login or denial page); this repository's tests
+use made-up copies of those answers, and the check has not been run against a real Access application.
+
+## Custom domain (optional)
+
+`CUSTOM_DOMAIN` serves the Worker on your own hostname as well, for example `app.example.com`. The generator writes it
+into the config as a custom domain route (`{ "pattern": "<host>", "custom_domain": true }`, in either mode), so a
+deploy keeps it. Without `CUSTOM_DOMAIN` the generated file has no `routes` at all, byte for byte as before.
+
+What the generator accepts: a lowercase hostname of at least three parts (`app.example.com`, not `example.com`). The
+three-part rule is only a typo guard: it catches a bare domain typed by mistake, and it does not know which names are
+a zone's apex (`example.co.uk` passes). Labels are 1 to 63 letters, digits and hyphens (no hyphen at either end),
+253 characters at most, and the last part isn't all digits (that would be an IP address). Punycode hosts
+(`xn--` names, which are plain ASCII) are accepted. It
+refuses a scheme, path, port, wildcard, underscore, trailing dot, spaces, capitals, and any `workers.dev` address
+(that is the Worker's own address, not a custom domain). Set but empty is refused like the other settings.
+
+**Before the deploy that adds the domain, make sure Access covers it.** Otherwise the app's static files (no household
+data; the API still answers 401 without a valid Access token) are public on the new address.
+
+- The one-click **Protect this Worker behind Access** from step 10, with **All traffic**, creates an Access
+  application for the Worker itself. Cloudflare's documentation says that covers the Worker's routes, custom
+  domains, `workers.dev` address and previews. **Previews only** is described as covering preview addresses only: switch it to All traffic first (Workers &
+  Pages, the Worker, the Access tab).
+- Use **one** Access application for every address. The Worker accepts exactly one `POLICY_AUD`, and each Access
+  application has its own audience tag. A separate hostname-based application for the custom domain would, as we understand Cloudflare's
+  rules, take precedence on that host (most specific rule first) and carry a different tag, so the Worker would
+  probably refuse every login there with a 401 (not confirmed). If your protection is a hostname-based application, add the custom hostname to
+  that same application instead (Zero Trust, Access controls, Applications, the application, Edit, its hostnames).
+- The domain's DNS zone must already be on the same Cloudflare account, and the hostname must not already have a
+  CNAME record (Cloudflare refuses to create a custom domain over one). Cloudflare creates the DNS record and the
+  certificate itself.
+
+Then, from `apps/worker`, generate again with the real audience tag and the domain, and deploy:
+
+```sh
+D1_DATABASE_ID=<database_id> TEAM_DOMAIN=https://<team>.cloudflareaccess.com POLICY_AUD=<aud tag> \
+  CUSTOM_DOMAIN=app.example.com \
+  npm run config:generate -w @home-budget/worker -- --mode demo
+npx wrangler deploy -c wrangler.generated.jsonc
+```
+
+Keep `CUSTOM_DOMAIN` in every later generate, or the config has no route again. Finally, open
+`https://app.example.com` in a private window. ✅ Access asks you to sign in first, then the dashboard shows the
+household. ✅ Before signing in, no page or file is served: Access answers first. If you see the app without being
+asked to sign in, Access does not cover the domain, and the app's static files are public on that address until you
+fix it. Delete the custom domain under the Worker's Settings, Domains & Routes (and/or add the host to the same
+Access application) right away. Generating and deploying again without `CUSTOM_DOMAIN` may not remove it (see below).
+
+**Not confirmed** (the Cloudflare documentation was searched, not tried on an account):
+
+- Whether a domain added by hand in the dashboard survives a `wrangler deploy` that doesn't list it. That is why the
+  generator puts it in the config. After a deploy, check the Worker's Settings, Domains & Routes.
+- Whether removing `CUSTOM_DOMAIN` and deploying again removes the domain from Cloudflare. Check the same page.
+- That the Worker-level Access application covers a custom domain in practice. The private-window check above is
+  the test: do it right after the deploy.
+- That Cloudflare applies the most specific Access rule first, so a separate hostname-based application on the
+  custom host would win there, and that every login on that host would then be refused with a 401 (different
+  audience tag).
+- That **Previews only** leaves the production `workers.dev` address open (the documentation describes it as covering
+  previews only; not tried on an account).
+- The exact dashboard path to edit a hostname-based application's hostnames; the page that describes it could not
+  be read from this environment.
 
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;
   the fixed parts (assets, migrations folder, compatibility date and flags, the `DB` and `BACKUPS` bindings) match
   `wrangler.jsonc`; the Cron Trigger is in both modes' generated files and not in `wrangler.jsonc`; no secret is in a
-  generated file;
-  and a Worker with only the generated variables answers `/api/dev/*` with 404 and refuses an `X-Now` header.
+  generated file; and a Worker with only the generated variables answers `/api/dev/*` with 404 (signed in or not) and
+  refuses an `X-Now` header; every `/api/*` answer (errors included) has the security headers; a thrown database error
+  is a plain 500.
+- **Checked by the deployed-site check (above), from outside:** that a stranger gets no data. The Worker's own headers and
+  its dev-route 404 are seen only where Access is not in front.
 - **Not checked:** the Access policy itself (who may sign in, MFA) lives in Cloudflare, and the commands above were
   checked against `wrangler --help`, not run against an account in this repository's tests. The backup bucket and key
   steps (3 and 5) are the same: the bucket and secret commands come from `wrangler --help`, that a secret can be set

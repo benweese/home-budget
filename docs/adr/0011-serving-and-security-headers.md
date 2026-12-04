@@ -17,7 +17,9 @@ exactly what production serves, and the security headers should be proven, not a
 - **Security headers.** Static files: `apps/web/public/_headers` with a strict Content-Security-Policy
   (`default-src 'self'`, no inline script or style, `frame-ancestors 'none'`, `object-src 'none'`), plus
   `nosniff`, `Referrer-Policy: no-referrer`, a closed `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
-  API: Hono's `secureHeaders` with `default-src 'none'`.
+  API: Hono's `secureHeaders` with `default-src 'none'`. Both also send `Strict-Transport-Security`
+  (two years, `includeSubDomains`) and deny framing (`X-Frame-Options: DENY`); every `/api/*` answer, errors and 404s
+  included, is `Cache-Control: no-store`.
 - **Proven in CI.** The required `app` job runs the Worker under `wrangler dev` and fails on a missing CSP
   header, any CSP violation in the console, a broken SPA fallback, the shell not reaching the API, and any
   accessibility failure (the shared checks in `scripts/a11y-check.mjs`).

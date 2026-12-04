@@ -11,12 +11,22 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - Fake timers don't reach the KV / R2 / cache simulators.
 - `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
   config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
-  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` (it also binds the backup bucket `BACKUPS`,
-  named per mode, and turns on Workers Issues; logic and refusals in
+  `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` and an optional `CUSTOM_DOMAIN`
+  (a `routes` entry; Access must cover that host before the deploy, see `docs/deploy.md`). It also binds the backup
+  bucket `BACKUPS`, named per mode, and turns on Workers Issues (logic and refusals in
   `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
   `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`, `BACKUPS`) and
   the generator's copy together: a test fails when they differ.
-- `/api/*` gets Hono's `secureHeaders` (CSP `default-src 'none'`); static files get `apps/web/public/_headers`.
+- **`/api/*` headers** (`src/index.ts`, on every answer: errors, 404s, 405s, 413s and the 500 included): `Cache-Control: no-store`,
+  `Strict-Transport-Security: max-age=63072000; includeSubDomains`, CSP `default-src 'none'; frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, a closed `Permissions-Policy`. No CORS header is ever set.
+  `test/api/security-headers.test.ts` holds all of it, the 500 with no detail, and the logging audit (the only `console` call in
+  `src/` is `errors.ts`, which writes the error's kind; a test greps for any other). Don't `export` anything but the app and
+  `AppType` from `src/index.ts`: workerd treats every export of the main module as an entrypoint. Static files get
+  `apps/web/public/_headers` (HSTS and DENY too).
+- **Deployed check:** `npm run security:check -- https://<site>` (`scripts/security-check.mjs`, logic and tests in
+  `scripts/security-check-lib.ts`); what it can and can't see behind Access is in `docs/deploy.md`. A change to the headers
+  above changes its rules too.
 - Unknown `/api/*` paths are JSON 404s. `GET /api/health` → `{ "status": "ok" }`, `no-store`.
 - `npm run app:a11y` (repo root) runs this under `wrangler dev` and checks the real responses.
 
@@ -217,7 +227,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   real backup (`RETRY_AFTER_FAILURE` in `bodies.ts`) is the exception: it runs first and claims on success, so a failure
   leaves the slot free for the next hourly tick in the catch-up window (failures are `failed@backup@<slot>@<time>`). A bad
   Setting falls back per key (mode to `off`) with a `config-error@<key>@<date>` line; only a bad time zone throws.
-- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role) unless `NOW_OVERRIDE=allowed`;
+- `POST /api/dev/run-jobs` (Admin) runs one tick at the `X-Now` moment; 404 first (any role, signed in or not: `devRoutesOff` runs before the login on purpose, so the deployed check can see it; it reveals only that the prefix is special, everything else is still a 401) unless `NOW_OVERRIDE=allowed`;
   400 when the moment is more than 6 hours from the real time.
 - The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
   compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.

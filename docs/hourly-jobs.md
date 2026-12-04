@@ -81,7 +81,7 @@ POST with an `X-Now` header such as `2026-03-08T14:00:00Z`.
 
 `POST /api/dev/run-jobs` runs one tick of the stubs at the `X-Now` moment and answers with what ran. It never runs the
 real backup (it never touches the bucket); the `scheduled` entry point does, as the Cron Trigger would. It exists
-only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere else it is a 404 for everyone who is signed in. The
+only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere else it is a 404 for everyone, signed in or not (the check comes before the login on purpose, so a deployed-site check can see it; it shows only that the `dev` prefix is special, and every other path still fails closed with a 401). The
 `X-Now` moment must be within six hours of the real time (else 400), so a far-future slot can't be planted.
 
 ## Known limits
