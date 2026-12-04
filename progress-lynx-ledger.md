@@ -16,7 +16,7 @@ Merge order (stack marked): e2e PR 21 first, then PR 94 and PR 92 (independent),
 | 8 | Page follow-up after 94 merges: the ledger's envelope card passes `titleId` and the money-only `openText`, and drops its own heading | Not started (one line, in the handoff under "Things I noticed") | – | – | Ask before starting |
 | 9 | Handoff page (this branch) | done: `handoff-lynx-ledger.html`, `handoff-lynx-ledger/`, this file | handoff/overnight | – (no PR, never merge) | Owner reads it |
 
-Update: the owner asked about posted-by-hand balances; today never holds posted amounts, so PR 97 now adds a words-only "Posted Wed Dec 2" note when the bank posted an entry on another day than it sits on. Open question: place such card lines on the bank's posted day instead of the purchase day (touches the settled placement rule; not done).
+Update: the owner asked about posted-by-hand balances; today never holds posted amounts, so PR 97 now adds a words-only "Posted Wed Dec 2" note when the bank posted an entry on another day than it sits on. Answered: the owner wants card lines on the bank's posted day; PR 98 (reconcile/posted-day-placement, independent from main) makes it so.
 
 Not built: the Worker ledger endpoint (D1 and server-side Private redaction; the API source says the ledger isn't connected yet), the bank-balance match for the day lock, the 40px avatar token, week-range text in the collapsed Open line, hiding the menu entry in the API build, WebKit and iPhone e2e, and the by-hand device passes. Details and reasons are on the handoff page.
 
