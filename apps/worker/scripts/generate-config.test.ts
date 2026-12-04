@@ -27,6 +27,7 @@ import {
 	type GenerateIo,
 	type Inputs,
 } from "./generate-config-lib.ts";
+import { GOLDEN_DEMO, GOLDEN_PRODUCTION } from "./generate-config.golden.ts";
 
 const UUID = "00000000-0000-4000-8000-000000000000";
 const TEAM = "https://example-team.cloudflareaccess.com";
@@ -205,7 +206,7 @@ describe("buildConfig", () => {
 			workers_dev: true,
 			preview_urls: false,
 			upload_source_maps: false,
-			observability: { enabled: true },
+			observability: { enabled: true, issues: { enabled: true } },
 			assets: {
 				directory: "../web/dist",
 				not_found_handling: "single-page-application",
@@ -213,6 +214,8 @@ describe("buildConfig", () => {
 			},
 			vars: { TEAM_DOMAIN: TEAM, POLICY_AUD: AUD },
 			d1_databases: [{ binding: "DB", database_id: UUID, migrations_dir: "migrations" }],
+			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-demo-backups" }],
+			triggers: { crons: ["0 * * * *"] },
 		});
 	});
 
@@ -222,6 +225,7 @@ describe("buildConfig", () => {
 			name: "home-budget",
 			workers_dev: false,
 			preview_urls: false,
+			r2_buckets: [{ binding: "BACKUPS", bucket_name: "home-budget-backups" }],
 		});
 	});
 
@@ -243,10 +247,10 @@ describe("buildConfig", () => {
 	);
 
 	test.each([demo, production])(
-		"$mode: observability on, no source map upload, preview URLs off",
+		"$mode: observability on (with Issues, so a failed backup raises an alert), no source map upload, preview URLs off",
 		(inputs) => {
 			const config = buildConfig(inputs);
-			expect(config.observability).toEqual({ enabled: true });
+			expect(config.observability).toEqual({ enabled: true, issues: { enabled: true } });
 			expect(config.upload_source_maps).toBe(false);
 			expect(config.preview_urls).toBe(false);
 		},
@@ -262,6 +266,30 @@ describe("buildConfig", () => {
 			]);
 		},
 	);
+
+	test.each([
+		[demo, "home-budget-demo-backups"],
+		[production, "home-budget-backups"],
+	])(
+		"$mode: the backup bucket is bound as BACKUPS, with its own name per mode, never a secret",
+		(inputs, bucket) => {
+			const config = buildConfig(inputs);
+			expect(config.r2_buckets).toEqual([{ binding: "BACKUPS", bucket_name: bucket }]);
+			// The encryption key is a Worker secret (wrangler secret put), so it is in no config file.
+			expect(renderConfig(config)).not.toMatch(/BACKUP_KEY|secret/i);
+		},
+	);
+
+	test.each([demo, production])(
+		"$mode: one hourly Cron Trigger (the dispatcher decides what is due), in both modes so the demo can run the restore drill",
+		(inputs) => {
+			expect(buildConfig(inputs).triggers).toEqual({ crons: ["0 * * * *"] });
+		},
+	);
+
+	test("the two modes never share a backup bucket", () => {
+		expect(buildConfig(demo).r2_buckets).not.toEqual(buildConfig(production).r2_buckets);
+	});
 
 	test("carries no value except the three inputs and fixed structure", () => {
 		const inputs: Inputs = {
@@ -289,11 +317,15 @@ describe("buildConfig", () => {
 			false,
 			false,
 			true,
+			true,
 			"../web/dist",
 			"single-page-application",
 			"/api/*",
 			"DB",
 			"migrations",
+			"BACKUPS",
+			"home-budget-backups",
+			"0 * * * *",
 		]);
 		// And each input appears exactly once.
 		const text = JSON.stringify(buildConfig(inputs));
@@ -322,7 +354,12 @@ describe("the fixed parts stay in step with the local wrangler.jsonc", () => {
 			compatibility_flags: config.compatibility_flags,
 			assets: config.assets,
 			d1_databases: [{ binding: "DB", migrations_dir: "migrations" }],
+			r2_buckets: [{ binding: "BACKUPS" }],
 		});
+	});
+
+	test("the Cron Trigger is deployed wiring only: the local file has none (wrangler dev --test-scheduled fires it by hand)", () => {
+		expect(local).not.toHaveProperty("triggers");
 	});
 
 	test("the local file is the one with the dev switches, the generated one never has them", () => {
@@ -767,5 +804,298 @@ describe("the command line, the awkward cases", () => {
 		expect(result.status).toBe(1);
 		expect(result.stderr).not.toContain(secret);
 		expect(result.stdout).not.toContain(secret);
+	});
+});
+
+describe("SETTINGS_KEY is a Worker secret: never in a config file, never printed", () => {
+	// A made-up 32-byte key, built here (base64 of 32 bytes), not written out as a literal.
+	const KEY = btoa("settings-key-test-value-32-bytes");
+	const dir = mkdtempSync(path.join(tmpdir(), "generate-config-key-"));
+	afterAll(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+	const script = path.join(import.meta.dirname, "generate-config.mjs");
+	const run = (args: string[], env: Record<string, string>) =>
+		spawnSync(process.execPath, [script, ...args], {
+			env: { PATH: process.env["PATH"] ?? "", ...env },
+			encoding: "utf8",
+		});
+
+	test("with it in the environment, the generated file and every message hold neither its value nor its name", () => {
+		for (const mode of ["demo", "production"] as const) {
+			const out = path.join(dir, `${mode}.generated.jsonc`);
+			const result = run(["--mode", mode, "--out", out], { ...GOOD, SETTINGS_KEY: KEY });
+			expect(result.status, result.stderr).toBe(0);
+			const text = readFileSync(out, "utf8");
+			expect(text).not.toContain(KEY);
+			expect(text).not.toContain("SETTINGS_KEY");
+			expect(parseJsonc(text)).toEqual(buildConfig(mode === "demo" ? demo : production));
+			expect(result.stdout + result.stderr).not.toContain(KEY);
+		}
+	});
+
+	test("a refusal never prints it either", () => {
+		const result = run(["--mode", "demo"], { SETTINGS_KEY: KEY });
+		expect(result.status).toBe(1);
+		expect(result.stdout + result.stderr).not.toContain(KEY);
+		const asArgument = run(["--mode", "demo", `SETTINGS_KEY=${KEY}`], GOOD);
+		expect(asArgument.status).toBe(1);
+		expect(asArgument.stdout + asArgument.stderr).not.toContain(KEY);
+	});
+
+	test("the config's own vars are the two Access settings and nothing else, whatever the environment has", () => {
+		const fake: string[] = [];
+		const result = generate(
+			["--mode", "production"],
+			{ ...GOOD, SETTINGS_KEY: KEY },
+			{
+				defaultOut: "/x/wrangler.generated.jsonc",
+				readExisting: () => undefined,
+				write: (_file, text) => {
+					fake.push(text);
+				},
+			},
+		);
+		expect(result.exitCode).toBe(0);
+		expect(Object.keys(buildConfig(production).vars).sort()).toEqual(["POLICY_AUD", "TEAM_DOMAIN"]);
+		expect(fake.join("")).not.toContain(KEY);
+	});
+
+	test("the local wrangler.jsonc doesn't carry it either (it is set with `wrangler secret put`, or in a git-ignored .dev.vars locally)", () => {
+		const localText = readFileSync(path.join(import.meta.dirname, "..", "wrangler.jsonc"), "utf8");
+		expect(localText).not.toMatch(/SETTINGS_KEY\s*"?\s*:/);
+		const ignored = readFileSync(path.join(import.meta.dirname, "..", "..", "..", ".gitignore"), "utf8");
+		expect(ignored).toMatch(/\.dev\.vars/);
+	});
+});
+
+describe("CUSTOM_DOMAIN", () => {
+	const HOST = "app.example.com";
+	const withHost = (value: string | undefined) => ({ ...GOOD, CUSTOM_DOMAIN: value });
+	const errorsFor = (value: string) => errorsOf("demo", withHost(value));
+
+	test("unset: the value has no customDomain, and the output is byte for byte what it was before", () => {
+		expect(validateInputs("demo", GOOD)).toEqual({ ok: true, value: demo });
+		expect(validateInputs("demo", GOOD)).not.toHaveProperty("value.customDomain");
+		expect(renderConfig(buildConfig(demo))).toBe(GOLDEN_DEMO);
+		expect(renderConfig(buildConfig(production))).toBe(GOLDEN_PRODUCTION);
+		expect(GOLDEN_DEMO).not.toContain("routes");
+		const written: string[] = [];
+		const result = generate(["--mode", "demo"], GOOD, {
+			defaultOut: "/work/x.generated.jsonc",
+			readExisting: () => undefined,
+			write: (_file, text) => void written.push(text),
+		});
+		expect(result.exitCode).toBe(0);
+		expect(written).toEqual([GOLDEN_DEMO]);
+		expect(result.messages.join(" ")).not.toMatch(/custom domain/i);
+	});
+
+	test.each([
+		HOST,
+		"demo.example.com",
+		"a.b.example.com",
+		"1app.example.com",
+		"a-b.example.co.uk",
+		"xn--bcher-kva.example.com",
+		"app.notworkers.dev",
+		"workers.dev.example.com",
+		`${"a".repeat(63)}.example.com`,
+		`${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(55)}.com`,
+	])("accepts %j", (value) => {
+		expect(value.length).toBeLessThanOrEqual(253);
+		for (const mode of ["demo", "production"]) {
+			expect(validateInputs(mode, withHost(value))).toEqual({
+				ok: true,
+				value: { ...(mode === "demo" ? demo : production), customDomain: value },
+			});
+		}
+	});
+
+	test("the longest allowed host is 253 characters, and one more is refused", () => {
+		const host = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.com`;
+		expect(host).toHaveLength(253);
+		expect(validateInputs("demo", withHost(host)).ok).toBe(true);
+		const tooLong = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(58)}.com`;
+		expect(tooLong).toHaveLength(254);
+		expect(errorsFor(tooLong)).toHaveLength(1);
+	});
+
+	test.each([
+		"example.com",
+		"com",
+		"https://app.example.com",
+		"http://app.example.com",
+		"//app.example.com",
+		"app.example.com/",
+		"app.example.com/path",
+		"app.example.com:8443",
+		"user@app.example.com",
+		"app.example.com?x=1",
+		"app.example.com#x",
+		"*.example.com",
+		"app.*.example.com",
+		"App.Example.com",
+		"APP.EXAMPLE.COM",
+		"app_x.example.com",
+		"app.example.com.",
+		".app.example.com",
+		"app..example.com",
+		"-app.example.com",
+		"app-.example.com",
+		"app.-example.com",
+		"app.example-.com",
+		`${"a".repeat(64)}.example.com`,
+		"app example.com",
+		" app.example.com",
+		"app.example.com ",
+		"app.example.com\n",
+		"\tapp.example.com",
+		"app.example.com\0",
+		"1.2.3.4",
+		"127.0.0.1",
+		"app.example.123",
+		"[::1]",
+		"::1",
+		"a.b.c.1",
+		"\u00fcn\u00ef.example.com",
+		"app.\u0435xample.com",
+		"app,example.com",
+		"app.example.com,other.example.com",
+		"workers.dev",
+	])("refuses %j", (value) => {
+		const errors = errorsFor(value);
+		expect(errors).toHaveLength(1);
+		expect(errors.join(" ")).toMatch(/^CUSTOM_DOMAIN must be a bare, lowercase hostname/);
+		expect(errors.join(" ")).not.toMatch(/workers\.dev/);
+	});
+
+	test.each(["app.workers.dev", "x.y.workers.dev", "my-worker.my-team.workers.dev"])(
+		"refuses the workers.dev address %j: that is not a custom domain",
+		(value) => {
+			const errors = errorsFor(value);
+			expect(errors).toHaveLength(1);
+			expect(errors.join(" ")).toMatch(/CUSTOM_DOMAIN.*workers\.dev.*not a custom domain/);
+		},
+	);
+
+	test.each(["", " ", "   ", "\n"])("refuses a set-but-empty value %j", (value) => {
+		const errors = errorsFor(value);
+		expect(errors).toHaveLength(1);
+		expect(errors.join(" ")).toMatch(/CUSTOM_DOMAIN is set but empty/);
+	});
+
+	test("a refusal never repeats the value, and it joins the other problems", () => {
+		const odd = "Secret_Host.Example.COM";
+		const errors = errorsOf("nope", { ...GOOD, D1_DATABASE_ID: "", CUSTOM_DOMAIN: odd });
+		expect(errors).toHaveLength(3);
+		expect(errors.join("\n")).not.toContain(odd);
+		expect(errors.join("\n")).not.toContain("Secret");
+	});
+
+	test.each([demo, production])(
+		"$mode: routes is exactly one custom domain, and nothing else changes",
+		(inputs) => {
+			const config = buildConfig({ ...inputs, customDomain: HOST });
+			expect(config.routes).toEqual([{ pattern: HOST, custom_domain: true }]);
+			expect(config).toEqual({ ...buildConfig(inputs), routes: [{ pattern: HOST, custom_domain: true }] });
+			expect(config.workers_dev).toBe(inputs.mode === "demo");
+			expect(config.preview_urls).toBe(false);
+		},
+	);
+
+	test.each([demo, production])(
+		"$mode: still no AUTH_MODE or NOW_OVERRIDE, and only the two vars",
+		(inputs) => {
+			const config = buildConfig({ ...inputs, customDomain: HOST });
+			expect(Object.keys(config.vars).sort()).toEqual(["POLICY_AUD", "TEAM_DOMAIN"]);
+			const text = renderConfig(config);
+			for (const forbidden of ["AUTH_MODE", "NOW_OVERRIDE", "stub", "allowed"])
+				expect(text).not.toContain(forbidden);
+			expect(parseJsonc(text)).toEqual(config);
+			expect(text.split(HOST)).toHaveLength(2);
+		},
+	);
+
+	test("the only new values in the file are the host and the custom_domain flag", () => {
+		const leaves = (value: unknown): unknown[] =>
+			Array.isArray(value)
+				? value.flatMap(leaves)
+				: typeof value === "object" && value !== null
+					? Object.values(value).flatMap(leaves)
+					: [value];
+		const before = leaves(buildConfig(production));
+		const after = leaves(buildConfig({ ...production, customDomain: HOST }));
+		expect(after.filter((leaf) => typeof leaf === "string" && !before.includes(leaf))).toEqual([HOST]);
+		const trues = (list: unknown[]) => list.filter((leaf) => leaf === true).length;
+		expect(trues(after)).toBe(trues(before) + 1);
+		expect(after).toHaveLength(before.length + 2);
+	});
+
+	test("generate writes it, says so, and reminds the reader about Access", () => {
+		const written: string[] = [];
+		const result = generate(["--mode", "demo"], withHost(HOST), {
+			defaultOut: "/work/x.generated.jsonc",
+			readExisting: () => undefined,
+			write: (_file, text) => void written.push(text),
+		});
+		expect(result.exitCode).toBe(0);
+		expect(parseJsonc(written.join(""))).toEqual(buildConfig({ ...demo, customDomain: HOST }));
+		const said = result.messages.join(" ");
+		expect(said).toContain(HOST);
+		expect(said).toMatch(/Access/);
+		expect(said).toMatch(/before you deploy/i);
+	});
+
+	test("a bad value writes nothing", () => {
+		const written: string[] = [];
+		const result = generate(["--mode", "demo"], withHost("https://app.example.com"), {
+			defaultOut: "/work/x.generated.jsonc",
+			readExisting: () => undefined,
+			write: (_file, text) => void written.push(text),
+		});
+		expect(result.exitCode).toBe(1);
+		expect(written).toEqual([]);
+		expect(result.messages.join(" ")).toContain("CUSTOM_DOMAIN");
+	});
+
+	describe("on the command line", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "generate-config-domain-"));
+		afterAll(() => {
+			rmSync(dir, { recursive: true, force: true });
+		});
+		const script = path.join(import.meta.dirname, "generate-config.mjs");
+		const run = (args: string[], env: Record<string, string>) =>
+			spawnSync(process.execPath, [script, ...args], {
+				env: { PATH: process.env["PATH"] ?? "", ...env },
+				encoding: "utf8",
+			});
+
+		test("writes the route", () => {
+			const out = path.join(dir, "ok.generated.jsonc");
+			const result = run(["--mode", "demo", "--out", out], { ...GOOD, CUSTOM_DOMAIN: HOST });
+			expect(result.status, result.stderr).toBe(0);
+			expect(parseJsonc(readFileSync(out, "utf8"))).toEqual(buildConfig({ ...demo, customDomain: HOST }));
+			expect(result.stdout).toContain(HOST);
+		});
+
+		test("refuses a bad value, exit 1, no file, and never prints it", () => {
+			const out = path.join(dir, "bad.generated.jsonc");
+			const result = run(["--mode", "demo", "--out", out], {
+				...GOOD,
+				CUSTOM_DOMAIN: "Secret_Host.Example.COM",
+			});
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain("CUSTOM_DOMAIN");
+			expect(result.stderr + result.stdout).not.toContain("Secret");
+			expect(existsSync(out)).toBe(false);
+		});
+
+		test("an empty value is refused too", () => {
+			const out = path.join(dir, "empty.generated.jsonc");
+			const result = run(["--mode", "demo", "--out", out], { ...GOOD, CUSTOM_DOMAIN: "" });
+			expect(result.status).toBe(1);
+			expect(existsSync(out)).toBe(false);
+		});
 	});
 });

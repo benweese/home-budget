@@ -42,7 +42,7 @@ async function readyShell(path: string, search: string): Promise<HTMLElement> {
 
 test("every menu entry is a real route, once, with its own words", () => {
 	const listed = routes.filter((r) => r.nav !== undefined);
-	expect(listed.map((r) => r.path)).toEqual(["/dashboard", "/spend", "/ledger", "/reconcile"]);
+	expect(listed.map((r) => r.path)).toEqual(["/dashboard", "/spend", "/ledger", "/reconcile", "/settings"]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
 		expect(route.navExcluded).toBeUndefined();
@@ -64,9 +64,10 @@ test("the Lynx Ledger is in the menu for both roles, on a phone and on a wide sc
 	expect(ledger?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, and it is the one page that needs a wide screen", () => {
+test("only the admin is offered Reconcile and Settings, and Reconcile is the one page that needs a wide screen", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
+		["/settings", "admin"],
 	]);
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
 });
@@ -88,18 +89,25 @@ test("every address the app links to is a real route", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The menu, per role
 
-test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledger and Reconcile; the page you are on is marked", async () => {
+test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledger, Reconcile and Settings; the page you are on is marked", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	await page.getByText("Switch page", { exact: true }).click();
 	const links = visibleNavLinks(root);
-	expect(texts(links)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile"]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
+	expect(texts(links)).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+		"Reconcile",
+		"Settings",
+	]);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null, null]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
 		"/ledger?as=admin",
 		"/reconcile?as=admin",
+		"/settings?as=admin",
 	]);
 });
 
@@ -127,26 +135,35 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		null,
 		"page",
+		null,
 	]);
 });
 
-test("desktop, member: no Reconcile in the menu, and none anywhere in the navigation", async () => {
+test("desktop, member: no Reconcile or Settings in the menu, and none anywhere in the navigation", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=member");
 	await page.getByText("Switch page", { exact: true }).click();
 	expect(texts(visibleNavLinks(root))).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Reconcile");
 	expect(root.querySelector('nav a[href^="/reconcile"]')).toBeNull();
+	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Settings");
+	expect(root.querySelector('nav a[href^="/settings"]')).toBeNull();
 });
 
-test("phone, admin: the row of links leaves out Reconcile (it is a desktop page)", async () => {
+test("phone, admin: the row of links leaves out Reconcile (it is a desktop page) but has Settings (it fits a phone)", async () => {
 	await page.viewport(390, 844);
 	const root = await readyShell("/spend", "?as=admin");
-	expect(texts(visibleNavLinks(root))).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
+	expect(texts(visibleNavLinks(root))).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+		"Settings",
+	]);
 	expect(texts([...root.querySelectorAll(".site-nav-row a")])).toEqual([
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
+		"Settings",
 	]);
 });
 
@@ -167,11 +184,11 @@ test("keyboard: Space opens the menu, Tab walks the four links, Escape closes it
 	await userEvent.keyboard(" ");
 	expect(details?.open).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 4; i++) {
+	for (let i = 0; i < 5; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
-	expect(walked).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile"]);
+	expect(walked).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Settings"]);
 	await userEvent.keyboard("{Escape}");
 	expect(details?.open).toBe(false);
 	expect(document.activeElement).toBe(summary);

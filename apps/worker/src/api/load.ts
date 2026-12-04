@@ -72,7 +72,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		accountRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
-		db.select().from(t.settings),
+		db.select(t.settingColumns).from(t.settings),
 		db.select().from(t.recurring).where(isNull(t.recurring.archivedAt)).orderBy(asc(t.recurring.id)),
 		db.select().from(t.envelopes).orderBy(asc(t.envelopes.id)),
 		db.select().from(t.envelopeWeeklyAmounts),

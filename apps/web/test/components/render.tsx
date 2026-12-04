@@ -6,6 +6,7 @@ import "../../src/pages/dashboard/dashboard.css";
 import "../../src/pages/help/help.css";
 import "../../src/pages/ledger/ledger.css";
 import "../../src/pages/reconcile/reconcile.css";
+import "../../src/pages/settings/settings.css";
 import "../../src/app.css";
 import { render, type ComponentChild } from "preact";
 import { afterEach } from "vitest";

@@ -36,7 +36,13 @@ export interface MockOptions {
 	readonly now?: Date;
 	/** True: nobody has an avatar picked, so every badge shows initials (`?avatars=none`). */
 	readonly noAvatars?: boolean;
+	/** Where Settings' SimpleFIN connection starts (`?simplefin=connected|nokey|badkey|unreadable`); none = not connected, key ready. */
+	readonly simplefin?: MockSimplefinStart;
 }
+
+/** The states a mock SimpleFIN connection can start in. */
+export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
+export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
 
 /** Reads the switches from a query string. With `enabled` false (not mock mode) every one is ignored. */
 export function mockOptionsFromSearch(search: string, enabled: boolean): MockOptions {
@@ -44,6 +50,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const params = new URLSearchParams(search);
 	const scenario = MOCK_SCENARIOS.find((s) => s === params.get("mock"));
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
+	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -51,5 +58,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(as === undefined ? {} : { as }),
 		...(now === undefined || Number.isNaN(now.getTime()) ? {} : { now }),
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
+		...(simplefin === undefined ? {} : { simplefin }),
 	};
 }

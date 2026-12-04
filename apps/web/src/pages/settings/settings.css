@@ -1,0 +1,108 @@
+/* The Settings page (admin). One column in reading order, a card of at most 40rem. Colours, sizes and spacing come from the tokens; no animation. */
+
+.set {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.set > * {
+	min-width: 0;
+	max-width: 100%;
+	/* So a child's padding and border count inside that 100%, not on top of it (a banner is padded and bordered). */
+	box-sizing: border-box;
+}
+.set-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 40rem;
+}
+.set-body > * {
+	min-width: 0;
+}
+.set-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+	justify-items: start;
+}
+.set-card > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	/* So a child's padding and border count inside that 100%, not on top of it (a banner is padded and bordered). */
+	box-sizing: border-box;
+}
+.set-card h2 {
+	margin: 0;
+}
+.set-intro,
+.set-help {
+	color: var(--hb-color-text-muted);
+}
+.set-status {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	font-weight: 700;
+}
+.set-status--good .hb-icon {
+	color: var(--hb-color-good);
+}
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.set-notice-box {
+	width: 100%;
+}
+.set-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.set-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.set-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.set-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+	justify-items: start;
+}
+.set-form > * {
+	min-width: 0;
+	max-width: 100%;
+	/* So a child's padding and border count inside that 100%, not on top of it (a banner is padded and bordered). */
+	box-sizing: border-box;
+}
+.set-form .hb-field {
+	width: 100%;
+}
+.set-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.set-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.set-confirm > * {
+	margin: 0;
+}

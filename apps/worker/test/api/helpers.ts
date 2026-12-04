@@ -37,7 +37,18 @@ export interface CallOptions {
 	readonly bindings?: Partial<Bindings>;
 }
 
-export const localBindings = (): Bindings => ({ DB: env.DB, AUTH_MODE: "stub", NOW_OVERRIDE: "allowed" });
+/** A made-up backup key (32 bytes in base64) for tests that run the real backup job. */
+export const TEST_BACKUP_KEY = btoa(
+	String.fromCharCode(...Array.from({ length: 32 }, (_, i) => (i * 5 + 9) % 256)),
+);
+
+export const localBindings = (): Bindings => ({
+	DB: env.DB,
+	BACKUPS: env.BACKUPS,
+	BACKUP_KEY: TEST_BACKUP_KEY,
+	AUTH_MODE: "stub",
+	NOW_OVERRIDE: "allowed",
+});
 
 /** Calls the Worker's app directly with chosen bindings. */
 export function call(path: string, options: CallOptions = {}): Promise<Response> {

@@ -1,4 +1,4 @@
-# 0019. The Lynx Ledger page
+# 0020. The Lynx Ledger page
 
 - **Status:** Accepted
 - **Date:** 2026-12-03

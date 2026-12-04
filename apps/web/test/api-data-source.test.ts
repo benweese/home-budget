@@ -360,3 +360,109 @@ describe("the Reconcile page", () => {
 		}
 	});
 });
+
+describe("the SimpleFIN settings", () => {
+	const STATUS = { connected: true, key: "ready", unreadable: false, lastTestAt: null, needsRelogin: false };
+
+	it("reads GET /api/simplefin as the status, and sends nothing with it", async () => {
+		const server = fakeServer(() => json(STATUS), "admin");
+		const source = await server.open();
+		expect(await source.simplefinStatus()).toEqual(STATUS);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/simplefin", body: undefined }]);
+	});
+
+	it("a status with an unknown key state, or with the wrong shape, is refused in words, quoting nothing", async () => {
+		for (const body of [
+			{ ...STATUS, key: "huge" },
+			{ connected: "yes" },
+			{ ...STATUS, connected: undefined },
+			[],
+		]) {
+			const source = await fakeServer(() => json(body), "admin").open();
+			const failure = await source.simplefinStatus().then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+			expect(failure).toBeInstanceOf(DataSourceError);
+			expect(String(failure)).not.toMatch(/huge|yes/);
+		}
+	});
+
+	it("posts the pasted token as one field to the token route, and reads connected", async () => {
+		const server = fakeServer(() => json({ kind: "connected" }), "admin");
+		const source = await server.open();
+		expect(await source.simplefinConnect("pasted-token-text")).toEqual({ kind: "connected" });
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/simplefin/token", body: { token: "pasted-token-text" } },
+		]);
+	});
+
+	it("a refusal is an answer with the Worker's words, not an error", async () => {
+		const refusal = {
+			kind: "refused",
+			reason: "already-used",
+			message: "SimpleFIN says this token was already used.",
+		};
+		const source = await fakeServer(() => json(refusal), "admin").open();
+		expect(await source.simplefinConnect("t")).toEqual(refusal);
+	});
+
+	it("an answer that isn't a connect result (an unknown reason, a stray field) is refused in words", async () => {
+		for (const body of [{ kind: "refused", reason: "mystery", message: "x" }, { kind: "ok" }, "nope"]) {
+			const source = await fakeServer(() => json(body), "admin").open();
+			await expect(source.simplefinConnect("t")).rejects.toMatchObject({ name: "DataSourceError" });
+		}
+	});
+
+	it("disconnect is DELETE /api/simplefin and reads disconnected", async () => {
+		const server = fakeServer(() => json({ kind: "disconnected" }), "admin");
+		const source = await server.open();
+		expect(await source.simplefinDisconnect()).toEqual({ kind: "disconnected" });
+		expect(server.calls).toEqual([{ method: "DELETE", path: "/api/simplefin", body: undefined }]);
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json(
+				{
+					error: { code: "forbidden", message: "Only an Admin can see or change the SimpleFIN connection." },
+				},
+				403,
+			);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.simplefinStatus(),
+			() => source.simplefinConnect("t"),
+			() => source.simplefinDisconnect(),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can see or change the SimpleFIN connection.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("no connection reads as unreachable; the token is never in an error message", async () => {
+		const token = "super-secret-token-text";
+		const down = createApiDataSource({
+			base: "http://localhost",
+			fetch: (input) =>
+				new URL(input instanceof Request ? input.url : String(input), "http://localhost").pathname ===
+				"/api/me"
+					? Promise.resolve(json({ person: { id: "gomez", name: "Gomez" }, role: "admin" }))
+					: new URL(String(input instanceof Request ? input.url : input), "http://localhost").pathname ===
+						  "/api/people"
+						? Promise.resolve(json({ people: [{ id: "gomez", name: "Gomez", avatar: null }] }))
+						: Promise.reject(new TypeError(`failed to fetch with ${token}`)),
+		});
+		const source = await down;
+		const failure = await source.simplefinConnect(token).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+		expect(failure).toBeInstanceOf(DataSourceError);
+		expect(String(failure)).toContain("Can't reach the server right now.");
+		expect(String(failure)).not.toContain(token);
+	});
+});
