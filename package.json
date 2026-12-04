@@ -30,6 +30,7 @@
 		"import:compare": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts compare",
 		"import:fixture": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts fixture",
 		"security:check": "node scripts/security-check.mjs",
+		"security:check:public": "node scripts/public-demo-check.mjs",
 		"smoke:local": "node scripts/smoke-local.mjs",
 		"dev:web": "npm run dev -w @home-budget/web",
 		"dev:worker": "npm run dev -w @home-budget/worker",

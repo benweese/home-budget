@@ -10,13 +10,19 @@ runs; only `/api/*` reaches it (`run_worker_first`), other unknown paths get `in
 - The plugin adds `nodejs_compat` during tests even if the config lacks it: keep the flag in `wrangler.jsonc`.
 - Fake timers don't reach the KV / R2 / cache simulators.
 - `wrangler.jsonc` stays local only (`workers_dev: false`, no account ID, no secrets). A deployment uses a generated
-  config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production` writes the gitignored
+  config instead: `npm run config:generate -w @home-budget/worker -- --mode demo|production|public-demo` writes the gitignored
   `wrangler.generated.jsonc` from `D1_DATABASE_ID`, `TEAM_DOMAIN`, `POLICY_AUD` and an optional `CUSTOM_DOMAIN`
   (a `routes` entry; Access must cover that host before the deploy, see `docs/deploy.md`). It also binds the backup
   bucket `BACKUPS`, named per mode, and turns on Workers Issues (logic and refusals in
   `scripts/generate-config-lib.ts`, tests in `scripts/generate-config.test.ts`, a Node project; commands in
   `docs/deploy.md`). Change a fixed part of `wrangler.jsonc` (assets, migrations folder, compatibility, `DB`, `BACKUPS`) and
   the generator's copy together: a test fails when they differ.
+- **Public demo (`--mode public-demo`, ADR 0020):** the generator's third mode writes an assets-only config (no `main`, no bindings,
+  no variables, no cron: a stranger can only be given the built files). Same Worker name as `demo`. It takes only `CUSTOM_DOMAIN`
+  (`workers_dev` is on only without one) and ignores the Access settings. Logic in `scripts/generate-config-lib.ts`
+  (`validatePublicDemo`, `buildPublicDemoConfig`), tests in `scripts/public-demo-config.test.ts` against the fixture
+  `public-demo-config.golden.ts`. Don't add a binding or a variable to it: the deployed site is checked by `npm run security:check:public`
+  (`scripts/public-demo-check-lib.ts`), and docs/deploy.md ("Public demo") lists the steps to take Access off and wipe the old demo.
 - **`/api/*` headers** (`src/index.ts`, on every answer: errors, 404s, 405s, 413s and the 500 included): `Cache-Control: no-store`,
   `Strict-Transport-Security: max-age=63072000; includeSubDomains`, CSP `default-src 'none'; frame-ancestors 'none'`,
   `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, a closed `Permissions-Policy`. No CORS header is ever set.

@@ -10,7 +10,7 @@ import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE } from "./data/index.ts";
-import { checkHealth, statusText, type ApiStatus } from "./health.ts";
+import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { matchRoute, navLinks } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
@@ -113,7 +113,7 @@ export function App() {
 				<p>
 					<a href="https://github.com/benweese/home-budget">Source code</a>
 				</p>
-				<p data-api-status={apiStatus.value}>{statusText[apiStatus.value]}</p>
+				<p data-api-status={apiStatus.value}>{statusLine(apiStatus.value, MOCK_MODE)}</p>
 			</footer>
 		</>
 	);
