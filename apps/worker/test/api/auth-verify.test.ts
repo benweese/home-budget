@@ -253,7 +253,7 @@ describe("deployed sign-in fails closed when its settings are missing or odd", (
 		expect(fetched).toEqual([]);
 	});
 
-	test("with no settings at all, every route but /api/health is 401", async () => {
+	test("with no settings at all, every route but /api/health is 401 (the off dev routes, 404)", async () => {
 		const { API_ROUTES } = await import("../../src/api/access.ts");
 		const token = await accessToken(key, "dev-gomez");
 		for (const route of API_ROUTES) {
@@ -268,7 +268,8 @@ describe("deployed sign-in fails closed when its settings are missing or odd", (
 				headers: { [ACCESS_JWT_HEADER]: token },
 				bindings: { AUTH_MODE: undefined, NOW_OVERRIDE: undefined },
 			});
-			expect(res.status, `${route.method} ${path}`).toBe(401);
+			// The dev routes are off here (no override), so they are a 404 before the login is even read.
+			expect(res.status, `${route.method} ${path}`).toBe(path.startsWith("/api/dev/") ? 404 : 401);
 		}
 		expect(fetched).toEqual([]);
 	});
