@@ -541,6 +541,57 @@ To remove a connection without replacing it, use Disconnect in Settings; it work
 **Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
 the real one. The tests use made-up keys of their own and never touch a network.
 
+## Turn on the bank pull
+
+The hourly job pulls the bank four times a day (03, 09, 15 and 21 in the household's time zone, from Settings) once SimpleFIN is
+connected. Until you do these steps it does nothing: with no connection a pull says "SimpleFIN isn't connected yet" and
+writes nothing. In order, from `apps/worker` unless noted:
+
+1. **Deploy this version of the Worker** (the pull is code, so a redeploy is needed). The generated config already has the
+   hourly Cron Trigger; nothing in it changes.
+
+   ```sh
+   cd apps/worker
+   npm run config:generate -w @home-budget/worker -- --mode demo   # or production; the same values as your last deploy
+   npx wrangler deploy -c wrangler.generated.jsonc
+   ```
+
+2. **Set `SETTINGS_KEY`** if you haven't (the section above): `openssl rand -base64 32`, keep a copy, then
+   `npx wrangler secret put SETTINGS_KEY -c wrangler.generated.jsonc`. It is the one key that seals the connection.
+3. **Connect SimpleFIN.** In SimpleFIN Bridge make a setup token, open the app's Settings, SimpleFIN, paste it, Connect.
+   A token works once: if Connect says it was used, make a new one.
+4. **Accounts.** Settings keeps an Accounts list (checking, savings, trust by last 4). The pull finds each account by its bank
+   id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
+5. **First pull, a dry run.** The import leaves `reconcile_mode` at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
+   records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
+   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (desktop): the last run should say Dry run,
+   "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
+6. **Go live, only once step 5's dry run looks right.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
+   today's date as `YYYY-MM-DD` in the household time zone. This **writes to the live database**:
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+     --command "INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('reconcile_mode', '<today>', 'live', 'Reconcile mode', 'Went live')"
+   ```
+
+   Check it took: `SELECT key, effective_from, value FROM settings WHERE key = 'reconcile_mode'` shows the new row last. The next
+   pull is live: it adds what the bank has and the record lacks, posts what posted, moves unposted entries on behind the
+   bank, and saves the bank's balances (which the day lock and "Checking today" read).
+
+7. **Check the first live pull by hand.** Compare the bank's balance with the app's "In the bank" line, and look at the
+   new entries on the Ledger. If anything looks wrong, set `reconcile_mode` back to `dry-run` (same command, a row with
+   a later date) and tell Claude; a live pull only adds, changes status, amount and day, and rolls unposted entries on, and
+   every change has a `system` line in the audit log under the run's id.
+
+**If a pull fails** the run is recorded (Reconcile page, red), the job's line in the audit log says `failed@pull@...` with a
+short code, and Cloudflare's error list shows a failed invocation. Codes: `key-missing` / `key-invalid` / `unreadable` (the
+secret, above), `needs-relogin` or `revoked` (log in at SimpleFIN Bridge and make a new token), `payment-required`,
+`unreachable`, `bridge-error`, `bad-answer` (SimpleFIN or the network, tried again at the next slot), `bank-error` (the bank
+reported a problem with the checking account, so nothing was reconciled and the window stays where it was, so the next good pull
+backfills), `no-checking` (no account in the answer is the checking account: check the Accounts list) `reconcile-failed` (the pull couldn't be worked out from the bank's answer; nothing changed) and `save-failed` (the
+database refused the pull; nothing changed). None of these holds free text from the bank: a bank error is kept only as a short code
+that passes an allow-list.
+
 ## What is checked, and what isn't
 
 - **Checked by tests:** every refusal above; neither `AUTH_MODE` nor `NOW_OVERRIDE` can appear in a generated file;

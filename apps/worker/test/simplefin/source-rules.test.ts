@@ -22,8 +22,8 @@ describe("where the SimpleFIN secret is touched", () => {
 		expect(filesWith(/\.select\(\)\s*\.from\(\s*(?:t\.)?settings\s*\)/)).toEqual([]);
 	});
 
-	test("the SETTINGS_KEY secret is a binding read in one place (the SimpleFIN routes), never a literal", () => {
-		expect(filesWith(/\.SETTINGS_KEY\b/)).toEqual(["api/routes/admin.ts"]);
+	test("the SETTINGS_KEY secret is a binding read in two places (the SimpleFIN routes and the pull job's body), never a literal", () => {
+		expect(filesWith(/\.SETTINGS_KEY\b/)).toEqual(["api/routes/admin.ts", "jobs/bodies.ts"]);
 		expect(filesWith(/SETTINGS_KEY\s*[:=]\s*["'`]/)).toEqual([]);
 	});
 
