@@ -80,28 +80,30 @@ describe("GET /api/envelope-editor", () => {
 			"eatingout",
 			"fester",
 			"groceries",
-			"halloween",
+			"science",
 			"shopping",
 			"trains",
 		]);
+		// Halloween closed on Nov 2 and its closing week is over (MR-136): archived, so it is in no list.
+		expect(snap.envelopes.find((e) => e.id === "halloween")).toBeUndefined();
 		expect(snap.envelopes.find((e) => e.id === "fester")).toMatchObject({
 			name: "Uncle Fester's gift",
 			tag: "fester",
 			kind: "fund",
 			cadence: "custom",
-			start: "2026-12-01",
+			start: "2026-10-30",
 			end: "2027-01-31",
-			amountCents: 0,
+			amountCents: 25_000,
 			spentCents: 0,
-			leftCents: 0,
-			fund: { putInCents: 0, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
+			leftCents: 25_000,
+			fund: { putInCents: 25_000, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
 			mine: false,
 			madeBy: "Morticia",
 			private: false,
 			closedOn: null,
 			hidden: false,
 		});
-		expect(snap.envelopes.find((e) => e.id === "halloween")?.closedOn).toBe("2026-12-01");
+		expect(snap.envelopes.find((e) => e.id === "science")?.closedOn).toBe("2026-12-01");
 		expect(snap.envelopes.find((e) => e.id === "groceries")).toMatchObject({
 			builtIn: true,
 			cadence: "weekly",
@@ -593,10 +595,10 @@ describe("close and reopen", () => {
 	});
 
 	test("the seeded closed envelope reopens (nothing was spent), and it was never archived", async () => {
-		const res = await change("gomez", "halloween", "reopen", { requestId: requestId(), version: 0 });
+		const res = await change("gomez", "science", "reopen", { requestId: requestId(), version: 0 });
 		expect(envelopeChangeResultSchema.parse(await res.json())).toEqual({ kind: "reopened" });
-		expect((await record("gomez", "halloween")).closedOn).toBeNull();
-		const closeAgain = await change("gomez", "halloween", "close", { requestId: requestId(), version: 1 });
+		expect((await record("gomez", "science")).closedOn).toBeNull();
+		const closeAgain = await change("gomez", "science", "close", { requestId: requestId(), version: 1 });
 		expect(envelopeChangeResultSchema.parse(await closeAgain.json())).toEqual({ kind: "closed" });
 	});
 

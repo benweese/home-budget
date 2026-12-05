@@ -294,7 +294,8 @@ async function fundMoney(
 	if (first !== undefined) return first;
 	const state = await readState(db, clock, viewer);
 	const found = target(state, clock, id, undefined);
-	if (found.kind !== "ok") return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
+	if (found.kind !== "ok")
+		return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
 	const envelope = state.household.envelopes.find((e) => e.id === id);
 	if (envelope === undefined || envelope.cadence.kind !== "custom" || envelope.kind !== "fund") {
 		return { kind: "blocked", message: FUND_ONLY_WORDS };

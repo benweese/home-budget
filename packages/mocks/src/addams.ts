@@ -192,7 +192,7 @@ export const envelopes: readonly Envelope[] = [
 		name: "Uncle Fester's gift",
 		tag: "fester",
 		kind: "fund",
-		cadence: { kind: "custom", start: d("2026-11-05"), end: d("2027-01-31"), cents: 25_000 },
+		cadence: { kind: "custom", start: d("2026-10-30"), end: d("2027-01-31"), cents: 25_000 },
 		private: false,
 		createdBy: "morticia",
 		builtIn: false,
@@ -276,7 +276,7 @@ export const entries: readonly MockEntry[] = [
 	},
 	{
 		// Uncle Fester's gift fund: his $250.00, typed in by hand and tagged to the fund (MR-135). It is already in the bank balance.
-		date: d("2026-11-05"),
+		date: d("2026-10-30"),
 		amountCents: 25_000,
 		note: "Fund deposit #fester",
 		owner: HOUSEHOLD,

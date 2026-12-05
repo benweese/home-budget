@@ -293,7 +293,10 @@ export const entries = sqliteTable(
 	(t) => [
 		check("entries_date", sql`${t.date} IS NOT NULL AND ${isoDate(t.date)} AND ${isoDate(t.scheduledDate)}`),
 		check("entries_posted_on", isoDate(t.postedOn)),
-		check("entries_fund_return", sql`${t.fundReturn} IS NULL OR (${t.fundReturn} = 1 AND ${t.amountCents} < 0)`),
+		check(
+			"entries_fund_return",
+			sql`${t.fundReturn} IS NULL OR (${t.fundReturn} = 1 AND ${t.amountCents} < 0)`,
+		),
 		check(
 			"entries_cents",
 			sql`${wholeCents(t.amountCents)} AND ${wholeCents(t.previousAmountCents)} AND ${wholeCents(t.expectedFinalCents)}`,

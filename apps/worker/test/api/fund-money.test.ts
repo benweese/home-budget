@@ -16,8 +16,8 @@ import { call, refused, seedApi, sql, NOW, type Who } from "./helpers.ts";
 
 seedApi();
 
-// The seed's "today" is Thu 2026-12-03. Uncle Fester's gift is a fund (Dec 1 to Jan 31, expecting $250.00, Morticia's, shared) and
-// nothing has been put into it. The train set is Gomez's private budget. Money here is MR-135 (a fund's tally) and MR-136 (archived).
+// The seed's "today" is Thu 2026-12-03. Uncle Fester's gift is a fund (Oct 30 to Jan 31, expecting $250.00, Morticia's, shared)
+// and the seed holds one $250.00 deposit in it. The train set is Gomez's private budget. Money here is MR-135 (a fund's tally) and MR-136 (archived).
 let made = 0;
 const requestId = (): string => `fund-request-${String(++made).padStart(4, "0")}`;
 const rows = async (query: string): Promise<Record<string, unknown>[]> =>
@@ -97,10 +97,10 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(String(audit.at(0)?.["after"])).not.toMatch(/25000|Uncle/);
 		const row = await fester("gomez");
 		expect(row).toMatchObject({
-			amountCents: 25_000,
+			amountCents: 50_000,
 			spentCents: 0,
-			leftCents: 25_000,
-			fund: { putInCents: 25_000, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
+			leftCents: 50_000,
+			fund: { putInCents: 50_000, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
 		});
 	});
 
@@ -116,12 +116,12 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 		expect(back.kind).toBe("recorded");
 		const before = await fester("gomez");
 		expect(before.fund).toEqual({
-			putInCents: 25_000,
+			putInCents: 50_000,
 			spentCents: 6_400,
 			returnedCents: 5_000,
 			expectedCents: 25_000,
 		});
-		expect(before).toMatchObject({ amountCents: 25_000, spentCents: 11_400, leftCents: 13_600 });
+		expect(before).toMatchObject({ amountCents: 50_000, spentCents: 11_400, leftCents: 38_600 });
 		const returned = await rows(
 			`SELECT amount_cents, fund_return, note FROM entries WHERE id = 'fund-${back.kind === "recorded" ? back.entryId.slice(5) : ""}'`,
 		);
@@ -146,21 +146,21 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 
 	test("a check back can't be more than the fund holds, and nothing is written", async () => {
 		const lines = await rows("SELECT COUNT(*) AS n FROM entries");
-		const result = await money("gomez", "fester", { kind: "return", cents: 13_601 });
+		const result = await money("gomez", "fester", { kind: "return", cents: 38_601 });
 		expect(result).toEqual({
 			kind: "refused",
-			errors: { amount: "The fund holds only $136.00. Give back that much or less." },
+			errors: { amount: "The fund holds only $386.00. Give back that much or less." },
 			first: "amount",
 		});
 		expect(await rows("SELECT COUNT(*) AS n FROM entries")).toEqual(lines);
-		expect((await money("gomez", "fester", { kind: "return", cents: 13_600 })).kind).toBe("recorded");
+		expect((await money("gomez", "fester", { kind: "return", cents: 38_600 })).kind).toBe("recorded");
 		expect((await fester("gomez")).leftCents).toBe(0);
 	});
 
 	test("a day before the fund's first day is refused on its field", async () => {
-		expect(await money("gomez", "fester", { day: "2026-11-30" })).toEqual({
+		expect(await money("gomez", "fester", { day: "2026-10-29" })).toEqual({
 			kind: "refused",
-			errors: { day: "Pick Dec 1, 2026 or later: that is the fund's first day." },
+			errors: { day: "Pick Oct 30, 2026 or later: that is the fund's first day." },
 			first: "day",
 		});
 	});
@@ -267,18 +267,20 @@ describe("an envelope archived by its closing week (MR-136)", () => {
 		);
 	});
 
-	test("the envelope list API leaves it out, even when closed ones are asked for, and for any day", async () => {
+	test("the envelope list API leaves it out, even when closed ones are asked for; a day before it was archived is history", async () => {
 		for (const path of [
-			"/api/envelopes?includeClosed=true&date=2026-10-15",
 			"/api/envelopes?includeClosed=true",
-			"/api/envelopes?date=2026-10-15",
+			"/api/envelopes?includeClosed=true&date=2026-12-15",
 		]) {
 			const text = await (await call(path, { as: "gomez" })).text();
 			expect(text, path).not.toContain('"oldone"');
 		}
-		expect(
-			await (await call("/api/envelopes?includeClosed=true&date=2026-10-15", { as: "gomez" })).text(),
-		).toContain('"recentone"');
+		// Looking back at a day before it was archived is history: it was in the list then.
+		const back = await (
+			await call("/api/envelopes?includeClosed=true&date=2026-10-15", { as: "gomez" })
+		).text();
+		expect(back).toContain('"recentone"');
+		expect(back).toContain('"oldone"');
 	});
 
 	test("reopening, changing or putting money into it is refused in plain words, and nothing is written", async () => {

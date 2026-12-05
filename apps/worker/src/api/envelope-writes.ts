@@ -262,6 +262,7 @@ export async function closeUsedUpEnvelopes(db: Db, clock: Clock): Promise<void> 
 			moves,
 			household.envelopes,
 		);
-		if (summary !== undefined && shouldAutoClose(envelope, summary)) await persistAutoClose(db, envelope.id, clock);
+		if (summary !== undefined && shouldAutoClose(envelope, summary))
+			await persistAutoClose(db, envelope.id, clock);
 	}
 }
