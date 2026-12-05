@@ -42,6 +42,8 @@ export interface MockEntryRecord {
 	readonly recurring?: string;
 	/** The day its schedule said, before a shift moved it. */
 	readonly scheduledDate?: IsoDate;
+	/** The day the bank posted it, once it did. */
+	readonly postedOn?: IsoDate;
 	/** The person who typed it; none for entries from the bank or the forecast. */
 	readonly createdBy?: string;
 }
@@ -55,6 +57,7 @@ interface EntryDetail {
 	readonly merchant?: string;
 	readonly recurring?: string;
 	readonly scheduledDate?: IsoDate;
+	readonly postedOn?: IsoDate;
 	readonly createdBy?: string;
 }
 
@@ -67,6 +70,7 @@ const details = new Map<string, EntryDetail>([
 			source: "bank",
 			confirmed: true,
 			merchant: "Graveside Grocer",
+			postedOn: d("2026-12-01"),
 		},
 	],
 	[
@@ -78,6 +82,8 @@ const details = new Map<string, EntryDetail>([
 			confirmed: true,
 			previousAmountCents: -4_000,
 			merchant: "Hemlock & Co.",
+			// The bank posted it the next day; the typed entry stays on the day it was typed.
+			postedOn: d("2026-12-02"),
 			createdBy: "morticia",
 		},
 	],

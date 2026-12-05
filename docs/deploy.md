@@ -10,6 +10,9 @@ the generator refuses to overwrite a file it didn't write, so it can never repla
 
 ## Two kinds of config
 
+(Three, if you count the [public demo](#public-demo): it has no Access, no database and no Worker code, and is a section
+of its own below.)
+
 - **`apps/worker/wrangler.jsonc`** is for local development and the tests only: a stub login (`AUTH_MODE=stub`), the
   `X-Now` clock override (`NOW_OVERRIDE=allowed`) and a placeholder database. It stays free of account ids and
   secrets, and it is never used to deploy.
@@ -195,6 +198,103 @@ the placeholders they are: type your own values on your own computer.
 
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
+
+## Public demo
+
+The demo above (`--mode demo`) sits behind Cloudflare Access, talks to a real D1 database and links a real person's
+login to a made-up household. That is fine for trying the stack, and wrong for strangers: the database holds that login,
+the Worker holds a backup and SimpleFIN code, and every one of those is something to defend. The **public demo** is the
+other answer: take everything away, so there is nothing to defend.
+
+`--mode public-demo` writes an **assets-only** config: the built files in `apps/web/dist` and nothing else. No Worker code
+runs (there is no `main`), and the config has no database, bucket, Cron Trigger, variable or secret, so a visitor can only
+ever be given a file. The files are the default (mock) build: the made-up Addams household, "Log in as Gomez" and "Log in
+as Morticia" buttons (the visitor picks who they are; nobody is signed in), and every change a visitor makes lives in
+their own browser tab and is gone on reload. Nothing is sent anywhere, so nothing can be stored, abused or leaked.
+
+| A stranger asks for…                             | What happens                                                                        |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| a page or a file                                 | the built file (an unknown address gets the app's home page, the app routes itself) |
+| `/api/...` (the real app's API)                  | a 404 or the app's home page, never data: no Worker is there to answer it           |
+| adding, undoing, moving money, a SimpleFIN token | happens in the tab only (the in-memory demo); nothing leaves the browser            |
+| a cookie, a login, an account                    | none is set or needed                                                               |
+
+The Worker's name is the same as the Access-protected demo's (`home-budget-demo`), so one deploy replaces that Worker: its
+code, database binding, backup bucket binding and hourly trigger go (the config lists an empty schedule on purpose: Wrangler leaves a Worker's schedules alone when none is listed), and the files stay. Its **secrets stay** (Wrangler keeps them across a deploy), which is why step 6 deletes them. Only the demo can be switched this
+way; `--mode production` is untouched.
+
+### Put the demo up for everyone
+
+Use `<demo host>` for the hostname you want (`CUSTOM_DOMAIN` is optional: without it the demo stays on its `workers.dev`
+address). Run these on your own computer, from the repository root.
+
+1. Build the demo files. Plain build, **never** `VITE_DATA_SOURCE=api` (that build looks for a server that isn't there):
+
+   ```sh
+   npm run app:build
+   ```
+
+2. Write the config. It needs no database id, team name or audience tag; if they are set in your shell they are ignored:
+
+   ```sh
+   CUSTOM_DOMAIN=<demo host> npm run config:generate -w @home-budget/worker -- --mode public-demo
+   ```
+
+3. Deploy it:
+
+   ```sh
+   cd apps/worker
+   npx wrangler deploy -c wrangler.generated.jsonc
+   ```
+
+   Wrangler may ask you to confirm that bindings and the trigger are being removed: yes, that is the point. (Checked here:
+   `wrangler deploy --dry-run` reads the file and finds no bindings, and `wrangler dev` serves it. **Unconfirmed:** a real
+   deploy over a Worker that had code, a database and a trigger.) If Access still covers the host, visitors still meet a
+   login until step 4.
+
+4. Take Cloudflare Access off the demo only: Zero Trust, Access controls, Applications, the demo's application. Remove
+   the Worker's and the demo host's destinations, or delete the application (it is the only one that covered the demo).
+   Never touch the production Worker's application. Do this **after** step 3, so no moment exists where the old API
+   and an open door are both there.
+
+5. Check it as a stranger. Open `https://<demo host>` in a private window: ✅ the page opens with no login, ✅ the footer
+   reads "Demo: nothing you do here is saved." Then:
+
+   ```sh
+   npm run security:check:public -- https://<demo host>
+   ```
+
+   ✅ Every line `PASS` and `RESULT: PASS (21 of 21 checks)`. A `FAIL` line says in words what it saw: "Access is still
+   in front" means step 4 isn't done; "API build" means step 1 used the wrong build. The check sends GET requests only,
+   with no cookie or token, and never prints a body.
+
+6. Wipe what the old demo kept. None of it is reachable any more, but it still exists in your account, and it holds the
+   login you linked in step 12 of "Deploy the demo":
+
+   - the D1 database: `npx wrangler d1 delete home-budget-demo`
+   - the backup bucket: empty it, then `npx wrangler r2 bucket delete home-budget-demo-backups` (the dashboard's R2 page can
+     empty it in one go)
+   - the Worker's secrets, if you set them: `npx wrangler secret delete BACKUP_KEY --name home-budget-demo`, and the same
+     for `SETTINGS_KEY` (**unconfirmed** on a Worker that no longer has code; the dashboard's Worker settings can delete a secret too)
+   - the Access application and its policies (the allowed emails are in the policy), if step 4 left it in place
+
+   Access's own sign-in logs are Cloudflare's and expire there; this repository can't delete them.
+
+7. Optional, at the Cloudflare edge (a WAF rule can't be written here): ✅ Always Use HTTPS on, ✅ minimum TLS 1.2, and a
+   rate limiting rule on the demo host for one visitor's requests per minute. Files are served by Cloudflare without
+   running any code, so there is no compute for a visitor to run up; the rule only caps how hard one address can hammer
+   it. (Plan limits for rate limiting rules: not checked.)
+
+To go back to the Access-protected demo, run "Deploy the demo" again from step 2 (the database and bucket were deleted in
+step 6, so they need creating again).
+
+### What the public demo does not do
+
+- It does not prove the API, the database, the backup or the Access login work: nothing runs them. Use the Access-protected
+  demo for that, before production. The two use the same Worker name, so only one is deployed at a time.
+- It does not hide the source: the repository is public and the built files carry source maps.
+- Search engines may index it (no `noindex` is sent, except on `/gallery`). To stop that, add `X-Robots-Tag: noindex` to `/*` in
+  `apps/web/public/_headers` (the production app is behind Access anyway).
 
 ## Check the deployed site
 

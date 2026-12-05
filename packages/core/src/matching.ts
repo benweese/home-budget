@@ -6,6 +6,7 @@
  * kinds.
  */
 
+import { daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import type { OwnerId } from "./owners.ts";
 
 /** Money moving between the household's own pots or people. The list is fixed; only labels change. */
@@ -148,6 +149,26 @@ export function debitMonthDay(
 		.find((phrase) => phrase.every((word, i) => lower.at(i) === word));
 	const m = lead ? /^(\d{1,2})\/(\d{1,2})$/.exec(t[lead.length] ?? "") : null;
 	return m ? { month: Number(m[1]), day: Number(m[2]) } : undefined;
+}
+
+/**
+ * The day a debit-card line says it was bought ("<lead> MM/DD …"): in the posted day's year, or the year before
+ * when that would be after the posted day (bought Dec 31, posted Jan 4). Undefined when the line has no debit date
+ * or the day doesn't exist in that year. Used to find an entry typed on the purchase day; it never decides where a
+ * posted line is placed.
+ */
+export function purchaseDate(line: string, posted: IsoDate, words: BankLineWords): IsoDate | undefined {
+	const md = debitMonthDay(line, words);
+	if (!md) return undefined;
+	const year = Number(posted.slice(0, 4));
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	const on = (y: number): IsoDate | undefined => {
+		const text = `${String(y)}-${pad(md.month)}-${pad(md.day)}`;
+		return isIsoDate(text) ? text : undefined;
+	};
+	const sameYear = on(year);
+	if (sameYear === undefined) return undefined;
+	return daysBetween(sameYear, posted) >= 0 ? sameYear : on(year - 1);
 }
 
 /** The card's last four digits at the end of a line ("<card word> 1234"), or undefined. */

@@ -21,3 +21,15 @@ export const statusText: Record<ApiStatus, string> = {
 	ok: "Connected",
 	unavailable: "Can't reach the server right now",
 };
+
+/** What the demo says when no server answers: that is how the public demo is built (the files only), not a fault. */
+export const DEMO_NO_SERVER_TEXT = "Demo: nothing you do here is saved.";
+
+/**
+ * The footer's line. On the demo (mock) build a missing server is normal: the public demo is served as files only, with no
+ * Worker behind it, so "Can't reach the server" would read as a fault on a page that is working. Every other state, and every
+ * other build, says what `statusText` says (a demo run next to a Worker still reads "Connected").
+ */
+export function statusLine(status: ApiStatus, demo: boolean): string {
+	return demo && status === "unavailable" ? DEMO_NO_SERVER_TEXT : statusText[status];
+}

@@ -109,7 +109,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const is2xx = (status: number): boolean => status >= 200 && status < 300;
 
 /** True for Access's own hosts, or its login path on the site itself. */
-function isAccessLocation(location: string, origin: string): boolean {
+export function isAccessLocation(location: string, origin: string): boolean {
 	let url: URL;
 	try {
 		url = new URL(location, origin);
@@ -233,15 +233,15 @@ async function probe(
 // ---------------------------------------------------------------------------------------------------------------
 // The security headers
 
-type HeaderProblem = string | undefined;
+export type HeaderProblem = string | undefined;
 
-const tokens = (value: string, separator: string): string[] =>
+export const tokens = (value: string, separator: string): string[] =>
 	value
 		.split(separator)
 		.map((part) => part.trim().toLowerCase())
 		.filter((part) => part !== "");
 
-function hsts(value: string): HeaderProblem {
+export function hsts(value: string): HeaderProblem {
 	const directives = tokens(value, ";");
 	const age = directives
 		.map((d) => /^max-age=(\d+)$/.exec(d)?.at(1))
@@ -262,7 +262,7 @@ function csp(value: string): HeaderProblem {
 	return undefined;
 }
 
-function permissions(value: string): HeaderProblem {
+export function permissions(value: string): HeaderProblem {
 	const features = tokens(value, ",").map((f) => f.replaceAll(" ", ""));
 	for (const feature of ["camera", "microphone", "geolocation"]) {
 		if (!features.includes(`${feature}=()`)) return `${feature} is not switched off in "${value}"`;
