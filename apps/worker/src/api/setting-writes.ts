@@ -108,7 +108,7 @@ export async function persistSetting(db: Db, write: SettingWrite): Promise<boole
 			},
 			sql`${unchanged} AND ${unseen}`,
 		),
-		// Columns in table order: key, effective_from, value, label, notes, sealed_value (never set here).
+		// Columns in table order: key, effective_from, value, label, notes, then the sealed column (NULL, never set here).
 		db
 			.insert(t.settings)
 			.select(sql`SELECT ${key}, ${day}, ${value}, ${label}, '', NULL WHERE ${lineWritten}`)

@@ -117,7 +117,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes and the Aliases page's save / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes, the Aliases page's save / remove and the Settings editor's save, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -231,6 +231,13 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Writes** run core's `aliasFormCheck` on the Worker's own rows (a refusal is a 200 answer, nothing written; an edit of a row that isn't active is `gone`), then persist in one `db.batch` with one audit line (table `aliases`; `before` / `after` hold the fields, `after` also the request id, what was asked and the answer).
   A new row's id is `alias-req-<requestId>` (the guard trigger refuses a second insert, the route answers from the first); a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person, another row or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted. A refusal or `gone` is not kept, so the same id can be pressed again.
 - Tests: `test/api/aliases.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
+
+## Settings editor (`api/settings-data.ts`, `api/setting-writes.ts`, `api/routes/admin.ts`; `docs/settings-page.md`, MR-119)
+
+- **Routes (Admin only, 403 before the body is read):** `GET /api/settings/snapshot` → core's `SettingsSnapshot` (through `settingsSnapshotSchema`), `PUT /api/settings/:key` (body `SettingSaveBody`) → `saved` | `refused` | `stale` | `confirm` | `unknown`. The old `GET /api/settings` list stays and still returns raw rows (the phone included, Admin only).
+- **One loader** (`loadSettingsSnapshot`) feeds the read and the write's re-check. It leaves out `SIMPLEFIN_KEY` (the sealed row), reads only catalog keys, and masks the admin's phone through core's `settingRecordOf`. People offered: those with a role.
+- **Writes** run core's `settingFormCheck` on the Worker's own rows. Going live answers `{ kind: "confirm" }` unless the body has `confirmed: true`. Persisting is a plain INSERT (never replace or upsert): a guarded audit line first (table `settings`, record `<key>@<day>`, carrying the request id, the request and the answer; the phone's line says only that it changed and its fingerprint leaves the value out), then the row inserted only while that line exists. Both are guarded on the key's version (`<rows>@<newest day>`), so a lost race writes nothing and answers `stale`. A repeat gets the first answer; another person or other changes under the same id is a 409.
+- Tests: `test/api/settings.test.ts`, and the API source's cases in `test/api/data-source-contract.test.ts`.
 
 ## The Lynx Ledger (`api/routes/ledger.ts`, `api/ledger-writes.ts`, `docs/ledger-page.md`, ADR 0020)
 

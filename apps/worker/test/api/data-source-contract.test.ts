@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
-import { ALIAS_GONE_WORDS, aliasesSnapshotSchema, dashboardSnapshotSchema } from "@home-budget/core/wire";
+import {
+	ALIAS_GONE_WORDS,
+	aliasesSnapshotSchema,
+	dashboardSnapshotSchema,
+	settingsSnapshotSchema,
+} from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
@@ -611,5 +616,117 @@ describe("the API source: the Aliases page", () => {
 				requestId: "contract-gone-0002",
 			}),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Settings editor's two calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-settings.test.ts`), so the two answer alike.
+describe("the API source: the Settings editor", () => {
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+	const stamp = async (source: DataSource, key: string): Promise<string> =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.version ?? "";
+	const press = async (
+		source: DataSource,
+		key: string,
+		over: {
+			value?: string;
+			effectiveFrom?: string;
+			expected?: string;
+			requestId: string;
+			confirmed?: boolean;
+		},
+	) =>
+		source.saveSetting(key, {
+			value: over.value ?? "600",
+			effectiveFrom: over.effectiveFrom ?? "2026-12-03",
+			expected: over.expected ?? (await stamp(source, key)),
+			requestId: over.requestId,
+			...(over.confirmed === undefined ? {} : { confirmed: over.confirmed }),
+		});
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.settingsSnapshot();
+		expect(settingsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(JSON.stringify(snapshot)).not.toContain("555");
+		const member = await open("morticia");
+		const body = { requestId: "contract-set-0001", value: "1", effectiveFrom: "2026-12-03", expected: "x" };
+		for (const call of [() => member.settingsSnapshot(), () => member.saveSetting("cushion", body)]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("a good save adds a new row (the same request id is the same answer and writes once)", async () => {
+		const source = await open("gomez");
+		const before = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
+		const first = await press(source, "escrow", { value: "$1,600", requestId: "contract-set-0002" });
+		expect(first).toEqual({ kind: "saved", key: "escrow", effectiveFrom: "2026-12-03" });
+		expect(
+			await press(source, "escrow", {
+				value: "$1,600",
+				requestId: "contract-set-0002",
+				expected: "1@2026-01-01",
+			}),
+		).toEqual(first);
+		const after = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
+		expect(after.slice(0, before.length)).toEqual(before);
+		expect(after.at(-1)).toMatchObject({ effectiveFrom: "2026-12-03", value: "160000" });
+		expect(after).toHaveLength(before.length + 1);
+	});
+
+	it("refuses a day that has gone by, a blank, a stale stamp and an unknown or sealed key, writing nothing", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.settingsSnapshot();
+		expect(
+			await press(source, "cushion", { effectiveFrom: "2026-12-02", requestId: "contract-set-0003" }),
+		).toMatchObject({
+			kind: "refused",
+			first: "effectiveFrom",
+		});
+		expect(await press(source, "cushion", { value: "", requestId: "contract-set-0004" })).toMatchObject({
+			kind: "refused",
+			first: "value",
+		});
+		expect(
+			await press(source, "cushion", { expected: "0@none", requestId: "contract-set-0005" }),
+		).toMatchObject({
+			kind: "stale",
+		});
+		for (const key of ["nonsense", "simplefin_access"]) {
+			expect(
+				await press(source, key, { expected: "0@none", requestId: `contract-set-${key}` }),
+			).toMatchObject({
+				kind: "unknown",
+			});
+		}
+		expect(await source.settingsSnapshot()).toEqual(snapshot);
+	});
+
+	it("going live asks first and holds to it", async () => {
+		const source = await open("gomez");
+		expect(
+			await press(source, "reconcile_mode", { value: "live", requestId: "contract-set-0006" }),
+		).toMatchObject({
+			kind: "confirm",
+			confirm: { title: "Turn on live bank writes?" },
+		});
+		const rows = async () =>
+			(await source.settingsSnapshot()).settings.find((s) => s.key === "reconcile_mode")?.rows.length;
+		const count = await rows();
+		expect(
+			await press(source, "reconcile_mode", {
+				value: "live",
+				requestId: "contract-set-0007",
+				confirmed: true,
+			}),
+		).toMatchObject({ kind: "saved" });
+		expect(await rows()).toBe((count ?? 0) + 1);
 	});
 });
