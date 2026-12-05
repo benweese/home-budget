@@ -42,7 +42,7 @@ part of WCAG, so nothing here is described as "compliant".
 
 - No animations or motion (loading is a plain "Loading…" line).
 - Targets at least 44×44 px, generous spacing.
-- No gestures, nothing that depends on sound, and nothing that needs a drag. A drag is only ever a shortcut for something that also works with a keyboard and with single taps (WCAG 2.2 SC 2.5.7): the Lynx Ledger's drag-to-another-day has Shift with the left or right arrow and the edit form's Which day? field ([ADR 0023](./adr/0023-moving-by-drag-and-key)). The drop sign is an outline, not motion; a move is said in words on the status line, with Undo.
+- No gestures, nothing that depends on sound, and nothing that needs a drag. A drag is only ever a shortcut for something that also works with a keyboard and with single taps (WCAG 2.2 SC 2.5.7): the Lynx Ledger's drag-to-another-day has Shift with the left or right arrow and the edit form's Which day? field, and the dashboard's rearrange mode has Move up and Move down buttons on each card's bar ([ADR 0023](./adr/0023-moving-by-drag-and-key)). The drop sign is an outline, not motion; a move is said in words on the status line (the Ledger's with Undo; the dashboard's is saved at once and Back to the usual order undoes it).
 - Every input has a visible label; native HTML controls first (native selects). A hint sits under the field, in small muted text, and is read with the field (`aria-describedby`), then the error.
 - A choice between a few options is a group of native radios drawn as outlined pills of at least 44px; the chosen one has a brand outline and a ring with a dot (never colour alone).
 - Visible focus; full keyboard use (iPad keyboard and desktop).

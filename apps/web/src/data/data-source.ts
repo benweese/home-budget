@@ -8,6 +8,7 @@
 
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
+	MovableWidgetId,
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
@@ -167,6 +168,11 @@ export interface DataSource {
 	 * {@link DataSourceError} when the data can't be read. Both pages read one store: a charge added from either shows in both.
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;
+	/**
+	 * Saves the signed-in person's own order of the dashboard's cards (MR-120); an empty list puts the app's own order back.
+	 * Only their snapshot shows it. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	saveDashboardOrder(order: readonly MovableWidgetId[]): Promise<void>;
 	/**
 	 * Everything the Lynx Ledger reads, as plain JSON: the dashboard's snapshot plus the facts about each entry (who made it,
 	 * Private, confirmed by the bank). Another person's Private descriptions are already withheld (core's `redactLedgerFor`).
