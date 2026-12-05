@@ -382,6 +382,8 @@ export function reserveHoldDay(
 ): IsoDate | undefined {
 	if (envelope.cadence.kind === "custom") return compareDates(period.start, today) < 0 ? today : period.start;
 	const friday = addDays(period.start, (FRIDAY - weekday(period.start) + 7) % 7);
+	// The clamp to the period's end is for a period no Friday falls in; every real weekly period (seven days, or the
+	// eight-day bridge) holds one, so it is a guard for hand-made periods, never reached from the calendar.
 	const day = compareDates(friday, period.end) > 0 ? period.end : friday;
 	return compareDates(day, today) < 0 ? undefined : day;
 }

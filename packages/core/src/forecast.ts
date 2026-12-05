@@ -11,10 +11,13 @@
  *   already stands for (the entry names the item and the scheduled date, so a rolled entry still counts once).
  *   A set-aside item takes its amount from the `set_aside` setting in force on the day it's paid (after the
  *   shift), not from the item and not on its scheduled date.
- * - **Envelope reserves** ({@link envelopeReserve}): each period's reserve lands on the period's first day, or
- *   today when that day has passed. It holds what's left as of today (charges dated after today don't reduce
- *   it), so a planned charge dated later this week or in a future week counts on top of the reserve: the
- *   forecast leans cautious there, as the Sheet's placeholders did.
+ * - **Envelope reserves** ({@link envelopeReserve}): a weekly period's reserve lands on the week's first Friday on
+ *   or after its first day ({@link reserveHoldDay}), and nothing once that Friday has passed; a custom or fund
+ *   envelope's lands on its start day, or today when that has passed. It holds what's left as of today (a Planned
+ *   charge dated after today doesn't reduce it), so a planned charge dated later this week or in a future week
+ *   counts on top of the reserve: the forecast leans cautious there, as the Sheet's placeholders did. A Charged or
+ *   Pending line the bank pull rolled forward counts through its `spendDay`: the day it was spent, so it is in the
+ *   week it was spent in and the reserve is not held for it a second time.
  *
  * The result carries the balances in the shape the spend check reads ({@link DailyBalance}) and the mortgage
  * facts it needs, so `checkCashFlow` runs over it unchanged.
@@ -264,8 +267,8 @@ export function buildForecast(input: ForecastInput): Forecast {
 
 	const entriesIndex = entriesByDate(input.entries);
 	for (const envelope of input.envelopes) {
-		const periods =
-			envelope.cadence.kind === "custom" ? [envelope.cadence.start] : weekStarts(addDays(today, -7), last);
+		// From the week holding today: an earlier week's Friday has passed, so it holds nothing.
+		const periods = envelope.cadence.kind === "custom" ? [envelope.cadence.start] : weekStarts(today, last);
 		for (const date of periods) {
 			const summary = envelopeSummaryIn(envelope, date, today, entriesIndex, input.moves, input.envelopes);
 			if (!summary) continue;
