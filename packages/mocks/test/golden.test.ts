@@ -777,18 +777,18 @@ describe("Forecast, verdict and freshness", () => {
 
 	rule(
 		"MR-100",
-		"Dec 3 ends at $5,213.40 from the bank's $6,124.00; the series runs 90 days to Mar 2",
+		"Dec 3 ends at $5,447.50 from the bank's $6,124.00; the series runs 90 days to Mar 2",
 		() => {
 			const forecast = buildForecast(forecastInput);
 			expect(forecast.days).toHaveLength(90);
 			expect([forecast.days.at(0)?.date, forecast.last]).toEqual(["2026-12-03", "2027-03-02"]);
-			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the envelopes' reserves (127.60, 58.00,
-			// 48.50, 271.00 and 250.00 dollars).
+			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the custom envelopes' reserves (271.00 and
+			// 250.00 dollars). The weekly envelopes' money (127.60, 58.00 and 48.50 left) is held on the week's Friday,
+			// Dec 4, not today.
 			expect(forecast.openingCents).toBe(612_400);
-			expect(forecast.days.at(0)?.endingCents).toBe(
-				612_400 - 2_650 - 12_900 - 12_760 - 5_800 - 4_850 - 27_100 - 25_000,
-			);
-			expect(forecast.days.at(0)?.endingCents).toBe(521_340);
+			expect(forecast.days.at(0)?.endingCents).toBe(612_400 - 2_650 - 12_900 - 27_100 - 25_000);
+			expect(forecast.days.at(0)?.endingCents).toBe(544_750);
+			expect(forecast.days.at(1)?.endingCents).toBe(544_750 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
 		},
 	);
 
@@ -1177,10 +1177,10 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 
 	rule(
 		"MR-108",
-		"today ends at $907.40; exactly $500.00 is at the cushion, a cent less is under, a cent below zero is red",
+		"today ends at $1,089.90; exactly $500.00 is at the cushion, a cent less is under, a cent below zero is red",
 		() => {
 			const v = ledgerView(gomez, demoNow);
-			expect(v.header.checking).toMatchObject({ text: "$907.40", tone: "ok", words: "Above the cushion" });
+			expect(v.header.checking).toMatchObject({ text: "$1,089.90", tone: "ok", words: "Above the cushion" });
 			expect(ledgerBalance(50_000, 50_000)).toMatchObject({ tone: "ok", words: "At the cushion" });
 			expect(ledgerBalance(49_999, 50_000)).toMatchObject({ tone: "under", words: "Under the cushion" });
 			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "-$0.01" });
@@ -1235,23 +1235,20 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 
 	rule(
 		"MR-110",
-		"three yellow days; a roof repair makes seventeen days in seventeen columns and some are below zero (red); an empty ledger has none",
+		"one yellow day; a roof repair makes eleven days in eleven columns and some are below zero (red); an empty ledger has none",
 		() => {
 			const { danger } = ledgerView(gomez, demoNow);
 			expect(danger.tone).toBe("yellow");
-			expect(danger.items.map((i) => i.text)).toEqual([
-				"Mon Dec 14: $364.95 (under the cushion)",
-				"Thu Jan 14: $266.85 (under the cushion)",
-				"Thu Feb 11: $473.75 (under the cushion)",
-			]);
-			const jump = ledgerDangerJump(danger, d("2026-12-14"));
-			expect(jump?.item.announcement).toBe(
-				"Danger zone 2 of 3: Thu Jan 14. End of day $266.85, $233.15 under the cushion.",
-			);
+			// The Thursdays before a Friday no longer hold that week's envelope money, so Jan 14 and Feb 11 stay above the cushion.
+			expect(danger.items.map((i) => i.text)).toEqual(["Mon Dec 14: $364.95 (under the cushion)"]);
 			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
+			const jump = ledgerDangerJump(red, d("2026-12-14"));
+			expect(jump?.item.announcement).toBe(
+				"Danger zone 5 of 11: Mon Dec 28. End of day $353.40, $146.60 under the cushion.",
+			);
 			expect(red.tone).toBe("red");
-			expect(red.items).toHaveLength(17);
-			expect(red.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
+			expect(red.items).toHaveLength(11);
+			expect(red.headline).toBe("11 days under the $500.00 cushion, at least one below zero");
 			// The weekend ahead keeps its days apart: each is its own column and its own item.
 			expect(
 				red.items

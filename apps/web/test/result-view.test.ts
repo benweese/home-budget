@@ -36,7 +36,7 @@ describe("resultView", () => {
 	});
 
 	it("No is bad, and Add it asks first", () => {
-		const locked = answer(base, { amountCents: 4_800_00, note: "shoes", date: "2026-12-03" });
+		const locked = answer(base, { amountCents: 5_000_00, note: "shoes", date: "2026-12-03" });
 		const view = resultView(locked, { kind: "open" });
 		expect(view).toMatchObject({ tone: "bad", icon: "cross", confirmFirst: true });
 	});
