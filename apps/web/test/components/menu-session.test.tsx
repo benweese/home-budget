@@ -66,10 +66,14 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 	const root = await openShell("/spend");
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
 	control.failing = false;
+	// The demo's login button can show its name a moment before the shell's own retry lands, so wait for the quiet
+	// line to go as well: it clears when the session read arrives, which is what the menu below depends on.
 	await expect
-		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 6000 })
-		.toBe("Logged in as Gomez");
-	expect(root.querySelector(".site-person-note")).toBeNull();
+		.poll(
+			() => [root.querySelector(".site-person button")?.textContent, root.querySelector(".site-person-note")],
+			{ timeout: 6000 },
+		)
+		.toEqual(["Logged in as Gomez", null]);
 	await page.getByText("Menu", { exact: true }).click();
 	expect(menuTexts(root)).toEqual([
 		"Dashboard",
