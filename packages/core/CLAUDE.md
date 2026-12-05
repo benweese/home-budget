@@ -117,8 +117,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   reason) and the navigation with its limits. A `LedgerSnapshot` is a `DashboardSnapshot` plus `entryFacts` (per-entry
   owner, private, locked-by-bank, was-amount, bank id), kept beside the forecast entries. `redactLedgerFor(snapshot, viewerId)`
   withholds another person's private notes (the server does it; the view also hides them defensively). The day lock is
-  `isLockedDay` plus no unplaced recurring lines; the bank-match is the one seam, `bankBalanceForDayLock` in
-  `ledger-columns.ts`. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. `checkLedgerFields`
+  `isLockedDay` plus no unplaced recurring lines; the bank's balance for the day is `bankBalanceForDayLock` in
+  `ledger-columns.ts` (today's posted balance less the bank's own Posted lines after the day; none after today, so a
+  future day never locks). The Worker's day lock (`lockedDays`) is the same rule: change both together. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. `checkLedgerFields`
   (ledger-add.ts) is the one field check the add and edit forms share. `ledger-edit.ts` is edit, Private and remove:
   `ledgerEditForm(snapshot, entryId, now)` is the form as words (mode open / locked / withheld, title, facts, the reason
   banner, each field's hint and whether it is open, the Remove block); `ledgerEditCheck`, `ledgerPrivateCheck` and

@@ -1232,7 +1232,9 @@ export function Gallery() {
 					);
 				})}
 				{LEDGER_EDIT_STATES.map(([which, title]) => {
-					const { view, form, adminName } = galleryLedger("default");
+					const { view, form, adminName } = galleryLedger(
+						which === "posted-by-hand" ? "hand-set" : "default",
+					);
 					const edit = galleryEdit(which);
 					return (
 						<State key={which} title={title}>
