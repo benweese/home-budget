@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RECONCILE_ACTIONS } from "@home-budget/core";
-import { aliasesSnapshot, demoNow } from "@home-budget/mocks";
+import { aliasesSnapshot, demoNow, settingsSnapshot } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
@@ -752,6 +752,106 @@ describe("the Aliases page", () => {
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
 		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Settings editor", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = settingsSnapshot("list");
+	const body = {
+		requestId: "press-setting-0001",
+		value: "600",
+		effectiveFrom: "2026-12-20",
+		expected: "2@2026-01-01",
+	} as const;
+
+	it("reads GET /api/settings/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).settingsSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/settings/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Settings snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ settings: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.settingsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save PUTs exactly the form's fields to the key's own route, with the key URL-encoded, and reads saved", async () => {
+		const answer = { kind: "saved", key: "cushion", effectiveFrom: "2026-12-20" };
+		const server = admin(() => json(answer));
+		const source = await server.open();
+		expect(await source.saveSetting("cushion", body)).toEqual(answer);
+		expect(await source.saveSetting("a/../b", { ...body, confirmed: true })).toEqual(answer);
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/settings/cushion", body },
+			{ method: "PUT", path: "/api/settings/a%2F..%2Fb", body: { ...body, confirmed: true } },
+		]);
+	});
+
+	it("nothing stray rides along with a save", async () => {
+		const server = admin(() => json({ kind: "stale", message: "Changed." }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveSetting("cushion", withStray);
+		expect(server.calls.at(0)?.body).toEqual(body);
+	});
+
+	it("every answer a save can give is an answer with the server's words, not an error", async () => {
+		const answers = [
+			{ kind: "refused", errors: { value: "Enter a value." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveSetting("cushion", body)).toEqual(answer);
+		}
+	});
+
+	it("an odd save answer (an unknown field, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "value" },
+			{ kind: "saved", key: "cushion", effectiveFrom: "soon" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveSetting("cushion", body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can see or change Settings." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [() => source.settingsSnapshot(), () => source.saveSetting("cushion", body)]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can see or change Settings.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words, and no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveSetting("cushion", body)).rejects.toMatchObject({
+			status: 409,
+			code: "conflict",
+		});
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [() => down.settingsSnapshot(), () => down.saveSetting("cushion", body)]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
 	});

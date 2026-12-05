@@ -1,0 +1,255 @@
+/**
+ * The Settings editor's states for `/gallery`: each is the pure `ValuesView` on made-up data (made-up rows and a few made-up changes). The admin's number in these states is made up and built from parts, and only ever shown masked.
+ */
+
+import type { ComponentChildren } from "preact";
+import {
+	parseIsoDate,
+	settingFormCheck,
+	settingFormStart,
+	settingsPage,
+	settingsSnapshotOf,
+	type SettingsSnapshot,
+} from "@home-budget/core";
+import { ValuesView, type ValuesUi } from "./pages/settings/ValuesEditor.tsx";
+import { VALUES_WORDS as W } from "./pages/settings/values-words.ts";
+
+// The rows are made up here, in the gallery's own file: the gallery ships in every build, so it never reads the mocks package.
+const row = (key: string, value: string, from = "2026-01-01") => ({
+	key,
+	effectiveFrom: parseIsoDate(from),
+	value,
+	label: key,
+});
+/** The rows a household that has set only what the app needs has. */
+const requiredRows = () => [
+	row("time_zone", "America/New_York"),
+	row("cushion", "50000"),
+	row("escrow", "150000"),
+	row("family_loan_owed", "0"),
+	row("mortgage_words", '["mortgage"]'),
+	row("paycheck_words", '["payroll"]'),
+	row("virtual_card_owner", "gomez"),
+	row("reconcile_mode", "dry-run"),
+	row("roll_cap_days", "3"),
+	row("bank_virtual_card_start", "VCX"),
+	row("bank_virtual_card_marker", "VCARDCO"),
+	row("bank_debit_leads", '["Purchase authorized on"]'),
+	row("bank_card_word", "Card"),
+	row("bank_place_codes", '["NJ"]'),
+	row("bank_transfer_words", '["transfer"]'),
+];
+/** A made-up number built from parts, so no number-shaped run sits in the source. */
+const PHONE = ["+1", "555", "010", "0199"].join("");
+const snapshotOf = (rows: ReturnType<typeof requiredRows>): SettingsSnapshot =>
+	settingsSnapshotOf({
+		today: parseIsoDate("2026-12-03"),
+		timeZone: "America/New_York",
+		people: [
+			{ value: "gomez", label: "Gomez" },
+			{ value: "morticia", label: "Morticia" },
+		],
+		rows,
+	});
+const usualRows = () => [
+	row("cushion", "40000", "2025-09-01"),
+	...requiredRows(),
+	row("set_aside", "20000"),
+	row("add_sanity_cap", "10000000"),
+	row("admin_phone", PHONE),
+];
+
+const LIST = snapshotOf(usualRows());
+const BARE = snapshotOf(requiredRows());
+const SCHEDULED = snapshotOf([
+	...usualRows(),
+	row("cushion", "60000", "2026-12-20"),
+	row("job_pull_hours", "[3,9,15,21]", "2026-12-10"),
+	row("reconcile_mode", "live", "2027-01-04"),
+]);
+
+const UI: ValuesUi = {
+	editing: undefined,
+	form: { value: "", effectiveFrom: "" },
+	errors: {},
+	preview: undefined,
+	saving: false,
+	confirming: undefined,
+	notice: undefined,
+	stale: false,
+	onChange: () => {},
+	onField: () => {},
+	onSave: () => {},
+	onCancel: () => {},
+	onConfirmYes: () => {},
+	onConfirmNo: () => {},
+	onRefresh: () => {},
+};
+const FOCUS = { id: "status", seq: 0 } as const;
+
+/** The editor in one state: `snapshot` is the rows, `ui` what is typed and said. */
+function view(snapshot: SettingsSnapshot, ui: Partial<ValuesUi> = {}): ComponentChildren {
+	return (
+		<ValuesView
+			state="ready"
+			message=""
+			view={settingsPage(snapshot)}
+			ui={{ ...UI, ...ui }}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>
+	);
+}
+
+/** A change open for `key` with `value` typed on `day` (today when none): the form, its mistakes or its preview, as core words them. */
+function editor(
+	snapshot: SettingsSnapshot,
+	key: string,
+	value: string,
+	extra: Partial<ValuesUi> = {},
+	day?: string,
+): ComponentChildren {
+	const start = settingFormStart(snapshot, key);
+	if (start === undefined) throw new Error(`no form for ${key}`);
+	const input = { ...start, value, ...(day === undefined ? {} : { effectiveFrom: day }) };
+	const check = settingFormCheck(snapshot, input);
+	return view(snapshot, {
+		editing: { key, expected: start.expected },
+		form: { value: input.value, effectiveFrom: input.effectiveFrom },
+		preview: check.ok ? { summary: check.summary, warnings: check.warnings } : undefined,
+		...extra,
+	});
+}
+
+/** The words core gives for a refused form, shown on the fields. */
+function refused(snapshot: SettingsSnapshot, key: string, value: string, day?: string): ComponentChildren {
+	const start = settingFormStart(snapshot, key);
+	if (start === undefined) throw new Error(`no form for ${key}`);
+	const check = settingFormCheck(snapshot, {
+		...start,
+		value,
+		...(day === undefined ? {} : { effectiveFrom: day }),
+	});
+	return editor(
+		snapshot,
+		key,
+		value,
+		check.ok || check.kind !== "refused" ? {} : { errors: check.errors },
+		day,
+	);
+}
+
+const LIVE = (() => {
+	const start = settingFormStart(LIST, "reconcile_mode");
+	if (start === undefined) throw new Error("no form for reconcile_mode");
+	const check = settingFormCheck(LIST, { ...start, value: "live" });
+	if (!check.ok || check.confirm === undefined) throw new Error("live must ask first");
+	return check.confirm;
+})();
+
+export const valuesStates = (): readonly (readonly [string, ComponentChildren])[] => [
+	["The settings, today's values and history", view(LIST)],
+	["Changes waiting for a day", view(SCHEDULED)],
+	["A household with only what the app needs", view(BARE)],
+	["The cushion form, nothing changed yet", editor(LIST, "cushion", "500.00")],
+	["The cushion form, a good change from today", editor(LIST, "cushion", "600")],
+	["The cushion form, a good change from a later day", editor(LIST, "cushion", "600", {}, "2026-12-20")],
+	["The cushion form, an amount that isn't one", refused(LIST, "cushion", "abc")],
+	["The cushion form, a day that has gone by", refused(LIST, "cushion", "600", "2026-12-01")],
+	["The cushion form, a day that already has a value", refused(SCHEDULED, "cushion", "650", "2026-12-20")],
+	["The reconcile mode form, a fixed list", editor(LIST, "reconcile_mode", "off")],
+	["Going live asks first", editor(LIST, "reconcile_mode", "live", { confirming: LIVE })],
+	["The pull hours form, too many hours", refused(LIST, "job_pull_hours", "1, 2, 3, 4, 5")],
+	["The pull hours form, a good change", editor(LIST, "job_pull_hours", "2, 8, 14, 20")],
+	["The admin's phone form, empty (the saved number isn't shown)", editor(LIST, "admin_phone", "")],
+	["The admin's phone form, not a number", refused(LIST, "admin_phone", "12")],
+	["The escrow form", editor(LIST, "escrow", "1,600")],
+	[
+		"A save on its way",
+		editor(LIST, "cushion", "600", {
+			saving: true,
+			notice: { kind: "working", title: W.workingSave, lines: [] },
+		}),
+	],
+	[
+		"After saving",
+		view(LIST, {
+			notice: { kind: "saved", title: W.savedTitle("Cushion"), lines: ["Cushion is now $600.00."] },
+		}),
+	],
+	[
+		"After saving a change for later",
+		view(SCHEDULED, {
+			notice: {
+				kind: "saved",
+				title: W.savedTitle("Cushion"),
+				lines: ["Cushion will be $600.00 from Sun, Dec 20, 2026. Until then it stays as it is."],
+			},
+		}),
+	],
+	[
+		"A refusal from the server",
+		editor(LIST, "cushion", "600", {
+			errors: {
+				effectiveFrom: "This setting already has a value that starts on that day. Pick another day.",
+			},
+			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
+		}),
+	],
+	[
+		"Someone changed it first",
+		view(LIST, {
+			notice: {
+				kind: "stale",
+				title: W.staleNoticeTitle,
+				lines: [
+					"This setting was changed by someone else since you opened it. The page has been read again.",
+				],
+			},
+		}),
+	],
+	[
+		"A key the page doesn't change",
+		view(LIST, {
+			notice: {
+				kind: "unknown",
+				title: W.unknownTitle,
+				lines: ["That isn't a setting you can change here."],
+			},
+		}),
+	],
+	[
+		"A call that failed",
+		editor(LIST, "cushion", "600", {
+			notice: { kind: "problem", title: W.problemTitle, lines: [W.unreachable] },
+		}),
+	],
+	["The settings may be out of date", view(LIST, { stale: true })],
+	[
+		"Required settings with no value",
+		view(
+			{
+				...LIST,
+				settings: LIST.settings.map((s) =>
+					s.key === "escrow" || s.key === "roll_cap_days" ? { ...s, rows: [] } : s,
+				),
+			},
+			{},
+		),
+	],
+	[
+		"Loading",
+		<ValuesView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+	],
+	[
+		"Couldn't load",
+		<ValuesView
+			state="error"
+			message={W.unreadable}
+			view={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
+	],
+];

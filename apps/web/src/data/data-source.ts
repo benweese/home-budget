@@ -26,6 +26,7 @@ import type {
 	PartnerSnapshot,
 	ReconcileAction,
 	ReconcileSnapshot,
+	SettingsSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
@@ -37,6 +38,8 @@ import type {
 	AliasSaveResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
+	SettingSaveBody,
+	SettingSaveResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
 	SimplefinStatus,
@@ -258,6 +261,18 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Settings editor reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every
+	 * key the app reads with its rows, the value in force today, what is scheduled, the history. The admin's phone number
+	 * arrives masked (its last two digits), never whole. Plain JSON; core's `settingsPage` words it.
+	 */
+	settingsSnapshot(): Promise<SettingsSnapshot>;
+	/**
+	 * Changes one setting (admin only): a NEW row from today or a later day, never an edit of an old one. The server checks the
+	 * form again on its own rows: a refusal (per field), a stale save, a question to confirm (going live) and a key the page
+	 * doesn't change all come back as answers, not errors. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveSetting(key: string, body: SettingSaveBody): Promise<SettingSaveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

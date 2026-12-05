@@ -32,6 +32,8 @@ import {
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
 	simplefinDisconnectResultSchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	simplefinStatusSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
@@ -40,6 +42,8 @@ import type {
 	AliasSaveBody,
 	AliasSaveResult,
 	ReconcileActionResult,
+	SettingSaveBody,
+	SettingSaveResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
@@ -48,6 +52,7 @@ import type {
 	DashboardSnapshot,
 	LedgerSnapshot,
 	MoveResult,
+	SettingsSnapshot,
 	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
@@ -204,9 +209,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 	};
 	const client = hc<AppType>(base, { fetch: sendWithLogin });
 	/** A POST with a JSON body, for the routes the typed client doesn't know yet. */
-	const sendJson = (url: string, body: unknown): Promise<Response> =>
+	const sendJson = (url: string, body: unknown, method = "POST"): Promise<Response> =>
 		sendWithLogin(url, {
-			method: "POST",
+			method,
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		});
@@ -445,6 +450,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Settings editor's routes, by path (the key is URL-encoded by hand). The body is exactly the strict schema's fields.
+		settingsSnapshot: (): Promise<SettingsSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/settings/snapshot`), settingsSnapshotSchema)),
+
+		saveSetting: (key: string, body: SettingSaveBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							effectiveFrom: body.effectiveFrom,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingSaveResultSchema,
 				),
 			),
 
