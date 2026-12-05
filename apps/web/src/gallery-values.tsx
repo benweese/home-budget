@@ -232,23 +232,13 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 	["The escrow form", editor(LIST, "escrow", "1,600")],
 	["The spending limit, turned off", view(OFF)],
 	["Turn off the spending limit, from today", offForm(LIST, "add_sanity_cap")],
-	["Turn off the spending limit, from a later day", offForm(LIST, "add_sanity_cap", {}, "2026-12-20")],
 	["Turn off the spending limit, a day that has gone by", offForm(LIST, "add_sanity_cap", {}, "2026-12-01")],
-	["Turn off the pull hours, from today", offForm(LIST, "job_pull_hours", {})],
-	["Edit the waiting cushion change", editForm(SCHEDULED, "cushion", "2026-12-20")],
 	["Edit the waiting cushion change, a good new amount", editForm(SCHEDULED, "cushion", "2026-12-20", "650")],
 	[
 		"Edit the waiting cushion change, an amount that isn't one",
 		editForm(SCHEDULED, "cushion", "2026-12-20", "abc"),
 	],
 	["Remove the waiting cushion change", removeAsk(SCHEDULED, "cushion", "2026-12-20")],
-	[
-		"A removal on its way",
-		removeAsk(SCHEDULED, "cushion", "2026-12-20", {
-			saving: true,
-			notice: { kind: "working", title: W.workingRemove, lines: [] },
-		}),
-	],
 	[
 		"After removing a change",
 		view(LIST, {

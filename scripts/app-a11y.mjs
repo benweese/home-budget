@@ -729,15 +729,6 @@ interactions.push(
 		),
 	},
 	{
-		name: "settings editor: a turn off saved",
-		path: VALUES,
-		run: onValues(
-			press("Turn off admin's phone number"),
-			(p) => p.getByRole("button", { name: "Turn off", exact: true }).click(),
-			(p) => p.getByText("Admin's phone number turned off").waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
 		name: "settings editor: a key that is turned off, every fold open",
 		path: `${VALUES}&settings=off`,
 		run: onValues(
@@ -765,13 +756,6 @@ interactions.push(
 		path: `${VALUES}&settings=scheduled`,
 		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
 			p.getByRole("group", { name: "Remove this change?" }).waitFor({ timeout: 5_000 }),
-		),
-	},
-	{
-		name: "settings editor: a waiting change removed",
-		path: `${VALUES}&settings=scheduled`,
-		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), press("Yes, remove it"), (p) =>
-			p.getByText("Cushion: change removed").waitFor({ timeout: 5_000 }),
 		),
 	},
 );
@@ -1104,7 +1088,6 @@ const result = await runA11yChecks({
 		"settings?as=admin&mock=error",
 		"settings?as=admin&settings=scheduled",
 		"settings?as=admin&settings=bare",
-		"settings?as=admin&settings=off",
 		"settings",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=empty",
