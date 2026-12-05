@@ -167,9 +167,15 @@ describe("routes any signed-in person may call", () => {
 	test("the page writes are open to both roles, and to nobody signed out (401 before the body is read)", async () => {
 		expect(pageWrites.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
 			"PATCH /api/entries/:id/note",
+			"PATCH /api/ledger/transactions/:id",
+			"PATCH /api/ledger/transactions/:id/private",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-moves",
+			"POST /api/ledger/transactions",
+			"POST /api/ledger/transactions/:id/remove",
+			"POST /api/ledger/transactions/:id/undo-add",
+			"POST /api/ledger/undo/:id",
 		]);
 		for (const route of pageWrites) {
 			const res = await call(fill(route.path), { method: route.method, body: {} });

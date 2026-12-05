@@ -232,6 +232,19 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   A new row's id is `alias-req-<requestId>` (the guard trigger refuses a second insert, the route answers from the first); a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person, another row or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted. A refusal or `gone` is not kept, so the same id can be pressed again.
 - Tests: `test/api/aliases.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
 
+## The Lynx Ledger (`api/routes/ledger.ts`, `api/ledger-writes.ts`, `docs/ledger-page.md`, ADR 0020)
+
+- **Routes (Member and Admin, `access.ts`):** `GET /api/snapshot/ledger` (core's `LedgerSnapshot`: the dashboard's snapshot plus one `entryFacts` row per stored entry), `POST /api/ledger/transactions` (add),
+  `PATCH /api/ledger/transactions/:id` (edit), `PATCH .../:id/private` (the Private box, and the note on a locked entry that needed one), `POST .../:id/remove`, `POST .../:id/undo-add`,
+  `POST /api/ledger/undo/:id` (Undo of an edit, a Private change or a remove). Each runs core's check on the viewer's own masked snapshot (`ledgerSnapshotOf`), answers a failed check as 200 data (`ok: false`),
+  and persists only a passed plan in one `db.batch`, every statement after the first conditional on the entry's `updated_at` (a lost race writes nothing; a 409 `conflict`). Owner and `created_by` are the session person, never the body.
+- **Private** (`entries.private_by`, migration 0006): `Privacy.entryNote(entryId, note)` turns another person's Private note into core's `PRIVATE_DESCRIPTION` in EVERY read that shows entries (snapshots, `/api/entries`, forecast lines, reconcile), not only the ledger's.
+  A new view that carries an entry's note goes through `privacy.entryNote`, never `privacy.note` alone. Edits keep an unchanged hidden-envelope part's real id (the page only sees `private-N`).
+- **Remove is a real delete:** migration 0006 relaxes `entries_no_delete` to let a Planned or Charged, bank-unconfirmed entry go; its parts and roll state are deleted with it. The audit line (`audit_log.after` = `{"what": "<fixed words>"}`) never holds an amount or a description (`LEDGER_AUDIT_NOTES`).
+- **`ledger_work`** (working data like `entry_parts`: no guard triggers, in `TABLES` and the backup): `request:<id>` keeps the answer a request id got (a retry returns it; another person's repeat or another kind of change is 409), `undo:<undoId>` keeps the entry as it was.
+  Both are wiped 30 minutes on (`KEEP_MINUTES`, by the next ledger write). Undo works only for the person who made the change, and only while the entry's audit-line count is what it was right after the change (anything else that wrote to it makes it stale).
+- **Tests:** `test/api/ledger.test.ts` (redaction across every read, the writes, the real delete, the Undo copy's life) and the shared data-source contract (`ledger: true` in `data-source-contract.test.ts`). Each source the contract opens sees a moment a second later than the last, so what a test adds is the newest.
+
 ## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
 
 - **Routes (Admin only, `access.ts`):** `GET /api/simplefin` → `{ connected, key: ready|missing|invalid, unreadable, lastTestAt, needsRelogin }` (never the value),

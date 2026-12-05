@@ -63,5 +63,20 @@ This does not change the decisions above. It records what the editing change add
   Lynx Ledger.", "Deleted on the Lynx Ledger.", "Put back with Undo on the Lynx Ledger."): no amount, note or name.
 - **Words.** The ledger says "deleted for good". Partner's Recently added and Help keep "archived" for their own Undo.
 - **Posted-day note.** A bank entry that sits on a different day than the bank posted it (older or imported data, a line moved by hand) shows "Posted Wed Dec 2" and, in its read-only facts, "Bank posted it: Wed Dec 2". Words only: balances, locks and placement do not change, and it stays on another person's Private entry (it is only a date). Reconcile itself now places on the posted day.
-- **Still true.** The API source rejects the new calls with "The ledger isn't connected to the server yet."; the Worker
-  work must apply the same rules and the same content-free audit.
+- **Still true.** The Worker applies the same rules and the same content-free audit.
+
+## Addendum, 2026-12-05: the server
+
+The Worker now serves the ledger (`GET /api/snapshot/ledger`, `POST /api/ledger/transactions`, `PATCH .../:id`,
+`PATCH .../:id/private`, `POST .../:id/remove`, `POST .../:id/undo-add`, `POST /api/ledger/undo/:id`), and the API data source
+calls them. Core still decides every check; the Worker persists only a plan that passed.
+
+- **Private is stored** (`entries.private_by`) and withheld by the server in every read that shows entries (`Privacy.entryNote`),
+  not only in the ledger's snapshot.
+- **Remove is a real delete.** The `entries` DELETE guard now lets through a Planned or Charged entry that is not
+  bank-confirmed, and nothing else. The audit line is fixed words only.
+- **Undo needs a copy, so there is one, briefly.** `ledger_work` holds the entry as it was (and the answer a request id got)
+  for 30 minutes, for the person who made the change only; it is wiped on the next ledger write after that. This is the one
+  place "no copy kept" is softened, and it is the only way an Undo of a delete can work. It is in the nightly backup like any
+  table, so a copy can outlive its window there until the backup's own retention ends.
+- **Undo is stale when the entry's audit lines changed** since the change was saved (anything else wrote to it), not by clock.
