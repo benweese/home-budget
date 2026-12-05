@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.4.0](https://github.com/benweese/home-budget/compare/v0.3.0...v0.4.0) (2026-12-05)
+
+
+### Features
+
+* avatars for people (inline badges, login buttons, header) ([#64](https://github.com/benweese/home-budget/issues/64)) ([9cf3457](https://github.com/benweese/home-budget/commit/9cf34570f4d36663eb1229322bc07a91e54e84ac))
+* **core:** the Lynx Ledger view model (day columns, balances, danger list, locks) ([#91](https://github.com/benweese/home-budget/issues/91)) ([391cfef](https://github.com/benweese/home-budget/commit/391cfef14de91cd24ea12b665718973402910b5b))
+* data side of avatars, admin phone link, tag spellings, Member pull facts and the set-aside check ([#61](https://github.com/benweese/home-budget/issues/61)) ([2cf5234](https://github.com/benweese/home-budget/commit/2cf52347906d2e79d6290a908a66095d91c48713))
+* **demo:** a public demo mode that serves the built files only ([#102](https://github.com/benweese/home-budget/issues/102)) ([76b9b73](https://github.com/benweese/home-budget/commit/76b9b7373a20a0751b6c8ca0f777ea97c2cb8e0b))
+* **demo:** the public demo follows today's date ([#105](https://github.com/benweese/home-budget/issues/105)) ([bf81b96](https://github.com/benweese/home-budget/commit/bf81b9600f70076df7abad713560015c1c3de5ca))
+* desktop menu from the routes table, desktop-only card and layout links ([#72](https://github.com/benweese/home-budget/issues/72)) ([b324041](https://github.com/benweese/home-budget/commit/b3240413ae51413b32324e9904f3625c4567213c))
+* edit, make private and remove transactions on the Lynx Ledger ([#97](https://github.com/benweese/home-budget/issues/97)) ([41aadff](https://github.com/benweese/home-budget/commit/41aadff4acbb4aed617ff029d888d8b4dae784c5))
+* Help and Emergency pages with an "If it breaks" card ([#68](https://github.com/benweese/home-budget/issues/68)) ([915c2fd](https://github.com/benweese/home-budget/commit/915c2fd6096bd307fff7a03bd0692c466fa174e9))
+* hourly job dispatcher (core logic + stub Worker wiring) ([#62](https://github.com/benweese/home-budget/issues/62)) ([d47e5aa](https://github.com/benweese/home-budget/commit/d47e5aad12b647accbf10f30c9d4e65425992468))
+* **import:** export the checked import as a SQL dump for the real app ([#109](https://github.com/benweese/home-budget/issues/109)) ([c8c5640](https://github.com/benweese/home-budget/commit/c8c564071b64fe710e2a7de7f0355afe3744e696))
+* **import:** load recent months from the Sheet and build older history from the bank file ([#104](https://github.com/benweese/home-budget/issues/104)) ([f1061df](https://github.com/benweese/home-budget/commit/f1061dfc626e58606322d36c62b9566c662ea0a2))
+* **landing:** the Budget Bob landing page, always dark, on the app's tokens ([#114](https://github.com/benweese/home-budget/issues/114)) ([4eec731](https://github.com/benweese/home-budget/commit/4eec731db8e8cd7732c592ddb141fdc907ffd888))
+* Move money form on Partner's page ([#66](https://github.com/benweese/home-budget/issues/66)) ([34a2f7b](https://github.com/benweese/home-budget/commit/34a2f7b8a7f7e397284424801f301ca9e6261547))
+* one-time spreadsheet history import with a check, a review list and a reconcile compare ([#67](https://github.com/benweese/home-budget/issues/67)) ([2bcbe4c](https://github.com/benweese/home-budget/commit/2bcbe4cbb2d5f760a29932e3dc20b097f6740300))
+* Reconcile lists and buttons, and undo after Add it, on the server ([#63](https://github.com/benweese/home-budget/issues/63)) ([1da2d3a](https://github.com/benweese/home-budget/commit/1da2d3a8a90aeb03219d6652b071e9925a475853))
+* **settings:** connect SimpleFIN from an admin-only Settings page ([#95](https://github.com/benweese/home-budget/issues/95)) ([cb4ea89](https://github.com/benweese/home-budget/commit/cb4ea89beb5fe7409606e1d9b4ca65e9f6dfde7e))
+* the Reconcile page for the admin ([#74](https://github.com/benweese/home-budget/issues/74)) ([9eeb9f4](https://github.com/benweese/home-budget/commit/9eeb9f43acdb7ffd4a28e65a179fd6d7c836e8df))
+* Undo after Add it and a Recently added list on Partner's page ([#65](https://github.com/benweese/home-budget/issues/65)) ([4300edf](https://github.com/benweese/home-budget/commit/4300edff8de174c97bc6c182e32ee35dfd8d11bb))
+* Undo, Recently added and moves through the local API ([#73](https://github.com/benweese/home-budget/issues/73)) ([a56f425](https://github.com/benweese/home-budget/commit/a56f425fa8dd9b3be42c101f7bd4a2f95384f86c))
+* **web:** Budget Bob branding: name, icons, header mark, Cloudflare Access logos ([#113](https://github.com/benweese/home-budget/issues/113)) ([24a00aa](https://github.com/benweese/home-budget/commit/24a00aa94e7e1bc68474865f86882f9539455c23))
+* **web:** dashboard in the Lynx Ledger look ([#115](https://github.com/benweese/home-budget/issues/115)) ([603792f](https://github.com/benweese/home-budget/commit/603792fe191eb423422035fee6c17fc6ee36bf20))
+* **web:** envelope cards collapse on a phone, with the Open total ([#94](https://github.com/benweese/home-budget/issues/94)) ([eef5843](https://github.com/benweese/home-budget/commit/eef5843948c89f92022d745c85c430c95eca5aa1))
+* **web:** outlined cards and field rhythm from the Ledger prototype ([#110](https://github.com/benweese/home-budget/issues/110)) ([6f9930a](https://github.com/benweese/home-budget/commit/6f9930a79552d538ebfc2641e693595372822d3f))
+* **web:** Partner page layout, stacked envelope cards and Recently added rows ([#116](https://github.com/benweese/home-budget/issues/116)) ([196a88a](https://github.com/benweese/home-budget/commit/196a88af0deee03b564ad92f20dbd86de2c1df7b))
+* **web:** The Lynx Ledger page, with adding a transaction ([#96](https://github.com/benweese/home-budget/issues/96)) ([0737606](https://github.com/benweese/home-budget/commit/0737606a8e2e5b239c62db6526608029359d5074))
+* **web:** the page menu is one hamburger at every width ([#92](https://github.com/benweese/home-budget/issues/92)) ([3a7b1e4](https://github.com/benweese/home-budget/commit/3a7b1e473a0f819c0f6a627cdcf5a922d2963ab1))
+* **web:** the public demo's Lynx Ledger follows today's date ([#112](https://github.com/benweese/home-budget/issues/112)) ([5b9be50](https://github.com/benweese/home-budget/commit/5b9be50264dd42ef2d4dc53ac9e5b5ad1186917b))
+* **worker:** generate the demo and production deploy config ([#82](https://github.com/benweese/home-budget/issues/82)) ([28a1bb9](https://github.com/benweese/home-budget/commit/28a1bb949cc909e6c0b17cb319a0daae27f1d9b4))
+* **worker:** keep and send the bank's posted day on entries ([#101](https://github.com/benweese/home-budget/issues/101)) ([b4f38f2](https://github.com/benweese/home-budget/commit/b4f38f2d581dc7da500a1226aa7df01bda1269d0))
+* **worker:** nightly encrypted backup of the database to R2, with a restore runbook ([#93](https://github.com/benweese/home-budget/issues/93)) ([4a0fbae](https://github.com/benweese/home-budget/commit/4a0fbaedb2e09fc4b043bad38ac422f3aad2ba17))
+* **worker:** optional custom domain in the generated deploy config ([#89](https://github.com/benweese/home-budget/issues/89)) ([478da21](https://github.com/benweese/home-budget/commit/478da21cf117361e7a0517270cf50f3e58631da5))
+* **worker:** security headers on every API answer and a deployed-site check ([#90](https://github.com/benweese/home-budget/issues/90)) ([66e213b](https://github.com/benweese/home-budget/commit/66e213b3178e9cfadc792621dc2608ada1974f98))
+* **worker:** the Lynx Ledger saves to the server ([#120](https://github.com/benweese/home-budget/issues/120)) ([de7e489](https://github.com/benweese/home-budget/commit/de7e4895f697418868328c997b9158c6598cd08f))
+* **worker:** verify the Cloudflare Access login token ([#80](https://github.com/benweese/home-budget/issues/80)) ([c1af701](https://github.com/benweese/home-budget/commit/c1af701e0181e4fdace15146d2407e2e112e57e3))
+
+
+### Bug fixes
+
+* **core:** place card lines on the bank's posted day ([#98](https://github.com/benweese/home-budget/issues/98)) ([e12fbe5](https://github.com/benweese/home-budget/commit/e12fbe5f526b8ac7414dec3b28b2a27b210ce0c0))
+* states and accessibility pass for Partner's page, the dashboard and Reconcile ([#76](https://github.com/benweese/home-budget/issues/76)) ([1612521](https://github.com/benweese/home-budget/commit/16125214b3541cda4e1714239c71e705f712e27d))
+* Venmo notes are the member's, checking tile shows the bank balance, add_sanity_cap ([#60](https://github.com/benweese/home-budget/issues/60)) ([25c1a11](https://github.com/benweese/home-budget/commit/25c1a11df4de307dfa74cb45d4c6aff1a17aa245))
+* **worker:** a failed job logs only the error class and code ([#88](https://github.com/benweese/home-budget/issues/88)) ([f03a4b2](https://github.com/benweese/home-budget/commit/f03a4b2853e1084594cb58629c97e129ffb9084a))
+
+
+### Performance
+
+* **core:** read entries once for the forecast and compare dates cheaply ([#108](https://github.com/benweese/home-budget/issues/108)) ([b7d17a2](https://github.com/benweese/home-budget/commit/b7d17a2a729ec064882b856b5e44e561a2dd803b))
+
+
+### Reverts
+
+* remove the Claude Security plugin workflows ([#86](https://github.com/benweese/home-budget/issues/86)) ([5fc972e](https://github.com/benweese/home-budget/commit/5fc972e6f407ad445d11379baa3b9ad74de5a918))
+
+
+### Documentation
+
+* keep PR stacks at most three deep ([#87](https://github.com/benweese/home-budget/issues/87)) ([3eff48e](https://github.com/benweese/home-budget/commit/3eff48e32045174ba73e0477d9de62cbb6d47a51))
+* the data model, roles and the now override ([#77](https://github.com/benweese/home-budget/issues/77)) ([a81787c](https://github.com/benweese/home-budget/commit/a81787c671f877259f28b1cb113642971c2aa2a8))
+* user guide for Partner's page, and Help and Emergency in plain words ([#79](https://github.com/benweese/home-budget/issues/79)) ([d5708a3](https://github.com/benweese/home-budget/commit/d5708a3a6d91817a72fa8d6cd7f4a0d4cbc8856d))
+* user guide for the dashboard and the Reconcile page ([#78](https://github.com/benweese/home-budget/issues/78)) ([ba358e9](https://github.com/benweese/home-budget/commit/ba358e9763dea787211e2721918c29dd8efa3830))
+
 ## [0.3.0](https://github.com/benweese/home-budget/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
