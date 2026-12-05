@@ -57,7 +57,7 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
   Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all, including that the
   maskable art stays inside the 80% safe circle and that every icon is a full-bleed square on the background colour.
   `budget-bob-icon-1024.png` is the source art (not linked). The favicons (`icons/favicon-32.png`, `favicon-48.png` and
-  `public/favicon.ico`, both sizes) are made from the 512 icon with ImageMagick `convert` (no SVG icon link).
+  `public/favicon.ico`, both sizes) are made from the 512 icon with ImageMagick `convert` (write `PNG24:` output: the test decoder reads 8-bit RGB/RGBA only; no SVG icon link). `docs/public/` holds copies of the favicons and the 192 icon, kept equal by a test.
   `public/brand/cloudflare-access/` holds the logos to upload to Cloudflare Access's login page and App Launcher
   (its README says which goes where; `test/cloudflare-logos.test.ts` checks the sizes). Page titles are set per page
   in `App.tsx` as `<page> – <APP_NAME>`.

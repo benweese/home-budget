@@ -158,3 +158,17 @@ test("index.html's favicons exist: a 32 and a 48 PNG, and favicon.ico", () => {
 	expect(existsSync(new URL("../public/favicon.ico", import.meta.url))).toBe(true);
 	expect(html).not.toContain("image/svg+xml");
 });
+
+test("the docs site's favicons and mark are byte-for-byte the app's", () => {
+	const pairs = [
+		["icons/favicon-32.png", "favicon-32.png"],
+		["icons/favicon-48.png", "favicon-48.png"],
+		["icons/budget-bob-icon-192.png", "budget-bob-icon-192.png"],
+		["favicon.ico", "favicon.ico"],
+	] as const;
+	for (const [app, docs] of pairs) {
+		const fromApp = readFileSync(new URL(`../public/${app}`, import.meta.url));
+		const fromDocs = readFileSync(new URL(`../../../docs/public/${docs}`, import.meta.url));
+		expect(fromDocs.equals(fromApp), docs).toBe(true);
+	}
+});

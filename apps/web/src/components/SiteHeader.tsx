@@ -6,7 +6,7 @@ import { SignedIn } from "./SignedIn.tsx";
 import { SiteNav } from "./SiteNav.tsx";
 
 /** The brand's app icon (the 192 PNG: about 27 KB, sharp at 2.5rem even at 3x). */
-export const BRAND_MARK = "/icons/budget-bob-icon-192.png";
+const BRAND_MARK = "/icons/budget-bob-icon-192.png";
 
 /**
  * The app header, a grid: the brand mark and the app name, the "Menu" button and then who is using the app, pushed to the right edge on a

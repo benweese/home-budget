@@ -41,7 +41,9 @@ export function decodePng(bytes: Uint8Array): Png {
 	const colorType = bytes[25];
 	const interlace = bytes[28];
 	if (depth !== 8 || interlace !== 0 || (colorType !== 2 && colorType !== 6)) {
-		throw new Error("only 8-bit RGB or RGBA PNGs that are not interlaced are supported");
+		throw new Error(
+			`only 8-bit RGB or RGBA PNGs that are not interlaced are supported (this one: depth ${String(depth)}, colour type ${String(colorType)}, interlace ${String(interlace)}); re-export it as PNG24: or PNG32:`,
+		);
 	}
 	const channels = colorType === 2 ? 3 : 4;
 	const idat: Uint8Array[] = [];
