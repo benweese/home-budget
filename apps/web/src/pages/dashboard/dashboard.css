@@ -472,3 +472,72 @@
 		border: 1px solid CanvasText;
 	}
 }
+
+/* Rearranging the cards: the switch row, then each card with a bar above it (its drag handle and its Move up / Move down
+   buttons). No animation; the held card is dashed, the card it would land on gets the brand outline. */
+.dash-arrange {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.dash-arrange-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+.dash-arrange-hint,
+.dash-arrange-say {
+	margin: 0;
+}
+.dash-arrange-say:empty {
+	display: none;
+}
+.dash-w--arranging {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	border-radius: var(--hb-radius-card);
+}
+.dash-w--arranging.dash-desktop-only {
+	display: none;
+}
+@media (min-width: 56rem) {
+	.dash-w--arranging.dash-desktop-only {
+		display: grid;
+	}
+}
+.dash-w--held {
+	outline: 2px dashed var(--hb-color-brand);
+	outline-offset: 2px;
+	opacity: 1;
+}
+.dash-w--drop {
+	outline: 3px solid var(--hb-color-brand);
+	outline-offset: 2px;
+}
+.dash-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+	cursor: grab;
+}
+.dash-bar-title {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	flex: 1 1 auto;
+	font-weight: 600;
+}
+.dash-bar-place {
+	font-weight: 400;
+}
+@media (forced-colors: active) {
+	.dash-w--held,
+	.dash-w--drop {
+		outline-color: Highlight;
+	}
+}

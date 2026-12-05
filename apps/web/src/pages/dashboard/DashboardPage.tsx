@@ -1,4 +1,13 @@
-import { formatMoment, formatMoney, type DashboardHome, type DashboardWidget } from "@home-budget/core";
+import {
+	ARRANGE_WORDS,
+	formatMoment,
+	formatMoney,
+	isMovableWidget,
+	widgetPlace,
+	widgetTitle,
+	type DashboardHome,
+	type DashboardWidget,
+} from "@home-budget/core";
 import type { ComponentChild } from "preact";
 import { useEffect, useId, useState } from "preact/hooks";
 import { AnswerCard } from "../../components/AnswerCard.tsx";
@@ -11,7 +20,9 @@ import { LinkButton } from "../../components/LinkButton.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { handleProps, placeProps, stepOfKey } from "../../move/drag-move.ts";
 import { PATHS } from "../../paths.ts";
+import { WIDE_SCREEN, useMatchMedia } from "../../use-match-media.ts";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { updatedLine } from "../spend/words.ts";
 import { AddCharge } from "./AddCharge.tsx";
@@ -162,10 +173,12 @@ function Widget({
 	widget,
 	home,
 	ctrl,
+	wide,
 }: {
 	widget: DashboardWidget;
 	home: DashboardHome;
 	ctrl: DashboardController | undefined;
+	wide: boolean;
 }) {
 	if (!widget.shown) return <div hidden data-reserved={widget.id} />;
 	const isShown = (id: DashboardWidget["id"]): boolean => home.layout.some((w) => w.id === id && w.shown);
@@ -201,7 +214,124 @@ function Widget({
 		}
 	})();
 	if (body === null) return null;
-	return <div class={`dash-w dash-w--${widget.id}${widget.mobile ? "" : " dash-desktop-only"}`}>{body}</div>;
+	const cls = `dash-w dash-w--${widget.id}${widget.mobile ? "" : " dash-desktop-only"}`;
+	// Rearranging: each card that is on screen gets a bar to drag it by (and Move up / Move down buttons) and takes a drop.
+	if (ctrl?.arranging.value === true && isMovableWidget(widget.id) && (wide || widget.mobile)) {
+		return (
+			<ArrangeSlot id={widget.id} cls={cls} home={home} ctrl={ctrl} wide={wide}>
+				{body}
+			</ArrangeSlot>
+		);
+	}
+	return <div class={cls}>{body}</div>;
+}
+
+/**
+ * A card while the cards are being rearranged. Its bar is the drag handle and holds the two buttons that do the same move
+ * without dragging (SC 2.5.7), so the whole thing works with a keyboard, a switch or a screen reader; Shift with the up or
+ * down arrow on a button moves too. The bar also tells where the card sits ("3 of 7").
+ */
+function ArrangeSlot({
+	id,
+	cls,
+	home,
+	ctrl,
+	wide,
+	children,
+}: {
+	id: DashboardWidget["id"];
+	cls: string;
+	home: DashboardHome;
+	ctrl: DashboardController;
+	wide: boolean;
+	children: ComponentChild;
+}) {
+	const title = widgetTitle(id);
+	const place = widgetPlace(home.layout, id, wide);
+	const held = ctrl.drag.dragging.value === id;
+	const over = ctrl.drag.over.value === id;
+	const target = placeProps(
+		ctrl.drag,
+		id,
+		(heldId) => heldId !== id,
+		(heldId, placeId) => {
+			ctrl.dropCard(heldId, placeId, wide);
+		},
+	);
+	return (
+		<div
+			class={`${cls} dash-w--arranging${held ? " dash-w--held" : ""}${over ? " dash-w--drop" : ""}`}
+			{...target}
+		>
+			<div
+				class="dash-bar"
+				role="group"
+				aria-label={`${title}${place === undefined ? "" : `, ${place.words}`}`}
+				data-arrange-bar={id}
+				{...handleProps(ctrl.drag, id, true)}
+				onKeyDown={(event) => {
+					const step = stepOfKey(event, "vertical");
+					if (step === undefined) return;
+					event.preventDefault();
+					// Holding the keys down is one move, not a run to the end of the page.
+					if (event.repeat) return;
+					ctrl.moveCard(id, step, wide);
+				}}
+			>
+				<span class="dash-bar-title">
+					<Icon name="grip" />
+					<span>{title}</span>
+					{place !== undefined && <span class="dash-bar-place">{place.words}</span>}
+				</span>
+				<Button
+					variant="secondary"
+					label={`Move up, ${title}`}
+					onPress={() => {
+						ctrl.moveCard(id, -1, wide);
+					}}
+				>
+					Move up
+				</Button>
+				<Button
+					variant="secondary"
+					label={`Move down, ${title}`}
+					onPress={() => {
+						ctrl.moveCard(id, 1, wide);
+					}}
+				>
+					Move down
+				</Button>
+			</div>
+			{children}
+		</div>
+	);
+}
+
+/** The switch into and out of rearranging, the way back to the usual order, and what the last move said. */
+function ArrangeBar({ home, ctrl }: { home: DashboardHome; ctrl: DashboardController }) {
+	const arranging = ctrl.arranging.value;
+	return (
+		<div class="dash-arrange">
+			<div class="dash-arrange-buttons">
+				<Button variant="secondary" onPress={ctrl.toggleArranging}>
+					{arranging ? ARRANGE_WORDS.done : ARRANGE_WORDS.open}
+				</Button>
+				{arranging && (
+					<Button
+						variant="secondary"
+						onPress={ctrl.resetOrder}
+						{...(home.arranged ? {} : { unavailableReason: "Already in the usual order." })}
+					>
+						{ARRANGE_WORDS.reset}
+					</Button>
+				)}
+			</div>
+			{arranging && <p class="dash-arrange-hint">{ARRANGE_WORDS.hint}</p>}
+			<p class="dash-arrange-say" role="status">
+				{ctrl.arrangeSay.value}
+			</p>
+		</div>
+	);
 }
 
 /**
@@ -215,6 +345,14 @@ export function DashboardReady({
 	ctrl?: DashboardController | undefined;
 	home: DashboardHome;
 }) {
+	const wide = useMatchMedia(WIDE_SCREEN);
+	// After a move by button or key, focus goes back to the button pressed (the card has moved in the page).
+	const focus = ctrl?.arrangeFocus.value;
+	useEffect(() => {
+		if (focus === undefined) return;
+		const bar = document.querySelector(`[data-arrange-bar="${focus.id}"]`);
+		[...(bar?.querySelectorAll("button") ?? [])].at(focus.dir === "up" ? 0 : 1)?.focus();
+	}, [focus]);
 	return (
 		<>
 			<LayoutLink href={PATHS.spend}>Open Can I spend this?</LayoutLink>
@@ -224,9 +362,10 @@ export function DashboardReady({
 				</Banner>
 			)}
 			<p class="page-updated spend-updated">{updatedLine(home.freshness.updated)}</p>
+			{ctrl !== undefined && <ArrangeBar home={home} ctrl={ctrl} />}
 			<div class="dash-grid-widgets">
 				{home.layout.map((widget) => (
-					<Widget key={widget.id} widget={widget} home={home} ctrl={ctrl} />
+					<Widget key={widget.id} widget={widget} home={home} ctrl={ctrl} wide={wide} />
 				))}
 			</div>
 		</>
