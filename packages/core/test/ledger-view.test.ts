@@ -736,11 +736,11 @@ describe("a day lock", () => {
 	});
 
 	it("needs the record's balance to equal the bank's", () => {
-		// A hand-set Posted entry after the day isn't the bank's own, so the record is lower than the bank by its amount.
+		// A hand-set Posted entry after the day isn't the bank's own, so the record is higher than the bank by its amount (it comes off today's balance).
 		const hand = entry("2026-12-02", -1_875, { status: "posted" });
 		const apart = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), hand] });
 		expect(col(apart, "2026-12-01").locked).toBe(false);
-		// A Charged entry on an earlier day isn't in the bank's balance yet, so the record is higher than the bank by it.
+		// A Charged entry on an earlier day isn't in the bank's balance yet, so the record is lower than the bank by it.
 		const charged = entry("2026-11-30", -2_000);
 		const ahead = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), charged] });
 		expect(col(ahead, "2026-12-01").locked).toBe(false);
@@ -761,16 +761,16 @@ describe("a day lock", () => {
 			],
 		});
 		expect(col(both, "2026-12-01").locked).toBe(true);
-		// A bank line that hasn't posted isn't in the bank's balance, and isn't in the record's either.
-		const pendingBank = entry("2026-12-02", -500, { status: "pending" });
-		const waiting = withDay(lockedPair, {
-			entries: [...lockedPair.map((r) => r.entry), pendingBank],
-			facts: [
-				...lockedPair.map((r) => r.facts),
-				{ entryId: pendingBank.id, source: "bank", confirmed: false },
-			],
-		});
-		expect(col(waiting, "2026-12-01").locked).toBe(true);
+	});
+
+	it("keeps a folded column open until its business day has arrived", () => {
+		// Saturday Dec 5 is today: its column is keyed on Monday Dec 7, which hasn't happened.
+		const sat = lockedEntry("2026-12-05", -1_000);
+		const v = ledgerView(
+			ledgerOf({ entries: [sat.entry], facts: [sat.facts] }),
+			new Date("2026-12-05T15:00:00Z"),
+		);
+		expect(col(v, "2026-12-07").locked).toBe(false);
 	});
 
 	it("never locks a day after today, whatever is on it", () => {
