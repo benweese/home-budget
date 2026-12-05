@@ -279,6 +279,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			movementKind: stored.movementKind ?? null,
 			recurringId: stored.recurringId ?? null,
 			scheduledDate: stored.scheduledDate ?? null,
+			postedOn: stored.postedOn ?? null,
 			createdBy: stored.createdBy ?? null,
 			createdAt: stored.createdAt,
 			updatedAt: stored.updatedAt,
@@ -316,6 +317,7 @@ export function entryFromRows(
 		...(row.movementKind === null ? {} : { movementKind: row.movementKind }),
 		...(row.recurringId === null ? {} : { recurringId: row.recurringId }),
 		...(row.scheduledDate === null ? {} : { scheduledDate: date(row.scheduledDate) }),
+		...(row.postedOn === null ? {} : { postedOn: date(row.postedOn) }),
 		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
 		parts: partRows
 			.filter((p) => p.entryId === row.id)

@@ -597,11 +597,11 @@ describe("Pending lifecycle and reconcile", () => {
 
 	rule(
 		"MR-085",
-		"7 charges posting Mon spread 3 / 2 / 2 over Sat / Sun / Mon; the dividend stays on Mon",
+		"7 charges posting Mon spread 3 / 2 / 2 over Sat / Sun / Mon; the dividend stays on Mon; a card line bought Mon Dec 7 that posts Wed Dec 9 goes on Dec 9",
 		() => {
 			const window = { from: d("2026-12-01"), to: d("2026-12-07"), today: d("2026-12-07") };
 			const match = reconcileMatch(mondayBankItems, [], window, ctx);
-			const days = placementDates(mondayBankItems, match, settings.paycheckWords, bankLineWords);
+			const days = placementDates(mondayBankItems, match, settings.paycheckWords);
 			expect(Object.fromEntries(days)).toEqual({
 				"chk-2001": "2026-12-05",
 				"chk-2002": "2026-12-05",
@@ -612,6 +612,18 @@ describe("Pending lifecycle and reconcile", () => {
 				"chk-2007": "2026-12-07",
 				"chk-2008": "2026-12-07",
 			});
+
+			const lateWindow = { from: d("2026-12-01"), to: d("2026-12-09"), today: d("2026-12-09") };
+			const line: BankItem = {
+				id: "late-card",
+				amountCents: -4_200,
+				description: "Purchase authorized on 12/07 Hemlock & Co. Gloomsville NJ Card 1313",
+				posted: d("2026-12-09"),
+				pending: false,
+			};
+			const lateMatch = reconcileMatch([line], [], lateWindow, ctx);
+			const lateDays = placementDates([line], lateMatch, settings.paycheckWords);
+			expect(Object.fromEntries(lateDays)).toEqual({ "late-card": "2026-12-09" });
 		},
 	);
 });

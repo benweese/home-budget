@@ -74,6 +74,16 @@ describe("GET /api/entries", () => {
 		expect(byId("entry-005")).toMatchObject({ recurringId: "recurring-001", scheduledDate: "2026-12-04" });
 	});
 
+	test("sends the day the bank posted an entry, and null when it hasn't", async () => {
+		const { entries } = await list();
+		const posted = (id: string) => entries.find((e) => e.id === id)?.postedOn;
+		// Dec 1's card line posted that day; the typed Hemlock entry stays on Dec 1 and the bank posted it Dec 2.
+		expect(posted("entry-001")).toBe("2026-12-01");
+		expect(posted("entry-002")).toBe("2026-12-02");
+		// Pending, charged and planned entries have no posted day.
+		expect([posted("entry-003"), posted("entry-004"), posted("entry-005")]).toEqual([null, null, null]);
+	});
+
 	test("computes locks: Posted and confirmed entries lock, and so does a day that matches the bank", async () => {
 		const { entries } = await list();
 		const lock = (id: string) => {

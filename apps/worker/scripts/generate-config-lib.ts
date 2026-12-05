@@ -9,6 +9,10 @@
  * (no secret is ever in it: the backup key, `BACKUP_KEY`, is set with `wrangler secret put`).
  * The one optional setting, `CUSTOM_DOMAIN`, adds a `routes` entry and no variable.
  *
+ * A third mode, `public-demo`, is not an Access-protected deployment at all: it writes an assets-only config (the built
+ * files, no Worker code, no database, no bucket, no cron, no variable, no secret), so a stranger can be let in safely. It
+ * takes no setting but the optional `CUSTOM_DOMAIN` (docs/deploy.md, Public demo).
+ *
  * `SETTINGS_KEY` (the key that encrypts the SimpleFIN access URL in Settings) is a Worker SECRET like `BACKUP_KEY`: it is
  * set once with `wrangler secret put SETTINGS_KEY`, never read here, never written into a generated file and never
  * printed (a test proves it with the variable set). See docs/deploy.md.
@@ -79,6 +83,19 @@ const isMode = (value: string | undefined): value is Mode => value === "demo" ||
 
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim() === "";
 
+/** The problems with an optional `CUSTOM_DOMAIN` (none when it is unset or good). Never repeats the value. */
+function customDomainErrors(customDomain: string | undefined): string[] {
+	if (customDomain === undefined) return [];
+	if (isBlank(customDomain)) return ["CUSTOM_DOMAIN is set but empty. Unset it, or give the hostname."];
+	if (!isCustomDomain(customDomain))
+		return [
+			"CUSTOM_DOMAIN must be a bare, lowercase hostname with at least three parts, like app.example.com (no https://, path, port, wildcard, trailing dot or IP address).",
+		];
+	if (isWorkersDev(customDomain))
+		return ["CUSTOM_DOMAIN can't be a workers.dev address: that is not a custom domain."];
+	return [];
+}
+
 /** Checks the mode and the three settings. Every problem is listed; no value is ever repeated back. */
 export function validateInputs(
 	mode: string | undefined,
@@ -112,15 +129,7 @@ export function validateInputs(
 
 	// Optional. Set but empty counts as a mistake, like the other settings.
 	const customDomain = env["CUSTOM_DOMAIN"];
-	if (customDomain !== undefined) {
-		if (isBlank(customDomain)) errors.push("CUSTOM_DOMAIN is set but empty. Unset it, or give the hostname.");
-		else if (!isCustomDomain(customDomain))
-			errors.push(
-				"CUSTOM_DOMAIN must be a bare, lowercase hostname with at least three parts, like app.example.com (no https://, path, port, wildcard, trailing dot or IP address).",
-			);
-		else if (isWorkersDev(customDomain))
-			errors.push("CUSTOM_DOMAIN can't be a workers.dev address: that is not a custom domain.");
-	}
+	errors.push(...customDomainErrors(customDomain));
 
 	if (
 		errors.length > 0 ||
@@ -189,6 +198,65 @@ export type GeneratedConfig = ReturnType<typeof buildConfig>;
 
 /** The file's text: the marker line, then the config as JSON (Wrangler reads JSON with comments). */
 export function renderConfig(config: GeneratedConfig): string {
+	return `${MARKER}\n${JSON.stringify(config, null, "\t")}\n`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The public demo
+
+/** The `--mode` that writes the public demo's config (assets only). */
+export const PUBLIC_DEMO_MODE = "public-demo";
+
+/** The Worker the public demo replaces: the same name as `demo`, so one deploy swaps the Access-protected demo out. */
+export const PUBLIC_DEMO_NAME = "home-budget-demo";
+
+export interface PublicDemoInputs {
+	/** Optional: the hostname the demo is served on, like `demo.example.com`. */
+	readonly customDomain?: string;
+}
+
+/** The settings the Access-protected modes need. The public demo uses none of them, and says so if they are set. */
+export const ACCESS_SETTINGS = ["D1_DATABASE_ID", "TEAM_DOMAIN", "POLICY_AUD"] as const;
+
+/** The public demo's only setting is the optional `CUSTOM_DOMAIN`. */
+export function validatePublicDemo(
+	env: Readonly<Record<string, string | undefined>>,
+): Checked<PublicDemoInputs> {
+	const customDomain = env["CUSTOM_DOMAIN"];
+	const errors = customDomainErrors(customDomain);
+	if (errors.length > 0) return { ok: false, errors };
+	return { ok: true, value: customDomain === undefined ? {} : { customDomain } };
+}
+
+/**
+ * The public demo's config: the built front end and nothing else. No `main` (so no Worker code runs at all), no database,
+ * no bucket, no Cron Trigger, no variable and no secret, so there is nothing for a visitor to reach but the files the
+ * build wrote, which hold the made-up Addams household only. The demo's pages run on the in-memory mock (the default
+ * build, never `VITE_DATA_SOURCE=api`): what a visitor adds lives in their own tab and is gone on reload.
+ * `workers.dev` is on only when no custom domain is given, so the demo has one address, not two.
+ */
+export function buildPublicDemoConfig(inputs: PublicDemoInputs) {
+	const noCrons: string[] = [];
+	return {
+		name: PUBLIC_DEMO_NAME,
+		compatibility_date: "2026-11-01",
+		workers_dev: inputs.customDomain === undefined,
+		preview_urls: false,
+		...(inputs.customDomain === undefined
+			? {}
+			: { routes: [{ pattern: inputs.customDomain, custom_domain: true }] }),
+		// An empty list, not an absent one: Wrangler leaves a Worker's schedules alone when `triggers` is missing, and only
+		// `crons: []` removes the hourly trigger the Access-protected demo had.
+		triggers: { crons: noCrons },
+		// No `run_worker_first`: there is no Worker, so every request is answered from the files (an unknown path gets the
+		// app's index.html, the app routes itself).
+		assets: { directory: "../web/dist", not_found_handling: "single-page-application" },
+	};
+}
+
+export type PublicDemoConfig = ReturnType<typeof buildPublicDemoConfig>;
+
+export function renderPublicDemoConfig(config: PublicDemoConfig): string {
 	return `${MARKER}\n${JSON.stringify(config, null, "\t")}\n`;
 }
 
@@ -264,6 +332,74 @@ export function plainFileError(error: unknown, action: "read" | "write", file: s
 
 const refuse = (...messages: string[]): GenerateResult => ({ exitCode: 1, messages });
 
+interface Plan {
+	/** The file's text. */
+	readonly text: string;
+	/** What the run says once the file is written. */
+	readonly messages: (out: string) => string[];
+}
+
+/** Checks the settings for the mode and works out the file and the words that go with it. Writes nothing. */
+function plan(mode: string | undefined, env: Readonly<Record<string, string | undefined>>): Checked<Plan> {
+	if (mode === PUBLIC_DEMO_MODE) {
+		const checked = validatePublicDemo(env);
+		if (!checked.ok) return checked;
+		return {
+			ok: true,
+			value: {
+				text: renderPublicDemoConfig(buildPublicDemoConfig(checked.value)),
+				messages: (out) => publicDemoMessages(out, checked.value, env),
+			},
+		};
+	}
+	const checked = validateInputs(mode, env);
+	if (!checked.ok) return checked;
+	const inputs = checked.value;
+	return {
+		ok: true,
+		value: {
+			text: renderConfig(buildConfig(inputs)),
+			messages: (out) => {
+				const messages = [
+					`Wrote ${out} (${inputs.mode}). It holds this deployment's own ids: never commit it.`,
+				];
+				if (inputs.policyAud === PENDING_AUD)
+					messages.push(
+						`POLICY_AUD is ${PENDING_AUD}: the Worker rejects every login until you put the real audience tag in and deploy again.`,
+					);
+				if (inputs.customDomain !== undefined)
+					messages.push(
+						`Custom domain ${inputs.customDomain} is in the config. Make sure Cloudflare Access covers it before you deploy (docs/deploy.md, Custom domain).`,
+					);
+				return messages;
+			},
+		},
+	};
+}
+
+/** What the public demo run says: where it wrote, what it holds, and what to do before the deploy. */
+function publicDemoMessages(
+	out: string,
+	inputs: PublicDemoInputs,
+	env: Readonly<Record<string, string | undefined>>,
+): string[] {
+	const messages = [
+		`Wrote ${out} (${PUBLIC_DEMO_MODE}). It serves the built files in apps/web/dist and nothing else: no Worker code, database, bucket, cron or secret. Never commit it.`,
+		"Build the files first with plain `npm run app:build` (never VITE_DATA_SOURCE=api): the demo runs on the made-up in-memory data. Then run `npm run security:check:public -- https://<the demo's address>` after the deploy (docs/deploy.md, Public demo).",
+	];
+	const set = new Map(Object.entries(env));
+	const unused = ACCESS_SETTINGS.filter((name) => set.get(name) !== undefined);
+	if (unused.length > 0)
+		messages.push(
+			`${unused.join(", ")} ${unused.length === 1 ? "is" : "are"} not used in ${PUBLIC_DEMO_MODE} mode and ${unused.length === 1 ? "was" : "were"} ignored.`,
+		);
+	if (inputs.customDomain !== undefined)
+		messages.push(
+			`Custom domain ${inputs.customDomain} is in the config. Take Cloudflare Access off that host, or the demo stays behind a login (docs/deploy.md, Public demo).`,
+		);
+	return messages;
+}
+
 /** The whole run: arguments and environment in, one file written or nothing written and a plain message. */
 export function generate(
 	argv: readonly string[],
@@ -274,9 +410,9 @@ export function generate(
 	if ("error" in args)
 		return refuse(
 			args.error,
-			"Usage: npm run config:generate -w @home-budget/worker -- --mode demo|production",
+			"Usage: npm run config:generate -w @home-budget/worker -- --mode demo|production|public-demo",
 		);
-	const checked = validateInputs(args.mode, env);
+	const checked = plan(args.mode, env);
 	if (!checked.ok) return refuse(...checked.errors, "Nothing was written.");
 
 	// `--out` is for tests only: wrangler resolves `main`, the assets folder and the migrations folder relative to the
@@ -300,20 +436,9 @@ export function generate(
 		);
 
 	try {
-		io.write(out, renderConfig(buildConfig(checked.value)));
+		io.write(out, checked.value.text);
 	} catch (error) {
 		return refuse(plainFileError(error, "write", out));
 	}
-	const messages = [
-		`Wrote ${out} (${checked.value.mode}). It holds this deployment's own ids: never commit it.`,
-	];
-	if (checked.value.policyAud === PENDING_AUD)
-		messages.push(
-			`POLICY_AUD is ${PENDING_AUD}: the Worker rejects every login until you put the real audience tag in and deploy again.`,
-		);
-	if (checked.value.customDomain !== undefined)
-		messages.push(
-			`Custom domain ${checked.value.customDomain} is in the config. Make sure Cloudflare Access covers it before you deploy (docs/deploy.md, Custom domain).`,
-		);
-	return { exitCode: 0, messages };
+	return { exitCode: 0, messages: checked.value.messages(out) };
 }

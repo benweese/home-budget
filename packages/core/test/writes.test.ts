@@ -112,17 +112,38 @@ describe("reconcilePlan: adds", () => {
 			{
 				bank: "b1",
 				note: "Tea",
-				entry: { date: "2026-12-05", amountCents: -700, status: "posted", source: "bank", confirmed: true },
+				entry: {
+					date: "2026-12-05",
+					amountCents: -700,
+					status: "posted",
+					source: "bank",
+					confirmed: true,
+					postedOn: "2026-12-07",
+				},
 			},
 			{
 				bank: "b2",
 				note: "Scones",
-				entry: { date: "2026-12-06", amountCents: -800, status: "posted", source: "bank", confirmed: true },
+				entry: {
+					date: "2026-12-06",
+					amountCents: -800,
+					status: "posted",
+					source: "bank",
+					confirmed: true,
+					postedOn: "2026-12-07",
+				},
 			},
 			{
 				bank: "b3",
 				note: "Graveside Grocer",
-				entry: { date: "2026-12-03", amountCents: -900, status: "posted", source: "bank", confirmed: true },
+				entry: {
+					date: "2026-12-03",
+					amountCents: -900,
+					status: "posted",
+					source: "bank",
+					confirmed: true,
+					postedOn: "2026-12-03",
+				},
 			},
 		]);
 		expect(r.updates).toEqual([]);
@@ -168,8 +189,9 @@ describe("reconcilePlan: the next run finds what it wrote", () => {
 	const applied = (r: ReturnType<typeof plan>): ReconcileEntry[] =>
 		r.adds.map((a, i) => ({ id: `added-${String(i)}`, note: a.note, ...a.entry }));
 
-	it("a Labor Day weekend: bought Thursday, posted Tuesday, placed on its purchase day, then found again", () => {
-		// Labor Day is Monday Sep 6, 2027: Tuesday's posting covers Sat 4 – Tue 7; the envelope week ends Mon 6.
+	it("a Labor Day weekend: four lines posted Tuesday, one of them bought Thursday, spread over Sat to Tue (not on its purchase day), then found again", () => {
+		// Labor Day is Monday Sep 6, 2027: Tuesday's posting covers Sat 4 – Tue 7. The Thursday line posted Tuesday too,
+		// so it goes on Tuesday, the bank's posted day, though the envelope week ended Monday.
 		const w = { from: d("2027-09-01"), to: d("2027-09-07"), today: d("2027-09-07") };
 		const items = ["Sat", "Sun", "Mon", "Thu"].map((when, i) =>
 			bank(
@@ -184,7 +206,7 @@ describe("reconcilePlan: the next run finds what it wrote", () => {
 			"2027-09-04",
 			"2027-09-05",
 			"2027-09-06",
-			"2027-09-02",
+			"2027-09-07",
 		]);
 		const again = plan(items, applied(first), w);
 		expect(again.adds).toEqual([]);
@@ -202,6 +224,96 @@ describe("reconcilePlan: the next run finds what it wrote", () => {
 		const posted = plan([bank("b2", -3_180, line, "2026-12-08")], applied(first), day("2026-12-08"));
 		expect(posted.adds).toEqual([]);
 		expect(posted.updates.map((u) => u.after.status)).toEqual(["posted"]);
+	});
+});
+
+describe("reconcilePlan: the bank's posted day is kept", () => {
+	it("an add keeps the day the bank posted it, even when placement put it on another day", () => {
+		const r = plan(
+			[
+				bank("b1", -700, "Tea", "2026-12-07"),
+				bank("b2", -800, "Scones", "2026-12-07"),
+				bank("b3", -900, "Coffee", "2026-12-03"),
+			],
+			[],
+		);
+		expect(r.adds.map((a) => [a.entry.date, a.entry.postedOn])).toEqual([
+			["2026-12-05", "2026-12-07"],
+			["2026-12-06", "2026-12-07"],
+			["2026-12-03", "2026-12-03"],
+		]);
+	});
+
+	it("a pending add has no posted day yet, even when the bank gave one", () => {
+		const r = plan([{ ...bank("b1", -700, "Tea", "2026-12-04"), pending: true }], []);
+		expect(r.adds.map((a) => "postedOn" in a.entry)).toEqual([false]);
+	});
+
+	it("an entry the bank posts gets the posted day, and a pending match gets none", () => {
+		const posted = plan(
+			[bank("b1", -500, "Coffee", "2026-12-07")],
+			[entry("e1", "2026-12-07", -500, "Coffee")],
+		);
+		expect(posted.updates.map((u) => u.after.postedOn)).toEqual(["2026-12-07"]);
+		const pending = plan([bank("b1", -500, "Coffee")], [entry("e1", "2026-12-07", -500, "Coffee")]);
+		expect(pending.updates.map((u) => "postedOn" in u.after)).toEqual([false]);
+	});
+
+	it("an entry whose amount the bank changed keeps the posted day too", () => {
+		const r = plan([bank("b1", -650, "Coffee", "2026-12-08")], [entry("e1", "2026-12-08", -500, "Coffee")]);
+		expect(r.updates.map((u) => [u.after.amountCents, u.after.postedOn])).toEqual([[-650, "2026-12-08"]]);
+	});
+
+	it("a hand-posted entry that only needs confirming gets the day, so the update is not dropped as a no-op", () => {
+		const r = plan(
+			[bank("b1", -500, "Coffee", "2026-12-09")],
+			[entry("e1", "2026-12-09", -500, "Coffee", { status: "posted" })],
+		);
+		expect(r.updates.map((u) => u.after.postedOn)).toEqual(["2026-12-09"]);
+	});
+
+	it("a split gets its first matched part's posted day", () => {
+		const r = plan(
+			[
+				bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+				bank("s2", 100_000, "NIGHTSHADE DIVIDEND", "2026-12-08"),
+			],
+			[entry("e1", "2026-12-07", 300_000, "dividends", { status: "planned" })],
+		);
+		expect(r.updates.map((u) => u.after.postedOn)).toEqual(["2026-12-07"]);
+	});
+
+	it("a locked entry is left alone, with or without a posted day", () => {
+		const locked = entry("e1", "2026-12-09", -500, "Coffee", { status: "posted", confirmed: true });
+		expect(plan([bank("b1", -500, "Coffee", "2026-12-09")], [locked]).updates).toEqual([]);
+	});
+
+	it("writes nothing again for an entry that already has the bank's posted day", () => {
+		const done = entry("e1", "2026-12-07", -3_180, "Ravens Roost", {
+			status: "posted",
+			previousAmountCents: -2_650,
+			postedOn: d("2026-12-07"),
+		});
+		expect(plan([bank("b1", -3_180, "Ravens Roost", "2026-12-07")], [done]).updates).toEqual([]);
+	});
+
+	it("updates an entry whose kept posted day is not the bank's", () => {
+		const stale = entry("e1", "2026-12-07", -3_180, "Ravens Roost", {
+			status: "posted",
+			previousAmountCents: -2_650,
+			postedOn: d("2026-12-05"),
+		});
+		const r = plan([bank("b1", -3_180, "Ravens Roost", "2026-12-07")], [stale]);
+		expect(r.updates.map((u) => u.after.postedOn)).toEqual(["2026-12-07"]);
+	});
+
+	it("keeps a posted day an entry already has when the bank item is still pending", () => {
+		const r = plan(
+			[bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-09", -500, "Coffee", { status: "posted", postedOn: d("2026-12-09") })],
+		);
+		expect(r.skipped.map((s) => s.entry.id)).toEqual(["e1"]);
+		expect(r.updates).toEqual([]);
 	});
 });
 
@@ -225,12 +337,26 @@ describe("reconcilePlan: updates", () => {
 			[
 				"e1",
 				"b1",
-				{ date: "2026-12-05", amountCents: -500, status: "posted", source: "typed", confirmed: true },
+				{
+					date: "2026-12-05",
+					amountCents: -500,
+					status: "posted",
+					source: "typed",
+					confirmed: true,
+					postedOn: "2026-12-07",
+				},
 			],
 			[
 				"e2",
 				"b2",
-				{ date: "2026-12-06", amountCents: -600, status: "posted", source: "typed", confirmed: true },
+				{
+					date: "2026-12-06",
+					amountCents: -600,
+					status: "posted",
+					source: "typed",
+					confirmed: true,
+					postedOn: "2026-12-07",
+				},
 			],
 		]);
 	});
@@ -264,7 +390,17 @@ describe("reconcilePlan: updates", () => {
 			],
 		);
 		expect(r.updates.map((u) => [u.before.id, u.after])).toEqual([
-			["e0", { date: "2026-12-05", amountCents: -100, status: "posted", source: "typed", confirmed: true }],
+			[
+				"e0",
+				{
+					date: "2026-12-05",
+					amountCents: -100,
+					status: "posted",
+					source: "typed",
+					confirmed: true,
+					postedOn: "2026-12-07",
+				},
+			],
 			[
 				"e1",
 				{
@@ -274,6 +410,7 @@ describe("reconcilePlan: updates", () => {
 					status: "posted",
 					source: "typed",
 					confirmed: false,
+					postedOn: "2026-12-07",
 				},
 			],
 		]);
@@ -295,7 +432,10 @@ describe("reconcilePlan: updates", () => {
 				}),
 			],
 		);
-		expect(changed.updates).toEqual([]);
+		// Nothing moves or confirms; the only change is the bank's posted day, kept as a fact.
+		expect(changed.updates.map((u) => [u.after.date, u.after.confirmed, u.after.postedOn])).toEqual([
+			["2026-12-07", false, "2026-12-07"],
+		]);
 	});
 
 	it("a third bank amount keeps the typed one as was, without moving or confirming", () => {
@@ -315,6 +455,7 @@ describe("reconcilePlan: updates", () => {
 			status: "posted",
 			source: "typed",
 			confirmed: false,
+			postedOn: "2026-12-07",
 		});
 	});
 
@@ -334,6 +475,7 @@ describe("reconcilePlan: updates", () => {
 			status: "posted",
 			source: "typed",
 			confirmed: true,
+			postedOn: "2026-12-07",
 		});
 	});
 
@@ -366,6 +508,7 @@ describe("reconcilePlan: updates", () => {
 			status: "posted",
 			source: "typed",
 			confirmed: true,
+			postedOn: "2026-12-07",
 		});
 		const half = plan(
 			[bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"), bank("s2", 100_000, "NIGHTSHADE DIVIDEND")],
@@ -386,6 +529,7 @@ describe("reconcilePlan: updates", () => {
 			status: "posted",
 			source: "typed",
 			confirmed: true,
+			postedOn: "2026-12-09",
 		});
 	});
 

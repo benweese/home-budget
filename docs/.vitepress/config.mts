@@ -76,6 +76,7 @@ export default defineConfig({
 						link: "/adr/0018-roles-stub-sign-in-and-the-clock",
 					},
 					{ text: "0019 Nightly backup", link: "/adr/0019-nightly-encrypted-backup" },
+					{ text: "0021 Public demo", link: "/adr/0021-public-demo-is-files-only" },
 					{ text: "0020 The Lynx Ledger page", link: "/adr/0020-the-lynx-ledger-page" },
 				],
 			},
