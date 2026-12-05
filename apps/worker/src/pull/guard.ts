@@ -12,8 +12,10 @@ import * as t from "../db/schema.ts";
 export const MANUAL_PULL_TABLE = "manual_pull";
 
 /**
- * A pull claimed this recently (by hand or by the schedule) blocks another. Longer than a pull can take (the bridge's wait is
- * under a minute per window), so a second one never starts while the first is still running.
+ * A pull claimed this recently (by hand or by the schedule) blocks another. It assumes a pull finishes inside this: the
+ * bridge's wait is under a minute per window and a pull is normally one window (its start is the last good live run, or 14
+ * days back). After a very long outage a pull takes one window per 60 days and could outlast it, so the first pull after
+ * such a gap should not be pressed by hand while a scheduled one is near.
  */
 export const PULL_NOW_COOLDOWN_SECONDS = 120;
 

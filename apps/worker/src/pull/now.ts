@@ -4,7 +4,7 @@
  * else, a live one writes. Off means no pull at all, the same as the schedule.
  *
  * - **One at a time.** A press first claims a line in the audit log (`manual_pull`, one per press) with a conditional
- *   INSERT: it goes in only when no manual pull and no scheduled pull claimed a line in the last minute. A double click,
+ *   INSERT: it goes in only when no manual pull and no scheduled pull claimed a line in the last two minutes. A double click,
  *   two admins, or a press while the scheduled pull is starting finds it taken and is told so; nothing runs twice. The
  *   claim is append-only (like the dispatcher's) and holds only who pressed and when.
  * - **Failures are answers, not errors.** A pull that fails is saved as a failed run by `runPull` (the page's history
@@ -21,6 +21,7 @@ import * as t from "../db/schema.ts";
 import { RECONCILE_MODES, SETTING_KEYS, settingOn } from "../db/settings.ts";
 import { JOB_RECORD_TABLE } from "../jobs/dispatch.ts";
 import type { Fetch } from "../simplefin/client.ts";
+import { loadSealed } from "../simplefin/store.ts";
 import { cooldownStart, MANUAL_PULL_TABLE } from "./guard.ts";
 import { NOT_CONNECTED_LINE, PullError, runPull } from "./run.ts";
 
@@ -72,6 +73,8 @@ export async function pullNow(
 	const { today } = clockAt(now, false, rows);
 	const mode = modeIn(rows, today);
 	if (mode === "off") return refused("off");
+	// Nothing saved to pull from: say so without claiming, so connecting and pressing again works at once.
+	if ((await loadSealed(db)) === null) return refused("not-connected");
 	if (!(await claim(db, personId, now))) return refused("busy");
 	try {
 		const line = await runPull(db, mode, now, {
