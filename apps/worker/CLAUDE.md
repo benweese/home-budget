@@ -274,7 +274,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 - One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
-  and runs what is due. The bodies (`bodies.ts`): the backup (below) and the bank pull (next section) and the health check (`jobs/health.ts`) are real. `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
+  and runs what is due. The bodies (`bodies.ts`): the backup (below), the bank pull (next section) and the health check (`jobs/health.ts`) are real. `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
   claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. The

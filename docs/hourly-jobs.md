@@ -102,7 +102,7 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
 Once a day (default 06:00) the `job-health` job looks at the bank data and the backup. It only reads. All is well: one line
 ("Job health is fine: …"). Anything wrong: it logs one plain sentence per problem and throws, so the run is a
 `failed@job-health@<slot>` line in the audit log, the invocation fails (that is the alert: Workers Issues), and the hourly
-trigger's error names it. The codes, most serious first:
+trigger's error names it. The audit line and that error carry the most serious problem's code; the log line holds every sentence. The codes, most serious first:
 
 | Code                       | Means                                                                                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -114,7 +114,7 @@ trigger's error names it. The codes, most serious first:
 | `backup-missing`           | No backup has ever worked and the hourly jobs have run for over 26 hours.                                                                        |
 
 Mode `off` skips the bank checks, never the backup check. A stub's claim line (`would-run`) is not a backup: only a real
-run counts. A household that never connected SimpleFIN raises nothing in dry-run; in live mode a missing good pull is
+run counts. A bad or missing `reconcile_mode` reads as `off` here (its `config-error` line is where that shows). A household that never connected SimpleFIN raises nothing in dry-run; in live mode a missing good pull is
 `pull-stale`. The rules are `src/jobs/health.ts` (`healthProblems`, pure); the freshness rules are the same ones the
 dashboard's bank-data line uses (`api/job-health.ts`).
 
