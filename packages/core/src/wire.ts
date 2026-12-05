@@ -263,6 +263,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	createdBy: opt(id),
 	privateBy: opt(id),
 	neededNote: opt(z.boolean()),
+	movement: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
 });
 

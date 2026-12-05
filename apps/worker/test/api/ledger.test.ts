@@ -466,6 +466,28 @@ describe("edge cases", () => {
 		]);
 	});
 
+	test("a locked money movement never takes an envelope: the snapshot flags it and the save is refused", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, movement_kind, created_at, updated_at)
+			 VALUES ('entry-ledger-move-1', '2026-12-02', -2500, 'posted', 'bank', 1, 'Savings out', 'household', 'savings out', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		const snap = await read(await call("/api/snapshot/ledger", { as: "gomez" }));
+		expect(snap.entryFacts?.find((f) => f.entryId === "entry-ledger-move-1")).toMatchObject({
+			movement: true,
+		});
+		const res = await read(
+			await send("/api/ledger/transactions/entry-ledger-move-1/private", "gomez", "PATCH", {
+				private: false,
+				envelopeId: "shopping",
+				requestId: requestId(),
+			}),
+		);
+		expect(res).toMatchObject({ ok: false, kind: "refused" });
+		expect(await all("SELECT envelope_id FROM entry_parts WHERE entry_id = 'entry-ledger-move-1'")).toEqual(
+			[],
+		);
+	});
+
 	test("an envelope can't be changed on a locked line that already has one, or on money in", async () => {
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)

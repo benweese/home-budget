@@ -92,6 +92,7 @@ const entries: ForecastEntry[] = [
 	// A bank line someone else made Private, and a typed line the bank later confirmed: neither lets the viewer pick an envelope.
 	row("hidden", "2026-11-29", -800, { status: "posted", note: "Secret" }),
 	row("typed-locked", "2026-11-29", -600, { status: "posted", note: "Typed then matched" }),
+	row("transfer", "2026-11-29", -2_500, { status: "posted", note: "Savings out" }),
 	row("locked-in", "2026-11-29", 5_000, { status: "posted", note: "Gift card" }),
 	row("locked-split", "2026-11-29", -3_000, {
 		status: "posted",
@@ -136,6 +137,7 @@ const facts: LedgerEntryFacts[] = [
 	bank("labelled", { confirmed: true }),
 	bank("hidden", { confirmed: true, privateBy: "morticia", ownerId: "morticia" }),
 	typed("typed-locked", { confirmed: true }),
+	bank("transfer", { confirmed: true, movement: true }),
 	bank("locked-in", { confirmed: true }),
 	bank("locked-split", { confirmed: true }),
 	typed("open-venmo"),
@@ -1041,6 +1043,17 @@ describe("the envelope on a locked bank line", () => {
 				ledgerPrivateCheck(snapshot, { entryId: "typed-locked", private: false, envelopeId: "shopping" }),
 			),
 		).toBe(ENVELOPE_LOCKED);
+	});
+
+	it("keeps it closed on a money movement, which never draws on an envelope", () => {
+		expect(form("transfer").envelope.editable).toBe(false);
+		expect(
+			refused(ledgerPrivateCheck(snapshot, { entryId: "transfer", private: false, envelopeId: "shopping" })),
+		).toBe(ENVELOPE_LOCKED);
+		// Even once flagged as one that needed filling in.
+		expect(
+			ledgerEditForm(withFacts("transfer", { neededNote: true }), "transfer", now)?.envelope.editable,
+		).toBe(false);
 	});
 
 	it("keeps it closed on money in and on a split", () => {

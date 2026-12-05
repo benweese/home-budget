@@ -354,9 +354,10 @@ function fixedWords(noteOpen: boolean, envelopeOpen: boolean): string {
 }
 
 /**
- * Whether a locked entry's envelope can still be picked: a bank line that brought none (no envelope on it, or one that was
- * filled in here and may be fixed, like a note) and that is money out and not split. An envelope is a label on spending the
- * bank already took, so it moves no balance and no day.
+ * Whether a locked entry's envelope can still be picked: a bank line that brought none, or one whose line "needed filling in"
+ * (`neededNote`, set by a nameless pull add, a note that needed one, or an envelope given here, so it can be fixed again like
+ * a note), that is money out, not split and not a money movement. An envelope is a label on spending the
+ * bank already took, so it moves no balance and no day (it does change what that envelope shows spent).
  */
 function lockedEnvelopeOpen(
 	facts: LedgerEntryFacts,
@@ -366,6 +367,7 @@ function lockedEnvelopeOpen(
 ): boolean {
 	return (
 		facts.source === "bank" &&
+		facts.movement !== true &&
 		direction === "out" &&
 		!split &&
 		(envelopeId === "" || facts.neededNote === true)
