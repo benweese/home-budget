@@ -91,16 +91,17 @@ describe("GET /api/envelope-editor", () => {
 			cadence: "custom",
 			start: "2026-12-01",
 			end: "2027-01-31",
-			amountCents: 25_000,
+			amountCents: 0,
 			spentCents: 0,
-			leftCents: 25_000,
+			leftCents: 0,
+			fund: { putInCents: 0, spentCents: 0, returnedCents: 0, expectedCents: 25_000 },
 			mine: false,
 			madeBy: "Morticia",
 			private: false,
 			closedOn: null,
 			hidden: false,
 		});
-		expect(snap.envelopes.find((e) => e.id === "halloween")?.closedOn).toBe("2026-11-02");
+		expect(snap.envelopes.find((e) => e.id === "halloween")?.closedOn).toBe("2026-12-01");
 		expect(snap.envelopes.find((e) => e.id === "groceries")).toMatchObject({
 			builtIn: true,
 			cadence: "weekly",
@@ -139,6 +140,7 @@ describe("GET /api/envelope-editor", () => {
 				mine: false,
 				madeBy: "Gomez",
 				version: 0,
+				fund: null,
 			},
 		]);
 		// Its tag isn't in the tags she is told about either.

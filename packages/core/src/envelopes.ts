@@ -59,6 +59,11 @@ export interface EnvelopeEntry {
 	readonly date: IsoDate;
 	readonly amountCents: number;
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * A fund's "check back": money out that goes back to the giver. It is not spending, so a fund counts it as Returned. Only
+	 * a fund reads it; on any other envelope it is ignored (MR-135).
+	 */
+	readonly fundReturn?: true;
 }
 
 /** Money moved between two envelopes within one period, by a person, on a day. */
@@ -71,7 +76,18 @@ export interface EnvelopeMove {
 	readonly madeOn: IsoDate;
 }
 
-/** One envelope's numbers for one period. `budget` and `left` are undefined when no amount is in force. */
+/** What a fund holds, in three parts (MR-135): money put in, spent out of it, and given back. All whole cents, never negative. */
+export interface FundFigures {
+	readonly putIn: number;
+	readonly spent: number;
+	readonly returned: number;
+}
+
+/**
+ * One envelope's numbers for one period. `budget` and `left` are undefined when no amount is in force.
+ * A fund (MR-135) reads the same shape: `budget` is what was put in, `spent` everything that went out (spending and
+ * what was given back), `left` the tally, and `fund` splits the two kinds of money out.
+ */
 export interface EnvelopeSummary {
 	readonly envelopeId: string;
 	readonly period: EnvelopePeriod;
@@ -80,6 +96,7 @@ export interface EnvelopeSummary {
 	readonly moved: number;
 	readonly left: number | undefined;
 	readonly over: boolean;
+	readonly fund?: FundFigures;
 }
 
 /** A weekly period's reserve stays open through the first Wednesday after it ends (late posts), then is 0. */
@@ -197,6 +214,26 @@ export function moveProblems(move: EnvelopeMove, envelopes: readonly Envelope[])
 	return problems;
 }
 
+/**
+ * The last day a closed envelope can still be reopened: the last day of the envelope week (Tuesday to Monday) its closing day
+ * falls in (MR-136). The day after, it is archived.
+ */
+export const reopenableThrough = (closedOn: IsoDate): IsoDate => envelopeWeek(closedOn).end;
+
+/**
+ * True when a closed custom envelope has been archived by the passing of its closing week (MR-136): its closing day's week has
+ * ended. An archived envelope is hidden from every list and picker; it stays in the history with its entries, and nothing is
+ * deleted. It is worked out from the closing day and the date, never stored, so no job has to run for it to be true. The
+ * standing weekly envelopes are never closed, so never archived.
+ */
+export function isArchived(envelope: Pick<Envelope, "closedOn" | "builtIn">, today: IsoDate): boolean {
+	return (
+		!envelope.builtIn &&
+		envelope.closedOn !== undefined &&
+		compareDates(reopenableThrough(envelope.closedOn), today) < 0
+	);
+}
+
 /** True when the envelope is open on `date` (closed from its `closedOn` day). */
 export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
 	return envelope.closedOn === undefined || compareDates(date, envelope.closedOn) < 0;
@@ -287,6 +324,7 @@ function summarise(
 	envelopes: readonly Envelope[],
 ): EnvelopeSummary {
 	const custom = envelope.cadence.kind === "custom";
+	if (custom && envelope.kind === "fund") return summariseFund(envelope, period, today, entries);
 	let spent = 0;
 	for (const entry of entries) {
 		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
@@ -319,6 +357,47 @@ function summarise(
 	};
 }
 
+/**
+ * A fund's numbers (MR-135): the tally is money in, less what was spent, less what was returned. Money in is any entry that
+ * brings money into the household with a part for the fund (a deposit typed by hand, or a refund of something the fund paid
+ * for); money out with a part is spent, or returned when it is marked as a return. Entries count from the fund's first day up
+ * to `today`, late ones included. A reimbursement from savings is a money movement with no envelope, so it never reaches the
+ * fund: it is internal and leaves the tally as it is. The fund draws nothing from cash flow by itself: the cash is in the
+ * account, and the forecast holds back what the fund still has (MR-054).
+ */
+function summariseFund(
+	envelope: Envelope,
+	period: EnvelopePeriod,
+	today: IsoDate,
+	entries: readonly EnvelopeEntry[],
+): EnvelopeSummary {
+	let putIn = 0;
+	let spent = 0;
+	let returned = 0;
+	for (const entry of entries) {
+		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
+		if (compareDates(period.start, entry.date) > 0) continue;
+		for (const part of entry.parts) {
+			assertCents(part.cents, "part cents");
+			if (part.envelopeId !== envelope.id) continue;
+			if (entry.amountCents > 0) putIn += part.cents;
+			else if (entry.fundReturn === true) returned += part.cents;
+			else spent += part.cents;
+		}
+	}
+	const left = putIn - spent - returned;
+	return {
+		envelopeId: envelope.id,
+		period,
+		budget: putIn,
+		spent: spent + returned,
+		moved: 0,
+		left,
+		over: left < 0,
+		fund: { putIn, spent, returned },
+	};
+}
+
 /** The last day a weekly period's reserve is open: the first Wednesday after the period ends. */
 export function reserveOpenThrough(period: EnvelopePeriod): IsoDate {
 	const after = addDays(period.end, 1);
@@ -339,12 +418,14 @@ export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, to
 }
 
 /**
- * True when an open custom envelope should close by itself: nothing left. Reopening one at 0 left closes it again
- * unless its total is raised.
+ * True when an open custom budget envelope should close by itself: nothing left. Reopening one at 0 left closes it again
+ * unless its total is raised. A fund never closes by itself: at 0 it only means nothing has come in yet, or it is all spent,
+ * and more can still be put in (MR-135).
  */
 export function shouldAutoClose(envelope: Envelope, summary: EnvelopeSummary): boolean {
 	return (
 		envelope.cadence.kind === "custom" &&
+		envelope.kind !== "fund" &&
 		!envelope.builtIn &&
 		envelope.closedOn === undefined &&
 		summary.left !== undefined &&

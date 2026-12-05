@@ -8,15 +8,20 @@
 import { batch, signal } from "@preact/signals";
 import {
 	blankEnvelopeForm,
+	blankFundMoneyForm,
 	envelopeFormCheck,
 	envelopesPage,
 	formFromRecord,
+	fundMoneyCheck,
 	suggestEnvelopeTag,
 	type EnvelopeFormField,
 	type EnvelopeFormInput,
 	type EnvelopeRecord,
 	type EnvelopesPage,
 	type EnvelopesSnapshot,
+	type FundMoneyField,
+	type FundMoneyInput,
+	type FundMoneyKind,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
@@ -32,6 +37,15 @@ export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readon
 
 export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
 
+/** The "Add money" or "Give money back" form is open on the fund `id`. */
+export interface MoneyForm {
+	readonly id: string;
+	readonly kind: FundMoneyKind;
+	readonly input: FundMoneyInput;
+}
+
+export type MoneyErrors = Readonly<Partial<Record<FundMoneyField, string>>>;
+
 /** What the last press told the person, in words (announced as a status). `lines` are extra sentences under the title. */
 export interface Notice {
 	readonly kind: "working" | "saved" | "closed" | "refused" | "gone" | "problem";
@@ -39,7 +53,10 @@ export interface Notice {
 	readonly lines: readonly string[];
 }
 
-/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `close:<id>`, `keep:<id>`, `reopen:<id>`. */
+/**
+ * Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `close:<id>`, `keep:<id>`, `reopen:<id>`, and for a fund's
+ * money form `money:<field>`, `deposit:<id>`, `giveback:<id>`.
+ */
 export interface FocusTarget {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -55,6 +72,10 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	const form = signal<EnvelopeFormInput | undefined>(undefined);
 	const errors = signal<FormErrors>({});
 	const saving = signal(false);
+	/** A fund's money form (put money in, or give some back), and its mistakes. */
+	const moneyForm = signal<MoneyForm | undefined>(undefined);
+	const moneyErrors = signal<MoneyErrors>({});
+	const moneySaving = signal(false);
 	/** The envelope asking "Close?" before it goes through. */
 	const confirmingClose = signal<string | undefined>(undefined);
 	/** The envelope whose close or reopen is on its way. */
@@ -152,7 +173,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	};
 
 	/** While a save or a change is in flight the form and the rows stay as they are: the answer lands on what was sent. */
-	const inFlight = (): boolean => saving.value || changing.value !== undefined;
+	const inFlight = (): boolean => saving.value || changing.value !== undefined || moneySaving.value;
 
 	const openAdd = (): void => {
 		const snapshot = snapshotOf();
@@ -164,6 +185,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 			notice.value = undefined;
 			tagTouched.value = false;
 			confirmingClose.value = undefined;
+			moneyForm.value = undefined;
 		});
 		moveFocus("field:name");
 	};
@@ -178,6 +200,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 			notice.value = undefined;
 			tagTouched.value = true;
 			confirmingClose.value = undefined;
+			moneyForm.value = undefined;
 		});
 		moveFocus("field:name");
 	};
@@ -225,7 +248,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 	const save = async (): Promise<void> => {
 		const mode = editing.value;
 		const checked = check();
-		if (mode === undefined || checked === undefined || saving.value) return;
+		if (mode === undefined || checked === undefined || saving.value || moneySaving.value) return;
 		if (!checked.ok) {
 			batch(() => {
 				errors.value = checked.errors;
@@ -308,10 +331,128 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 		moveFocus(`close:${id}`);
 	};
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// A fund's money in and its check back (MR-135)
+
+	/** The fund a money form is open on, as the list has it now. */
+	const moneyTarget = (): EnvelopeRecord | undefined => {
+		const open = moneyForm.value;
+		return open === undefined ? undefined : snapshotOf()?.envelopes.find((e) => e.id === open.id);
+	};
+
+	const openMoney = (id: string, kind: FundMoneyKind): void => {
+		const snapshot = snapshotOf();
+		const row = snapshot?.envelopes.find((e) => e.id === id);
+		if (snapshot === undefined || row === undefined || row.fund === null || row.hidden || inFlight()) return;
+		batch(() => {
+			moneyForm.value = { id, kind, input: blankFundMoneyForm(snapshot.today) };
+			moneyErrors.value = {};
+			notice.value = undefined;
+			confirmingClose.value = undefined;
+			editing.value = undefined;
+			form.value = undefined;
+			errors.value = {};
+		});
+		moveFocus("money:amount");
+	};
+
+	const cancelMoney = (): void => {
+		const open = moneyForm.value;
+		if (open === undefined || inFlight()) return;
+		batch(() => {
+			moneyForm.value = undefined;
+			moneyErrors.value = {};
+		});
+		moveFocus(`${open.kind === "deposit" ? "deposit" : "giveback"}:${open.id}`);
+	};
+
+	const setMoneyField = <K extends keyof FundMoneyInput>(field: K, value: FundMoneyInput[K]): void => {
+		const open = moneyForm.value;
+		if (open === undefined || inFlight()) return;
+		batch(() => {
+			moneyForm.value = { ...open, input: { ...open.input, [field]: value } };
+			const key: FundMoneyField = field === "amountText" ? "amount" : field === "day" ? "day" : "note";
+			if (moneyErrors.value[key] !== undefined) {
+				moneyErrors.value = Object.fromEntries(
+					Object.entries(moneyErrors.value).filter(([name]) => name !== key),
+				);
+			}
+		});
+	};
+
+	const saveMoney = async (): Promise<void> => {
+		const open = moneyForm.value;
+		const snapshot = snapshotOf();
+		const row = moneyTarget();
+		if (open === undefined || snapshot === undefined || row === undefined || inFlight()) return;
+		const checked = fundMoneyCheck(
+			open.kind,
+			{ today: snapshot.today, start: row.start ?? snapshot.today, tallyCents: row.leftCents ?? 0 },
+			open.input,
+		);
+		if (!checked.ok) {
+			batch(() => {
+				moneyErrors.value = checked.errors;
+				notice.value = undefined;
+			});
+			moveFocus(`money:${checked.first}`);
+			return;
+		}
+		const { request } = checked;
+		const key = `money|${open.id}|${JSON.stringify(request)}`;
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("money|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		const name = row.name ?? "";
+		batch(() => {
+			moneyErrors.value = {};
+			moneySaving.value = true;
+			notice.value = { kind: "working", title: W.workingMoney, lines: [] };
+		});
+		try {
+			const result = await source.fundMoney(open.id, { ...request, requestId });
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "recorded") {
+				batch(() => {
+					moneyForm.value = undefined;
+					notice.value = {
+						kind: "saved",
+						title: request.kind === "deposit" ? W.deposited(name) : W.givenBack(name),
+						lines: [request.kind === "deposit" ? W.depositedBody : W.givenBackBody],
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					moneyErrors.value = result.errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.moneyRefusedBody] };
+				});
+				moveFocus(`money:${result.first}`);
+			} else {
+				batch(() => {
+					moneyForm.value = undefined;
+					notice.value = {
+						kind: "gone",
+						title: result.kind === "gone" ? W.goneTitle : W.blockedTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			moneySaving.value = false;
+		}
+	};
+
 	/** Close or reopen: one press, kept to one request id until it is answered. */
 	const change = async (action: "close" | "reopen", id: string): Promise<void> => {
 		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
-		if (row === undefined || changing.value !== undefined || saving.value) return;
+		if (row === undefined || changing.value !== undefined || saving.value || moneySaving.value) return;
 		const name = row.name ?? "";
 		const key = `${action}|${id}|${String(row.version)}`;
 		const requestId = requestIdFor(key);
@@ -329,6 +470,7 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				const open = editing.value;
 				if (open?.kind === "edit" && open.id === id) closeForm();
+				if (moneyForm.value?.id === id) moneyForm.value = undefined;
 				if (result.kind === "closed") {
 					notice.value = { kind: "closed", title: W.closed(name), lines: [W.closedBody] };
 				} else if (result.kind === "reopened") {
@@ -363,6 +505,9 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 		form,
 		errors,
 		saving,
+		moneyForm,
+		moneyErrors,
+		moneySaving,
 		confirmingClose,
 		changing,
 		notice,
@@ -378,6 +523,10 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 		cancel,
 		setField,
 		save,
+		openMoney,
+		cancelMoney,
+		setMoneyField,
+		saveMoney,
 		askClose,
 		cancelClose,
 		close: (id: string) => change("close", id),

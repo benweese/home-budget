@@ -54,11 +54,14 @@ export const ENVELOPES_WORDS = {
 	kindBudget: "Budget",
 	kindFund: "Fund",
 	kindNote:
-		"A budget comes out of the household's cash flow. A fund is money someone gave for a purpose; how its deposits are recorded isn't set up yet.",
+		"A budget comes out of the household's cash flow. A fund is money someone gave for a purpose: you add what comes in, and it keeps a tally of what is left.",
 	startLabel: "First day",
 	endLabel: "Last day",
 	amountLabel: "Total",
 	amountHint: "In dollars, like 250 or 250.00.",
+	amountFundLabel: "Expected total",
+	amountFundHint:
+		"What you expect to be given, in dollars. The fund's own tally comes from the money you add to it.",
 	privateLabel: "Make this envelope private",
 	privateHint:
 		"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
@@ -69,6 +72,34 @@ export const ENVELOPES_WORDS = {
 	savingLabel: "Saving envelope",
 	cancel: "Cancel",
 	warningsTitle: "Heads up",
+
+	// A fund's money in and its check back
+	addMoney: "Add money",
+	giveBack: "Give money back",
+	addMoneyLabel: (name: string): string => `Add money to ${name}`,
+	giveBackLabel: (name: string): string => `Give money back from ${name}`,
+	depositHeading: (name: string): string => `Add money to ${name}`,
+	returnHeading: (name: string): string => `Give money back from ${name}`,
+	moneyAmountLabel: "Amount",
+	depositAmountHint: "Money that came in for this fund, in dollars, like 100 or 100.00.",
+	returnAmountHint: "A check back, from what the fund holds now, in dollars.",
+	moneyDayLabel: "Day",
+	depositDayHint: "The day the money came in.",
+	returnDayHint: "The day it went back.",
+	moneyNoteLabel: "Note (optional)",
+	moneyNoteHint: "A few words, like who it was from.",
+	saveDeposit: "Save deposit",
+	saveReturn: "Save check back",
+	savingDeposit: "Saving deposit",
+	savingReturn: "Saving check back",
+	cancelMoney: "Cancel",
+	workingMoney: "Saving…",
+	deposited: (name: string): string => `Added money to ${name}.`,
+	depositedBody:
+		"The fund's tally went up. It is in your balance as money in, and the fund holds it back from spending.",
+	givenBack: (name: string): string => `Recorded a check back from ${name}.`,
+	givenBackBody: "The fund's tally went down by what was given back. It is in your balance as money out.",
+	moneyRefusedBody: "Fix the field marked below, then save again.",
 
 	// What a press says (in the status box)
 	workingSave: "Saving…",

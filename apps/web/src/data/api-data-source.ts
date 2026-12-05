@@ -21,6 +21,7 @@ import {
 	envelopeChangeResultSchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	fundMoneyResultSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
@@ -46,6 +47,8 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	ReconcileActionResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
@@ -503,6 +506,20 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						version: body.version,
 					}),
 					envelopeChangeResultSchema,
+				),
+			),
+
+		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/fund-money`, {
+						requestId: body.requestId,
+						kind: body.kind,
+						cents: body.cents,
+						day: body.day,
+						note: body.note,
+					}),
+					fundMoneyResultSchema,
 				),
 			),
 

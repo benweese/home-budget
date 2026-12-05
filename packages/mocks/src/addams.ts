@@ -163,7 +163,7 @@ export const envelopes: readonly Envelope[] = [
 		private: false,
 		createdBy: "morticia",
 		builtIn: false,
-		closedOn: d("2026-11-02"),
+		closedOn: d("2026-12-01"),
 	},
 	{
 		id: "trains",

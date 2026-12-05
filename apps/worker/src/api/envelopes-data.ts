@@ -52,6 +52,17 @@ export function envelopeFactsOf(
 			amountCents: summary?.budget ?? null,
 			spentCents: summary?.spent ?? 0,
 			leftCents: summary?.left ?? null,
+			// A fund's three parts and the total it was expected to get (the form's Total). Core worked them out.
+			...(summary?.fund === undefined || cadence.kind !== "custom"
+				? {}
+				: {
+						fund: {
+							putInCents: summary.fund.putIn,
+							spentCents: summary.fund.spent,
+							returnedCents: summary.fund.returned,
+							expectedCents: cadence.cents,
+						},
+					}),
 			...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
 			private: e.private,
 			createdBy: e.createdBy,

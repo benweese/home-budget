@@ -10,33 +10,43 @@
 import {
 	amountText,
 	envelopeFormCheck,
+	envelopeSummary,
+	fundEntryAmount,
+	fundEntryNote,
+	fundMoneyCheck,
 	hiddenEnvelopeWords,
+	isArchived,
 	isEnvelopeLocked,
+	newTypedEntry,
 	reopenCheck,
-	shouldAutoClose,
 	WEEKLY_LOCKED,
 	type EnvelopeRecord,
 } from "@home-budget/core";
 import {
+	ENVELOPE_ARCHIVED_WORDS,
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
+	FUND_ONLY_WORDS,
 	envelopeChangeBodySchema,
 	envelopeChangeResultSchema,
 	envelopeSaveBodySchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	fundMoneyBodySchema,
+	fundMoneyResultSchema,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveResult,
+	type FundMoneyBody,
+	type FundMoneyResult,
 } from "@home-budget/core/wire";
-import { envelopeSummary } from "@home-budget/core";
 import { Hono } from "hono";
 import type { Db } from "../../db/index.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { envelopesSnapshotFrom, loadEnvelopeVersions, takenTags } from "../envelopes-data.ts";
 import {
 	closeChange,
+	closeUsedUpEnvelopes,
 	envelopeIdFor,
-	persistAutoClose,
 	persistEnvelopeChange,
 	persistNewEnvelope,
 	reopenChange,
@@ -44,9 +54,11 @@ import {
 	updateChange,
 	type EnvelopeFields,
 } from "../envelope-writes.ts";
+import { fundEntryIdFor, persistFundMoney } from "../fund-writes.ts";
 import { loadHousehold, type Household } from "../load.ts";
 import { privacyFor } from "../privacy.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
+import { replayOf } from "../writes.ts";
 import { smallBody } from "./pages.ts";
 
 /** Everything a write checks against, read fresh. */
@@ -61,44 +73,31 @@ type State = Awaited<ReturnType<typeof readState>>;
 
 /**
  * The envelope a request names, as this viewer may change it: `gone` when there is none, `blocked` when it is another person's
- * private one or a weekly one, and `stale` when the history has moved on since `version`. Otherwise its record and version.
+ * private one, a weekly one or an archived one (closed, and its closing week has passed: MR-136), and `stale` when the history has
+ * moved on since `version` (left out for a write that only adds an entry). Otherwise its record and version.
  */
 function target(
 	state: State,
+	clock: Clock,
 	id: string,
-	version: number,
+	version: number | undefined,
 ):
 	| { readonly kind: "ok"; readonly record: EnvelopeRecord }
 	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } {
 	const raw = state.household.envelopes.find((e) => e.id === id);
 	if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-	const record = state.snapshot.envelopes.find(
-		(e) => e.id === (state.privacy.hides(id) ? state.privacy.id(id) : id),
-	);
-	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-	if (state.privacy.hides(id)) return { kind: "blocked", message: hiddenEnvelopeWords(record.madeBy) };
-	if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
-	if ((state.versions.get(id) ?? 0) !== version) return { kind: "stale", message: ENVELOPE_STALE_WORDS };
-	return { kind: "ok", record };
-}
-
-/** Closes each open custom envelope with nothing left (`shouldAutoClose`), by itself. */
-async function closeUsedUp(db: Db, clock: Clock): Promise<void> {
-	const household = await loadHousehold(db);
-	const moves = household.moves.map((m) => m.move);
-	for (const envelope of household.envelopes) {
-		if (envelope.cadence.kind !== "custom") continue;
-		const summary = envelopeSummary(
-			envelope,
-			envelope.cadence.start,
-			clock.today,
-			household.entries,
-			moves,
-			household.envelopes,
-		);
-		if (summary !== undefined && shouldAutoClose(envelope, summary))
-			await persistAutoClose(db, envelope.id, clock);
+	if (state.privacy.hides(id)) {
+		const maker = state.household.people.find((p) => p.id === raw.createdBy)?.name ?? "Someone";
+		return { kind: "blocked", message: hiddenEnvelopeWords(maker) };
 	}
+	if (isArchived(raw, clock.today)) return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
+	const record = state.snapshot.envelopes.find((e) => e.id === id);
+	if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+	if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
+	if (version !== undefined && (state.versions.get(id) ?? 0) !== version) {
+		return { kind: "stale", message: ENVELOPE_STALE_WORDS };
+	}
+	return { kind: "ok", record };
 }
 
 const fieldsOfRequest = (r: {
@@ -160,7 +159,7 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 		const state = await readState(db, clock, viewer);
 		let current: EnvelopeRecord | undefined;
 		if (body.id !== undefined) {
-			const found = target(state, body.id, body.version ?? 0);
+			const found = target(state, clock, body.id, body.version ?? 0);
 			if (found.kind !== "ok") {
 				const answer: EnvelopeSaveResult = { kind: found.kind, message: found.message };
 				return c.json(answer);
@@ -224,13 +223,13 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 			answer: saved,
 		});
 		if (changed) {
-			await closeUsedUp(db, clock);
+			await closeUsedUpEnvelopes(db, clock);
 			return c.json(saved);
 		}
 		const raced = await replayEnvelope(db, body.requestId, viewer, request, envelopeSaveResultSchema);
 		if (raced !== undefined) return c.json(raced);
 		// Not written: it vanished, or changed between the read and the write.
-		const again = target(await readState(db, clock, viewer), current.id, body.version ?? 0);
+		const again = target(await readState(db, clock, viewer), clock, current.id, body.version ?? 0);
 		const answer: EnvelopeSaveResult =
 			again.kind === "ok"
 				? { kind: "stale", message: ENVELOPE_STALE_WORDS }
@@ -264,7 +263,79 @@ export const envelopeEditorRoutes = new Hono<AppEnv>()
 				await changeEnvelope(c.get("db"), c.get("clock"), c.get("viewer"), "reopen", id, requestId, version),
 			);
 		},
+	)
+
+	// Put money into a fund, or give some back (a check back): a typed entry tagged to the fund (MR-135).
+	.post(
+		"/envelope-editor/:id/fund-money",
+		smallBody,
+		validate("param", idParam),
+		validate("json", fundMoneyBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			return c.json(await fundMoney(c.get("db"), c.get("clock"), c.get("viewer"), id, c.req.valid("json")));
+		},
 	);
+
+/**
+ * Records a deposit or a check back on a fund. Core checks the form again on the fund's own numbers (`fundMoneyCheck`) and says what
+ * the entry is; `fund-writes.ts` persists only that. The same request id answers the same and writes once; another person's repeat
+ * is a 409. Only a fund takes it, and only a person who may change the fund (never another person's private one).
+ */
+async function fundMoney(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	id: string,
+	body: FundMoneyBody,
+): Promise<FundMoneyResult> {
+	const entryId = fundEntryIdFor(body.requestId);
+	const first = await replayOf(db, "entries", entryId, viewer, fundMoneyResultSchema);
+	if (first !== undefined) return first;
+	const state = await readState(db, clock, viewer);
+	const found = target(state, clock, id, undefined);
+	if (found.kind !== "ok") return { kind: found.kind === "gone" ? "gone" : "blocked", message: found.message };
+	const envelope = state.household.envelopes.find((e) => e.id === id);
+	if (envelope === undefined || envelope.cadence.kind !== "custom" || envelope.kind !== "fund") {
+		return { kind: "blocked", message: FUND_ONLY_WORDS };
+	}
+	const summary = envelopeSummary(
+		envelope,
+		envelope.cadence.start,
+		clock.today,
+		state.household.entries,
+		state.household.moves.map((m) => m.move),
+		state.household.envelopes,
+	);
+	const checked = fundMoneyCheck(
+		body.kind,
+		{ today: clock.today, start: envelope.cadence.start, tallyCents: summary?.left ?? 0 },
+		{ amountText: amountText(body.cents), day: body.day, note: body.note },
+	);
+	if (!checked.ok) return { kind: "refused", errors: checked.errors, first: checked.first };
+	const { request } = checked;
+	const amountCents = fundEntryAmount(request);
+	const answer: FundMoneyResult = { kind: "recorded", entryId };
+	try {
+		await persistFundMoney(db, {
+			requestId: body.requestId,
+			viewer,
+			clock,
+			fundId: id,
+			request,
+			amountCents,
+			note: fundEntryNote(request, envelope.tag),
+			status: newTypedEntry(request.day, amountCents, clock.today).status,
+			answer,
+		});
+	} catch (error) {
+		// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+		const raced = await replayOf(db, "entries", entryId, viewer, fundMoneyResultSchema);
+		if (raced === undefined) throw error;
+		return raced;
+	}
+	return answer;
+}
 
 const ALREADY_CLOSED = "It is already closed. The list has been read again.";
 
@@ -282,7 +353,7 @@ async function changeEnvelope(
 	const first = await replayEnvelope(db, requestId, viewer, request, envelopeChangeResultSchema);
 	if (first !== undefined) return first;
 	const state = await readState(db, clock, viewer);
-	const found = target(state, id, version);
+	const found = target(state, clock, id, version);
 	if (found.kind !== "ok") return { kind: found.kind, message: found.message };
 	const { record } = found;
 	let change;
@@ -290,7 +361,7 @@ async function changeEnvelope(
 		if (record.closedOn !== null) return { kind: "blocked", message: ALREADY_CLOSED };
 		change = closeChange(clock.today);
 	} else {
-		const allowed = reopenCheck(record);
+		const allowed = reopenCheck(record, clock.today);
 		if (!allowed.ok) return { kind: "blocked", message: allowed.message };
 		change = reopenChange(record.closedOn ?? clock.today);
 	}
@@ -306,12 +377,12 @@ async function changeEnvelope(
 		answer,
 	});
 	if (changed) {
-		await closeUsedUp(db, clock);
+		await closeUsedUpEnvelopes(db, clock);
 		return answer;
 	}
 	const raced = await replayEnvelope(db, requestId, viewer, request, envelopeChangeResultSchema);
 	if (raced !== undefined) return raced;
-	const again = target(await readState(db, clock, viewer), id, version);
+	const again = target(await readState(db, clock, viewer), clock, id, version);
 	return again.kind === "ok"
 		? { kind: "stale", message: ENVELOPE_STALE_WORDS }
 		: { kind: again.kind, message: again.message };

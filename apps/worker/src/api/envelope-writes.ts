@@ -9,7 +9,7 @@
  * save writes nothing. A new envelope's id is made from the request id, so two copies of one press insert once.
  */
 
-import type { EditorKind, IsoDate } from "@home-budget/core";
+import { envelopeSummary, shouldAutoClose, type EditorKind, type IsoDate } from "@home-budget/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
@@ -18,6 +18,7 @@ import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { auditWhen } from "./item-writes.ts";
+import { loadHousehold } from "./load.ts";
 
 /** The id a new envelope gets from the request that made it (its own prefix, so it never meets a seeded id). */
 export const envelopeIdFor = (requestId: string): string => `env-req-${requestId}`;
@@ -242,4 +243,25 @@ export async function persistAutoClose(db: Db, id: string, clock: Clock): Promis
 	const results: unknown[] = await db.batch(statements);
 	const closed = results.at(1);
 	return Array.isArray(closed) && closed.length > 0;
+}
+
+/**
+ * Closes each open custom budget envelope with nothing left (core's `shouldAutoClose`), by itself. Run after anything that can use
+ * one up: a save, close or reopen on the Envelopes page, and a charge added from the pages. A fund never closes by itself.
+ */
+export async function closeUsedUpEnvelopes(db: Db, clock: Clock): Promise<void> {
+	const household = await loadHousehold(db);
+	const moves = household.moves.map((m) => m.move);
+	for (const envelope of household.envelopes) {
+		if (envelope.cadence.kind !== "custom") continue;
+		const summary = envelopeSummary(
+			envelope,
+			envelope.cadence.start,
+			clock.today,
+			household.entries,
+			moves,
+			household.envelopes,
+		);
+		if (summary !== undefined && shouldAutoClose(envelope, summary)) await persistAutoClose(db, envelope.id, clock);
+	}
 }

@@ -40,6 +40,8 @@ import type {
 	EnvelopeChangeResult,
 	EnvelopeSaveBody,
 	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
 	SimplefinConnectResult,
@@ -279,6 +281,13 @@ export interface DataSource {
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/**
+	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
+	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
+	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
+	 * in the `requestId` of the press so a retry writes once.
+	 */
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

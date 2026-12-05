@@ -280,6 +280,7 @@ describe("writing then reading back", () => {
 			scheduledDate: d("2026-12-02"),
 			postedOn: d("2026-12-03"),
 			createdBy: "gomez",
+			fundReturn: true,
 			parts,
 			createdAt: NOW,
 			updatedAt: "2026-12-04T10:00:00.000Z",

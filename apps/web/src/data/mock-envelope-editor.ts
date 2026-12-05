@@ -4,7 +4,9 @@
  * `envelopeFormCheck` (a form that isn't good comes back `refused` with core's words), an envelope that isn't there is `gone`,
  * another person's private one or a weekly one is `blocked`, a save made from an older version is `stale`, and a close keeps the row
  * (it sets the closed day; nothing is deleted). The same request id answers the same and writes once; the same id for something
- * else rejects with a 409. An open custom envelope with nothing left closes by itself after each write, as the Worker does.
+ * else rejects with a 409. An open custom budget envelope with nothing left closes by itself after each write, as the Worker does
+ * (a fund never does). A closed envelope whose closing week has passed is archived: the page doesn't list it and every write
+ * for it answers `blocked` in plain words (MR-136). A fund takes money in and a check back (MR-135): the same checks as the Worker.
  * The household starts as `?envelopes=list|empty` says; both people use the page.
  */
 
@@ -12,7 +14,9 @@ import {
 	amountText,
 	dateInZone,
 	envelopeFormCheck,
+	fundMoneyCheck,
 	hiddenEnvelopeWords,
+	isArchived,
 	isEnvelopeLocked,
 	reopenCheck,
 	type EnvelopeFacts,
@@ -21,12 +25,16 @@ import {
 	type TakenTag,
 } from "@home-budget/core";
 import {
+	ENVELOPE_ARCHIVED_WORDS,
 	ENVELOPE_GONE_WORDS,
 	ENVELOPE_STALE_WORDS,
+	FUND_ONLY_WORDS,
 	type EnvelopeChangeBody,
 	type EnvelopeChangeResult,
 	type EnvelopeSaveBody,
 	type EnvelopeSaveResult,
+	type FundMoneyBody,
+	type FundMoneyResult,
 } from "@home-budget/core/wire";
 import { WEEKLY_LOCKED } from "@home-budget/core";
 import {
@@ -45,6 +53,7 @@ export interface MockEnvelopeEditor {
 	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
 	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
 	envelopeAudit(): readonly string[];
 }
@@ -80,6 +89,7 @@ export function createMockEnvelopeEditor(options: {
 	const audit: string[] = [];
 	const seenSaves = new Map<string, { readonly request: string; readonly result: EnvelopeSaveResult }>();
 	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
+	const seenMoney = new Map<string, FundMoneyResult>();
 	const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? id;
 
 	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
@@ -95,6 +105,7 @@ export function createMockEnvelopeEditor(options: {
 		for (const f of facts) {
 			if (
 				f.cadence === "custom" &&
+				f.kind === "budget" &&
 				!f.builtIn &&
 				f.closedOn === undefined &&
 				f.leftCents !== null &&
@@ -106,20 +117,56 @@ export function createMockEnvelopeEditor(options: {
 		}
 	};
 
+	/**
+	 * The numbers an envelope shows after a save: a budget's total and what is left of it; a fund's tally from what was put in,
+	 * spent and given back (its Total is only what is expected). The Worker reads them back from the entries.
+	 */
+	const numbersOf = (
+		kind: EnvelopeFacts["kind"],
+		cents: number,
+		before: EnvelopeFacts | undefined,
+	): Pick<EnvelopeFacts, "amountCents" | "spentCents" | "leftCents" | "fund"> => {
+		const spent = before?.spentCents ?? 0;
+		if (kind === "budget") {
+			return { amountCents: cents, spentCents: spent, leftCents: cents - spent, fund: undefined };
+		}
+		const fund = {
+			putInCents: before?.fund?.putInCents ?? 0,
+			spentCents: before?.fund?.spentCents ?? spent,
+			returnedCents: before?.fund?.returnedCents ?? 0,
+			expectedCents: cents,
+		};
+		return {
+			amountCents: fund.putInCents,
+			spentCents: fund.spentCents + fund.returnedCents,
+			leftCents: fund.putInCents - fund.spentCents - fund.returnedCents,
+			fund,
+		};
+	};
+
 	/** The envelope a request names, as this person may change it. */
 	const target = (
 		id: string,
-		version: number,
+		version: number | undefined,
 	):
 		| { readonly kind: "ok"; readonly record: EnvelopeRecord }
 		| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } => {
 		const raw = facts.find((f) => f.id === id);
-		const record = snapshot().envelopes.find((e) => e.id === id);
 		if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
-		if (record === undefined || record.hidden)
+		if (raw.private && raw.createdBy !== personId)
 			return { kind: "blocked", message: hiddenEnvelopeWords(nameOf(raw.createdBy)) };
+		if (
+			isArchived(
+				{ builtIn: raw.builtIn, ...(raw.closedOn === undefined ? {} : { closedOn: raw.closedOn }) },
+				today,
+			)
+		)
+			return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
+		const record = snapshot().envelopes.find((e) => e.id === id);
+		if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
 		if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
-		if (raw.version !== version) return { kind: "stale", message: ENVELOPE_STALE_WORDS };
+		if (version !== undefined && raw.version !== version)
+			return { kind: "stale", message: ENVELOPE_STALE_WORDS };
 		return { kind: "ok", record };
 	};
 
@@ -193,9 +240,7 @@ export function createMockEnvelopeEditor(options: {
 							cadence: "custom",
 							start: r.start,
 							end: r.end,
-							amountCents: r.cents,
-							spentCents: 0,
-							leftCents: r.cents,
+							...numbersOf(r.kind, r.cents, undefined),
 							private: r.private,
 							createdBy: personId,
 							builtIn: false,
@@ -211,8 +256,7 @@ export function createMockEnvelopeEditor(options: {
 						kind: r.kind,
 						start: r.start,
 						end: r.end,
-						amountCents: r.cents,
-						leftCents: r.cents - f.spentCents,
+						...numbersOf(r.kind, r.cents, f),
 						private: r.private,
 					}));
 					audit.push(`${personId}: update ${id}`);
@@ -220,6 +264,51 @@ export function createMockEnvelopeEditor(options: {
 				closeUsedUp();
 				const result: EnvelopeSaveResult = { kind: "saved", id };
 				seenSaves.set(body.requestId, { request, result });
+				return Promise.resolve(result);
+			}),
+
+		fundMoney: (id, body) =>
+			attempt(() => {
+				const blocked = fail();
+				if (blocked !== undefined) return blocked;
+				const first = seenMoney.get(body.requestId);
+				if (first !== undefined) return Promise.resolve(first);
+				const found = target(id, undefined);
+				if (found.kind !== "ok")
+					return Promise.resolve({
+						kind: found.kind === "gone" ? "gone" : "blocked",
+						message: found.message,
+					});
+				const raw = facts.find((f) => f.id === id);
+				if (raw?.fund === undefined || raw.start === undefined)
+					return Promise.resolve({ kind: "blocked", message: FUND_ONLY_WORDS });
+				const checked = fundMoneyCheck(
+					body.kind,
+					{ today, start: raw.start, tallyCents: raw.leftCents ?? 0 },
+					{ amountText: amountText(body.cents), day: body.day, note: body.note },
+				);
+				if (!checked.ok)
+					return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+				const { fund } = raw;
+				const deposit = body.kind === "deposit";
+				const next = deposit
+					? { ...fund, putInCents: fund.putInCents + body.cents }
+					: { ...fund, returnedCents: fund.returnedCents + body.cents };
+				// The version counts the envelope's own history; an entry added to it doesn't move it (as in the Worker).
+				facts = facts.map((f) =>
+					f.id === id
+						? {
+								...f,
+								fund: next,
+								amountCents: next.putInCents,
+								spentCents: next.spentCents + next.returnedCents,
+								leftCents: next.putInCents - next.spentCents - next.returnedCents,
+							}
+						: f,
+				);
+				audit.push(`${personId}: ${deposit ? "deposit" : "check back"} ${id}`);
+				const result: FundMoneyResult = { kind: "recorded", entryId: `fund-${body.requestId}` };
+				seenMoney.set(body.requestId, result);
 				return Promise.resolve(result);
 			}),
 
@@ -249,7 +338,7 @@ export function createMockEnvelopeEditor(options: {
 			}
 			replace(id, (f) => ({ ...f, closedOn: today }));
 		} else {
-			const allowed = reopenCheck(found.record);
+			const allowed = reopenCheck(found.record, today);
 			if (!allowed.ok) return Promise.resolve({ kind: "blocked", message: allowed.message });
 			replace(id, (f) => {
 				return { ...f, closedOn: undefined };

@@ -50,6 +50,13 @@
       "when": 1796475779837,
       "tag": "0006_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796502905131,
+      "tag": "0007_fund_return",
+      "breakpoints": true
     }
   ]
 }

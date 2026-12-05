@@ -6,6 +6,7 @@
 
 import {
 	blankEnvelopeForm,
+	blankFundMoneyForm,
 	envelopeFormCheck,
 	envelopesPage,
 	envelopesSnapshotOf,
@@ -16,6 +17,7 @@ import {
 	type EnvelopesSnapshot,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
+import type { MoneyForm } from "./pages/envelopes/envelopes-controller.ts";
 import { EnvelopesView, type EnvelopesUi } from "./pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "./pages/envelopes/envelopes-words.ts";
 
@@ -67,6 +69,31 @@ const GIFT = facts({
 	amountCents: 25_000,
 	spentCents: 0,
 	leftCents: 25_000,
+	fund: { putInCents: 25_000, spentCents: 0, returnedCents: 0, expectedCents: 30_000 },
+});
+/** A fund that took in more than was spent: money to check back. */
+const POTLUCK = facts({
+	id: "potluck",
+	name: "Potluck fund",
+	tag: "potluck",
+	kind: "fund",
+	createdBy: "sam",
+	amountCents: 40_000,
+	spentCents: 31_000,
+	leftCents: 9_000,
+	fund: { putInCents: 40_000, spentCents: 31_000, returnedCents: 0, expectedCents: 40_000 },
+});
+/** A fund that spent more than came in: money to ask for. */
+const SHORT_FUND = facts({
+	id: "shortfund",
+	name: "Team shirts",
+	tag: "shirts",
+	kind: "fund",
+	createdBy: "alex",
+	amountCents: 20_000,
+	spentCents: 23_500,
+	leftCents: -3_500,
+	fund: { putInCents: 20_000, spentCents: 23_500, returnedCents: 0, expectedCents: 20_000 },
 });
 const SECRET = facts({
 	id: "secret",
@@ -144,6 +171,7 @@ const MAIN = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD]);
 const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
 const EMPTY = snapshotOf(WEEKLY);
 const MIXED = snapshotOf([...WEEKLY, REUNION, OVER, LATER, PAST, OLD, SPENT_OLD]);
+const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
 const UI: EnvelopesUi = {
 	editing: undefined,
@@ -152,6 +180,9 @@ const UI: EnvelopesUi = {
 	errors: {},
 	warnings: [],
 	saving: false,
+	money: undefined,
+	moneyErrors: {},
+	moneySaving: false,
 	confirmingClose: undefined,
 	changing: undefined,
 	notice: undefined,
@@ -161,6 +192,10 @@ const UI: EnvelopesUi = {
 	onField: () => {},
 	onSave: () => {},
 	onCancel: () => {},
+	onOpenMoney: () => {},
+	onMoneyField: () => {},
+	onSaveMoney: () => {},
+	onCancelMoney: () => {},
 	onAskClose: () => {},
 	onCancelClose: () => {},
 	onClose: () => {},
@@ -212,6 +247,11 @@ function editing(
 	});
 }
 
+/** A fund's money form open on `id`. */
+function money(id: string, kind: "deposit" | "return", values: Partial<MoneyForm["input"]> = {}): MoneyForm {
+	return { id, kind, input: { ...blankFundMoneyForm(TODAY), ...values } };
+}
+
 const GOOD = { name: "Pumpkin patch", tag: "pumpkin", end: "2026-12-20", amountText: "75" } as const;
 
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
@@ -220,6 +260,44 @@ export const envelopeEditorStates = (): readonly (readonly [string, ComponentChi
 	["The list, the other person's view of a private envelope", view(THEIRS)],
 	["Every kind of status", view(MIXED)],
 	["No custom or fund envelopes yet", view(EMPTY)],
+	["Funds: the tally, and what to settle", view(FUNDS)],
+	["A fund's add money form, nothing typed yet", view(FUNDS, { money: money("gift", "deposit") })],
+	[
+		"A fund's add money form, filled in",
+		view(FUNDS, { money: money("gift", "deposit", { amountText: "50", note: "From Grandma" }) }),
+	],
+	[
+		"A fund's add money form, every field wrong",
+		view(FUNDS, {
+			money: money("gift", "deposit", { amountText: "", day: "" }),
+			moneyErrors: { amount: "Enter an amount more than $0.", day: "Pick the day." },
+		}),
+	],
+	[
+		"A fund's check back form, more than the fund holds",
+		view(FUNDS, {
+			money: money("potluck", "return", { amountText: "500" }),
+			moneyErrors: { amount: "A fund holding $90.00 can't give back more than that." },
+		}),
+	],
+	[
+		"A fund's check back form, a save on its way",
+		view(FUNDS, {
+			money: money("potluck", "return", { amountText: "90" }),
+			moneySaving: true,
+			notice: { kind: "working", title: W.workingMoney, lines: [] },
+		}),
+	],
+	[
+		"After adding money",
+		view(FUNDS, {
+			notice: { kind: "saved", title: W.deposited("Birthday gift fund"), lines: [W.depositedBody] },
+		}),
+	],
+	[
+		"After a check back",
+		view(FUNDS, { notice: { kind: "saved", title: W.givenBack("Potluck fund"), lines: [W.givenBackBody] } }),
+	],
 	["The add form, nothing typed yet", adding({})],
 	["The add form, filled in", adding(GOOD)],
 	[

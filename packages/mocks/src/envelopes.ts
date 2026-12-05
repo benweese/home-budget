@@ -8,6 +8,7 @@
 
 import {
 	envelopeSummary,
+	type EnvelopeEntry,
 	envelopesSnapshotOf,
 	normalizeEnvelopeTag,
 	type EnvelopeFacts,
@@ -39,12 +40,28 @@ export const reunionFacts = (): EnvelopeFacts => ({
 	version: 0,
 });
 
+/**
+ * What Uncle Fester's gift fund has seen in the demo, for the Envelopes page only (the household's other numbers don't move): a
+ * $250.00 deposit typed in on Dec 2 and a $64.00 gift bought on Dec 3. The Addams ledger itself keeps the fund empty.
+ */
+const festerEntries: readonly EnvelopeEntry[] = [
+	{ date: parseIsoDate("2026-12-02"), amountCents: 25_000, parts: [{ envelopeId: "fester", cents: 25_000 }] },
+	{ date: parseIsoDate("2026-12-03"), amountCents: -6_400, parts: [{ envelopeId: "fester", cents: 6_400 }] },
+];
+
 /** The household's envelopes as facts, numbers from the envelope rules on the demo's entries and moves. */
 export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFacts[] {
 	const facts = envelopes.flatMap((envelope): EnvelopeFacts[] => {
 		if (scenario === "empty" && !envelope.builtIn) return [];
 		const at: IsoDate = envelope.cadence.kind === "custom" ? envelope.cadence.start : demoToday;
-		const summary = envelopeSummary(envelope, at, demoToday, entries, moves, envelopes);
+		const summary = envelopeSummary(
+			envelope,
+			at,
+			demoToday,
+			envelope.id === "fester" ? [...entries, ...festerEntries] : entries,
+			moves,
+			envelopes,
+		);
 		if (summary === undefined) throw new RangeError(`No period for ${envelope.id}`);
 		const cadence = envelope.cadence;
 		return [
@@ -63,6 +80,16 @@ export function envelopeFacts(scenario: EnvelopesScenario = "list"): EnvelopeFac
 				createdBy: envelope.createdBy,
 				builtIn: envelope.builtIn,
 				version: 0,
+				...(summary.fund === undefined || cadence.kind !== "custom"
+					? {}
+					: {
+							fund: {
+								putInCents: summary.fund.putIn,
+								spentCents: summary.fund.spent,
+								returnedCents: summary.fund.returned,
+								expectedCents: cadence.cents,
+							},
+						}),
 			},
 		];
 	});

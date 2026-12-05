@@ -10,6 +10,7 @@ import {
 	envelopeReserve,
 	envelopeSummary,
 	isLocked,
+	isArchived,
 	isOpenOn,
 	lockWindow,
 	mortgagePot,
@@ -258,6 +259,8 @@ export function envelopesResponse(
 	const envelopes: EnvelopeView[] = [];
 	const privacy = privacyFor(household, viewer);
 	for (const envelope of household.envelopes) {
+		// An archived envelope (closed, and its closing week has passed: MR-136) is in no list; its entries still name it.
+		if (isArchived(envelope, today)) continue;
 		if (!includeClosed && !isOpenOn(envelope, date)) continue;
 		const summary = envelopeSummary(
 			envelope,

@@ -13,6 +13,8 @@
  */
 
 import { compareDates, isIsoDate, type IsoDate } from "./dates.ts";
+import { fundSettlement } from "./fund.ts";
+import { isArchived, reopenableThrough } from "./envelopes.ts";
 import { formatMoney, parseAmountText } from "./format.ts";
 
 /** Longest name, tag and total the page takes (the Worker enforces the same). */
@@ -23,6 +25,18 @@ export const ENVELOPE_MAX_CENTS = 100_000_000;
 /** The kinds a person may pick. */
 export const EDITOR_KINDS = ["budget", "fund"] as const;
 export type EditorKind = (typeof EDITOR_KINDS)[number];
+
+/**
+ * A fund's money as cents (MR-135): what was put in, spent and given back, and the total the givers were expected to give (the
+ * form's Total). A fund's `amountCents` is what was put in, and its `spentCents` everything that went out, so Left = Total less
+ * Spent holds for it as for any envelope.
+ */
+export interface FundFacts {
+	readonly putInCents: number;
+	readonly spentCents: number;
+	readonly returnedCents: number;
+	readonly expectedCents: number;
+}
 
 /** What one envelope is, before anyone's privacy is applied: the stored fields plus the numbers the envelope rules gave. */
 export interface EnvelopeFacts {
@@ -45,6 +59,8 @@ export interface EnvelopeFacts {
 	readonly builtIn: boolean;
 	/** How many changes the history holds for it: a save made from an older count is stale. */
 	readonly version: number;
+	/** A fund's three parts (MR-135); none for a budget. */
+	readonly fund?: FundFacts | undefined;
 }
 
 /** What a viewer may know of one envelope. A hidden one (another person's private envelope) has no name, tag, kind or dates. */
@@ -69,6 +85,8 @@ export interface EnvelopeRecord {
 	/** The name of the person who made it. */
 	readonly madeBy: string;
 	readonly version: number;
+	/** A fund's three parts, for a viewer who may see the envelope; null for a budget and for a hidden envelope (its kind is hidden). */
+	readonly fund: FundFacts | null;
 }
 
 /**
@@ -109,7 +127,15 @@ export function envelopesSnapshotOf(
 	privacy: EnvelopePrivacy,
 ): EnvelopesSnapshot {
 	const nameOf = (id: string): string => input.people.find((p) => p.id === id)?.name ?? "Someone";
-	const envelopes = input.facts.map((f): EnvelopeRecord => {
+	// An archived envelope (closed, and its closing week has passed) is in no list (MR-136); its entries keep it by name elsewhere.
+	const live = input.facts.filter(
+		(f) =>
+			!isArchived(
+				{ builtIn: f.builtIn, ...(f.closedOn === undefined ? {} : { closedOn: f.closedOn }) },
+				input.today,
+			),
+	);
+	const envelopes = live.map((f): EnvelopeRecord => {
 		const hidden = privacy.hides(f.id);
 		const common = {
 			id: privacy.id(f.id),
@@ -125,9 +151,10 @@ export function envelopesSnapshotOf(
 			madeBy: nameOf(f.createdBy),
 			version: f.version,
 		};
-		if (hidden) return { ...common, name: null, tag: null, kind: null, start: null, end: null };
+		if (hidden) return { ...common, name: null, tag: null, kind: null, start: null, end: null, fund: null };
 		return {
 			...common,
+			fund: f.fund ?? null,
 			name: f.name,
 			tag: f.tag,
 			kind: f.kind,
@@ -150,9 +177,17 @@ export function envelopeDay(date: IsoDate): string {
 	return `${month} ${String(Number(date.slice(8, 10)))}, ${date.slice(0, 4)}`;
 }
 
-/** True for an open custom envelope with nothing left: it closes by itself (the rule is `shouldAutoClose` in `envelopes.ts`). */
+/**
+ * True for an open custom budget envelope with nothing left: it closes by itself (the rule is `shouldAutoClose` in
+ * `envelopes.ts`). A fund never does (MR-135), and a hidden envelope's kind is not known here, so it isn't called used up.
+ */
 export const isUsedUp = (e: EnvelopeRecord): boolean =>
-	e.cadence === "custom" && !e.builtIn && e.closedOn === null && e.leftCents !== null && e.leftCents <= 0;
+	e.cadence === "custom" &&
+	!e.builtIn &&
+	e.kind === "budget" &&
+	e.closedOn === null &&
+	e.leftCents !== null &&
+	e.leftCents <= 0;
 
 /** Whole cents as the text a field shows: 12500 → "125.00". */
 export const amountText = (cents: number): string =>
@@ -183,6 +218,11 @@ export interface EnvelopeRowView {
 	readonly canEdit: boolean;
 	readonly canClose: boolean;
 	readonly canReopen: boolean;
+	/** A fund the viewer may put money into or take a check back from (MR-135). */
+	readonly canDeposit: boolean;
+	readonly canReturn: boolean;
+	/** A fund's settlement line ("Check back $12.00."), once the fund is over; empty otherwise. */
+	readonly settlement: string;
 	/** Why there are no buttons (or why Reopen can't be used), as visible words; empty when nothing needs saying. */
 	readonly reason: string;
 }
@@ -206,17 +246,28 @@ export const isEnvelopeLocked = (e: EnvelopeRecord): boolean => e.builtIn || e.c
 export const WEEKLY_LOCKED =
 	"The weekly envelopes can't be closed or renamed. Their amounts are set by the admin.";
 export const NOTHING_LEFT_TO_REOPEN = "It has nothing left. Raise the total first, then reopen it.";
+/** Why a closed envelope can't be reopened once its closing week has passed (MR-136). */
+export const ARCHIVED_WORDS =
+	"It was closed in an earlier week, so it is archived: its history stays, but it can't be reopened or changed. Make a new envelope instead.";
 /** What is said when someone else's private envelope can't be changed. */
 export const hiddenReason = (name: string): string => `Only ${name} can change a private envelope.`;
 
-/** What reopening needs: a closed, changeable envelope with something left. */
+/**
+ * What reopening needs: a closed, changeable envelope, still in the week it was closed in (after that it is archived, MR-136),
+ * with something left. A fund needs nothing left: it can take more money in.
+ */
 export function reopenCheck(
 	e: EnvelopeRecord,
+	today: IsoDate,
 ): { readonly ok: true } | { readonly ok: false; readonly message: string } {
 	if (e.hidden) return { ok: false, message: hiddenReason(e.madeBy) };
 	if (isEnvelopeLocked(e)) return { ok: false, message: WEEKLY_LOCKED };
 	if (e.closedOn === null) return { ok: false, message: "It is not closed." };
-	if (e.leftCents === null || e.leftCents <= 0) return { ok: false, message: NOTHING_LEFT_TO_REOPEN };
+	if (isArchived({ builtIn: e.builtIn, closedOn: e.closedOn }, today))
+		return { ok: false, message: ARCHIVED_WORDS };
+	if (e.kind !== "fund" && (e.leftCents === null || e.leftCents <= 0)) {
+		return { ok: false, message: NOTHING_LEFT_TO_REOPEN };
+	}
 	return { ok: true };
 }
 
@@ -226,7 +277,12 @@ function leftText(e: EnvelopeRecord): string {
 }
 
 function statusOf(e: EnvelopeRecord, today: IsoDate): string {
-	if (e.closedOn !== null) return `Closed on ${envelopeDay(e.closedOn)}.`;
+	if (e.closedOn !== null) {
+		const base = `Closed on ${envelopeDay(e.closedOn)}.`;
+		return e.builtIn || e.hidden
+			? base
+			: `${base} It can be reopened through ${envelopeDay(reopenableThrough(e.closedOn))}; after that it is archived.`;
+	}
 	if (e.builtIn) return "Open every week.";
 	if (isUsedUp(e)) return "Used up. It closes by itself.";
 	if (e.start !== null && compareDates(e.start, today) > 0) return `Starts on ${envelopeDay(e.start)}.`;
@@ -254,19 +310,39 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		if (e.start !== null && e.end !== null) {
 			facts.push({ term: "Dates", text: `${envelopeDay(e.start)} to ${envelopeDay(e.end)}` });
 		}
-		facts.push(
-			{
-				term: e.builtIn ? "This week's amount" : "Total",
-				text: e.amountCents === null ? "No amount set" : formatMoney(e.amountCents),
-			},
-			{ term: "Spent", text: formatMoney(e.spentCents) },
-			{ term: "Left", text: leftText(e) },
-		);
+		if (e.fund !== null) {
+			// A fund: the tally in three parts. The total the givers were expected to give is only what was hoped for.
+			facts.push(
+				{ term: "Expected", text: formatMoney(e.fund.expectedCents) },
+				{ term: "Put in", text: formatMoney(e.fund.putInCents) },
+				{ term: "Spent", text: formatMoney(e.fund.spentCents) },
+				{ term: "Given back", text: formatMoney(e.fund.returnedCents) },
+				{ term: "Left", text: leftText(e) },
+			);
+		} else {
+			facts.push(
+				{
+					term: e.builtIn ? "This week's amount" : "Total",
+					text: e.amountCents === null ? "No amount set" : formatMoney(e.amountCents),
+				},
+				{ term: "Spent", text: formatMoney(e.spentCents) },
+				{ term: "Left", text: leftText(e) },
+			);
+		}
 		if (e.tag !== null) facts.push({ term: "Tag", text: `#${e.tag}` });
 		facts.push({ term: "Made by", text: e.madeBy });
 	}
 	const editable = !e.hidden && !isEnvelopeLocked(e);
-	const reopen = reopenCheck(e);
+	const reopen = reopenCheck(e, today);
+	const fund = editable && e.fund !== null;
+	const over = e.end !== null && compareDates(e.end, today) < 0;
+	const settlement =
+		e.fund === null
+			? ""
+			: fundSettlement(
+					{ putIn: e.fund.putInCents, spent: e.fund.spentCents, returned: e.fund.returnedCents },
+					over || e.closedOn !== null,
+				).text;
 	const reason = e.hidden
 		? hiddenReason(e.madeBy)
 		: isEnvelopeLocked(e)
@@ -284,6 +360,9 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		canEdit: editable,
 		canClose: editable && e.closedOn === null,
 		canReopen: editable && reopen.ok,
+		canDeposit: fund,
+		canReturn: fund && e.leftCents !== null && e.leftCents > 0,
+		settlement,
 		reason,
 	};
 }
@@ -398,6 +477,8 @@ export const blankEnvelopeForm = (today: IsoDate): EnvelopeFormInput => ({
 
 /** The form's values for an envelope the viewer may change. */
 export function formFromRecord(e: EnvelopeRecord): EnvelopeFormInput {
+	// A fund's Total is what the givers were expected to give, not what has come in so far.
+	const total = e.fund?.expectedCents ?? e.amountCents;
 	return {
 		id: e.id,
 		name: e.name ?? "",
@@ -405,7 +486,7 @@ export function formFromRecord(e: EnvelopeRecord): EnvelopeFormInput {
 		kind: e.kind ?? "budget",
 		start: e.start ?? "",
 		end: e.end ?? "",
-		amountText: e.amountCents === null ? "" : amountText(e.amountCents),
+		amountText: total === null ? "" : amountText(total),
 		private: e.private,
 	};
 }
@@ -477,7 +558,7 @@ export function envelopeFormCheck(facts: EnvelopeFormFacts, input: EnvelopeFormI
 		throw new RangeError("a checked form lost a field");
 	}
 	const warnings: string[] = [];
-	if (current !== undefined && cents < current.spentCents) {
+	if (current !== undefined && current.fund === null && cents < current.spentCents) {
 		warnings.push(
 			`${formatMoney(current.spentCents)} is already spent, which is more than this total. It will show as over and close by itself.`,
 		);

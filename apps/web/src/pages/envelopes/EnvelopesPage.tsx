@@ -4,6 +4,8 @@ import type {
 	EnvelopeRowView,
 	EnvelopesPage as EnvelopesPageView,
 	EnvelopeFormInput,
+	FundMoneyInput,
+	FundMoneyKind,
 } from "@home-budget/core";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
@@ -23,6 +25,8 @@ import {
 	type Editing,
 	type FocusTarget,
 	type FormErrors,
+	type MoneyErrors,
+	type MoneyForm,
 	type Notice,
 } from "./envelopes-controller.ts";
 import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
@@ -38,6 +42,10 @@ export interface EnvelopesUi {
 	/** Words from a good form that don't block saving (a total under what is spent). */
 	readonly warnings: readonly string[];
 	readonly saving: boolean;
+	/** A fund's "Add money" / "Give money back" form, its mistakes, and whether it is being saved. */
+	readonly money: MoneyForm | undefined;
+	readonly moneyErrors: MoneyErrors;
+	readonly moneySaving: boolean;
 	/** The envelope asking "Close?" before it goes through. */
 	readonly confirmingClose: string | undefined;
 	/** The envelope whose close or reopen is on its way. */
@@ -50,6 +58,10 @@ export interface EnvelopesUi {
 	readonly onField: <K extends keyof EnvelopeFormInput>(field: K, value: EnvelopeFormInput[K]) => void;
 	readonly onSave: () => void;
 	readonly onCancel: () => void;
+	readonly onOpenMoney: (id: string, kind: FundMoneyKind) => void;
+	readonly onMoneyField: <K extends keyof FundMoneyInput>(field: K, value: FundMoneyInput[K]) => void;
+	readonly onSaveMoney: () => void;
+	readonly onCancelMoney: () => void;
 	readonly onAskClose: (id: string) => void;
 	readonly onCancelClose: (id: string) => void;
 	readonly onClose: (id: string) => void;
@@ -107,10 +119,36 @@ function RowActions({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
 			</div>
 		);
 	}
-	if (!row.canEdit && !row.canClose && !row.canReopen) return null;
+	if (!row.canEdit && !row.canClose && !row.canReopen && !row.canDeposit) return null;
 	const busy = ui.changing === row.id;
 	return (
 		<div class="env-actions">
+			{row.canDeposit && (
+				<span data-env-focus={`deposit:${row.id}`}>
+					<Button
+						onPress={() => {
+							ui.onOpenMoney(row.id, "deposit");
+						}}
+						variant="secondary"
+						label={W.addMoneyLabel(row.title)}
+					>
+						{W.addMoney}
+					</Button>
+				</span>
+			)}
+			{row.canReturn && (
+				<span data-env-focus={`giveback:${row.id}`}>
+					<Button
+						onPress={() => {
+							ui.onOpenMoney(row.id, "return");
+						}}
+						variant="secondary"
+						label={W.giveBackLabel(row.title)}
+					>
+						{W.giveBack}
+					</Button>
+				</span>
+			)}
 			{row.canEdit && (
 				<span data-env-focus={`edit:${row.id}`}>
 					<Button
@@ -172,6 +210,7 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 				</p>
 			)}
 			<p class="env-status">{row.status}</p>
+			{row.settlement !== "" && <p class="env-settlement">{row.settlement}</p>}
 			<dl class="env-facts">
 				{row.facts.map((fact) => (
 					<div key={fact.term}>
@@ -182,7 +221,84 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 			</dl>
 			{row.reason !== "" && <p class="env-muted">{row.reason}</p>}
 			<RowActions row={row} ui={ui} />
+			{ui.money?.id === row.id && <MoneyFormView ui={ui} form={ui.money} title={row.title} />}
 		</li>
+	);
+}
+
+/** A fund's "Add money" / "Give money back" form, open under its row. */
+function MoneyFormView({ ui, form, title }: { ui: EnvelopesUi; form: MoneyForm; title: string }) {
+	const headingId = useId();
+	const labelledBy = useLabelledBy(headingId);
+	const deposit = form.kind === "deposit";
+	return (
+		<form
+			class="env-form env-money"
+			aria-labelledby={labelledBy}
+			noValidate
+			onSubmit={(event) => {
+				event.preventDefault();
+				ui.onSaveMoney();
+			}}
+		>
+			<h5 id={headingId}>{deposit ? W.depositHeading(title) : W.returnHeading(title)}</h5>
+			<div data-env-focus="money:amount">
+				<TextField
+					label={W.moneyAmountLabel}
+					hint={deposit ? W.depositAmountHint : W.returnAmountHint}
+					value={form.input.amountText}
+					onInput={(value) => {
+						ui.onMoneyField("amountText", value);
+					}}
+					inputMode="decimal"
+					autoComplete="off"
+					error={ui.moneyErrors.amount}
+				/>
+			</div>
+			<div data-env-focus="money:day">
+				<DateField
+					label={W.moneyDayLabel}
+					hint={deposit ? W.depositDayHint : W.returnDayHint}
+					value={form.input.day}
+					onInput={(value) => {
+						ui.onMoneyField("day", value);
+					}}
+					error={ui.moneyErrors.day}
+				/>
+			</div>
+			<div data-env-focus="money:note">
+				<TextField
+					label={W.moneyNoteLabel}
+					hint={W.moneyNoteHint}
+					value={form.input.note}
+					onInput={(value) => {
+						ui.onMoneyField("note", value);
+					}}
+					autoComplete="off"
+					error={ui.moneyErrors.note}
+				/>
+			</div>
+			<div class="env-actions">
+				<Button
+					submit
+					busy={ui.moneySaving}
+					label={
+						ui.moneySaving
+							? deposit
+								? W.savingDeposit
+								: W.savingReturn
+							: deposit
+								? W.saveDeposit
+								: W.saveReturn
+					}
+				>
+					{ui.moneySaving ? W.saving : deposit ? W.saveDeposit : W.saveReturn}
+				</Button>
+				<Button onPress={ui.onCancelMoney} variant="secondary" busy={ui.moneySaving}>
+					{W.cancelMoney}
+				</Button>
+			</div>
+		</form>
 	);
 }
 
@@ -292,8 +408,8 @@ function EnvelopeForm({ ui, form }: { ui: EnvelopesUi; form: EnvelopeFormInput }
 			</div>
 			<div data-env-focus="field:amount">
 				<TextField
-					label={W.amountLabel}
-					hint={W.amountHint}
+					label={form.kind === "fund" ? W.amountFundLabel : W.amountLabel}
+					hint={form.kind === "fund" ? W.amountFundHint : W.amountHint}
 					value={form.amountText}
 					onInput={(value) => {
 						ui.onField("amountText", value);
@@ -452,6 +568,9 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 				errors: ctrl.errors.value,
 				warnings: ctrl.warnings(),
 				saving: ctrl.saving.value,
+				money: ctrl.moneyForm.value,
+				moneyErrors: ctrl.moneyErrors.value,
+				moneySaving: ctrl.moneySaving.value,
 				confirmingClose: ctrl.confirmingClose.value,
 				changing: ctrl.changing.value,
 				notice: ctrl.notice.value,
@@ -463,6 +582,12 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
 					void ctrl.save();
 				},
 				onCancel: ctrl.cancel,
+				onOpenMoney: ctrl.openMoney,
+				onMoneyField: ctrl.setMoneyField,
+				onSaveMoney: () => {
+					void ctrl.saveMoney();
+				},
+				onCancelMoney: ctrl.cancelMoney,
 				onAskClose: ctrl.askClose,
 				onCancelClose: ctrl.cancelClose,
 				onClose: (id) => {

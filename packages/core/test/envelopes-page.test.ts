@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	ARCHIVED_WORDS,
 	amountText,
 	blankEnvelopeForm,
 	ENVELOPE_MAX_CENTS,
@@ -88,7 +89,7 @@ const everything: readonly EnvelopeFacts[] = [
 		id: "halloween",
 		name: "Halloween 2026",
 		tag: "halloween",
-		closedOn: d("2026-11-02"),
+		closedOn: d("2026-12-01"),
 		leftCents: 5_000,
 	}),
 ];
@@ -125,6 +126,7 @@ const record = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord => ({
 	mine: true,
 	madeBy: "Gomez",
 	version: 3,
+	fund: null,
 	...over,
 });
 
@@ -160,6 +162,7 @@ describe("envelopesSnapshotOf (MR-132)", () => {
 			mine: false,
 			madeBy: "Gomez",
 			version: 0,
+			fund: null,
 		});
 		expect(JSON.stringify(snapshotFor("morticia"))).not.toMatch(/train/i);
 	});
@@ -220,6 +223,9 @@ describe("envelopesPage (MR-130)", () => {
 			canEdit: true,
 			canClose: true,
 			canReopen: false,
+			canDeposit: false,
+			canReturn: false,
+			settlement: "",
 			reason: "",
 		});
 	});
@@ -241,7 +247,9 @@ describe("envelopesPage (MR-130)", () => {
 		expect(status({ start: d("2026-11-01"), end: d("2026-12-31"), leftCents: 0 })).toBe(
 			"Used up. It closes by itself.",
 		);
-		expect(status({ closedOn: d("2026-11-02") })).toBe("Closed on Nov 2, 2026.");
+		expect(status({ closedOn: d("2026-12-01") })).toBe(
+			"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
+		);
 		expect(status({ builtIn: true, cadence: "weekly", start: null, end: null })).toBe("Open every week.");
 	});
 
@@ -272,6 +280,9 @@ describe("envelopesPage (MR-130)", () => {
 			canEdit: false,
 			canClose: false,
 			canReopen: false,
+			canDeposit: false,
+			canReturn: false,
+			settlement: "",
 			reason: "Only Gomez can change a private envelope.",
 		});
 		const hiddenNoAmount = envelopeRow(record({ hidden: true, name: null, amountCents: null }), TODAY);
@@ -291,9 +302,9 @@ describe("envelopesPage (MR-130)", () => {
 	});
 
 	it("a closed envelope can be reopened while something is left, and says why not when nothing is", () => {
-		const closed = envelopeRow(record({ closedOn: d("2026-11-02") }), TODAY);
+		const closed = envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY);
 		expect(closed).toMatchObject({ canReopen: true, canClose: false, canEdit: true, reason: "" });
-		const spent = envelopeRow(record({ closedOn: d("2026-11-02"), leftCents: 0 }), TODAY);
+		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY);
 		expect(spent).toMatchObject({ canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
 	});
 });
@@ -336,24 +347,24 @@ describe("isUsedUp and reopenCheck (MR-133)", () => {
 	});
 
 	it("reopen needs a closed, changeable envelope with something left", () => {
-		expect(reopenCheck(record({ closedOn: d("2026-11-02") }))).toEqual({ ok: true });
-		expect(reopenCheck(record()).ok).toBe(false);
-		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: null }))).toEqual({
+		expect(reopenCheck(record({ closedOn: d("2026-12-01") }), TODAY)).toEqual({ ok: true });
+		expect(reopenCheck(record(), TODAY).ok).toBe(false);
+		expect(reopenCheck(record({ closedOn: d("2026-12-01"), leftCents: null }), TODAY)).toEqual({
 			ok: false,
 			message: NOTHING_LEFT_TO_REOPEN,
 		});
 		// One cent left is enough to reopen; none is not.
-		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: 1 }))).toEqual({ ok: true });
-		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: 0 })).ok).toBe(false);
-		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: -1 }))).toEqual({
+		expect(reopenCheck(record({ closedOn: d("2026-12-01"), leftCents: 1 }), TODAY)).toEqual({ ok: true });
+		expect(reopenCheck(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY).ok).toBe(false);
+		expect(reopenCheck(record({ closedOn: d("2026-12-01"), leftCents: -1 }), TODAY)).toEqual({
 			ok: false,
 			message: NOTHING_LEFT_TO_REOPEN,
 		});
-		expect(reopenCheck(record({ closedOn: d("2026-11-02"), builtIn: true }))).toEqual({
+		expect(reopenCheck(record({ closedOn: d("2026-12-01"), builtIn: true }), TODAY)).toEqual({
 			ok: false,
 			message: WEEKLY_LOCKED,
 		});
-		expect(reopenCheck(record({ hidden: true, closedOn: d("2026-11-02") }))).toEqual({
+		expect(reopenCheck(record({ hidden: true, closedOn: d("2026-12-01") }), TODAY)).toEqual({
 			ok: false,
 			message: "Only Gomez can change a private envelope.",
 		});
@@ -588,5 +599,157 @@ describe("small helpers", () => {
 			end: "",
 			amountText: "",
 		});
+	});
+});
+
+describe("a fund on the page (MR-135)", () => {
+	const fundRecord = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord =>
+		record({
+			kind: "fund",
+			name: "Gift fund",
+			tag: "gift",
+			amountCents: 25_000,
+			spentCents: 10_500,
+			leftCents: 14_500,
+			fund: { putInCents: 25_000, spentCents: 5_500, returnedCents: 5_000, expectedCents: 30_000 },
+			...over,
+		});
+
+	it("shows the tally in three parts, the expected total, and can take money in or give a check back", () => {
+		const row = envelopeRow(fundRecord(), TODAY);
+		expect(row.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
+			"Dates: Dec 10, 2026 to Dec 20, 2026",
+			"Expected: $300.00",
+			"Put in: $250.00",
+			"Spent: $55.00",
+			"Given back: $50.00",
+			"Left: $145.00 left",
+			"Tag: #gift",
+			"Made by: Gomez",
+		]);
+		expect(row).toMatchObject({ canDeposit: true, canReturn: true, settlement: "", chips: ["Fund"] });
+	});
+
+	it("can't give a check back when nothing is left, and can still take money in", () => {
+		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY)).toMatchObject({
+			canDeposit: true,
+			canReturn: false,
+		});
+		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY)).toMatchObject({ canReturn: false });
+		expect(envelopeRow(fundRecord({ leftCents: null }), TODAY)).toMatchObject({ canReturn: false });
+	});
+
+	it("a budget has neither button, and neither has another person's private fund", () => {
+		expect(envelopeRow(record(), TODAY)).toMatchObject({ canDeposit: false, canReturn: false });
+		expect(
+			envelopeRow(fundRecord({ hidden: true, name: null, kind: null, fund: null }), TODAY),
+		).toMatchObject({
+			canDeposit: false,
+			canReturn: false,
+			settlement: "",
+		});
+	});
+
+	it("says what is due once the last day has passed, or it is closed", () => {
+		const past = { start: d("2026-11-01"), end: d("2026-12-02") };
+		expect(envelopeRow(fundRecord(past), TODAY).settlement).toBe("Check back $145.00.");
+		expect(envelopeRow(fundRecord({ closedOn: d("2026-12-01") }), TODAY).settlement).toBe(
+			"Check back $145.00.",
+		);
+		const overspent = { putInCents: 1_000, spentCents: 1_250, returnedCents: 0, expectedCents: 1_000 };
+		expect(envelopeRow(fundRecord({ ...past, fund: overspent }), TODAY).settlement).toBe(
+			"Ask for $2.50 more.",
+		);
+		// Its last day is today: not over yet.
+		expect(envelopeRow(fundRecord({ end: TODAY }), TODAY).settlement).toBe("");
+	});
+
+	it("never says it is used up, even with nothing left", () => {
+		expect(envelopeRow(fundRecord({ leftCents: 0 }), TODAY).status).toBe("Starts on Dec 10, 2026.");
+		expect(isUsedUp(fundRecord({ leftCents: 0, start: d("2026-12-01") }))).toBe(false);
+		expect(envelopeRow(fundRecord({ leftCents: 0, start: d("2026-12-01") }), TODAY).status).toBe("Open.");
+	});
+
+	it("a closed fund reopens with nothing left, because more can be put in", () => {
+		expect(reopenCheck(fundRecord({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY)).toEqual({ ok: true });
+	});
+
+	it("its form starts from the expected total, not what has come in, and doesn't warn about spending", () => {
+		const current = fundRecord({ spentCents: 99_000 });
+		const form = formFromRecord(current);
+		expect(form.amountText).toBe("300.00");
+		const checked = envelopeFormCheck({ today: TODAY, taken: [], current }, { ...form, amountText: "10" });
+		expect(checked).toMatchObject({ ok: true, warnings: [] });
+	});
+
+	it("a hidden fund shows only its numbers, and its kind never reaches the reader", () => {
+		const snap = envelopesSnapshotOf(
+			{
+				today: TODAY,
+				viewerId: "morticia",
+				people,
+				facts: [
+					facts({
+						id: "gift",
+						kind: "fund",
+						private: true,
+						fund: { putInCents: 1_000, spentCents: 100, returnedCents: 0, expectedCents: 2_000 },
+					}),
+				],
+				taken: [],
+			},
+			{ hides: () => true, id: () => "private-1" },
+		);
+		expect(snap.envelopes.at(0)).toMatchObject({ hidden: true, kind: null, fund: null });
+		expect(JSON.stringify(snap)).not.toMatch(/expected|putIn/i);
+	});
+});
+
+describe("archived envelopes (MR-136)", () => {
+	it("a closed envelope leaves the snapshot once its closing week has passed", () => {
+		const snap = (today: string, closedOn: string) =>
+			envelopesSnapshotOf(
+				{
+					today: d(today),
+					viewerId: "gomez",
+					people,
+					facts: [facts({ id: "done", closedOn: d(closedOn) }), facts({ id: "open" })],
+					taken: [],
+				},
+				{ hides: () => false, id: (id) => id },
+			).envelopes.map((e) => e.id);
+		expect(snap("2026-12-07", "2026-12-02")).toEqual(["done", "open"]);
+		expect(snap("2026-12-08", "2026-12-02")).toEqual(["open"]);
+	});
+
+	it("the weekly envelopes stay whatever the date", () => {
+		const snap = envelopesSnapshotOf(
+			{
+				today: d("2027-12-01"),
+				viewerId: "gomez",
+				people,
+				facts: [facts({ id: "groceries", cadence: "weekly", builtIn: true, closedOn: d("2026-01-06") })],
+				taken: [],
+			},
+			{ hides: () => false, id: (id) => id },
+		);
+		expect(snap.envelopes.map((e) => e.id)).toEqual(["groceries"]);
+	});
+
+	it("a closed row says how long it can be reopened, and reopening after that is refused in plain words", () => {
+		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY).status).toBe(
+			"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
+		);
+		const later = d("2026-12-08");
+		const refused = reopenCheck(record({ closedOn: d("2026-12-01") }), later);
+		expect(refused).toEqual({ ok: false, message: ARCHIVED_WORDS });
+		expect(ARCHIVED_WORDS).toMatch(/archived/);
+		expect(reopenCheck(record({ closedOn: d("2026-12-01") }), d("2026-12-07"))).toEqual({ ok: true });
+	});
+
+	it("a hidden closed envelope's status says only that it closed", () => {
+		expect(envelopeRow(record({ hidden: true, name: null, closedOn: d("2026-12-01") }), TODAY).status).toBe(
+			"Closed on Dec 1, 2026.",
+		);
 	});
 });
