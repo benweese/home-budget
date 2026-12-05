@@ -113,7 +113,7 @@ trigger's error names it. The audit line and that error carry the most serious p
 | `backup-late`              | The last backup that worked is over 26 hours old.                                                                                                |
 | `backup-missing`           | No backup has ever worked and the hourly jobs have run for over 26 hours.                                                                        |
 
-Mode `off` skips the bank checks, never the backup check. A stub's claim line (`would-run`) is not a backup: only a real
+Moments are read as moments (a time that can't be read counts as a problem). Mode `off` skips the bank checks, never the backup check. A stub's claim line (`would-run`) is not a backup: only a real
 run counts. A bad or missing `reconcile_mode` reads as `off` here (its `config-error` line is where that shows). A household that never connected SimpleFIN raises nothing in dry-run; in live mode a missing good pull is
 `pull-stale`. The rules are `src/jobs/health.ts` (`healthProblems`, pure); the freshness rules are the same ones the
 dashboard's bank-data line uses (`api/job-health.ts`).
