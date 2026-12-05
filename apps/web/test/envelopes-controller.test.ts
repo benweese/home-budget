@@ -89,7 +89,7 @@ describe("loading", () => {
 	it("words the list through core: open, closed and weekly, and the empty household", async () => {
 		const { ctrl } = await ready();
 		expect(titles(ctrl, "open")).toContain("Family reunion");
-		expect(titles(ctrl, "closed")).toEqual(["Halloween 2026"]);
+		expect(titles(ctrl, "closed")).toEqual(["Science fair"]);
 		expect(titles(ctrl, "weekly")).toEqual(["Groceries", "Shopping", "Eating out"]);
 		expect(ctrl.page()?.empty).toBe(false);
 		const empty = await ready({ envelopes: "empty" });
@@ -518,7 +518,7 @@ describe("closing and reopening", () => {
 				return s.reopenEnvelope(id, b);
 			},
 		}));
-		const halloween = rowOf(ctrl, "halloween");
+		const halloween = rowOf(ctrl, "science");
 		await ctrl.reopen(halloween.id);
 		expect(ctrl.notice.value?.lines).toEqual(["The server said no."]);
 		expect(ctrl.focusTarget.value.id).toBe(`reopen:${halloween.id}`);

@@ -110,11 +110,11 @@ test("list: heading, intro, count, Open and Closed groups, each row with its chi
 		"Uncle Fester's gift",
 		"Family reunion",
 		"Gomez's train set",
-		"Halloween 2026",
+		"Science fair",
 	]);
 	expect(rowOf(root, "Uncle Fester's gift").querySelector(".env-chips")?.textContent).toContain("Fund");
 	expect(rowOf(root, "Gomez's train set").querySelector(".env-chips")?.textContent).toContain("Private");
-	expect(rowOf(root, "Halloween 2026").querySelector(".env-chips")?.textContent).toContain("Closed");
+	expect(rowOf(root, "Science fair").querySelector(".env-chips")?.textContent).toContain("Closed");
 	expect(rowOf(root, "Family reunion").querySelector("dl")?.textContent).toContain("left");
 	expect(root.querySelector(".env-empty")).toBeNull();
 });
@@ -124,9 +124,7 @@ test("each row's buttons name the envelope, so a list of buttons can be told apa
 	await ready();
 	await expect.element(page.getByRole("button", { name: "Edit Family reunion", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Close Family reunion", exact: true })).toBeVisible();
-	await expect
-		.element(page.getByRole("button", { name: "Reopen Halloween 2026", exact: true }))
-		.toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Reopen Science fair", exact: true })).toBeVisible();
 	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(4);
 	expect(page.getByRole("button", { name: /^Close / }).elements()).toHaveLength(3);
 	expect(page.getByRole("button", { name: /^Reopen / }).elements()).toHaveLength(1);
@@ -469,13 +467,11 @@ test("Yes, close it closes: the row moves to Closed, the status says where what 
 test("Reopen brings a closed envelope back to Open and says so", async () => {
 	const { root } = await open();
 	await ready();
-	await page.getByRole("button", { name: "Reopen Halloween 2026", exact: true }).click();
-	await expect.element(page.getByText("Reopened Halloween 2026.")).toBeVisible();
+	await page.getByRole("button", { name: "Reopen Science fair", exact: true }).click();
+	await expect.element(page.getByText("Reopened Science fair.")).toBeVisible();
 	await expect.element(page.getByText(W.reopenedBody)).toBeVisible();
-	expect(rowOf(root, "Halloween 2026").querySelector(".env-chips")?.textContent ?? "").not.toContain(
-		"Closed",
-	);
-	await expect.element(page.getByRole("button", { name: "Close Halloween 2026", exact: true })).toBeVisible();
+	expect(rowOf(root, "Science fair").querySelector(".env-chips")?.textContent ?? "").not.toContain("Closed");
+	await expect.element(page.getByRole("button", { name: "Close Science fair", exact: true })).toBeVisible();
 });
 
 test("a close that hit a lost connection says nothing changed and goes back to the Close button", async () => {

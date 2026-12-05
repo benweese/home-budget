@@ -63,8 +63,9 @@ describe("the page's words", () => {
 		for (const [key, text] of allWords()) expect(text.toLowerCase(), key).not.toMatch(/delet/);
 	});
 
-	it("says the fund's money-in side isn't set up yet, where the kind is chosen", () => {
-		expect(ENVELOPES_WORDS.kindNote).toContain("isn't set up yet");
+	it("says what a fund is where the kind is chosen: money that comes in, and a tally", () => {
+		expect(ENVELOPES_WORDS.kindNote).toContain("you add what comes in");
+		expect(ENVELOPES_WORDS.kindNote).toContain("tally");
 	});
 });
 

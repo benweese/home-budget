@@ -245,7 +245,7 @@ describe("an envelope archived by its closing week (MR-136)", () => {
 	const makeClosed = (id: string, closedOn: string, extra: { kind?: string; private?: boolean } = {}) =>
 		sql(
 			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, closed_on, private, built_in, created_by, created_at)
-			 VALUES ('${id}', '${id} party', '${id}tag', '${extra.kind ?? "budget"}', 'custom', '2026-10-01', '2026-10-31', 50000, '${closedOn}', ${extra.private === true ? 1 : 0}, 0, 'morticia', '2026-10-01T12:00:00Z')`,
+			 VALUES ('${id}', '${id} party', '${id}tag', '${extra.kind ?? "budget"}', 'custom', '2026-10-01', '2026-10-31', 50000, '${closedOn}', ${extra.private === true ? "1" : "0"}, 0, 'morticia', '2026-10-01T12:00:00Z')`,
 		);
 	// Today is Thu Dec 3. Tue Dec 1 to Mon Dec 7 is this week: a closing day in it is still reopenable; the week before is over.
 	test("closed this week it is listed and can be reopened; closed in an earlier week it is in no list", async () => {

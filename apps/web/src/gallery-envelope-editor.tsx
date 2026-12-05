@@ -118,7 +118,7 @@ const OLD = facts({
 	tag: "picnic",
 	start: d("2026-04-01"),
 	end: d("2026-04-30"),
-	closedOn: d("2026-05-02"),
+	closedOn: d("2026-12-01"),
 	amountCents: 30_000,
 	spentCents: 12_000,
 	leftCents: 18_000,
