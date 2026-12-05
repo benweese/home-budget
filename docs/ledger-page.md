@@ -35,7 +35,7 @@ at a width measured in text sizes, not pixels, so a person with large text gets 
 Each transaction says its amount with a sign ("-$19.50", "+$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
 confirmed, a clock on a Pending one, and tags such as its envelope, who it belongs to, "From the bank", "Recurring",
-"Private" and "Needs a note". Transactions are plain text for now; they will open for editing in a later change.
+"Private" and "Needs a note". Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).
 
 A **locked day** (every transaction Posted and confirmed by the bank) takes nothing new and has no Add button; it says why.
 
@@ -61,9 +61,46 @@ and focus goes to Amount.
 - **Undo** sits in that box. Unlike Recently added on Partner's page (which archives), the ledger's Undo **deletes the
   new transaction for good**, and says so: "deleted for good".
 
+## Edit, make Private and remove
+
+Press a transaction. Its form opens on the page in the Add form's spot, above the days, and the entry you pressed gets a
+brand outline while it is open. Focus goes to the first thing you can change. Opening one closes the Add form and the other
+way round; while an add is on its way, pressing a transaction does nothing, so the Add's answer stays where you are looking.
+
+- **Planned, Charged, Pending, or Posted and not yet confirmed:** every field is open. Amount, What is it?, Which day?,
+  Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
+  fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
+  A bank-sourced entry's Amount is read-only (the bank sets it). Income has no envelope, with the reason beside it.
+- **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
+  set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
+- **Locked (Posted and confirmed by the bank):** read-only, with the reason and who can unlock it. **Private** is always
+  open, with its own Save. The note stays open only when the entry needed one (a bare Venmo), and stays open after it is
+  filled in, in case you got it wrong.
+- **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
+- **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
+  **Undo**; focus goes back to the entry's button.
+- **Remove this transaction** (Planned and Charged only; Pending and Posted say why there is no button) asks first:
+  "Remove Lurch Hardware, -$32.10?" It leaves the balance, and it is deleted for good. **Keep it** changes nothing and puts
+  focus back on Remove.
+- **Undo** sits in the box after a save or a remove and puts back exactly what was there. It works only until that entry is
+  written to again, and says so in words if it can't ("Not undone"). The ledger says "deleted for good"; Partner's Recently
+  added and Help keep their own word, "archived".
+- **Close** puts the form away and saves nothing.
+
+**The bank's posted day.** Reconcile places a bank entry on the bank's posted day (a weekend folds into the next bank
+day). It can still sit on a different day than the bank posted it (older data, a line moved by hand, imported history).
+When the bank posted it on a day that is neither the day it sits on nor the column it is folded into, the entry says so
+in words: "Posted Wed Dec 2", and so do the read-only facts of its form (a locked or
+someone else's Private entry): "Bank posted it: Wed Dec 2". An open form shows no such line. Typed entries never have it;
+Private entries keep it (a date only). It changes no balance, lock or placement. The server already stores the bank's posted day on an entry the bank posts (the entry's `postedOn`, kept by reconcile), so the ledger endpoint, when it exists, fills this fact from it. Try Pick a day Nov 27 on the demo.
+
+A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
+
+The server's audit log records only that a change happened ("Edited on the Lynx Ledger."), never what it held.
+
 ## What a Member sees
 
-The same page. A Private transaction of someone else's reads "Private transaction" to everyone, the admin included.
+The same page. A Private transaction of someone else's reads "Private transaction" to everyone, the admin included, and opens read-only. Anyone can tick Private on their own transaction; only the person who ticked it can untick it.
 
 ## Trying it
 

@@ -5,12 +5,19 @@
  */
 
 import {
+	applyLedgerWrite,
 	canUndo,
 	checkUndo,
 	dashboardAddCharge,
 	dateInZone,
 	HOUSEHOLD,
 	ledgerAddCheck,
+	ledgerEditCheck,
+	ledgerEntryState,
+	ledgerPrivateCheck,
+	ledgerRemoveCheck,
+	LEDGER_AUDIT_NOTES,
+	NOT_THERE,
 	parseIsoDate,
 	partnerAdd,
 	partnerMove,
@@ -28,6 +35,7 @@ import {
 	type EnvelopeMove,
 	type ForecastEntry,
 	type LedgerEntryFacts,
+	type LedgerEntryState,
 	type LedgerSnapshot,
 	type MoveResult,
 	type ReconcileAction,
@@ -79,6 +87,12 @@ import {
 	type AddTransactionRequest,
 	type AddTransactionResult,
 	type DataSource,
+	type EditTransactionRequest,
+	type EditTransactionResult,
+	type LedgerChangeUndoResult,
+	type RemoveTransactionRequest,
+	type RemoveTransactionResult,
+	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
 	type Session,
@@ -107,6 +121,11 @@ export interface MockDataSource extends DataSource {
 	moves(): readonly EnvelopeMove[];
 	/** What the Reconcile buttons that worked would write, in order (the plan core made: archive, restart, end an item). */
 	reconcileWrites(): readonly MockReconcileWrite[];
+	/**
+	 * What the Worker would write in the audit log for each Lynx Ledger edit, Private change, remove and Undo, in order: the
+	 * kind of change and nothing about what it held (core's `LEDGER_AUDIT_NOTES`).
+	 */
+	ledgerAudit(): readonly string[];
 }
 
 /** One Reconcile press that worked and the write core planned for it. */
@@ -147,7 +166,35 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 
 const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 
+/** What an Undo says when there is nothing to put back (it never existed, or this session lost it). */
+const LEDGER_UNDO_GONE = "That can't be undone any more.";
+/** What an Undo says when something has written to the entry since: Undo is only good right after. */
+export const LEDGER_UNDO_STALE = "That changed after you saved it, so it can't be undone here.";
+
 const UNREACHABLE = "Can't reach the server right now.";
+
+/** One entry a person added through a page, with what the pages and the Lynx Ledger know of it. */
+interface WrittenRow {
+	id: string;
+	entry: ForecastEntry;
+	plan: AddPlan;
+	fact: AddedFact;
+	/** What the Lynx Ledger knows of it: who it belongs to and made it, and whether it is Private. */
+	facts: LedgerEntryFacts;
+}
+
+/** What Undo needs to put one entry back: its state before the change, and where a deleted one sat. */
+interface LedgerUndoRecord {
+	readonly entryId: string;
+	/** The entry's version right after the change: any later write to it makes the Undo stale. */
+	readonly version: number;
+	readonly before: LedgerEntryState;
+	/** The "added through a page" fact of a written row, as it was. */
+	readonly fact?: AddedFact;
+	/** For a remove: the row was deleted (not just changed). A written row comes back where it sat in the order of writes. */
+	readonly removed?: { readonly row?: WrittenRow; readonly index?: number };
+	readonly undone: string;
+}
 
 /** The Addams household behind the data-source interface. Each call to this starts a fresh in-memory store. */
 /** The two people the demo can be used as, named from the mock household: the admin and the member. */
@@ -171,19 +218,31 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const base = scenario === "unlocked" ? unlockedNow : demoNow;
 	const clock = options.now ?? (days === 0 ? base : new Date(shiftEpoch(base.getTime(), days)));
 
-	const written: {
-		id: string;
-		entry: ForecastEntry;
-		plan: AddPlan;
-		fact: AddedFact;
-		/** What the Lynx Ledger knows of it: who it belongs to and made it, and whether it is Private. */
-		facts: LedgerEntryFacts;
-	}[] = [];
+	const written: WrittenRow[] = [];
 	/** Ids are never reused, even after the Lynx Ledger deletes a row for good. */
 	let made = 0;
 	/** The rows the Lynx Ledger's Undo deleted for good (kept only so a second press can be told it is already gone). */
 	const deleted = new Map<string, { entry: ForecastEntry; fact: AddedFact }>();
 	const seenTransactions = new Map<string, AddTransactionResult>();
+	/**
+	 * Rows of the ledger household that the Lynx Ledger changed (an edit, a Private tick): the entry and facts as they now
+	 * are, by id. Rows it deleted for good are in `removedSeeds`. A row a person added through a page is in `written`
+	 * instead, and is changed there.
+	 */
+	const editedSeeds = new Map<string, LedgerEntryState>();
+	const removedSeeds = new Set<string>();
+	/** How many times each entry was written by the Lynx Ledger: an Undo is good only while this is what it was right after. */
+	const versions = new Map<string, number>();
+	/** The Undo of each edit, Private change and remove that is still good (single use), and the ones already used. */
+	const ledgerUndos = new Map<string, LedgerUndoRecord>();
+	const usedLedgerUndos = new Set<string>();
+	let undoMade = 0;
+	/** Answers to the Lynx Ledger's writes by request id (a retry gets the first answer), and which kind of write used each id. */
+	const seenEdits = new Map<string, EditTransactionResult>();
+	const seenRemoves = new Map<string, RemoveTransactionResult>();
+	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
+	const claims = new Map<string, "edit" | "private" | "remove" | "undo">();
+	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
 	const notes = new Map<string, string>();
@@ -334,19 +393,99 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		const start = ledgerStart();
 		const gone = (id: string): boolean => archived.has(id);
 		const mine = written.filter((w) => !gone(w.id));
+		const kept = (id: string): boolean => !removedSeeds.has(id);
 		return redactLedgerFor(
 			{
 				...start,
 				added: [...(start.added ?? []), ...mine.map((w) => w.fact)],
 				ledger: {
 					...start.ledger,
-					entries: [...start.ledger.entries, ...mine.map((w) => w.entry)],
+					entries: [
+						...start.ledger.entries.filter((e) => kept(e.id)).map((e) => editedSeeds.get(e.id)?.entry ?? e),
+						...mine.map((w) => w.entry),
+					],
 					moves: [...start.ledger.moves, ...writtenMoves],
 				},
-				entryFacts: [...start.entryFacts, ...mine.map((w) => w.facts)],
+				entryFacts: [
+					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
+					...[...editedSeeds.values()].filter((st) => kept(st.entry.id)).map((st) => st.facts),
+					...mine.map((w) => w.facts),
+				],
 			},
 			personId,
 		);
+	};
+
+	// The Lynx Ledger's own writes: the raw rows (never redacted), where an edit lands, and the Undo of each.
+	const writtenRow = (id: string): WrittenRow | undefined =>
+		written.find((w) => w.id === id && !archived.has(id));
+	const rawState = (id: string): LedgerEntryState | undefined => {
+		const row = writtenRow(id);
+		if (row !== undefined) return { entry: row.entry, facts: row.facts };
+		if (removedSeeds.has(id)) return undefined;
+		return editedSeeds.get(id) ?? ledgerEntryState(ledgerStart(), id);
+	};
+	let touched = 0;
+	const put = (id: string, state: LedgerEntryState, fact?: AddedFact): void => {
+		const row = writtenRow(id);
+		if (row === undefined) {
+			editedSeeds.set(id, state);
+			return;
+		}
+		touched += 1;
+		row.entry = state.entry;
+		row.facts = state.facts;
+		// An edit touches what Recently added and Undo adding read, so Undo adding refuses ("changed since").
+		row.fact = fact ?? {
+			...row.fact,
+			updatedAt: new Date(clock.getTime() + (made + touched) * 1_000 + 500).toISOString(),
+		};
+	};
+	const bump = (id: string): number => {
+		const next = (versions.get(id) ?? 0) + 1;
+		versions.set(id, next);
+		return next;
+	};
+	const keepUndo = (record: Omit<LedgerUndoRecord, "version">): string => {
+		undoMade += 1;
+		const id = `ledger-undo-${String(undoMade)}`;
+		ledgerUndos.set(id, { ...record, version: bump(record.entryId) });
+		return id;
+	};
+	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
+	const claim = (
+		requestId: string,
+		kind: "edit" | "private" | "remove" | "undo",
+	): DataSourceError | undefined => {
+		const first = claims.get(requestId);
+		if (first !== undefined && first !== kind) {
+			return new DataSourceError("That request id was already used for another change. Make a new request.", {
+				status: 409,
+			});
+		}
+		claims.set(requestId, kind);
+		return undefined;
+	};
+	/** Saves what a passed check planned, and keeps the Undo that is good right after it. */
+	const saveEdit = (
+		plan: Extract<ReturnType<typeof ledgerEditCheck>, { readonly ok: true }>["plan"],
+		audited: string,
+	): EditTransactionResult => {
+		const before = rawState(plan.write.entryId);
+		if (before === undefined) return { ok: false, kind: "refused", message: NOT_THERE };
+		const fact = writtenRow(plan.write.entryId)?.fact;
+		put(plan.write.entryId, applyLedgerWrite(before, plan.write));
+		audit.push(audited);
+		return {
+			ok: true,
+			plan,
+			undoId: keepUndo({
+				entryId: plan.write.entryId,
+				before,
+				...(fact === undefined ? {} : { fact }),
+				undone: plan.undone,
+			}),
+		};
 	};
 
 	// error: every read and write rejects. loading: every read and write hangs.
@@ -436,6 +575,97 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			}
 			seenTransactionUndos.set(key, result);
 			return Promise.resolve(result);
+		},
+		editTransaction: (request: EditTransactionRequest): Promise<EditTransactionResult> => {
+			if (broken) return unreachable();
+			const { requestId, ...asked } = request;
+			const mixed = claim(requestId, "edit");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenEdits.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const checked = ledgerEditCheck(readLedger(), asked, clock);
+			if (!checked.ok) return Promise.resolve(checked);
+			const done = saveEdit(checked.plan, LEDGER_AUDIT_NOTES.edit);
+			if (done.ok) seenEdits.set(requestId, done);
+			return Promise.resolve(done);
+		},
+		setPrivate: (request: SetPrivateRequest): Promise<EditTransactionResult> => {
+			if (broken) return unreachable();
+			const { requestId, ...asked } = request;
+			const mixed = claim(requestId, "private");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenEdits.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const checked = ledgerPrivateCheck(readLedger(), asked);
+			if (!checked.ok) return Promise.resolve(checked);
+			const done = saveEdit(checked.plan, LEDGER_AUDIT_NOTES.private);
+			if (done.ok) seenEdits.set(requestId, done);
+			return Promise.resolve(done);
+		},
+		removeTransaction: (request: RemoveTransactionRequest): Promise<RemoveTransactionResult> => {
+			if (broken) return unreachable();
+			const { requestId, entryId } = request;
+			const mixed = claim(requestId, "remove");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenRemoves.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const checked = ledgerRemoveCheck(readLedger(), entryId);
+			if (!checked.ok) return Promise.resolve(checked);
+			const before = rawState(entryId);
+			if (before === undefined) return Promise.resolve({ ok: false, message: NOT_THERE });
+			// Deleted for good: the row leaves the store. The only copy is the one Undo keeps for right after.
+			const row = writtenRow(entryId);
+			const index = row === undefined ? undefined : written.indexOf(row);
+			if (row === undefined) removedSeeds.add(entryId);
+			else written.splice(written.indexOf(row), 1);
+			audit.push(LEDGER_AUDIT_NOTES.remove);
+			const done: RemoveTransactionResult = {
+				ok: true,
+				plan: checked.plan,
+				undoId: keepUndo({
+					entryId,
+					before,
+					removed: { ...(row === undefined ? {} : { row }), ...(index === undefined ? {} : { index }) },
+					undone: checked.plan.undone,
+				}),
+			};
+			seenRemoves.set(requestId, done);
+			return Promise.resolve(done);
+		},
+		undoLedgerChange: (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> => {
+			if (broken) return unreachable();
+			const mixed = claim(requestId, "undo");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const key = `${undoId}:${requestId}`;
+			const first = seenLedgerUndos.get(key);
+			if (first !== undefined) return Promise.resolve(first);
+			const answer = (result: LedgerChangeUndoResult): Promise<LedgerChangeUndoResult> => {
+				seenLedgerUndos.set(key, result);
+				return Promise.resolve(result);
+			};
+			const record = ledgerUndos.get(undoId);
+			if (usedLedgerUndos.has(undoId))
+				return answer({ kind: "refused", message: "That was already undone." });
+			if (record === undefined) return answer({ kind: "refused", message: LEDGER_UNDO_GONE });
+			if (versions.get(record.entryId) !== record.version) {
+				return answer({ kind: "refused", message: LEDGER_UNDO_STALE });
+			}
+			const { entryId, before, removed } = record;
+			if (removed === undefined) put(entryId, before, record.fact);
+			else if (removed.row === undefined) {
+				removedSeeds.delete(entryId);
+				editedSeeds.set(entryId, before);
+			} else {
+				written.splice(removed.index ?? written.length, 0, {
+					...removed.row,
+					entry: before.entry,
+					facts: before.facts,
+				});
+			}
+			bump(entryId);
+			usedLedgerUndos.add(undoId);
+			audit.push(LEDGER_AUDIT_NOTES.restore);
+			return answer({ kind: "undone", message: record.undone });
 		},
 		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
 			if (broken) return unreachable();
@@ -590,5 +820,6 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,
 		reconcileWrites: () => reconcileWrites,
+		ledgerAudit: () => audit,
 	};
 }

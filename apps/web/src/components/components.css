@@ -38,6 +38,11 @@
 	background: transparent;
 	color: var(--hb-color-brand);
 }
+.hb-button--danger {
+	background: transparent;
+	color: var(--hb-color-bad);
+	border-color: var(--hb-color-bad);
+}
 /* Unavailable: same colours (contrast stays), dashed outline plus the visible reason. */
 .hb-button[aria-disabled="true"] {
 	cursor: not-allowed;
@@ -75,6 +80,10 @@
 	width: 100%;
 	min-width: 0;
 	box-sizing: border-box;
+}
+/* Read-only: dashed, so it doesn't depend on colour alone. */
+.hb-input[readonly] {
+	border-style: dashed;
 }
 .hb-input[aria-invalid="true"],
 .hb-select[aria-invalid="true"] {

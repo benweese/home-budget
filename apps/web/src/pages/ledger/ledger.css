@@ -174,6 +174,60 @@
 	margin-top: var(--hb-space-2);
 }
 
+/* The Edit transaction form: the Add form's spot and shape. A locked or someone else's Private one shows its facts as a
+   list and its reason in a box; Remove asks in a box of its own (red border, and words). */
+.ledger-edit h2 {
+	overflow-wrap: anywhere;
+}
+.ledger-facts {
+	display: grid;
+	gap: var(--hb-space-1);
+	margin: 0 0 var(--hb-space-3);
+}
+.ledger-fact {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-3);
+}
+.ledger-fact dt {
+	min-width: 5rem;
+	color: var(--hb-color-text-muted);
+}
+.ledger-fact dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.ledger-reason,
+.ledger-confirm {
+	box-sizing: border-box;
+	max-width: 40rem;
+	margin-block-end: var(--hb-space-3);
+	padding: var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+}
+.ledger-confirm {
+	border-color: var(--hb-color-bad);
+}
+.ledger-reason p,
+.ledger-confirm p {
+	margin: 0 0 var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.ledger-reason p:last-child {
+	margin-block-end: 0;
+}
+.ledger-reason:focus,
+.ledger-confirm:focus {
+	outline: none;
+}
+.ledger-reason:focus-visible,
+.ledger-confirm:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+
 /* Moving between days. A phone: Yesterday / Today / Tomorrow. From 60rem: Last week / the range / Next week / Back to today.
    Only one of the two is displayed, so a screen reader meets one. */
 .ledger-nav {

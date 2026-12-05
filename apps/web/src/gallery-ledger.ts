@@ -7,6 +7,8 @@
 import {
 	ledgerAddCheck,
 	ledgerAddForm,
+	ledgerEditCheck,
+	ledgerEditForm,
 	ledgerView,
 	parseIsoDate,
 	type Envelope,
@@ -14,6 +16,8 @@ import {
 	type ForecastRecurring,
 	type IsoDate,
 	type LedgerAddForm,
+	type LedgerEditForm,
+	type LedgerEditRequest,
 	type LedgerEntryFacts,
 	type LedgerAddRequest,
 	type LedgerSnapshot,
@@ -21,6 +25,7 @@ import {
 } from "@home-budget/core";
 import { GALLERY_NOW } from "./gallery-dashboard.ts";
 import type { AddTransactionUi } from "./pages/ledger/AddTransaction.tsx";
+import type { EditTransactionUi } from "./pages/ledger/EditTransaction.tsx";
 import type { LedgerUi } from "./pages/ledger/LedgerView.tsx";
 
 const d = parseIsoDate;
@@ -45,6 +50,8 @@ interface Row {
 	readonly bank?: boolean;
 	readonly confirmed?: boolean;
 	readonly was?: number;
+	/** The day the bank posted it, when it sits on another day. */
+	readonly postedOn?: string;
 	readonly owner?: string;
 	readonly by?: string;
 	readonly envelope?: string;
@@ -81,6 +88,7 @@ const ROWS: readonly Row[] = [
 		status: "posted",
 		bank: true,
 		confirmed: true,
+		postedOn: "2026-12-03",
 	},
 	{ date: "2026-12-02", cents: -2_650, note: "Sample diner", status: "pending", bank: true, envelope: "fun" },
 	// Today: Charged, Posted by hand (Awaiting the bank), an amount the bank changed, and a payment that needs a note.
@@ -187,6 +195,7 @@ function entriesOf(rows: readonly Row[]): { entries: ForecastEntry[]; facts: Led
 			source: row.bank === true ? "bank" : "typed",
 			confirmed: row.confirmed === true,
 			...(row.was === undefined ? {} : { previousAmountCents: row.was }),
+			...(row.postedOn === undefined ? {} : { postedOn: d(row.postedOn) }),
 			...(row.owner === undefined ? {} : { ownerId: row.owner }),
 			...(row.by === undefined ? {} : { createdBy: row.by }),
 			...(row.privateBy === undefined ? {} : { privateBy: row.privateBy }),
@@ -343,12 +352,159 @@ export function galleryAddUi(which: GalleryAdd): AddTransactionUi {
 	}
 }
 
-/** The page's own state around the view: the form open or shut, nothing said yet. */
-export function galleryLedgerUi(add?: AddTransactionUi): LedgerUi {
+/** The edit form in each state it can be in (the sample's entries: `gl-NN` is the Nth row of the made-up ledger). */
+export type GalleryEdit =
+	| "planned"
+	| "pending"
+	| "posted-by-hand"
+	| "locked-note"
+	| "locked-no-note"
+	| "private-own"
+	| "private-other"
+	| "income"
+	| "remove-confirm"
+	| "errors"
+	| "locked-day"
+	| "saving"
+	| "saved"
+	| "removed";
+
+const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
+	planned: "gl-12",
+	pending: "gl-04",
+	"posted-by-hand": "gl-06",
+	"locked-note": "gl-08",
+	"locked-no-note": "gl-03",
+	"private-own": "gl-11",
+	"private-other": "gl-10",
+	income: "gl-14",
+	"remove-confirm": "gl-05",
+	errors: "gl-12",
+	"locked-day": "gl-12",
+	saving: "gl-05",
+	saved: "gl-05",
+	removed: "gl-05",
+};
+
+export interface GalleryEditPage {
+	/** What core says is open; none once the form has shut (saved or removed: only the line is left). */
+	readonly form: LedgerEditForm | undefined;
+	readonly ui: EditTransactionUi;
+	/** The transaction whose button has the outline. */
+	readonly openId: string | undefined;
+}
+
+/** The edit form as a person left it, with the words core gives for each state (never worded here). */
+export function galleryEdit(which: GalleryEdit): GalleryEditPage {
+	const id = EDIT_ENTRY[which];
+	const form = ledgerEditForm(BASE, id, GALLERY_NOW);
+	if (form === undefined) throw new Error(`the gallery has no entry ${id}`);
+	const ui: EditTransactionUi = {
+		amount: form.values.amountText,
+		note: form.values.note,
+		day: form.values.date,
+		envelopeId: form.values.envelopeId,
+		status: form.values.status,
+		isPrivate: form.values.private,
+		errors: {},
+		summary: "",
+		openSeq: 0,
+		saving: false,
+		confirmRemove: false,
+		removing: false,
+		noticeSeq: 0,
+	};
+	const refused = (over: Partial<LedgerEditRequest>): EditTransactionUi => {
+		const request: LedgerEditRequest = {
+			entryId: id,
+			amountText: ui.amount,
+			note: ui.note,
+			date: ui.day,
+			envelopeId: ui.envelopeId,
+			status: ui.status,
+			private: ui.isPrivate,
+			...over,
+		};
+		const result = ledgerEditCheck(BASE, request, GALLERY_NOW);
+		if (result.ok || result.kind !== "fields") return ui;
+		return {
+			...ui,
+			amount: request.amountText,
+			note: request.note,
+			day: request.date,
+			errors: Object.fromEntries(result.problems.map((p) => [p.field, p.message])),
+			summary: result.summary,
+		};
+	};
+	switch (which) {
+		case "errors":
+			return { form, ui: refused({ amountText: "twelve", note: "", date: "2030-01-01" }), openId: id };
+		case "locked-day":
+			return { form, ui: refused({ date: "2026-12-01" }), openId: id };
+		case "remove-confirm":
+			return { form, ui: { ...ui, confirmRemove: true }, openId: id };
+		case "saving":
+			return { form, ui: { ...ui, saving: true }, openId: id };
+		case "saved":
+			return {
+				form: undefined,
+				ui: {
+					...ui,
+					notice: {
+						kind: "saved",
+						text: "Saved. Sample hardware, -$32.10, Charged.",
+						undoId: "gallery-undo-1",
+						undoName: "Undo editing Sample hardware",
+					},
+					noticeSeq: 1,
+				},
+				openId: undefined,
+			};
+		case "removed":
+			return {
+				form: undefined,
+				ui: {
+					...ui,
+					notice: {
+						kind: "removed",
+						text: "Removed. Sample hardware is out of the balance. It is deleted for good.",
+						undoId: "gallery-undo-2",
+						undoName: "Undo removing Sample hardware",
+					},
+					noticeSeq: 1,
+				},
+				openId: undefined,
+			};
+		default:
+			return { form, ui, openId: id };
+	}
+}
+
+/** The page's own state around the view: the forms open or shut, nothing said yet. */
+export function galleryLedgerUi(add?: AddTransactionUi, edit?: GalleryEditPage): LedgerUi {
 	return {
 		addOpen: add !== undefined,
 		add: add ?? galleryAddUi("empty"),
+		edit: edit?.ui ?? galleryEditIdle,
+		editOpenId: edit?.openId,
 		moved: 0,
 		announcement: "",
 	};
 }
+
+/** The edit form's values when none is open. */
+const galleryEditIdle: EditTransactionUi = {
+	amount: "",
+	note: "",
+	day: TODAY,
+	envelopeId: "",
+	status: "charged",
+	isPrivate: false,
+	errors: {},
+	summary: "",
+	openSeq: 0,
+	saving: false,
+	confirmRemove: false,
+	removing: false,
+	noticeSeq: 0,
+};

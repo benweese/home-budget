@@ -98,7 +98,7 @@ test("the gallery names every state of the three pages it holds (Recently added,
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-dash")).toBe(13);
-	expect(count("g-ledger")).toBe(16);
+	expect(count("g-ledger")).toBe(30);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -131,6 +131,20 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	expect(forms[2]).toContain("posted and locked");
 	expect(forms[3]).toContain("Income has no envelope.");
 	expect(forms[5]).toContain("Undo");
+	// The edit states: fourteen forms and lines, each from core's words.
+	const edits = states.slice(13, 27).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
+	expect(edits.filter((f) => f !== "").length).toBe(14);
+	expect(edits[0]).toContain("Edit transaction: Sample market");
+	expect(edits[1]).toContain("The bank sets this amount.");
+	expect(edits[1]).toContain("Pending and Posted transactions can't be removed.");
+	expect(edits[3]).toContain("The note stays open because it needed one");
+	expect(edits[6]).toContain("Only Wednesday can undo it.");
+	expect(edits[7]).toContain("Income has no envelope.");
+	expect(edits[8]).toContain("it is deleted for good");
+	expect(edits[9]).toContain("Nothing was saved. Fix the 3 marked fields and try again.");
+	expect(edits[10]).toContain("posted and locked, so nothing can be moved onto it");
+	expect(edits[12]).toContain("Undo");
+	expect(edits[13]).toContain("deleted for good");
 });
 
 test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {

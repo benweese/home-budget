@@ -28,6 +28,26 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			noticeSeq: ctrl.noticeSeq.value,
 			undoing: ctrl.undoing.value,
 		},
+		edit: {
+			amount: ctrl.eAmount.value,
+			note: ctrl.eNote.value,
+			day: ctrl.eDay.value,
+			envelopeId: ctrl.eEnvelope.value,
+			status: ctrl.eStatus.value,
+			isPrivate: ctrl.ePrivate.value,
+			errors: ctrl.eErrors.value,
+			summary: ctrl.eSummary.value,
+			invalid: ctrl.eInvalid.value,
+			openSeq: ctrl.eOpenSeq.value,
+			saving: ctrl.saving.value,
+			confirmRemove: ctrl.confirmRemove.value,
+			removing: ctrl.removing.value,
+			notice: ctrl.eNotice.value,
+			noticeSeq: ctrl.eNoticeSeq.value,
+			undoing: ctrl.eUndoing.value,
+		},
+		editOpenId: ctrl.editId.value,
+		editFocus: ctrl.eFocus.value,
 	};
 }
 
@@ -51,11 +71,32 @@ const actionsOf = (ctrl: LedgerController): LedgerActions => ({
 	undo: (entryId) => {
 		void ctrl.undo(entryId);
 	},
-	// Entries open for editing in a later change; until then they are plain text.
+	openEntry: ctrl.openEntry,
+	edit: {
+		setAmount: ctrl.setEditAmount,
+		setNote: ctrl.setEditNote,
+		setDay: ctrl.setEditDay,
+		setEnvelope: ctrl.setEditEnvelope,
+		setStatus: ctrl.setEditStatus,
+		setPrivate: ctrl.setEditPrivate,
+		save: () => {
+			void ctrl.saveEdit();
+		},
+		askRemove: ctrl.askRemove,
+		keepIt: ctrl.keepIt,
+		removeIt: () => {
+			void ctrl.removeIt();
+		},
+		close: ctrl.closeEdit,
+		undo: (undoId) => {
+			void ctrl.undoEdit(undoId);
+		},
+		dismiss: ctrl.dismissNotice,
+	},
 });
 
 /**
- * The Lynx Ledger: the day-by-day view of the household's money, with "Add a transaction". It reads and writes only through
+ * The Lynx Ledger: the day-by-day view of the household's money, with "Add a transaction" and an edit form for each transaction. It reads and writes only through
  * the `source` it is given (the mock for now; the API source says the ledger isn't connected yet, and the page shows that
  * with Try again).
  */
@@ -81,6 +122,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 				<LedgerReady
 					view={state.view}
 					form={state.form}
+					editForm={state.edit}
 					adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
 					ui={ui}
 					actions={actionsOf(ctrl)}

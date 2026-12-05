@@ -55,50 +55,80 @@ describe("newTypedEntry", () => {
 });
 
 describe("changeStatus", () => {
-	it.each<[EntryStatus, EntryStatus, "hand" | "bank"]>([
-		["planned", "charged", "hand"],
-		["planned", "pending", "bank"],
-		["planned", "posted", "bank"],
-		["charged", "pending", "hand"],
-		["charged", "pending", "bank"],
-		["charged", "posted", "hand"],
-		["charged", "posted", "bank"],
-		["pending", "posted", "hand"],
-		["pending", "posted", "bank"],
-		["pending", "charged", "bank"],
-	])("allows %s → %s by %s", (from, to, by) => {
-		expect(ok(changeStatus(entry({ status: from }), to, by)).status).toBe(to);
+	const STATUSES: readonly EntryStatus[] = ["planned", "charged", "pending", "posted"];
+	// A person moves an unconfirmed entry to any other status, both ways (this replaced the old one-way table).
+	const byHand = STATUSES.flatMap((from) =>
+		STATUSES.filter((to) => to !== from).map((to): [EntryStatus, EntryStatus] => [from, to]),
+	);
+
+	it.each(byHand)("lets a person move %s to %s by hand", (from, to) => {
+		expect(ok(changeStatus(entry({ status: from }), to, "hand")).status).toBe(to);
 	});
 
-	it.each<[EntryStatus, EntryStatus, "hand" | "bank"]>([
-		["planned", "charged", "bank"], // only by hand
-		["pending", "charged", "hand"], // only when the bank item vanishes
-		["planned", "pending", "hand"], // only when the bank matches it
-		["planned", "posted", "hand"],
-		["posted", "pending", "bank"],
-		["posted", "charged", "hand"],
-		["charged", "planned", "hand"],
-	])("refuses %s → %s by %s", (from, to, by) => {
-		expect(changeStatus(entry({ status: from }), to, by).ok).toBe(false);
+	it("stores a hand-set Posted as unconfirmed (Awaiting the bank)", () => {
+		const moved = ok(changeStatus(entry({ status: "charged" }), "posted", "hand"));
+		expect(moved.confirmed).toBe(false);
+		expect(isLocked(moved)).toBe(false);
 	});
 
-	it("says who may make the move", () => {
-		expect(changeStatus(entry({ status: "planned" }), "charged", "bank")).toEqual({
+	it("clears a stale confirmation when a person moves an entry by hand", () => {
+		const moved = ok(changeStatus(entry({ status: "pending", confirmed: true }), "posted", "hand"));
+		expect(moved.confirmed).toBe(false);
+	});
+
+	it("lets a person take an unconfirmed Posted entry back to Charged or Pending", () => {
+		const hand = entry({ status: "posted", confirmed: false });
+		expect(ok(changeStatus(hand, "charged", "hand")).status).toBe("charged");
+		expect(ok(changeStatus(hand, "pending", "hand")).status).toBe("pending");
+	});
+
+	it.each<[EntryStatus, EntryStatus]>([
+		["planned", "pending"],
+		["planned", "posted"],
+		["charged", "pending"],
+		["charged", "posted"],
+		["pending", "posted"],
+		["pending", "charged"], // the bank item vanished
+	])("lets the bank move %s to %s", (from, to) => {
+		expect(ok(changeStatus(entry({ status: from }), to, "bank")).status).toBe(to);
+	});
+
+	it("keeps the confirmation when the bank moves an entry", () => {
+		const moved = ok(changeStatus(entry({ status: "pending", confirmed: false }), "posted", "bank"));
+		expect(moved.confirmed).toBe(false); // reconcile confirms in a step of its own
+	});
+
+	it.each<[EntryStatus, EntryStatus]>([
+		["planned", "charged"], // the bank never says an entry has merely happened
+		["posted", "pending"],
+		["posted", "charged"],
+		["posted", "planned"],
+		["charged", "planned"],
+		["pending", "planned"],
+	])("refuses the bank moving %s to %s, which only a person does", (from, to) => {
+		expect(changeStatus(entry({ status: from }), to, "bank")).toEqual({
 			ok: false,
-			reason: "planned → charged happens only by hand",
-		});
-		expect(changeStatus(entry({ status: "pending" }), "charged", "hand")).toEqual({
-			ok: false,
-			reason: "pending → charged happens only by the bank",
-		});
-		expect(changeStatus(entry({ status: "posted" }), "pending", "bank")).toEqual({
-			ok: false,
-			reason: "An entry can't go from posted to pending",
+			reason: `${from} → ${to} happens only by hand`,
 		});
 	});
 
-	it("refuses any change to a locked entry", () => {
+	it.each(STATUSES)("refuses %s to %s, by either", (status) => {
+		for (const by of ["hand", "bank"] as const) {
+			expect(changeStatus(entry({ status }), status, by)).toEqual({
+				ok: false,
+				reason: `An entry can't go from ${status} to ${status}`,
+			});
+		}
+	});
+
+	it("refuses any change to a locked entry, by a person or the bank", () => {
 		expect(changeStatus(locked, "pending", "bank")).toEqual({ ok: false, reason: "The entry is locked" });
+		expect(changeStatus(locked, "charged", "hand")).toEqual({ ok: false, reason: "The entry is locked" });
+	});
+
+	it("doesn't change the entry's other fields", () => {
+		const e = entry({ status: "planned", previousAmountCents: -100 });
+		expect(ok(changeStatus(e, "charged", "hand"))).toEqual({ ...e, status: "charged" });
 	});
 });
 

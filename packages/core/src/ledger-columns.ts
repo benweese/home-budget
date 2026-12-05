@@ -132,6 +132,8 @@ export interface LedgerEntryView {
 	readonly madeBy?: { readonly id: string; readonly name: string };
 	/** "Amount changed to the bank's. Was -$62.00." */
 	readonly amountChanged?: { readonly previousCents: number; readonly text: string };
+	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
+	readonly postedNote?: string;
 	readonly needsNote: boolean;
 }
 
@@ -182,7 +184,7 @@ function envelopeWords(ctx: LedgerContext, entry: ForecastEntry): string | undef
 
 const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
 
-function entryView(
+export function entryView(
 	ctx: LedgerContext,
 	entry: ForecastEntry,
 	facts: LedgerEntryFacts,
@@ -230,6 +232,12 @@ function entryView(
 						text: `Amount changed to the bank's. Was ${formatMoney(facts.previousAmountCents)}.`,
 					},
 				}),
+		...(facts.source !== "bank" ||
+		facts.postedOn === undefined ||
+		facts.postedOn === entry.date ||
+		facts.postedOn === key
+			? {}
+			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
 		// A withheld description says nothing, so neither does a "needs a note" born of it.
 		needsNote: !withheld && needsPaymentNote(entry.note),
 	};
@@ -262,7 +270,7 @@ function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): Ledger
 }
 
 /** An entry as the entry rules read it. */
-const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
+export const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
 	date: entry.date,
 	amountCents: entry.amountCents,
 	status: entry.status,

@@ -24,7 +24,7 @@ import {
 	reconcileSnapshotSchema,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
-import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
+import { DataSourceError, type DataSource, type EditTransactionRequest } from "../../src/data/data-source.ts";
 
 export type Person = "gomez" | "morticia";
 
@@ -379,6 +379,189 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const added = await source.addTransaction({ ...charge(unique("ledger reuse ")), requestId: id });
 				if (!added.ok) throw new Error("the add should have worked");
 				const error: unknown = await source.undoTransaction(added.entryId, id).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+			});
+		});
+
+		describe.runIf(world.ledger === true)("The Lynx Ledger: edit, Private, remove and Undo", () => {
+			const add = async (source: DataSource, note: string, over: Partial<LedgerAddRequest> = {}) => {
+				const added = await source.addTransaction({
+					direction: "out",
+					amountText: "6.40",
+					note,
+					date: "2026-12-04",
+					private: false,
+					...over,
+					requestId: requestId(),
+				});
+				if (!added.ok) throw new Error("the add should have worked");
+				return added.entryId;
+			};
+			const rowOf = async (source: DataSource, id: string) => {
+				const snapshot = await source.ledgerSnapshot();
+				return {
+					entry: snapshot.ledger.entries.find((e) => e.id === id),
+					facts: snapshot.entryFacts.find((f) => f.entryId === id),
+				};
+			};
+			const same = (
+				id: string,
+				note: string,
+				over: Partial<EditTransactionRequest> = {},
+			): EditTransactionRequest => ({
+				entryId: id,
+				amountText: "6.40",
+				note,
+				date: "2026-12-04",
+				envelopeId: "",
+				status: "planned",
+				private: false,
+				requestId: requestId(),
+				...over,
+			});
+
+			it("an edit is written, shows on every page, and a repeat of the press writes once", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger edit ");
+				const id = await add(source, note);
+				const request = same(id, `${note} v2`, { amountText: "12.50", date: "2026-12-07" });
+				const first = await source.editTransaction(request);
+				expect(first.ok).toBe(true);
+				if (!first.ok) return;
+				expect(first.undoId).not.toBe("");
+				expect(first.plan.confirmation).toContain("Saved.");
+				expect((await rowOf(source, id)).entry).toMatchObject({
+					note: `${note} v2`,
+					amountCents: -1_250,
+					date: "2026-12-07",
+				});
+				expect(noteCount(await source.dashboardSnapshot(), `${note} v2`)).toBe(1);
+				const again = await source.editTransaction({ ...request, amountText: "99.00" });
+				expect(again).toEqual(first);
+				expect((await rowOf(source, id)).entry?.amountCents).toBe(-1_250);
+			});
+
+			it("any status by hand, and a hand-set Posted is stored unconfirmed", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger status ");
+				const id = await add(source, note);
+				for (const status of ["posted", "pending", "charged", "planned"] as const) {
+					const result = await source.editTransaction(same(id, note, { status }));
+					expect(result.ok).toBe(true);
+					const row = await rowOf(source, id);
+					expect(row.entry?.status).toBe(status);
+					expect(row.facts?.confirmed).toBe(false);
+				}
+			});
+
+			it("mistakes come back on their fields and write nothing", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger edit bad ");
+				const id = await add(source, note);
+				const result = await source.editTransaction(same(id, "", { amountText: "0", date: "2020-01-01" }));
+				expect(result.ok).toBe(false);
+				if (result.ok || result.kind !== "fields") throw new Error("expected field problems");
+				expect(result.problems.map((p) => p.field)).toEqual(["amount", "note", "day"]);
+				expect(result.firstField).toBe("amount");
+				expect((await rowOf(source, id)).entry?.note).toBe(note);
+			});
+
+			it("an entry that isn't there is refused in words", async () => {
+				const source = await world.open("gomez");
+				const result = await source.editTransaction(same("not-there", "x"));
+				expect(result).toMatchObject({ ok: false, kind: "refused" });
+			});
+
+			it("Private is ticked and unticked by the person who ticked it, and the description stays theirs to read", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger private ");
+				const id = await add(source, note);
+				expect((await source.setPrivate({ entryId: id, private: true, requestId: requestId() })).ok).toBe(
+					true,
+				);
+				expect((await rowOf(source, id)).facts?.privateBy).toBe("gomez");
+				expect((await rowOf(source, id)).entry?.note).toBe(note);
+				expect((await source.setPrivate({ entryId: id, private: false, requestId: requestId() })).ok).toBe(
+					true,
+				);
+				expect((await rowOf(source, id)).facts?.privateBy).toBeUndefined();
+			});
+
+			it("Remove deletes for good from every page, and a repeat of the press answers the same", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger remove ");
+				const id = await add(source, note);
+				const press = { entryId: id, requestId: requestId() };
+				const first = await source.removeTransaction(press);
+				expect(first.ok).toBe(true);
+				expect(await source.removeTransaction(press)).toEqual(first);
+				expect(noteCount(await source.ledgerSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.partnerSnapshot(), note)).toBe(0);
+				// Gone: a new press is refused in words.
+				expect(await source.removeTransaction({ entryId: id, requestId: requestId() })).toMatchObject({
+					ok: false,
+				});
+			});
+
+			it("Remove is for Planned and Charged only", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("ledger remove pending "));
+				await source.editTransaction(same(id, "keep", { status: "pending" }));
+				const refused = await source.removeTransaction({ entryId: id, requestId: requestId() });
+				expect(refused.ok).toBe(false);
+				expect(refused.ok ? "" : refused.message).toContain("set it back to Charged");
+				expect((await rowOf(source, id)).entry).toBeDefined();
+				await source.editTransaction(same(id, "keep", { status: "charged" }));
+				expect((await source.removeTransaction({ entryId: id, requestId: requestId() })).ok).toBe(true);
+			});
+
+			it("Undo puts an edit back as it was, once, and only right after", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger undo edit ");
+				const id = await add(source, note);
+				const before = await rowOf(source, id);
+				const edited = await source.editTransaction(
+					same(id, `${note} v2`, { amountText: "20.00", private: true }),
+				);
+				if (!edited.ok) throw new Error("the edit should have worked");
+				const undone = await source.undoLedgerChange(edited.undoId, requestId());
+				expect(undone).toMatchObject({ kind: "undone" });
+				expect(await rowOf(source, id)).toEqual(before);
+				expect(await source.undoLedgerChange(edited.undoId, requestId())).toMatchObject({ kind: "refused" });
+				// A later write makes an earlier Undo stale.
+				const one = await source.editTransaction(same(id, note, { amountText: "1.00" }));
+				const two = await source.editTransaction(same(id, note, { amountText: "2.00" }));
+				if (!one.ok || !two.ok) throw new Error("the edits should have worked");
+				expect(await source.undoLedgerChange(one.undoId, requestId())).toMatchObject({ kind: "refused" });
+				expect((await rowOf(source, id)).entry?.amountCents).toBe(-200);
+			});
+
+			it("Undo of a remove creates the transaction again with the same id, once", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger undo remove ");
+				const id = await add(source, note);
+				const before = await rowOf(source, id);
+				const removed = await source.removeTransaction({ entryId: id, requestId: requestId() });
+				if (!removed.ok) throw new Error("the remove should have worked");
+				const press = requestId();
+				const undone = await source.undoLedgerChange(removed.undoId, press);
+				expect(undone).toMatchObject({ kind: "undone" });
+				expect(await source.undoLedgerChange(removed.undoId, press)).toEqual(undone);
+				expect(await rowOf(source, id)).toEqual(before);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(1);
+				expect(await source.undoLedgerChange(removed.undoId, requestId())).toMatchObject({ kind: "refused" });
+			});
+
+			it("a request id belongs to one kind of change", async () => {
+				const source = await world.open("gomez");
+				const id = await add(source, unique("ledger kinds "));
+				const used = requestId();
+				await source.editTransaction(same(id, "kinds", { requestId: used }));
+				const error: unknown = await source.removeTransaction({ entryId: id, requestId: used }).then(
 					() => undefined,
 					(e: unknown) => e,
 				);

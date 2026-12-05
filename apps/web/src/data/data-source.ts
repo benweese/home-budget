@@ -12,6 +12,11 @@ import type {
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
+	LedgerEditPlan,
+	LedgerEditRequest,
+	LedgerEditResult,
+	LedgerPrivateRequest,
+	LedgerRemovePlan,
 	LedgerSnapshot,
 	MoveRequest,
 	MoveResult,
@@ -95,6 +100,44 @@ export type AddTransactionResult =
 	| (Extract<LedgerAddResult, { readonly ok: true }> & { readonly entryId: string })
 	| Extract<LedgerAddResult, { readonly ok: false }>;
 
+/** Edit an open transaction on the Lynx Ledger (core's `LedgerEditRequest`). `requestId` makes a retry write once. */
+export interface EditTransactionRequest extends LedgerEditRequest {
+	readonly requestId: string;
+}
+
+/** Set Private (and, on a locked entry that needed a note, its note). `requestId` makes a retry write once. */
+export interface SetPrivateRequest extends LedgerPrivateRequest {
+	readonly requestId: string;
+}
+
+/**
+ * What an edit or a Private change answers: core's own result (the plan that was written, or the problems on each field, or a
+ * refusal in words) and, for a write, the `undoId` of the Undo that is good right after it.
+ */
+export type EditTransactionResult =
+	| { readonly ok: true; readonly plan: LedgerEditPlan; readonly undoId: string }
+	| Extract<LedgerEditResult, { readonly ok: false }>;
+
+/** Remove (delete for good) a Planned or Charged transaction. `requestId` makes a retry delete once. */
+export interface RemoveTransactionRequest {
+	readonly entryId: string;
+	readonly requestId: string;
+}
+
+/** What a remove answers: the plan (with the `undoId` of the Undo that is good right after it) or why not, in words. */
+export type RemoveTransactionResult =
+	| { readonly ok: true; readonly plan: LedgerRemovePlan; readonly undoId: string }
+	| { readonly ok: false; readonly message: string };
+
+/**
+ * What {@link DataSource.undoLedgerChange} answers. A refusal is an answer, not an error: the change was already undone, or
+ * something wrote to the entry since (Undo is only good right after). Who may undo a change (the person who made it, or the
+ * admin) is the server's rule to define: the mock lets whoever holds the token undo it.
+ */
+export type LedgerChangeUndoResult =
+	| { readonly kind: "undone"; readonly message: string }
+	| { readonly kind: "refused"; readonly message: string };
+
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export const LEDGER_UNDONE_MESSAGE = "Undone. It is deleted for good: no copy is kept.";
 
@@ -125,6 +168,28 @@ export interface DataSource {
 	 * **deleted for good**, no copy kept. A refusal is an answer, not an error. Hand in the `requestId` of the press.
 	 */
 	undoTransaction(entryId: string, requestId: string): Promise<UndoResult>;
+	/**
+	 * Saves an edit of an open transaction on the Lynx Ledger, as the person editing (core's `ledgerEditCheck` checks it on the
+	 * source's own numbers). A request that isn't good writes nothing and comes back as problems, one per field, or a refusal.
+	 * The answer names the `undoId` of the Undo that is good right after it.
+	 */
+	editTransaction(request: EditTransactionRequest): Promise<EditTransactionResult>;
+	/**
+	 * Ticks or unticks Private, and on a locked entry that needed a note saves the note (core's `ledgerPrivateCheck`): the
+	 * only edits a locked transaction allows. Only the person who ticked Private can untick it.
+	 */
+	setPrivate(request: SetPrivateRequest): Promise<EditTransactionResult>;
+	/**
+	 * Deletes a Planned or Charged transaction for good: no archive, no copy kept (core's `ledgerRemoveCheck`). The audit log
+	 * says only that a delete happened. The answer names the `undoId` of the Undo that is good right after it.
+	 */
+	removeTransaction(request: RemoveTransactionRequest): Promise<RemoveTransactionResult>;
+	/**
+	 * Undo of an edit, a Private change or a remove, right after it: puts the transaction back exactly as it was (a delete's
+	 * Undo creates it again, with the same id). Good only until anything else writes to that transaction. Hand in the
+	 * `requestId` of the press so a retry of it writes once.
+	 */
+	undoLedgerChange(undoId: string, requestId: string): Promise<LedgerChangeUndoResult>;
 	/**
 	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
 	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.

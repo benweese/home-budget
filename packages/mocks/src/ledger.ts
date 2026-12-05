@@ -73,6 +73,8 @@ interface Row {
 	/** Reconcile confirmed it (only means anything when Posted). */
 	readonly confirmed?: boolean;
 	readonly was?: number;
+	/** The day the bank posted it, when the row sits on another day (older data, a line moved by hand, a closed day). */
+	readonly postedOn?: string;
 	readonly owner?: string;
 	readonly by?: string;
 	readonly envelope?: string;
@@ -152,7 +154,7 @@ const history: Row[] = [
 	bankPosted("2026-11-20", -35_000, "School lunches and supplies"),
 	bankPosted("2026-11-24", -28_000, "School book fair", { owner: "morticia" }),
 	bankPosted("2026-11-27", -30_000, "Paying back the family", { owner: "gomez" }),
-	bankPosted("2026-11-30", -9_800, "Crypt insurance"),
+	bankPosted("2026-11-30", -9_800, "Crypt insurance", { postedOn: "2026-11-30" }),
 	// Everyday spending: Thanksgiving's Thursday and its Friday are all the bank's, so that day is posted and locked.
 	...without(everyday("2026-11-05", "2026-11-30", 11, true), [
 		"2026-11-26",
@@ -162,10 +164,15 @@ const history: Row[] = [
 		"2026-11-30",
 	]),
 	bankPosted("2026-11-26", -5_830, "Raven Eats", { owner: HOUSEHOLD, envelope: "eatingout" }),
-	bankPosted("2026-11-27", -11_240, "Graveside Grocer", { owner: "morticia", envelope: "groceries" }),
+	// Left on Friday Nov 27, though the bank posted it on Wednesday Dec 2: the ledger says so in words.
+	bankPosted("2026-11-27", -11_240, "Graveside Grocer", {
+		owner: "morticia",
+		envelope: "groceries",
+		postedOn: "2026-12-02",
+	}),
 	// The weekend folded into Monday Nov 30, with a bit of everything.
 	bankPosted("2026-11-28", -585, "Gloom Coffee", { owner: "gomez", envelope: "eatingout" }),
-	bankPosted("2026-11-29", -2_315, "Nevermore Pharmacy", { owner: "morticia" }),
+	bankPosted("2026-11-29", -2_315, "Nevermore Pharmacy", { owner: "morticia", postedOn: "2026-11-30" }),
 	bankPosted("2026-11-29", -1_800, "Venmo", { owner: "morticia" }),
 	{
 		date: "2026-11-30",
@@ -266,6 +273,7 @@ const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: Le
 			source: row.bank === true ? "bank" : "typed",
 			confirmed: row.confirmed === true,
 			...(row.was === undefined ? {} : { previousAmountCents: row.was }),
+			...(row.postedOn === undefined ? {} : { postedOn: d(row.postedOn) }),
 			...(row.owner === undefined || row.owner === HOUSEHOLD ? {} : { ownerId: row.owner }),
 			...(row.by === undefined ? {} : { createdBy: row.by }),
 			...(row.privateBy === undefined ? {} : { privateBy: row.privateBy }),

@@ -39,6 +39,20 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 		},
 		...(entry.awaitingBank ? [{ key: "awaiting", node: "Awaiting the bank" }] : []),
 		...(entry.fromBank ? [{ key: "bank", node: "From the bank" }] : []),
+		...(entry.postedNote === undefined
+			? []
+			: [
+					{
+						key: "posted",
+						extra: " ledger-chip--posted",
+						node: (
+							<>
+								<Icon name="calendar" />
+								{entry.postedNote}
+							</>
+						),
+					},
+				]),
 		...(entry.recurring
 			? [
 					{
@@ -122,7 +136,7 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 export interface EntryButtonProps {
 	entry: LedgerEntryView;
 	/**
-	 * Opens the entry (the editing change fills this in). Without it the entry is read-only text, not a button: a button that
+	 * Opens the entry's edit form. Without it the entry is read-only text, not a button: a button that
 	 * does nothing would only mislead. With it the entry is one native button whose first words, for a screen reader, are
 	 * "Edit" (or "View" when it is locked, or Private and someone else's).
 	 */
@@ -149,6 +163,8 @@ export function EntryButton({ entry, onOpen, open = false }: EntryButtonProps) {
 			<button
 				type="button"
 				class="ledger-entry-body ledger-entry-button"
+				data-entry-id={entry.id}
+				aria-expanded={open ? "true" : undefined}
 				onClick={() => {
 					onOpen(entry);
 				}}

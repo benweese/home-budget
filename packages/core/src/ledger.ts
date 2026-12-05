@@ -16,6 +16,7 @@
  * description either way.
  */
 
+import type { IsoDate } from "./dates.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
 import type { EntrySource } from "./entries.ts";
 
@@ -38,6 +39,19 @@ export interface LedgerEntryFacts {
 	readonly createdBy?: string;
 	/** The person who ticked Private: only they see the description. None = not private. */
 	readonly privateBy?: string;
+	/**
+	 * The entry once needed a note (a bare Venmo): its note stays open to edit after it is locked, even once it is filled in,
+	 * in case it was filled in wrong. Set by the ledger's own save when a note is
+	 * filled in on it. A note filled in through Partner's "Needs a note" does not set it yet (the server must): such an
+	 * entry's note reads as closed once it locks.
+	 */
+	readonly neededNote?: boolean;
+	/**
+	 * The day the bank posted a bank-sourced entry. An entry can sit on another day than the one the bank posted it
+	 * (older data, a line moved by hand, imported history), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:
+	 * it changes no balance, lock or placement.
+	 */
+	readonly postedOn?: IsoDate;
 }
 
 /** Everything the Lynx Ledger reads, as plain JSON. */
@@ -66,7 +80,8 @@ export const isWithheldFrom = (facts: LedgerEntryFacts, viewerId: string): boole
  * The snapshot as `viewerId` may see it: the note of every Private entry that someone else ticked is replaced by
  * {@link PRIVATE_DESCRIPTION} (the whole note, so a #tag or an owner word can't give it away). The amount, day, status,
  * envelope and who made it stay. The Worker calls this before a snapshot leaves it; the mock calls it too. The viewer
- * who ticked it keeps the note, and so does everyone else's snapshot of an entry that isn't Private.
+ * who ticked it keeps the note, and so does everyone else's snapshot of an entry that isn't Private. The bank's posted
+ * day (`postedOn`, a date only) stays, so the "Posted Wed Dec 9" note shows on a Private entry too.
  */
 export function redactLedgerFor(snapshot: LedgerSnapshot, viewerId: string): LedgerSnapshot {
 	const withheld = new Set(

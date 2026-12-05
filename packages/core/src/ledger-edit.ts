@@ -1,0 +1,674 @@
+/**
+ * Editing, making private and removing a transaction on the Lynx Ledger (MR-115 to MR-117): which fields are open for each
+ * kind of entry, what the form says, the checks that come before a write and the plan of what to write. Pure: nothing here
+ * writes, and every check reads the snapshot the person is looking at (the server runs the same checks on its own numbers).
+ *
+ * What is open, by state (MR-115):
+ *
+ * - **Open** (Planned, Charged, Pending, or Posted and not yet confirmed by the bank): amount, what it is, day, envelope,
+ *   status (any of the four, by hand) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
+ *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
+ *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
+ * - **Locked** (Posted and confirmed by the bank): read-only, except Private, and the note when the entry needed one (it stays
+ *   open after it is filled in, in case it was filled in wrong).
+ * - **Withheld** (Private, and ticked by someone else): read-only. Only the person who ticked Private can untick it.
+ *
+ * The add form's own rules do the field checks (`checkLedgerFields`), so an add and an edit can't drift. A day that is posted
+ * and locked takes no transaction moved onto it. Remove is for Planned and Charged only, and is a real delete (MR-117).
+ */
+
+import type { IsoDate } from "./dates.ts";
+import type { EnvelopePart } from "./envelopes.ts";
+import { changeStatus, isLocked, type EntryStatus } from "./entries.ts";
+import type { ForecastEntry } from "./forecast.ts";
+import { formatMoney } from "./format.ts";
+import { checkLedgerFields, ledgerAddForm, type LedgerDirection } from "./ledger-add.ts";
+import { entryOf, entryView, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
+import { columnKeyOf } from "./ledger-days.ts";
+import {
+	factsOf,
+	isWithheldFrom,
+	PRIVATE_DESCRIPTION,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
+} from "./ledger.ts";
+import { needsPaymentNote, NOTE_MAX_LENGTH } from "./payment-notes.ts";
+import type { AddField, AddProblem, EnvelopeOption } from "./partner.ts";
+import { noteTags } from "./tags.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Words
+
+export const EDIT_TITLE = "Edit transaction";
+export const EDIT_SAVE = "Save changes";
+export const EDIT_SAVE_LOCKED = "Save";
+export const EDIT_CLOSE = "Close";
+export const REMOVE_LABEL = "Remove this transaction";
+export const REMOVE_YES = "Yes, remove it";
+export const REMOVE_NO = "Keep it";
+/** Under the buttons of a Pending or Posted entry, which has no Remove. */
+export const REMOVE_NOT_OFFERED =
+	"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.";
+/** What the status note says on every entry that isn't locked. */
+export const STATUS_HINT =
+	"You can set any status by hand, for when the bank is slow. The bank updates it too, and Posted locks once the bank confirms it.";
+/** Added for a Pending entry the bank brought in. */
+export const PENDING_BANK_HINT = " If it drops off the bank's feed, the bank moves it back to Charged.";
+export const BANK_AMOUNT_HINT = "The bank sets this amount.";
+export const SPLIT_HINT = "This one is split across envelopes, which isn't changed on this page.";
+export const RECURRING_NOTE_HINT = "Changes this one entry only, not the recurring item.";
+export const NEEDS_NOTE_HINT = 'Add a few words about what it was, like "Venmo - dinner".';
+export const FIX_NOTE_HINT = "You can still fix the note if you got it wrong.";
+export const NOT_THERE = "That transaction isn't there any more. Reload the page.";
+export const STILL_NEEDS_NOTE =
+	'That still doesn\'t say what it was. Add a few words, like "Venmo - dinner".';
+
+/**
+ * What the Worker writes in the audit log for each change: the kind of change and nothing about what it held (no amount, no
+ * description), so a delete leaves no copy of the transaction behind.
+ */
+export const LEDGER_AUDIT_NOTES = {
+	edit: "Edited on the Lynx Ledger.",
+	private: "Private changed on the Lynx Ledger.",
+	remove: "Deleted on the Lynx Ledger.",
+	restore: "Put back with Undo on the Lynx Ledger.",
+} as const;
+
+/** All four statuses, in the order a transaction moves through them. */
+const STATUS_OPTIONS: readonly { readonly value: EntryStatus; readonly label: string }[] = [
+	{ value: "planned", label: "Planned" },
+	{ value: "charged", label: "Charged" },
+	{ value: "pending", label: "Pending" },
+	{ value: "posted", label: "Posted" },
+];
+
+const centsText = (cents: number): string => {
+	const abs = Math.abs(cents);
+	return `${String(Math.floor(abs / 100))}.${String(abs % 100).padStart(2, "0")}`;
+};
+
+const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Who may do what
+
+/**
+ * Whether `viewerId` may tick or untick Private on an entry: anyone may tick it, and once ticked only the person who ticked
+ * it may untick it (MR-113). Everyone else can't open it at all (it reads as Private and read-only).
+ */
+export const canChangePrivate = (facts: LedgerEntryFacts, viewerId: string): boolean =>
+	facts.privateBy === undefined || facts.privateBy === viewerId;
+
+/** Only Planned and Charged transactions are removed, and a bank-confirmed Posted one never is. */
+export const canRemoveStatus = (status: EntryStatus): boolean => status === "planned" || status === "charged";
+
+// ---------------------------------------------------------------------------------------------------------------
+// The form
+
+export type LedgerEditMode = "open" | "locked" | "withheld";
+
+/** One read-only line under the title of a locked or withheld transaction. */
+export interface LedgerEditFact {
+	readonly label: string;
+	readonly value: string;
+}
+
+export interface LedgerEditValues {
+	/** "12.50": whole dollars and cents, no sign. */
+	readonly amountText: string;
+	readonly note: string;
+	readonly date: IsoDate;
+	/** The one envelope it draws on; "" = none (or split, or income). */
+	readonly envelopeId: string;
+	readonly status: EntryStatus;
+	readonly private: boolean;
+}
+
+export interface LedgerEditForm {
+	readonly entryId: string;
+	readonly mode: LedgerEditMode;
+	readonly direction: LedgerDirection;
+	/** "Edit transaction: Raven Eats"; the locked one's own name; "Private transaction" when it is someone else's Private. */
+	readonly title: string;
+	readonly values: LedgerEditValues;
+	/** The lines a locked or withheld transaction shows in place of fields (empty when it is open). */
+	readonly facts: readonly LedgerEditFact[];
+	/** The reason in words, in a box: why it is locked, or whose Private it is. */
+	readonly banner?: { readonly icon: "lock" | "eye-off"; readonly lead: string; readonly text: string };
+	readonly amount: { readonly editable: boolean; readonly hint: string };
+	readonly note: { readonly editable: boolean; readonly hint: string; readonly maxLength: number };
+	readonly day: { readonly editable: boolean; readonly min: IsoDate; readonly max: IsoDate };
+	readonly envelope: {
+		readonly editable: boolean;
+		readonly options: readonly EnvelopeOption[];
+		/** Why it can't be picked: income has none, a split one is kept as it is. */
+		readonly hint?: string;
+	};
+	readonly status: {
+		readonly editable: boolean;
+		readonly options: readonly { readonly value: EntryStatus; readonly label: string }[];
+		readonly hint: string;
+	};
+	/** The Private checkbox; none when it is someone else's Private. */
+	readonly private?: { readonly label: string; readonly hint: string };
+	/** The save button's words; none when there is nothing to save (withheld). */
+	readonly saveLabel?: string;
+	readonly closeLabel: string;
+	readonly remove: {
+		readonly available: boolean;
+		readonly label: string;
+		/** Why there is no Remove (Pending or Posted); none when it is offered, or when locked or withheld say it already. */
+		readonly reason?: string;
+		/** "Remove Raven Eats, -$45.00?" and what it does. */
+		readonly question: string;
+		readonly consequence: string;
+		readonly yesLabel: string;
+		readonly noLabel: string;
+	};
+}
+
+const personName = (snapshot: LedgerSnapshot, id: string | undefined): string | undefined =>
+	snapshot.people.find((p) => p.id === id)?.name;
+
+const findEntry = (snapshot: LedgerSnapshot, entryId: string): ForecastEntry | undefined =>
+	snapshot.ledger.entries.find((e) => e.id === entryId);
+
+/** The one envelope an entry draws on, or none; an entry split across envelopes has `split`. */
+function envelopeOf(entry: ForecastEntry): { readonly id: string; readonly split: boolean } {
+	return {
+		id: entry.parts.length === 1 ? (entry.parts.at(0)?.envelopeId ?? "") : "",
+		split: entry.parts.length > 1,
+	};
+}
+
+/**
+ * The edit form for an entry, as `viewerId` may use it, or none when there is no such entry (a recurring occurrence that no
+ * entry stands for has nothing to edit). The form says what is open, with its hints, and the words for what is not.
+ */
+export function ledgerEditForm(
+	snapshot: LedgerSnapshot,
+	entryId: string,
+	now: Date,
+): LedgerEditForm | undefined {
+	const entry = findEntry(snapshot, entryId);
+	if (entry === undefined) return undefined;
+	const ctx = ledgerContext(snapshot, now);
+	const facts = factsOf(snapshot, entryId);
+	const viewerId = snapshot.viewerId;
+	const withheld = isWithheldFrom(facts, viewerId);
+	const locked = isLocked(entryOf(entry, facts));
+	const mode: LedgerEditMode = withheld ? "withheld" : locked ? "locked" : "open";
+	const view = entryView(ctx, entry, facts, columnKeyOf(entry.date));
+	const add = ledgerAddForm(snapshot, now);
+	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
+	const hints = add.directions.find((d) => d.value === direction);
+	const { id: envelopeId, split } = envelopeOf(entry);
+	const adminName = ctx.home.admin.name;
+	const noteOpen = mode === "locked" && (view.needsNote || facts.neededNote === true);
+	const bank = facts.source === "bank";
+
+	const values: LedgerEditValues = {
+		amountText: centsText(entry.amountCents),
+		note: entry.note,
+		date: entry.date,
+		envelopeId,
+		status: entry.status,
+		private: facts.privateBy !== undefined,
+	};
+
+	const envelopeName = view.envelope ?? "None";
+	const readOnlyFacts: LedgerEditFact[] =
+		mode === "open"
+			? []
+			: [
+					{ label: "Amount", value: view.amountText },
+					{ label: "Day", value: shortDay(entry.date) },
+					{
+						label: "Status",
+						value: mode === "locked" ? `${STATUS_WORDS[entry.status]}, locked` : STATUS_WORDS[entry.status],
+					},
+					{ label: "Envelope", value: envelopeName },
+					...(!bank || facts.postedOn === undefined || facts.postedOn === entry.date
+						? []
+						: [{ label: "Bank posted it", value: shortDay(facts.postedOn) }]),
+					...(mode === "locked"
+						? [{ label: "From", value: bank ? "The bank" : "Typed by hand" }]
+						: view.madeBy === undefined
+							? view.owner === undefined
+								? []
+								: [{ label: "Made by", value: view.owner.name }]
+							: [{ label: "Made by", value: view.madeBy.name }]),
+				];
+
+	const who = personName(snapshot, facts.privateBy) ?? "Another person";
+	const banner: LedgerEditForm["banner"] =
+		mode === "withheld"
+			? {
+					icon: "eye-off",
+					lead: "Private.",
+					text: `${who} hid what this transaction was. You can see the amount, the day and the envelope. Only ${who} can undo it.`,
+				}
+			: mode === "locked"
+				? {
+						icon: "lock",
+						lead: "Locked.",
+						text:
+							`The bank confirmed it as posted, so the amount, day, ${noteOpen ? "envelope and status" : "envelope, status and note"} can't change and it can't be removed.` +
+							(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
+							` Only ${adminName} can unlock it. Private is always available.`,
+					}
+				: undefined;
+
+	const removable = mode === "open" && canRemoveStatus(entry.status);
+	const name = view.name;
+	return {
+		entryId,
+		mode,
+		direction,
+		title: mode === "open" ? `${EDIT_TITLE}: ${name}` : mode === "withheld" ? PRIVATE_DESCRIPTION : name,
+		values,
+		facts: readOnlyFacts,
+		...(banner === undefined ? {} : { banner }),
+		amount: {
+			editable: mode === "open" && !bank && !split,
+			hint: bank ? BANK_AMOUNT_HINT : split ? SPLIT_HINT : (hints?.amountHint ?? ""),
+		},
+		note: {
+			editable: mode === "open" || noteOpen,
+			hint:
+				mode === "locked"
+					? view.needsNote
+						? NEEDS_NOTE_HINT
+						: FIX_NOTE_HINT
+					: view.recurring
+						? RECURRING_NOTE_HINT
+						: (hints?.noteHint ?? ""),
+			maxLength: add.noteMaxLength,
+		},
+		day: { editable: mode === "open", min: add.pickDay.min, max: add.pickDay.max },
+		envelope: {
+			editable: mode === "open" && direction === "out" && !split,
+			options: withCurrent(add.envelopeOptions, envelopeId, view.envelope),
+			...(direction === "in" ? { hint: "Income has no envelope." } : split ? { hint: SPLIT_HINT } : {}),
+		},
+		status: {
+			editable: mode === "open",
+			options: STATUS_OPTIONS,
+			hint: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
+		},
+		...(mode === "withheld" ? {} : { private: { label: add.private.label, hint: add.private.hint } }),
+		...(mode === "withheld" ? {} : { saveLabel: mode === "locked" ? EDIT_SAVE_LOCKED : EDIT_SAVE }),
+		closeLabel: EDIT_CLOSE,
+		remove: {
+			available: removable,
+			label: REMOVE_LABEL,
+			...(mode === "open" && !removable ? { reason: REMOVE_NOT_OFFERED } : {}),
+			question: `Remove ${name}, ${view.amountText}?`,
+			consequence:
+				`It leaves the balance${direction === "out" ? " and its envelope" : ""}, and it is deleted for good. ` +
+				"You can undo this right after, but not later." +
+				(view.recurring ? " The recurring item stays, so this day shows it as planned again." : ""),
+			yesLabel: REMOVE_YES,
+			noLabel: REMOVE_NO,
+		},
+	};
+}
+
+/** The envelope options, with the entry's own envelope added when it isn't one the viewer could pick today. */
+function withCurrent(
+	options: readonly EnvelopeOption[],
+	envelopeId: string,
+	name: string | undefined,
+): readonly EnvelopeOption[] {
+	if (envelopeId === "" || options.some((o) => o.value === envelopeId)) return options;
+	return [...options, { value: envelopeId, label: name ?? "Private" }];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What an edit writes
+
+/** Everything an edit, a Private change or an Undo may change on one entry. */
+export interface LedgerEntryWrite {
+	readonly entryId: string;
+	readonly date: IsoDate;
+	readonly amountCents: number;
+	readonly note: string;
+	readonly status: EntryStatus;
+	readonly parts: readonly EnvelopePart[];
+	/** The bank confirmed it. A hand edit never sets this: a hand-set Posted is stored unconfirmed ("Awaiting the bank"). */
+	readonly confirmed: boolean;
+	/** The person who ticked Private; none = not private. */
+	readonly privateBy?: string;
+	/** The entry needed a note once: its note stays open after it locks. */
+	readonly neededNote: boolean;
+}
+
+/** An entry and its facts: what a store holds for one transaction, and what Undo puts back. */
+export interface LedgerEntryState {
+	readonly entry: ForecastEntry;
+	readonly facts: LedgerEntryFacts;
+}
+
+/** The state of one entry in a snapshot, or none when there is no such entry. */
+export function ledgerEntryState(snapshot: LedgerSnapshot, entryId: string): LedgerEntryState | undefined {
+	const entry = findEntry(snapshot, entryId);
+	return entry === undefined ? undefined : { entry, facts: factsOf(snapshot, entryId) };
+}
+
+/** The entry and facts after a write: the same code the mock and the Worker apply, so they can't differ. */
+export function applyLedgerWrite(state: LedgerEntryState, write: LedgerEntryWrite): LedgerEntryState {
+	// Every fact an edit doesn't write is kept; Private and "needed a note" are rewritten from the write.
+	const { entryId, source, previousAmountCents, ownerId, createdBy, postedOn } = state.facts;
+	return {
+		entry: {
+			...state.entry,
+			date: write.date,
+			amountCents: write.amountCents,
+			note: write.note,
+			status: write.status,
+			parts: write.parts,
+		},
+		facts: {
+			entryId,
+			source,
+			...(previousAmountCents === undefined ? {} : { previousAmountCents }),
+			...(ownerId === undefined ? {} : { ownerId }),
+			...(createdBy === undefined ? {} : { createdBy }),
+			...(postedOn === undefined ? {} : { postedOn }),
+			confirmed: write.confirmed,
+			...(write.privateBy === undefined ? {} : { privateBy: write.privateBy }),
+			...(write.neededNote ? { neededNote: true } : {}),
+		},
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Checks
+
+/** What the person typed on the edit form of an open transaction. */
+export interface LedgerEditRequest {
+	readonly entryId: string;
+	readonly amountText: string;
+	readonly note: string;
+	/** `YYYY-MM-DD` text, checked here. */
+	readonly date: string;
+	/** The picked envelope; "" or none = no envelope. Income has none. */
+	readonly envelopeId?: string;
+	readonly status: EntryStatus;
+	readonly private: boolean;
+}
+
+/** What the person typed on a locked transaction: the Private box and, on one that needed a note, its note. */
+export interface LedgerPrivateRequest {
+	readonly entryId: string;
+	readonly private: boolean;
+	/** Only on a transaction whose note is open; none = leave it. */
+	readonly note?: string;
+}
+
+export interface LedgerEditPlan {
+	readonly write: LedgerEntryWrite;
+	/** After the write: "Saved. Gloom Coffee, -$6.40, Charged. Moved to Fri Dec 4." */
+	readonly confirmation: string;
+	/** What Undo says once it has put the entry back: "Undone. Gloom Coffee is back as it was." */
+	readonly undone: string;
+	/** What Undo's button names: "Undo editing Gloom Coffee". */
+	readonly undoName: string;
+}
+
+export type LedgerEditResult =
+	| { readonly ok: true; readonly plan: LedgerEditPlan }
+	| {
+			readonly ok: false;
+			readonly kind: "fields";
+			/** Each on its own field, in the form's order: amount, note, day, envelope. */
+			readonly problems: readonly AddProblem[];
+			/** Focus goes here. */
+			readonly firstField: AddField;
+			/** "Nothing was saved. Fix the 2 marked fields and try again." */
+			readonly summary: string;
+	  }
+	| { readonly ok: false; readonly kind: "refused"; readonly message: string };
+
+const refused = (
+	message: string,
+): { readonly ok: false; readonly kind: "refused"; readonly message: string } => ({
+	ok: false,
+	kind: "refused",
+	message,
+});
+
+const fieldsFailed = (problems: readonly AddProblem[]): Extract<LedgerEditResult, { kind: "fields" }> => {
+	const fields = new Set(problems.map((p) => p.field));
+	return {
+		ok: false,
+		kind: "fields",
+		problems,
+		firstField: problems.at(0)?.field ?? "amount",
+		summary: `Nothing was saved. Fix the ${String(fields.size)} marked ${fields.size === 1 ? "field" : "fields"} and try again.`,
+	};
+};
+
+/** Why a Private transaction of someone else's can't be opened. */
+const privateWords = (snapshot: LedgerSnapshot, facts: LedgerEntryFacts): string => {
+	const who = personName(snapshot, facts.privateBy) ?? "the person who made it";
+	return `That one is Private. Only ${who} can change it.`;
+};
+
+/** The Private tick as it will be stored: ticked by the person editing, kept by the one who ticked it, or cleared by them. */
+function privateByAfter(facts: LedgerEntryFacts, viewerId: string, ticked: boolean): string | undefined {
+	if (!ticked) return undefined;
+	return facts.privateBy ?? viewerId;
+}
+
+/**
+ * Checks one edit of an open transaction and plans its write (MR-115). The field checks are the add form's (an amount of
+ * whole cents above zero and under the cap, a note, a day from 28 days back to 120 ahead, an envelope that covers the day,
+ * tags that agree), and a day that is posted and locked takes nothing moved onto it. The status is any of the four: a hand
+ * move goes through `changeStatus`, so a hand-set Posted is stored unconfirmed. A locked or someone else's Private
+ * transaction is refused (a locked one has {@link ledgerPrivateCheck}).
+ */
+export function ledgerEditCheck(
+	snapshot: LedgerSnapshot,
+	request: LedgerEditRequest,
+	now: Date,
+): LedgerEditResult {
+	const entry = findEntry(snapshot, request.entryId);
+	if (entry === undefined) return refused(NOT_THERE);
+	const facts = factsOf(snapshot, request.entryId);
+	const viewerId = snapshot.viewerId;
+	if (!canChangePrivate(facts, viewerId)) return refused(privateWords(snapshot, facts));
+	const rules = entryOf(entry, facts);
+	if (isLocked(rules)) {
+		return refused(
+			"That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.",
+		);
+	}
+	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
+	const { id: currentEnvelope, split } = envelopeOf(entry);
+	const ctx = ledgerContext(snapshot, now);
+	const bank = facts.source === "bank";
+	// The bank's amount and a split are kept as they are; everything else is the person's to change.
+	const keepAmount = bank || split;
+	const pickable = ctx.home.envelopeOptions.some((o) => o.value === currentEnvelope);
+	const keepEnvelope =
+		split || (currentEnvelope !== "" && request.envelopeId === currentEnvelope && !pickable);
+	const checked = checkLedgerFields(
+		snapshot,
+		{
+			direction,
+			amount: keepAmount ? { cents: Math.abs(entry.amountCents) } : { text: request.amountText },
+			note: request.note,
+			date: request.date,
+			...(!keepEnvelope && request.envelopeId !== undefined ? { envelopeId: request.envelopeId } : {}),
+			unchangedCents: Math.abs(entry.amountCents),
+		},
+		now,
+		"moved",
+	);
+	if (!checked.ok) return fieldsFailed(checked.problems);
+	const drafted = checked.plan.entry;
+	// A status change is a hand move: it is refused for a locked entry (already handled) and never confirms.
+	let confirmed = facts.confirmed;
+	if (request.status !== entry.status) {
+		const moved = changeStatus(rules, request.status, "hand");
+		if (!moved.ok) return refused(moved.reason);
+		confirmed = moved.entry.confirmed;
+	}
+	const parts: readonly EnvelopePart[] =
+		split || keepEnvelope
+			? entry.parts.map((p) => ({ ...p, cents: split ? p.cents : Math.abs(drafted.amountCents) }))
+			: drafted.parts;
+	const privateBy = privateByAfter(facts, viewerId, request.private);
+	const write: LedgerEntryWrite = {
+		entryId: request.entryId,
+		date: drafted.date,
+		amountCents: keepAmount ? entry.amountCents : drafted.amountCents,
+		note: drafted.note,
+		status: request.status,
+		parts,
+		confirmed,
+		...(privateBy === undefined ? {} : { privateBy }),
+		neededNote: facts.neededNote === true || needsPaymentNote(entry.note),
+	};
+	const status = STATUS_WORDS[write.status];
+	const moved = write.date === entry.date ? "" : ` Moved to ${shortDay(write.date)}.`;
+	const awaiting =
+		write.status === "posted" && !write.confirmed ? " It locks once the bank confirms it." : "";
+	return {
+		ok: true,
+		plan: {
+			write,
+			confirmation: `Saved. ${write.note}, ${signed(write.amountCents)}, ${status}.${moved}${awaiting}`,
+			undone: undoneWords(entry.note),
+			undoName: `Undo editing ${entry.note}`,
+		},
+	};
+}
+
+/** What Undo says once an entry is back as it was. */
+export const undoneWords = (name: string): string => `Undone. ${name} is back as it was.`;
+
+/**
+ * Checks the Private tick, and the note on a locked transaction that needed one, and plans the write (MR-116). Anyone may tick
+ * Private; only the person who ticked it may untick it. The note is open only on a locked entry that needed one (it stays
+ * open after it is filled in): it can't be blank, can't still say nothing (a bare Venmo), can't pass the length and can't add
+ * or drop a #tag. Nothing else on the entry changes.
+ */
+export function ledgerPrivateCheck(
+	snapshot: LedgerSnapshot,
+	request: LedgerPrivateRequest,
+): LedgerEditResult {
+	const entry = findEntry(snapshot, request.entryId);
+	if (entry === undefined) return refused(NOT_THERE);
+	const facts = factsOf(snapshot, request.entryId);
+	const viewerId = snapshot.viewerId;
+	if (!canChangePrivate(facts, viewerId)) return refused(privateWords(snapshot, facts));
+	const locked = isLocked(entryOf(entry, facts));
+	const wasNeeded = needsPaymentNote(entry.note);
+	const noteOpen = locked && (wasNeeded || facts.neededNote === true);
+	let note = entry.note;
+	if (request.note !== undefined) {
+		const typed = request.note.replace(/\s+/g, " ").trim();
+		if (typed !== entry.note) {
+			if (!noteOpen) {
+				return refused(
+					locked
+						? "The note can't change on a locked transaction, because it didn't need one."
+						: "Use Save changes on the edit form to change the note.",
+				);
+			}
+			const sameTags = (a: string, b: string): boolean =>
+				noteTags(a)
+					.map((t) => t.text)
+					.sort()
+					.join(" ") ===
+				noteTags(b)
+					.map((t) => t.text)
+					.sort()
+					.join(" ");
+			const problems: AddProblem[] = [];
+			if (typed === "")
+				problems.push({ field: "note", message: "Add a short note first, so you know what it was." });
+			else if (typed.length > NOTE_MAX_LENGTH) {
+				problems.push({
+					field: "note",
+					message: `Keep the note under ${String(NOTE_MAX_LENGTH)} characters.`,
+				});
+			} else if (needsPaymentNote(typed)) problems.push({ field: "note", message: STILL_NEEDS_NOTE });
+			else if (!sameTags(typed, entry.note)) {
+				problems.push({
+					field: "note",
+					message: "A locked transaction's #tags can't change. Keep the tags as they are.",
+				});
+			}
+			if (problems.length > 0) return fieldsFailed(problems);
+			note = typed;
+		}
+	}
+	const privateBy = privateByAfter(facts, viewerId, request.private);
+	const write: LedgerEntryWrite = {
+		entryId: request.entryId,
+		date: entry.date,
+		amountCents: entry.amountCents,
+		note,
+		status: entry.status,
+		parts: entry.parts,
+		confirmed: facts.confirmed,
+		...(privateBy === undefined ? {} : { privateBy }),
+		neededNote: facts.neededNote === true || wasNeeded,
+	};
+	return {
+		ok: true,
+		plan: {
+			write,
+			confirmation:
+				`Saved. ${note}${privateBy === undefined ? "" : ", private"}.` +
+				(wasNeeded && !needsPaymentNote(note) ? " It no longer needs a note." : ""),
+			undone: undoneWords(entry.note),
+			undoName: `Undo saving ${entry.note}`,
+		},
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Remove
+
+export interface LedgerRemovePlan {
+	readonly entryId: string;
+	/** "Removed. Gloom Coffee is out of the balance. It is deleted for good." */
+	readonly confirmation: string;
+	/** What Undo's button names: "Undo removing Gloom Coffee". */
+	readonly undoName: string;
+	/** What Undo says once it has put the transaction back. */
+	readonly undone: string;
+}
+
+export type LedgerRemoveResult =
+	{ readonly ok: true; readonly plan: LedgerRemovePlan } | { readonly ok: false; readonly message: string };
+
+/** What a remove refuses on a locked transaction. */
+export const REMOVE_LOCKED = "That one is locked: the bank confirmed it, so it can't be removed.";
+
+/**
+ * Checks a remove (MR-117): only Planned and Charged, never a bank-confirmed Posted one, never someone else's Private one.
+ * A Pending or Posted transaction says to set it back to Charged first.
+ */
+export function ledgerRemoveCheck(snapshot: LedgerSnapshot, entryId: string): LedgerRemoveResult {
+	const entry = findEntry(snapshot, entryId);
+	if (entry === undefined) return { ok: false, message: NOT_THERE };
+	const facts = factsOf(snapshot, entryId);
+	if (!canChangePrivate(facts, snapshot.viewerId))
+		return { ok: false, message: privateWords(snapshot, facts) };
+	if (isLocked(entryOf(entry, facts))) return { ok: false, message: REMOVE_LOCKED };
+	if (!canRemoveStatus(entry.status)) return { ok: false, message: REMOVE_NOT_OFFERED };
+	return {
+		ok: true,
+		plan: {
+			entryId,
+			confirmation: `Removed. ${entry.note} is out of the balance. It is deleted for good.`,
+			undoName: `Undo removing ${entry.note}`,
+			undone: `Undone. ${entry.note} is back.`,
+		},
+	};
+}

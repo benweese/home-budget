@@ -32,8 +32,10 @@ import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts"
 import {
 	galleryAddUi,
 	galleryLedger,
+	galleryEdit,
 	galleryLedgerUi,
 	type GalleryAdd,
+	type GalleryEdit,
 	type GalleryLedger,
 } from "./gallery-ledger.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
@@ -440,6 +442,26 @@ const LEDGER_ADD_STATES: readonly (readonly [GalleryAdd, string])[] = [
 	["added", "Add a transaction: added, with Undo"],
 ];
 
+const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
+	["planned", "Edit transaction: a Planned charge (every field, Remove offered)"],
+	[
+		"pending",
+		"Edit transaction: a Pending charge from the bank (the amount is the bank's, no Remove, and why)",
+	],
+	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
+	["locked-note", "Edit transaction: locked, and it needed a note (Private and the note are open)"],
+	["locked-no-note", "Edit transaction: locked, no note field (only Private is open)"],
+	["private-own", "Edit transaction: the viewer's own Private charge"],
+	["private-other", "Edit transaction: another person's Private charge (read-only, only they can undo it)"],
+	["income", "Edit transaction: income (no envelope, with its reason)"],
+	["remove-confirm", "Edit transaction: Remove asks first, with Undo to follow"],
+	["errors", "Edit transaction: a mistake on every field"],
+	["locked-day", "Edit transaction: moved onto a locked day"],
+	["saving", "Edit transaction: saving (the button is busy)"],
+	["saved", "Edit transaction: saved, with Undo"],
+	["removed", "Edit transaction: removed for good, with Undo"],
+];
+
 const LEDGER_NO_ACTIONS: LedgerActions = {
 	go: () => {},
 	jumpDanger: () => {},
@@ -456,6 +478,22 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 	setPrivate: () => {},
 	add: () => {},
 	undo: () => {},
+	openEntry: () => {},
+	edit: {
+		setAmount: () => {},
+		setNote: () => {},
+		setDay: () => {},
+		setEnvelope: () => {},
+		setStatus: () => {},
+		setPrivate: () => {},
+		save: () => {},
+		askRemove: () => {},
+		keepIt: () => {},
+		removeIt: () => {},
+		close: () => {},
+		undo: () => {},
+		dismiss: () => {},
+	},
 };
 
 /** Each state of the shared envelope widget: made-up facts, a phone or a wide screen (whatever the real one is), open or not. */
@@ -1161,6 +1199,24 @@ export function Gallery() {
 									form={form}
 									adminName={adminName}
 									ui={galleryLedgerUi(galleryAddUi(which))}
+									actions={LEDGER_NO_ACTIONS}
+								/>
+							</div>
+						</State>
+					);
+				})}
+				{LEDGER_EDIT_STATES.map(([which, title]) => {
+					const { view, form, adminName } = galleryLedger("default");
+					const edit = galleryEdit(which);
+					return (
+						<State key={which} title={title}>
+							<div class="ledger">
+								<LedgerReady
+									view={view}
+									form={form}
+									editForm={edit.form}
+									adminName={adminName}
+									ui={galleryLedgerUi(undefined, edit)}
 									actions={LEDGER_NO_ACTIONS}
 								/>
 							</div>
