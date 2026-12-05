@@ -323,9 +323,9 @@ function withRow(rows: readonly MovementRecord[], row: MovementRecord): Movement
 	return [...rows.filter((r) => r.id !== row.id), row];
 }
 
-/** A line's direction for a movement: the kind this row has for it, if any. */
+/** A line's direction for a movement: the kind this row has for it, if any. A line of 0 has no direction: the caller sets it aside before using the answer. */
 function kindForLine(row: MovementRow, amountCents: number): MovementKind | undefined {
-	return amountCents > 0 ? row.moneyIn : amountCents < 0 ? row.moneyOut : undefined;
+	return amountCents > 0 ? row.moneyIn : row.moneyOut;
 }
 
 /** How a row's kinds read in a sentence: "money in: Savings in; money out: Savings out". */

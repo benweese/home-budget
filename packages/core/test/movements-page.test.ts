@@ -82,6 +82,7 @@ describe("movementsPage", () => {
 		expect(page.rows.find((r) => r.match === "to mortgage")?.catchesText).toBe(
 			"Decides 1 of 4 recent lines.",
 		);
+		expect(page.rows.filter((r) => r.allowance).map((r) => r.match)).toEqual(["Coffin Cash"]);
 		expect(page.countText).toBe("4 money movements.");
 		expect(page.problemText).toBe("");
 		expect(page.empty).toBe(false);
