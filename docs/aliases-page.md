@@ -78,6 +78,10 @@ that is already gone says so (`gone`). A removal **archives** the row: it leaves
 database (an alias is never deleted). Each change writes one audit line (who, before, after), and a repeat of the same request id
 gets the first answer and writes nothing more; the same id used for other changes is refused as a conflict.
 
+**Known limit:** the duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two
+admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
+both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
+
 | Call                           | What it does                                                                                                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/aliases/snapshot`    | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |

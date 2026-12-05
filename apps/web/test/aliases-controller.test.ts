@@ -409,11 +409,12 @@ describe("saving", () => {
 		expect(ctrl.focusTarget.value.id).toBe("status");
 	});
 
-	it("a failed call is 'nothing changed' in the error's words (or ours), keeps the form, and a retry of the same press reuses the request id", async () => {
+	it("a failed call is 'nothing changed' in the error's words (or ours), keeps the form, and a retry after a lost connection reuses the request id, one after the server answered does not", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		const ids: string[] = [];
 		const errors = [
 			new DataSourceError("The server refused that request.", { status: 400 }),
+			new Error("boom"),
 			new Error("boom"),
 		];
 		const ctrl = createAliasesController(
@@ -445,10 +446,64 @@ describe("saving", () => {
 		expect(ctrl.saving.value).toBe(false);
 		await ctrl.save();
 		expect(ctrl.notice.value?.lines).toEqual([W.unreachable]);
-		// Changing what is sent is a different press: a new request id. Then it goes through, and the same id was reused before.
+		// The server's answer ended the first press (new id); the lost connection kept the second (same id reused) ...
+		await ctrl.save();
+		// ... and changing what is sent is a different press: a new request id. Then it goes through.
 		ctrl.setField("notes", "Monthly");
 		await ctrl.save();
-		expect(ids).toEqual(["request-0001", "request-0001", "request-0002"]);
+		expect(ids).toEqual(["request-0001", "request-0002", "request-0002", "request-0003"]);
+		expect(ctrl.notice.value?.kind).toBe("saved");
+	});
+
+	it("changing the form and changing it back is a new press, never the old request id", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const ids: string[] = [];
+		const ctrl = createAliasesController(
+			{
+				...good,
+				saveAlias: (body: AliasSaveBody) => {
+					ids.push(body.requestId);
+					return Promise.reject(new Error("lost"));
+				},
+			},
+			(() => {
+				let n = 0;
+				return () => `request-${String((n += 1)).padStart(4, "0")}`;
+			})(),
+		);
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		ctrl.setField("notes", "Monthly");
+		await ctrl.save();
+		ctrl.setField("notes", "");
+		await ctrl.save();
+		expect(ids).toEqual(["request-0001", "request-0002", "request-0003"]);
+	});
+
+	it("while a save is on its way, the form can't be cancelled, reopened or edited, and no row can be removed", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		let release: (result: AliasSaveResult) => void = () => undefined;
+		const ctrl = createAliasesController({
+			...good,
+			saveAlias: () => new Promise<AliasSaveResult>((resolve) => (release = resolve)),
+		});
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		const sent = ctrl.save();
+		ctrl.cancel();
+		ctrl.openAdd();
+		ctrl.openEdit("alias-1");
+		ctrl.setField("merchant", "Changed");
+		ctrl.askRemove("alias-1");
+		expect(ctrl.editing.value).toEqual({ kind: "new" });
+		expect(ctrl.form.value).toMatchObject({ match: "Cobweb", merchant: "Cobweb Subscription Box" });
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		release({ kind: "saved", id: "alias-new-1" });
+		await sent;
+		expect(ctrl.editing.value).toBeUndefined();
 		expect(ctrl.notice.value?.kind).toBe("saved");
 	});
 

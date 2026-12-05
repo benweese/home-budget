@@ -355,6 +355,9 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
 		expect(aliasSaveBodySchema.safeParse({ ...body, cardPayment: "yes" }).success).toBe(false);
 		expect(aliasSaveBodySchema.safeParse({ ...body, match: "x".repeat(161) }).success).toBe(false);
+		// A new row's id is made from the request id, and an id is at most 64 characters: 54 plus the Worker's prefix.
+		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(54) }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
 	});
 
 	it("takes a remove with only the press's id", () => {

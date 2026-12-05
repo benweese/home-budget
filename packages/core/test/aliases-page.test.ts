@@ -295,16 +295,16 @@ describe("aliasFormCheck", () => {
 		const long = (n: number): string => "a".repeat(n);
 		expect(aliasFormCheck(snapshot(), form({ match: long(80) })).ok).toBe(true);
 		expect(aliasFormCheck(snapshot(), form({ match: long(81) }))).toMatchObject({
-			errors: { match: "Keep the Match under 81 characters." },
+			errors: { match: "Keep the Match to 80 characters or fewer." },
 		});
 		expect(aliasFormCheck(snapshot(), form({ merchant: long(80) })).ok).toBe(true);
 		expect(aliasFormCheck(snapshot(), form({ merchant: long(81) }))).toMatchObject({
-			errors: { merchant: "Keep the name under 81 characters." },
+			errors: { merchant: "Keep the name to 80 characters or fewer." },
 		});
 		expect(aliasFormCheck(snapshot(), form({ notes: long(200) })).ok).toBe(true);
 		expect(aliasFormCheck(snapshot(), form({ notes: long(201) }))).toMatchObject({
 			first: "notes",
-			errors: { notes: "Keep the notes under 201 characters." },
+			errors: { notes: "Keep the notes to 200 characters or fewer." },
 		});
 	});
 

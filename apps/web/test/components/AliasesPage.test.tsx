@@ -266,7 +266,7 @@ test("a too-long note is said on the notes field", async () => {
 	await field(W.merchantLabel).fill("Cobweb Subscription Box");
 	await field(W.notesLabel).fill("n".repeat(201));
 	await saveButton().click();
-	await expect.element(page.getByText("Keep the notes under 201 characters.")).toBeVisible();
+	await expect.element(page.getByText("Keep the notes to 200 characters or fewer.")).toBeVisible();
 	expect(document.activeElement).toBe(field(W.notesLabel).element());
 });
 

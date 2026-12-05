@@ -178,7 +178,7 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 				merchant: "Enter the name to use for this merchant.",
 				envelope: "Pick one of the envelopes in the list.",
 				owner: "Pick one of the people in the list.",
-				notes: "Keep the notes under 201 characters.",
+				notes: "Keep the notes to 200 characters or fewer.",
 			},
 		}),
 	],

@@ -70,7 +70,8 @@ export interface AliasSaveBody extends AliasSaveRequest {
 
 export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
 	.object({
-		requestId: z.string().min(1).max(100),
+		// A new row's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
+		requestId: z.string().min(1).max(54),
 		id: opt(z.string().min(1).max(100)),
 		match: z.string().max(ALIAS_MAX_MATCH * 2),
 		merchant: z.string().max(ALIAS_MAX_MERCHANT * 2),

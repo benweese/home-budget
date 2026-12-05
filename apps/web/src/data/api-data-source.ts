@@ -329,7 +329,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await client.api.simplefin.$delete({ query: {} }), simplefinDisconnectResultSchema),
 			),
 
-		// The Aliases routes aren't in the Worker's typed routes yet, so they go through the same request function by path.
+		// The Aliases routes go through the same request function as the typed client, by path (the id is URL-encoded by hand).
 		aliasesSnapshot: (): Promise<AliasesSnapshot> =>
 			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/snapshot`), aliasesSnapshotSchema)),
 

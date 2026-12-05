@@ -202,8 +202,11 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		});
 	};
 
+	/** While a save or a removal is in flight the form and the rows stay as they are: the answer lands on what was sent. */
+	const inFlight = (): boolean => saving.value || removing.value !== undefined;
+
 	const openAdd = (): void => {
-		if (snapshotOf() === undefined) return;
+		if (snapshotOf() === undefined || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "new" };
 			form.value = BLANK_FORM;
@@ -215,7 +218,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	const openEdit = (id: string): void => {
 		const row = snapshotOf()?.aliases.find((a) => a.id === id);
-		if (row === undefined) return;
+		if (row === undefined || inFlight()) return;
 		batch(() => {
 			editing.value = { kind: "edit", id };
 			form.value = {
@@ -236,12 +239,13 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	/** Cancel: the form closes and focus goes back to the button that opened it. */
 	const cancel = (): void => {
 		const mode = editing.value;
-		if (mode === undefined) return;
+		if (mode === undefined || inFlight()) return;
 		closeForm();
 		moveFocus(mode.kind === "new" ? "add" : `edit:${mode.id}`);
 	};
 
 	const setField = <K extends keyof AliasFormValues>(field: K, value: AliasFormValues[K]): void => {
+		if (inFlight()) return;
 		batch(() => {
 			form.value = { ...form.value, [field]: value };
 			// A mistake is cleared as soon as the field is touched; the form is checked again at the next save.
@@ -276,6 +280,9 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			return;
 		}
 		const key = `save|${JSON.stringify(check.request)}`;
+		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
 		const requestId = requestIdFor(key);
 		batch(() => {
 			errors.value = {};
@@ -307,7 +314,9 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 				moveFocus("status");
 			}
 		} catch (error) {
-			// The form stays as it was, with what was typed; a retry of the same press reuses its request id.
+			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
+			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
 			moveFocus("status");
 		} finally {
@@ -317,7 +326,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	/** The first press asks; "Yes, remove it" goes through. */
 	const askRemove = (id: string): void => {
-		if (snapshotOf() === undefined || removing.value !== undefined) return;
+		if (snapshotOf() === undefined || inFlight()) return;
 		confirmingRemove.value = id;
 		moveFocus(`keep:${id}`);
 	};

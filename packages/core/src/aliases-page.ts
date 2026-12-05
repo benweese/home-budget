@@ -340,7 +340,7 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 	if (matchWordsProblem !== undefined) {
 		errors.match = matchWordsProblem;
 	} else if (row.match.length > ALIAS_MAX_MATCH) {
-		errors.match = `Keep the Match under ${String(ALIAS_MAX_MATCH + 1)} characters.`;
+		errors.match = `Keep the Match to ${String(ALIAS_MAX_MATCH)} characters or fewer.`;
 	} else {
 		const key = matchWords(row.match).join(" ");
 		const clash = snapshot.aliases.find((a) => a.id !== input.id && matchWords(a.match).join(" ") === key);
@@ -352,7 +352,7 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 	const merchantProblem = nameProblem(row.merchant, snapshot.words);
 	if (merchantProblem !== undefined) errors.merchant = merchantProblemWords(merchantProblem);
 	else if (row.merchant.length > ALIAS_MAX_MERCHANT) {
-		errors.merchant = `Keep the name under ${String(ALIAS_MAX_MERCHANT + 1)} characters.`;
+		errors.merchant = `Keep the name to ${String(ALIAS_MAX_MERCHANT)} characters or fewer.`;
 	}
 
 	if (input.envelopeId !== "" && !snapshot.envelopes.some((e) => e.value === input.envelopeId)) {
@@ -366,7 +366,7 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 		errors.owner = "Pick one of the people in the list.";
 	}
 	if (row.notes.length > ALIAS_MAX_NOTES) {
-		errors.notes = `Keep the notes under ${String(ALIAS_MAX_NOTES + 1)} characters.`;
+		errors.notes = `Keep the notes to ${String(ALIAS_MAX_NOTES)} characters or fewer.`;
 	}
 
 	const first = firstField(errors);

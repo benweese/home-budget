@@ -336,7 +336,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : W.save}>
 						{ui.saving ? W.saving : W.save}
 					</Button>
-					<Button onPress={ui.onCancel} variant="secondary">
+					<Button onPress={ui.onCancel} variant="secondary" busy={ui.saving}>
 						{W.cancel}
 					</Button>
 				</div>
