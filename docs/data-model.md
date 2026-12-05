@@ -26,10 +26,10 @@ Seventeen tables, grouped by what they are for.
 
 ### People and Settings
 
-| Table      | What it holds                                                                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the sign-in name. |
-| `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                          |
+| Table      | What it holds                                                                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the sign-in name, and the order of their dashboard cards (blank = the app's own). |
+| `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                                                                                          |
 
 Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
