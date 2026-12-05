@@ -104,6 +104,7 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export { SNAPSHOT_BACK_DAYS, entriesForSnapshot, snapshotCutoff } from "./snapshot-window.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,
@@ -480,6 +481,34 @@ export {
 	type LastRuns,
 	type PullMode,
 } from "./job-dispatch.ts";
+export {
+	ALIAS_MAX_MATCH,
+	ALIAS_MAX_MERCHANT,
+	ALIAS_MAX_NOTES,
+	aliasCatches,
+	aliasFormCheck,
+	aliasesPage,
+	CATCH_LIST_LIMIT,
+	HOUSEHOLD_CHOICE,
+	NO_ENVELOPE_LABEL,
+	NO_OWNER_LABEL,
+	tryLine,
+	type AliasChoice,
+	type AliasFormCheck,
+	type AliasFormField,
+	type AliasFormInput,
+	type AliasRecord,
+	type AliasRowView,
+	type AliasSaveRequest,
+	type AliasesPage,
+	type AliasesSnapshot,
+	type CatchLine,
+	type CatchOutcome,
+	type CatchReport,
+	type SampleLine,
+	type TryLineInput,
+	type TryLineResult,
+} from "./aliases-page.ts";
 export {
 	clampToRange,
 	columnDatesOf,

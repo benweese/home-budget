@@ -13,6 +13,7 @@
 
 import {
 	avatarOf,
+	entriesForSnapshot,
 	HOUSEHOLD,
 	memberFreshness,
 	withTagAliases,
@@ -163,7 +164,8 @@ export function partnerSnapshotOf(
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
 			setAside: ledger.setAside,
-			entries: ledger.entries.map((e) => ({
+			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
+			entries: entriesForSnapshot(ledger.entries, clock.today, ledger.envelopes).map((e) => ({
 				...e,
 				note: privacy.entryNote(e.id, e.note),
 				parts: e.parts.map((p) => ({ ...p, envelopeId: privacy.id(p.envelopeId) })),

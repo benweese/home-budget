@@ -1,0 +1,251 @@
+/**
+ * The Aliases page's states for `/gallery`: each is the pure `AliasesView` on made-up data (the Addams household's table and
+ * recent lines, read through core's own view models, so the words are the real ones), with the form, the notices and the answers
+ * of "Try a bank line" set by hand. Kept out of `Gallery.tsx` so that file stays a list.
+ */
+
+import {
+	aliasCatches,
+	aliasesPage,
+	tryLine,
+	type AliasFormInput,
+	type AliasesSnapshot,
+} from "@home-budget/core";
+import type { ComponentChildren } from "preact";
+import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
+import { BLANK_FORM, type AliasFormValues } from "./pages/aliases/aliases-controller.ts";
+import { ALIASES_WORDS as W } from "./pages/aliases/aliases-words.ts";
+
+/** Made-up bank words, choices and recent lines (not the demo household's: the real build must not carry it). */
+const BASE: Omit<AliasesSnapshot, "aliases"> = {
+	envelopes: [
+		{ value: "groceries", label: "Groceries" },
+		{ value: "shopping", label: "Shopping" },
+		{ value: "eatingout", label: "Eating out" },
+	],
+	people: [
+		{ value: "alex", label: "Alex" },
+		{ value: "sam", label: "Sam" },
+	],
+	movements: [
+		{ match: "to mortgage", moneyOut: "mortgage payback" },
+		{ match: "from trust", moneyIn: "trust return" },
+	],
+	words: {
+		virtualCard: { start: "VCX", marker: "VCARDCO" },
+		debitLeads: ["Purchase authorized on"],
+		cardWord: "Card",
+		placeCodes: ["NJ", "NY"],
+		transferWords: ["transfer"],
+	},
+	lines: [
+		{ text: "Purchase authorized on 12/01 MAPLE MARKET #12 NJ", amountCents: -8_412 },
+		{ text: "Purchase authorized on 12/02 MAPLE FUEL NJ", amountCents: -3_875 },
+		{ text: "Purchase authorized on 12/02 PINE & CO NY", amountCents: -2_450 },
+		{ text: "Purchase authorized on 12/03 LAKESIDE DINER NJ", amountCents: -4_206 },
+		{ text: "Purchase authorized on 12/04 ACORN BAKERY NJ", amountCents: -1_800 },
+		{ text: "ATM withdrawal Maple Plaza", amountCents: -4_000 },
+		{ text: "Online transfer to mortgage escrow", amountCents: -72_500 },
+		{ text: "Payroll Sample Holdings", amountCents: 250_000 },
+	],
+};
+const ROWS: AliasesSnapshot["aliases"] = [
+	{
+		id: "a-1",
+		match: "Maple",
+		merchant: "Maple Market",
+		envelopeId: "groceries",
+		notes: "The corner market.",
+	},
+	{ id: "a-2", match: "Maple Fuel", merchant: "Maple Fuel", notes: "Fuel is not groceries." },
+	{ id: "a-3", match: "Pine & Co", merchant: "Pine & Co.", envelopeId: "shopping", notes: "" },
+	{ id: "a-4", match: "Lakeside Diner", merchant: "The Lakeside Diner", envelopeId: "eatingout", notes: "" },
+	{ id: "a-5", match: "Hobby Depot", merchant: "Hobby Depot", owner: "alex", notes: "" },
+	{
+		id: "a-6",
+		match: "Union Card",
+		merchant: "Union Card",
+		owner: "household",
+		cardPayment: true,
+		notes: "",
+	},
+	{ id: "a-7", match: "ATM", merchant: "Cash", notes: "" },
+];
+const LIST: AliasesSnapshot = { ...BASE, aliases: ROWS };
+const EMPTY: AliasesSnapshot = { ...BASE, aliases: [] };
+const PROBLEMS: AliasesSnapshot = {
+	...BASE,
+	aliases: [
+		...ROWS,
+		{ id: "a-8", match: "lakeside diner", merchant: "Lakeside Grill", notes: "" },
+		{ id: "a-9", match: "Acorn", merchant: "Acorn Bakery", envelopeId: "gone", notes: "" },
+		{ id: "a-10", match: "to mortgage", merchant: "Mortgage", notes: "" },
+	],
+};
+/** Two aliases of the same length for different merchants: a line that fits both is a tie. */
+const TIED: AliasesSnapshot = {
+	...BASE,
+	aliases: [
+		{ id: "a-11", match: "Acorn", merchant: "Acorn Cafe", notes: "" },
+		{ id: "a-12", match: "Birch", merchant: "Birch Hub", notes: "" },
+	],
+};
+
+const UI: AliasesUi = {
+	filter: "",
+	editing: undefined,
+	form: BLANK_FORM,
+	errors: {},
+	warnings: [],
+	catches: undefined,
+	saving: false,
+	confirmingRemove: undefined,
+	removing: undefined,
+	notice: undefined,
+	stale: false,
+	tryText: "",
+	tryMoneyIn: false,
+	tryResult: undefined,
+	onFilter: () => {},
+	onAdd: () => {},
+	onEdit: () => {},
+	onField: () => {},
+	onSave: () => {},
+	onCancel: () => {},
+	onAskRemove: () => {},
+	onCancelRemove: () => {},
+	onRemove: () => {},
+	onTryText: () => {},
+	onTryMoneyIn: () => {},
+	onTry: () => {},
+	onRefresh: () => {},
+};
+const FOCUS = { id: "status", seq: 0 } as const;
+
+/** The page in one state: `snapshot` is the table, `ui` what is typed and said. */
+function view(snapshot: AliasesSnapshot, ui: Partial<AliasesUi> = {}): ComponentChildren {
+	const merged = { ...UI, ...ui };
+	return (
+		<AliasesView
+			state="ready"
+			message=""
+			view={aliasesPage(snapshot, merged.filter)}
+			ui={merged}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>
+	);
+}
+
+/** The form open on `values` (for the row `id` when given), with what its words would catch. */
+function editor(
+	snapshot: AliasesSnapshot,
+	values: Partial<AliasFormValues>,
+	id?: string,
+	ui: Partial<AliasesUi> = {},
+): ComponentChildren {
+	const form = { ...BLANK_FORM, ...values };
+	const input: AliasFormInput = { ...(id === undefined ? {} : { id }), ...form };
+	return view(snapshot, {
+		editing: id === undefined ? { kind: "new" } : { kind: "edit", id },
+		form,
+		catches: aliasCatches(snapshot, input),
+		...ui,
+	});
+}
+
+const ACORN = { match: "Acorn", merchant: "Acorn Bakery" } as const;
+
+const tryWith = (snapshot: AliasesSnapshot, text: string, moneyIn = false): Partial<AliasesUi> => ({
+	tryText: text,
+	tryMoneyIn: moneyIn,
+	tryResult: tryLine(snapshot, { text, moneyIn }),
+});
+
+/** Every state, in the order the gallery shows them: a caption and the page in that state. */
+export const aliasesStates = (): readonly (readonly [string, ComponentChildren])[] => [
+	["The list", view(LIST)],
+	["No aliases yet", view(EMPTY)],
+	["Rows that need fixing", view(PROBLEMS)],
+	["A filter with some rows", view(LIST, { filter: "fuel" })],
+	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
+	["The add form, nothing typed yet", editor(LIST, {})],
+	[
+		"The add form, every field wrong",
+		editor(LIST, { match: "", merchant: "" }, undefined, {
+			errors: {
+				match: "Enter the words the bank shows for this merchant.",
+				merchant: "Enter the name to use for this merchant.",
+				envelope: "Pick one of the envelopes in the list.",
+				owner: "Pick one of the people in the list.",
+				notes: "Keep the notes to 200 characters or fewer.",
+			},
+		}),
+	],
+	["The add form, what its words would catch", editor(LIST, { ...ACORN, envelopeId: "shopping" })],
+	[
+		"The add form, a money movement uses the same words",
+		editor(LIST, { match: "to mortgage", merchant: "Mortgage Payment" }, undefined, {
+			warnings: ["A money movement uses these same words, so it wins for every line that fits both."],
+		}),
+	],
+	["The edit form, another alias wins some lines", editor(LIST, LIST.aliases.at(0) ?? {}, "a-1")],
+	["The add form, two aliases tie", editor(LIST, { match: "Maple", merchant: "Maple Anything" })],
+	["The add form, a money movement wins", editor(LIST, { match: "escrow", merchant: "Escrow Company" })],
+	[
+		"The add form, a change on its way",
+		editor(LIST, ACORN, undefined, {
+			saving: true,
+			notice: { kind: "working", title: W.workingSave, lines: [] },
+		}),
+	],
+	["After saving", view(LIST, { notice: { kind: "saved", title: W.saved(ACORN.merchant), lines: [] } })],
+	[
+		"After a refusal from the server",
+		editor(LIST, ACORN, undefined, {
+			errors: { match: "Server words for the Match." },
+			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
+		}),
+	],
+	["Remove asking first", view(LIST, { confirmingRemove: "a-7" })],
+	[
+		"After removing",
+		view(LIST, { notice: { kind: "removed", title: W.removed("ATM"), lines: [W.removedBody] } }),
+	],
+	[
+		"A row that was already gone",
+		view(LIST, {
+			notice: {
+				kind: "gone",
+				title: W.goneTitle,
+				lines: ["That alias is already gone. The list has been read again."],
+			},
+		}),
+	],
+	[
+		"A call that failed",
+		view(LIST, { notice: { kind: "problem", title: W.problemTitle, lines: [W.unreachable] } }),
+	],
+	["The list may be out of date", view(LIST, { stale: true })],
+	["Try a bank line, an alias", view(LIST, tryWith(LIST, "Purchase authorized on 12/03 LAKESIDE DINER NJ"))],
+	["Try a bank line, a card payment", view(LIST, tryWith(LIST, "Union Card payment thank you"))],
+	["Try a bank line, a money movement", view(LIST, tryWith(LIST, "Online transfer to mortgage escrow"))],
+	["Try a bank line, two aliases tie", view(TIED, tryWith(TIED, "ACORN BIRCH NJ"))],
+	["Try a bank line, no alias fits", view(LIST, tryWith(LIST, "Zzz Unknown Shop"))],
+	["Try a bank line, nothing pasted", view(LIST, tryWith(LIST, ""))],
+	[
+		"Loading",
+		<AliasesView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+	],
+	[
+		"An error",
+		<AliasesView
+			state="error"
+			message={W.unreadable}
+			view={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
+	],
+];
