@@ -90,7 +90,7 @@ describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
 	it("the tiles are raised fills on the inner surface, four across from 56rem, two on a phone", () => {
 		expect(body(css, ".dash-tile")).toContain("background: var(--hb-color-surface-inner)");
 		expect(body(css, ".dash-tiles")).toContain(
-			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr))",
+			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr))",
 		);
 		// The second `.dash-tiles` rule is the one inside the 56rem media query.
 		const all = rules(css).filter((r) => r.selectors.includes(".dash-tiles"));

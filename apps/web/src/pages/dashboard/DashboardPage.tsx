@@ -54,11 +54,11 @@ function JobHealth({ home }: { home: DashboardHome }) {
  * One outlined card for the two status lines under the verdict: the bank pull (with the Reconcile button) and, when
  * there are any, the payments that need a note. Every fact and state is still there; only the box is shared.
  */
-function StatusCard({ home }: { home: DashboardHome }) {
+function StatusCard({ home, withNote }: { home: DashboardHome; withNote: boolean }) {
 	return (
 		<div class="card dash-status">
 			<JobHealth home={home} />
-			<NeedsNoteLine home={home} />
+			{withNote && <NeedsNoteLine home={home} />}
 		</div>
 	);
 }
@@ -168,15 +168,22 @@ function Widget({
 	ctrl: DashboardController | undefined;
 }) {
 	if (!widget.shown) return <div hidden data-reserved={widget.id} />;
+	const isShown = (id: DashboardWidget["id"]): boolean => home.layout.some((w) => w.id === id && w.shown);
+	const statusShown = isShown("job-health");
+	const noteShown = isShown("needs-note");
 	const body = ((): ComponentChild => {
 		switch (widget.id) {
 			case "verdict":
 				return <Verdict home={home} />;
 			case "job-health":
-				return <StatusCard home={home} />;
+				return <StatusCard home={home} withNote={noteShown} />;
 			case "needs-note":
-				// Shown inside the bank-status card (StatusCard), so it has no box of its own.
-				return null;
+				// Shown inside the bank-status card (StatusCard); only when that card is not shown does it get its own.
+				return statusShown || home.needsNote.count === 0 ? null : (
+					<div class="card dash-status">
+						<NeedsNoteLine home={home} />
+					</div>
+				);
 			case "tiles":
 				return <Tiles home={home} />;
 			case "savings":

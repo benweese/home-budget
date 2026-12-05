@@ -107,13 +107,13 @@
 
 /* At a glance: one outlined card (the shared .card) holding the raised tiles: two across on a phone, four from 56rem,
    one at the largest text. */
-.dash-asof {
+.dash-glance .dash-asof {
 	margin: 0 0 var(--hb-space-2);
 	color: var(--hb-color-text-muted);
 }
 .dash-tiles {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
 	gap: var(--hb-space-3);
 	margin: 0;
 }

@@ -536,6 +536,21 @@ test("the tiles are two by two on a phone and four across from 56rem", async () 
 	expect(new Set(lefts()).size).toBe(4);
 });
 
+test("the tiles are still two across at 320px, the narrowest phone", async () => {
+	await page.viewport(320, 700);
+	const { root } = await open();
+	const lefts = [...root.querySelectorAll(".dash-tile")].map((t) => Math.round(rectOf(t).left));
+	expect(new Set(lefts).size).toBe(2);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+});
+
+test("stale: the As of line sits above the tiles with a gap", async () => {
+	const { root } = await open({ as: "admin", scenario: "stale" });
+	const asof = rectOf(root.querySelector(".dash-glance .dash-asof"));
+	const tiles = rectOf(root.querySelector(".dash-tiles"));
+	expect(tiles.top - asof.bottom).toBeGreaterThanOrEqual(7);
+});
+
 test("Savings and Owed to family sit side by side on a desktop, the same height", async () => {
 	await page.viewport(1280, 900);
 	const { root } = await open();

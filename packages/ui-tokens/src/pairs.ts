@@ -19,7 +19,7 @@ export const pairs: readonly Pair[] = [
 	),
 	// The inner surface (surfaceInner: a tile inside a card, and the dashboard's verdict): its words and numbers, and the
 	// verdict's coloured left bar.
-	...(["text", "textMuted", "good", "tight", "bad"] as const).map((fg) => ({
+	...(["text", "textMuted", "brand", "good", "tight", "bad"] as const).map((fg) => ({
 		fg,
 		bg: "surfaceInner" as const,
 		min: MIN_TEXT,
