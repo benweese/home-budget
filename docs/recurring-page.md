@@ -42,6 +42,10 @@ says how many an item has before a change or a removal.
    places them: a day moved off a weekend says so. One short summary line is live; the list under it is plain text.
 6. **End.** Each row's **End** asks for a last day (not before the item starts). Nothing after that day falls; earlier days keep
    the rule. It does not delete anything.
+   A row that has a last day also offers **No end** in the same box: it takes the last day away, so a mistaken End can be undone
+   without going through Edit. The status says so ("Crypt insurance no longer has a last day."). It is refused (the
+   button says why beside it, and presses do nothing) when the row would then run at the same time as another item with its name,
+   which is the case for the old row of a rule change: end the other one, or change a name, first.
 7. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
    the list and the forecast, and the row is kept in the history, not deleted.
 
