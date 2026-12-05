@@ -54,6 +54,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   skipped changes (with the entry rules' reason) for a run; a posted add or update also carries `postedOn` (the bank's posted day, kept as a fact on `Entry`; pending ones have none, locked ones are left alone); `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
   entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+- **The bank pull** (`pull.ts`): `pullReconcile(input)` is the whole reconcile for one pull, composed from the parts above: names (`canonicalizeAll`), `reconcileMatch`, `reconcilePlan`, `rollPlan`; it
+  adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. It returns adds, updates (with `why`), skipped
+  changes, moves and the next roll state; the Worker (`apps/worker/src/pull/`) loads rows, calls it and saves the answer. Pure, no clock.
 - **Reconcile items and undo** (`reconcile-items.ts`, `undo.ts`; MR-103, MR-104): `reconcileLists` works out Didn't post, Drop this?
   and Not at bank from entries + roll state + the newest live run; `actionsFor(kind)` says which buttons an item offers
   (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`

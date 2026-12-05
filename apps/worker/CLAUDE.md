@@ -196,7 +196,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   lines in the same batch under the same condition. `GET /api/reconcile`'s `needsAdmin` now has `didntPost` and `notAtBank`
   beside `amountDiffers` and `dropAsks`; each item is core's item (`id`, `kind`, `actions`, ...) plus `entry` (an `EntryView`,
   masked). The lists read only what the newest LIVE run left (roll state, confirmed entries), so a household that is only on
-  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`, and `postedOn` (`entries.posted_on`, migration 0005: the day the bank posted the entry, null until then; a date only, so it is sent even for a Private note). Reconcile's write plan sets it; nothing in the Worker writes it yet (no pulls), and the Ledger's `entryFacts.postedOn` will read it.
+  dry-run sees none. `EntryView` carries `createdBy` (who added it; null for bank / schedule entries), `createdAt`, `updatedAt`, and `postedOn` (`entries.posted_on`, migration 0005: the day the bank posted the entry, null until then; a date only, so it is sent even for a Private note). Reconcile's write plan sets it and the live pull writes it (`pull/persist.ts`); the Ledger's `entryFacts.postedOn` will read it.
 - **Reconcile demo rows (local only, opt-in):** the Addams seed has a live run and one amount that differs but nothing waiting on the Admin. `npm run db:seed:demo:local -w @home-budget/worker`
   (after `db:reset:local`) adds made-up rows from `src/dev/demo-reconcile.ts`: three Didn't post (one is Thing's manicure, so Ended has a schedule), one Drop this?, one Not at bank, none with an
   envelope or a creator (they stay out of Partner's envelopes and Recently added). Each statement is guarded by a "row isn't there yet" check (the guard triggers refuse an insert over an existing key, so
@@ -222,12 +222,12 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
   the seed has no Venmo payment, so Needs a note is empty until you add one).
 
-## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
+## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; the pull that uses it is below)
 
 - **Routes (Admin only, `access.ts`):** `GET /api/simplefin` → `{ connected, key: ready|missing|invalid, unreadable, lastTestAt, needsRelogin }` (never the value),
   `POST /api/simplefin/token` (body `{ token }`, a setup token) → `{ kind: "connected" }` or `{ kind: "refused", reason, message }` (200: a refusal is an answer;
   the reasons and their plain words are `SIMPLEFIN_REFUSAL_WORDS` in core's `simplefin-wire.ts`, shared with the app's mock), `DELETE /api/simplefin` → `{ kind: "disconnected" }`
-  (wipes the value, works without the key, a repeat is fine). `POST /api/simplefin/test` is still a 501 stub. Wire schemas: `@home-budget/core/wire`.
+  (wipes the value, works without the key, a repeat is fine). `POST /api/simplefin/test` is still a 501 stub. `GET /api/simplefin`'s `lastTestAt` is the last good pull. Wire schemas: `@home-budget/core/wire`.
 - **Where it lives:** one column, `settings.sealed_value` (migration 0004), on one row, `simplefin_access` (day `2000-01-01`, empty `value`, made by the migration). No new table.
   Only `simplefin/store.ts` touches the column; every other read of Settings selects `settingColumns` (all but the sealed one) and the Settings list leaves that row out. A test
   (`test/simplefin/source-rules.test.ts`) fails on a bare read, on any other file naming the column, on `.SETTINGS_KEY` outside `admin.ts` and on any `console` in `simplefin/`.
@@ -251,9 +251,8 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 - One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
-  and runs what is due. The bodies (`bodies.ts`): the backup is real (below); the pull and the health check are stubs that
-  only say what they would do (no SimpleFIN pulls, no network: the connection exists, see above, but nothing reads it yet).
-  `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
+  and runs what is due. The bodies (`bodies.ts`): the backup (below) and the bank pull (next section) are real; the health check is a stub that
+  only says what it would do. `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
   claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. The
@@ -265,8 +264,29 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
   compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.
-- `scheduled` runs `liveBodies(env)` (the real backup) and, once the tick is done, throws one error naming any failed jobs
+- `scheduled` runs `liveBodies(env, db)` (the real backup and pull) and, once the tick is done, throws one error naming any failed jobs
   and their codes, so Workers Issues sees a failed invocation. `POST /api/dev/run-jobs` stays all stubs (never the bucket).
+
+## The bank pull (`src/pull/`, `src/simplefin/client.ts`, `access.ts`; core `pull.ts`; `docs/hourly-jobs.md`, `docs/deploy.md` "Turn on the bank pull")
+
+- **Files:** `simplefin/access.ts` (`loadAccess`: the sealed access URL opened with `SETTINGS_KEY`, for one pull) · `simplefin/client.ts` (`fetchBank`: `GET <url>/accounts?start-date&end-date&pending=1&version=2`
+  in 60-day windows, the Basic header and the bare address, `redirect: manual`, 20 s, 4 MiB; `readBankAnswer` turns the JSON into accounts and lines, skipping and counting what
+  isn't usable; amounts are strings parsed to cents with no floats; a line's posted day is its epoch in the household zone, the bank's "transacted" date is never read; a line with no
+  posted day is pending; the bank's errors are kept as short codes only, `con.auth` = needs a new login) · `pull/accounts.ts` (`matchAccounts`: row to bank account by id, else by the name
+  "Checking" or the last 4 in the name, one candidate only) · `pull/run.ts` (`runPull(db, mode, now, { settingsKey, send? })`) · `pull/persist.ts` (`savePull`, one `db.batch`) ·
+  `jobs/bodies.ts` wires it in as the `pull` body (`SETTINGS_KEY` is read there and in `admin.ts` only: `source-rules.test.ts`).
+- **The rules are core's** (`pullReconcile`): names, matching, write plan with placement on the posted day, roll forward. The Worker only loads rows, calls it and saves the answer.
+  Entries it adds get owner from the alias / cards / virtual-card rules, the alias's envelope as a part for money out, a `merchant` and a movement kind; `source: bank`, no creator.
+- **Live vs dry-run** (`reconcile_mode`, effective-dated rows; the import leaves `dry-run`; going live is a new row, `docs/deploy.md`): dry-run saves the run, the pull log and the job-health row's last good pull only.
+  Live also writes entries (one UPDATE per changed entry, guarded on the `updated_at` the pull read, so a person's edit in between wins and that change is skipped), audit lines
+  (`system`, with the run id; conditional on the change having landed), roll state, each account's balance (`accounts.balance_cents`, which the forecast and the day lock read) and
+  `last_good_live_run_at`. The balance check isn't run (`balance_diff_cents` stays null).
+- **Failures** are saved first (a run with outcome `error` / `needs-relogin`, a failed log line per account, `job_health.last_error` / `needs_relogin`), then thrown as `PullError` with a fixed code
+  (`key-missing`, `key-invalid`, `unreadable`, `needs-relogin`, `revoked`, `payment-required`, `unreachable`, `redirected`, `bridge-error`, `bad-answer`, `no-checking`); the dispatcher records `failed@pull@<slot>`
+  and `scheduled` throws so Workers Issues sees it. "Not connected yet" is not a failure. No message or code holds bank text, the address or credentials; nothing logs. A pull claims its slot first and is not retried.
+- **Ids:** the run is `run-<moment>`, a log line `pull-<moment>-<account row id>`, an added entry `bank-<moment>-<n>`; two pulls can't share a moment (the slot claim).
+- **Tests:** `test/pull/run.test.ts` (whole pull against the seeded D1 with a fake `fetch`: dry-run, live, repeat, roll state, every failure, the dispatcher, the mode switch), `test/pull/accounts.test.ts`,
+  `test/simplefin/client.test.ts` (amounts, answers, windows, merge, status codes, size limit).
 
 ## Nightly backup (`src/backup/`, `docs/ops-runbook.md`, ADR 0019)
 

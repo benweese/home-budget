@@ -1,0 +1,232 @@
+/**
+ * The bank pull: read the household, ask SimpleFIN for the checking account's lines and every account's balance, run
+ * core's whole reconcile (`pullReconcile`: names, matching, placement on the posted day, roll forward) and save it
+ * (`persist.ts`). Called by the hourly dispatcher for the `pull` job, four times a day, in the mode Settings say.
+ *
+ * - **live** writes the entries, roll state and balances; **dry-run** records the run and the log and changes nothing else.
+ * - A failed pull is still recorded (a run with its outcome, a log line per account, the job-health row), then thrown as a
+ *   `PullError` so the dispatcher's record says it failed and Cloudflare's error monitoring hears about it. Nothing here
+ *   logs, and no message or code carries text from the bank, the address or the credentials.
+ * - The access URL is opened for this call only (`loadAccess`).
+ */
+
+import {
+	dateInZone,
+	pullReconcile,
+	reconcileWindowStart,
+	type BankItem,
+	type IsoDate,
+	type ReconcileEntry,
+} from "@home-budget/core";
+import { asc, isNull } from "drizzle-orm";
+import { clockAt } from "../api/clock.ts";
+import { loadHousehold } from "../api/load.ts";
+import type { Db } from "../db/index.ts";
+import { aliasFromRow, accountFromRow, cardFromRow, rollStateFromRow } from "../db/map.ts";
+import * as t from "../db/schema.ts";
+import { householdSettings } from "../db/settings.ts";
+import { loadAccess } from "../simplefin/access.ts";
+import { BANK_FAILURE_WORDS, fetchBank, type BankAccount, type Fetch } from "../simplefin/client.ts";
+import { matchAccounts, type AccountMatch } from "./accounts.ts";
+import { savePull, type HealthUpdate, type PullLogLine, type RunOutcome, type RunRecord } from "./persist.ts";
+
+/** A pull that did not work. `code` is a short fixed word (never bank text); the message is a plain sentence. */
+export class PullError extends Error {
+	readonly code: string;
+	constructor(code: string, message: string) {
+		super(message);
+		this.name = "PullError";
+		this.code = code;
+	}
+}
+
+export interface PullDeps {
+	/** The `SETTINGS_KEY` secret, as the Worker's binding holds it. */
+	readonly settingsKey: string | undefined;
+	/** The network call (tests pass a fake). */
+	readonly send?: Fetch;
+}
+
+const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
+
+const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
+
+const ACCESS_WORDS = {
+	"key-missing":
+		"The encryption key (SETTINGS_KEY) isn't set up, so the saved bank connection can't be opened.",
+	"key-invalid":
+		"The encryption key (SETTINGS_KEY) isn't a usable key, so the saved bank connection can't be opened.",
+	unreadable:
+		"The saved bank connection can't be opened with this key. Connect again with a new setup token.",
+} as const;
+
+const dayOf = (moment: string | null | undefined, timeZone: string): IsoDate | undefined =>
+	moment === null || moment === undefined ? undefined : dateInZone(new Date(moment), timeZone);
+
+/**
+ * One pull at `now`. Returns one plain line (counts only) for the job's record. Throws `PullError` after saving a failure.
+ */
+export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps: PullDeps): Promise<string> {
+	const at = now.toISOString();
+	const household = await loadHousehold(db);
+	const { today, timeZone } = clockAt(now, false, household.settingRows);
+	const settings = householdSettings(household.settingRows, today);
+	const [aliasRows, cardRows, accountRows, rollRows, healthRows] = await db.batch([
+		db.select().from(t.aliases).where(isNull(t.aliases.archivedAt)).orderBy(asc(t.aliases.id)),
+		db.select().from(t.cards).where(isNull(t.cards.archivedAt)).orderBy(asc(t.cards.id)),
+		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
+		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
+		db.select().from(t.jobHealth),
+	]);
+	const lastGoodLive = dayOf(healthRows.at(0)?.lastGoodLiveRunAt, timeZone);
+	const from = reconcileWindowStart(today, lastGoodLive);
+	const runId = `run-${stamp(at)}`;
+	const record = (outcome: RunOutcome, error?: string): RunRecord => ({
+		id: runId,
+		now: at,
+		mode,
+		outcome,
+		windowFrom: from,
+		windowTo: today,
+		today,
+		counts: NO_COUNTS,
+		added: 0,
+		updated: 0,
+		...(error === undefined ? {} : { error }),
+	});
+	const failLog = (code: string): PullLogLine[] =>
+		accountRows.map((a) => ({ accountId: a.id, ok: false, error: code, itemCount: 0, pendingCount: 0 }));
+	/** Saves a failed pull, then throws. */
+	const fail = async (
+		outcome: RunOutcome,
+		code: string,
+		message: string,
+		relogin?: boolean,
+	): Promise<never> => {
+		const health: HealthUpdate = { lastError: message, ...(relogin === true ? { needsRelogin: true } : {}) };
+		await savePull(db, { run: record(outcome, message), log: failLog(code), health });
+		throw new PullError(code, message);
+	};
+
+	const access = await loadAccess(db, deps.settingsKey);
+	if (!access.ok) {
+		if (access.reason === "not-connected") return "SimpleFIN isn't connected yet: no pull.";
+		return fail("error", access.reason, ACCESS_WORDS[access.reason]);
+	}
+	const bank = await fetchBank(access.access, { from, to: today }, timeZone, {
+		...(deps.send === undefined ? {} : { send: deps.send }),
+	});
+	if (!bank.ok) {
+		const relogin = bank.reason === "revoked";
+		return fail(relogin ? "needs-relogin" : "error", bank.reason, BANK_FAILURE_WORDS[bank.reason], relogin);
+	}
+	if (bank.needsRelogin) {
+		return fail(
+			"needs-relogin",
+			"needs-relogin",
+			"The bank connection needs a new login in SimpleFIN Bridge.",
+			true,
+		);
+	}
+
+	const matches = matchAccounts(
+		accountRows.map((a) => ({ id: a.id, role: a.role, last4: a.last4, bankAccountId: a.bankAccountId })),
+		bank.accounts,
+	);
+	const checking = matches.find((m) => m.row.role === "checking");
+	if (checking?.bank === undefined) {
+		return fail("error", "no-checking", "The checking account didn't come back from SimpleFIN.");
+	}
+
+	const lines = (account: BankAccount): BankItem[] =>
+		account.transactions.map((tx) => ({
+			id: tx.id,
+			amountCents: tx.amountCents,
+			description: tx.description,
+			pending: tx.pending,
+			...(tx.posted === undefined ? {} : { posted: tx.posted }),
+		}));
+	const stored = new Map(household.entries.map((e) => [e.id, e]));
+	const entries: readonly ReconcileEntry[] = household.entries;
+	const accountList = accountRows.map((a) => {
+		const rebind = matches.find((m) => m.row.id === a.id)?.rebind;
+		return accountFromRow(rebind === undefined ? a : { ...a, bankAccountId: rebind });
+	});
+	const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
+	const result = pullReconcile({
+		bankItems: lines(checking.bank),
+		entries,
+		aliases: aliasRows.map(aliasFromRow),
+		movements: household.movementRows,
+		words: settings.bankLineWords,
+		accounts: accountList,
+		cards: cardRows.map(cardFromRow),
+		mortgageWords: settings.mortgageWords,
+		paycheckWords: settings.paycheckWords,
+		virtualCardOwner: settings.virtualCardOwner,
+		today,
+		windowFrom: from,
+		rollState: oldRoll,
+		rollCapDays: settings.rollCapDays,
+	});
+
+	const log: PullLogLine[] = matches.map((m: AccountMatch): PullLogLine => {
+		if (m.bank === undefined) {
+			return { accountId: m.row.id, ok: false, error: "not-returned", itemCount: 0, pendingCount: 0 };
+		}
+		const bankError = bank.errors.find((e) => e.accountId === m.bank?.id);
+		return {
+			accountId: m.row.id,
+			ok: bankError === undefined,
+			...(bankError === undefined ? {} : { error: bankError.code }),
+			itemCount: m.bank.transactions.length,
+			pendingCount: m.bank.transactions.filter((tx) => tx.pending).length,
+			...(m.bank.balanceDate === undefined ? {} : { bankUpdatedOn: m.bank.balanceDate }),
+		};
+	});
+	const touched = new Set([...result.updates.map((u) => u.before.id), ...result.moves.map((m) => m.entryId)]);
+	const noticed =
+		bank.errors.length > 0
+			? `The bank reported: ${[...new Set(bank.errors.map((e) => e.code))].join(", ")}.`
+			: null;
+	const run: RunRecord = {
+		...record("ok"),
+		windowFrom: result.window.from,
+		windowTo: result.window.to,
+		counts: result.counts,
+		added: result.adds.length,
+		updated: touched.size,
+	};
+	const health: HealthUpdate = {
+		lastGoodPullAt: at,
+		...(mode === "live" ? { lastGoodLiveRunAt: at } : {}),
+		lastError: noticed,
+		needsRelogin: false,
+	};
+	const saved = await savePull(db, {
+		run,
+		log,
+		health,
+		...(mode === "live"
+			? {
+					live: {
+						adds: result.adds,
+						updates: result.updates,
+						moves: result.moves,
+						stored,
+						oldRollState: oldRoll,
+						nextRollState: result.nextRollState,
+						accounts: matches,
+					},
+				}
+			: {}),
+	});
+	const c = result.counts;
+	const done =
+		mode === "live"
+			? `Pulled the bank (live): ${String(c.matched)} matched, ${String(saved.added)} added, ${String(saved.changed)} changed, ${String(c.pending)} pending.`
+			: `Pulled the bank (dry-run, nothing written): ${String(c.matched)} matched, ${String(c.missing)} would be added, ${String(touched.size)} would change.`;
+	return result.skipped.length > 0
+		? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.`
+		: done;
+}

@@ -6,21 +6,44 @@ with tests.
 
 ::: warning Built and tested, never seen firing on a real account
 The dispatcher and its record are built and tested. The **backup** body is real (it writes an encrypted copy of the
-database to R2: see the [runbook](./ops-runbook)). The bank pull and the health check are still stubs that only write
-down what they would do: no bank calls, no network. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
+database to R2: see the [runbook](./ops-runbook)). So is the **bank pull** (below): it has only talked to a fake bank in
+tests, never to a real SimpleFIN. The health check is still a stub that only writes down what it would do. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
 generated config for both the demo and production, so a deploy starts it; it is not in the local `wrangler.jsonc`
 (`wrangler dev --test-scheduled` fires it by hand). It has not been seen firing on a real account.
 :::
 
 ## The jobs
 
-| Job          | When (household local time)                                | What it will do                 |
-| ------------ | ---------------------------------------------------------- | ------------------------------- |
-| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, then reconcile   |
-| `job-health` | once a day (default 06)                                    | Check the job-health line       |
-| `backup`     | once a day (default 04)                                    | Write the nightly backup (real) |
+| Job          | When (household local time)                                | What it will do                      |
+| ------------ | ---------------------------------------------------------- | ------------------------------------ |
+| `pull`       | 1 to 4 hours a day, from Settings (default 03, 09, 15, 21) | Pull the bank, then reconcile (real) |
+| `job-health` | once a day (default 06)                                    | Check the job-health line            |
+| `backup`     | once a day (default 04)                                    | Write the nightly backup (real)      |
 
 The defaults put the backup after the first pull (so it holds the newest data) and the health check after both.
+
+## The bank pull
+
+`apps/worker/src/pull/` (the run and its saving) and `src/simplefin/client.ts` (the SimpleFIN calls); the rules are core's
+`pullReconcile` (`packages/core/src/pull.ts`), which only composes the matcher, the write plan and the roll forward.
+
+1. Open the saved connection (`SETTINGS_KEY`) and ask SimpleFIN for every account from the window's first day through today,
+   pending lines included (`GET <access url>/accounts`, protocol v2, 60-day windows). The window starts at the last good
+   live run's day, or 14 days back, whichever is earlier, so a missed day or an outage is backfilled.
+2. Find each Accounts row's bank account (by its bank id, else the name "Checking" or the last 4 in the name).
+3. Run the household's reconcile on the checking lines: names through the aliases, four matching passes, placement on the
+   bank's **posted** day (the bank's "transacted" date is ignored), then the roll forward (an unposted entry moves on behind the
+   bank to the next business day up to the roll cap; a Pending entry whose line vanished goes back to Charged and later asks
+   "Drop this?").
+4. Save, in one batch. **Live:** the entries it adds (Posted and confirmed with the day the bank posted them, or Pending on
+   today), the changes to entries it matched (status, the bank's amount, confirmation, day), the roll state, each account's balance
+   and the job-health row, an audit line (`system`, under the run's id) for each entry. **Dry-run:** the run, a pull-log line per
+   account and the job-health row (last good pull) only.
+5. Any failure is saved as a run (OK / Error / Needs login) and thrown, so the job is recorded as failed and Cloudflare's
+   error list shows it. Not being connected yet is not a failure: the pull says so and does nothing.
+
+The balance check ("bank minus record at the posted-through day") is not run: the app builds the record's balances from the bank's
+own balance, so the two can't differ yet. A real check needs an independent opening balance (a known limit).
 
 ## Settings
 
@@ -93,6 +116,10 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
   at once may both run it; one claim line lands. Past the window the night is lost. The stubs, and the real pull when it
   lands, still claim first and are not retried (a bank pull is not something to repeat blindly: that rule is settled
   with it).
+- **The pull claims its slot first and is not retried** (settled: a bank pull is not repeated blindly). A failed slot waits for the next
+  one, up to six hours later.
+- **A pull is one batch of statements** (entries, audit lines, log lines). D1 counts those toward a Worker's limit on database queries;
+  a first live pull that adds hundreds of entries is the heaviest case. Unconfirmed on the free plan: watch the first one.
 - The health body is a stub. Nothing alerts when the backup silently doesn't run (the trigger removed, the Worker
   deleted): the job-health check that would notice is not built.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.

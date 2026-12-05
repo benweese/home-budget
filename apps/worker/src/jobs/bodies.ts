@@ -1,12 +1,15 @@
 /**
- * What each job does when it runs. The backup is real (`../backup/`); the bank pull and the job-health check are still
- * stubs that only say what they WOULD do: no bank (SimpleFIN) call, no network. The real bodies replace the stubs one at
+ * What each job does when it runs. The backup (`../backup/`) and the bank pull (`../pull/`) are real; the job-health
+ * check is still a stub that only says what it WOULD do. The real bodies replace the stubs one at
  * a time; the dispatcher and its record do not change.
  */
 
 import type { DueJob, JobKind } from "@home-budget/core";
 import { BackupError } from "../backup/crypto.ts";
 import { describeOutcome, runBackup, type BackupEnv } from "../backup/run.ts";
+import type { Db } from "../db/index.ts";
+import { runPull } from "../pull/run.ts";
+import type { Fetch } from "../simplefin/client.ts";
 
 /** What a stub says it would have done, kept in the record of the run. */
 export function wouldRun(job: DueJob): string {
@@ -28,6 +31,9 @@ export function startedRunning(job: DueJob): string {
 		case "backup":
 			return "Writing the nightly backup.";
 		case "pull":
+			return job.mode === "live"
+				? "Pulling the bank and reconciling (live)."
+				: "Pulling the bank (dry-run: nothing is written).";
 		case "job-health":
 			return wouldRun(job);
 	}
@@ -58,12 +64,24 @@ export interface LiveBodies {
 }
 
 /**
- * The bodies the hourly trigger runs: the real backup, stubs for the rest. A backup problem (no key, a bad key, no
+ * The bodies the hourly trigger runs: the real backup and the real bank pull, a stub for the job-health check. A backup problem (no key, a bad key, no
  * bucket, an unknown table) is logged once as a plain sentence that holds no key and no data, then thrown, so it is a
  * failed run in the audit log and a failed invocation in Cloudflare's error monitoring.
  */
-export function liveBodies(env: BackupEnv): LiveBodies {
+export function liveBodies(
+	env: BackupEnv & { readonly SETTINGS_KEY?: string | undefined },
+	db: Db,
+	send?: Fetch,
+): LiveBodies {
 	const run: JobBody = async (job, now) => {
+		if (job.job === "pull") {
+			// A pull that fails is saved by `runPull` (the run, the log, the health row) and thrown as a `PullError`: the
+			// dispatcher keeps its code in the record. No line is logged here: the codes and sentences hold no bank text.
+			return runPull(db, job.mode, now, {
+				settingsKey: env.SETTINGS_KEY,
+				...(send === undefined ? {} : { send }),
+			});
+		}
 		if (job.job !== "backup") return undefined;
 		try {
 			return describeOutcome(await runBackup(env, job.slotDate, now));
@@ -72,5 +90,5 @@ export function liveBodies(env: BackupEnv): LiveBodies {
 			throw error;
 		}
 	};
-	return { run, real: new Set<JobKind>(["backup"]) };
+	return { run, real: new Set<JobKind>(["backup", "pull"]) };
 }
