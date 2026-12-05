@@ -174,6 +174,7 @@ describe("the Addams household, read back from the database", () => {
 			expect(stored.expectedFinalCents, record.id).toBe(record.expectedFinalCents);
 			expect(stored.movementKind, record.id).toBe(record.movementKind);
 			expect(stored.scheduledDate, record.id).toBe(record.scheduledDate);
+			expect(stored.postedOn, record.id).toBe(record.postedOn);
 		}
 	});
 
@@ -277,6 +278,7 @@ describe("writing then reading back", () => {
 			movementKind: "allowance",
 			recurringId: "recurring-001",
 			scheduledDate: d("2026-12-02"),
+			postedOn: d("2026-12-03"),
 			createdBy: "gomez",
 			parts,
 			createdAt: NOW,
@@ -451,6 +453,7 @@ describe("writing then reading back", () => {
 		expect(() => entryFromRows({ ...row, expectedFinalCents: 1.5 }, [])).toThrow(/whole cents/);
 		expect(() => entryFromRows({ ...row, date: "2026-02-30" }, [])).toThrow(RangeError);
 		expect(() => entryFromRows({ ...row, scheduledDate: "tomorrow" }, [])).toThrow(RangeError);
+		expect(() => entryFromRows({ ...row, postedOn: "2026-02-30" }, [])).toThrow(RangeError);
 	});
 });
 
