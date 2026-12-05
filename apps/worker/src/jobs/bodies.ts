@@ -1,7 +1,6 @@
 /**
- * What each job does when it runs. The backup (`../backup/`) and the bank pull (`../pull/`) are real; the job-health
- * check is still a stub that only says what it WOULD do. The real bodies replace the stubs one at
- * a time; the dispatcher and its record do not change.
+ * What each job does when it runs. The backup (`../backup/`), the bank pull (`../pull/`) and the job-health check (`./health.ts`) are real;
+ * a stub only says what it WOULD do. The dispatcher and its record do not change.
  */
 
 import type { DueJob, JobKind } from "@home-budget/core";
@@ -10,6 +9,7 @@ import { describeOutcome, runBackup, type BackupEnv } from "../backup/run.ts";
 import type { Db } from "../db/index.ts";
 import { runPull } from "../pull/run.ts";
 import type { Fetch } from "../simplefin/client.ts";
+import { HealthError, runHealthCheck } from "./health.ts";
 
 /** What a stub says it would have done, kept in the record of the run. */
 export function wouldRun(job: DueJob): string {
@@ -35,7 +35,7 @@ export function startedRunning(job: DueJob): string {
 				? "Pulling the bank and reconciling (live)."
 				: "Pulling the bank (dry-run: nothing is written).";
 		case "job-health":
-			return wouldRun(job);
+			return "Checking the job-health line.";
 	}
 }
 
@@ -64,7 +64,7 @@ export interface LiveBodies {
 }
 
 /**
- * The bodies the hourly trigger runs: the real backup and the real bank pull, a stub for the job-health check. A backup problem (no key, a bad key, no
+ * The bodies the hourly trigger runs: the real backup, the real bank pull and the real job-health check. A backup problem (no key, a bad key, no
  * bucket, an unknown table) is logged once as a plain sentence that holds no key and no data, then thrown, so it is a
  * failed run in the audit log and a failed invocation in Cloudflare's error monitoring.
  */
@@ -82,7 +82,15 @@ export function liveBodies(
 				...(send === undefined ? {} : { send }),
 			});
 		}
-		if (job.job !== "backup") return undefined;
+		if (job.job === "job-health") {
+			try {
+				return await runHealthCheck(db, now);
+			} catch (error) {
+				// Our own plain sentences (what is late or failed), never an id, a value or bank text.
+				if (error instanceof HealthError) console.error(`Job health: ${error.message}`);
+				throw error;
+			}
+		}
 		try {
 			return describeOutcome(await runBackup(env, job.slotDate, now));
 		} catch (error) {
@@ -90,5 +98,5 @@ export function liveBodies(
 			throw error;
 		}
 	};
-	return { run, real: new Set<JobKind>(["backup", "pull"]) };
+	return { run, real: new Set<JobKind>(["backup", "pull", "job-health"]) };
 }
