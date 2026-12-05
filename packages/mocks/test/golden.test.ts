@@ -1147,11 +1147,16 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 				foldNote: "Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon.",
 			});
 			expect(column(v, "2026-11-30").tags.map((t) => t.text)).toEqual(["Weekend folded in"]);
+			// A weekend still ahead keeps its days apart; Saturday as today is its own column, and Monday has the weekend
+			// folded in once it comes.
 			const sat = ledgerView(gomez, new Date("2026-12-05T15:00:00Z"));
-			expect(sat.focusKey).toBe("2026-12-07");
-			expect(column(sat, "2026-12-07").todayNote).toBe(
-				"Today is Sat Dec 5. The bank is closed, so it shows in this column, Mon Dec 7.",
-			);
+			expect(sat.focusKey).toBe("2026-12-05");
+			expect(column(sat, "2026-12-05").dates).toEqual(["2026-12-05"]);
+			expect(column(sat, "2026-12-07").dates).toEqual(["2026-12-07"]);
+			// Even on Monday the weekend stays apart while a line on it hasn't posted (the Addams weekend lines are planned).
+			const mon = ledgerView(gomez, new Date("2026-12-07T15:00:00Z"));
+			expect(column(mon, "2026-12-07").dates).toEqual(["2026-12-07"]);
+			expect(column(mon, "2026-12-05").dates).toEqual(["2026-12-05"]);
 			const first = ledgerView(gomez, demoNow, d("2026-11-05")).nav;
 			expect(first.lastWeek).toMatchObject({
 				available: false,
@@ -1162,7 +1167,7 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 				"2026-12-02",
 				"2026-12-03",
 				"2026-12-04",
-				"2026-12-07",
+				"2026-12-05",
 			]);
 		},
 	);
@@ -1176,8 +1181,12 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			expect(ledgerBalance(50_000, 50_000)).toMatchObject({ tone: "ok", words: "At the cushion" });
 			expect(ledgerBalance(49_999, 50_000)).toMatchObject({ tone: "under", words: "Under the cushion" });
 			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "-$0.01" });
-			const monday = column(v, "2026-12-07");
-			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$510.20" });
+			// Sat Dec 5 and Sun Dec 6 are columns of their own until Monday comes; Monday ends where it always did.
+			const ahead = ledgerView(gomez, demoNow, d("2026-12-07"));
+			expect(column(ahead, "2026-12-05").totals).toMatchObject({ inText: "$0.00", outText: "$70.35" });
+			expect(column(ahead, "2026-12-06").totals).toMatchObject({ inText: "$0.00", outText: "$379.30" });
+			const monday = column(ahead, "2026-12-07");
+			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$60.55" });
 			expect(monday.end?.text).toBe("$2,622.35");
 			expect(Object.keys(monday.totals)).toEqual(["inCents", "inText", "outCents", "outText"]);
 		},
@@ -1223,7 +1232,7 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 
 	rule(
 		"MR-110",
-		"three yellow days; a roof repair makes seventeen days in fifteen columns and some are below zero (red); an empty ledger has none",
+		"three yellow days; a roof repair makes seventeen days in seventeen columns and some are below zero (red); an empty ledger has none",
 		() => {
 			const { danger } = ledgerView(gomez, demoNow);
 			expect(danger.tone).toBe("yellow");
@@ -1238,11 +1247,18 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			);
 			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
 			expect(red.tone).toBe("red");
-			expect(red.items).toHaveLength(15);
+			expect(red.items).toHaveLength(17);
 			expect(red.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
-			expect(red.items.find((i) => i.columnKey === "2026-12-14")?.text).toBe(
-				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
-			);
+			// The weekend ahead keeps its days apart: each is its own column and its own item.
+			expect(
+				red.items
+					.filter((i) => ["2026-12-12", "2026-12-13", "2026-12-14"].includes(i.columnKey))
+					.map((i) => i.text),
+			).toEqual([
+				"Sat Dec 12: $273.15 (under the cushion)",
+				"Sun Dec 13: $145.80 (under the cushion)",
+				"Mon Dec 14: -$335.05 (below zero)",
+			]);
 			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
 			expect(none).toMatchObject({
 				hidden: true,
