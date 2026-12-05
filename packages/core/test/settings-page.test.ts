@@ -22,6 +22,7 @@ import {
 	type SettingRowFact,
 	type SettingsSnapshot,
 } from "../src/index.ts";
+import { MAX_SETTING_JSON } from "../src/settings-page.ts";
 
 const d = parseIsoDate;
 const TODAY = d("2026-12-03");
@@ -217,6 +218,8 @@ describe("the page's words", () => {
 			`${String(SETTING_SPECS.length)} settings. 1 has a change waiting for a day.`,
 		);
 		expect(view.todayText).toBe("Today is Thu, Dec 3, 2026.");
+		expect(view.today).toBe("2026-12-03");
+		expect(view.lastDay).toBe("2027-12-04");
 		expect(view.otherText).toBe("Also in the table, and not changed here: legacy_thing.");
 	});
 
@@ -695,5 +698,113 @@ describe("the form check", () => {
 		expect(okOf(check("cushion", "  600  ")).request.value).toBe("600");
 		expect(okOf(check("virtual_card_owner", "morticia")).stored).toBe("morticia");
 		expect(errorsOf(check("virtual_card_owner", "wednesday")).first).toBe("value");
+	});
+});
+
+describe("the edges", () => {
+	const spec = (key: string) => {
+		const found = settingSpec(key);
+		if (found === undefined) throw new Error(key);
+		return found;
+	};
+	const check_ = (key: string, typed: string) => settingValueCheck(spec(key), typed, PEOPLE);
+
+	it("the limits are the ones written in the help", () => {
+		expect(MAX_ROLL_CAP_DAYS).toBe(30);
+		expect(MAX_SETTING_JSON).toBe(2000);
+		expect(MAX_SETTING_AHEAD_DAYS).toBe(366);
+	});
+
+	it("a tag list of exactly the longest length reads; one character more is too long", () => {
+		const at = (n: number): string => `{"a":["${"x".repeat(n - 10)}"]}`;
+		expect(at(MAX_SETTING_JSON)).toHaveLength(MAX_SETTING_JSON);
+		const ok = check_("tag_aliases", at(MAX_SETTING_JSON));
+		expect(ok.ok || ok.error).not.toBe("That is too long.");
+		const over = check_("tag_aliases", at(MAX_SETTING_JSON + 1));
+		expect(over.ok ? "" : over.error).toBe("That is too long.");
+	});
+
+	it("a control character is never part of a value, the delete character included", () => {
+		const del = String.fromCharCode(127);
+		const bell = String.fromCharCode(7);
+		const space = String.fromCharCode(32);
+		expect(check_("bank_card_word", `Car${del}d`).ok).toBe(false);
+		expect(check_("bank_card_word", `Car${bell}d`).ok).toBe(false);
+		expect(check_("bank_card_word", `Car${space}d`).ok).toBe(true);
+	});
+
+	it("a time zone must start with a letter AND be made of plain name parts AND be one the app knows", () => {
+		expect(check_("time_zone", "9merica/New_York").ok).toBe(false);
+		expect(check_("time_zone", "America/New York").ok).toBe(false);
+		expect(check_("time_zone", "America//New_York").ok).toBe(false);
+		expect(check_("time_zone", "Nowhere/Land").ok).toBe(false);
+		expect(check_("time_zone", "America/Chicago").ok).toBe(true);
+	});
+
+	it("values the app can't read are said so, never guessed", () => {
+		const text = (key: string, stored: string) => settingValueText(spec(key), stored);
+		expect(text("cushion", "12.5")).toContain("Can't be read");
+		expect(text("cushion", "99999999999999999999")).toContain("Can't be read");
+		expect(text("cushion", "-500")).toBe("-$5.00");
+		expect(text("roll_cap_days", "x")).toContain("Can't be read");
+		expect(text("backup_hour", "23")).toBe("11:00 PM");
+		expect(text("backup_hour", "24")).toContain("Can't be read");
+		expect(text("backup_hour", "123")).toContain("Can't be read");
+		expect(text("job_pull_hours", "[3,9]")).toBe("3:00 AM, 9:00 AM");
+		expect(text("job_pull_hours", '[3,"9"]')).toContain("Can't be read");
+		expect(text("job_pull_hours", "not json")).toContain("Can't be read");
+	});
+
+	it("what a form starts with is typed the way a person would: an unreadable amount starts empty", () => {
+		const input = (key: string, stored: string) => settingInputText(spec(key), stored);
+		expect(input("cushion", "50000")).toBe("500.00");
+		expect(input("cushion", "12.5")).toBe("");
+		expect(input("cushion", "99999999999999999999")).toBe("");
+		expect(input("cushion", "-5")).toBe("");
+	});
+
+	it("a key whose rows are all still to come is labelled by its first row", () => {
+		const rows = [
+			...BASE.filter((r) => r.key !== "set_aside"),
+			raw("set_aside", "2027-02-01", "100", "Set aside A"),
+			raw("set_aside", "2027-03-01", "200", "Set aside B"),
+		];
+		const view = settingsPage(snap(rows));
+		const found = [...view.featured, ...view.groups.flatMap((g) => g.rows)].find(
+			(r) => r.key === "set_aside",
+		);
+		expect(found?.label).toBe("Set aside A");
+	});
+
+	it("only the person-type key offers the people; every other key offers its own fixed list", () => {
+		const view = settingsPage(snap());
+		const all = [...view.featured, ...view.groups.flatMap((g) => g.rows)];
+		const choices = (key: string) => all.find((r) => r.key === key)?.choices.map((c) => c.value);
+		expect(choices("virtual_card_owner")).toEqual(["gomez", "morticia"]);
+		expect(choices("reconcile_mode")).toEqual(["live", "dry-run", "off"]);
+		expect(choices("cushion")).toEqual([]);
+	});
+
+	it("a form can't be opened for a key whose rows the snapshot lacks", () => {
+		const empty: SettingsSnapshot = { ...snap(), settings: [] };
+		expect(settingFormStart(empty, "cushion")).toBeUndefined();
+		expect(settingFormStart(snap(), "nope")).toBeUndefined();
+		expect(settingFormStart(snap(), "simplefin_access")).toBeUndefined();
+	});
+
+	it("going to live carries no warning about dry run, and dry run's warning is about dry run", () => {
+		expect(okOf(check("reconcile_mode", "live")).warnings).toEqual([]);
+		const dry = okOf(
+			check(
+				"reconcile_mode",
+				"dry-run",
+				{},
+				snap([
+					...BASE.filter((r) => r.key !== "reconcile_mode"),
+					raw("reconcile_mode", "2026-01-01", "live"),
+				]),
+			),
+		);
+		expect(dry.warnings.join(" ")).toContain("writes nothing");
 	});
 });

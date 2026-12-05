@@ -617,6 +617,9 @@ export interface SettingsPageView {
 	/** "22 settings. 1 is waiting for a day." */
 	readonly countText: string;
 	readonly todayText: string;
+	/** Today, and the last day a change may start: the day picker's limits. */
+	readonly today: IsoDate;
+	readonly lastDay: IsoDate;
 	/** Keys in the table that this page doesn't change. */
 	readonly otherText: string;
 	/** Required keys that have no value in force today (the app fails or warns without them). */
@@ -672,6 +675,8 @@ export function settingsPage(snapshot: SettingsSnapshot): SettingsPageView {
 		})).filter((g) => g.rows.length > 0),
 		countText: `${plural(views.length, "setting", "settings")}.${waiting === 0 ? "" : ` ${plural(waiting, "has a change", "have changes")} waiting for a day.`}`,
 		todayText: `Today is ${dayText(snapshot.today)}.`,
+		today: snapshot.today,
+		lastDay: lastSettingDay(snapshot.today),
 		otherText:
 			snapshot.other.length === 0
 				? ""
