@@ -505,6 +505,20 @@ export {
 	type PullMode,
 } from "./job-dispatch.ts";
 export {
+	ALIAS_APPLY_CAP,
+	ALIAS_APPLY_SAMPLE,
+	aliasApplyHeldWords,
+	aliasApplyPlan,
+	aliasApplyQuestion,
+	aliasApplyResultWords,
+	aliasEditChangesEntries,
+	type AliasApplyChange,
+	type AliasApplyEntry,
+	type AliasApplyHeld,
+	type AliasApplyInput,
+	type AliasApplyPlan,
+} from "./aliases-apply.ts";
+export {
 	ALIAS_MAX_MATCH,
 	ALIAS_MAX_MERCHANT,
 	ALIAS_MAX_NOTES,
