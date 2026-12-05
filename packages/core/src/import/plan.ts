@@ -683,8 +683,10 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	let opening: PlanHistory["opening"];
 	if (startKey !== undefined) {
 		const dayBefore = addDays(monthDay(Math.floor(startKey / 12), startKey % 12, 1), -1);
-		const first = monthTabs.at(0);
-		const carried = first && first.year * 12 + first.monthIndex === startKey ? first.openingCents : undefined;
+		const found = monthTabs.at(0);
+		// The balances can only open from the start month's own tab: when it is missing, nothing is said.
+		const first = found && found.year * 12 + found.monthIndex === startKey ? found : undefined;
+		const carried = first?.openingCents;
 		const prior =
 			priorTab && priorTab.year * 12 + priorTab.monthIndex + 1 === startKey ? priorTab : undefined;
 		const lastClose = prior?.eodCents.at(-1) ?? undefined;
@@ -701,8 +703,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 				source: `the end-of-day balance on the last day of ${prior.tab}`,
 			};
 			// The tab has no carried-over balance of its own: the balances are worked from the month before's close.
-			if (first.year * 12 + first.monthIndex === startKey)
-				monthTabs[0] = { ...first, openingCents: lastClose };
+			monthTabs[0] = { ...first, openingCents: lastClose };
 		}
 		if (prior && first && carried !== undefined && lastClose !== undefined && lastClose !== carried)
 			notices.push(
@@ -858,7 +859,8 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	let bankFile: BankFileSummary | undefined;
 	let bankEntries: PlanEntry[] = [];
 	const bankLines = input.bankLines ?? [];
-	if (bankLines.length > 0) {
+	// Without a start month the whole Sheet is loaded, so the bank file only feeds the compare (as it always did).
+	if (bankLines.length > 0 && startKey !== undefined) {
 		const built = bankFileEntries({
 			entries: linked,
 			aliasRows: aliasCoreOk,
@@ -870,7 +872,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 			today,
 			cards: cardsOk,
 			virtualCardOwner,
-			...(startKey === undefined ? {} : { startDay: monthDay(Math.floor(startKey / 12), startKey % 12, 1) }),
+			startDay: monthDay(Math.floor(startKey / 12), startKey % 12, 1),
 			firstSeq: linked.length,
 		});
 		bankEntries = built.entries;

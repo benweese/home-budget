@@ -112,8 +112,8 @@ export interface BankFileSummary {
 export interface BankFileInput extends ReconcileRunInput {
 	readonly cards: readonly CardRow[];
 	readonly virtualCardOwner: string;
-	/** First day of the start month (lines before it are history); undefined = no start month. */
-	readonly startDay?: IsoDate;
+	/** First day of the start month: lines placed before it are the older history. */
+	readonly startDay: IsoDate;
 	/** The seq the first added entry gets. */
 	readonly firstSeq: number;
 }
@@ -162,7 +162,7 @@ export function bankFileEntries(input: BankFileInput): {
 			cents < 0 && movementKind === undefined && alias?.envelopeId !== undefined
 				? [{ envelopeId: alias.envelopeId, cents: -cents }]
 				: [];
-		const before = input.startDay !== undefined && daysBetween(input.startDay, add.entry.date) < 0;
+		const before = daysBetween(input.startDay, add.entry.date) < 0;
 		if (before) addedBefore++;
 		else addedSince++;
 		entries.push({

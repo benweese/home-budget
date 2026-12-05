@@ -146,7 +146,7 @@ describe("run: the fake download passes", () => {
 	it("loads the local database and ends with PASS and exit code 0", () => {
 		expect(out.exitCode).toBe(0);
 		expect(text(out)).toContain("Import run 1 written to the local database.");
-		expect(text(out)).toContain("PASS: 124 rows on 11 tabs are all accounted for;");
+		expect(text(out)).toContain("PASS: 97 rows on 10 tabs are all accounted for;");
 		expect(text(out)).toContain("the database holds what the plan loaded");
 		expect(text(out)).not.toContain("database not checked");
 		expect(text(out)).toContain("ok   entries: expected 33, found 33");
@@ -170,7 +170,7 @@ describe("run: the fake download passes", () => {
 			expect(statSync(f).mode & 0o777).toBe(0o600);
 			expect(f).toContain("2026-12-04T10-20-30Z");
 		}
-		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS: 124 rows");
+		expect(readFileSync(out.files[0] ?? "", "utf8")).toContain("PASS: 97 rows");
 		expect(readFileSync(out.files[1] ?? "", "utf8")).toContain("Review list");
 	});
 
@@ -502,7 +502,7 @@ describe("a PASS never hides that the database was not checked", () => {
 		const w = world();
 		run("run", w);
 		const out = run("check", w);
-		expect(text(out)).toMatch(/^PASS: 124 rows/m);
+		expect(text(out)).toMatch(/^PASS: 97 rows/m);
 	});
 });
 

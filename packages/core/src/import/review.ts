@@ -8,6 +8,7 @@
 import { canonicalizeAll, type CleanupGroup } from "../merchants.ts";
 import type { BankItem } from "../reconcile.ts";
 import { formatMoney } from "../format.ts";
+import { isBankFileEntry } from "./history.ts";
 import { bankWordsOf, type HouseholdFacts, type ImportPlan, type PlanEntry } from "./plan.ts";
 
 export interface ReviewItem {
@@ -53,7 +54,9 @@ export function reviewList(
 	const owners: ReviewItem[] = [];
 	const noNote: ReviewItem[] = [];
 	const movements: ReviewItem[] = [];
-	for (const e of plan.entries) {
+	// The bank file's own entries come from the bank lines, which are reviewed below: never twice.
+	const sheetEntries = plan.entries.filter((e) => !isBankFileEntry(e));
+	for (const e of sheetEntries) {
 		for (const l of e.tags.lookAlikes)
 			lookAlikes.push({ where: where(e), text: `${say(e)}: ${l.text} looks like ${l.suggestion}` });
 		for (const p of e.tags.splitProblems) splits.push({ where: where(e), text: `${say(e)}: ${p}` });
@@ -75,7 +78,7 @@ export function reviewList(
 	const canon = canonicalizeAll(
 		bankLines.map((b) => ({ id: b.id, amountCents: b.amountCents, description: b.description })),
 		// An entry that carries a recurring item's name is known by that name.
-		plan.entries
+		sheetEntries
 			.filter((e) => e.recurringSeq === undefined)
 			.map((e) => ({ id: String(e.seq), amountCents: e.cents, note: e.note })),
 		plan.aliasRows,
@@ -100,7 +103,7 @@ export function reviewList(
 		}
 	};
 	for (const g of canon.cleanupList) {
-		const first = plan.entries.find((e) => g.entryIds.includes(String(e.seq)));
+		const first = sheetEntries.find((e) => g.entryIds.includes(String(e.seq)));
 		const loc = first ? where(first) : "bank lines";
 		const item = {
 			where: loc,

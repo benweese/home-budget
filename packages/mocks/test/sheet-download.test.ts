@@ -895,6 +895,7 @@ describe("the bank file's history, edge by edge", () => {
 			today: q.asOf,
 			cards: q.cards,
 			virtualCardOwner: HOUSEHOLD,
+			startDay: parseIsoDate("2026-11-01"),
 			firstSeq: sheet.length,
 		};
 		const hemlock = (aliasRows: typeof q.aliasRows): string[] =>
@@ -931,5 +932,53 @@ describe("the bank file's history, edge by edge", () => {
 		const note = q.notices.find((n) => n.includes("transfer lines")) ?? "";
 		expect(note).toContain("no accounts");
 		expect(note).not.toContain("money movement");
+	});
+
+	it("starts in the year before when the download's month is January", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: empty,
+			asOf: parseIsoDate("2027-01-05"),
+			recentMonths: 2,
+		});
+		expect(q.history.startMonth).toBe("2026-12");
+		expect(q.history.leftOutTabs).toEqual(["October 2026", "November 2026"]);
+	});
+
+	it("says no opening balance when the start month has no tab, even if a later one does", () => {
+		const wb = fakeSheetDownload();
+		const q = buildImportPlan({
+			workbook: { ...wb, sheets: wb.sheets.filter((s) => s.name !== "November 2026") },
+			household,
+			existing: empty,
+			startMonth: "2026-11",
+		});
+		expect(q.monthTabs.map((t) => t.tab)).toEqual(["December 2026"]);
+		expect(q.history.opening).toBeUndefined();
+	});
+
+	it("adds nothing from the bank file when every tab is loaded (it only feeds the compare)", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: empty,
+			bankLines: parseBankLines(
+				`${fakeBankLinesCsv()}2026-11-18,Purchase authorized on 11/18 Cryptic Cafe Gloomsville NJ Card 1031,-12.00,posted\n`,
+			).items,
+		});
+		expect(q.entries.some((e) => e.tab === BANK_FILE_TAB)).toBe(false);
+		expect(q.history.bankFile).toBeUndefined();
+	});
+
+	it("reviews each unknown merchant once: the bank file's own entries are left out of the entry side", () => {
+		const q = trimmedPlan();
+		const withBankEntries = reviewList(q, household, bank.items);
+		const withoutThem = reviewList(
+			{ ...q, entries: q.entries.filter((e) => e.tab !== BANK_FILE_TAB) },
+			household,
+			bank.items,
+		);
+		expect(withBankEntries).toEqual(withoutThem);
 	});
 });
