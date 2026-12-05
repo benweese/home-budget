@@ -18,11 +18,37 @@ function limited<T>(items: readonly T[], limit: number): { shown: readonly T[]; 
 	return { shown: items.slice(0, limit), more: items.length - limit };
 }
 
+/** The start month and the bank file's part, in plain words (nothing when the run was neither trimmed nor given bank lines). */
+export function historyLines(plan: ImportPlan): string[] {
+	const h = plan.history;
+	const out: string[] = [];
+	if (h.startMonth !== undefined) {
+		out.push(
+			`Loaded from ${h.startMonth} on: ${plural(h.leftOutTabs.length, "older month tab", "older month tabs")} left out${h.leftOutTabs.length === 0 ? "" : ` (${h.leftOutTabs.join(", ")})`}.`,
+		);
+		out.push(
+			h.opening === undefined
+				? "Opening balance: the file has none for the start month, so its balances can't be checked."
+				: `Opening balance on ${h.opening.date}: ${formatMoney(h.opening.cents)} (${h.opening.source}).`,
+		);
+	}
+	const b = h.bankFile;
+	if (b !== undefined) {
+		const range =
+			b.firstDay !== undefined && b.lastDay !== undefined ? `, ${b.firstDay} to ${b.lastDay}` : "";
+		out.push(
+			`Bank file: ${plural(b.lines, "line", "lines")}${range}. ${String(b.alreadyInSheet)} already have a Sheet entry; ${String(b.addedBefore)} added as history before the start month; ${String(b.addedSince)} added since because the Sheet has no entry for them.`,
+		);
+	}
+	return out;
+}
+
 /** What a run loaded, rejected and left out, tab by tab. */
 export function importSummary(plan: ImportPlan, opts: ReportOptions = {}): string[] {
 	const limit = opts.limit ?? 0;
 	const out: string[] = [];
 	out.push(`Download taken on ${plan.asOf} (from ${plan.asOfSource}).`);
+	out.push(...historyLines(plan));
 	out.push("");
 	out.push("Tab by tab (rows in the file = loaded + rejected + left out on purpose):");
 	for (const t of plan.tabs) {

@@ -58,6 +58,8 @@ export interface ImportConfig {
 	readonly dbFile?: string;
 	/** The months the download should have a tab for (`YYYY-MM`, first and last), when the household says so. */
 	readonly expectedMonths?: { readonly from: string; readonly to: string };
+	/** The first month to load (`YYYY-MM`); undefined = the last two months up to the download's day; `all` = every tab. */
+	readonly startMonth?: string;
 }
 
 /** Reads the settings from an env file's text (and nothing else: no environment variables are consulted). */
@@ -86,6 +88,9 @@ export function configFrom(env: Record<string, string>): { config?: ImportConfig
 	else if (first !== "" && first > last) problems.push("IMPORT_FIRST_MONTH is after IMPORT_LAST_MONTH.");
 	else if (first !== "" && monthsBetween(first, last) > 120)
 		problems.push("IMPORT_FIRST_MONTH to IMPORT_LAST_MONTH is more than 120 months: check the two.");
+	const start = (env["IMPORT_START_MONTH"] ?? "").trim().toLowerCase();
+	if (start !== "" && start !== "all" && !month.test(start))
+		problems.push("IMPORT_START_MONTH must be a month written YYYY-MM (like 2026-11), or all.");
 	if (problems.length > 0) return { problems };
 	return {
 		config: {
@@ -96,6 +101,7 @@ export function configFrom(env: Record<string, string>): { config?: ImportConfig
 			...(asOf === undefined || asOf === "" ? {} : { asOf }),
 			...(db === undefined ? {} : { dbFile: db }),
 			...(first === "" ? {} : { expectedMonths: { from: first, to: last } }),
+			...(start === "" ? {} : { startMonth: start }),
 		},
 		problems,
 	};

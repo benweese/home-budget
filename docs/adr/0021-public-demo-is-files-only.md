@@ -36,8 +36,14 @@ requests are answered by Cloudflare without running code.
   `npm run security:check:public -- <address>` asks the deployed site, as a stranger, whether Access is still in front,
   whether the headers and CSP are strict, whether any `/api` address answers with data, and whether the files are the
   demo build.
-- **The footer** says "Demo: nothing you do here is saved." instead of "Can't reach the server right now" when no server
+- **The footer** says "Demo data: nothing you do here is saved." instead of "Can't reach the server right now" when no server
   answers on the demo build (it is built that way). A demo run next to a Worker still reads "Connected".
+- **The demo follows today.** The fixtures are one Thursday; left alone the public demo would show a December 2026 week for
+  ever. The public demo build (`--mode publicdemo`) moves the ordinary state by whole weeks, in the visitor's browser, to the
+  latest Thursday on or before the household's day (`followDays`, `packages/mocks/src/follow-today.ts`). Whole weeks keep every
+  weekday and fortnight rhythm; monthly and yearly rules and dated settings stay on the calendar. Only that build does it, so
+  tests and checks stay on fixed dates. Rejected: moving by days (breaks paydays), a scheduled rebuild (a second moving part for
+  a static site), and re-dating the monthly rules (they already follow the calendar).
 - **The Access-protected demo mode stays** (`--mode demo`) for proving the stack before production. Only one of the two is
   deployed under the name at a time.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 
-/** The width the app switches layouts at: 56rem, the same query the CSS uses ("Switch page" menu, desktop-only pages). */
+/** The width the app switches layouts at: 56rem, the same query the CSS uses (desktop-only pages; the Menu lists a desktop-only page only from here). */
 export const WIDE_SCREEN = "(min-width: 56rem)";
 
 /**

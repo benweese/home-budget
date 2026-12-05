@@ -347,7 +347,7 @@ export async function runPublicChecks(origin: string, fetcher: Fetcher): Promise
 		results.push(
 			fail(
 				buildName,
-				"this is the API build (it talks to a server that isn't there): rebuild with plain `npm run app:build`",
+				"this is the API build (it talks to a server that isn't there): rebuild with `npm run app:build:public-demo`",
 			),
 		);
 	else if (!script.includes(DEMO_MARKER))
