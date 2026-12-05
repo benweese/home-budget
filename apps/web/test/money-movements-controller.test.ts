@@ -614,6 +614,31 @@ describe("removing", () => {
 		expect(ctrl.notice.value?.kind).toBe("removed");
 	});
 
+	it("a removal the server answered with an error ends the press: the next press is a new request id", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const sentIds: string[] = [];
+		let fail = true;
+		const ctrl = createMovementsController(
+			{
+				...good,
+				removeMovement: (id, requestId) => {
+					sentIds.push(requestId);
+					return fail
+						? Promise.reject(new DataSourceError("That request id was already used.", { status: 409 }))
+						: good.removeMovement(id, requestId);
+				},
+			},
+			ids(),
+		);
+		await ctrl.start();
+		await ctrl.remove("movement-3");
+		expect(ctrl.notice.value?.kind).toBe("problem");
+		fail = false;
+		await ctrl.remove("movement-3");
+		expect(sentIds).toEqual(["request-0001", "request-0002"]);
+		expect(ctrl.notice.value?.kind).toBe("removed");
+	});
+
 	it("when the table can't be read again after a removal, the rows stay and the list may be out of date", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		let reads = 0;

@@ -360,6 +360,8 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			});
 			moveFocus("status");
 		} catch (error) {
+			// A lost connection keeps the request id (a retry writes once); an answer from the server ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			batch(() => {
 				notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
 			});
