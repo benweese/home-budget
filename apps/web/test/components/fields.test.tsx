@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { CheckboxField } from "../../src/components/CheckboxField.tsx";
 import { ChoiceField } from "../../src/components/ChoiceField.tsx";
 import { DateField } from "../../src/components/DateField.tsx";
 import { SelectField } from "../../src/components/SelectField.tsx";
@@ -179,4 +180,42 @@ test("choices are outlined pills of at least 44px; the chosen one has a brand ou
 	// Rounded like the prototype's, and its words are bold.
 	expect(parseFloat(on.borderTopLeftRadius)).toBeGreaterThanOrEqual(8);
 	expect(on.fontWeight).toBe("700");
+});
+
+test("a checkbox is native with a visible label, describes its hint, reports a tick, and shows the tick as a shape", async () => {
+	const onChange = vi.fn();
+	const root = mount(
+		<CheckboxField label="Private" hint="Hides what it was." checked={false} onChange={onChange} />,
+	);
+	const box = page.getByRole("checkbox", { name: "Private" });
+	await expect.element(box).toHaveAccessibleDescription("Hides what it was.");
+	await expect.element(box).not.toBeChecked();
+	expect(root.querySelector(".hb-check-mark svg")).toBeNull();
+	await userEvent.click(box);
+	expect(onChange).toHaveBeenCalledWith(true);
+	// The input itself is the target and is at least 44px tall.
+	expect(box.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("a checked checkbox draws its tick, and one without a hint has no description", async () => {
+	const root = mount(<CheckboxField label="Private" checked onChange={() => {}} />);
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeChecked();
+	expect(root.querySelector(".hb-check-mark svg")).not.toBeNull();
+	expect(root.querySelector("input")?.hasAttribute("aria-describedby")).toBe(false);
+});
+
+test("a disabled select is native, disabled and still labelled with its reason", async () => {
+	mount(
+		<SelectField
+			label="Which envelope?"
+			hint="Income has no envelope."
+			value=""
+			options={[{ value: "", label: "No envelope" }]}
+			onChange={() => {}}
+			disabled
+		/>,
+	);
+	const select = page.getByRole("combobox", { name: "Which envelope?" });
+	await expect.element(select).toBeDisabled();
+	await expect.element(select).toHaveAccessibleDescription("Income has no envelope.");
 });

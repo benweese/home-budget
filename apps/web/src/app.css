@@ -156,7 +156,8 @@ body {
 	background: var(--hb-color-surface-raised);
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-card);
-	padding: var(--hb-gutter);
+	/* The outline takes 1px of width, so the padding gives 1px back: the text column keeps its width (largest-text check). */
+	padding: calc(var(--hb-gutter) - 1px);
 	/* Whole words stay whole; only a word wider than the line breaks (and may hyphenate). */
 	overflow-wrap: break-word;
 	hyphens: auto;

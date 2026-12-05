@@ -1,0 +1,510 @@
+/**
+ * Made-up Lynx Ledgers for `/gallery`: one household ("Sample 1" the admin, "Wednesday" the member) read through core's
+ * `ledgerView` and `ledgerAddForm`, so each state the page can be in is drawn from the real view model. Nothing here is real
+ * data, and none of it is the mock household (the API build must not carry that).
+ */
+
+import {
+	ledgerAddCheck,
+	ledgerAddForm,
+	ledgerEditCheck,
+	ledgerEditForm,
+	ledgerView,
+	parseIsoDate,
+	type Envelope,
+	type ForecastEntry,
+	type ForecastRecurring,
+	type IsoDate,
+	type LedgerAddForm,
+	type LedgerEditForm,
+	type LedgerEditRequest,
+	type LedgerEntryFacts,
+	type LedgerAddRequest,
+	type LedgerSnapshot,
+	type LedgerView,
+} from "@home-budget/core";
+import { GALLERY_NOW } from "./gallery-dashboard.ts";
+import type { AddTransactionUi } from "./pages/ledger/AddTransaction.tsx";
+import type { EditTransactionUi } from "./pages/ledger/EditTransaction.tsx";
+import type { LedgerUi } from "./pages/ledger/LedgerView.tsx";
+
+const d = parseIsoDate;
+const HOUR = 3_600_000;
+
+const weekly = (id: string, name: string, cents: number): Envelope => ({
+	id,
+	name,
+	tag: id,
+	kind: "budget",
+	cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents }] },
+	private: false,
+	createdBy: "sample-1",
+	builtIn: true,
+});
+
+interface Row {
+	readonly date: string;
+	readonly cents: number;
+	readonly note: string;
+	readonly status?: ForecastEntry["status"];
+	readonly bank?: boolean;
+	readonly confirmed?: boolean;
+	readonly was?: number;
+	/** The day the bank posted it, when it sits on another day. */
+	readonly postedOn?: string;
+	readonly owner?: string;
+	readonly by?: string;
+	readonly envelope?: string;
+	readonly privateBy?: string;
+}
+
+/** Every kind of entry the page shows, over the days around Thu Dec 3 (today). */
+const ROWS: readonly Row[] = [
+	// Tue Dec 1: everything bank-confirmed and Posted, so the day is locked.
+	{
+		date: "2026-12-01",
+		cents: -8_740,
+		note: "Sample market",
+		status: "posted",
+		bank: true,
+		confirmed: true,
+		owner: "sample-b",
+		envelope: "groceries",
+	},
+	{
+		date: "2026-12-01",
+		cents: -3_480,
+		note: "Sample pharmacy",
+		status: "posted",
+		bank: true,
+		confirmed: true,
+		owner: "sample-b",
+	},
+	// Wed Dec 2: a locked-looking Posted row, a Pending one.
+	{
+		date: "2026-12-02",
+		cents: -23_000,
+		note: "Sample insurance",
+		status: "posted",
+		bank: true,
+		confirmed: true,
+		postedOn: "2026-12-03",
+	},
+	{ date: "2026-12-02", cents: -2_650, note: "Sample diner", status: "pending", bank: true, envelope: "fun" },
+	// Today: Charged, Posted by hand (Awaiting the bank), an amount the bank changed, and a payment that needs a note.
+	{
+		date: "2026-12-03",
+		cents: -3_210,
+		note: "Sample hardware",
+		status: "charged",
+		owner: "sample-1",
+		by: "sample-1",
+		envelope: "fun",
+	},
+	{
+		date: "2026-12-03",
+		cents: -1_875,
+		note: "Sample bulbs",
+		status: "posted",
+		owner: "sample-1",
+		by: "sample-1",
+	},
+	{
+		date: "2026-12-03",
+		cents: -6_490,
+		note: "Sample grocer",
+		status: "posted",
+		bank: true,
+		confirmed: true,
+		was: -6_200,
+		envelope: "groceries",
+	},
+	{
+		date: "2026-12-03",
+		cents: -1_800,
+		note: "Venmo",
+		status: "posted",
+		bank: true,
+		confirmed: true,
+		owner: "sample-b",
+	},
+	// Fri Dec 4: plans, one Private of the other person's (withheld), one of the viewer's own.
+	{ date: "2026-12-04", cents: -6_000, note: "Sample school trip", by: "sample-1" },
+	{
+		date: "2026-12-04",
+		cents: -4_800,
+		note: "Sample birthday gift",
+		owner: "sample-b",
+		by: "sample-b",
+		envelope: "fun",
+		privateBy: "sample-b",
+	},
+	{
+		date: "2026-12-04",
+		cents: -2_500,
+		note: "Sample surprise",
+		owner: "sample-1",
+		by: "sample-1",
+		privateBy: "sample-1",
+	},
+	// A weekend folded into Monday, with income.
+	{
+		date: "2026-12-05",
+		cents: -3_500,
+		note: "Sample market",
+		owner: "sample-b",
+		by: "sample-b",
+		envelope: "groceries",
+	},
+	{ date: "2026-12-06", cents: -1_000, note: "Sample class", by: "sample-1" },
+	{ date: "2026-12-07", cents: 12_500, note: "Sample refund", owner: "sample-1", by: "sample-1" },
+];
+
+/** A paycheck on the 4th and a bill on the 10th, so the days around them are placed by the forecast. */
+const RECURRING: readonly ForecastRecurring[] = [
+	{
+		id: "pay",
+		name: "Sample pay",
+		amountCents: 350_000,
+		paycheck: "paycheck",
+		schedule: { unit: "month", every: 1, day: 4, start: d("2026-01-01"), shift: "none" },
+	},
+	{
+		id: "rent",
+		name: "Sample rent",
+		amountCents: -120_000,
+		schedule: { unit: "month", every: 1, day: 10, start: d("2026-01-01"), shift: "none" },
+	},
+];
+
+function entriesOf(rows: readonly Row[]): { entries: ForecastEntry[]; facts: LedgerEntryFacts[] } {
+	const entries: ForecastEntry[] = [];
+	const facts: LedgerEntryFacts[] = [];
+	rows.forEach((row, i) => {
+		const id = `gl-${String(i + 1).padStart(2, "0")}`;
+		entries.push({
+			id,
+			date: d(row.date),
+			amountCents: row.cents,
+			status: row.status ?? (d(row.date) <= d("2026-12-03") ? "charged" : "planned"),
+			note: row.note,
+			parts: row.envelope === undefined ? [] : [{ envelopeId: row.envelope, cents: Math.abs(row.cents) }],
+		});
+		facts.push({
+			entryId: id,
+			source: row.bank === true ? "bank" : "typed",
+			confirmed: row.confirmed === true,
+			...(row.was === undefined ? {} : { previousAmountCents: row.was }),
+			...(row.postedOn === undefined ? {} : { postedOn: d(row.postedOn) }),
+			...(row.owner === undefined ? {} : { ownerId: row.owner }),
+			...(row.by === undefined ? {} : { createdBy: row.by }),
+			...(row.privateBy === undefined ? {} : { privateBy: row.privateBy }),
+		});
+	});
+	return { entries, facts };
+}
+
+const BASE = ((): LedgerSnapshot => {
+	const { entries, facts } = entriesOf(ROWS);
+	return {
+		viewerId: "sample-1",
+		people: [
+			{ id: "sample-1", name: "Sample 1", role: "admin", avatar: "badge-1" },
+			{ id: "sample-b", name: "Wednesday", role: "member", avatar: null },
+		],
+		timeZone: "America/New_York",
+		cushionCents: 50_000,
+		freshness: { mode: "live", lastLiveOkAt: GALLERY_NOW.getTime() - 5 * HOUR, needsReauth: false },
+		tagVocabulary: { envelopes: [], owners: [] },
+		escrow: [],
+		familyLoanOwed: [],
+		ledger: {
+			openingCents: 40_000,
+			entries,
+			recurring: RECURRING,
+			envelopes: [weekly("groceries", "Groceries", 12_000), weekly("fun", "Fun", 4_000)],
+			moves: [],
+			setAside: [],
+		},
+		entryFacts: facts,
+	};
+})();
+
+export type GalleryLedger = "default" | "red" | "clear" | "locked-day" | "stale" | "empty" | "member";
+
+function snapshotFor(which: GalleryLedger): LedgerSnapshot {
+	switch (which) {
+		case "default":
+		case "locked-day":
+			return BASE;
+		case "red":
+			return { ...BASE, ledger: { ...BASE.ledger, openingCents: -80_000 } };
+		case "clear":
+			return { ...BASE, ledger: { ...BASE.ledger, openingCents: 900_000 } };
+		case "stale":
+			return { ...BASE, freshness: { ...BASE.freshness, lastLiveOkAt: GALLERY_NOW.getTime() - 40 * HOUR } };
+		case "empty":
+			return {
+				...BASE,
+				ledger: { ...BASE.ledger, openingCents: 300_000, entries: [], recurring: [], envelopes: [] },
+				entryFacts: [],
+			};
+		case "member":
+			return { ...BASE, viewerId: "sample-b" };
+	}
+}
+
+export interface GalleryLedgerPage {
+	readonly view: LedgerView;
+	readonly form: LedgerAddForm;
+	readonly adminName: string;
+}
+
+/** The ledger as the page would read it in the given state (the locked day is shown in the middle for "locked-day"). */
+export function galleryLedger(which: GalleryLedger, focus?: IsoDate): GalleryLedgerPage {
+	const snapshot = snapshotFor(which);
+	const view = ledgerView(
+		snapshot,
+		GALLERY_NOW,
+		focus ?? (which === "locked-day" ? d("2026-12-01") : undefined),
+	);
+	return {
+		view,
+		form: ledgerAddForm(snapshot, GALLERY_NOW, view.addDefaultDate),
+		adminName: "Sample 1",
+	};
+}
+
+export type GalleryAdd = "empty" | "errors" | "income" | "added" | "locked-day" | "adding";
+
+const TODAY = "2026-12-03";
+
+/** The form as a person left it, with the words core's check gives for each mistake (never worded here). */
+export function galleryAddUi(which: GalleryAdd): AddTransactionUi {
+	const base: AddTransactionUi = {
+		direction: "out",
+		amount: "",
+		note: "",
+		day: TODAY,
+		envelopeId: "",
+		isPrivate: false,
+		errors: {},
+		summary: "",
+		openSeq: 0,
+		adding: false,
+		noticeSeq: 0,
+	};
+	const refused = (request: LedgerAddRequest): AddTransactionUi => {
+		const result = ledgerAddCheck(BASE, request, GALLERY_NOW);
+		if (result.ok) return base;
+		return {
+			...base,
+			direction: request.direction,
+			amount: request.amountText,
+			note: request.note,
+			day: request.date,
+			envelopeId: request.envelopeId ?? "",
+			errors: Object.fromEntries(result.problems.map((p) => [p.field, p.message])),
+			summary: result.summary,
+		};
+	};
+	switch (which) {
+		case "empty":
+			return base;
+		case "errors":
+			return refused({
+				direction: "out",
+				amountText: "twelve",
+				note: "",
+				date: "2030-01-01",
+				private: false,
+			});
+		case "locked-day":
+			return refused({
+				direction: "out",
+				amountText: "12.50",
+				note: "Sample coffee",
+				date: "2026-12-01",
+				private: false,
+			});
+		case "income":
+			return { ...base, direction: "in", amount: "1200.00", note: "Sample refund" };
+		case "adding":
+			return { ...base, amount: "12.50", note: "Sample coffee", adding: true };
+		case "added": {
+			const result = ledgerAddCheck(
+				BASE,
+				{ direction: "in", amountText: "40.00", note: "Sample refund", date: TODAY, private: false },
+				GALLERY_NOW,
+			);
+			return {
+				...base,
+				notice: {
+					kind: "added",
+					text: result.ok ? result.plan.confirmation : "",
+					entryId: "gl-99",
+					undoName: "Sample refund",
+				},
+				// Focus stays put on /gallery: the box only takes it when a press has just said something.
+				noticeSeq: 0,
+			};
+		}
+	}
+}
+
+/** The edit form in each state it can be in (the sample's entries: `gl-NN` is the Nth row of the made-up ledger). */
+export type GalleryEdit =
+	| "planned"
+	| "pending"
+	| "posted-by-hand"
+	| "locked-note"
+	| "locked-no-note"
+	| "private-own"
+	| "private-other"
+	| "income"
+	| "remove-confirm"
+	| "errors"
+	| "locked-day"
+	| "saving"
+	| "saved"
+	| "removed";
+
+const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
+	planned: "gl-12",
+	pending: "gl-04",
+	"posted-by-hand": "gl-06",
+	"locked-note": "gl-08",
+	"locked-no-note": "gl-03",
+	"private-own": "gl-11",
+	"private-other": "gl-10",
+	income: "gl-14",
+	"remove-confirm": "gl-05",
+	errors: "gl-12",
+	"locked-day": "gl-12",
+	saving: "gl-05",
+	saved: "gl-05",
+	removed: "gl-05",
+};
+
+export interface GalleryEditPage {
+	/** What core says is open; none once the form has shut (saved or removed: only the line is left). */
+	readonly form: LedgerEditForm | undefined;
+	readonly ui: EditTransactionUi;
+	/** The transaction whose button has the outline. */
+	readonly openId: string | undefined;
+}
+
+/** The edit form as a person left it, with the words core gives for each state (never worded here). */
+export function galleryEdit(which: GalleryEdit): GalleryEditPage {
+	const id = EDIT_ENTRY[which];
+	const form = ledgerEditForm(BASE, id, GALLERY_NOW);
+	if (form === undefined) throw new Error(`the gallery has no entry ${id}`);
+	const ui: EditTransactionUi = {
+		amount: form.values.amountText,
+		note: form.values.note,
+		day: form.values.date,
+		envelopeId: form.values.envelopeId,
+		status: form.values.status,
+		isPrivate: form.values.private,
+		errors: {},
+		summary: "",
+		openSeq: 0,
+		saving: false,
+		confirmRemove: false,
+		removing: false,
+		noticeSeq: 0,
+	};
+	const refused = (over: Partial<LedgerEditRequest>): EditTransactionUi => {
+		const request: LedgerEditRequest = {
+			entryId: id,
+			amountText: ui.amount,
+			note: ui.note,
+			date: ui.day,
+			envelopeId: ui.envelopeId,
+			status: ui.status,
+			private: ui.isPrivate,
+			...over,
+		};
+		const result = ledgerEditCheck(BASE, request, GALLERY_NOW);
+		if (result.ok || result.kind !== "fields") return ui;
+		return {
+			...ui,
+			amount: request.amountText,
+			note: request.note,
+			day: request.date,
+			errors: Object.fromEntries(result.problems.map((p) => [p.field, p.message])),
+			summary: result.summary,
+		};
+	};
+	switch (which) {
+		case "errors":
+			return { form, ui: refused({ amountText: "twelve", note: "", date: "2030-01-01" }), openId: id };
+		case "locked-day":
+			return { form, ui: refused({ date: "2026-12-01" }), openId: id };
+		case "remove-confirm":
+			return { form, ui: { ...ui, confirmRemove: true }, openId: id };
+		case "saving":
+			return { form, ui: { ...ui, saving: true }, openId: id };
+		case "saved":
+			return {
+				form: undefined,
+				ui: {
+					...ui,
+					notice: {
+						kind: "saved",
+						text: "Saved. Sample hardware, -$32.10, Charged.",
+						undoId: "gallery-undo-1",
+						undoName: "Undo editing Sample hardware",
+					},
+					noticeSeq: 1,
+				},
+				openId: undefined,
+			};
+		case "removed":
+			return {
+				form: undefined,
+				ui: {
+					...ui,
+					notice: {
+						kind: "removed",
+						text: "Removed. Sample hardware is out of the balance. It is deleted for good.",
+						undoId: "gallery-undo-2",
+						undoName: "Undo removing Sample hardware",
+					},
+					noticeSeq: 1,
+				},
+				openId: undefined,
+			};
+		default:
+			return { form, ui, openId: id };
+	}
+}
+
+/** The page's own state around the view: the forms open or shut, nothing said yet. */
+export function galleryLedgerUi(add?: AddTransactionUi, edit?: GalleryEditPage): LedgerUi {
+	return {
+		addOpen: add !== undefined,
+		add: add ?? galleryAddUi("empty"),
+		edit: edit?.ui ?? galleryEditIdle,
+		editOpenId: edit?.openId,
+		moved: 0,
+		announcement: "",
+	};
+}
+
+/** The edit form's values when none is open. */
+const galleryEditIdle: EditTransactionUi = {
+	amount: "",
+	note: "",
+	day: TODAY,
+	envelopeId: "",
+	status: "charged",
+	isPrivate: false,
+	errors: {},
+	summary: "",
+	openSeq: 0,
+	saving: false,
+	confirmRemove: false,
+	removing: false,
+	noticeSeq: 0,
+};

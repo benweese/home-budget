@@ -21,10 +21,11 @@
  */
 
 import { bankHolidayName } from "./bank-calendar.ts";
-import { addDays, daysBetween, parseIsoDate, weekday, type IsoDate } from "./dates.ts";
+import { addDays, compareDates, daysBetween, parseIsoDate, weekday, type IsoDate } from "./dates.ts";
 import {
 	envelopeReserve,
-	envelopeSummary,
+	entriesByDate,
+	envelopeSummaryIn,
 	type Envelope,
 	type EnvelopeEntry,
 	type EnvelopeMove,
@@ -169,7 +170,7 @@ const monthEnd = (date: IsoDate): IsoDate => addDays(monthStart(addDays(monthSta
 export function amountInForce(amounts: readonly SetAsideAmount[], day: IsoDate): number | undefined {
 	let best: SetAsideAmount | undefined;
 	for (const amount of amounts) {
-		if (daysBetween(amount.from, day) >= 0 && (!best || daysBetween(best.from, amount.from) > 0)) {
+		if (compareDates(amount.from, day) <= 0 && (!best || compareDates(best.from, amount.from) < 0)) {
 			best = amount;
 		}
 	}
@@ -216,8 +217,8 @@ export function buildForecast(input: ForecastInput): Forecast {
 			potEntries.push({ date: entry.date, amountCents: entry.amountCents, kind: entry.mortgage });
 		}
 		const paycheck = entry.recurring ? items.get(entry.recurring.itemId)?.paycheck : undefined;
-		const postedByToday = entry.status === "posted" && daysBetween(entry.date, today) >= 0;
-		const pastDue = !postedByToday && daysBetween(entry.date, today) > 0;
+		const postedByToday = entry.status === "posted" && compareDates(entry.date, today) <= 0;
+		const pastDue = !postedByToday && compareDates(entry.date, today) < 0;
 		// A past-due paycheck lands today, so today is its payday; one posted before today is no payday here.
 		mark(pastDue ? today : entry.date, paycheck);
 		// Posted by today: the bank's balance already has it.
@@ -260,19 +261,20 @@ export function buildForecast(input: ForecastInput): Forecast {
 		}
 	}
 
+	const entriesIndex = entriesByDate(input.entries);
 	for (const envelope of input.envelopes) {
 		const periods =
 			envelope.cadence.kind === "custom" ? [envelope.cadence.start] : weekStarts(addDays(today, -7), last);
 		for (const date of periods) {
-			const summary = envelopeSummary(envelope, date, today, input.entries, input.moves, input.envelopes);
+			const summary = envelopeSummaryIn(envelope, date, today, entriesIndex, input.moves, input.envelopes);
 			if (!summary) continue;
 			// A period that starts on or after the envelope's closing day never opens.
-			if (envelope.closedOn !== undefined && daysBetween(summary.period.start, envelope.closedOn) <= 0) {
+			if (envelope.closedOn !== undefined && compareDates(summary.period.start, envelope.closedOn) >= 0) {
 				continue;
 			}
 			const reserve = envelopeReserve(envelope, summary, today);
 			if (reserve <= 0) continue;
-			const day = daysBetween(summary.period.start, today) > 0 ? today : summary.period.start;
+			const day = compareDates(summary.period.start, today) < 0 ? today : summary.period.start;
 			put(index(day), {
 				kind: "reserve",
 				envelopeId: envelope.id,

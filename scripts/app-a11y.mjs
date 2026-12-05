@@ -597,6 +597,244 @@ interactions.push(
 	},
 );
 
+// The Lynx Ledger (/ledger): every state of the page, and the "Add a transaction" form open, with mistakes, as income, and
+// refused on a locked day. A phone shows one day and a wide screen five; both widths are checked.
+const LEDGER = "ledger?as=admin";
+const onLedger =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a transaction", exact: true }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const openAdd = (page) => page.getByRole("button", { name: "Add a transaction", exact: true }).click();
+// Edit, make Private and remove on the Lynx Ledger: press an entry (going back or ahead until its day is showing, a day at a
+// time on a phone and a week at a time on a wide screen), then use its form. Each state is checked as the admin (Gomez) and
+// as the member (Morticia) where the two see it differently.
+const LEDGER_MEMBER = "ledger?as=member";
+const WAY = {
+	back: /^(Yesterday|Day before|Last week)/,
+	ahead: /^(Tomorrow|Day after|Next week)/,
+};
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Press the entry whose button starts "Edit <name>" or "View <name>", moving the days until it shows. */
+const pressEntry =
+	(name, way = "ahead", day = undefined) =>
+	async (page) => {
+		// eslint-disable-next-line security/detect-non-literal-regexp -- the name is escaped
+		const entry = page.getByRole("button", { name: new RegExp(`^(Edit|View) ${escapeRe(name)}`) }).first();
+		if (day !== undefined) {
+			await page.getByLabel("Pick a day").fill(day);
+			await page.getByRole("button", { name: "Show this day" }).click();
+		}
+		for (let step = 0; step < 14; step += 1) {
+			if (await entry.isVisible()) break;
+			await page
+				.getByRole("button", { name: way === "back" ? WAY.back : WAY.ahead })
+				.first()
+				.click();
+		}
+		await entry.click();
+	};
+const formTitle = (title) => (page) =>
+	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
+const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
+const ledgerEdits = () => [
+	{
+		name: "ledger: edit a Planned transaction",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(pressEntry("Pugsley's school trip"), formTitle(/^Edit transaction: Pugsley/)),
+	},
+	{
+		name: "ledger: edit a Pending bank charge (no Remove, and why)",
+		path: LEDGER,
+		run: onLedger(
+			pressEntry("The Raven's Roost", "back"),
+			formTitle(/^Edit transaction: The Raven/),
+			seeText(/can't be removed/),
+		),
+	},
+	{
+		name: "ledger: edit income (no envelope)",
+		path: LEDGER_MEMBER,
+		run: onLedger(
+			pressEntry("Morticia's commission", "ahead", "2027-01-08"),
+			formTitle(/^Edit transaction: Morticia/),
+			seeText("Income has no envelope."),
+		),
+	},
+	{
+		name: "ledger: set Posted by hand, Saved with Undo",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Lurch Hardware"),
+			(p) => p.getByLabel("Status").selectOption("posted"),
+			press("Save changes"),
+			seeText(/It locks once the bank confirms it/),
+			(p) => p.getByRole("button", { name: "Undo editing Lurch Hardware" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: edit with mistakes, one summary and the first field marked",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Lurch Hardware"),
+			(p) => p.getByLabel("Amount").fill("abc"),
+			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
+			press("Save changes"),
+			seeText(/^Nothing was saved/),
+		),
+	},
+	{
+		name: "ledger: edit a locked day is refused",
+		path: LEDGER,
+		run: onLedger(
+			pressEntry("Lurch Hardware"),
+			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
+			press("Save changes"),
+			seeText(/is posted and locked/),
+		),
+	},
+	{
+		name: "ledger: a locked bank charge, read-only, Private on its own (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			formTitle("Graveside Grocer"),
+			seeText(/Locked\./),
+			(p) => p.getByRole("checkbox", { name: "Private" }).check(),
+			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
+			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a Friday purchase the bank posted on Wednesday says so, in the entry and in its form",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			async (p) => {
+				await p.getByLabel("Pick a day").fill("2026-11-27");
+				await p.getByRole("button", { name: "Show this day" }).click();
+			},
+			(p) => p.getByText("Posted Wed Dec 2").first().waitFor({ timeout: 5_000 }),
+			async (p) => {
+				await p.getByRole("button", { name: /^View Graveside Grocer.*\$112\.40/ }).click();
+			},
+			(p) => p.getByText("Bank posted it").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a locked Venmo that needs a note keeps the note open (the member)",
+		path: LEDGER_MEMBER,
+		run: onLedger(
+			pressEntry("Venmo", "back"),
+			(p) => p.getByLabel("What is it?").waitFor({ timeout: 5_000 }),
+			(p) => p.getByLabel("What is it?").fill("Venmo - birthday cake"),
+			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
+			seeText(/It no longer needs a note/),
+		),
+	},
+	{
+		name: "ledger: your own Private transaction (the member)",
+		path: LEDGER_MEMBER,
+		run: onLedger(pressEntry("Birthday present for Gomez"), (p) =>
+			p.getByRole("checkbox", { name: "Private" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: someone else's Private transaction, read-only (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Private transaction"),
+			formTitle("Private transaction"),
+			seeText(/Only Morticia can undo it/),
+		),
+	},
+	{
+		name: "ledger: Remove asks first",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(pressEntry("Gloom Coffee"), press("Remove this transaction"), (p) =>
+			p.getByRole("group", { name: /^Remove Gloom Coffee/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: removed, with Undo",
+		path: LEDGER,
+		run: onLedger(
+			pressEntry("Gloom Coffee"),
+			press("Remove this transaction"),
+			press("Yes, remove it"),
+			(p) => p.getByRole("button", { name: "Undo removing Gloom Coffee" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+];
+interactions.push(
+	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
+	{
+		name: "ledger: Add with mistakes on every field",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
+			press("Add transaction"),
+			(p) => p.getByText(/^Nothing was added/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Add income (the envelope is off)",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
+			(p) => p.getByText("Income has no envelope.").waitFor(),
+		),
+	},
+	{
+		name: "ledger: Add a locked day is refused",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("What is it?").fill("coffee"),
+			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
+			press("Add transaction"),
+			(p) =>
+				p
+					.getByText(/is posted and locked/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: added, with Undo",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("What is it?").fill("tea"),
+			press("Add transaction"),
+			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	...ledgerEdits(),
+	{ name: "ledger: Danger zone jump", path: LEDGER, run: onLedger(press("Danger zone")) },
+	{
+		name: "ledger: error, Try again",
+		path: `${LEDGER}&mock=error`,
+		run: async (p) => {
+			await p.getByRole("button", { name: "Try again" }).click();
+			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -643,6 +881,14 @@ const result = await runA11yChecks({
 		"emergency?as=admin",
 		"emergency?mock=error",
 		"emergency?mock=loading",
+		LEDGER,
+		`${LEDGER}&mock=red`,
+		`${LEDGER}&mock=clear`,
+		`${LEDGER}&mock=stale`,
+		`${LEDGER}&mock=empty`,
+		`${LEDGER}&mock=loading`,
+		`${LEDGER}&mock=error`,
+		"ledger",
 		"some/unknown/page",
 	],
 	forcedPages: [
@@ -662,6 +908,10 @@ const result = await runA11yChecks({
 		"help",
 		"help?mock=error",
 		"emergency",
+		LEDGER,
+		`${LEDGER}&mock=red`,
+		`${LEDGER}&mock=stale`,
+		"ledger",
 	],
 	interactions,
 	inlineLinks: "main p",

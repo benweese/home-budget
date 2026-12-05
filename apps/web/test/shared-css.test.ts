@@ -20,7 +20,8 @@ describe("cards", () => {
 		expect(card).toContain("background: var(--hb-color-surface-raised)");
 		expect(card).toContain("border: 1px solid var(--hb-color-border)");
 		expect(card).toContain("border-radius: var(--hb-radius-card)");
-		expect(card).toContain("padding: var(--hb-gutter)");
+		// The outline takes 1px of width, so the padding gives 1px back (the largest-text column check).
+		expect(card).toContain("padding: calc(var(--hb-gutter) - 1px)");
 	});
 
 	it("a form card stops at 40rem", () => {
