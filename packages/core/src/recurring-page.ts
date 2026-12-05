@@ -793,17 +793,21 @@ export function planWords(plan: RecurringPlan): string {
 // End and remove
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Ending an item: the last day it falls on. The row stays, so the past keeps its rule. */
+/** Ending an item: the last day it falls on, or `null` for no last day. The row stays, so the past keeps its rule. */
 export interface RecurringEndRequest {
 	readonly id: string;
 	readonly basis: string;
-	readonly on: IsoDate;
+	readonly on: IsoDate | null;
 }
 
 export type RecurringEndCheck =
 	| {
 			readonly ok: true;
-			readonly plan: { readonly id: string; readonly before: RecurringFields; readonly endOn: IsoDate };
+			readonly plan: {
+				readonly id: string;
+				readonly before: RecurringFields;
+				readonly endOn: IsoDate | null;
+			};
 			readonly same: boolean;
 			readonly warnings: readonly string[];
 	  }
@@ -811,7 +815,10 @@ export type RecurringEndCheck =
 	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
-/** Whether an item may end on a day: not before it starts, and a real day in the calendar's range. */
+/**
+ * Whether an item may end on a day: not before it starts, and a real day in the calendar's range. `on: null` clears the last day (so
+ * a mistaken End can be undone), unless the item would then run at the same time as another item with its name.
+ */
 export function recurringEndCheck(
 	snapshot: RecurringSnapshot,
 	request: RecurringEndRequest,
@@ -821,10 +828,25 @@ export function recurringEndCheck(
 	if (request.basis !== recurringBasis(current)) {
 		return { ok: false, kind: "stale", message: RECURRING_STALE_WORDS };
 	}
-	if (!inRange(request.on)) {
+	if (request.on === null) {
+		const key = canonicalKey(current.name);
+		const twin = snapshot.items.find(
+			(other) =>
+				other.id !== current.id &&
+				key !== "" &&
+				canonicalKey(other.name) === key &&
+				compareDates(current.schedule.start, lastDayOf(other.schedule)) <= 0,
+		);
+		if (twin !== undefined) {
+			return {
+				ok: false,
+				kind: "refused",
+				message: `Without a last day it would run at the same time as another item named "${twin.name}" (from ${dayWithYear(twin.schedule.start)}). Change a name, or end that one first.`,
+			};
+		}
+	} else if (!inRange(request.on)) {
 		return { ok: false, kind: "refused", message: "Pick an end day from 2000 through 2100." };
-	}
-	if (compareDates(request.on, current.schedule.start) < 0) {
+	} else if (compareDates(request.on, current.schedule.start) < 0) {
 		return {
 			ok: false,
 			kind: "refused",
@@ -835,7 +857,7 @@ export function recurringEndCheck(
 	return {
 		ok: true,
 		plan: { id: current.id, before: restOf(current), endOn: request.on },
-		same: current.schedule.end === request.on,
+		same: (current.schedule.end ?? null) === request.on,
 		warnings,
 	};
 }

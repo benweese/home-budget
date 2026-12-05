@@ -87,17 +87,17 @@ export const recurringSaveBodySchema: z.ZodType<RecurringSaveBody> = z.strictObj
 	schedule: recurringScheduleSchema,
 });
 
-/** Ending an item: the row is named in the path. */
+/** Ending an item: the row is named in the path. `on: null` clears the last day (no end). */
 export interface RecurringEndBody {
 	readonly requestId: string;
 	readonly basis: string;
-	readonly on: IsoDate;
+	readonly on: IsoDate | null;
 }
 
 export const recurringEndBodySchema: z.ZodType<RecurringEndBody> = z.strictObject({
 	requestId: z.string().min(1).max(100),
 	basis: z.string().min(1).max(500),
-	on: day,
+	on: day.nullable(),
 });
 
 /** Removing an item: the row is named in the path. */
@@ -165,13 +165,14 @@ export const recurringSaveResultSchema: z.ZodType<RecurringSaveResult> = z.union
 ]);
 
 export type RecurringEndResult =
-	| { readonly kind: "ended"; readonly on: IsoDate; readonly same: boolean }
+	/** `on` is the last day now, or null when the item has no last day. */
+	| { readonly kind: "ended"; readonly on: IsoDate | null; readonly same: boolean }
 	| { readonly kind: "refused"; readonly message: string }
 	| { readonly kind: "stale"; readonly message: string }
 	| { readonly kind: "gone"; readonly message: string };
 
 export const recurringEndResultSchema: z.ZodType<RecurringEndResult> = z.union([
-	z.object({ kind: z.literal("ended"), on: day, same: z.boolean() }),
+	z.object({ kind: z.literal("ended"), on: day.nullable(), same: z.boolean() }),
 	z.object({ kind: z.literal("refused"), message: z.string() }),
 	z.object({ kind: z.literal("stale"), message: z.string() }),
 	z.object({ kind: z.literal("gone"), message: z.string() }),

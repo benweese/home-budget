@@ -482,6 +482,9 @@ describe("the Recurring items page on the wire", () => {
 		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: "soon" }).success).toBe(
 			false,
 		);
+		// No last day is `null`, never a missing field or an empty string.
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: null }).success).toBe(true);
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: "" }).success).toBe(false);
 		expect(recurringEndBodySchema.safeParse({ requestId: "r2", on: "2026-12-31" }).success).toBe(false);
 		expect(recurringRemoveBodySchema.safeParse({ requestId: "r2", basis: "[1]" }).success).toBe(true);
 		expect(recurringRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(false);
@@ -521,6 +524,7 @@ describe("the Recurring items page on the wire", () => {
 		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: "2026-12-31", same: false }).success).toBe(
 			true,
 		);
+		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: null, same: false }).success).toBe(true);
 		expect(recurringEndResultSchema.safeParse({ kind: "refused", message: "No." }).success).toBe(true);
 		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: "2026-12-31" }).success).toBe(false);
 		expect(recurringRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);

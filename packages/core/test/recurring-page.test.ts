@@ -1148,6 +1148,98 @@ describe("recurringEndCheck", () => {
 	});
 });
 
+describe("recurringEndCheck: no last day", () => {
+	const clear = (
+		id: string,
+		record: RecurringRecord,
+		items?: readonly RecurringRecord[],
+	): ReturnType<typeof recurringEndCheck> =>
+		recurringEndCheck(snapshot(items), { id, basis: recurringBasis(record), on: null });
+	const ended = (end: string): RecurringRecord => ({
+		...insurance,
+		schedule: { ...insSchedule, end: d(end) },
+	});
+
+	it("clears a last day, and keeps what the old row was", () => {
+		const record = ended("2026-12-31");
+		const check = clear("r4", record, [record]);
+		expect(check.ok && check.plan).toEqual({
+			id: "r4",
+			before: {
+				name: "Crypt insurance",
+				amountCents: -9_800,
+				kind: "fixed",
+				schedule: { ...insSchedule, end: "2026-12-31" },
+			},
+			endOn: null,
+		});
+		expect(check.ok && check.same).toBe(false);
+		expect(check.ok && check.warnings).toEqual([]);
+	});
+
+	it("knows an item with no last day already has none", () => {
+		const check = clear("r4", insurance);
+		expect(check.ok && check.same).toBe(true);
+		expect(check.ok && check.plan.endOn).toBeNull();
+	});
+
+	it("says gone and stale, and warns about entries that stay", () => {
+		expect(recurringEndCheck(snapshot(), { id: "zz", basis: "[]", on: null })).toMatchObject({
+			ok: false,
+			kind: "gone",
+		});
+		expect(recurringEndCheck(snapshot(), { id: "r4", basis: "[]", on: null })).toEqual({
+			ok: false,
+			kind: "stale",
+			message: RECURRING_STALE_WORDS,
+		});
+		const record = { ...ended("2026-12-31"), entriesAhead: 2 };
+		const check = clear("r4", record, [record]);
+		expect(check.ok && check.warnings).toEqual([
+			"2 entries dated today or later are already tied to this item. They stay where they are.",
+		]);
+	});
+
+	it("refuses to clear the last day of a row a new rule took over from", () => {
+		const check = clear("r5", oldRule);
+		expect(check).toEqual({
+			ok: false,
+			kind: "refused",
+			message:
+				'Without a last day it would run at the same time as another item named "Electric" (from Nov 1, 2026). Change a name, or end that one first.',
+		});
+	});
+
+	it("only counts an item with the same name whose days really meet", () => {
+		const record = ended("2026-12-31");
+		const twin = (name: string, start: string, end?: string): RecurringRecord =>
+			item("t1", {
+				name,
+				schedule: {
+					unit: "month",
+					every: 1,
+					day: 5,
+					start: d(start),
+					shift: "none",
+					...(end === undefined ? {} : { end: d(end) }),
+				},
+			});
+		// Another name: fine. Same name ignoring case and spaces: refused.
+		expect(clear("r4", record, [record, twin("Cobweb", "2026-02-01")]).ok).toBe(true);
+		expect(clear("r4", record, [record, twin("  crypt   INSURANCE ", "2026-02-01")]).ok).toBe(false);
+		// A twin that ended the day before this one starts never meets it; one that ends on its first day does.
+		expect(clear("r4", record, [record, twin("Crypt insurance", "2025-01-01", "2025-12-31")]).ok).toBe(true);
+		expect(clear("r4", record, [record, twin("Crypt insurance", "2025-01-01", "2026-01-01")]).ok).toBe(false);
+		// A twin that starts long after this one still meets an item with no end.
+		expect(clear("r4", record, [record, twin("Crypt insurance", "2100-12-31")]).ok).toBe(false);
+		// An item is never its own twin.
+		expect(clear("r4", record, [record]).ok).toBe(true);
+		// Two blank names are not "the same name": that is a problem of its own, not this check's.
+		const blank = { ...record, name: "  " };
+		expect(clear("r4", blank, [blank, twin(" ", "2026-02-01")]).ok).toBe(true);
+	});
+});
+
 describe("recurringRemoveCheck", () => {
 	it("keeps what the row was, and warns about entries that stay", () => {
 		const ok = recurringRemoveCheck(snapshot(), { id: "r3", basis: recurringBasis(setAside) });
