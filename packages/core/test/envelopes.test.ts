@@ -285,6 +285,18 @@ describe("envelopeSummaryIn (the indexed read)", () => {
 		expect(checked).toBe(envelopes.length * 24 * 4);
 	});
 
+	it("reads the eight-day bridge week whole, from its Monday to the Monday before the Tuesday weeks", () => {
+		const entries = [
+			charge("2026-11-15", 100, "snacks"), // the Sunday before the bridge week
+			charge("2026-11-16", 200, "snacks"), // its first day
+			charge("2026-11-23", 400, "snacks"), // its last day
+			charge("2026-11-24", 800, "snacks"), // the first Tuesday week
+		];
+		const index = entriesByDate(entries);
+		expect(envelopeSummaryIn(snacks, d("2026-11-20"), d("2026-12-03"), index, [], all)?.spent).toBe(600);
+		expect(envelopeSummary(snacks, d("2026-11-20"), d("2026-12-03"), entries, [], all)?.spent).toBe(600);
+	});
+
 	it("counts a move made today but not one made tomorrow", () => {
 		const index = entriesByDate([]);
 		const made = (madeOn: string) =>

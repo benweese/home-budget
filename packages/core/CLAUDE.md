@@ -67,7 +67,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
-  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
+  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
   and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):

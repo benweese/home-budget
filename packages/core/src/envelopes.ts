@@ -229,7 +229,10 @@ export function envelopeSummary(
 	return summarise(envelope, period, today, entries, moves, envelopes);
 }
 
-/** Entries in date order (the same day keeps its order), for reading the ones in a date range without a full scan. */
+/**
+ * Entries in date order (the same day keeps its order), for reading the ones in a date range without a full scan.
+ * Only {@link entriesByDate} may make one: a hand-built list that isn't in date order gives wrong numbers.
+ */
 export interface EntriesByDate {
 	readonly sorted: readonly EnvelopeEntry[];
 }

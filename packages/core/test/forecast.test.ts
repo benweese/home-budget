@@ -926,10 +926,9 @@ describe("years of history", () => {
 		};
 		const indexed = fastest(() => buildForecast(input({ entries, envelopes })));
 		const scanning = fastest(() => reservesByScanning(entries));
-		// Measured on a laptop: about 3 ms against about 20 ms, and about 430 ms before the dates got cheaper. The bounds
-		// leave a slow runner plenty of room and still catch a return to scanning everything for every period.
+		// Measured on a laptop: about 3 ms against about 20 ms, and about 430 ms before the dates got cheaper. The ratio
+		// leaves a slow runner plenty of room (both sides slow down together) and catches a return to scanning everything.
 		expect(indexed).toBeLessThan(scanning / 2);
-		expect(indexed).toBeLessThan(250);
 	});
 });
 
