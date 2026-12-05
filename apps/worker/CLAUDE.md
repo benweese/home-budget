@@ -117,7 +117,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes and the Aliases page's save / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes, the Aliases page's save / remove and the Recurring items page's save / end / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -231,6 +231,17 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Writes** run core's `aliasFormCheck` on the Worker's own rows (a refusal is a 200 answer, nothing written; an edit of a row that isn't active is `gone`), then persist in one `db.batch` with one audit line (table `aliases`; `before` / `after` hold the fields, `after` also the request id, what was asked and the answer).
   A new row's id is `alias-req-<requestId>` (the guard trigger refuses a second insert, the route answers from the first); a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person, another row or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted. A refusal or `gone` is not kept, so the same id can be pressed again.
 - Tests: `test/api/aliases.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
+
+## Recurring items page (`api/recurring-data.ts`, `api/recurring-writes.ts`, `api/routes/admin.ts`; `docs/recurring-page.md`, MR-124)
+
+- **Routes (Admin only, 403 before the body is read):** `GET /api/recurring/snapshot` → core's `RecurringSnapshot` (`today` + the active rows, each with `entriesAhead` and, for the mortgage set-aside, `setAside`; parsed through `recurringSnapshotSchema` on the way out),
+  `POST /api/recurring` (body `RecurringSaveBody`; `id` + `basis` = change that row) → `saved` (`created` | `edited` | `changed` + `endedOn` | `same`) | `refused` | `stale` | `gone`,
+  `POST /api/recurring/:id/end` (`{ requestId, basis, on }`) → `ended` | `refused` | `stale` | `gone`, `POST /api/recurring/:id/remove` (`{ requestId, basis }`) → `removed` | `stale` | `gone`. The route table is `access.ts`'s `API_ROUTES`.
+- **One loader** (`loadRecurringSnapshot`) feeds the read and the write's re-check. `entriesAhead` is one grouped count of non-archived entries dated today or later per recurring id (not a query per row).
+- **Core decides, this file persists** (`recurringSaveCheck`, `recurringEndCheck`, `recurringRemoveCheck` on the Worker's own rows; a refusal, `stale` or `gone` is a 200 answer with nothing written). A rule change (new amount, schedule, shift or paycheck flag on a running item) is one 4-statement `db.batch`: audit line on the old row, `UPDATE end_date` (the day before), `INSERT ... SELECT` of the new row, audit line for the new row (`{ replaces }`). A name, kind or end-only change edits in place.
+- **Stale guard twice:** core compares `basis` (`recurringBasis(fields)`) with the row it read; then every write repeats the comparison in SQL (`rowIs`), so a change landing between the check and the write writes nothing and the route answers `stale`.
+- **Idempotent:** the audit line (table `recurring`) keeps `requestId`, what was asked and the answer; a repeat gets the first answer (`replayRecurring`), another person or other changes under the same id is a 409. A new row's id is `recurring-req-<requestId>` (the no-replace guard trigger fails a second insert, and the whole batch with it). A refusal, `stale` or `gone` is not kept, so the same id can be pressed again. A removal sets `archived_at`; nothing is deleted.
+- Tests: `test/api/recurring.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
 
 ## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
 

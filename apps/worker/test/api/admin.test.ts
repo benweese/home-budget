@@ -302,7 +302,6 @@ describe("the writes that aren't built yet", () => {
 		).first();
 		for (const [method, path] of [
 			["PUT", "/api/settings/cushion"],
-			["POST", "/api/recurring"],
 			["POST", "/api/entries/entry-001/unlock"],
 			["POST", "/api/days/2026-12-01/unlock"],
 			["POST", "/api/simplefin/test"],

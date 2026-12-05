@@ -7,11 +7,16 @@
  */
 
 import {
+	RECURRING_STALE_WORDS,
 	aliasFormCheck,
 	isLocked,
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
+	recurringEndCheck,
+	recurringRemoveCheck,
+	recurringSaveCheck,
+	type RecurringSaveRequest,
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
@@ -22,11 +27,21 @@ import {
 	aliasesSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	recurringEndBodySchema,
+	recurringEndResultSchema,
+	recurringRemoveBodySchema,
+	recurringRemoveResultSchema,
+	recurringSaveBodySchema,
+	recurringSaveResultSchema,
+	recurringSnapshotSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
 	type AliasRemoveResult,
 	type AliasSaveResult,
 	type ReconcileActionResult,
+	type RecurringEndResult,
+	type RecurringRemoveResult,
+	type RecurringSaveResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
 	type SimplefinStatus,
@@ -45,6 +60,16 @@ import {
 	replayAlias,
 } from "../alias-writes.ts";
 import { requireAdmin } from "../auth.ts";
+import { loadRecurringSnapshot } from "../recurring-data.ts";
+import {
+	persistItemEdit,
+	persistItemEnd,
+	persistItemRemove,
+	persistNewItem,
+	persistRuleChange,
+	recurringIdFor,
+	replayRecurring,
+} from "../recurring-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
@@ -292,6 +317,204 @@ export const adminRoutes = new Hono<AppEnv>()
 			})),
 		});
 	})
+
+	// The Recurring items page's data (MR-124): today and the active items, each with the entries tied to it and whether it is the
+	// mortgage set-aside. Checked on the way out against the wire schema the page parses.
+	.get("/recurring/snapshot", requireAdmin("recurring"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadRecurringSnapshot(c.get("db"), c.get("clock"));
+		return c.json(recurringSnapshotSchema.parse(snapshot));
+	})
+
+	// Save an item (no `id` = a new one). Admin only (checked before the body is read). Core's check runs again on the Worker's own
+	// rows: a refusal is a 200 answer with core's words and writes nothing; an item that isn't there is `gone`, and one that changed
+	// since the page read it is `stale`. A new amount, schedule or paycheck flag on a running item ends the old row the day before
+	// and starts a new one; a name, kind or end day is edited in place. A repeat of the request id gets the first answer and writes
+	// once; the same id with other changes is a 409.
+	.post(
+		"/recurring",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("json", recurringSaveBodySchema),
+		async (c) => {
+			const { requestId, ...body } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const s = body.schedule;
+			// What was asked, in a fixed field order: a repeat must match it exactly.
+			const request = JSON.stringify([
+				"save",
+				body.id ?? null,
+				body.basis ?? null,
+				body.name,
+				body.amountCents,
+				body.kind,
+				body.paycheck ?? null,
+				s.unit,
+				s.every,
+				s.unit === "week" ? s.weekday : s.day,
+				s.start,
+				s.end ?? null,
+				s.shift,
+			]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringSaveResultSchema);
+			if (first !== undefined) return c.json(first);
+
+			const snapshot = await loadRecurringSnapshot(db, clock);
+			const asked: RecurringSaveRequest = body;
+			const checked = recurringSaveCheck(snapshot, asked);
+			if (!checked.ok) {
+				const answer: RecurringSaveResult =
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const { plan } = checked;
+			const write = { requestId, request, viewer, clock };
+			const again = async () => {
+				const raced = await replayRecurring(db, requestId, viewer, request, recurringSaveResultSchema);
+				return raced === undefined ? undefined : c.json(raced);
+			};
+			const changedUnderYou = async () => {
+				const raced = await again();
+				if (raced !== undefined) return raced;
+				const stale: RecurringSaveResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+				return c.json(stale);
+			};
+
+			if (plan.kind === "same") {
+				const same: RecurringSaveResult = { kind: "saved", id: plan.id, change: "same" };
+				return c.json(same);
+			}
+			if (plan.kind === "create") {
+				const created: RecurringSaveResult = {
+					kind: "saved",
+					id: recurringIdFor(requestId),
+					change: "created",
+				};
+				try {
+					await persistNewItem(db, { ...write, fields: plan.fields, answer: created });
+					return c.json(created);
+				} catch (error) {
+					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+					const raced = await again();
+					if (raced === undefined) throw error;
+					return raced;
+				}
+			}
+			if (plan.kind === "edit") {
+				const edited: RecurringSaveResult = { kind: "saved", id: plan.id, change: "edited" };
+				const done = await persistItemEdit(db, {
+					...write,
+					id: plan.id,
+					before: plan.before,
+					fields: plan.fields,
+					answer: edited,
+				});
+				return done ? c.json(edited) : changedUnderYou();
+			}
+			const changed: RecurringSaveResult = {
+				kind: "saved",
+				id: recurringIdFor(requestId),
+				change: "changed",
+				endedOn: plan.endOn,
+			};
+			try {
+				const done = await persistRuleChange(db, {
+					...write,
+					id: plan.id,
+					before: plan.before,
+					endOn: plan.endOn,
+					fields: plan.fields,
+					answer: changed,
+				});
+				return done ? c.json(changed) : await changedUnderYou();
+			} catch (error) {
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+		},
+	)
+
+	// End an item on a day: the row stays (the past keeps its rule), and nothing after that day falls. Same request-id rules as a save.
+	.post(
+		"/recurring/:id/end",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", recurringEndBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, on } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["end", id, basis, on]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringEndResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = recurringEndCheck(await loadRecurringSnapshot(db, clock), { id, basis, on });
+			if (!checked.ok) {
+				const answer: RecurringEndResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const ended: RecurringEndResult = { kind: "ended", on, same: checked.same };
+			if (checked.same) return c.json(ended);
+			const done = await persistItemEnd(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.plan.before,
+				endOn: on,
+				answer: ended,
+			});
+			if (done) return c.json(ended);
+			const raced = await replayRecurring(db, requestId, viewer, request, recurringEndResultSchema);
+			const stale: RecurringEndResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Remove an item: it is archived (it leaves the list and the forecast), never deleted. Same request-id rules as a save.
+	.post(
+		"/recurring/:id/remove",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", recurringRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["remove", id, basis]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = recurringRemoveCheck(await loadRecurringSnapshot(db, clock), { id, basis });
+			if (!checked.ok) {
+				const answer: RecurringRemoveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const removed: RecurringRemoveResult = { kind: "removed" };
+			const done = await persistItemRemove(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.before,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayRecurring(db, requestId, viewer, request, recurringRemoveResultSchema);
+			const stale: RecurringRemoveResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
 
 	.get("/aliases", requireAdmin("aliases"), validate("query", emptyQuery), async (c) => {
 		const rows = await c
