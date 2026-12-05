@@ -3,10 +3,13 @@ import {
 	aliasRowProblems,
 	cardLast4,
 	debitMerchant,
+	debitMonthDay,
 	matchLine,
 	matchWords,
 	movementRowProblems,
 	overlappingMatches,
+	parseIsoDate,
+	purchaseDate,
 	virtualCardMerchant,
 	wordsMatch,
 	type AliasRow,
@@ -36,6 +39,7 @@ const movements: MovementRow[] = [
 	{ match: "overdraft protection", moneyIn: "savings in", moneyOut: "savings out" },
 	{ match: "Coffin Cash", moneyOut: "allowance", personId: "pugsley" },
 ];
+const d = parseIsoDate;
 const read = (text: string, cents = -1_000) => matchLine(text, cents, aliases, movements, words);
 
 describe("matchWords", () => {
@@ -228,5 +232,44 @@ describe("table problems", () => {
 		expect(
 			overlappingMatches(aliases, [...movements, { match: "graveside", moneyOut: "hobby transfer" }]),
 		).toEqual(["graveside"]);
+	});
+});
+
+describe("debitMonthDay and purchaseDate", () => {
+	it("reads the month and day after a debit lead", () => {
+		expect(debitMonthDay("Purchase authorized on 12/05 Hemlock & Co Gloomsville NJ", words)).toEqual({
+			month: 12,
+			day: 5,
+		});
+		expect(debitMonthDay("Recurring payment authorized on 1/9 Crypt Insurance", words)).toEqual({
+			month: 1,
+			day: 9,
+		});
+		expect(debitMonthDay("Refund Purchase authorized on 12/05 Hemlock", words)).toBeUndefined();
+		expect(debitMonthDay("Purchase authorized on Hemlock", words)).toBeUndefined();
+		expect(debitMonthDay("Purchase authorized on 123/05 Hemlock", words)).toBeUndefined();
+		expect(debitMonthDay("Purchase authorized on 12/05/26 Hemlock", words)).toBeUndefined();
+		expect(
+			debitMonthDay("12/05 Hemlock", { ...words, debitLeads: ["Purchase authorized on", " "] }),
+		).toBeUndefined();
+		expect(debitMonthDay("NIGHTSHADE HOLDINGS DIVIDEND", words)).toBeUndefined();
+	});
+
+	it("takes the posted year, or the year before when that would be after the posted day", () => {
+		expect(purchaseDate("Purchase authorized on 12/05 Hemlock", d("2026-12-07"), words)).toBe("2026-12-05");
+		expect(purchaseDate("Purchase authorized on 12/31 Hemlock", d("2027-01-04"), words)).toBe("2026-12-31");
+		expect(purchaseDate("Purchase authorized on 01/04 Hemlock", d("2027-01-04"), words)).toBe("2027-01-04");
+	});
+
+	it("is undefined for a day that doesn't exist that year, or no debit lead", () => {
+		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2028-03-01"), words)).toBe("2028-02-29");
+		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2027-03-01"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2027-01-05"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2029-01-05"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 13/01 Hemlock", d("2026-12-07"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 00/01 Hemlock", d("2026-12-07"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 11/31 Hemlock", d("2026-12-07"), words)).toBeUndefined();
+		expect(purchaseDate("Purchase authorized on 12/00 Hemlock", d("2026-12-07"), words)).toBeUndefined();
+		expect(purchaseDate("Coffee", d("2026-12-07"), words)).toBeUndefined();
 	});
 });

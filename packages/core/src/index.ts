@@ -217,6 +217,7 @@ export {
 	movementFor,
 	movementRowProblems,
 	overlappingMatches,
+	purchaseDate,
 	virtualCardMerchant,
 	wordsMatch,
 	type AliasRow,
@@ -260,7 +261,6 @@ export {
 	isPaycheck,
 	placementDates,
 	postingCoveredDays,
-	purchaseDate,
 	spreadPostings,
 	type PlacementItem,
 } from "./placement.ts";

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
-	debitMonthDay,
 	isPaycheck,
 	parseIsoDate,
 	placementDates,
 	postingCoveredDays,
-	purchaseDate,
 	reconcileMatch,
 	RECONCILE_TOLERANCE_DAYS,
 	spreadPostings,
@@ -63,49 +61,10 @@ describe("postingCoveredDays across holiday weekends", () => {
 	});
 });
 
-describe("debitMonthDay and purchaseDate", () => {
-	it("reads the month and day after a debit lead", () => {
-		expect(debitMonthDay("Purchase authorized on 12/05 Hemlock & Co Gloomsville NJ", words)).toEqual({
-			month: 12,
-			day: 5,
-		});
-		expect(debitMonthDay("Recurring payment authorized on 1/9 Crypt Insurance", words)).toEqual({
-			month: 1,
-			day: 9,
-		});
-		expect(debitMonthDay("Refund Purchase authorized on 12/05 Hemlock", words)).toBeUndefined();
-		expect(debitMonthDay("Purchase authorized on Hemlock", words)).toBeUndefined();
-		expect(debitMonthDay("Purchase authorized on 123/05 Hemlock", words)).toBeUndefined();
-		expect(debitMonthDay("Purchase authorized on 12/05/26 Hemlock", words)).toBeUndefined();
-		expect(
-			debitMonthDay("12/05 Hemlock", { ...words, debitLeads: ["Purchase authorized on", " "] }),
-		).toBeUndefined();
-		expect(debitMonthDay("NIGHTSHADE HOLDINGS DIVIDEND", words)).toBeUndefined();
-	});
-
-	it("takes the posted year, or the year before when that would be after the posted day", () => {
-		expect(purchaseDate("Purchase authorized on 12/05 Hemlock", d("2026-12-07"), words)).toBe("2026-12-05");
-		expect(purchaseDate("Purchase authorized on 12/31 Hemlock", d("2027-01-04"), words)).toBe("2026-12-31");
-		expect(purchaseDate("Purchase authorized on 01/04 Hemlock", d("2027-01-04"), words)).toBe("2027-01-04");
-	});
-
-	it("is undefined for a day that doesn't exist that year, or no debit lead", () => {
-		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2028-03-01"), words)).toBe("2028-02-29");
-		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2027-03-01"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2027-01-05"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 02/29 Hemlock", d("2029-01-05"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 13/01 Hemlock", d("2026-12-07"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 00/01 Hemlock", d("2026-12-07"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 11/31 Hemlock", d("2026-12-07"), words)).toBeUndefined();
-		expect(purchaseDate("Purchase authorized on 12/00 Hemlock", d("2026-12-07"), words)).toBeUndefined();
-		expect(purchaseDate("Coffee", d("2026-12-07"), words)).toBeUndefined();
-	});
-});
-
 describe("spreadPostings", () => {
 	it("spreads a Monday's postings by count over Sat / Sun / Mon in the bank's order, extras first", () => {
 		const seven = ["a", "b", "c", "d", "e", "f", "g"].map((id) => item(id, "2026-12-07"));
-		expect(days(spreadPostings(seven, new Set(), words))).toEqual([
+		expect(days(spreadPostings(seven, new Set()))).toEqual([
 			"2026-12-05",
 			"2026-12-05",
 			"2026-12-05",
@@ -114,7 +73,7 @@ describe("spreadPostings", () => {
 			"2026-12-07",
 			"2026-12-07",
 		]);
-		const two = spreadPostings([item("a", "2026-12-07"), item("b", "2026-12-07")], new Set(), words);
+		const two = spreadPostings([item("a", "2026-12-07"), item("b", "2026-12-07")], new Set());
 		expect(days(two)).toEqual(["2026-12-05", "2026-12-06"]);
 	});
 
@@ -122,7 +81,6 @@ describe("spreadPostings", () => {
 		const r = spreadPostings(
 			[item("a", "2026-12-07"), item("pay", "2026-12-07"), item("b", "2026-12-07"), item("w", "2026-12-09")],
 			new Set(["pay"]),
-			words,
 		);
 		expect(Object.fromEntries(r)).toEqual({
 			a: "2026-12-05",
@@ -132,7 +90,7 @@ describe("spreadPostings", () => {
 		});
 	});
 
-	it("a card line bought in another envelope week goes on its purchase day", () => {
+	it("a card line stays on the bank's posted day, whatever purchase day it says, in the same or another envelope week", () => {
 		// Tue Jan 19, 2027 covers Sat 16 – Tue 19; envelope weeks run Tue Jan 12 – Mon Jan 18, then from Tue 19.
 		const r = spreadPostings(
 			[
@@ -143,18 +101,19 @@ describe("spreadPostings", () => {
 				item("wed", "2027-01-20", "Purchase authorized on 01/18 Hemlock"),
 				item("same", "2027-01-21", "Purchase authorized on 01/19 Hemlock"),
 				item("keep", "2027-01-20", "Purchase authorized on 01/18 Hemlock"),
+				item("long", "2027-01-21", "Purchase authorized on 12/30 Hemlock"),
 			],
 			new Set(["keep"]),
-			words,
 		);
 		expect(Object.fromEntries(r)).toEqual({
 			sat: "2027-01-16",
 			sun: "2027-01-17",
 			mon: "2027-01-18",
-			tue: "2027-01-17",
-			wed: "2027-01-18",
+			tue: "2027-01-19",
+			wed: "2027-01-20",
 			same: "2027-01-21",
 			keep: "2027-01-20",
+			long: "2027-01-21",
 		});
 	});
 });
@@ -205,6 +164,7 @@ describe("placementDates", () => {
 			bank("miss", -700, "Tea", "2026-12-07"),
 			bank("pend", -300, "Cake"),
 			{ ...bank("pend-dated", -400, "Pie", "2026-12-07"), pending: true },
+			{ ...bank("undated", -450, "Bun"), pending: false },
 			bank("old", -600, "Scones", "2026-11-20"),
 		];
 		const r = reconcileMatch(
@@ -219,7 +179,7 @@ describe("placementDates", () => {
 		);
 		expect(r.amountDiffers).toHaveLength(1);
 		expect(r.matched.map((p) => p.bank.id)).toEqual(["m"]);
-		expect(Object.fromEntries(placementDates(items, r, paycheckWords, words))).toEqual({
+		expect(Object.fromEntries(placementDates(items, r, paycheckWords))).toEqual({
 			m: "2026-12-05",
 			diff: "2026-12-06",
 			miss: "2026-12-07",
@@ -244,7 +204,7 @@ describe("placementDates", () => {
 			window,
 			ctx,
 		);
-		expect(Object.fromEntries(placementDates(items, r, paycheckWords, words))).toEqual({
+		expect(Object.fromEntries(placementDates(items, r, paycheckWords))).toEqual({
 			s1: "2026-12-07",
 			s2: "2026-12-07",
 			pay: "2026-12-07",
@@ -268,11 +228,24 @@ describe("placementDates", () => {
 			ctx,
 		);
 		expect(r.matched.map((p) => p.how)).toEqual(["exact", "amount"]);
-		expect(Object.fromEntries(placementDates(items, r, paycheckWords, words))).toEqual({
+		expect(Object.fromEntries(placementDates(items, r, paycheckWords))).toEqual({
 			miss: "2026-12-05",
 			m: "2026-12-05",
 			atm: "2026-12-06",
 			cake: "2026-12-07",
 		});
+	});
+
+	it("a card line bought in an earlier envelope week still goes on the bank's posted day", () => {
+		// Bought Mon Dec 7 (last day of the week that began Tue Dec 1), posted Wed Dec 9 (the next week).
+		const items = [
+			bank("b", -900, "Purchase authorized on 12/07 Hemlock & Co Gloomsville NJ Card 1313", "2026-12-09"),
+		];
+		const r = reconcileMatch(items, [], window, ctx);
+		expect(r.missing.map((b) => b.id)).toEqual(["b"]);
+		expect(Object.fromEntries(placementDates(items, r, paycheckWords))).toEqual({ b: "2026-12-09" });
+		const matched = reconcileMatch(items, [entry("e", "2026-12-07", -900, "Hemlock")], window, ctx);
+		expect(matched.matched.map((p) => p.bank.id)).toEqual(["b"]);
+		expect(Object.fromEntries(placementDates(items, matched, paycheckWords))).toEqual({ b: "2026-12-09" });
 	});
 });

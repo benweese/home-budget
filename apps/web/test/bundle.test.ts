@@ -71,3 +71,22 @@ describe("the local login is in the local build and in no other", () => {
 		expect(text.includes("X-Server-Now"), "X-Server-Now").toBe(false);
 	}, 120_000);
 });
+
+/**
+ * The default (mock) build is the PUBLIC demo: `config:generate --mode public-demo` serves it to strangers with no Worker
+ * behind it. So it must hold the made-up household and nothing that points at a real person or a login. The deployed
+ * site is checked the same way from outside (`npm run security:check:public`, scripts/public-demo-check-lib.ts).
+ */
+describe("the default build is safe to show to anyone", () => {
+	it("has no email address, no Cloudflare Access address, cookie or token header, and the demo's own words", async () => {
+		delete process.env.VITE_DATA_SOURCE;
+		delete process.env.VITE_LOCAL_LOGIN;
+		const text = await bundleText("production");
+		expect(text.match(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}\.[A-Za-z]{2,24}/)?.at(0)).toBeUndefined();
+		for (const word of ["cloudflareaccess", "CF_Authorization", "Cf-Access-Jwt-Assertion", "cdn-cgi/access"])
+			expect(text.toLowerCase().includes(word.toLowerCase()), word).toBe(false);
+		expect(text.includes("Demo data"), "Demo data").toBe(true);
+		// It never reads household data from a server: the one address it asks about is the health line in the footer.
+		expect(text.replaceAll("/api/health", "").includes("/api/"), "/api/").toBe(false);
+	}, 120_000);
+});
