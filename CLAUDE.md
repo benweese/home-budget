@@ -35,5 +35,5 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 ## Layout
 
 - `packages/core` — pure money rules · `packages/mocks` — the Addams household · `packages/ui-tokens` — tokens +
-  base styles · `apps/worker` — Worker + API · `apps/web` — Preact front end · `docs` — docs site · `scripts/` —
+  base styles · `apps/worker` — Worker + API · `apps/web` — Preact front end · `apps/landing` — the script-free landing page · `docs` — docs site · `scripts/` —
   shared accessibility + CSP checks, `security-check` (the deployed-site check), and `scripts/import` (the one-time history import: `docs/import.md`). Each has its own CLAUDE.md where useful.

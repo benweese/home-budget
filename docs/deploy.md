@@ -322,6 +322,48 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 - Search engines may index it (no `noindex` is sent, except on `/gallery`). To stop that, add `X-Robots-Tag: noindex` to `/*` in
   `apps/web/public/_headers` (the production app is behind Access anyway).
 
+## Landing page
+
+The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is two static pages, the front door and a 404, with no script
+and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
+holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
+
+Use `<demo address>` for the demo's address and `<bare domain>` for your domain. Run these on your own computer, from the
+repository root.
+
+1. Build it with the demo's address. The page links to the demo, and a public repository can't carry that address, so the
+   deploy build refuses to run without it:
+
+   ```sh
+   VITE_DEMO_URL=<demo address> npm run landing:build:deploy
+   ```
+
+   The address is `https://` plus a host, nothing after it. A plain `npm run landing:build` uses a placeholder and is for checking only.
+
+2. Check it as a stranger would get it (starts `wrangler dev` on port 8797, or `LANDING_A11Y_PORT`):
+
+   ```sh
+   npm run landing:a11y
+   ```
+
+3. Deploy it:
+
+   ```sh
+   cd apps/landing
+   npx wrangler deploy
+   ```
+
+4. Put the domains on the Worker, in the Cloudflare dashboard: Workers & Pages, `budget-bob-landing`, Domains, add a custom
+   domain for `<bare domain>` and another for `www.<bare domain>`. Cloudflare adds the DNS records itself. If the bare
+   domain has an old redirect to the app (a redirect rule or a Bulk Redirect), remove it first, or it will win.
+
+5. Look at both addresses in a private window. Both should show the page, an address that isn't there should show the 404
+   page with a 404 status, and `/api/health` should be a 404.
+
+Nothing here has been run against a real account: `wrangler dev` serves the files, the config is read by Wrangler, and
+the custom domains on a bare domain are **unconfirmed**. The page says "Early days, built for one household" in words; when
+that stops being true, change it with the FAQ and the plan.
+
 ## Check the deployed site
 
 This asks your own deployed address a few questions as someone who is **not signed in**, and says whether the answers

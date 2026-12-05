@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="theme-color" content="#16181d" />
+		<title>Budget Bob: know if there’s room before you buy it</title>
+		<meta
+			name="description"
+			content="Budget Bob is a calm family cash-flow app. Type what something costs and get a yes, an ask or a no, in plain words, before the card comes out. Try the demo."
+		/>
+		<link rel="icon" type="image/png" sizes="192x192" href="/icons/budget-bob-icon-192.png" />
+		<link rel="apple-touch-icon" href="/icons/budget-bob-icon-180.png" />
+		<link rel="stylesheet" href="/src/landing.css" />
+	</head>
+	<body>
+		<svg class="sprite" aria-hidden="true" focusable="false">
+			<defs>
+				<symbol id="i-yes" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="10" stroke-width="2.4" />
+					<path
+						d="M7 12.5l3.2 3.2L17 8.8"
+						stroke-width="2.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</symbol>
+				<symbol id="i-ask" viewBox="0 0 24 24">
+					<path d="M12 2.8L22 20.5H2z" stroke-width="2.4" stroke-linejoin="round" />
+					<path d="M12 9.5v5" stroke-width="2.6" stroke-linecap="round" />
+					<circle cx="12" cy="17.6" r="1.4" fill="currentColor" stroke="none" />
+				</symbol>
+				<symbol id="i-no" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="10" stroke-width="2.4" />
+					<path d="M8 8l8 8M16 8l-8 8" stroke-width="2.6" stroke-linecap="round" />
+				</symbol>
+				<symbol id="i-info" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="10" stroke-width="2.4" />
+					<path d="M12 11v6" stroke-width="2.6" stroke-linecap="round" />
+					<circle cx="12" cy="7.5" r="1.5" fill="currentColor" stroke="none" />
+				</symbol>
+				<symbol id="i-posted" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" />
+					<path
+						class="tick"
+						d="M7.8 12.4l3 3 5.4-6"
+						stroke-width="2.4"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</symbol>
+				<symbol id="i-pending" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="9.5" stroke-width="2.2" />
+					<path d="M12 6.5V12l3.5 2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+				</symbol>
+				<symbol id="i-planned" viewBox="0 0 24 24">
+					<rect x="3.5" y="5" width="17" height="15.5" rx="3" stroke-width="2.2" stroke-dasharray="3.2 2.6" />
+					<path d="M3.5 10h17" stroke-width="2.2" />
+				</symbol>
+				<symbol id="i-lock" viewBox="0 0 24 24">
+					<rect x="4.5" y="10.5" width="15" height="10" rx="2.5" stroke-width="2.2" />
+					<path d="M8 10.5V8a4 4 0 018 0v2.5" stroke-width="2.2" />
+				</symbol>
+				<symbol id="i-ext" viewBox="0 0 24 24">
+					<path
+						d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</symbol>
+				<symbol id="i-eye" viewBox="0 0 24 24">
+					<path
+						d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"
+						stroke-width="2.2"
+						stroke-linejoin="round"
+					/>
+					<circle cx="12" cy="12" r="3" stroke-width="2.2" />
+				</symbol>
+				<symbol id="i-text" viewBox="0 0 24 24">
+					<path
+						d="M4 18L10 5l6 13M6.3 14h7.4M18 9v9M15 12h6"
+						stroke-width="2.2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</symbol>
+				<symbol id="i-chat" viewBox="0 0 24 24">
+					<path
+						d="M4 5.5h16a1 1 0 011 1V16a1 1 0 01-1 1H10l-5 4v-4H4a1 1 0 01-1-1V6.5a1 1 0 011-1z"
+						stroke-width="2.2"
+						stroke-linejoin="round"
+					/>
+				</symbol>
+				<symbol id="i-arrow" viewBox="0 0 24 24">
+					<path d="M4 12h15M13 6l6 6-6 6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+				</symbol>
+			</defs>
+		</svg>
+		<a class="skip" href="#main">Skip to the content</a>
+
+		<header class="site-header">
+			<div class="wrap bar">
+				<a class="app-name" href="/"
+					><img src="/icons/budget-bob-icon-192.png" alt="" width="40" height="40" /><span
+						>Budget Bob</span
+					></a
+				>
+				<nav aria-label="Page sections">
+					<ul>
+						<li><a href="/#spend">Can I spend this?</a></li>
+						<li><a href="/#week">Your week</a></li>
+						<li><a href="/#why">Why it’s different</a></li>
+						<li><a href="/#demo">Try the demo</a></li>
+					</ul>
+				</nav>
+				<a class="btn" href="%DEMO_URL%">Try the demo</a>
+			</div>
+		</header>
+
+		<main id="main" class="home-main">
+			<section class="hero" aria-labelledby="h-hero">
+				<div class="wrap hero-grid">
+					<div class="hero-copy">
+						<p class="eyebrow">A family budget that answers one question</p>
+						<h1 id="h-hero">Know if there’s room before you buy it.</h1>
+						<p class="lede">
+							Budget Bob is a calm cash-flow app for one household. Type what something costs and get a yes,
+							an ask or a no, in plain words, before the card comes out. No guilt trips, no jargon, no
+							spreadsheet archaeology.
+						</p>
+						<div class="cta-row">
+							<a class="btn big" href="%DEMO_URL%"
+								>Try the demo
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow" /></svg
+							></a>
+							<a class="btn big secondary" href="#spend">See how it answers</a>
+						</div>
+						<p class="notice">
+							<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-info" /></svg
+							><span
+								><strong>Early days.</strong> Budget Bob is built for one household and isn’t taking sign-ups.
+								The demo is open to everyone, runs on a made-up family and saves nothing.</span
+							>
+						</p>
+					</div>
+					<div class="art">
+						<img src="/src/assets/bob-desk.webp" alt="" width="800" height="800" />
+					</div>
+				</div>
+			</section>
+
+			<section class="band" id="spend" aria-labelledby="h-spend">
+				<div class="wrap">
+					<div class="section-head">
+						<p class="eyebrow">Can I spend this?</p>
+						<h2 id="h-spend">Three answers. Always in words.</h2>
+						<p class="lede">
+							Every answer has an icon and a sentence, so it never depends on colour or on guessing. The
+							examples use the made-up Addams household.
+						</p>
+					</div>
+					<div class="verdicts">
+						<article class="card verdict yes" aria-labelledby="v-yes">
+							<h3 id="v-yes">
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Yes, there’s
+								room
+							</h3>
+							<p class="asked">
+								Morticia asked: <strong>Cello strings for Wednesday, <span class="amt">$38.00</span></strong>
+							</p>
+							<dl>
+								<dt>Lowest the balance gets</dt>
+								<dd>$274.85, on Wednesday</dd>
+								<dt>Envelope left after</dt>
+								<dd>$112.00 in Shopping</dd>
+							</dl>
+							<p>Press <strong>Add it</strong> to put it on the list. You can undo it.</p>
+						</article>
+						<article class="card verdict ask" aria-labelledby="v-ask">
+							<h3 id="v-ask">
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-ask" /></svg>Ask Gomez
+								first
+							</h3>
+							<p class="asked">
+								Morticia asked: <strong>A new telescope, <span class="amt">$240.00</span></strong>
+							</p>
+							<dl>
+								<dt>Why</dt>
+								<dd>It only works with money from the mortgage pot.</dd>
+							</dl>
+							<p>Don’t buy yet. There’s a ready-made message to copy and send.</p>
+						</article>
+						<article class="card verdict no" aria-labelledby="v-no">
+							<h3 id="v-no">
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-no" /></svg>No, not right
+								now
+							</h3>
+							<p class="asked">
+								Pugsley asked: <strong>A full chemistry lab, <span class="amt">$480.00</span></strong>
+							</p>
+							<dl>
+								<dt>Why</dt>
+								<dd>The money isn’t there until payday on Thursday.</dd>
+							</dl>
+							<p>It says why and when that changes. It never scolds.</p>
+						</article>
+					</div>
+					<ol class="steps" aria-label="How a check works">
+						<li>
+							<div><strong>Type what it costs</strong>An amount, a few words, and which envelope.</div>
+						</li>
+						<li>
+							<div><strong>Read the answer</strong>Yes, ask or no, with the reason beside it.</div>
+						</li>
+						<li>
+							<div>
+								<strong>Add it, or ask</strong>Checking saves nothing. Adding is one press, and Undo is right
+								there.
+							</div>
+						</li>
+					</ol>
+				</div>
+			</section>
+
+			<section id="week" aria-labelledby="h-week">
+				<div class="wrap">
+					<div class="ledger-intro">
+						<div class="section-head">
+							<p class="eyebrow">The Lynx Ledger</p>
+							<h2 id="h-week">Your week, day by day, with the low point in view.</h2>
+							<p class="lede">
+								The ledger lays out what’s posted, pending and planned, and shows the lowest day ahead. If a
+								day dips under your cushion, or below zero, it says so in words.
+							</p>
+						</div>
+						<ul class="bullets">
+							<li>
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-posted" /></svg
+								><span
+									>Posted, pending and planned are different <em>words</em> with different icons, so you
+									always know what’s real and what’s a forecast.</span
+								>
+							</li>
+							<li>
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock" /></svg
+								><span
+									>Private gifts stay private: the other person sees “Private transaction” and nothing
+									else.</span
+								>
+							</li>
+							<li>
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-planned" /></svg
+								><span>Envelopes reset weekly, so a bad Tuesday doesn’t ruin the month.</span>
+							</li>
+						</ul>
+					</div>
+					<div class="card checking" aria-labelledby="h-checking">
+						<p class="label" id="h-checking">Checking today</p>
+						<p class="big amt">$454.85</p>
+						<p class="tone good">
+							<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Above the
+							$250.00 cushion
+						</p>
+						<p class="small">
+							Lowest day ahead: <strong class="amt">$312.85</strong> on Wednesday. Next payday: Thursday.
+						</p>
+					</div>
+					<ul class="days" aria-label="Days of the week, made-up Addams household">
+						<li>
+							<article class="day" aria-labelledby="d-mon">
+								<div class="day-top">
+									<h3 id="d-mon">Monday</h3>
+									<p class="tags">
+										<span class="tag"
+											><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock" /></svg>Day
+											posted and locked</span
+										>
+									</p>
+								</div>
+								<div class="eod">
+									<p class="eod-label">End of day</p>
+									<p class="eod-amount amt" data-eod-cents="47360">$473.60</p>
+									<p class="tone good">
+										<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Above
+										the cushion
+									</p>
+									<p class="inout">
+										In <span class="in amt">$0.00</span> · Out <span class="out amt">$86.40</span>
+									</p>
+								</div>
+								<ul class="entries" aria-label="Monday's transactions">
+									<li class="entry">
+										<p class="entry-l1">
+											<span>Cobweb Mart</span
+											><span class="amt out" data-cents="-8640"><span class="sr">spent </span>−$86.40</span>
+										</p>
+										<p class="entry-l2">
+											<span class="chip status"
+												><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-posted" /></svg
+												>Posted</span
+											><span class="chip">From the bank</span><span class="chip">Groceries</span
+											><span class="chip">Morticia</span>
+										</p>
+									</li>
+								</ul>
+							</article>
+						</li>
+						<li>
+							<article class="day today" aria-labelledby="d-tue">
+								<div class="day-top">
+									<h3 id="d-tue">Tuesday</h3>
+									<p class="tags"><span class="tag is-today">Today</span></p>
+								</div>
+								<div class="eod">
+									<p class="eod-label">End of day</p>
+									<p class="eod-amount amt" data-eod-cents="45485">$454.85</p>
+									<p class="tone good">
+										<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Above
+										the cushion
+									</p>
+									<p class="inout">
+										In <span class="in amt">$0.00</span> · Out <span class="out amt">$18.75</span>
+									</p>
+								</div>
+								<ul class="entries" aria-label="Tuesday's transactions">
+									<li class="entry dashed">
+										<p class="entry-l1">
+											<span>Raven Eats</span
+											><span class="amt out" data-cents="-1875"><span class="sr">spent </span>−$18.75</span>
+										</p>
+										<p class="entry-l2">
+											<span class="chip status"
+												><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-pending" /></svg
+												>Pending</span
+											><span class="chip">Eating out</span><span class="chip">Gomez</span>
+										</p>
+									</li>
+								</ul>
+							</article>
+						</li>
+						<li>
+							<article class="day" aria-labelledby="d-wed">
+								<div class="day-top">
+									<h3 id="d-wed">Wednesday</h3>
+									<p class="tags"><span class="tag">Bill due</span></p>
+								</div>
+								<div class="eod">
+									<p class="eod-label">End of day</p>
+									<p class="eod-amount amt" data-eod-cents="31285">$312.85</p>
+									<p class="tone good">
+										<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Above
+										the cushion
+									</p>
+									<p class="inout">
+										In <span class="in amt">$0.00</span> · Out <span class="out amt">$142.00</span>
+									</p>
+								</div>
+								<ul class="entries" aria-label="Wednesday's transactions">
+									<li class="entry dashed">
+										<p class="entry-l1">
+											<span>Electric bill</span
+											><span class="amt out" data-cents="-14200"><span class="sr">spent </span>−$142.00</span>
+										</p>
+										<p class="entry-l2">
+											<span class="chip status"
+												><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-planned" /></svg
+												>Planned</span
+											><span class="chip">Bills</span><span class="chip">Gomez</span>
+										</p>
+									</li>
+								</ul>
+							</article>
+						</li>
+						<li>
+							<article class="day" aria-labelledby="d-thu">
+								<div class="day-top">
+									<h3 id="d-thu">Thursday</h3>
+									<p class="tags"><span class="tag">Payday</span></p>
+								</div>
+								<div class="eod">
+									<p class="eod-label">End of day</p>
+									<p class="eod-amount amt" data-eod-cents="271285">$2,712.85</p>
+									<p class="tone good">
+										<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-yes" /></svg>Above
+										the cushion
+									</p>
+									<p class="inout">
+										In <span class="in amt">$2,400.00</span> · Out <span class="out amt">$0.00</span>
+									</p>
+								</div>
+								<ul class="entries" aria-label="Thursday's transactions">
+									<li class="entry dashed">
+										<p class="entry-l1">
+											<span>Gomez’s dividends</span
+											><span class="amt in" data-cents="240000"
+												><span class="sr">coming in </span>+$2,400.00</span
+											>
+										</p>
+										<p class="entry-l2">
+											<span class="chip status"
+												><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-planned" /></svg
+												>Planned</span
+											><span class="chip">Income</span><span class="chip">Gomez</span>
+										</p>
+									</li>
+								</ul>
+							</article>
+						</li>
+					</ul>
+					<p class="sample-note">
+						A sample week for the made-up Addams household. Every name and amount is fictional.
+					</p>
+					<div class="card env-card">
+						<h3>Envelopes this week <span>reset every Monday</span></h3>
+						<ul class="envs">
+							<li class="env">
+								<b>Groceries</b><span class="left amt">$113.60 left</span
+								><span class="sub amt">of $200.00</span>
+							</li>
+							<li class="env">
+								<b>Shopping</b><span class="left amt">$150.00 left</span
+								><span class="sub amt">of $150.00</span>
+							</li>
+							<li class="env">
+								<b>Eating out</b><span class="left amt">$41.25 left</span
+								><span class="sub amt">of $60.00</span>
+							</li>
+							<li class="env">
+								<b>Fun</b><span class="left amt">$75.00 left</span><span class="sub amt">of $75.00</span>
+							</li>
+						</ul>
+					</div>
+				</div>
+			</section>
+
+			<section class="band" id="why" aria-labelledby="h-why">
+				<div class="wrap">
+					<div class="section-head">
+						<p class="eyebrow">Why it’s different</p>
+						<h2 id="h-why">Boring where it counts. Careful everywhere else.</h2>
+					</div>
+					<ul class="grid4">
+						<li class="card principle">
+							<span class="badge"
+								><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-text" /></svg
+							></span>
+							<h3>Built to be read</h3>
+							<p>
+								Atkinson Hyperlegible type that follows your device’s text size, 44-pixel touch targets, full
+								keyboard use and no animation. It aims for WCAG 2.2 AA, checked by tools and by hand.
+							</p>
+						</li>
+						<li class="card principle">
+							<span class="badge"
+								><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-eye" /></svg
+							></span>
+							<h3>Look, never touch</h3>
+							<p>
+								Bank sync is read-only. Budget Bob can see what posted. It can never move money, pay a bill or
+								open an account.
+							</p>
+						</li>
+						<li class="card principle">
+							<span class="badge"
+								><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock" /></svg
+							></span>
+							<h3>Private by design</h3>
+							<p>
+								Built for one household, not a platform. Nothing to sell, no ads, no tracking, no script on
+								this page at all.
+							</p>
+						</li>
+						<li class="card principle">
+							<span class="badge"
+								><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chat" /></svg
+							></span>
+							<h3>Plain words</h3>
+							<p>
+								Answers say what they mean and why. Warnings and bad news get no puns. Bob the bobcat explains
+								things, but never approves a purchase.
+							</p>
+						</li>
+					</ul>
+				</div>
+			</section>
+
+			<section id="demo" aria-labelledby="h-demo">
+				<div class="wrap demo">
+					<div class="demo-copy">
+						<p class="eyebrow">Try it yourself</p>
+						<h2 id="h-demo">Poke the demo. You can’t break anything.</h2>
+						<p class="lede">
+							The demo is the real app running on the made-up Addams family. Everything you do stays in your
+							own browser tab and disappears when you close it.
+						</p>
+						<ol>
+							<li>Open the demo. You’ll land on <strong>Can I spend this?</strong></li>
+							<li>Type an amount and press <strong>Check</strong>. Try a small one, then a silly big one.</li>
+							<li>
+								Use the login button to switch between <strong>Gomez</strong> (the admin) and
+								<strong>Morticia</strong> (the member) and see what each can see.
+							</li>
+							<li>Open the menu and visit <strong>The Lynx Ledger</strong> and the dashboard.</li>
+						</ol>
+						<div class="cta-row">
+							<a class="btn big" href="%DEMO_URL%"
+								>Open the demo
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow" /></svg
+							></a>
+							<a class="btn big secondary" href="https://code.benweese.com/home-budget/"
+								>Read the docs
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-ext" /></svg
+							></a>
+						</div>
+					</div>
+					<div class="art demo-art">
+						<img src="/src/assets/bob-hello.webp" alt="" width="512" height="512" />
+					</div>
+				</div>
+			</section>
+
+			<section class="band" aria-labelledby="h-faq">
+				<div class="wrap">
+					<div class="section-head">
+						<p class="eyebrow">Questions</p>
+						<h2 id="h-faq">Straight answers</h2>
+					</div>
+					<div class="faq">
+						<details>
+							<summary>Can I sign up?</summary>
+							<div>
+								<p>
+									No. Budget Bob is built for one household, and there is no sign-up or waiting list. The demo
+									shows what it does, and the code is public if you want to look under the hood.
+								</p>
+							</div>
+						</details>
+						<details>
+							<summary>Is the data in the demo real?</summary>
+							<div>
+								<p>
+									No. The demo is a made-up family, the Addams household. Every name, amount and date is
+									fictional, and nothing you type leaves your browser.
+								</p>
+							</div>
+						</details>
+						<details>
+							<summary>Does it move my money?</summary>
+							<div>
+								<p>
+									Never. Bank sync is read-only, and the app has no way to send, pay or transfer money. In the
+									demo the bank is pretend.
+								</p>
+							</div>
+						</details>
+						<details>
+							<summary>Is it accessible?</summary>
+							<div>
+								<p>
+									It aims to meet WCAG 2.2 AA and then go further: your text size, big touch targets, keyboard
+									use, no motion, and support for Increase Contrast. Automated checks run on every change and
+									a person checks the rest. Automated checks find only part of the problems, so this page
+									makes no “fully accessible” claim.
+									<a href="https://code.benweese.com/home-budget/accessibility"
+										>Read the accessibility notes</a
+									>.
+								</p>
+							</div>
+						</details>
+						<details>
+							<summary>Who is Bob?</summary>
+							<div>
+								<p>
+									A bobcat in a bow tie and glasses, and the mascot. Later he will explain your numbers in
+									plain words. He explains; he never says yes to a purchase. That is the app’s job, and it
+									uses written rules, not vibes.
+								</p>
+							</div>
+						</details>
+					</div>
+				</div>
+			</section>
+		</main>
+
+		<footer class="site-footer">
+			<div class="wrap">
+				<p class="foot-brand">
+					<img src="/icons/budget-bob-icon-192.png" alt="" width="32" height="32" />Budget Bob
+				</p>
+				<nav aria-label="Footer">
+					<ul>
+						<li><a href="%DEMO_URL%">Try the demo</a></li>
+						<li>
+							<a href="https://code.benweese.com/home-budget/"
+								>Docs <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-ext" /></svg
+							></a>
+						</li>
+						<li>
+							<a href="https://code.benweese.com/home-budget/accessibility"
+								>Accessibility
+								<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-ext" /></svg
+							></a>
+						</li>
+						<li>
+							<a href="https://github.com/benweese/home-budget"
+								>Source code <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-ext" /></svg
+							></a>
+						</li>
+					</ul>
+				</nav>
+				<p>
+					A family cash-flow app, built for one household. The demo uses a fictional family. This page
+					collects nothing, runs no script and loads nothing from other sites.
+				</p>
+			</div>
+		</footer>
+	</body>
+</html>
