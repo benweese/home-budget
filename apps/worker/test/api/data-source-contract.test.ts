@@ -670,6 +670,7 @@ describe("the API source: the Recurring items page", () => {
 			() => member.recurringSnapshot(),
 			() => member.saveRecurring(NEW),
 			() => member.endRecurring("recurring-005", "contract-rec-m2", "basis", parseIsoDate("2026-12-31")),
+			() => member.endRecurring("recurring-005", "contract-rec-m3", "basis", null),
 			() => member.removeRecurring("recurring-005", "contract-rec-m3", "basis"),
 		]) {
 			expect((await failure(call)).status).toBe(403);
@@ -745,8 +746,29 @@ describe("the API source: the Recurring items page", () => {
 		expect(
 			await source.endRecurring("recurring-007", "contract-rec-0007", basis, parseIsoDate("2026-12-31")),
 		).toEqual(ended);
+		// No end undoes it: the same answers from the real Worker as from the mock.
+		const withEnd = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-007");
+		if (withEnd === undefined) throw new Error("no row");
+		expect(withEnd.schedule.end).toBe("2026-12-31");
+		const clearBasis = recurringBasis(withEnd);
+		const cleared = await source.endRecurring("recurring-007", "contract-rec-0010", clearBasis, null);
+		expect(cleared).toEqual({ kind: "ended", on: null, same: false });
+		expect(await source.endRecurring("recurring-007", "contract-rec-0010", clearBasis, null)).toEqual(
+			cleared,
+		);
 		const now = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-007");
 		if (now === undefined) throw new Error("no row");
+		expect(now.schedule.end).toBeUndefined();
+		expect(
+			await source.endRecurring("recurring-007", "contract-rec-0011", recurringBasis(now), null),
+		).toEqual({
+			kind: "ended",
+			on: null,
+			same: true,
+		});
+		expect(await source.endRecurring("recurring-007", "contract-rec-0012", "old basis", null)).toMatchObject({
+			kind: "stale",
+		});
 		const removeBasis = recurringBasis(now);
 		expect(await source.removeRecurring("recurring-007", "contract-rec-0008", removeBasis)).toEqual({
 			kind: "removed",

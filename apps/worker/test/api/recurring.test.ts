@@ -13,7 +13,7 @@ import {
 	recurringSnapshotSchema,
 } from "@home-budget/core/wire";
 import { createDb } from "../../src/db/index.ts";
-import { persistItemEdit, persistRuleChange } from "../../src/api/recurring-writes.ts";
+import { persistItemEdit, persistItemEnd, persistRuleChange } from "../../src/api/recurring-writes.ts";
 import { call, refused, seedApi, sql, type Who } from "./helpers.ts";
 
 seedApi();
@@ -576,6 +576,147 @@ describe("POST /api/recurring/:id/end", () => {
 			on: "soon",
 		});
 		expect(bad.status).toBe(400);
+		expect(await counts()).toEqual(before);
+	});
+});
+
+describe("POST /api/recurring/:id/end: no last day", () => {
+	test("clears the last day, keeps the row, writes one audit line, and a repeat writes nothing", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03", end: "2027-02-02" } });
+		const before = await counts();
+		const request = requestId();
+		const body = { requestId: request, basis: recurringBasis(target), on: null };
+		const res = await end("gomez", target.id, body);
+		expect(recurringEndResultSchema.parse(await res.json())).toEqual({
+			kind: "ended",
+			on: null,
+			same: false,
+		});
+		expect(
+			(await rows(`SELECT end_date, archived_at FROM recurring WHERE id = '${target.id}'`)).at(0),
+		).toEqual({ end_date: null, archived_at: null });
+		expect((await item(target.id))?.schedule.end).toBeUndefined();
+		expect(await counts()).toEqual({ recurring: before.recurring, audit: before.audit + 1 });
+		const [line] = await rows(`SELECT action, before, after FROM audit_log WHERE after LIKE '%${request}%'`);
+		expect(line?.action).toBe("update");
+		expect(JSON.parse(String(line?.before))).toEqual({ endDate: "2027-02-02" });
+		expect(JSON.parse(String(line?.after))).toMatchObject({ endDate: null, requestId: request });
+		const again = await end("gomez", target.id, body);
+		expect(recurringEndResultSchema.parse(await again.json())).toEqual({
+			kind: "ended",
+			on: null,
+			same: false,
+		});
+		expect(await counts()).toEqual({ recurring: before.recurring, audit: before.audit + 1 });
+		// The same id for a different ask (a day instead of none) is a 409, and nothing moves.
+		const other = await end("gomez", target.id, { ...body, on: "2027-03-02" });
+		expect(await refused(other)).toMatchObject({ status: 409, code: "conflict" });
+		expect(await counts()).toEqual({ recurring: before.recurring, audit: before.audit + 1 });
+	});
+
+	test("an item with no last day is no write", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03" } });
+		const before = await counts();
+		const res = await end("gomez", target.id, {
+			requestId: requestId(),
+			basis: recurringBasis(target),
+			on: null,
+		});
+		expect(recurringEndResultSchema.parse(await res.json())).toEqual({ kind: "ended", on: null, same: true });
+		expect(await counts()).toEqual(before);
+	});
+
+	test("an end that was set can be undone, and the item falls again", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03" } });
+		const first = await end("gomez", target.id, {
+			requestId: requestId(),
+			basis: recurringBasis(target),
+			on: "2026-12-10",
+		});
+		expect(recurringEndResultSchema.parse(await first.json())).toMatchObject({ kind: "ended", same: false });
+		const ended = await item(target.id);
+		if (ended === undefined) throw new Error("missing");
+		expect(ended.schedule.end).toBe("2026-12-10");
+		const undone = await end("gomez", target.id, {
+			requestId: requestId(),
+			basis: recurringBasis(ended),
+			on: null,
+		});
+		expect(recurringEndResultSchema.parse(await undone.json())).toEqual({
+			kind: "ended",
+			on: null,
+			same: false,
+		});
+		expect(await item(target.id)).toEqual(target);
+	});
+
+	test("a row a new rule took over from can't lose its last day: refused in words, nothing written", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03" } });
+		const changed = await post(
+			"gomez",
+			asBody(target, { amountCents: -4_500, schedule: { ...target.schedule, start: "2026-12-10" } }),
+		);
+		expect(recurringSaveResultSchema.parse(await changed.json())).toMatchObject({ change: "changed" });
+		const old = await item(target.id);
+		if (old === undefined) throw new Error("missing");
+		expect(old.schedule.end).toBe("2026-12-09");
+		const before = await counts();
+		const res = await end("gomez", target.id, {
+			requestId: requestId(),
+			basis: recurringBasis(old),
+			on: null,
+		});
+		expect(recurringEndResultSchema.parse(await res.json())).toEqual({
+			kind: "refused",
+			message: `Without a last day it would run at the same time as another item named "${target.name}" (from Dec 10, 2026). Change a name, or end that one first.`,
+		});
+		expect(await counts()).toEqual(before);
+		expect((await item(target.id))?.schedule.end).toBe("2026-12-09");
+	});
+
+	test("stale and gone are answers; nothing is written", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03", end: "2027-02-02" } });
+		const before = await counts();
+		const stale = await end("gomez", target.id, { requestId: requestId(), basis: "[]", on: null });
+		expect(recurringEndResultSchema.parse(await stale.json())).toMatchObject({ kind: "stale" });
+		const gone = await end("gomez", "nope", { requestId: requestId(), basis: "[]", on: null });
+		expect(recurringEndResultSchema.parse(await gone.json())).toMatchObject({ kind: "gone" });
+		expect(await counts()).toEqual(before);
+	});
+
+	test("the write itself refuses a row that changed after the check: no audit line, the end day stays", async () => {
+		const target = await made1({ schedule: { ...weekly, start: "2026-11-03", end: "2027-02-02" } });
+		const db = createDb(env.DB);
+		const viewer = { id: "gomez", name: "Gomez", role: "admin" } as const;
+		const clock = {
+			now: new Date("2026-12-03T15:00:00Z"),
+			today: parseIsoDate("2026-12-03"),
+			timeZone: "America/New_York",
+			overridden: true,
+		};
+		await sql(`UPDATE recurring SET amount_cents = -4321 WHERE id = '${target.id}'`);
+		const before = await counts();
+		const done = await persistItemEnd(db, {
+			id: target.id,
+			before: target,
+			endOn: null,
+			requestId: "race-3",
+			request: "x",
+			viewer,
+			clock,
+			answer: {},
+		});
+		expect(done).toBe(false);
+		expect(await counts()).toEqual(before);
+		expect((await rows(`SELECT end_date FROM recurring WHERE id = '${target.id}'`)).at(0)?.end_date).toBe(
+			"2027-02-02",
+		);
+	});
+
+	test("a Member is refused (403) before the body is read", async () => {
+		const before = await counts();
+		const res = await end("morticia", "recurring-004", { requestId: requestId(), basis: "[]", on: null });
+		expect(res.status).toBe(403);
 		expect(await counts()).toEqual(before);
 	});
 });

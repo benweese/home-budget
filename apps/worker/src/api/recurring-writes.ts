@@ -234,10 +234,11 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 export interface EndItemWrite extends Common {
 	readonly id: string;
 	readonly before: RecurringFields;
-	readonly endOn: IsoDate;
+	/** The last day, or null to clear it (the item has no end). */
+	readonly endOn: IsoDate | null;
 }
 
-/** Sets an item's end day, with its audit line. Returns false when the row isn't as it was read (or the line was already written). */
+/** Sets or clears an item's end day, with its audit line. Returns false when the row isn't as it was read (or the line was already written). */
 export async function persistItemEnd(db: Db, write: EndItemWrite): Promise<boolean> {
 	const { id, requestId, request, viewer, clock, before, endOn, answer } = write;
 	const at = clock.now.toISOString();
