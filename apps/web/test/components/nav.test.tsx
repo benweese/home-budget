@@ -246,7 +246,7 @@ test("Switch page: a click changes the page without a reload, keeps the query, c
 	await menuButton().click();
 	await page.getByRole("link", { name: "Dashboard" }).click();
 	await expect.poll(() => location.pathname).toBe("/dashboard");
-	await expect.poll(() => document.title).toBe("Dashboard – Budget Ben");
+	await expect.poll(() => document.title).toBe("Dashboard – Budget Bob");
 	expect(document.activeElement?.id).toBe("main");
 	expect(root.querySelector("details")?.open).toBe(false);
 	await menuButton().click();
@@ -307,6 +307,7 @@ for (const [label, width] of [
 		const root = await shell("member", width, 800);
 		await menuButton().click();
 		const parts = [
+			root.querySelector(".site-brand-mark"),
 			root.querySelector(".app-name"),
 			root.querySelector(".site-nav summary"),
 			root.querySelector(".site-person button"),
@@ -324,9 +325,12 @@ test("at 320px with large text the header still fits: nothing overlaps and nothi
 	document.documentElement.style.fontSize = "200%";
 	try {
 		const root = await shell("admin", 320, 800);
+		const mark = rect(root.querySelector(".site-brand-mark"));
 		const name = rect(root.querySelector(".app-name"));
 		const menu = rect(root.querySelector(".site-nav summary"));
 		const login = rect(root.querySelector(".site-person button"));
+		expect(intersects(mark, name)).toBe(false);
+		expect(intersects(mark, menu)).toBe(false);
 		expect(intersects(name, menu)).toBe(false);
 		expect(intersects(menu, login)).toBe(false);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
