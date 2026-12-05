@@ -12,6 +12,8 @@ function allWords(): [string, string][] {
 		["endGroup", W.endGroup("Gallery")],
 		["editLabel", W.editLabel("Gallery")],
 		["endLabelFor", W.endLabelFor("Gallery")],
+		["endItLabel", W.endItLabel("Gallery")],
+		["endingLabel", W.endingLabel("Gallery")],
 		["removeLabel", W.removeLabel("Gallery")],
 		["removeQuestion", W.removeQuestion("Gallery")],
 		["removeGroup", W.removeGroup("Gallery")],
@@ -57,6 +59,9 @@ describe("the page's words", () => {
 	it("a visible button name is the start of its longer accessible name", () => {
 		expect(RECURRING_WORDS.editLabel("Gallery").startsWith(RECURRING_WORDS.edit)).toBe(true);
 		expect(RECURRING_WORDS.endLabelFor("Gallery").startsWith(RECURRING_WORDS.end)).toBe(true);
+		expect(RECURRING_WORDS.endItLabel("Gallery").startsWith(RECURRING_WORDS.endIt)).toBe(true);
+		expect(RECURRING_WORDS.endingLabel("Gallery").startsWith("Ending")).toBe(true);
+		expect(RECURRING_WORDS.endWorking.startsWith("Ending")).toBe(true);
 		expect(RECURRING_WORDS.removeLabel("Gallery").startsWith(RECURRING_WORDS.remove)).toBe(true);
 	});
 

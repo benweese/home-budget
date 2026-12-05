@@ -14,7 +14,7 @@
 	max-width: 100%;
 	box-sizing: border-box;
 }
-.rec-body {
+.rci-body {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
@@ -22,80 +22,80 @@
 	width: 100%;
 	max-width: 64rem;
 }
-.rec-body > * {
+.rci-body > * {
 	min-width: 0;
 	margin: 0;
 	box-sizing: border-box;
 }
-.rec-intro,
-.rec-muted {
+.rci-intro,
+.rci-muted {
 	color: var(--hb-color-text-muted);
 }
-.rec-muted {
+.rci-muted {
 	margin: 0;
 }
 
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
-.rec-notice-box:empty {
+.rci-notice-box:empty {
 	display: block;
 	height: 0;
 	overflow: hidden;
 }
 /* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
-.rec-notice-box:focus {
+.rci-notice-box:focus {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
 	outline-offset: 2px;
 }
-.rec-working {
+.rci-working {
 	margin: 0;
 	color: var(--hb-color-text-muted);
 }
 
 /* Cards */
-.rec-list-card {
+.rci-list-card {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	align-content: start;
 }
-.rec-list-card > * {
+.rci-list-card > * {
 	margin: 0;
 	min-width: 0;
 	box-sizing: border-box;
 }
-.rec-count {
+.rci-count {
 	display: flex;
 	flex-wrap: wrap;
 	column-gap: var(--hb-space-3);
 	font-weight: 700;
 }
-.rec-problem-count {
+.rci-problem-count {
 	display: inline-flex;
 	align-items: baseline;
 	gap: var(--hb-space-1);
 }
-.rec-toolbar {
+.rci-toolbar {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	align-items: start;
 }
-.rec-toolbar .hb-field {
+.rci-toolbar .hb-field {
 	min-width: 0;
 }
-.rec-actions {
+.rci-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
 @media (min-width: 40rem) {
-	.rec-toolbar {
+	.rci-toolbar {
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
 }
 
 /* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.rec-list {
+.rci-list {
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -103,7 +103,7 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 }
-.rec-row {
+.rci-row {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
@@ -113,65 +113,65 @@
 	background: var(--hb-color-surface-raised);
 	min-width: 0;
 }
-.rec-row > * {
+.rci-row > * {
 	margin: 0;
 	min-width: 0;
 }
-.rec-row-title {
+.rci-row-title {
 	overflow-wrap: anywhere;
 }
 /* A row that has ended reads quieter, and says so in words too (never by colour alone). */
-.rec-row-ended .rec-row-title {
+.rci-row-ended .rci-row-title {
 	color: var(--hb-color-text-muted);
 }
-.rec-plan {
+.rci-plan {
 	margin: 0;
 	padding: var(--hb-space-2) var(--hb-space-3);
 	border: 2px solid var(--hb-color-border);
 	overflow-wrap: anywhere;
 }
-.rec-plan-title {
+.rci-plan-title {
 	font-weight: 700;
 }
-.rec-facts {
+.rci-facts {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-1) var(--hb-space-4);
 	margin: 0;
 }
-.rec-facts > div {
+.rci-facts > div {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
 }
-.rec-facts dt {
+.rci-facts dt {
 	color: var(--hb-color-text-muted);
 }
-.rec-facts dd {
+.rci-facts dd {
 	margin: 0;
 	overflow-wrap: anywhere;
 }
 @media (min-width: 40rem) {
-	.rec-facts {
+	.rci-facts {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
-.rec-problems {
+.rci-problems {
 	border-top: 4px solid var(--hb-color-tight);
 	padding-top: var(--hb-space-2);
 }
-.rec-problems-title {
+.rci-problems-title {
 	display: flex;
 	align-items: baseline;
 	gap: var(--hb-space-1);
 	margin: 0;
 	font-weight: 700;
 }
-.rec-problems ul {
+.rci-problems ul {
 	margin: var(--hb-space-1) 0 0;
 	padding-inline-start: var(--hb-space-4);
 }
-.rec-confirm {
+.rci-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
@@ -180,21 +180,21 @@
 	border-top: 4px solid var(--hb-color-tight);
 	padding-top: var(--hb-space-2);
 }
-.rec-confirm > * {
+.rci-confirm > * {
 	margin: 0;
 }
-.rec-empty {
+.rci-empty {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	justify-items: start;
 }
-.rec-empty > * {
+.rci-empty > * {
 	margin: 0;
 }
 
 /* The form, and the preview of the next days */
-.rec-editor {
+.rci-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
@@ -204,62 +204,62 @@
 	min-width: 0;
 }
 @media (min-width: 64rem) {
-	.rec-editor {
+	.rci-editor {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	}
 }
-.rec-form {
+.rci-form {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	justify-items: start;
 	min-width: 0;
 }
-.rec-form > * {
+.rci-form > * {
 	margin: 0;
 	min-width: 0;
 	max-width: 100%;
 	box-sizing: border-box;
 }
-.rec-form > div[data-rec-focus],
-.rec-form .hb-field {
+.rci-form > div[data-rci-focus],
+.rci-form .hb-field {
 	width: 100%;
 }
-.rec-preview {
+.rci-preview {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	align-content: start;
 	min-width: 0;
 }
-.rec-preview > * {
+.rci-preview > * {
 	margin: 0;
 	min-width: 0;
 }
-.rec-preview-summary {
+.rci-preview-summary {
 	font-weight: 700;
 }
-.rec-preview-list {
+.rci-preview-list {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 	display: grid;
 	gap: var(--hb-space-2);
 }
-.rec-preview-line {
+.rci-preview-line {
 	display: grid;
 	gap: var(--hb-space-1);
 	padding-block-end: var(--hb-space-2);
 	border-bottom: 1px solid var(--hb-color-divider);
 }
-.rec-preview-line > * {
+.rci-preview-line > * {
 	margin: 0;
 }
-.rec-amount {
+.rci-amount {
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 }
-.rec-preview-day {
+.rci-preview-day {
 	display: flex;
 	align-items: baseline;
 	gap: var(--hb-space-1);

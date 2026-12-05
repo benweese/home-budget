@@ -96,7 +96,7 @@ const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 /** What the status box says about the last press. The box exists before its words, so they are announced. */
 function NoticeBanner({ notice }: { notice: Notice }) {
 	const tone = NOTICE_TONE[notice.kind];
-	if (tone === undefined) return <p class="rec-working">{notice.title}</p>;
+	if (tone === undefined) return <p class="rci-working">{notice.title}</p>;
 	return (
 		<Banner tone={tone} title={notice.title}>
 			{notice.lines.map((line) => (
@@ -108,7 +108,7 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 
 function RowFacts({ row }: { row: RecurringRowView }) {
 	return (
-		<dl class="rec-facts">
+		<dl class="rci-facts">
 			<div>
 				<dt>{W.amountTerm}</dt>
 				<dd>
@@ -148,8 +148,8 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	const check = ui.endCheck;
 	const working = ui.endingNow === row.id;
 	return (
-		<div class="rec-confirm" role="group" aria-label={W.endGroup(row.name)}>
-			<div data-rec-focus={`endday:${row.id}`}>
+		<div class="rci-confirm" role="group" aria-label={W.endGroup(row.name)}>
+			<div data-rci-focus={`endday:${row.id}`}>
 				<DateField
 					label={W.endDayLabel}
 					hint={W.endDayHint}
@@ -160,12 +160,17 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 			</div>
 			{check?.ok === true &&
 				check.warnings.map((warning) => (
-					<p key={warning} class="rec-muted">
+					<p key={warning} class="rci-muted">
 						{warning}
 					</p>
 				))}
-			<div class="rec-actions">
-				<Button onPress={ui.onConfirmEnd} variant="primary" busy={working} label={W.endLabelFor(row.name)}>
+			<div class="rci-actions">
+				<Button
+					onPress={ui.onConfirmEnd}
+					variant="primary"
+					busy={working}
+					label={working ? W.endingLabel(row.name) : W.endItLabel(row.name)}
+				>
 					{working ? W.endWorking : W.endIt}
 				</Button>
 				<Button onPress={ui.onCancelEnd} variant="secondary" busy={working}>
@@ -179,9 +184,9 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	if (ui.confirmingRemove === row.id) {
 		return (
-			<div class="rec-confirm" role="group" aria-label={W.removeGroup(row.name)}>
+			<div class="rci-confirm" role="group" aria-label={W.removeGroup(row.name)}>
 				<p>{W.removeQuestion(row.name)}</p>
-				<div class="rec-actions">
+				<div class="rci-actions">
 					<Button
 						onPress={() => {
 							ui.onRemove(row.id);
@@ -190,7 +195,7 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 					>
 						{W.yesRemove}
 					</Button>
-					<span data-rec-focus={`keep:${row.id}`}>
+					<span data-rci-focus={`keep:${row.id}`}>
 						<Button
 							onPress={() => {
 								ui.onCancelRemove(row.id);
@@ -206,8 +211,8 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	}
 	if (ui.ending?.id === row.id) return <EndBox row={row} ui={ui} />;
 	return (
-		<div class="rec-actions">
-			<span data-rec-focus={`edit:${row.id}`}>
+		<div class="rci-actions">
+			<span data-rci-focus={`edit:${row.id}`}>
 				<Button
 					onPress={() => {
 						ui.onEdit(row.id);
@@ -218,7 +223,7 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 					{W.edit}
 				</Button>
 			</span>
-			<span data-rec-focus={`end:${row.id}`}>
+			<span data-rci-focus={`end:${row.id}`}>
 				<Button
 					onPress={() => {
 						ui.onEnd(row.id);
@@ -229,7 +234,7 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 					{W.end}
 				</Button>
 			</span>
-			<span data-rec-focus={`remove:${row.id}`}>
+			<span data-rci-focus={`remove:${row.id}`}>
 				<Button
 					onPress={() => {
 						ui.onAskRemove(row.id);
@@ -247,14 +252,14 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 
 function Row({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	return (
-		<li class={`rec-row${row.status === "ended" ? " rec-row-ended" : ""}`}>
-			<h3 class="rec-row-title">{row.name}</h3>
+		<li class={`rci-row${row.status === "ended" ? " rci-row-ended" : ""}`}>
+			<h3 class="rci-row-title">{row.name}</h3>
 			<RowFacts row={row} />
-			{row.setAsideText !== "" && <p class="rec-muted">{row.setAsideText}</p>}
-			{row.entriesText !== "" && <p class="rec-muted">{row.entriesText}</p>}
+			{row.setAsideText !== "" && <p class="rci-muted">{row.setAsideText}</p>}
+			{row.entriesText !== "" && <p class="rci-muted">{row.entriesText}</p>}
 			{row.problems.length > 0 && (
-				<div class="rec-problems">
-					<p class="rec-problems-title">
+				<div class="rci-problems">
+					<p class="rci-problems-title">
 						<Icon name="alert" />
 						{W.needsFixing}
 					</p>
@@ -275,21 +280,21 @@ export function PreviewPanel({ report }: { report: PreviewReport }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="rec-preview" aria-labelledby={labelledBy}>
+		<section class="rci-preview" aria-labelledby={labelledBy}>
 			<h3 id={titleId}>{W.previewHeading}</h3>
-			<p class="rec-muted">{W.previewIntro}</p>
-			<p class="rec-preview-summary" aria-live="polite">
+			<p class="rci-muted">{W.previewIntro}</p>
+			<p class="rci-preview-summary" aria-live="polite">
 				{report.summary}
 			</p>
 			{report.lines.length > 0 && (
-				<ul class="rec-preview-list">
+				<ul class="rci-preview-list">
 					{report.lines.map((line) => (
-						<li key={line.dayText} class="rec-preview-line">
-							<p class="rec-preview-day">
+						<li key={line.dayText} class="rci-preview-line">
+							<p class="rci-preview-day">
 								<span>{line.dayText}</span>
-								{line.amountText !== "" && <span class="rec-amount">{line.amountText}</span>}
+								{line.amountText !== "" && <span class="rci-amount">{line.amountText}</span>}
 							</p>
-							{line.movedText !== "" && <p class="rec-muted">{line.movedText}</p>}
+							{line.movedText !== "" && <p class="rci-muted">{line.movedText}</p>}
 						</li>
 					))}
 				</ul>
@@ -309,9 +314,9 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 			ui.onField(field, value);
 		};
 	return (
-		<div class="rec-editor">
+		<div class="rci-editor">
 			<form
-				class="rec-form"
+				class="rci-form"
 				aria-labelledby={labelledBy}
 				noValidate
 				onSubmit={(event) => {
@@ -320,7 +325,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				}}
 			>
 				<h3 id={titleId}>{adding ? W.formAddHeading : W.formEditHeading}</h3>
-				<div data-rec-focus="field:name">
+				<div data-rci-focus="field:name">
 					<TextField
 						label={W.nameLabel}
 						hint={W.nameHint}
@@ -336,7 +341,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 					options={RECURRING_DIRECTION_CHOICES}
 					onChange={set("direction")}
 				/>
-				<div data-rec-focus="field:amount">
+				<div data-rci-focus="field:amount">
 					<TextField
 						label={W.amountLabel}
 						hint={W.amountHint}
@@ -347,7 +352,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						error={ui.errors.amount}
 					/>
 				</div>
-				<div data-rec-focus="field:kind">
+				<div data-rci-focus="field:kind">
 					<SelectField
 						label={W.kindLabel}
 						value={ui.form.kind}
@@ -356,7 +361,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						error={ui.errors.kind}
 					/>
 				</div>
-				<div data-rec-focus="field:paycheck">
+				<div data-rci-focus="field:paycheck">
 					<SelectField
 						label={W.paycheckLabel}
 						hint={W.paycheckHint}
@@ -366,7 +371,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						error={ui.errors.paycheck}
 					/>
 				</div>
-				<div data-rec-focus="field:unit">
+				<div data-rci-focus="field:unit">
 					<SelectField
 						label={W.unitLabel}
 						value={ui.form.unit}
@@ -375,7 +380,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						error={ui.errors.unit}
 					/>
 				</div>
-				<div data-rec-focus="field:every">
+				<div data-rci-focus="field:every">
 					<TextField
 						label={W.everyLabel}
 						value={ui.form.every}
@@ -386,7 +391,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 					/>
 				</div>
 				{weekly ? (
-					<div data-rec-focus="field:weekday">
+					<div data-rci-focus="field:weekday">
 						<SelectField
 							label={W.weekdayLabel}
 							value={ui.form.weekday}
@@ -396,7 +401,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						/>
 					</div>
 				) : (
-					<div data-rec-focus="field:day">
+					<div data-rci-focus="field:day">
 						<SelectField
 							label={W.dayLabel}
 							value={ui.form.day}
@@ -406,7 +411,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						/>
 					</div>
 				)}
-				<div data-rec-focus="field:shift">
+				<div data-rci-focus="field:shift">
 					<SelectField
 						label={W.shiftLabel}
 						value={ui.form.shift}
@@ -416,7 +421,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 					/>
 				</div>
 				{ui.startedEdit ? (
-					<div data-rec-focus="field:effective">
+					<div data-rci-focus="field:effective">
 						<DateField
 							label={W.effectiveLabel}
 							hint={W.effectiveHint}
@@ -426,7 +431,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						/>
 					</div>
 				) : (
-					<div data-rec-focus="field:start">
+					<div data-rci-focus="field:start">
 						<DateField
 							label={W.startLabel}
 							hint={W.startHint}
@@ -436,7 +441,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						/>
 					</div>
 				)}
-				<div data-rec-focus="field:end">
+				<div data-rci-focus="field:end">
 					<DateField
 						label={W.endLabel}
 						hint={W.endHint}
@@ -446,8 +451,8 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 					/>
 				</div>
 				{ui.plan !== undefined && (
-					<p class="rec-plan">
-						<span class="rec-plan-title">{W.planHeading}.</span> {ui.plan}
+					<p class="rci-plan">
+						<span class="rci-plan-title">{W.planHeading}.</span> {ui.plan}
 					</p>
 				)}
 				{ui.warnings.length > 0 && (
@@ -457,7 +462,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 						))}
 					</Banner>
 				)}
-				<div class="rec-actions">
+				<div class="rci-actions">
 					<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : W.save}>
 						{ui.saving ? W.saving : W.save}
 					</Button>
@@ -475,12 +480,12 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
-		<section class="card rec-list-card" aria-labelledby={labelledBy}>
+		<section class="card rci-list-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.listHeading}</h2>
-			<p class="rec-count" aria-live="polite">
+			<p class="rci-count" aria-live="polite">
 				<span>{view.countText}</span>
 				{view.problemText !== "" && (
-					<span class="rec-problem-count">
+					<span class="rci-problem-count">
 						<Icon name="alert" />
 						{view.problemText}
 					</span>
@@ -493,7 +498,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					))}
 				</Banner>
 			)}
-			<div class="rec-toolbar">
+			<div class="rci-toolbar">
 				<TextField
 					label={W.filterLabel}
 					hint={W.filterHint}
@@ -502,7 +507,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					inputMode="search"
 					autoComplete="off"
 				/>
-				<div class="rec-add" data-rec-focus="add">
+				<div class="rci-add" data-rci-focus="add">
 					<Button onPress={ui.onAdd}>{W.add}</Button>
 				</div>
 			</div>
@@ -514,7 +519,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 						checked={ui.showEnded}
 						onChange={ui.onShowEnded}
 					/>
-					{view.endedText !== "" && <p class="rec-muted">{view.endedText}</p>}
+					{view.endedText !== "" && <p class="rci-muted">{view.endedText}</p>}
 				</div>
 			)}
 			{ui.stale && (
@@ -525,13 +530,13 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 			)}
 			{ui.editing !== undefined && <ItemForm ui={ui} />}
 			{view.empty && (
-				<div class="rec-empty">
+				<div class="rci-empty">
 					<h3>{W.emptyTitle}</h3>
 					<p>{W.emptyBody}</p>
 				</div>
 			)}
 			{view.noneShown && (
-				<div class="rec-empty">
+				<div class="rci-empty">
 					<p>{W.noneShown}</p>
 					<Button
 						variant="secondary"
@@ -544,7 +549,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 				</div>
 			)}
 			{view.rows.length > 0 && (
-				<ul class="rec-list">
+				<ul class="rci-list">
 					{view.rows.map((row) => (
 						<Row key={row.id} row={row} ui={ui} />
 					))}
@@ -570,8 +575,8 @@ export function RecurringView({ state, message, view, ui, focus, onRetry }: Recu
 	const root = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (focus.seq === 0 || root.current === null) return;
-		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-rec-focus]")).find(
-			(el) => el.dataset["recFocus"] === focus.id,
+		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-rci-focus]")).find(
+			(el) => el.dataset["rciFocus"] === focus.id,
 		);
 		// The status box takes focus itself; a wrapper hands it to the field or button inside.
 		(focus.id === "status"
@@ -580,12 +585,12 @@ export function RecurringView({ state, message, view, ui, focus, onRetry }: Recu
 		)?.focus();
 	}, [focus.id, focus.seq]);
 	return (
-		<div class="rec-body" ref={root}>
+		<div class="rci-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
 			{state === "ready" && view !== undefined && (
 				<>
-					<p class="rec-intro">{W.intro}</p>
-					<div tabIndex={-1} role="status" class="rec-notice-box" data-rec-focus="status">
+					<p class="rci-intro">{W.intro}</p>
+					<div tabIndex={-1} role="status" class="rci-notice-box" data-rci-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
 					<ListCard view={view} ui={ui} />

@@ -673,7 +673,7 @@ interactions.push(
 		name: "recurring: a blank form saved (every mistake on its field)",
 		path: RECURRING,
 		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
-			p.getByText("Enter a name for this item.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -713,7 +713,7 @@ interactions.push(
 		run: onRecurring(
 			press(/^End Crypt insurance$/),
 			(p) => p.getByLabel("Last day").fill("2026-12-31"),
-			press(/^End Crypt insurance$/),
+			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 		),
 	},

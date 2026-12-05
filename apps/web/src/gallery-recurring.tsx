@@ -208,6 +208,13 @@ const endBox = (id: string, on: string): Partial<RecurringUi> => ({
 	}),
 });
 
+/** The add form with every field wrong, and the mistakes core finds in it, written on the fields. */
+function wrongForm(): ComponentChildren {
+	const input = newForm({ name: "", amount: "", day: "40", every: "0" });
+	const check = recurringFormCheck(LIST, input);
+	return editor(LIST, input, { errors: check.ok ? {} : check.errors });
+}
+
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
 /** Each caption starts with "Recurring:", so no two states on the gallery share a landmark name with the Aliases page's. */
 export const recurringStates = (): readonly (readonly [string, ComponentChildren])[] =>
@@ -222,17 +229,7 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
 	["The add form, nothing typed yet", editor(LIST, recurringBlankForm(TODAY))],
 	["The add form, a good monthly item", editor(LIST, newForm(NEW_RENT))],
-	[
-		"The add form, every field wrong",
-		editor(LIST, newForm({ name: "", amount: "", day: "40", every: "0" }), {
-			errors: {
-				name: "Enter a name for this item.",
-				amount: "Enter an amount, like 12.50.",
-				every: "Use a whole number from 1 to 99.",
-				day: "Pick a day from 1 to 31, or the last day.",
-			},
-		}),
-	],
+	["The add form, every field wrong", wrongForm()],
 	[
 		"The edit form, a new amount on a running item",
 		editor(LIST, editOf("r-2", { amount: "1250.00", effective: "2027-01-01" })),

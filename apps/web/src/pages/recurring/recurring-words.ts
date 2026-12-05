@@ -101,6 +101,8 @@ export const RECURRING_WORDS = {
 
 	editLabel: (name: string): string => `Edit ${name}`,
 	endLabelFor: (name: string): string => `End ${name}`,
+	endItLabel: (name: string): string => `End it for ${name}`,
+	endingLabel: (name: string): string => `Ending ${name}`,
 	removeLabel: (name: string): string => `Remove ${name}`,
 	removeQuestion: (name: string): string =>
 		`Remove "${name}"? It leaves the list and the forecast. The row is kept in the history, not deleted.`,

@@ -20,11 +20,11 @@ const ready = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
 };
 const statusBox = (root: HTMLElement): HTMLElement => {
-	const found = root.querySelector<HTMLElement>(".rec-notice-box");
+	const found = root.querySelector<HTMLElement>(".rci-notice-box");
 	if (found === null) throw new Error("no status box");
 	return found;
 };
-const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".rec-row")];
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".rci-row")];
 const rowTitles = (root: HTMLElement): (string | undefined)[] =>
 	rows(root).map((r) => r.querySelector("h3")?.textContent);
 const rowFor = (root: HTMLElement, name: string): HTMLElement => {
@@ -126,7 +126,7 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	}
 	expect(mortgage.textContent).toContain("Running");
 	expect(mortgage.textContent).toContain("2");
-	expect(root.querySelector(".rec-count")?.textContent).toContain("7");
+	expect(root.querySelector(".rci-count")?.textContent).toContain("7");
 	// No item says ENVELOPE: that kind is never offered.
 	expect(root.textContent).not.toMatch(/envelope placeholder/i);
 });
@@ -169,17 +169,17 @@ test("problem rows: the count says how many need fixing, each row says why in wo
 	const { root } = await open({ recurring: "problems" });
 	await ready();
 	expect(rows(root)).toHaveLength(10);
-	expect(root.querySelector(".rec-problem-count svg[aria-hidden=true]")).not.toBeNull();
-	const flagged = rows(root).filter((r) => r.querySelector(".rec-problems") !== null);
+	expect(root.querySelector(".rci-problem-count svg[aria-hidden=true]")).not.toBeNull();
+	const flagged = rows(root).filter((r) => r.querySelector(".rci-problems") !== null);
 	expect(flagged.map((r) => r.querySelector("h3")?.textContent).sort()).toEqual([
 		"Cobweb refund",
 		"Old gym",
 		"Raven feed",
 	]);
 	for (const row of flagged) {
-		expect(row.querySelector(".rec-problems svg[aria-hidden=true]")).not.toBeNull();
-		expect(row.querySelector(".rec-problems")?.textContent).toContain(W.needsFixing);
-		for (const li of row.querySelectorAll(".rec-problems li")) {
+		expect(row.querySelector(".rci-problems svg[aria-hidden=true]")).not.toBeNull();
+		expect(row.querySelector(".rci-problems")?.textContent).toContain(W.needsFixing);
+		for (const li of row.querySelectorAll(".rci-problems li")) {
 			expect(li.textContent).toMatch(/^[A-Z].*\.$/);
 		}
 	}
@@ -192,7 +192,7 @@ test("ended items are hidden until 'Show ended items' is ticked, and a new rule'
 	expect(rowTitles(root).filter((t) => t === "Electric (Fester's light bulbs)")).toHaveLength(1);
 	await page.getByRole("checkbox", { name: W.showEnded }).click();
 	await expect.poll(() => rows(root).length).toBe(8);
-	const ended = rows(root).filter((r) => r.classList.contains("rec-row-ended"));
+	const ended = rows(root).filter((r) => r.classList.contains("rci-row-ended"));
 	expect(ended).toHaveLength(1);
 	expect(ended.at(0)?.textContent).toContain("Ended");
 });
@@ -270,14 +270,14 @@ test("a good form says what saving does, and shows when the rule falls (five day
 	await openAdd();
 	await fillGood();
 	await expect.element(page.getByText(W.planHeading + ".")).toBeVisible();
-	expect(root.querySelector(".rec-plan")?.textContent).toContain("A new item that starts Dec 3, 2026.");
+	expect(root.querySelector(".rci-plan")?.textContent).toContain("A new item that starts Dec 3, 2026.");
 	await expect.element(page.getByRole("heading", { level: 3, name: W.previewHeading })).toBeVisible();
-	await expect.poll(() => root.querySelectorAll(".rec-preview-line").length).toBe(5);
-	expect(root.querySelector(".rec-preview-summary")?.getAttribute("aria-live")).toBe("polite");
-	expect(root.querySelector(".rec-preview-line")?.textContent).toContain("Dec 12");
+	await expect.poll(() => root.querySelectorAll(".rci-preview-line").length).toBe(5);
+	expect(root.querySelector(".rci-preview-summary")?.getAttribute("aria-live")).toBe("polite");
+	expect(root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 12");
 	// Typing again moves the days.
 	await choice(W.dayLabel).selectOptions("20");
-	await expect.poll(() => root.querySelector(".rec-preview-line")?.textContent).toContain("Dec 20");
+	await expect.poll(() => root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 20");
 });
 
 test("saving a good form: 'Saved <name>.' in the status box with focus, the form closes and the new item is listed", async () => {
@@ -423,7 +423,7 @@ test("a new name alone is changed where it is: the plan says so and the row keep
 	await ready();
 	await page.getByRole("button", { name: W.editLabel("Thing's manicure"), exact: true }).click();
 	await field(W.nameLabel).fill("Thing's nails");
-	await expect.poll(() => root.querySelector(".rec-plan")?.textContent ?? "").toContain("where it is");
+	await expect.poll(() => root.querySelector(".rci-plan")?.textContent ?? "").toContain("where it is");
 	await saveButton().click();
 	await expect.element(page.getByText("Saved Thing's nails.")).toBeVisible();
 	expect(statusBox(root).textContent).toContain(W.savedEdited);
@@ -436,7 +436,7 @@ test("a new amount on a running item ends the old row the day before and starts 
 	await page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).click();
 	await field(W.amountLabel).fill("120.00");
 	await page.getByLabelText(W.effectiveLabel, { exact: true }).fill("2026-12-10");
-	await expect.poll(() => root.querySelector(".rec-plan")?.textContent ?? "").toContain("Dec 9, 2026");
+	await expect.poll(() => root.querySelector(".rci-plan")?.textContent ?? "").toContain("Dec 9, 2026");
 	await saveButton().click();
 	await expect.element(page.getByText("Saved Crypt insurance.")).toBeVisible();
 	expect(statusBox(root).textContent).toContain(W.savedChanged("Dec 9, 2026"));
@@ -516,7 +516,7 @@ test("End on a good day ends the item: the box closes, the status says so and ta
 	await ready();
 	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	await expect.element(page.getByText(W.ended("Crypt insurance", "Dec 31, 2026"))).toBeVisible();
 	expect(document.activeElement).toBe(statusBox(root));
 	expect(send).toHaveBeenCalledTimes(1);
@@ -530,7 +530,7 @@ test("End on a day before the item starts says so beside the day and sends nothi
 	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2025-06-30");
 	await expect.poll(() => dateField(W.endDayLabel).getAttribute("aria-invalid")).toBe("true");
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	expect(send).not.toHaveBeenCalled();
 	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
 });
@@ -543,7 +543,7 @@ test("an End whose connection fails says nothing changed and keeps the box open"
 	await ready();
 	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
 	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
 });
@@ -775,11 +775,11 @@ test("a phone needs no sideways scrolling, also at 200% text, with the form open
 test("words before colour: a problem, a notice and a preview each have words, and problems and notices an icon", async () => {
 	const { root } = await open({ recurring: "problems" });
 	await ready();
-	expect(root.querySelector(".rec-problem-count svg[aria-hidden=true]")).not.toBeNull();
+	expect(root.querySelector(".rci-problem-count svg[aria-hidden=true]")).not.toBeNull();
 	await openAdd();
 	await fillGood();
-	await expect.poll(() => root.querySelectorAll(".rec-preview-line").length).toBeGreaterThan(0);
-	for (const line of root.querySelectorAll(".rec-preview-line")) {
+	await expect.poll(() => root.querySelectorAll(".rci-preview-line").length).toBeGreaterThan(0);
+	for (const line of root.querySelectorAll(".rci-preview-line")) {
 		expect(line.textContent.length).toBeGreaterThan(5);
 	}
 	await saveButton().click();
