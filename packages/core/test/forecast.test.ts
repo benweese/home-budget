@@ -5,6 +5,9 @@ import {
 	checkCashFlow,
 	daysBetween,
 	daysUnder,
+	envelopeReserve,
+	envelopeSummary,
+	envelopeWeek,
 	FORECAST_DAYS,
 	isInLockWindow,
 	latestSpendDate,
@@ -828,6 +831,107 @@ describe("envelope reserves", () => {
 	});
 });
 
+describe("years of history", () => {
+	const ids = ["snacks", "games", "pets"];
+	const weeklyEnvelope = (id: string): Envelope => ({
+		id,
+		name: id,
+		tag: id,
+		kind: "budget",
+		cadence: { kind: "weekly", amounts: [{ from: d("2026-11-24"), cents: 20_000 }] },
+		private: false,
+		createdBy: "pat",
+		builtIn: true,
+	});
+	const trip: Envelope = {
+		id: "trip",
+		name: "Trip",
+		tag: "trip",
+		kind: "budget",
+		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2027-01-15"), cents: 90_000 },
+		private: false,
+		createdBy: "pat",
+		builtIn: false,
+	};
+	const envelopes = [...ids.map(weeklyEnvelope), trip];
+
+	// Made-up spending over about three years before today: mostly charges, some refunds, split across envelopes.
+	const history = (count: number): ForecastEntry[] =>
+		Array.from({ length: count }, (_, i) => {
+			const cents = 300 + ((i * 7_919) % 9_000);
+			const refund = i % 9 === 0;
+			const id = ids.at(i % ids.length) ?? "snacks";
+			return entry({
+				id: `h${String(i)}`,
+				date: addDays(today, 5 - (i % 1_100)),
+				amountCents: refund ? cents : -cents,
+				status: "posted",
+				parts: refund ? [] : [{ envelopeId: i % 7 === 0 ? "trip" : id, cents }],
+			});
+		});
+
+	const weekStartsThrough = (last: IsoDate): IsoDate[] => {
+		const out: IsoDate[] = [];
+		for (
+			let week = envelopeWeek(addDays(today, -7));
+			week.start <= last;
+			week = envelopeWeek(addDays(week.end, 1))
+		) {
+			out.push(week.start);
+		}
+		return out;
+	};
+
+	// What the forecast held back before the entries were indexed: every period read the whole history.
+	const reservesByScanning = (entries: readonly ForecastEntry[]): Map<string, number> => {
+		const held = new Map<string, number>();
+		for (const envelope of envelopes) {
+			const starts =
+				envelope.cadence.kind === "custom"
+					? [envelope.cadence.start]
+					: weekStartsThrough(addDays(today, FORECAST_DAYS - 1));
+			for (const start of starts) {
+				const summary = envelopeSummary(envelope, start, today, entries, [], envelopes);
+				const reserve = summary ? envelopeReserve(envelope, summary, today) : 0;
+				if (summary && reserve > 0) held.set(`${envelope.id}|${summary.period.start}`, reserve);
+			}
+		}
+		return held;
+	};
+
+	it("holds back the same reserves as reading every entry for every period", () => {
+		const entries = history(3_000);
+		const f = buildForecast(input({ entries, envelopes }));
+		const held = new Map<string, number>();
+		for (const day of f.days) {
+			for (const line of day.lines) {
+				if (line.kind === "reserve") held.set(`${line.envelopeId}|${line.periodStart}`, -line.amountCents);
+			}
+		}
+		const expected = reservesByScanning(entries);
+		expect(expected.size).toBeGreaterThan(10);
+		expect(held).toEqual(expected);
+	});
+
+	it("builds from 10,000 entries in a blink, and well ahead of reading them all for every period", () => {
+		const entries = history(10_000);
+		const fastest = (run: () => void): number => {
+			let best = Infinity;
+			for (let i = 0; i < 3; i++) {
+				const start = performance.now();
+				run();
+				best = Math.min(best, performance.now() - start);
+			}
+			return best;
+		};
+		const indexed = fastest(() => buildForecast(input({ entries, envelopes })));
+		const scanning = fastest(() => reservesByScanning(entries));
+		// Measured on a laptop: about 3 ms against about 20 ms, and about 430 ms before the dates got cheaper. The ratio
+		// leaves a slow runner plenty of room (both sides slow down together) and catches a return to scanning everything.
+		expect(indexed).toBeLessThan(scanning / 2);
+	});
+});
+
 describe("selectors", () => {
 	const dip = (over: Partial<ForecastInput> = {}) =>
 		buildForecast(
@@ -933,6 +1037,13 @@ describe("amountInForce", () => {
 		expect(amountInForce(amounts, parseIsoDate("2027-01-01"))).toBe(200);
 		expect(amountInForce(amounts, parseIsoDate("2026-06-01"))).toBe(100);
 		expect(amountInForce(amounts, parseIsoDate("2026-05-31"))).toBe(50);
+	});
+	it("keeps the first one listed when two start the same day", () => {
+		const twice = [
+			{ from: parseIsoDate("2026-06-01"), cents: 100 },
+			{ from: parseIsoDate("2026-06-01"), cents: 999 },
+		];
+		expect(amountInForce(twice, parseIsoDate("2026-06-02"))).toBe(100);
 	});
 	it("is nothing before the first one starts, or with none", () => {
 		expect(amountInForce(amounts, parseIsoDate("2025-12-31"))).toBeUndefined();

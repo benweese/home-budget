@@ -17,10 +17,21 @@ export interface SelectFieldProps {
 	error?: string | undefined;
 	/** Lets the page move focus to the field (e.g. to the one that has an error). */
 	selectRef?: Ref<HTMLSelectElement> | undefined;
+	/** The field takes no choice now (the hint says why). A disabled select is skipped by the keyboard, so never the only way to a result. */
+	disabled?: boolean;
 }
 
 /** A native select: the platform picker on iPhone, full keyboard and screen-reader support everywhere. */
-export function SelectField({ label, value, options, onChange, hint, error, selectRef }: SelectFieldProps) {
+export function SelectField({
+	label,
+	value,
+	options,
+	onChange,
+	hint,
+	error,
+	selectRef,
+	disabled = false,
+}: SelectFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
@@ -30,16 +41,12 @@ export function SelectField({ label, value, options, onChange, hint, error, sele
 			<label class="hb-label" for={id}>
 				{label}
 			</label>
-			{hint && (
-				<p id={hintId} class="hb-hint">
-					{hint}
-				</p>
-			)}
 			<select
 				id={id}
 				{...(selectRef === undefined ? {} : { ref: selectRef })}
 				class="hb-select"
 				value={value}
+				disabled={disabled}
 				onChange={(e) => {
 					onChange(e.currentTarget.value);
 				}}
@@ -52,6 +59,11 @@ export function SelectField({ label, value, options, onChange, hint, error, sele
 					</option>
 				))}
 			</select>
+			{hint && (
+				<p id={hintId} class="hb-hint">
+					{hint}
+				</p>
+			)}
 			<p class="hb-error" aria-live="polite">
 				{error && (
 					<span id={errorId} class="hb-error-text">

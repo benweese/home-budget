@@ -62,29 +62,32 @@ export function isLocked(entry: Entry): boolean {
 	return entry.status === "posted" && entry.confirmed;
 }
 
-/** Allowed status changes: from, to, and who may make each. */
-const TRANSITIONS: readonly (readonly [EntryStatus, EntryStatus, readonly StatusChangeBy[]])[] = [
-	["planned", "charged", ["hand"]],
-	["planned", "pending", ["bank"]],
-	["planned", "posted", ["bank"]],
-	["charged", "pending", ["hand", "bank"]],
-	["charged", "posted", ["hand", "bank"]],
-	["pending", "posted", ["hand", "bank"]],
-	["pending", "charged", ["bank"]],
+/**
+ * The moves the bank makes (through reconcile): it matches a Planned or Charged entry to a bank item (Pending, or Posted),
+ * moves a Pending one to Posted when the item posts, and moves a Pending one back to Charged when the item vanishes.
+ */
+const BANK_MOVES: readonly (readonly [EntryStatus, EntryStatus])[] = [
+	["planned", "pending"],
+	["planned", "posted"],
+	["charged", "pending"],
+	["charged", "posted"],
+	["pending", "posted"],
+	["pending", "charged"],
 ];
 
 /**
- * Moves an entry to a new status. Planned → Charged is by hand only, and Planned → Pending or Posted by the bank
- * only (reconcile matched a forecast entry); Charged → Pending, Pending → Posted and Charged → Posted by hand or the
- * bank; Pending → Charged only when the bank item vanishes. A locked entry can't change.
+ * Moves an entry to a new status (MR-030). A person can move an entry that is not locked to any other status, both ways,
+ * by hand: the bank is sometimes slow, so there has to be a manual way. A hand-set Posted is stored unconfirmed ("Awaiting
+ * the bank"): only reconcile confirms an entry, and that is what locks it. The bank moves a Planned or Charged entry on to
+ * Pending or Posted, a Pending one to Posted, and a Pending one back to Charged when its bank item vanishes; it never moves
+ * an entry backwards otherwise. A locked entry (Posted and confirmed) can't change, by anyone.
  */
 export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy): EntryChange {
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
-	const allowed = TRANSITIONS.find(([from, next]) => from === entry.status && next === to)?.[2];
-	if (!allowed) return { ok: false, reason: `An entry can't go from ${entry.status} to ${to}` };
-	if (!allowed.includes(by)) {
-		const who = allowed.includes("bank") ? "the bank" : "hand";
-		return { ok: false, reason: `${entry.status} → ${to} happens only by ${who}` };
+	if (entry.status === to) return { ok: false, reason: `An entry can't go from ${entry.status} to ${to}` };
+	if (by === "hand") return { ok: true, entry: { ...entry, status: to, confirmed: false } };
+	if (!BANK_MOVES.some(([from, next]) => from === entry.status && next === to)) {
+		return { ok: false, reason: `${entry.status} → ${to} happens only by hand` };
 	}
 	return { ok: true, entry: { ...entry, status: to } };
 }

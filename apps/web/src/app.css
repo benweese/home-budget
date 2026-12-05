@@ -145,20 +145,41 @@ body {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+/* Page title: 1.5rem, 2rem from 60rem (rem, so large text counts as a narrower screen). A long word wraps
+   (overflow-wrap), so the title keeps following the reader's text size. */
 .page-title {
 	grid-column: 1 / -1;
 	overflow-wrap: anywhere;
 	margin: 0;
-	font-size: var(--hb-text-2xl);
+	font-size: var(--hb-text-xl);
+}
+@media (min-width: 60rem) {
+	.page-title {
+		font-size: var(--hb-text-2xl);
+	}
+}
+/* The muted "Updated ..." line right under a page title. */
+.page-updated {
+	margin: 0;
+	color: var(--hb-color-text-muted);
 }
 
+/* A card is a surface with a 1px outline in the border token (3:1 on the page and on the card; stronger under
+   Increase Contrast; system colours in forced colours). Inner tiles stay plain raised fills; cards inside a card
+   (the envelopes) draw their own outline on the page colour. */
 .card {
 	background: var(--hb-color-surface-raised);
+	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-card);
-	padding: var(--hb-gutter);
+	/* The outline takes 1px of width, so the padding gives 1px back: the text column keeps its width (largest-text check). */
+	padding: calc(var(--hb-gutter) - 1px);
 	/* Whole words stay whole; only a word wider than the line breaks (and may hyphenate). */
 	overflow-wrap: break-word;
 	hyphens: auto;
+}
+/* A card that holds a form stops at 40rem, so a field is never wider than a line is comfortable to scan. */
+.card--form {
+	max-width: 40rem;
 }
 .card h2 {
 	margin: 0 0 var(--hb-space-2);

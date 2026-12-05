@@ -1,0 +1,489 @@
+/**
+ * The Lynx Ledger's day columns as the page shows them (MR-107 to MR-109, MR-111, MR-113): each column's tags, what was
+ * folded into it, its end-of-day balance with words and tone, In and Out (never Open), its entries with their marks, the
+ * day lock and whether a transaction can be added. `ledger-view.ts` puts them together with the header, the danger list and
+ * the navigation.
+ *
+ * Which days a balance exists for: the forecast's 90 days (from today) have the forecast's end-of-day balance; the days
+ * before today (the ledger goes back 28) have the record's balance worked back from the bank's balance today, which has no
+ * envelope reserves in it; a day past the forecast has entries but no balance ("Not forecast that far yet").
+ */
+
+import { bankHolidayName } from "./bank-calendar.ts";
+import { dateInZone, daysBetween, weekday, type IsoDate } from "./dates.ts";
+import { envelopeNameFor } from "./envelopes.ts";
+import { isLocked, isLockedDay, recordBalanceOnDay, type Entry, type EntryStatus } from "./entries.ts";
+import {
+	buildForecast,
+	FORECAST_DAYS,
+	type Forecast,
+	type ForecastEntry,
+	type ForecastRecurring,
+	type RecurringLine,
+} from "./forecast.ts";
+import { formatDay, formatMoney } from "./format.ts";
+import { HOUSEHOLD } from "./owners.ts";
+import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
+import { needsPaymentNote } from "./payment-notes.ts";
+import { clampToRange, columnDatesOf, ledgerRange, type LedgerRange } from "./ledger-days.ts";
+import {
+	factsOf,
+	isWithheldFrom,
+	PRIVATE_DESCRIPTION,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
+} from "./ledger.ts";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Words
+
+/** "Thu Dec 3": a day as the ledger writes it (the weekday and the date, no comma). */
+export const shortDay = (date: IsoDate): string => formatDay(date).replace(",", "");
+
+export const STATUS_WORDS: Readonly<Record<EntryStatus, string>> = {
+	planned: "Planned",
+	charged: "Charged",
+	pending: "Pending",
+	posted: "Posted",
+};
+
+/** The words for a day that has no entries. */
+export const EMPTY_DAY_WORDS = "Nothing on this day.";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Balances
+
+/** ok = at or above the cushion; under = below the cushion, not below zero (amber); below = below zero (red). */
+export type LedgerTone = "ok" | "under" | "below";
+
+export interface LedgerBalance {
+	readonly cents: number;
+	/** "$1,018.38", "-$136.32". */
+	readonly text: string;
+	readonly tone: LedgerTone;
+	/** "Above the cushion", "At the cushion", "Under the cushion" or "Below zero": words as well as colour. */
+	readonly words: string;
+	readonly icon: "check" | "alert";
+}
+
+/**
+ * A balance with its tone (MR-108). Exactly the cushion is NOT under it; zero is under the cushion but not below zero.
+ */
+export function ledgerBalance(cents: number, cushionCents: number): LedgerBalance {
+	const tone: LedgerTone = cents < 0 ? "below" : cents < cushionCents ? "under" : "ok";
+	return {
+		cents,
+		text: formatMoney(cents),
+		tone,
+		words:
+			tone === "below"
+				? "Below zero"
+				: tone === "under"
+					? "Under the cushion"
+					: cents === cushionCents
+						? "At the cushion"
+						: "Above the cushion",
+		icon: tone === "ok" ? "check" : "alert",
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Entries
+
+export interface LedgerEntryView {
+	/** The entry's id; a recurring occurrence no entry stands for yet has `recurring:<item>:<day>`. */
+	readonly id: string;
+	/** Made by the forecast from a recurring item: there is no entry row to edit yet. */
+	readonly virtual: boolean;
+	/** The day the entry sits on (it can differ from its column's key: a folded day). */
+	readonly date: IsoDate;
+	/** The weekday ("Sat") when the entry's day was folded into the column; none otherwise. */
+	readonly foldedTag?: string;
+	/** What it was, or "Private transaction" when the description is withheld from this viewer. */
+	readonly name: string;
+	/** The description is withheld: the viewer isn't the one who made it Private. */
+	readonly withheld: boolean;
+	readonly direction: "out" | "in";
+	/** "Money out" / "Money in", for screen readers. */
+	readonly directionWords: string;
+	/** Signed cents as stored. */
+	readonly amountCents: number;
+	/** "-$58.30" for money out, "+$3,100.00" for money in. */
+	readonly amountText: string;
+	readonly status: EntryStatus;
+	readonly statusWord: string;
+	/** Posted and confirmed by the bank: the lock. */
+	readonly lock: boolean;
+	/** Pending: the clock. */
+	readonly clock: boolean;
+	/** What a screen reader hears beside the amount: "Locked." or "Pending."; none otherwise. */
+	readonly markWords?: string;
+	/** Posted by hand and not yet confirmed by the bank: still editable. */
+	readonly awaitingBank: boolean;
+	readonly fromBank: boolean;
+	readonly recurring: boolean;
+	/** The Private tag (shown to everyone, whoever can read the description). */
+	readonly private: boolean;
+	/** The envelope(s) it draws on; another person's private envelope reads "Private". None = no envelope. */
+	readonly envelope?: string;
+	/** Who it belongs to; none for the household (the tag is hidden). */
+	readonly owner?: { readonly id: string; readonly name: string };
+	/** Who made it, when known. */
+	readonly madeBy?: { readonly id: string; readonly name: string };
+	/** "Amount changed to the bank's. Was -$62.00." */
+	readonly amountChanged?: { readonly previousCents: number; readonly text: string };
+	/** "Posted Wed Dec 9": the bank posted it on a different day from the one it sits on; none otherwise. */
+	readonly postedNote?: string;
+	readonly needsNote: boolean;
+}
+
+export interface LedgerContext {
+	readonly snapshot: LedgerSnapshot;
+	readonly today: IsoDate;
+	readonly home: PartnerHome;
+	readonly forecast: Forecast;
+	readonly range: LedgerRange;
+	readonly viewerId: string;
+	readonly recurringById: ReadonlyMap<string, ForecastRecurring>;
+}
+
+export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContext {
+	const home = partnerHome(snapshot, now);
+	const today = dateInZone(now, snapshot.timeZone);
+	return {
+		snapshot,
+		today,
+		home,
+		forecast: buildForecast({ ...snapshot.ledger, today }),
+		range: ledgerRange(today),
+		viewerId: snapshot.viewerId,
+		recurringById: new Map(snapshot.ledger.recurring.map((r) => [r.id, r])),
+	};
+}
+
+const personOf = (
+	people: readonly PartnerPerson[],
+	id: string | undefined,
+): { readonly id: string; readonly name: string } | undefined => {
+	if (id === undefined || id === HOUSEHOLD) return undefined;
+	const found = people.find((p) => p.id === id);
+	return found === undefined ? undefined : { id: found.id, name: found.name };
+};
+
+function envelopeWords(ctx: LedgerContext, entry: ForecastEntry): string | undefined {
+	const names = [
+		...new Set(
+			entry.parts.map((part) => {
+				const envelope = ctx.snapshot.ledger.envelopes.find((e) => e.id === part.envelopeId);
+				return envelope === undefined ? "Private" : (envelopeNameFor(envelope, ctx.viewerId) ?? "Private");
+			}),
+		),
+	];
+	return names.length === 0 ? undefined : names.join(" + ");
+}
+
+const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
+
+export function entryView(
+	ctx: LedgerContext,
+	entry: ForecastEntry,
+	facts: LedgerEntryFacts,
+	key: IsoDate,
+): LedgerEntryView {
+	const { people } = ctx.snapshot;
+	const withheld = isWithheldFrom(facts, ctx.viewerId);
+	const lock = isLocked(entryOf(entry, facts));
+	const clock = entry.status === "pending";
+	const out = entry.amountCents < 0;
+	const owner = personOf(people, facts.ownerId);
+	const madeBy = personOf(
+		people,
+		facts.createdBy ?? ctx.snapshot.added?.find((a) => a.entryId === entry.id)?.addedBy,
+	);
+	const envelope = envelopeWords(ctx, entry);
+	return {
+		id: entry.id,
+		virtual: false,
+		date: entry.date,
+		...(entry.date === key ? {} : { foldedTag: shortDay(entry.date).slice(0, 3) }),
+		name: withheld ? PRIVATE_DESCRIPTION : entry.note,
+		withheld,
+		direction: out ? "out" : "in",
+		directionWords: out ? "Money out" : "Money in",
+		amountCents: entry.amountCents,
+		amountText: signed(entry.amountCents),
+		status: entry.status,
+		statusWord: STATUS_WORDS[entry.status],
+		lock,
+		clock,
+		...(lock ? { markWords: "Locked." } : clock ? { markWords: "Pending." } : {}),
+		awaitingBank: entry.status === "posted" && !facts.confirmed,
+		fromBank: facts.source === "bank",
+		recurring: entry.recurring !== undefined,
+		private: facts.privateBy !== undefined,
+		...(envelope === undefined ? {} : { envelope }),
+		...(owner === undefined ? {} : { owner }),
+		...(madeBy === undefined ? {} : { madeBy }),
+		...(facts.previousAmountCents === undefined
+			? {}
+			: {
+					amountChanged: {
+						previousCents: facts.previousAmountCents,
+						text: `Amount changed to the bank's. Was ${formatMoney(facts.previousAmountCents)}.`,
+					},
+				}),
+		...(facts.source !== "bank" ||
+		facts.postedOn === undefined ||
+		facts.postedOn === entry.date ||
+		facts.postedOn === key
+			? {}
+			: { postedNote: `Posted ${shortDay(facts.postedOn)}` }),
+		// A withheld description says nothing, so neither does a "needs a note" born of it.
+		needsNote: !withheld && needsPaymentNote(entry.note),
+	};
+}
+
+/** A forecast line for a recurring occurrence no entry stands for: shown as a Planned entry, with no row behind it. */
+function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): LedgerEntryView {
+	const out = line.amountCents < 0;
+	return {
+		id: `recurring:${line.itemId}:${line.scheduled}`,
+		virtual: true,
+		date,
+		...(date === key ? {} : { foldedTag: shortDay(date).slice(0, 3) }),
+		name: line.name,
+		withheld: false,
+		direction: out ? "out" : "in",
+		directionWords: out ? "Money out" : "Money in",
+		amountCents: line.amountCents,
+		amountText: signed(line.amountCents),
+		status: "planned",
+		statusWord: STATUS_WORDS.planned,
+		lock: false,
+		clock: false,
+		awaitingBank: false,
+		fromBank: false,
+		recurring: true,
+		private: false,
+		needsNote: false,
+	};
+}
+
+/** An entry as the entry rules read it. */
+export const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry => ({
+	date: entry.date,
+	amountCents: entry.amountCents,
+	status: entry.status,
+	source: facts.source,
+	confirmed: facts.confirmed,
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Day columns
+
+export type LedgerTagKind = "today" | "locked" | "weekend" | "payday" | "holiday";
+
+export interface LedgerTag {
+	readonly kind: LedgerTagKind;
+	readonly text: string;
+}
+
+export interface LedgerDay {
+	/** The column's business day. */
+	readonly key: IsoDate;
+	/** Every day the column holds (closed days folded in, then the key). */
+	readonly dates: readonly IsoDate[];
+	/** "Mon Nov 30": the heading. */
+	readonly heading: string;
+	readonly weekdayText: string;
+	/** "Nov 30". */
+	readonly dateText: string;
+	readonly isToday: boolean;
+	/** Today, Day posted and locked, Weekend folded in, Payday, and the holiday's name, in that order. */
+	readonly tags: readonly LedgerTag[];
+	/** "Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon." None when nothing was folded in. */
+	readonly foldNote?: string;
+	/** On a closed day that is today: why today's column is another day's. */
+	readonly todayNote?: string;
+	/** Every entry on the column is Posted and confirmed (and the day has no recurring or reserve lines): see MR-111. */
+	readonly locked: boolean;
+	/** The end-of-day balance of the column's last day; none past the forecast. */
+	readonly end?: LedgerBalance;
+	/** What stands in for the balance: "End of day $1,018.38. Above the cushion." or the reason there is none. */
+	readonly endWords: string;
+	/** The bar on the column: amber for a day under the cushion, red for one below zero (any day the column holds). */
+	readonly bar: LedgerTone;
+	/** When a folded day dips lower than the end of day: "Sat Dec 12 dips to $120.00 (under the cushion)." */
+	readonly dipNote?: string;
+	/** In is the money in on the column, Out the money out (positive). Open is never in these. */
+	readonly totals: {
+		readonly inCents: number;
+		readonly inText: string;
+		readonly outCents: number;
+		readonly outText: string;
+	};
+	readonly entries: readonly LedgerEntryView[];
+	/** "Nothing on this day." when there are no entries; "" otherwise. */
+	readonly emptyText: string;
+	readonly add: {
+		readonly available: boolean;
+		/** "Add a transaction". */
+		readonly label: string;
+		/** " on Mon Nov 30": for a screen reader, after the label. */
+		readonly hiddenSuffix: string;
+		/** The day the form opens with: the key (held inside the ledger's days). */
+		readonly defaultDate: IsoDate;
+		/** Why there is no button: the day is posted and locked, or past the ledger's days. */
+		readonly reason?: string;
+	};
+	/** What the live region says when focus moves here: "Mon Nov 30. End of day $1,018.38. Above the cushion." */
+	readonly announcement: string;
+}
+
+/**
+ * SEAM (MR-111): the bank's end-of-day balance a locked day must match. The snapshot doesn't carry the bank's balance
+ * for a day yet, so every day counts as matching; when it does, the lock needs it equal to the record's balance as well
+ * as every entry being Posted and confirmed. Kept as one named function so that is the only place to change.
+ */
+function bankBalanceForDayLock(endCents: number): number {
+	return endCents;
+}
+
+/** The balance at the end of `date`: the forecast's, the record's before today, none past the forecast. */
+export function balanceOn(ctx: LedgerContext, date: IsoDate): number | undefined {
+	const i = daysBetween(ctx.today, date);
+	if (i >= FORECAST_DAYS) return undefined;
+	if (i >= 0) return ctx.forecast.days.at(i)?.endingCents;
+	const { openingCents, entries } = ctx.snapshot.ledger;
+	return recordBalanceOnDay(date, ctx.today, openingCents, entries);
+}
+
+const listDays = (days: readonly IsoDate[]): string => {
+	const names = days.map(shortDay);
+	return names.length === 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+};
+
+export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
+	const { snapshot, today, forecast, range } = ctx;
+	const dates = columnDatesOf(key);
+	const folded = dates.filter((d) => d !== key);
+	const isToday = dates.includes(today);
+
+	const realEntries = snapshot.ledger.entries.filter((e) => dates.includes(e.date));
+	const factsFor = (e: ForecastEntry): LedgerEntryFacts => factsOf(snapshot, e.id);
+	const days = dates.flatMap((d) => {
+		const i = daysBetween(today, d);
+		return i >= 0 && i < FORECAST_DAYS ? [forecast.days.at(i)].flatMap((x) => x ?? []) : [];
+	});
+	const lines = days.flatMap((day) => day.lines.map((line) => ({ day, line })));
+	const virtual = lines.flatMap(({ day, line }) =>
+		line.kind === "recurring" ? [{ date: day.date, line }] : [],
+	);
+	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
+
+	const views = [
+		...realEntries.map((e) => entryView(ctx, e, factsFor(e), key)),
+		...virtual.map(({ date, line }) => recurringView(line, date, key)),
+	]
+		.map((view, order) => ({ view, order }))
+		.sort(
+			(a, b) =>
+				daysBetween(b.view.date, a.view.date) ||
+				Number(b.view.amountCents > 0) - Number(a.view.amountCents > 0) ||
+				a.order - b.order,
+		)
+		.map((x) => x.view);
+
+	const inCents = views.reduce((sum, v) => sum + Math.max(v.amountCents, 0), 0);
+	const outCents = views.reduce((sum, v) => sum + Math.max(-v.amountCents, 0), 0);
+
+	const endCents = balanceOn(ctx, key);
+	const cushion = snapshot.cushionCents;
+	const end = endCents === undefined ? undefined : ledgerBalance(endCents, cushion);
+	const locked =
+		endCents !== undefined &&
+		virtual.length === 0 &&
+		!hasReserve &&
+		isLockedDay(
+			realEntries.map((e) => entryOf(e, factsFor(e))),
+			endCents,
+			bankBalanceForDayLock(endCents),
+		);
+
+	// The worst balance any day of the column ends with: a folded day can dip lower than the end of day.
+	const low = dates
+		.flatMap((d) => {
+			const cents = balanceOn(ctx, d);
+			return cents === undefined ? [] : [{ date: d, cents }];
+		})
+		.reduce<{ date: IsoDate; cents: number } | undefined>(
+			(worst, day) => (worst === undefined || day.cents < worst.cents ? day : worst),
+			undefined,
+		);
+	const lowBalance = low === undefined ? undefined : ledgerBalance(low.cents, cushion);
+	const bar: LedgerTone = lowBalance?.tone ?? "ok";
+	const dip =
+		low !== undefined && lowBalance !== undefined && end !== undefined && low.cents < end.cents
+			? lowBalance
+			: undefined;
+
+	const holidays = [...new Set(folded.flatMap((d) => bankHolidayName(d) ?? []))];
+	const payday =
+		days.some((d) => d.flags.payday) ||
+		realEntries.some((e) => {
+			const item = e.recurring === undefined ? undefined : ctx.recurringById.get(e.recurring.itemId);
+			return item?.paycheck !== undefined && e.amountCents > 0;
+		});
+	const tags: LedgerTag[] = [
+		...(isToday ? [{ kind: "today" as const, text: "Today" }] : []),
+		...(locked ? [{ kind: "locked" as const, text: "Day posted and locked" }] : []),
+		...(folded.some((d) => [0, 6].includes(weekday(d)))
+			? [{ kind: "weekend" as const, text: "Weekend folded in" }]
+			: []),
+		...(payday ? [{ kind: "payday" as const, text: "Payday" }] : []),
+		...holidays.map((text) => ({ kind: "holiday" as const, text })),
+	];
+
+	const heading = shortDay(key);
+	const endWords =
+		end === undefined ? "Not forecast that far ahead yet." : `End of day ${end.text}. ${end.words}.`;
+	const defaultDate = clampToRange(key, range);
+	const reason = locked ? `${heading} is posted and locked, so nothing can be added to it.` : undefined;
+	return {
+		key,
+		dates,
+		heading,
+		weekdayText: heading.slice(0, 3),
+		dateText: heading.slice(4),
+		isToday,
+		tags,
+		...(folded.length === 0
+			? {}
+			: {
+					foldNote: `Includes ${listDays(folded)}. The bank posts ${folded.length === 1 ? "it" : "these"} on ${heading.slice(0, 3)}.`,
+				}),
+		...(isToday && today !== key
+			? {
+					todayNote: `Today is ${shortDay(today)}. The bank is closed, so it shows in this column, ${heading}.`,
+				}
+			: {}),
+		locked,
+		...(end === undefined ? {} : { end }),
+		endWords,
+		bar,
+		...(dip === undefined || low === undefined
+			? {}
+			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
+		totals: { inCents, inText: formatMoney(inCents), outCents, outText: formatMoney(outCents) },
+		entries: views,
+		emptyText: views.length === 0 ? EMPTY_DAY_WORDS : "",
+		add: {
+			available: !locked,
+			label: "Add a transaction",
+			hiddenSuffix: ` on ${heading}`,
+			defaultDate,
+			...(reason === undefined ? {} : { reason }),
+		},
+		announcement: `${heading}. ${endWords}`,
+	};
+}

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+	addDays,
+	entriesByDate,
 	envelopeAmount,
 	envelopeNameFor,
 	envelopePeriod,
 	envelopeProblems,
 	envelopeReserve,
 	envelopeSummary,
+	envelopeSummaryIn,
 	isOpenOn,
 	moveProblems,
 	parseIsoDate,
@@ -83,6 +86,21 @@ describe("periods and amounts", () => {
 		expect(envelopeAmount(changed, { start: d("2026-12-01"), end: d("2026-12-07") })).toBe(15_000);
 		expect(envelopeAmount(changed, { start: d("2026-12-08"), end: d("2026-12-14") })).toBe(17_500);
 		expect(envelopeAmount(changed, { start: d("2026-11-17"), end: d("2026-11-23") })).toBeUndefined();
+	});
+});
+
+describe("amounts that start the same day", () => {
+	it("keeps the first one listed", () => {
+		const twice = weekly("snacks", 1, {
+			cadence: {
+				kind: "weekly",
+				amounts: [
+					{ from: d("2026-11-24"), cents: 15_000 },
+					{ from: d("2026-11-24"), cents: 99_000 },
+				],
+			},
+		});
+		expect(envelopeAmount(twice, { start: d("2026-12-01"), end: d("2026-12-07") })).toBe(15_000);
 	});
 });
 
@@ -215,6 +233,156 @@ describe("envelopeSummary", () => {
 	});
 });
 
+describe("envelopeSummaryIn (the indexed read)", () => {
+	// A made-up history: charges, refunds, zero amounts and later-dated entries across ten weeks, split between
+	// envelopes, on a fixed pseudo-random walk so the test never changes.
+	const history = (count: number): EnvelopeEntry[] => {
+		const out: EnvelopeEntry[] = [];
+		let seed = 12_345;
+		const next = (n: number): number => {
+			seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+			return seed % n;
+		};
+		const ids = ["snacks", "games", "party"];
+		for (let i = 0; i < count; i++) {
+			const cents = 100 + next(9_000);
+			const kind = next(10);
+			const amountCents = kind === 0 ? cents : kind === 1 ? 0 : -cents;
+			const first = ids.at(next(ids.length)) ?? "snacks";
+			const split = next(4) === 0;
+			out.push({
+				date: addDays(d("2026-10-20"), next(70)),
+				amountCents,
+				parts: split
+					? [
+							{ envelopeId: first, cents: cents - 50 },
+							{ envelopeId: "games", cents: 50 },
+						]
+					: [{ envelopeId: first, cents }],
+			});
+		}
+		return out;
+	};
+
+	it("gives exactly the numbers envelopeSummary does, for every envelope, day and today", () => {
+		const entries = history(400);
+		const index = entriesByDate(entries);
+		const moves = [move(), move({ periodStart: d("2026-12-08"), madeOn: d("2026-12-09") })];
+		const closed = weekly("old", 5_000, { closedOn: d("2026-11-10") });
+		const envelopes = [...all, closed];
+		let checked = 0;
+		for (const envelope of envelopes) {
+			for (let day = 0; day < 70; day += 3) {
+				for (const today of ["2026-11-15", "2026-12-03", "2026-12-20", "2027-01-15"].map(d)) {
+					const date = addDays(d("2026-10-20"), day);
+					expect(envelopeSummaryIn(envelope, date, today, index, moves, envelopes)).toEqual(
+						envelopeSummary(envelope, date, today, entries, moves, envelopes),
+					);
+					checked++;
+				}
+			}
+		}
+		expect(checked).toBe(envelopes.length * 24 * 4);
+	});
+
+	it("reads the eight-day bridge week whole, from its Monday to the Monday before the Tuesday weeks", () => {
+		const entries = [
+			charge("2026-11-15", 100, "snacks"), // the Sunday before the bridge week
+			charge("2026-11-16", 200, "snacks"), // its first day
+			charge("2026-11-23", 400, "snacks"), // its last day
+			charge("2026-11-24", 800, "snacks"), // the first Tuesday week
+		];
+		const index = entriesByDate(entries);
+		expect(envelopeSummaryIn(snacks, d("2026-11-20"), d("2026-12-03"), index, [], all)?.spent).toBe(600);
+		expect(envelopeSummary(snacks, d("2026-11-20"), d("2026-12-03"), entries, [], all)?.spent).toBe(600);
+	});
+
+	it("counts a move made today but not one made tomorrow", () => {
+		const index = entriesByDate([]);
+		const made = (madeOn: string) =>
+			envelopeSummaryIn(snacks, d("2026-12-03"), d("2026-12-03"), index, [move({ madeOn: d(madeOn) })], all);
+		expect(made("2026-12-03")?.moved).toBe(2_000);
+		expect(made("2026-12-04")?.moved).toBe(0);
+	});
+
+	it("counts an entry of 0 cents as neither a charge nor a refund", () => {
+		const free: EnvelopeEntry = {
+			date: d("2026-12-02"),
+			amountCents: 0,
+			parts: [{ envelopeId: "snacks", cents: 700 }],
+		};
+		for (const [envelope, date] of [
+			[snacks, "2026-12-03"],
+			[party, "2026-12-01"],
+		] as const) {
+			expect(
+				envelopeSummaryIn(envelope, d(date), d("2026-12-03"), entriesByDate([free]), [], all)?.spent,
+			).toBe(0);
+			expect(envelopeSummary(envelope, d(date), d("2026-12-03"), [free], [], all)?.spent).toBe(0);
+		}
+	});
+
+	it("counts entries on the first and last day of a week, and not the day before or after", () => {
+		const entries = [
+			charge("2026-11-30", 100, "snacks"), // Monday, the day before the week
+			charge("2026-12-01", 200, "snacks"), // Tuesday, the first day
+			charge("2026-12-07", 400, "snacks"), // Monday, the last day
+			charge("2026-12-08", 800, "snacks"), // the day after
+		];
+		const s = envelopeSummaryIn(snacks, d("2026-12-04"), d("2026-12-20"), entriesByDate(entries), [], all);
+		expect(s?.spent).toBe(600);
+	});
+
+	it("stops at today even when the week runs on, and counts today itself", () => {
+		const entries = [charge("2026-12-03", 200, "snacks"), charge("2026-12-04", 400, "snacks")];
+		const s = envelopeSummaryIn(snacks, d("2026-12-03"), d("2026-12-03"), entriesByDate(entries), [], all);
+		expect(s?.spent).toBe(200);
+	});
+
+	it("reads a custom envelope from its start through today, late charges and refunds included", () => {
+		const entries = [
+			charge("2026-11-30", 100, "party"), // before the start
+			charge("2026-12-01", 200, "party"),
+			charge("2026-12-25", 400, "party"), // after the end: stays in its history
+			{ date: d("2026-12-26"), amountCents: 150, parts: [{ envelopeId: "party", cents: 150 }] }, // a refund
+			charge("2026-12-30", 800, "party"), // after today
+		];
+		const s = envelopeSummaryIn(party, d("2026-12-01"), d("2026-12-28"), entriesByDate(entries), [], all);
+		expect(s?.spent).toBe(450);
+	});
+
+	it("keeps the order of entries on one day, and does not touch the caller's list", () => {
+		const entries = [
+			charge("2026-12-02", 100, "snacks"),
+			charge("2026-12-01", 200, "games"),
+			charge("2026-12-01", 300, "snacks"),
+		];
+		const before = structuredClone(entries);
+		const index = entriesByDate(entries);
+		expect(index.sorted.map((e) => e.parts.at(0)?.cents)).toEqual([200, 300, 100]);
+		expect(entries).toEqual(before);
+	});
+
+	it("has no summary where there is no period, and throws on a bad amount, as envelopeSummary does", () => {
+		const index = entriesByDate([charge("2026-12-03", 100, "snacks")]);
+		expect(envelopeSummaryIn(party, d("2026-12-21"), d("2026-12-22"), index, [], all)).toBeUndefined();
+		expect(() => entriesByDate([{ date: d("2026-12-03"), amountCents: -1.5, parts: [] }])).toThrow(
+			RangeError,
+		);
+		const badPart: EnvelopeEntry = {
+			date: d("2026-12-03"),
+			amountCents: -100,
+			parts: [{ envelopeId: "snacks", cents: 0.5 }],
+		};
+		expect(() =>
+			envelopeSummaryIn(snacks, d("2026-12-03"), d("2026-12-03"), entriesByDate([badPart]), [], all),
+		).toThrow(RangeError);
+		expect(() => envelopeSummary(snacks, d("2026-12-03"), d("2026-12-03"), [badPart], [], all)).toThrow(
+			RangeError,
+		);
+	});
+});
+
 describe("custom envelope history", () => {
 	const entries = [
 		charge("2026-11-30", 1_000, "party"), // before its start: not counted
@@ -333,6 +501,10 @@ describe("envelopeReserve", () => {
 		expect(envelopeReserve(snacks, summary({ budget: undefined, left: undefined }), d("2026-11-30"))).toBe(0);
 	});
 
+	it("on the first day, holds what's left after spending that day, not the full amount", () => {
+		expect(envelopeReserve(snacks, summary(), d("2026-12-01"))).toBe(4_500);
+	});
+
 	it("keeps a custom envelope's reserve after its end date until it's closed", () => {
 		const s = summary({ envelopeId: "party", period: { start: d("2026-12-01"), end: d("2026-12-20") } });
 		expect(envelopeReserve(party, s, d("2026-12-28"))).toBe(4_500);
@@ -402,6 +574,16 @@ describe("closing, pulls, problems and privacy", () => {
 		expect(envelopeProblems([party, old, backwards])).toEqual(
 			new Map([["back", ["end date is before the start date"]]]),
 		);
+	});
+
+	it("accepts a custom range of a single day", () => {
+		const oneDay: Envelope = {
+			...party,
+			id: "one",
+			tag: "one",
+			cadence: { kind: "custom", start: d("2026-12-05"), end: d("2026-12-05"), cents: 1_000 },
+		};
+		expect(envelopeProblems([oneDay])).toEqual(new Map());
 	});
 
 	it("offers no pulls for a shortfall of 0 or less", () => {

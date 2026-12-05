@@ -46,6 +46,7 @@ export default defineConfig({
 				items: [
 					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
+					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
@@ -85,6 +86,7 @@ export default defineConfig({
 					},
 					{ text: "0019 Nightly backup", link: "/adr/0019-nightly-encrypted-backup" },
 					{ text: "0021 Public demo", link: "/adr/0021-public-demo-is-files-only" },
+					{ text: "0020 The Lynx Ledger page", link: "/adr/0020-the-lynx-ledger-page" },
 				],
 			},
 		],

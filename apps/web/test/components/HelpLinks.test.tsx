@@ -79,5 +79,6 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 	expect([...(nav?.querySelectorAll("a") ?? [])].map((a) => a.textContent)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
+		"The Lynx Ledger",
 	]);
 });
