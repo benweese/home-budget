@@ -848,8 +848,27 @@ describe("mistakes on the edit form", () => {
 		).toBe("Pick a valid day.");
 	});
 
+	// A day locks only when its entries are all Posted and confirmed AND the record's balance equals the bank's, so
+	// these two use a household whose record has nothing the bank doesn't (the shared one has a hand-set Posted entry).
+	const bankMatched = ledgerOf({
+		entries: [
+			row("locked", "2026-12-01", -11_240, { status: "posted", note: "Grocer" }),
+			row("venmo", "2026-11-30", -1_800, { status: "posted", note: "Venmo" }),
+			row("y", "2026-12-03", -100, { note: "Y" }),
+		],
+		facts: [bank("locked", { confirmed: true }), bank("venmo", { confirmed: true }), typed("y")],
+	});
+	const moveY = (date: string) => ({
+		entryId: "y",
+		amountText: "1.00",
+		note: "Y",
+		date: d(date),
+		status: "charged" as const,
+		private: false,
+	});
+
 	it("refuses moving onto a day that is posted and locked", () => {
-		expect(fields(ledgerEditCheck(snapshot, edit("planned", { date: "2026-12-01" }), now)).problems).toEqual([
+		expect(fields(ledgerEditCheck(bankMatched, moveY("2026-12-01"), now)).problems).toEqual([
 			{
 				field: "day",
 				message: "Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
@@ -858,31 +877,24 @@ describe("mistakes on the edit form", () => {
 	});
 
 	it("names the locked column when the day folds into it", () => {
-		// Sat Dec 5 folds into Mon Dec 7, which is not locked: fine. Lock Mon by making its entries all confirmed.
-		const s = ledgerOf({
+		// Sun Nov 29 folds into Mon Nov 30, whose entries are all bank-confirmed and whose balance matches the bank's.
+		const r = fields(ledgerEditCheck(bankMatched, moveY("2026-11-29"), now));
+		expect(r.problems.at(0)?.message).toBe(
+			"Sun Nov 29 falls on Mon Nov 30, which is posted and locked, so nothing can be moved onto it. Pick another day.",
+		);
+	});
+
+	it("doesn't lock a day whose balance the bank doesn't match", () => {
+		// A hand-set Posted entry after Dec 1 isn't the bank's own, so the record and the bank part ways.
+		const apart = ledgerOf({
 			entries: [
-				row("x", "2026-12-07", -100, { status: "posted", note: "X" }),
+				row("locked", "2026-12-01", -11_240, { status: "posted", note: "Grocer" }),
+				row("hand", "2026-12-02", -1_875, { status: "posted", note: "Bulbs" }),
 				row("y", "2026-12-03", -100, { note: "Y" }),
 			],
-			facts: [bank("x", { confirmed: true }), typed("y")],
+			facts: [bank("locked", { confirmed: true }), typed("hand"), typed("y")],
 		});
-		const r = fields(
-			ledgerEditCheck(
-				s,
-				{
-					entryId: "y",
-					amountText: "1.00",
-					note: "Y",
-					date: "2026-12-06",
-					status: "charged",
-					private: false,
-				},
-				now,
-			),
-		);
-		expect(r.problems.at(0)?.message).toBe(
-			"Sun Dec 6 falls on Mon Dec 7, which is posted and locked, so nothing can be moved onto it. Pick another day.",
-		);
+		expect(saved(ledgerEditCheck(apart, moveY("2026-12-01"), now)).write.date).toBe("2026-12-01");
 	});
 
 	it("refuses an envelope that doesn't cover the day and tags that disagree", () => {

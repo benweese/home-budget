@@ -351,11 +351,10 @@ repository root.
    npm run landing:a11y
    ```
 
-3. Deploy it:
+3. Deploy it. Wrangler is installed in the worker workspace only, so this runs it from there, against the landing config:
 
    ```sh
-   cd apps/landing
-   npx wrangler deploy
+   npm run landing:deploy
    ```
 
 4. Put the domains on the Worker, in the Cloudflare dashboard: Workers & Pages, `budget-bob-landing`, Domains, add a custom
