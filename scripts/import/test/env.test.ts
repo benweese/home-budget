@@ -212,3 +212,18 @@ describe("the months the download should hold", () => {
 		).toBeUndefined();
 	});
 });
+
+describe("the start month", () => {
+	const base = { IMPORT_FILE: "/x/y.xlsx" };
+	it("reads a month, or all, in any case, and leaves it unset when absent", () => {
+		expect(configFrom({ ...base, IMPORT_START_MONTH: "2026-11" }).config?.startMonth).toBe("2026-11");
+		expect(configFrom({ ...base, IMPORT_START_MONTH: " ALL " }).config?.startMonth).toBe("all");
+		expect(configFrom(base).config?.startMonth).toBeUndefined();
+		expect(configFrom({ ...base, IMPORT_START_MONTH: "" }).config?.startMonth).toBeUndefined();
+	});
+	it.each(["2026-13", "Nov 2026", "2026-1", "latest"])("refuses %j", (value) => {
+		const r = configFrom({ ...base, IMPORT_START_MONTH: value });
+		expect(r.config).toBeUndefined();
+		expect(r.problems.join(" ")).toContain("IMPORT_START_MONTH");
+	});
+});

@@ -9,10 +9,9 @@
 
 import { daysBetween, type IsoDate } from "../dates.ts";
 import { formatDay, formatMoney } from "../format.ts";
-import { canonicalizeAll, withCanonical } from "../merchants.ts";
-import { reconcileMatch, type BankItem, type MatchContext, type ReconcileWindow } from "../reconcile.ts";
+import type { BankItem, ReconcileWindow } from "../reconcile.ts";
 import { rollPlan } from "../roll.ts";
-import { reconcilePlan, type ReconcileEntry } from "../writes.ts";
+import { isBankFileEntry, reconcileRun } from "./history.ts";
 import { bankWordsOf, type HouseholdFacts, type ImportPlan, type PlanEntry } from "./plan.ts";
 
 export type OutcomeKind = "matched" | "added" | "amount differs" | "not at bank" | "didn't post";
@@ -97,55 +96,36 @@ export interface CompareInput {
 
 /** Runs the dry-run reconcile over the plan's entries and the bank lines. */
 export function reconcileCompare(input: CompareInput): CompareResult {
-	const { plan, household, bankLines } = input;
+	const { plan, household } = input;
 	const problems: string[] = [];
+	// Months before the start month aren't in the plan's Sheet entries: their bank lines belong to the history, not here.
+	const startDay = plan.history.startMonth === undefined ? undefined : `${plan.history.startMonth}-01`;
+	const bankLines = input.bankLines.filter(
+		(b) => startDay === undefined || b.posted === undefined || b.posted >= startDay,
+	);
 	const today = plan.asOf;
-	const posted = bankLines.flatMap((b) => (b.posted ? [b.posted] : [])).sort();
-	const from = input.from ?? posted[0] ?? today;
-	const to = [today, ...posted].sort().at(-1) ?? today;
-	const window: ReconcileWindow = { from, to, today };
-	const inWindow = (d: IsoDate): boolean => daysBetween(from, d) >= 0 && daysBetween(d, to) >= 0;
-
+	// Only the Sheet's own entries are compared: the entries the bank file added would match their own lines.
+	const sheetEntries = plan.entries.filter((e) => !isBankFileEntry(e));
 	const words = bankWordsOf(household);
-	const ctx: MatchContext = {
-		aliases: plan.aliasRows,
+	const run = reconcileRun({
+		entries: sheetEntries,
+		aliasRows: plan.aliasRows,
 		movements: plan.movements,
+		accounts: plan.accounts,
+		household,
 		words,
-		accounts: plan.accounts.map((a) => ({
-			role: a.role,
-			last4: a.last4,
-			bankAccountId: `import-${a.role}`,
-			...(a.words.length > 0 ? { words: a.words } : {}),
-		})),
-		mortgageWords: household.mortgageWords ?? [],
-	};
+		bankLines,
+		today,
+		...(input.from === undefined ? {} : { from: input.from }),
+	});
+	const { window, items, match, writes } = run;
+	const { from, to } = window;
+	const inWindow = (d: IsoDate): boolean => daysBetween(from, d) >= 0 && daysBetween(d, to) >= 0;
 	if (bankLines.length === 0) problems.push("There are no bank lines to compare with.");
 	if (household.bankLineWords === undefined)
 		problems.push(
 			"The household file has no bank-line words, so card lines can't be read the way the bank writes them.",
 		);
-
-	const records: (ReconcileEntry & { readonly plan: PlanEntry })[] = plan.entries.map((e) => ({
-		plan: e,
-		id: String(e.seq),
-		date: e.date,
-		amountCents: e.cents,
-		note: e.note,
-		status: e.status,
-		source: e.source,
-		confirmed: e.confirmed,
-	}));
-	const named = canonicalizeAll(
-		bankLines.map((b) => ({ id: b.id, amountCents: b.amountCents, description: b.description })),
-		records.map((r) => ({ id: r.id, amountCents: r.amountCents, note: r.note })),
-		plan.aliasRows,
-		plan.movements,
-		{ words, accounts: ctx.accounts, mortgageWords: ctx.mortgageWords },
-	);
-	const items = withCanonical(bankLines, named.bank);
-	const recs = withCanonical(records, named.entries);
-	const match = reconcileMatch(items, recs, window, ctx);
-	const writes = reconcilePlan(items, match, window, ctx, household.paycheckWords ?? []);
 	const rollCap = Number(plan.settings.find((s) => s.key === "roll_cap_days")?.value ?? "3");
 	const cap = Number.isInteger(rollCap) && rollCap >= 0 ? rollCap : 3;
 	const roll = {
@@ -169,7 +149,7 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 			...(diff === undefined ? {} : { difference: diff }),
 		});
 	};
-	const hasMarks = plan.entries.some(hasAnyMark);
+	const hasMarks = sheetEntries.some(hasAnyMark);
 
 	const skippedWhy = new Map(writes.skipped.map((s) => [s.entry.id, s.reason]));
 	const seen = new Set<string>();
@@ -291,7 +271,7 @@ export function reconcileCompare(input: CompareInput): CompareResult {
 		lines,
 		counts,
 		differences,
-		outsideWindow: plan.entries.filter((e) => !inWindow(e.date)).length,
+		outsideWindow: sheetEntries.filter((e) => !inWindow(e.date)).length,
 		bankLines: { inFile: bankLines.length, accounted },
 		reconciled: accounted === bankLines.length,
 		problems,

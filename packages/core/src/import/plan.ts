@@ -14,6 +14,9 @@ import {
 	type MovementKind,
 	type MovementRow,
 } from "../matching.ts";
+import { formatMoney } from "../format.ts";
+import type { BankItem } from "../reconcile.ts";
+import { BANK_FILE_TAB, bankFileEntries, type BankFileSummary } from "./history.ts";
 import { accountRowProblems, type AccountRow } from "../accounts.ts";
 import { cardRowProblems } from "../owners.ts";
 import { resolveMerchant, type Resolution } from "../merchants.ts";
@@ -89,6 +92,12 @@ export interface PlanInput {
 	readonly asOf?: IsoDate;
 	/** The months the download should have a tab for (`YYYY-MM`, first and last); default: first to last tab found. */
 	readonly expectedMonths?: { readonly from: string; readonly to: string };
+	/** The first month to load (`YYYY-MM`). Month tabs before it are left out (the one before only gives the opening balance). */
+	readonly startMonth?: string;
+	/** Instead of `startMonth`: load this many months, ending with the month of the download's day. */
+	readonly recentMonths?: number;
+	/** The bank file's lines: they fill the months before the start month and any gap since (see `history.ts`). */
+	readonly bankLines?: readonly BankItem[];
 }
 
 export type EntryStatusName = "planned" | "charged" | "pending" | "posted";
@@ -219,6 +228,18 @@ export interface ImportPlan {
 	/** Entries' amounts seen under each look, for the review list. */
 	readonly otherFills: ReadonlyMap<string, number>;
 	readonly tagAliasProblems: readonly string[];
+	/** What was left out before the start month and what the bank file added. */
+	readonly history: PlanHistory;
+}
+
+export interface PlanHistory {
+	/** The first month loaded (`YYYY-MM`), when the import was trimmed to recent months. */
+	readonly startMonth?: string;
+	/** Month tabs left out because they come before the start month. */
+	readonly leftOutTabs: readonly string[];
+	/** The balance the start month opens with: the day before it, and where the number came from. */
+	readonly opening?: { readonly date: IsoDate; readonly cents: number; readonly source: string };
+	readonly bankFile?: BankFileSummary;
 }
 
 const EMPTY_WORDS: BankLineWords = {
@@ -552,7 +573,6 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	}
 
 	// Month tabs.
-	const monthTabs: MonthTab[] = [];
 	const unreadableTabs: { tab: string; reason: string }[] = [];
 	const rejectTab = (sheet: Sheet, why: string): void => {
 		unreadableTabs.push({ tab: sheet.name, reason: why });
@@ -572,7 +592,13 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 			skipped: 0,
 		});
 	};
-	const monthSeen = new Map<number, string>();
+	// Read every month tab, then decide which ones to load (the start month on).
+	interface Candidate {
+		readonly sheet: Sheet;
+		readonly key: number;
+		readonly read: ReturnType<typeof readMonthTab>;
+	}
+	const candidates: Candidate[] = [];
 	for (const sheet of workbook.sheets) {
 		const month = monthOfTabName(sheet.name);
 		if (month === undefined) {
@@ -583,20 +609,8 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 				);
 			continue;
 		}
-		const monthKey = month.year * 12 + month.monthIndex;
-		const twin = monthSeen.get(monthKey);
-		if (twin !== undefined) {
-			rejectTab(sheet, `the file already has a tab for this month ("${twin}"), and two would load twice`);
-			continue;
-		}
-		monthSeen.set(monthKey, sheet.name);
-		const read = readMonthTab(sheet);
-		if (isMonthTab(read)) monthTabs.push(read);
-		else rejectTab(sheet, read.reason);
+		candidates.push({ sheet, key: month.year * 12 + month.monthIndex, read: readMonthTab(sheet) });
 	}
-	monthTabs.sort((a, b) => a.year * 12 + a.monthIndex - (b.year * 12 + b.monthIndex));
-	const coverage = monthCoverage([...monthSeen], input.expectedMonths);
-	notices.push(...coverage.notices);
 
 	// The day the download was taken.
 	let asOf: IsoDate | undefined = input.asOf;
@@ -609,15 +623,102 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		}
 	}
 	if (asOf === undefined) {
-		const cleared = monthTabs
+		const readTabs = candidates.flatMap((c) => (isMonthTab(c.read) ? [c.read] : []));
+		const cleared = readTabs
 			.flatMap((t) => t.cells.filter((c) => c.fill === "dark" || c.fill === "yellow").map((c) => c.date))
 			.sort();
-		asOf =
-			cleared.at(-1) ??
-			(monthTabs[0] ? monthDay(monthTabs[0].year, monthTabs[0].monthIndex, 1) : parseIsoDate("2000-01-01"));
+		const first = readTabs.at(0);
+		asOf = cleared.at(-1) ?? (first ? monthDay(first.year, first.monthIndex, 1) : parseIsoDate("2000-01-01"));
 		asOfSource = "the last cleared cell (the file has no saved date)";
 	}
 	const today: IsoDate = asOf;
+
+	// The start month: given, or the last few months up to the download's day, or none (everything).
+	const givenStart = input.startMonth === undefined ? undefined : monthKeyOf(input.startMonth);
+	const recent = input.recentMonths;
+	const startKey =
+		givenStart ??
+		(recent !== undefined && recent >= 1
+			? Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 - (recent - 1)
+			: undefined);
+	if (input.startMonth !== undefined && givenStart === undefined)
+		notices.push(
+			`The start month "${input.startMonth}" isn't written YYYY-MM, so every month tab was loaded.`,
+		);
+
+	const monthSeen = new Map<number, string>();
+	const monthTabs: MonthTab[] = [];
+	const leftOut: Sheet[] = [];
+	let priorTab: MonthTab | undefined;
+	for (const c of candidates) {
+		if (startKey !== undefined && c.key < startKey) {
+			// Not loaded, not checked: the bank file covers these months. The tab just before the start month still
+			// gives the opening balance.
+			leftOut.push(c.sheet);
+			if (isMonthTab(c.read) && (priorTab === undefined || c.key > priorTab.year * 12 + priorTab.monthIndex))
+				priorTab = c.read;
+			continue;
+		}
+		const twin = monthSeen.get(c.key);
+		if (twin !== undefined) {
+			rejectTab(c.sheet, `the file already has a tab for this month ("${twin}"), and two would load twice`);
+			continue;
+		}
+		monthSeen.set(c.key, c.sheet.name);
+		if (isMonthTab(c.read)) monthTabs.push(c.read);
+		else rejectTab(c.sheet, c.read.reason);
+	}
+	monthTabs.sort((a, b) => a.year * 12 + a.monthIndex - (b.year * 12 + b.monthIndex));
+	const expected =
+		input.expectedMonths !== undefined && startKey !== undefined
+			? (() => {
+					const from = monthKeyOf(input.expectedMonths.from);
+					return from !== undefined && from < startKey
+						? { from: keyText(startKey), to: input.expectedMonths.to }
+						: input.expectedMonths;
+				})()
+			: input.expectedMonths;
+	const coverage = monthCoverage([...monthSeen], expected);
+	notices.push(...coverage.notices);
+	let opening: PlanHistory["opening"];
+	if (startKey !== undefined) {
+		const dayBefore = addDays(monthDay(Math.floor(startKey / 12), startKey % 12, 1), -1);
+		const first = monthTabs.at(0);
+		const carried = first && first.year * 12 + first.monthIndex === startKey ? first.openingCents : undefined;
+		const prior =
+			priorTab && priorTab.year * 12 + priorTab.monthIndex + 1 === startKey ? priorTab : undefined;
+		const lastClose = prior?.eodCents.at(-1) ?? undefined;
+		if (first && carried !== undefined)
+			opening = {
+				date: dayBefore,
+				cents: carried,
+				source: `the balance carried over at the top of ${first.tab}`,
+			};
+		else if (prior && first && lastClose !== undefined) {
+			opening = {
+				date: dayBefore,
+				cents: lastClose,
+				source: `the end-of-day balance on the last day of ${prior.tab}`,
+			};
+			// The tab has no carried-over balance of its own: the balances are worked from the month before's close.
+			if (first.year * 12 + first.monthIndex === startKey)
+				monthTabs[0] = { ...first, openingCents: lastClose };
+		}
+		if (prior && first && carried !== undefined && lastClose !== undefined && lastClose !== carried)
+			notices.push(
+				`${first.tab} opens with ${formatMoney(carried)} but ${prior.tab} closes with ${formatMoney(lastClose)}: the balances follow the opening on ${first.tab}.`,
+			);
+		for (const sheet of leftOut) {
+			const rows = countRows(sheet);
+			tabs.push({ tab: sheet.name, kind: "month", inFile: rows, loaded: 0, rejected: 0, skipped: rows });
+			skipped.push({
+				tab: sheet.name,
+				row: 0,
+				label: sheet.name,
+				reason: `before the start month (${labelOfKey(startKey)}): not loaded, the bank file covers these months (${count(rows, "row", "rows")})`,
+			});
+		}
+	}
 
 	// Vocabulary for tags.
 	const baseVocab: TagVocabulary = {
@@ -753,6 +854,45 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 	// Link entries to the recurring item that placed them.
 	const linked = linkRecurring(entries, recurring);
 
+	// The bank file: the months before the start month, and any line since that no entry stands for.
+	let bankFile: BankFileSummary | undefined;
+	let bankEntries: PlanEntry[] = [];
+	const bankLines = input.bankLines ?? [];
+	if (bankLines.length > 0) {
+		const built = bankFileEntries({
+			entries: linked,
+			aliasRows: aliasCoreOk,
+			movements,
+			accounts: accountsFinal,
+			household,
+			words,
+			bankLines,
+			today,
+			cards: cardsOk,
+			virtualCardOwner,
+			...(startKey === undefined ? {} : { startDay: monthDay(Math.floor(startKey / 12), startKey % 12, 1) }),
+			firstSeq: linked.length,
+		});
+		bankEntries = built.entries;
+		bankFile = built.summary;
+		const lacking = [
+			...(accountsFinal.length === 0 ? ["accounts (the Accounts tab has no usable rows)"] : []),
+			...(movements.length === 0 ? ["money movement rows (the household file has none)"] : []),
+		];
+		if (bankEntries.length > 0 && lacking.length > 0)
+			notices.push(
+				`The bank file added ${count(bankEntries.length, "entry", "entries")}, but the plan has no ${lacking.join(" and no ")}: transfer lines (the trust, savings, the mortgage) load as ordinary merchants until those are filled in and the import is run again.`,
+			);
+		tabs.push({
+			tab: BANK_FILE_TAB,
+			kind: "bank lines",
+			inFile: bankLines.length,
+			loaded: bankEntries.length,
+			rejected: 0,
+			skipped: bankLines.length - bankEntries.length,
+		});
+	}
+
 	// Settings from the household file.
 	const from = monthTabs[0] ? monthDay(monthTabs[0].year, monthTabs[0].monthIndex, 1) : today;
 	const fileSetting = (key: string, value: string | undefined): void => {
@@ -882,7 +1022,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		cards: cardsOk,
 		accounts: accountsFinal,
 		recurring,
-		entries: linked,
+		entries: [...linked, ...bankEntries],
 		moves,
 		placeholders,
 		rejected,
@@ -897,6 +1037,12 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		monthRangeNote: coverage.rangeNote,
 		otherFills,
 		tagAliasProblems: tagged.problems,
+		history: {
+			...(startKey === undefined ? {} : { startMonth: keyText(startKey) }),
+			leftOutTabs: leftOut.map((l) => l.name),
+			...(opening === undefined ? {} : { opening }),
+			...(bankFile === undefined ? {} : { bankFile }),
+		},
 	};
 }
 
@@ -905,6 +1051,8 @@ const monthKeyOf = (text: string): number | undefined => {
 	const m = KEY_OF_MONTH.exec(text);
 	return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : undefined;
 };
+const keyText = (key: number): string =>
+	`${String(Math.floor(key / 12)).padStart(4, "0")}-${String((key % 12) + 1).padStart(2, "0")}`;
 const labelOfKey = (key: number): string => monthLabel(Math.floor(key / 12), key % 12);
 
 /**
