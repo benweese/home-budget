@@ -99,12 +99,12 @@ describe("the API's forecast equals core's buildForecast over the seed", () => {
 		const res = await client("morticia").api.forecast.$get({ query: { days: "3" } });
 		const [today, payday] = ok(res, await res.json()).days;
 		// The bank's 4,821.50, less the Raven's Roost (pending) and the train set (charged), both past due and counted
-		// today, less each envelope's reserve (Groceries 127.60, Shopping 58.00, Eating out 48.50, train set 271.00).
-		// The gift fund holds back what it holds, and nothing has been put in yet, so it holds back nothing (MR-135).
-		expect(today?.endingCents).toBe(482_150 - 2_650 - 12_900 - 12_760 - 5_800 - 4_850 - 27_100);
-		expect(today?.endingCents).toBe(416_090);
+		// today, less each envelope's reserve (Groceries 127.60, Shopping 58.00, Eating out 48.50, train set 271.00,
+		// the gift fund 250.00).
+		expect(today?.endingCents).toBe(482_150 - 2_650 - 12_900 - 12_760 - 5_800 - 4_850 - 27_100 - 25_000);
+		expect(today?.endingCents).toBe(391_090);
 		// Dec 4: the dividends in (an entry), the set-aside out (an entry too: the schedule adds nothing twice).
-		expect(payday?.endingCents).toBe(416_090 + 310_000 - 72_500);
+		expect(payday?.endingCents).toBe(391_090 + 310_000 - 72_500);
 	});
 
 	test("a Member and an Admin get the same numbers (only a private envelope's tag in a note differs)", async () => {

@@ -136,14 +136,8 @@ describe("GET /api/envelopes", () => {
 		});
 		expect(byId("shopping")).toMatchObject({ budgetCents: 9_000, movedCents: -2_000, leftCents: 5_800 });
 		expect(byId("eatingout")).toMatchObject({ spentCents: 2_650, leftCents: 4_850 });
-		// A fund's budget is what was put in (MR-135): nothing yet, so nothing is held back.
-		expect(byId("fester")).toMatchObject({
-			kind: "fund",
-			cadence: "custom",
-			budgetCents: 0,
-			reserveCents: 0,
-		});
-		// Halloween closed on Dec 1: gone from today's list.
+		expect(byId("fester")).toMatchObject({ kind: "fund", cadence: "custom", budgetCents: 25_000 });
+		// Halloween closed on Nov 2: gone from today's list.
 		expect(byId("halloween")).toBeUndefined();
 	});
 
@@ -170,7 +164,7 @@ describe("GET /api/envelopes", () => {
 		const body = ok(res, await res.json());
 		expect(body.date).toBe("2026-10-15");
 		const halloween = body.envelopes.find((e) => e.id === "halloween");
-		expect(halloween).toMatchObject({ budgetCents: 66_600, closedOn: "2026-12-01" });
+		expect(halloween).toMatchObject({ budgetCents: 66_600, closedOn: "2026-11-02" });
 		// The weekly envelopes had no amount in force before Nov 24.
 		expect(body.envelopes.find((e) => e.id === "groceries")).toMatchObject({
 			budgetCents: null,

@@ -51,7 +51,7 @@ describe("closed envelopes", () => {
 		};
 		const viewer = { id: "gomez", name: "Gomez", role: "admin" } as const;
 		const ids = (includeClosed: boolean) =>
-			envelopesResponse(longer, clock, viewer, d("2026-12-02"), includeClosed).envelopes.map((e) => e.id);
+			envelopesResponse(longer, clock, viewer, d("2026-11-10"), includeClosed).envelopes.map((e) => e.id);
 		expect(ids(false)).toEqual([]);
 		expect(ids(true)).toEqual(["halloween"]);
 		// Before it closed, it shows either way.
