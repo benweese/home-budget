@@ -62,6 +62,28 @@ the list is read again.
 Nothing of the data. A member who opens the address sees "This page is for the admin", the page never asks for its data, and the
 server refuses their request before it reads anything. The Aliases link is not in their menu.
 
+## Where the recent lines come from
+
+"Recent lines" are what the page compares an alias against (how many a Match wins, what a new Match would catch). The Worker
+never stores the bank's raw text, so it builds them from the **notes of the entries that came from the bank in the last 90
+days** (newest first, at most 200, with the `#tags` taken out). A note is the bank's words as reconcile kept them, which is what
+an alias was matched on. A line that belongs to another person's private envelope is left out of the page's data, not masked.
+
+## What the server does with a save
+
+A save or a removal is **admin only**: a Member is refused before the request is read. The Worker reads the table fresh and
+runs core's form check again on its own rows, so the words are the page's words: a refusal (same words as another row, an
+envelope or person that isn't offered, text too long) comes back as an answer, with nothing written. An edit or a removal of a row
+that is already gone says so (`gone`). A removal **archives** the row: it leaves the list and stops matching, and stays in the
+database (an alias is never deleted). Each change writes one audit line (who, before, after), and a repeat of the same request id
+gets the first answer and writes nothing more; the same id used for other changes is refused as a conflict.
+
+| Call                           | What it does                                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/aliases/snapshot`    | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
+| `POST /api/aliases`            | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`.                                                |
+| `POST /api/aliases/:id/remove` | Archive a row. Answers `removed` or `gone`.                                                                                           |
+
 ## In the demo
 
 The public demo keeps the list in the tab only: what you add or remove is in memory, and a reload starts again. The demo's

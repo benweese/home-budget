@@ -100,6 +100,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
+	// The Aliases page (MR-107): its data, saving a row and removing (archiving) one. Written for real.
+	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
+	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
+	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
@@ -112,7 +116,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
 	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },
-	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },

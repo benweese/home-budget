@@ -116,6 +116,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
+| Save or remove an alias (a removal archives it)                                | Yes   | No     |
 | Open the Reconcile page and press its buttons                                  | Yes   | No     |
 | See the trust account's balance                                                | Yes   | No     |
 | See the reconcile mode, last good pull and errors                              | Yes   | No     |
@@ -144,7 +145,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
 recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
-those are stubs for now (except the Reconcile buttons and the SimpleFIN token and disconnect routes, which are real): a
+those are stubs for now (except the Reconcile buttons, the SimpleFIN token and disconnect routes and saving or removing an alias, which are real): a
 Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
 ## Sign-in
