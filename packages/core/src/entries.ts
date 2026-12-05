@@ -25,6 +25,13 @@ export interface Entry {
 	readonly previousAmountCents?: number;
 	/** Reconcile matched this Posted entry to the bank. Cleared when an admin unlocks it. */
 	readonly confirmed: boolean;
+	/**
+	 * The day the bank posted it, kept when reconcile brings in or posts an entry. An entry can sit on another day than the
+	 * one the bank posted it (a weekend spread, an older record, a line moved by hand), so this is how the app says when the
+	 * bank actually posted it. None for an entry the bank hasn't posted or that was written before this was kept. Only
+	 * a fact for display: it changes no balance, lock or placement.
+	 */
+	readonly postedOn?: IsoDate;
 }
 
 /** The result of a change: the new entry, or why it can't happen. */

@@ -77,7 +77,8 @@ const sameEntry = (a: Entry, b: Entry): boolean =>
 	a.amountCents === b.amountCents &&
 	a.status === b.status &&
 	a.previousAmountCents === b.previousAmountCents &&
-	a.confirmed === b.confirmed;
+	a.confirmed === b.confirmed &&
+	a.postedOn === b.postedOn;
 
 /** The status fields of a reconcile entry. */
 function entryOf(e: ReconcileEntry): Entry {
@@ -88,6 +89,7 @@ function entryOf(e: ReconcileEntry): Entry {
 		source: e.source,
 		...(e.previousAmountCents === undefined ? {} : { previousAmountCents: e.previousAmountCents }),
 		confirmed: e.confirmed,
+		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 	};
 }
 
@@ -95,6 +97,8 @@ function entryOf(e: ReconcileEntry): Entry {
  * The plan for one run.
  * - **Adds:** a missing posted item goes on its placement day (its posted day when that's before the window), Posted
  *   and confirmed; a missing pending item goes on today as Pending.
+ * - **Posted day:** an entry the bank posts keeps the day the bank posted it (`postedOn`), wherever placement put it.
+ *   A pending one has none yet; a locked one is left as it is, so an older one stays without.
  * - **Updates:** a matched entry goes to Pending while its bank item is pending (amount and day untouched), and to
  *   Posted once it posts, with the bank's amount when it differs. A posted entry moves to its placement day unless
  *   that's before the window, it's a split, or it was locked or amount-changed before this run. It's confirmed unless
@@ -115,7 +119,7 @@ export function reconcilePlan<T extends ReconcileEntry>(
 	ctx: MatchContext,
 	paycheckWords: readonly string[],
 ): ReconcilePlan<T> {
-	const days = placementDates(bankItems, match, paycheckWords, ctx.words);
+	const days = placementDates(bankItems, match, paycheckWords);
 	const inWindow = (day: IsoDate | undefined): day is IsoDate =>
 		day !== undefined && daysBetween(window.from, day) >= 0;
 
@@ -127,7 +131,14 @@ export function reconcilePlan<T extends ReconcileEntry>(
 		return {
 			bank,
 			note: reconcileNote(bank, ctx),
-			entry: { date, amountCents: bank.amountCents, status, source: "bank", confirmed: status === "posted" },
+			entry: {
+				date,
+				amountCents: bank.amountCents,
+				status,
+				source: "bank",
+				confirmed: status === "posted",
+				...(status === "posted" && bank.posted !== undefined ? { postedOn: bank.posted } : {}),
+			},
 		};
 	});
 
@@ -175,6 +186,8 @@ export function reconcilePlan<T extends ReconcileEntry>(
 				const r = confirmByReconcile(after);
 				if (r.ok) after = r.entry;
 			}
+			// The bank's own day, kept as a fact (a split's is its first matched part's; it is only a display fact).
+			if (pair.bank.posted !== undefined) after = { ...after, postedOn: pair.bank.posted };
 		}
 		if (!sameEntry(before, after)) updates.push({ bank: pair.bank, before: pair.entry, after });
 	}

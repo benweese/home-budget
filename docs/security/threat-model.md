@@ -44,6 +44,24 @@ today and what's still missing. Later work fills in the detail and adds threats 
   archiving the person; no stale-key fallback (fail-closed): if Cloudflare's key endpoint is down after the 10 minute
   key cache expires, every sign-in is 401 until it returns.
 
+## The public demo leaks something
+
+- **Risk:** the demo is opened to strangers and gives away a real login, an email address, household data or a secret, or
+  lets a stranger store or spend something.
+- **Current control:** the public demo is the built files and nothing else (ADR 0021): its config has no Worker code, database,
+  bucket, Cron Trigger, variable or secret, and the files are the made-up Addams household running in the visitor's own tab. There is
+  nothing behind them to read or write, so a stranger can't store anything, reach SimpleFIN, or make the server do work. The
+  generator's output is a fixture, and tests fail if a binding, variable or `main` appears in it. A bundle test fails if the
+  default build holds an email address, a Cloudflare Access address, cookie or token header, or the API client.
+  `npm run security:check:public -- https://<site>` asks the live site, as a stranger, whether Access is still in front,
+  whether the CSP and the other headers are strict, whether any `/api` address answers with data, whether a cookie or a
+  cross-origin allowance is set, and whether the files are the demo build.
+- **Check from outside:** the command above; it sends GET requests only, with no login, and never prints a body.
+- **Gap:** the account still holds what the Access-protected demo left (its D1 database with the linked login, the backup
+  bucket, any Worker secrets, the Access application and its policy emails) until someone deletes it (docs/deploy.md, Public
+  demo, step 6); nothing in the repository can; per-address rate limiting is an optional Cloudflare edge rule, not code;
+  the demo is indexable by search engines (except `/gallery`); the source maps of the demo are public (so is the source).
+
 ## The stored SimpleFIN connection leaks
 
 - **Risk:** the SimpleFIN access URL (it carries the bank bridge's credentials, so it can read account data) is read by
