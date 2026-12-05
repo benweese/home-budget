@@ -239,6 +239,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Writes** run core's `movementFormCheck` on the Worker's own rows (a refusal is a 200 answer, nothing written; a row that isn't active is `gone`), then persist in one `db.batch` with one audit line (table `money_movements`; `before` / `after` hold the fields, `after` also the request id, what was asked and the answer). A new row's id is `movement-req-<requestId>`; a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted.
 - **Reconcile does not read this table yet** (and `matching.ts` is untouched): the page only edits the table.
 - Tests: `test/api/money-movements.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
+
 ## The Lynx Ledger (`api/routes/ledger.ts`, `api/ledger-writes.ts`, `docs/ledger-page.md`, ADR 0020)
 
 - **Routes (Member and Admin, `access.ts`):** `GET /api/snapshot/ledger` (core's `LedgerSnapshot`: the dashboard's snapshot plus one `entryFacts` row per stored entry), `POST /api/ledger/transactions` (add),
