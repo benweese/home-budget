@@ -78,11 +78,11 @@ describe("healthProblems", () => {
 
 	test("a login the bank wants again comes first", () => {
 		const f = facts({ pull: pullRow({ needsRelogin: true, lastError: "x", lastErrorAt: hoursAgo(1) }) });
-		expect(codes(f)).toEqual(["needs-relogin", "pull-failed"]);
+		expect(codes(f)).toEqual(["needs-relogin"]);
 	});
 
 	test("a failure newer than the last good pull is a problem; a note on a good pull is not", () => {
-		const good = hoursAgo(5);
+		const good = hoursAgo(7);
 		expect(
 			codes(facts({ pull: pullRow({ lastGoodPullAt: good, lastErrorAt: hoursAgo(1), lastError: "x" }) })),
 		).toEqual(["pull-failed"]);
@@ -140,18 +140,18 @@ describe("healthProblems", () => {
 		expect(codes(facts({ backup: { ...base, lastGoodAt: undefined, lastFailedAt: hoursAgo(2) } }))).toEqual([
 			"backup-failed",
 		]);
-		// A retry that worked after the failure clears it.
 		// Recorded at the same moment, the backup that worked wins (a failure is only newer when it is strictly later).
 		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(3), lastFailedAt: hoursAgo(3) } }))).toEqual(
 			[],
 		);
+		// A retry that worked after the failure clears it.
 		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(1), lastFailedAt: hoursAgo(3) } }))).toEqual(
 			[],
 		);
-		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(27), lastFailedAt: undefined } }))).toEqual([
+		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(26), lastFailedAt: undefined } }))).toEqual([
 			"backup-late",
 		]);
-		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(26), lastFailedAt: undefined } }))).toEqual(
+		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(25), lastFailedAt: undefined } }))).toEqual(
 			[],
 		);
 		expect(codes(facts({ backup: { ...base, lastGoodAt: undefined, lastFailedAt: undefined } }))).toEqual([
@@ -168,12 +168,37 @@ describe("healthProblems", () => {
 		).toEqual([]);
 	});
 
-	test("messages are our own plain sentences", () => {
+	test("a failed pull is only raised once no pull has worked for over 6 hours (the next slot may fix it)", () => {
+		const failed = (goodHoursAgo: number) =>
+			facts({
+				pull: pullRow({
+					lastGoodPullAt: hoursAgo(goodHoursAgo),
+					lastGoodLiveRunAt: hoursAgo(goodHoursAgo),
+					lastError: "x",
+					lastErrorAt: hoursAgo(1),
+				}),
+			});
+		expect(codes(failed(6))).toEqual([]);
+		expect(codes(failed(7))).toEqual(["pull-failed"]);
+	});
+
+	test("the messages are exactly our own sentences", () => {
 		const f = facts({
-			pull: pullRow({ needsRelogin: true, lastGoodLiveRunAt: hoursAgo(90) }),
+			pull: pullRow({
+				needsRelogin: true,
+				lastGoodLiveRunAt: hoursAgo(90),
+				lastError: "x",
+				lastErrorAt: hoursAgo(1),
+				lastGoodPullAt: hoursAgo(90),
+			}),
 			backup: { lastGoodAt: hoursAgo(40), lastFailedAt: undefined, firstJobLineAt: undefined },
 		});
-		for (const p of healthProblems(f)) expect(p.message).toMatch(/^[A-Z][^$@]*\.$/);
+		expect(healthProblems(f).map((p) => p.message)).toEqual([
+			"The bank connection needs a new login in SimpleFIN Bridge.",
+			"The newest bank pull failed.",
+			"No live bank pull has worked in over 36 hours (or the bank's own data is old): the numbers may be out of date.",
+			"The last nightly backup that worked is over 25 hours old.",
+		]);
 	});
 });
 

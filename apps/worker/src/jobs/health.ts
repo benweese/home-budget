@@ -7,12 +7,14 @@
  *
  * What counts as a problem:
  * - **needs-relogin**: the bank connection needs a new login in SimpleFIN Bridge.
- * - **pull-failed**: the newest pull failed and no pull has worked since.
+ * - **pull-failed**: the newest pull failed, no pull has worked since, and the last good one is over
+ *   {@link PULL_FAILED_AFTER_HOURS} hours old (or there never was one). The pull's own failed run is already an alert; a single
+ *   miss that the next slot fixes is not raised again here.
  * - **pull-stale / pull-late**: live mode only, from core's freshness rules (`jobStatus`): the last good LIVE run is
  *   older than {@link JOB_LATE_HOURS} (late) or {@link DATA_STALE_HOURS} (stale), or checking's bank-updated day is too old.
  *   In dry-run mode the last good pull of any kind is held to {@link JOB_LATE_HOURS} (pull-late).
  * - **backup-failed**: the newest failed backup try is newer than the newest backup that worked.
- * - **backup-late**: the last backup that worked is older than {@link JOB_LATE_HOURS}.
+ * - **backup-late**: the last backup that worked is older than {@link BACKUP_LATE_HOURS}.
  * - **backup-missing**: no backup has ever worked, and the dispatcher has been running for longer than that.
  *
  * Mode `off` skips the bank checks (nothing is pulled), never the backup check. A household that never connected
@@ -29,6 +31,14 @@ import * as t from "../db/schema.ts";
 import { RECONCILE_MODES, SETTING_KEYS, settingOn, type ReconcileMode } from "../db/settings.ts";
 
 const HOUR_MS = 3_600_000;
+/**
+ * A backup that worked is "late" past this. One hour under the pull's 26: the backup runs once a night and the check runs a
+ * couple of hours after it, so a night that never ran is already about 26 hours old at the next check, and exactly 26 would
+ * not be over it.
+ */
+export const BACKUP_LATE_HOURS = 25;
+/** A failed pull is only a health problem when no pull has worked for this long: the next slot is hours away and may fix it. */
+export const PULL_FAILED_AFTER_HOURS = 6;
 const JOB_RECORD_TABLE = "scheduled_job";
 
 export type HealthCode =
@@ -98,7 +108,9 @@ export function healthProblems(facts: HealthFacts): HealthProblem[] {
 		if (
 			pull !== undefined &&
 			pull.lastErrorAt !== null &&
-			(pull.lastGoodPullAt === null || pull.lastErrorAt > pull.lastGoodPullAt)
+			(pull.lastGoodPullAt === null ||
+				(pull.lastErrorAt > pull.lastGoodPullAt &&
+					ageHours(now, pull.lastGoodPullAt) > PULL_FAILED_AFTER_HOURS))
 		) {
 			problems.push({ code: "pull-failed", message: "The newest bank pull failed." });
 		}
@@ -144,10 +156,10 @@ export function healthProblems(facts: HealthFacts): HealthProblem[] {
 			message: "The newest nightly backup failed and none has worked since.",
 		});
 	} else if (backup.lastGoodAt !== undefined) {
-		if (ageHours(now, backup.lastGoodAt) > JOB_LATE_HOURS) {
+		if (ageHours(now, backup.lastGoodAt) > BACKUP_LATE_HOURS) {
 			problems.push({
 				code: "backup-late",
-				message: `The last nightly backup that worked is over ${String(JOB_LATE_HOURS)} hours old.`,
+				message: `The last nightly backup that worked is over ${String(BACKUP_LATE_HOURS)} hours old.`,
 			});
 		}
 	} else if (backup.firstJobLineAt !== undefined && ageHours(now, backup.firstJobLineAt) > JOB_LATE_HOURS) {
