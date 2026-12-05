@@ -111,7 +111,7 @@ function Ready({
 					<p>The cards below show the last numbers we have.</p>
 				</Banner>
 			)}
-			<p class="spend-updated">{updatedLine(home.freshness.updated)}</p>
+			<p class="page-updated spend-updated">{updatedLine(home.freshness.updated)}</p>
 			<div class="spend-top">
 				<Payday home={home} />
 				<section class="card spend-envelopes-card" aria-labelledby="spend-envelopes-title">

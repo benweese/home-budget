@@ -8,13 +8,15 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 }
-/* The page title is a single long word: capped by the width (14vw) so it stays whole at the largest text; it still
-   follows the reader's text size up to about 225% on a phone. */
-.dash > .page-title {
-	font-size: min(var(--hb-text-xl), 14vw);
-}
 .dash > * {
 	min-width: 0;
+}
+/* The dashboard's title is a single long word: on a phone it is capped by the width (14vw) so it stays whole at the
+   largest text, and still follows the reader's text size up to about 225%. From 60rem the shared 2rem applies. */
+@media (max-width: 59.9375rem) {
+	.dash > .page-title {
+		font-size: min(var(--hb-text-xl), 14vw);
+	}
 }
 .dash-grid-widgets {
 	display: grid;
