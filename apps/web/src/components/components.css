@@ -285,6 +285,40 @@
 	}
 }
 
+/* Check field: one checkbox, built on the choice's box. The mark is a square with a tick that only shows when it is ticked. */
+.hb-check {
+	display: flex;
+	width: fit-content;
+}
+.hb-choice-mark.hb-check-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--hb-radius-control);
+	background: none;
+}
+.hb-check-mark .hb-icon {
+	visibility: hidden;
+	width: 1em;
+	height: 1em;
+}
+.hb-check:has(input:checked) .hb-check-mark {
+	border-color: var(--hb-color-brand);
+	background: none;
+}
+.hb-check:has(input:checked) .hb-check-mark .hb-icon {
+	visibility: visible;
+	color: var(--hb-color-brand);
+}
+@media (forced-colors: active) {
+	.hb-check:has(input:checked) .hb-check-mark {
+		border-color: ButtonText;
+	}
+	.hb-check:has(input:checked) .hb-check-mark .hb-icon {
+		color: CanvasText;
+	}
+}
+
 /* Date field: a native picker; keep its box the same as the other inputs. */
 .hb-date {
 	min-width: 0;

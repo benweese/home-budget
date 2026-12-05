@@ -495,6 +495,108 @@ interactions.push(
 	},
 );
 
+// Aliases: the form, the catches panel, Remove's two steps, Try a bank line, and the menu.
+const ALIASES = "aliases?as=admin";
+const onAliases =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an alias" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeAlias = (match, merchant) => async (page) => {
+	await page.getByLabel("Match", { exact: true }).fill(match);
+	await page.getByLabel("Canonical merchant").fill(merchant);
+};
+interactions.push(
+	{
+		name: "aliases: the add form open",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(press("Add an alias"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New alias" }).waitFor(),
+		),
+	},
+	{
+		name: "aliases: a blank form saved (every mistake on its field)",
+		path: ALIASES,
+		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
+			p.getByText("Enter the name to use for this merchant.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: what a Match would catch (becomes, another alias wins)",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(press(/^Edit Graveside$/), (p) =>
+			p.getByText("Another alias wins: Graveside Fuel.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: a tie between two aliases",
+		path: ALIASES,
+		run: onAliases(press("Add an alias"), typeAlias("Graveside", "Graveside Anything"), (p) =>
+			p
+				.getByText(/^Tied with another alias/)
+				.first()
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: a saved alias",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			press("Add an alias"),
+			typeAlias("Cobweb", "Cobweb Subscription Box"),
+			press("Save alias"),
+			(p) => p.getByText("Saved Cobweb Subscription Box.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Remove asks first",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(press("Remove ATM"), (p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor()),
+	},
+	{
+		name: "aliases: Remove then Yes, remove it",
+		path: ALIASES,
+		run: onAliases(press("Remove ATM"), press("Yes, remove it"), (p) =>
+			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: a filter that finds nothing",
+		path: ALIASES,
+		run: onAliases(
+			(p) => p.getByLabel("Find an alias").fill("zzzz"),
+			(p) => p.getByText("No alias has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Try a bank line (an alias, then a money movement)",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			(p) => p.getByLabel("Bank line", { exact: true }).fill("Purchase authorized on 12/03 RAVENS ROOST NJ"),
+			press("Try it"),
+			(p) => p.getByText(/from the alias "Ravens Roost"/).waitFor({ timeout: 5_000 }),
+			(p) => p.getByLabel("Bank line", { exact: true }).fill("Online transfer to mortgage escrow"),
+			press("Try it"),
+			(p) => p.getByText("A money movement: mortgage payback.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: the Switch page menu lists Aliases for the admin (desktop width)",
+		path: ALIASES,
+		run: onAliases(async (p) => {
+			const menu = p.getByText("Switch page", { exact: true });
+			if (await menu.isVisible()) await menu.click();
+			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
+		}),
+	},
+);
+
 // Help and Emergency: reached from the footer links on Partner's page and the dashboard, and from each other.
 interactions.push(
 	{
@@ -584,6 +686,12 @@ const result = await runA11yChecks({
 		"settings?as=admin&simplefin=nokey",
 		"settings?as=admin&mock=error",
 		"settings",
+		"aliases?as=admin",
+		"aliases?as=admin&aliases=empty",
+		"aliases?as=admin&aliases=problems",
+		"aliases?as=admin&mock=loading",
+		"aliases?as=admin&mock=error",
+		"aliases",
 		"help",
 		"help?as=admin",
 		"help?mock=error",
@@ -598,6 +706,8 @@ const result = await runA11yChecks({
 		"",
 		"gallery",
 		"settings?as=admin&simplefin=connected",
+		"aliases?as=admin",
+		"aliases?as=admin&aliases=problems",
 		"spend",
 		"spend?mock=stale",
 		"spend?mock=error",

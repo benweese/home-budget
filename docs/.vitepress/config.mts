@@ -38,6 +38,7 @@ export default defineConfig({
 					{ text: "Partner's page", link: "/partner-page" },
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 				],

@@ -15,6 +15,9 @@
 
 import {
 	addChargeResultSchema,
+	aliasRemoveResultSchema,
+	aliasSaveResultSchema,
+	aliasesSnapshotSchema,
 	dashboardSnapshotSchema,
 	moveResultSchema,
 	partnerAddAnswerSchema,
@@ -27,10 +30,16 @@ import {
 	simplefinStatusSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
-import type { ReconcileActionResult } from "@home-budget/core/wire";
+import type {
+	AliasRemoveResult,
+	AliasSaveBody,
+	AliasSaveResult,
+	ReconcileActionResult,
+} from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
+	AliasesSnapshot,
 	DashboardSnapshot,
 	MoveResult,
 	ReconcileSnapshot,
@@ -135,6 +144,20 @@ function errorFrom(status: number, body: unknown): DataSourceError {
 		: new DataSourceError(statusWords(status), { status });
 }
 
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		merchant: body.merchant,
+		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
+		...(body.owner === undefined ? {} : { owner: body.owner }),
+		cardPayment: body.cardPayment,
+		notes: body.notes,
+	};
+}
+
 /**
  * Makes the data source for this page load: asks `/api/me` once (who is signed in, and the server's moment), so a
  * login that doesn't work fails here, in words, before any page tries to draw.
@@ -151,21 +174,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		if (!Number.isNaN(instant)) clock = { instant, at: performance.now() };
 	};
 
-	const client = hc<AppType>(base, {
-		fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-			const headers = new Headers(init?.headers);
-			if (options.token !== undefined) headers.set(LOGIN_HEADER, options.token);
-			if (override !== undefined) headers.set("X-Now", override.toISOString());
-			let response: Response;
-			try {
-				response = await send(input, { ...init, headers });
-			} catch {
-				throw new DataSourceError(UNREACHABLE);
-			}
-			note(response.headers.get(SERVER_NOW_HEADER));
-			return response;
-		},
-	});
+	/** Every request goes through here: the login header, the pretend clock, the server's moment noted from each answer. */
+	const sendWithLogin = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+		const headers = new Headers(init?.headers);
+		if (options.token !== undefined) headers.set(LOGIN_HEADER, options.token);
+		if (override !== undefined) headers.set("X-Now", override.toISOString());
+		let response: Response;
+		try {
+			response = await send(input, { ...init, headers });
+		} catch {
+			throw new DataSourceError(UNREACHABLE);
+		}
+		note(response.headers.get(SERVER_NOW_HEADER));
+		return response;
+	};
+	const client = hc<AppType>(base, { fetch: sendWithLogin });
+	/** A POST with a JSON body, for the routes the typed client doesn't know yet. */
+	const sendJson = (url: string, body: unknown): Promise<Response> =>
+		sendWithLogin(url, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		});
 
 	// Every call goes through here, so a request that never gets an answer is the caller's to time out, and a thrown
 	// error from the client itself (not the network) is still a DataSourceError.
@@ -297,6 +327,23 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		simplefinDisconnect: () =>
 			call(async () =>
 				parsed(await client.api.simplefin.$delete({ query: {} }), simplefinDisconnectResultSchema),
+			),
+
+		// The Aliases routes aren't in the Worker's typed routes yet, so they go through the same request function by path.
+		aliasesSnapshot: (): Promise<AliasesSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/aliases/snapshot`), aliasesSnapshotSchema)),
+
+		saveAlias: (body: AliasSaveBody): Promise<AliasSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/aliases`, aliasSaveJson(body)), aliasSaveResultSchema),
+			),
+
+		removeAlias: (id: string, requestId: string): Promise<AliasRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
+					aliasRemoveResultSchema,
+				),
 			),
 
 		now: (): Date => {

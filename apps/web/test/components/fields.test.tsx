@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { CheckField } from "../../src/components/CheckField.tsx";
 import { SelectField } from "../../src/components/SelectField.tsx";
 import { TextField } from "../../src/components/TextField.tsx";
 import { mount } from "./render.tsx";
@@ -79,4 +80,29 @@ test("a select with an error is marked invalid and described by the hint and the
 		.map((id) => document.getElementById(id)?.textContent);
 	expect(described).toEqual(["Where it goes.", "Pick one."]);
 	expect(root.querySelector("[aria-live='polite']")?.textContent).toBe("Pick one.");
+});
+
+test("a check field is a native, labelled checkbox that reports toggling, by click and by Space", async () => {
+	const onChange = vi.fn();
+	const root = mount(<CheckField label="This was money coming in" checked={false} onChange={onChange} />);
+	const box = page.getByRole("checkbox", { name: "This was money coming in" });
+	await expect.element(box).not.toBeChecked();
+	await box.click();
+	expect(onChange).toHaveBeenLastCalledWith(true);
+	root.querySelector("input")?.focus();
+	await userEvent.keyboard(" ");
+	expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test("a ticked check field shows its state in more than colour: the tick is drawn and the box is a 44px target", async () => {
+	const root = mount(<CheckField label="Yes" checked onChange={() => {}} />);
+	await expect.element(page.getByRole("checkbox", { name: "Yes" })).toBeChecked();
+	const tick = root.querySelector(".hb-check-mark svg");
+	expect(tick && getComputedStyle(tick).visibility).toBe("visible");
+	const off = mount(<CheckField label="No" checked={false} onChange={() => {}} />);
+	const hidden = off.querySelector(".hb-check-mark svg");
+	expect(hidden && getComputedStyle(hidden).visibility).toBe("hidden");
+	const input = root.querySelector("input");
+	expect(input?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(input?.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
 });

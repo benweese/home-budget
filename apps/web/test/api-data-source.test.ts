@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RECONCILE_ACTIONS } from "@home-budget/core";
-import { demoNow } from "@home-budget/mocks";
+import { aliasesSnapshot, demoNow } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
@@ -435,5 +435,158 @@ describe("the SimpleFIN settings", () => {
 		expect(failure).toBeInstanceOf(DataSourceError);
 		expect(String(failure)).toContain("Can't reach the server right now.");
 		expect(String(failure)).not.toContain(token);
+	});
+});
+
+describe("the Aliases page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = aliasesSnapshot("list");
+	const body = {
+		requestId: "press-alias-0001",
+		match: "Cobweb",
+		merchant: "Cobweb Subscription Box",
+		cardPayment: false,
+		notes: "",
+	} as const;
+
+	it("reads GET /api/aliases/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).aliasesSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/aliases/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't an Aliases snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ aliases: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.aliasesSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id to /api/aliases, and reads saved", async () => {
+		const server = admin(() => json({ kind: "saved", id: "alias-9" }));
+		const source = await server.open();
+		const result = await source.saveAlias({
+			...body,
+			id: "alias-9",
+			envelopeId: "shopping",
+			owner: "gomez",
+			cardPayment: true,
+			notes: "monthly",
+		});
+		expect(result).toEqual({ kind: "saved", id: "alias-9" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases",
+				body: {
+					requestId: "press-alias-0001",
+					id: "alias-9",
+					match: "Cobweb",
+					merchant: "Cobweb Subscription Box",
+					envelopeId: "shopping",
+					owner: "gomez",
+					cardPayment: true,
+					notes: "monthly",
+				},
+			},
+		]);
+	});
+
+	it("a new row sends no id, envelope or owner, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "alias-10" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveAlias(withStray);
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-alias-0001",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			cardPayment: false,
+			notes: "",
+		});
+	});
+
+	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
+		const refused = {
+			kind: "refused",
+			errors: {
+				match: "Enter the words the bank shows for this merchant.",
+				owner: "Pick one of the people in the list.",
+			},
+			first: "match",
+		};
+		expect(await (await admin(() => json(refused)).open()).saveAlias(body)).toEqual(refused);
+		const gone = { kind: "gone", message: "That alias is already gone. The list has been read again." };
+		expect(await (await admin(() => json(gone)).open()).saveAlias({ ...body, id: "alias-9" })).toEqual(gone);
+		expect(await (await admin(() => json(gone)).open()).removeAlias("alias-9", "press-alias-0002")).toEqual(
+			gone,
+		);
+	});
+
+	it("an odd save answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "match" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveAlias(body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a removal posts the request id to the row's own route, with the id URL-encoded, and reads removed", async () => {
+		const server = admin(() => json({ kind: "removed" }));
+		const source = await server.open();
+		expect(await source.removeAlias("alias/../me", "press-alias-0003")).toEqual({ kind: "removed" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases/alias%2F..%2Fme/remove",
+				body: { requestId: "press-alias-0003" },
+			},
+		]);
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.aliasesSnapshot(),
+			() => source.saveAlias(body),
+			() => source.removeAlias("alias-1", "press-alias-0004"),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can use the Aliases page.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a 403 with no body gets words by status; a reused request id (409) reads in its words; no connection is unreachable", async () => {
+		const bare = await fakeServer(() => new Response("", { status: 403 })).open();
+		await expect(bare.aliasesSnapshot()).rejects.toMatchObject({
+			status: 403,
+			message: "This login can't do that.",
+		});
+		const reused = await admin(() =>
+			json({ error: { code: "request-id-reused", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveAlias(body)).rejects.toMatchObject({ status: 409, code: "request-id-reused" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.aliasesSnapshot(),
+			() => down.saveAlias(body),
+			() => down.removeAlias("alias-1", "press-alias-0005"),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
 	});
 });

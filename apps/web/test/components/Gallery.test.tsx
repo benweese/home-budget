@@ -88,7 +88,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 	expect(states[0]?.textContent).toContain("over");
 });
 
-test("the gallery names every state of the three pages it holds (Recently added, Move money, Reconcile, dashboard)", async () => {
+test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, dashboard)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const count = (heading: string) =>
@@ -97,5 +97,36 @@ test("the gallery names every state of the three pages it holds (Recently added,
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
+	expect(count("g-aliases")).toBe(28);
 	expect(count("g-dash")).toBe(13);
+});
+
+test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-aliases']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"Becomes Acorn Bakery.",
+		"Another alias wins: Maple Fuel.",
+		"Tied with another alias for a different merchant",
+		"A money movement wins: mortgage payback.",
+		"from the alias",
+		"A money movement: mortgage payback.",
+		"Two aliases tie for different merchants",
+		"No alias fits.",
+		"Paste a bank line to see what the aliases make of it.",
+		"Needs fixing",
+		"No aliases yet",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	expect(text).toContain("It stops matching bank lines.");
+	expect(text).toContain("The list may be out of date");
+});
+
+test("showing the gallery moves no focus, though several states have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	expect(root.contains(document.activeElement)).toBe(false);
 });

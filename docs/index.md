@@ -16,6 +16,7 @@ these pages record the rules and why the app is built the way it is.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
+- [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank. Never run on a real download yet.
 - [Data model and roles](./data-model): the tables, what an Admin and a Member may read and do, how sign-in works and the `now` override.

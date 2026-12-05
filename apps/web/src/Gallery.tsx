@@ -26,6 +26,7 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { StateScope } from "./components/StateScope.tsx";
+import { aliasesStates } from "./gallery-aliases.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
@@ -936,6 +937,22 @@ export function Gallery() {
 						onRetry={() => {}}
 					/>
 				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-aliases">
+				<h2 id="g-aliases">Aliases page states</h2>
+				<p>
+					The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
+					(nothing typed, every field wrong, what its words would catch: becomes, another alias wins, a tie, a
+					money movement wins), a save on its way, after saving, a refusal, Remove asking first, after
+					removing, a row already gone, a call that failed, a list that may be out of date, every answer of
+					Try a bank line, loading and an error.
+				</p>
+				{aliasesStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-dash">

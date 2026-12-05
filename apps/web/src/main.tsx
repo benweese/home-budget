@@ -7,6 +7,7 @@ import "./pages/dashboard/dashboard.css";
 import "./pages/help/help.css";
 import "./pages/reconcile/reconcile.css";
 import "./pages/settings/settings.css";
+import "./pages/aliases/aliases.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 
