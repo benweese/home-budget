@@ -13,12 +13,12 @@ needs a service worker to install, and a caching service worker in a money app r
 - A hand-written `apps/web/public/manifest.webmanifest` (no plugin): name and short name from `APP_NAME`,
   `id` / `start_url` / `scope` `/`, `display: standalone`, **no orientation lock**, colours from the tokens,
   category `finance`.
-- **Icons** live in `apps/web/public/icons/` (this repo is the icon source from now on): 192 and 512 PNGs and
-  the SVG with purpose `any`; the maskable 512 as its own entry with purpose `maskable` (never `any maskable`
+- **Icons** live in `apps/web/public/icons/` (this repo is the icon source from now on): 192 and 512 PNGs with
+  purpose `any` (raster only: the brand has no SVG source, so there is no SVG icon); the maskable 512 as its own entry with purpose `maskable` (never `any maskable`
   on one icon). iOS gets a 180px `apple-touch-icon` and `apple-mobile-web-app-title`.
 - **No service worker** until there's a reason: web push or offline mode. `vite-plugin-pwa` comes with it.
 - **Checked automatically:** unit tests read the manifest and the icons (real PNG sizes match the declared
-  sizes, purposes, token colours, the `<head>` links). The `app` CI job asks Chromium for the manifest
+  sizes, purposes, token colours, the `<head>` links, the maskable art inside the safe circle). The `app` CI job asks Chromium for the manifest
   (DevTools `Page.getAppManifest`: found, parsed, no errors) and checks Chrome's install criteria against what
   Chromium parsed, plus that every icon loads.
 

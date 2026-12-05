@@ -196,6 +196,11 @@ the placeholders they are: type your own values on your own computer.
 
 14. Check the deployed site from the outside, as a stranger. See the next section.
 
+15. Real data (production only, never the demo): the checked local import goes up as one SQL file that you load with your
+    own commands. Migrate the database first (step 7 with the production config), then follow
+    [Loading it into the real app](./import#loading-it-into-the-real-app). Use a production config for it (`--mode
+production`): the steps above are the demo's, and the demo's database must never get real data.
+
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
 

@@ -11,6 +11,8 @@ export const color = {
 	bg: "#16181d",
 	/** Cards and inputs, one step lighter than the background. */
 	surfaceRaised: "#1e2128",
+	/** A tile inside a card (the dashboard's At a glance): one step lighter than the card it sits on. */
+	surfaceInner: "#262a33",
 	/** Primary text (softened off-white, low glare). */
 	text: "#efece6",
 	/** Labels and secondary text. */

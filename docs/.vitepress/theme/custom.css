@@ -86,3 +86,8 @@
 .pager-link {
 	min-height: var(--hb-target-min);
 }
+
+/* The brand mark beside the site title: rounded like the app's header mark. */
+.VPNavBarTitle .logo {
+	border-radius: 0.3rem;
+}

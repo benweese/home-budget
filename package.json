@@ -30,6 +30,8 @@
 		"import:check": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts check",
 		"import:compare": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts compare",
 		"import:fixture": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts fixture",
+		"import:export": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts export",
+		"import:verify-upload": "node --disable-warning=ExperimentalWarning scripts/import/src/cli.ts verify-upload",
 		"security:check": "node scripts/security-check.mjs",
 		"security:check:public": "node scripts/public-demo-check.mjs",
 		"smoke:local": "node scripts/smoke-local.mjs",
