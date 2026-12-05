@@ -15,6 +15,7 @@ Design tokens (colours, type scale, spacing, radii, focus, target size) and base
 - Status colours (good / tight / bad) are always paired with an icon and words, never colour alone.
 - `avatar1` to `avatar6` are the people's badge colours (decoration; the glyph is `onBrand` on them, 4.5:1, and the
   badge is 3:1 on both surfaces). They are not status colours: a name is always written beside a badge.
+- `surfaceInner` is the third surface (one step above a card): the dashboard's At-a-glance tiles and verdict card. Its text and verdict-bar pairs are in `pairs.ts`; nothing else uses it yet.
 - `divider` is decorative only; control outlines use `border` (≥3:1 on bg and surfaceRaised).
 - `--hb-target-min` is `max(44px, 2.75rem)`, so targets grow with Dynamic Type.
 - Tests run in Node (`vitest.config.ts`); they're build-time checks, not Worker code.

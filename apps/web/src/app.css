@@ -164,6 +164,8 @@ body {
 }
 /* A card that holds a form stops at 40rem, so a field is never wider than a line is comfortable to scan. */
 .card--form {
+	/* 40rem is the card's whole width (outline and padding included), as in the prototype. */
+	box-sizing: border-box;
 	max-width: 40rem;
 }
 .card h2 {
