@@ -11,6 +11,10 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	movementCatches,
+	movementFormCheck,
+	movementTryLine,
+	movementsPage,
 	tryLine,
 	bankHolidayName,
 	buildForecast,
@@ -92,6 +96,7 @@ import {
 	demoNow,
 	reconcileSnapshot,
 	aliasesSnapshot,
+	movementsSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -1119,6 +1124,82 @@ describe("the Aliases page (MR-118)", () => {
 		expect(tryLine(snapshot, { text: "Online transfer to mortgage escrow", moneyIn: false })).toMatchObject({
 			kind: "movement",
 			movement: "mortgage payback",
+		});
+	});
+});
+
+describe("the Money movements page (MR-122)", () => {
+	rule("MR-122", "the Addams table lists, checks, catches and tries lines as the rule says", () => {
+		const snapshot = movementsSnapshot();
+		const page = movementsPage(snapshot);
+		expect(page.rows.map((r) => [r.match, r.moneyInLabel, r.moneyOutLabel, r.personLabel])).toEqual([
+			["borrow mortgage", "Mortgage borrow", "Not used", ""],
+			["Coffin Cash", "Not used", "Allowance", "Pugsley"],
+			["Fester loan", "Family loan in", "Family loan payback", ""],
+			["from trust", "Trust return", "Not used", ""],
+			["overdraft protection", "Savings in", "Savings out", ""],
+			["to mortgage", "Not used", "Mortgage payback", ""],
+			["to trust", "Not used", "Hobby transfer", ""],
+		]);
+		expect(page.countText).toBe("7 money movements.");
+		expect(page.problemText).toBe("");
+		// Rows that need fixing say so: the same words twice, an allowance with no person, and words an alias also uses.
+		const bad = movementsPage(movementsSnapshot("problems"));
+		expect(bad.problemText).toBe("3 need fixing.");
+		expect(bad.rows.flatMap((r) => r.problems)).toEqual([
+			'An alias ("Graveside", Graveside Grocer) uses the same words, so this money movement wins for every line that fits both',
+			"an allowance needs the person it's for",
+			'same words as "to trust"',
+		]);
+		// An allowance is money out only and names a person; a Match can't repeat another row's words.
+		const allowance = {
+			id: "",
+			match: "weekly pocket",
+			moneyIn: "",
+			moneyOut: "allowance",
+			personId: "wednesday",
+		};
+		expect(movementFormCheck(snapshot, allowance)).toMatchObject({
+			ok: true,
+			request: { match: "weekly pocket", moneyOut: "allowance", personId: "wednesday" },
+		});
+		expect(movementFormCheck(snapshot, { ...allowance, moneyIn: "allowance", personId: "" })).toMatchObject({
+			ok: false,
+			first: "moneyIn",
+		});
+		const repeated = movementFormCheck(snapshot, { ...allowance, match: "TO  mortgage" });
+		expect(repeated.ok).toBe(false);
+		expect(!repeated.ok && repeated.errors.match).toBe(
+			'"to mortgage" already has these words (money out: Mortgage payback). Change that one instead.',
+		);
+		// "Graveside" is an alias's words too: saving it as a movement warns, and the grocer line would stop being an alias's.
+		const graveside = {
+			id: "",
+			match: "Graveside Grocer",
+			moneyIn: "",
+			moneyOut: "savings out",
+			personId: "",
+		};
+		const check = movementFormCheck(snapshot, graveside);
+		expect(check.ok && check.warnings).toEqual([
+			"1 recent line is named by an alias today. Saving makes it a money movement.",
+		]);
+		const report = movementCatches(snapshot, graveside);
+		expect(report.lines.map((l) => [l.outcomeText, l.todayText])).toEqual([
+			["Becomes Savings out.", "Graveside Grocer"],
+		]);
+		// The longer words keep a line; a line is read the way the money goes.
+		expect(
+			movementCatches(snapshot, { ...graveside, match: "mortgage", moneyOut: "savings out" }).lines.map(
+				(l) => l.outcomeText,
+			),
+		).toEqual(['Another money movement wins: Mortgage payback (from "to mortgage").']);
+		expect(movementTryLine(snapshot, { text: "Online transfer from trust", moneyIn: true })).toMatchObject({
+			kind: "movement",
+			movement: "trust return",
+		});
+		expect(movementTryLine(snapshot, { text: "Online transfer from trust", moneyIn: false })).toMatchObject({
+			kind: "none",
 		});
 	});
 });

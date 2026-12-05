@@ -13,6 +13,11 @@ import {
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	movementRemoveBodySchema,
+	movementRemoveResultSchema,
+	movementSaveBodySchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -32,6 +37,7 @@ import {
 } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
+	movementsSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -404,5 +410,66 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Money movements page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = movementsSnapshot(scenario);
+			expect(movementsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot row with a kind that doesn't exist", () => {
+		const bad = plainObject(overTheWire(movementsSnapshot()));
+		expect(
+			movementsSnapshotSchema.safeParse({
+				...bad,
+				movements: [{ id: "m", match: "x", moneyIn: "free money" }],
+			}).success,
+		).toBe(false);
+	});
+
+	it("takes a save with or without a row id, and nothing extra", () => {
+		const body = { requestId: "r1", match: "to trust", moneyOut: "hobby transfer" };
+		expect(movementSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(
+			movementSaveBodySchema.safeParse({
+				...body,
+				id: "movement-1",
+				moneyIn: "trust return",
+				personId: "gomez",
+			}).success,
+		).toBe(true);
+		expect(movementSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, moneyOut: "free money" }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, match: "x".repeat(161) }).success).toBe(false);
+		// A new row's id is made from the request id, and an id is at most 64 characters: 54 plus the Worker's prefix.
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(54) }).success).toBe(true);
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes a remove with only the press's id", () => {
+		expect(movementRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(true);
+		expect(movementRemoveBodySchema.safeParse({}).success).toBe(false);
+		expect(movementRemoveBodySchema.safeParse({ requestId: "r2", id: "a" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses a refusal naming a field that isn't on the form", () => {
+		expect(movementSaveResultSchema.safeParse({ kind: "saved", id: "movement-9" }).success).toBe(true);
+		expect(
+			movementSaveResultSchema.safeParse({ kind: "refused", errors: { person: "No." }, first: "person" })
+				.success,
+		).toBe(true);
+		expect(movementSaveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(
+			movementSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "match" })
+				.success,
+		).toBe(false);
+		expect(movementRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
+		expect(movementRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(movementRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
 	});
 });

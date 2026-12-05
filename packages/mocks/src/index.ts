@@ -8,3 +8,4 @@ export * from "./reconcile.ts";
 export * from "./aliases.ts";
 export * from "./ledger.ts";
 export * from "./follow-today.ts";
+export * from "./movements.ts";
