@@ -1,0 +1,388 @@
+/**
+ * Everything the Envelopes page does, as signals: loading the list, the add / edit form, saving, the two-step Close and
+ * Reopen. It reads and writes only through a {@link DataSource} and hands every rule to `@home-budget/core` (`envelopesPage`
+ * words the list, `envelopeFormCheck` checks the form, `reopenCheck` says what can reopen). Nothing here adds up money or
+ * decides who may change what. The components only show these signals, so this is also what the tests drive.
+ */
+
+import { batch, signal } from "@preact/signals";
+import {
+	blankEnvelopeForm,
+	envelopeFormCheck,
+	envelopesPage,
+	formFromRecord,
+	suggestEnvelopeTag,
+	type EnvelopeFormField,
+	type EnvelopeFormInput,
+	type EnvelopeRecord,
+	type EnvelopesPage,
+	type EnvelopesSnapshot,
+} from "@home-budget/core";
+import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { newRequestId } from "../spend/spend-controller.ts";
+import { ENVELOPES_WORDS as W } from "./envelopes-words.ts";
+
+export type LoadState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly snapshot: EnvelopesSnapshot };
+
+/** The form is open for a new envelope, or for the envelope `id`. */
+export type Editing = { readonly kind: "new" } | { readonly kind: "edit"; readonly id: string };
+
+export type FormErrors = Readonly<Partial<Record<EnvelopeFormField, string>>>;
+
+/** What the last press told the person, in words (announced as a status). `lines` are extra sentences under the title. */
+export interface Notice {
+	readonly kind: "working" | "saved" | "closed" | "refused" | "gone" | "problem";
+	readonly title: string;
+	readonly lines: readonly string[];
+}
+
+/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `close:<id>`, `keep:<id>`, `reopen:<id>`. */
+export interface FocusTarget {
+	readonly id: string;
+	/** Counts up each time, so the page moves focus again even to the same place. */
+	readonly seq: number;
+}
+
+const messageOf = (error: unknown, fallback: string): string =>
+	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
+
+export function createEnvelopesController(source: DataSource, makeRequestId: () => string = newRequestId) {
+	const load = signal<LoadState>({ kind: "loading" });
+	const editing = signal<Editing | undefined>(undefined);
+	const form = signal<EnvelopeFormInput | undefined>(undefined);
+	const errors = signal<FormErrors>({});
+	const saving = signal(false);
+	/** The envelope asking "Close?" before it goes through. */
+	const confirmingClose = signal<string | undefined>(undefined);
+	/** The envelope whose close or reopen is on its way. */
+	const changing = signal<string | undefined>(undefined);
+	const notice = signal<Notice | undefined>(undefined);
+	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
+	/** After a write whose list couldn't be read again: what shows may be out of date. */
+	const staleList = signal(false);
+	/** The tag was typed by hand, so the name no longer fills it in. */
+	const tagTouched = signal(false);
+	/** The request id of each write that hasn't been answered yet: a retry of the very same press reuses it, so it writes once. */
+	const requestIds = new Map<string, string>();
+
+	const moveFocus = (id: string): void => {
+		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
+	};
+
+	const snapshotOf = (): EnvelopesSnapshot | undefined => {
+		const state = load.value;
+		return state.kind === "ready" ? state.snapshot : undefined;
+	};
+
+	let pageMemo: { readonly snapshot: EnvelopesSnapshot; readonly page: EnvelopesPage } | undefined;
+	const page = (): EnvelopesPage | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		if (pageMemo?.snapshot === snapshot) return pageMemo.page;
+		const built = envelopesPage(snapshot);
+		pageMemo = { snapshot, page: built };
+		return built;
+	};
+
+	/** The envelope being edited, as the list has it now. */
+	const currentOf = (): EnvelopeRecord | undefined => {
+		const mode = editing.value;
+		return mode?.kind === "edit" ? snapshotOf()?.envelopes.find((e) => e.id === mode.id) : undefined;
+	};
+
+	/** The form as the check reads it. */
+	const check = () => {
+		const snapshot = snapshotOf();
+		const values = form.value;
+		if (snapshot === undefined || values === undefined) return undefined;
+		const current = currentOf();
+		return envelopeFormCheck(
+			{ today: snapshot.today, taken: snapshot.taken, ...(current === undefined ? {} : { current }) },
+			values,
+		);
+	};
+
+	/** The warnings a good form carries (a total under what is spent); a form with mistakes has none to show yet. */
+	const warnings = (): readonly string[] => {
+		const checked = check();
+		return checked?.ok === true ? checked.warnings : [];
+	};
+
+	const read = async (): Promise<EnvelopesSnapshot> => source.envelopesEditorSnapshot();
+
+	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
+	const start = async (): Promise<void> => {
+		load.value = { kind: "loading" };
+		try {
+			const snapshot = await read();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+		} catch (error) {
+			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
+		}
+	};
+
+	/** Reads again without hiding the page. A failure keeps what is on screen and says so by returning false. */
+	const refresh = async (): Promise<boolean> => {
+		try {
+			const snapshot = await read();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+			return true;
+		} catch {
+			staleList.value = true;
+			return false;
+		}
+	};
+
+	const closeForm = (): void => {
+		batch(() => {
+			editing.value = undefined;
+			form.value = undefined;
+			errors.value = {};
+			tagTouched.value = false;
+		});
+	};
+
+	/** While a save or a change is in flight the form and the rows stay as they are: the answer lands on what was sent. */
+	const inFlight = (): boolean => saving.value || changing.value !== undefined;
+
+	const openAdd = (): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "new" };
+			form.value = blankEnvelopeForm(snapshot.today);
+			errors.value = {};
+			notice.value = undefined;
+			tagTouched.value = false;
+			confirmingClose.value = undefined;
+		});
+		moveFocus("field:name");
+	};
+
+	const openEdit = (id: string): void => {
+		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
+		if (row === undefined || row.hidden || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "edit", id };
+			form.value = formFromRecord(row);
+			errors.value = {};
+			notice.value = undefined;
+			tagTouched.value = true;
+			confirmingClose.value = undefined;
+		});
+		moveFocus("field:name");
+	};
+
+	/** Cancel: the form closes and focus goes back to the button that opened it. */
+	const cancel = (): void => {
+		const mode = editing.value;
+		if (mode === undefined || inFlight()) return;
+		closeForm();
+		moveFocus(mode.kind === "new" ? "add" : `edit:${mode.id}`);
+	};
+
+	const setField = <K extends keyof EnvelopeFormInput>(field: K, value: EnvelopeFormInput[K]): void => {
+		const values = form.value;
+		if (values === undefined || inFlight()) return;
+		batch(() => {
+			let next: EnvelopeFormInput = { ...values, [field]: value };
+			// A new envelope's tag follows its name until the tag is typed by hand.
+			const followsName = field === "name" && editing.value?.kind === "new" && !tagTouched.value;
+			if (followsName) next = { ...next, tag: suggestEnvelopeTag(String(value)) };
+			if (field === "tag") tagTouched.value = true;
+			form.value = next;
+			// A mistake is cleared as soon as its field is touched; the form is checked again at the next save.
+			const touched: readonly (EnvelopeFormField | undefined)[] = [
+				field === "amountText" ? "amount" : field === "id" ? undefined : field,
+				followsName ? "tag" : undefined,
+			];
+			if (touched.some((key) => key !== undefined && errors.value[key] !== undefined)) {
+				errors.value = Object.fromEntries(
+					Object.entries(errors.value).filter(([name]) => !touched.some((key) => key === name)),
+				);
+			}
+		});
+	};
+
+	/** The request id for this exact write: the same press sent again reuses it; any change to what is sent makes a new one. */
+	const requestIdFor = (key: string): string => {
+		const known = requestIds.get(key);
+		if (known !== undefined) return known;
+		const made = makeRequestId();
+		requestIds.set(key, made);
+		return made;
+	};
+
+	const save = async (): Promise<void> => {
+		const mode = editing.value;
+		const checked = check();
+		if (mode === undefined || checked === undefined || saving.value) return;
+		if (!checked.ok) {
+			batch(() => {
+				errors.value = checked.errors;
+				notice.value = undefined;
+			});
+			moveFocus(`field:${checked.first}`);
+			return;
+		}
+		const current = currentOf();
+		const request = checked.request;
+		const sent = { ...request, ...(current === undefined ? {} : { version: current.version }) };
+		const key = `save|${JSON.stringify(sent)}`;
+		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			errors.value = {};
+			saving.value = true;
+			notice.value = { kind: "working", title: W.workingSave, lines: [] };
+		});
+		try {
+			const result = await source.saveEnvelope({ ...sent, requestId });
+			// The press was answered (saved, refused, gone, stale or blocked): the next press is a new one.
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "saved") {
+				batch(() => {
+					closeForm();
+					notice.value = {
+						kind: "saved",
+						title: mode.kind === "new" ? W.added(request.name) : W.saved(request.name),
+						lines: checked.warnings,
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					errors.value = result.errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
+				});
+				moveFocus(`field:${result.first}`);
+			} else {
+				batch(() => {
+					closeForm();
+					notice.value = {
+						kind: "gone",
+						title:
+							result.kind === "gone"
+								? W.goneTitle
+								: result.kind === "stale"
+									? W.staleDoneTitle
+									: W.blockedTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
+			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** The first press asks; "Yes, close it" goes through. */
+	const askClose = (id: string): void => {
+		if (snapshotOf() === undefined || inFlight()) return;
+		confirmingClose.value = id;
+		moveFocus(`keep:${id}`);
+	};
+
+	const cancelClose = (id: string): void => {
+		confirmingClose.value = undefined;
+		// The question's buttons are gone: the Close button that asked is the place to be.
+		moveFocus(`close:${id}`);
+	};
+
+	/** Close or reopen: one press, kept to one request id until it is answered. */
+	const change = async (action: "close" | "reopen", id: string): Promise<void> => {
+		const row = snapshotOf()?.envelopes.find((e) => e.id === id);
+		if (row === undefined || changing.value !== undefined || saving.value) return;
+		const name = row.name ?? "";
+		const key = `${action}|${id}|${String(row.version)}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			confirmingClose.value = undefined;
+			changing.value = id;
+			notice.value = { kind: "working", title: action === "close" ? W.closing : W.reopening, lines: [] };
+		});
+		try {
+			const body = { requestId, version: row.version };
+			const result =
+				action === "close" ? await source.closeEnvelope(id, body) : await source.reopenEnvelope(id, body);
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				const open = editing.value;
+				if (open?.kind === "edit" && open.id === id) closeForm();
+				if (result.kind === "closed") {
+					notice.value = { kind: "closed", title: W.closed(name), lines: [W.closedBody] };
+				} else if (result.kind === "reopened") {
+					notice.value = { kind: "closed", title: W.reopened(name), lines: [W.reopenedBody] };
+				} else {
+					notice.value = {
+						kind: "gone",
+						title:
+							result.kind === "gone"
+								? W.goneTitle
+								: result.kind === "stale"
+									? W.staleDoneTitle
+									: W.blockedTitle,
+						lines: [result.message],
+					};
+				}
+			});
+			moveFocus("status");
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			// Nothing changed and the row is still listed; the question's buttons are gone, so go back to its button.
+			moveFocus(`${action}:${id}`);
+		} finally {
+			changing.value = undefined;
+		}
+	};
+
+	return {
+		load,
+		editing,
+		form,
+		errors,
+		saving,
+		confirmingClose,
+		changing,
+		notice,
+		focusTarget,
+		staleList,
+		page,
+		warnings,
+		currentOf,
+		start,
+		refresh,
+		openAdd,
+		openEdit,
+		cancel,
+		setField,
+		save,
+		askClose,
+		cancelClose,
+		close: (id: string) => change("close", id),
+		reopen: (id: string) => change("reopen", id),
+	};
+}
+
+export type EnvelopesController = ReturnType<typeof createEnvelopesController>;

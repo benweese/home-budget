@@ -1,0 +1,279 @@
+import { NOTHING_LEFT_TO_REOPEN } from "@home-budget/core";
+import { ENVELOPE_GONE_WORDS, ENVELOPE_STALE_WORDS, envelopesSnapshotSchema } from "@home-budget/core/wire";
+import { envelopesSnapshot } from "@home-budget/mocks";
+import { describe, expect, it } from "vitest";
+import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { mockOptionsFromSearch } from "../src/data/mock-options.ts";
+
+// The mock's Envelopes page data. The API source answers the same shapes (its fake-fetch tests are in api-data-source.test.ts);
+// the real Worker runs the same cases through its own tests.
+
+const as = (who: "admin" | "member", envelopes?: "list" | "empty") =>
+	createMockDataSource({ as: who, ...(envelopes === undefined ? {} : { envelopes }) });
+
+const NEW = {
+	name: "Spring picnic",
+	tag: "picnic",
+	kind: "budget",
+	start: "2026-12-10",
+	end: "2026-12-20",
+	cents: 15_000,
+	private: false,
+	requestId: "request-0001",
+} as const;
+
+const idOf = async (source: ReturnType<typeof as>, tag: string) => {
+	const found = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.tag === tag);
+	if (found === undefined) throw new Error(`no envelope tagged ${tag}`);
+	return found;
+};
+
+describe("reading", () => {
+	it("starts with the usual household, which the wire schema accepts, and a fresh copy each time", async () => {
+		const source = as("admin");
+		const snapshot = await source.envelopesEditorSnapshot();
+		expect(envelopesSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot).toEqual(envelopesSnapshot("gomez", "list"));
+		expect(await source.envelopesEditorSnapshot()).toEqual(snapshot);
+	});
+
+	it.each(["list", "empty"] as const)("?envelopes=%s starts that household", async (name) => {
+		const options = mockOptionsFromSearch(`?envelopes=${name}`, true);
+		expect(options.envelopes).toBe(name);
+		expect(await createMockDataSource({ as: "admin", ...options }).envelopesEditorSnapshot()).toEqual(
+			envelopesSnapshot("gomez", name),
+		);
+	});
+
+	it("the switch is ignored when mock mode is off or the word is unknown", () => {
+		expect(mockOptionsFromSearch("?envelopes=empty", false)).toEqual({});
+		expect(mockOptionsFromSearch("?envelopes=nonsense", true)).toEqual({});
+	});
+
+	it("both people read it; another person's private envelope has no name for the Member", async () => {
+		const admin = await as("admin").envelopesEditorSnapshot();
+		const member = await as("member").envelopesEditorSnapshot();
+		expect(admin.envelopes.find((e) => e.tag === "trains")?.name).toBe("Gomez's train set");
+		const hidden = member.envelopes.filter((e) => e.hidden);
+		expect(hidden).toHaveLength(1);
+		expect(hidden[0]).toMatchObject({ name: null, tag: null, amountCents: 40_000, leftCents: 27_100 });
+		expect(JSON.stringify(member)).not.toContain("train");
+		expect(member.taken.some((t) => t.tag === "trains")).toBe(false);
+	});
+
+	it("the error scenario rejects everything with its words", async () => {
+		const down = createMockDataSource({ as: "admin", scenario: "error" });
+		await expect(down.envelopesEditorSnapshot()).rejects.toThrow("Can't reach the server right now.");
+		await expect(down.saveEnvelope(NEW)).rejects.toThrow("Can't reach the server right now.");
+		await expect(down.closeEnvelope("reunion", { requestId: "r", version: 0 })).rejects.toThrow(
+			"Can't reach the server right now.",
+		);
+		await expect(down.reopenEnvelope("halloween", { requestId: "r", version: 0 })).rejects.toThrow(
+			"Can't reach the server right now.",
+		);
+	});
+});
+
+describe("saving a new envelope", () => {
+	it("adds it, shows it on the next read, and writes one audit line", async () => {
+		const source = as("admin");
+		expect(await source.saveEnvelope(NEW)).toEqual({ kind: "saved", id: "env-req-request-0001" });
+		const added = await idOf(source, "picnic");
+		expect(added).toMatchObject({
+			name: "Spring picnic",
+			kind: "budget",
+			cadence: "custom",
+			amountCents: 15_000,
+			spentCents: 0,
+			leftCents: 15_000,
+			closedOn: null,
+			private: false,
+			mine: true,
+			builtIn: false,
+			version: 1,
+		});
+		expect(source.envelopeAudit()).toEqual(["gomez: create env-req-request-0001"]);
+	});
+
+	it("the same request id answers the same and writes once; the same id for another request is a 409", async () => {
+		const source = as("admin");
+		const first = await source.saveEnvelope(NEW);
+		expect(await source.saveEnvelope(NEW)).toEqual(first);
+		expect((await source.envelopesEditorSnapshot()).envelopes.filter((e) => e.tag === "picnic")).toHaveLength(
+			1,
+		);
+		expect(source.envelopeAudit()).toHaveLength(1);
+		await expect(source.saveEnvelope({ ...NEW, cents: 16_000 })).rejects.toMatchObject({
+			name: "DataSourceError",
+			status: 409,
+		});
+		await expect(
+			source.closeEnvelope("reunion", { requestId: NEW.requestId, version: 0 }),
+		).rejects.toMatchObject({
+			status: 409,
+		});
+	});
+
+	it("refuses what core's check refuses, with core's errors and the first field, and writes nothing", async () => {
+		const source = as("admin");
+		const answer = await source.saveEnvelope({ ...NEW, name: "  ", tag: "reunion" });
+		expect(answer).toMatchObject({ kind: "refused", first: "name" });
+		if (answer.kind !== "refused") throw new Error("expected a refusal");
+		expect(Object.keys(answer.errors).sort()).toEqual(["name", "tag"]);
+		expect(source.envelopeAudit()).toEqual([]);
+		// A word a note already means is refused too, without naming anyone.
+		const reserved = await source.saveEnvelope({ ...NEW, requestId: "request-0002", tag: "grocer" });
+		expect(reserved).toMatchObject({ kind: "refused", first: "tag" });
+	});
+
+	it("a private one is the maker's: the other person sees it hidden, with its amount", async () => {
+		const source = as("member");
+		await source.saveEnvelope({ ...NEW, private: true });
+		const snapshot = await source.envelopesEditorSnapshot();
+		const mine = snapshot.envelopes.find((e) => e.tag === "picnic");
+		expect(mine).toMatchObject({ mine: true, private: true, hidden: false });
+	});
+});
+
+describe("changing one", () => {
+	it("an edit keeps the tag, takes the new numbers and counts a version", async () => {
+		const source = as("admin");
+		const reunion = await idOf(source, "reunion");
+		const answer = await source.saveEnvelope({
+			...NEW,
+			id: reunion.id,
+			version: reunion.version,
+			name: "Reunion weekend",
+			tag: "reunion",
+			start: "2026-12-01",
+			end: "2027-01-03",
+			cents: 70_000,
+		});
+		expect(answer).toEqual({ kind: "saved", id: "reunion" });
+		const after = await idOf(source, "reunion");
+		expect(after).toMatchObject({
+			name: "Reunion weekend",
+			amountCents: 70_000,
+			leftCents: 55_450,
+			version: 1,
+		});
+		expect(source.envelopeAudit()).toEqual(["gomez: update reunion"]);
+	});
+
+	it("a save from an older version is stale; a missing id is gone", async () => {
+		const source = as("admin");
+		const reunion = await idOf(source, "reunion");
+		const edit = { ...NEW, id: reunion.id, tag: "reunion", start: "2026-12-01", end: "2027-01-03" } as const;
+		await source.saveEnvelope({ ...edit, version: 0, requestId: "request-0010" });
+		expect(await source.saveEnvelope({ ...edit, version: 0, requestId: "request-0011" })).toEqual({
+			kind: "stale",
+			message: ENVELOPE_STALE_WORDS,
+		});
+		expect(
+			await source.saveEnvelope({ ...edit, id: "nothing", version: 0, requestId: "request-0012" }),
+		).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+	});
+
+	it("a weekly envelope and another person's private one are blocked, in words", async () => {
+		const member = as("member");
+		const weekly = await idOf(member, "groceries");
+		const blocked = await member.saveEnvelope({
+			...NEW,
+			id: weekly.id,
+			version: weekly.version,
+			tag: "groceries",
+		});
+		expect(blocked).toMatchObject({ kind: "blocked" });
+		const hidden = (await member.envelopesEditorSnapshot()).envelopes.find((e) => e.hidden);
+		if (hidden === undefined) throw new Error("expected a hidden envelope");
+		// The Member can't reach the real id, only the opaque one: the mock, like the Worker, finds nothing there.
+		expect(await member.closeEnvelope(hidden.id, { requestId: "request-0020", version: 0 })).toMatchObject({
+			kind: "gone",
+		});
+		const admin = as("admin");
+		const trains = await idOf(admin, "trains");
+		expect(trains.mine).toBe(true);
+		const other = as("member");
+		expect(await other.closeEnvelope(trains.id, { requestId: "request-0021", version: 0 })).toMatchObject({
+			kind: "blocked",
+			message: "Only Gomez can change a private envelope.",
+		});
+	});
+});
+
+describe("closing and reopening", () => {
+	it("close sets the closed day and keeps the row; reopen clears it", async () => {
+		const source = as("admin");
+		const reunion = await idOf(source, "reunion");
+		expect(
+			await source.closeEnvelope(reunion.id, { requestId: "request-0030", version: reunion.version }),
+		).toEqual({
+			kind: "closed",
+		});
+		const closed = await idOf(source, "reunion");
+		expect(closed.closedOn).toBe("2026-12-03");
+		expect(closed.version).toBe(1);
+		expect(await source.reopenEnvelope(reunion.id, { requestId: "request-0031", version: 1 })).toEqual({
+			kind: "reopened",
+		});
+		expect((await idOf(source, "reunion")).closedOn).toBeNull();
+		expect(source.envelopeAudit()).toEqual(["gomez: close reunion", "gomez: reopen reunion"]);
+	});
+
+	it("a replayed close answers the same and writes once", async () => {
+		const source = as("admin");
+		const body = { requestId: "request-0032", version: 0 };
+		expect(await source.closeEnvelope("reunion", body)).toEqual({ kind: "closed" });
+		expect(await source.closeEnvelope("reunion", body)).toEqual({ kind: "closed" });
+		expect(source.envelopeAudit()).toEqual(["gomez: close reunion"]);
+	});
+
+	it("a stale close is stale, an already closed one is blocked, a weekly one is blocked", async () => {
+		const source = as("admin");
+		await source.closeEnvelope("reunion", { requestId: "request-0033", version: 0 });
+		expect(await source.closeEnvelope("reunion", { requestId: "request-0034", version: 0 })).toMatchObject({
+			kind: "stale",
+		});
+		expect(await source.closeEnvelope("reunion", { requestId: "request-0035", version: 1 })).toMatchObject({
+			kind: "blocked",
+		});
+		expect(await source.closeEnvelope("groceries", { requestId: "request-0036", version: 0 })).toMatchObject({
+			kind: "blocked",
+		});
+		expect(await source.closeEnvelope("nothing", { requestId: "request-0037", version: 0 })).toEqual({
+			kind: "gone",
+			message: ENVELOPE_GONE_WORDS,
+		});
+	});
+
+	it("an open custom envelope with nothing left closes by itself after a write, with a system line", async () => {
+		const source = createMockDataSource({ as: "admin" });
+		const trains = await idOf(source, "trains");
+		// Lower the total to what is spent: it has nothing left, so the next write closes it.
+		const answer = await source.saveEnvelope({
+			...NEW,
+			id: trains.id,
+			version: trains.version,
+			name: trains.name ?? "",
+			tag: "trains",
+			start: "2026-12-01",
+			end: "2026-12-31",
+			cents: 12_900,
+			private: true,
+			requestId: "request-0050",
+		});
+		expect(answer).toEqual({ kind: "saved", id: trains.id });
+		const after = await idOf(source, "trains");
+		expect(after.closedOn).toBe("2026-12-03");
+		expect(after.leftCents).toBe(0);
+		expect(source.envelopeAudit()).toEqual(["gomez: update trains", "system: close trains"]);
+		// Used up, it can't reopen until its total is raised: core's words.
+		expect(await source.reopenEnvelope(trains.id, { requestId: "request-0051", version: 2 })).toEqual({
+			kind: "blocked",
+			message: NOTHING_LEFT_TO_REOPEN,
+		});
+	});
+});

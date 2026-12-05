@@ -1,0 +1,338 @@
+/**
+ * The Envelopes page's states for `/gallery`: each is the pure `EnvelopesView` on made-up data (read through core's own view
+ * models, so the words are the real ones), with the form and the notices set by hand. Kept out of `Gallery.tsx` so that file
+ * stays a list. The people and envelopes are made up for the gallery, not the demo household's.
+ */
+
+import {
+	blankEnvelopeForm,
+	envelopeFormCheck,
+	envelopesPage,
+	envelopesSnapshotOf,
+	formFromRecord,
+	parseIsoDate,
+	type EnvelopeFacts,
+	type EnvelopeFormInput,
+	type EnvelopesSnapshot,
+} from "@home-budget/core";
+import type { ComponentChildren } from "preact";
+import { EnvelopesView, type EnvelopesUi } from "./pages/envelopes/EnvelopesPage.tsx";
+import { ENVELOPES_WORDS as W } from "./pages/envelopes/envelopes-words.ts";
+
+const d = parseIsoDate;
+const TODAY = d("2026-12-03");
+const PEOPLE = [
+	{ id: "alex", name: "Alex" },
+	{ id: "sam", name: "Sam" },
+];
+
+const facts = (over: Partial<EnvelopeFacts> & Pick<EnvelopeFacts, "id" | "name" | "tag">): EnvelopeFacts => ({
+	kind: "budget",
+	cadence: "custom",
+	start: d("2026-12-01"),
+	end: d("2026-12-31"),
+	amountCents: 60_000,
+	spentCents: 14_550,
+	leftCents: 45_450,
+	private: false,
+	createdBy: "alex",
+	builtIn: false,
+	version: 1,
+	...over,
+});
+
+const WEEKLY: EnvelopeFacts[] = [
+	{
+		id: "groceries",
+		name: "Groceries",
+		tag: "groceries",
+		kind: "budget",
+		cadence: "weekly",
+		amountCents: 22_500,
+		spentCents: 8_740,
+		leftCents: 13_760,
+		private: false,
+		createdBy: "alex",
+		builtIn: true,
+		version: 0,
+	},
+];
+const REUNION = facts({ id: "reunion", name: "Family reunion", tag: "reunion" });
+const GIFT = facts({
+	id: "gift",
+	name: "Birthday gift fund",
+	tag: "giftfund",
+	kind: "fund",
+	createdBy: "sam",
+	amountCents: 25_000,
+	spentCents: 0,
+	leftCents: 25_000,
+});
+const SECRET = facts({
+	id: "secret",
+	name: "Surprise trip",
+	tag: "surprise",
+	private: true,
+	amountCents: 40_000,
+	spentCents: 12_900,
+	leftCents: 27_100,
+});
+const OVER = facts({
+	id: "over",
+	name: "Garden party",
+	tag: "garden",
+	amountCents: 10_000,
+	spentCents: 10_000,
+	leftCents: 0,
+});
+const OLD = facts({
+	id: "old",
+	name: "Spring picnic",
+	tag: "picnic",
+	start: d("2026-04-01"),
+	end: d("2026-04-30"),
+	closedOn: d("2026-05-02"),
+	amountCents: 30_000,
+	spentCents: 12_000,
+	leftCents: 18_000,
+});
+const SPENT_OLD = {
+	...OLD,
+	id: "old2",
+	name: "Winter coats",
+	tag: "coats",
+	spentCents: 30_000,
+	leftCents: 0,
+};
+const LATER = facts({
+	id: "later",
+	name: "Summer camp",
+	tag: "camp",
+	start: d("2027-06-01"),
+	end: d("2027-06-30"),
+});
+const PAST = facts({
+	id: "past",
+	name: "Autumn fair",
+	tag: "fair",
+	start: d("2026-10-01"),
+	end: d("2026-10-31"),
+});
+
+/** What `viewer` may read of `list`: Sam's view hides Alex's private envelope. */
+function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesSnapshot {
+	const hidden = list.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
+	return envelopesSnapshotOf(
+		{
+			today: TODAY,
+			viewerId: viewer,
+			people: PEOPLE,
+			facts: list,
+			taken: [
+				...list.filter((f) => !hidden.includes(f.id)).map((f) => ({ tag: f.tag, by: f.name })),
+				{ tag: "none", word: true },
+			],
+		},
+		{
+			hides: (id) => hidden.includes(id),
+			id: (id) => (hidden.includes(id) ? `private-${String(hidden.indexOf(id) + 1)}` : id),
+		},
+	);
+}
+
+const MAIN = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD]);
+const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
+const EMPTY = snapshotOf(WEEKLY);
+const MIXED = snapshotOf([...WEEKLY, REUNION, OVER, LATER, PAST, OLD, SPENT_OLD]);
+
+const UI: EnvelopesUi = {
+	editing: undefined,
+	form: undefined,
+	current: undefined,
+	errors: {},
+	warnings: [],
+	saving: false,
+	confirmingClose: undefined,
+	changing: undefined,
+	notice: undefined,
+	stale: false,
+	onAdd: () => {},
+	onEdit: () => {},
+	onField: () => {},
+	onSave: () => {},
+	onCancel: () => {},
+	onAskClose: () => {},
+	onCancelClose: () => {},
+	onClose: () => {},
+	onReopen: () => {},
+	onRefresh: () => {},
+};
+const FOCUS = { id: "status", seq: 0 } as const;
+
+/** The page in one state: `snapshot` is the list, `ui` what is typed and said. */
+function view(snapshot: EnvelopesSnapshot, ui: Partial<EnvelopesUi> = {}): ComponentChildren {
+	return (
+		<EnvelopesView
+			state="ready"
+			message=""
+			view={envelopesPage(snapshot)}
+			ui={{ ...UI, ...ui }}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>
+	);
+}
+
+/** The form open on `values` for a new envelope. */
+function adding(values: Partial<EnvelopeFormInput>, ui: Partial<EnvelopesUi> = {}): ComponentChildren {
+	return view(MAIN, {
+		editing: { kind: "new" },
+		form: { ...blankEnvelopeForm(TODAY), ...values },
+		...ui,
+	});
+}
+
+/** The form open on the envelope `id`, as `snapshot` has it. */
+function editing(
+	snapshot: EnvelopesSnapshot,
+	id: string,
+	values: Partial<EnvelopeFormInput> = {},
+	ui: Partial<EnvelopesUi> = {},
+): ComponentChildren {
+	const current = snapshot.envelopes.find((e) => e.id === id);
+	if (current === undefined) throw new RangeError(`no envelope ${id}`);
+	const form = { ...formFromRecord(current), ...values };
+	const checked = envelopeFormCheck({ today: snapshot.today, taken: snapshot.taken, current }, form);
+	return view(snapshot, {
+		editing: { kind: "edit", id },
+		form,
+		current,
+		warnings: checked.ok ? checked.warnings : [],
+		...ui,
+	});
+}
+
+const GOOD = { name: "Pumpkin patch", tag: "pumpkin", end: "2026-12-20", amountText: "75" } as const;
+
+/** Every state, in the order the gallery shows them: a caption and the page in that state. */
+export const envelopeEditorStates = (): readonly (readonly [string, ComponentChildren])[] => [
+	["The list", view(MAIN)],
+	["The list, the other person's view of a private envelope", view(THEIRS)],
+	["Every kind of status", view(MIXED)],
+	["No custom or fund envelopes yet", view(EMPTY)],
+	["The add form, nothing typed yet", adding({})],
+	["The add form, filled in", adding(GOOD)],
+	[
+		"The add form, a fund",
+		adding({ ...GOOD, name: "Birthday money", tag: "birthday", kind: "fund", private: true }),
+	],
+	[
+		"The add form, every field wrong",
+		adding(
+			{ name: "", tag: "gift2", start: "", end: "" },
+			{
+				errors: {
+					name: "Enter a name.",
+					tag: "Use letters only (a dash or underscore is fine), starting with a letter.",
+					start: "Pick the first day.",
+					end: "Pick the last day.",
+					amount: "Enter an amount in dollars and cents, like 12.50.",
+				},
+			},
+		),
+	],
+	[
+		"The add form, a tag that is taken",
+		adding(
+			{ ...GOOD, tag: "reunion" },
+			{ errors: { tag: '"Family reunion" already uses that tag. Pick another.' } },
+		),
+	],
+	[
+		"The add form, a save on its way",
+		adding(GOOD, { saving: true, notice: { kind: "working", title: W.workingSave, lines: [] } }),
+	],
+	["The edit form", editing(MAIN, "reunion")],
+	["The edit form, a total under what is spent", editing(MAIN, "reunion", { amountText: "100" })],
+	["The edit form, a closed envelope", editing(MAIN, "old")],
+	["The edit form, someone else's shared envelope (the private box is theirs)", editing(THEIRS, "gift")],
+	["After adding", view(MAIN, { notice: { kind: "saved", title: W.added("Pumpkin patch"), lines: [] } })],
+	[
+		"After saving, with a heads-up",
+		view(MAIN, {
+			notice: {
+				kind: "saved",
+				title: W.saved("Family reunion"),
+				lines: [
+					"$145.50 is already spent, which is more than this total. It will show as over and close by itself.",
+				],
+			},
+		}),
+	],
+	[
+		"After a refusal from the server",
+		adding(GOOD, {
+			errors: { tag: "That tag is already taken. Pick another." },
+			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
+		}),
+	],
+	["Close asking first", view(MAIN, { confirmingClose: "reunion" })],
+	[
+		"After closing",
+		view(MAIN, { notice: { kind: "closed", title: W.closed("Family reunion"), lines: [W.closedBody] } }),
+	],
+	[
+		"After reopening",
+		view(MAIN, { notice: { kind: "closed", title: W.reopened("Spring picnic"), lines: [W.reopenedBody] } }),
+	],
+	[
+		"An envelope that changed first",
+		view(MAIN, {
+			notice: {
+				kind: "gone",
+				title: W.staleDoneTitle,
+				lines: ["That envelope changed since you opened it. The list has been read again."],
+			},
+		}),
+	],
+	[
+		"An envelope that is already gone",
+		view(MAIN, {
+			notice: {
+				kind: "gone",
+				title: W.goneTitle,
+				lines: ["That envelope is already gone. The list has been read again."],
+			},
+		}),
+	],
+	[
+		"Someone else's private envelope, not for you to change",
+		view(THEIRS, {
+			notice: {
+				kind: "gone",
+				title: W.blockedTitle,
+				lines: ["Only Alex can change a private envelope."],
+			},
+		}),
+	],
+	[
+		"A call that failed",
+		view(MAIN, { notice: { kind: "problem", title: W.problemTitle, lines: [W.unreachable] } }),
+	],
+	["The list may be out of date", view(MAIN, { stale: true })],
+	[
+		"Loading",
+		<EnvelopesView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+	],
+	[
+		"An error",
+		<EnvelopesView
+			state="error"
+			message={W.unreadable}
+			view={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
+	],
+];

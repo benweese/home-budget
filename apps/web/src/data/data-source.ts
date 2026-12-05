@@ -11,6 +11,7 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -35,6 +36,10 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
 	SimplefinConnectResult,
@@ -258,6 +263,22 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Envelopes page reads (both roles): every envelope the person may see with its numbers. Another person's
+	 * private envelope comes as an opaque row (no name, tag, kind or dates). Plain JSON; core's `envelopesPage` words it.
+	 */
+	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
+	/**
+	 * Saves one custom or fund envelope (both roles): a new one, or the one named by `id` (then with the `version` it was read
+	 * at). The server checks the fields again on its own rows: a form that isn't good comes back as `refused` with the same
+	 * per-field words as core's `envelopeFormCheck`; an envelope that is gone, changed since, or not for this person to change
+	 * comes back as `gone`, `stale` or `blocked` (all answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
+	/** Closes one envelope: what is left goes back to cash flow. Nothing is deleted. Same answers and request-id rule as a save. */
+	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
+	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

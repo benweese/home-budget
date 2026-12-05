@@ -18,6 +18,9 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	envelopeChangeResultSchema,
+	envelopeSaveResultSchema,
+	envelopesSnapshotSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
@@ -39,12 +42,17 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
 	ReconcileActionResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	AliasesSnapshot,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerSnapshot,
 	MoveResult,
@@ -169,6 +177,22 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
 		notes: body.notes,
+	};
+}
+
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function envelopeSaveJson(body: EnvelopeSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.version === undefined ? {} : { version: body.version }),
+		name: body.name,
+		tag: body.tag,
+		kind: body.kind,
+		start: body.start,
+		end: body.end,
+		cents: body.cents,
+		private: body.private,
 	};
 }
 
@@ -445,6 +469,40 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).
+		envelopesEditorSnapshot: (): Promise<EnvelopesSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/envelope-editor`), envelopesSnapshotSchema)),
+
+		saveEnvelope: (body: EnvelopeSaveBody): Promise<EnvelopeSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor`, envelopeSaveJson(body)),
+					envelopeSaveResultSchema,
+				),
+			),
+
+		closeEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/close`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/reopen`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
 				),
 			),
 

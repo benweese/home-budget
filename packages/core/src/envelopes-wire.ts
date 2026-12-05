@@ -130,12 +130,18 @@ export const envelopeSaveResultSchema: z.ZodType<EnvelopeSaveResult> = z.union([
 ]);
 
 export type EnvelopeChangeResult =
-	| { readonly kind: "closed" | "reopened" }
-	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string };
+	| { readonly kind: "closed" }
+	| { readonly kind: "reopened" }
+	| { readonly kind: "gone"; readonly message: string }
+	| { readonly kind: "stale"; readonly message: string }
+	| { readonly kind: "blocked"; readonly message: string };
 
 export const envelopeChangeResultSchema: z.ZodType<EnvelopeChangeResult> = z.union([
-	z.object({ kind: z.enum(["closed", "reopened"]) }),
-	z.object({ kind: z.enum(["gone", "stale", "blocked"]), message: z.string() }),
+	z.object({ kind: z.literal("closed") }),
+	z.object({ kind: z.literal("reopened") }),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+	z.object({ kind: z.literal("stale"), message: z.string() }),
+	z.object({ kind: z.literal("blocked"), message: z.string() }),
 ]);
 
 /** The words shared by the Worker and the mock. */

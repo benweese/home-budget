@@ -8,6 +8,7 @@ export const PATHS = {
 	dashboard: "/dashboard",
 	spend: "/spend",
 	ledger: "/ledger",
+	envelopes: "/envelopes",
 	reconcile: "/reconcile",
 	aliases: "/aliases",
 	settings: "/settings",
