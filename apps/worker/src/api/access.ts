@@ -90,6 +90,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/snapshot/dashboard", access: "any" },
 	// The writes the two pages need (Add it, Add a charge, Needs a note, a move). Member and Admin; see routes/pages.ts.
 	{ method: "POST", path: "/api/entries", access: "any" },
+	// Each person's own order of the dashboard's cards (MR-120): Member and Admin, only their own row.
+	{ method: "PUT", path: "/api/dashboard/layout", access: "any" },
 	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
 	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
