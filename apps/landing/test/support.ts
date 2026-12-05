@@ -26,7 +26,7 @@ export function cents(text: string): number {
 	const negative = t.startsWith("-") || t.startsWith("−");
 	const digits = t
 		.replace(/^[+\-−]/, "")
-		.replace("$", "")
+		.replaceAll("$", "")
 		.replaceAll(",", "");
 	if (!/^\d+\.\d{2}$/.test(digits) || !t.includes("$")) throw new Error(`not an amount: "${text}"`);
 	const value = Number(digits.replace(".", ""));

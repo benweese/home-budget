@@ -40,7 +40,10 @@ function days(): Day[] {
 				return { cents: Number(shown?.[2]), chips, text: shown?.[3] ?? "", kind: shown?.[1] ?? "" };
 			});
 			const tags = [...body.matchAll(/<span class="tag[^"]*">([^]*?)<\/span>/g)].map((x) =>
-				(x[1] ?? "").replace(/<[^>]+>/g, "").trim(),
+				[...`>${x[1] ?? ""}<`.matchAll(/>([^<]*)</g)]
+					.map((t) => t[1] ?? "")
+					.join("")
+					.trim(),
 			);
 			return { name, today: (m[1] ?? "").includes("today"), eod, entries, tags };
 		},
