@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS } from "@home-budget/core";
+import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
 import { aliasesSnapshot, demoNow, envelopesSnapshot } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
+
+const day = parseIsoDate;
 
 // The API source against a fake `fetch`: what it sends, and how it reads what comes back (no Worker, no network).
 
@@ -765,8 +767,8 @@ describe("the Envelopes page", () => {
 		name: "Spring picnic",
 		tag: "picnic",
 		kind: "budget",
-		start: "2026-12-10",
-		end: "2026-12-20",
+		start: day("2026-12-10"),
+		end: day("2026-12-20"),
 		cents: 15_000,
 		private: false,
 	} as const;

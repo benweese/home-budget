@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
+import { recentlyAdded, UNDO_MESSAGES, parseIsoDate } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
 	ENVELOPE_GONE_WORDS,
@@ -15,6 +15,8 @@ import { DataSourceError, type DataSource } from "../../../web/src/data/data-sou
 import { LOCAL_LOGINS, stubToken } from "../../../web/src/data/stub-token.ts";
 import { describeDataSourceContract, type Person } from "../../../web/test/contract/data-source-contract.ts";
 import { localBindings, NOW, seedApi, sql } from "./helpers.ts";
+
+const day = parseIsoDate;
 
 seedApi();
 
@@ -627,8 +629,8 @@ describe("the API source: the Envelopes page", () => {
 		name: "Spring picnic",
 		tag: "picnic",
 		kind: "budget",
-		start: "2026-12-10",
-		end: "2026-12-20",
+		start: day("2026-12-10"),
+		end: day("2026-12-20"),
 		cents: 15_000,
 		private: false,
 	} as const;

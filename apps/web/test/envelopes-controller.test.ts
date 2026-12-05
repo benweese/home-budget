@@ -1,3 +1,4 @@
+import { parseIsoDate } from "@home-budget/core";
 import type { EnvelopeSaveBody } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
@@ -5,6 +6,8 @@ import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
 import { createEnvelopesController } from "../src/pages/envelopes/envelopes-controller.ts";
 import { ENVELOPES_WORDS as W } from "../src/pages/envelopes/envelopes-words.ts";
+
+const day = parseIsoDate;
 
 async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	const mock = createMockDataSource({ as: "admin", ...options });
@@ -31,8 +34,8 @@ const titles = (ctrl: Ctrl, group: "open" | "closed" | "weekly"): string[] =>
 const fillNew = (ctrl: Ctrl, name = "Spring picnic"): void => {
 	ctrl.openAdd();
 	ctrl.setField("name", name);
-	ctrl.setField("start", "2026-12-10");
-	ctrl.setField("end", "2026-12-20");
+	ctrl.setField("start", day("2026-12-10"));
+	ctrl.setField("end", day("2026-12-20"));
 	ctrl.setField("amountText", "150");
 };
 
@@ -259,8 +262,8 @@ describe("saving", () => {
 			name: "Reunion weekend",
 			tag: "reunion",
 			kind: "budget",
-			start: "2026-12-01",
-			end: "2027-01-03",
+			start: day("2026-12-01"),
+			end: day("2027-01-03"),
 			cents: 60_000,
 			private: false,
 			requestId: "other-0001",

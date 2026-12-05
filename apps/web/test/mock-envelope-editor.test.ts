@@ -1,9 +1,11 @@
-import { NOTHING_LEFT_TO_REOPEN } from "@home-budget/core";
+import { NOTHING_LEFT_TO_REOPEN, parseIsoDate } from "@home-budget/core";
 import { ENVELOPE_GONE_WORDS, ENVELOPE_STALE_WORDS, envelopesSnapshotSchema } from "@home-budget/core/wire";
 import { envelopesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { mockOptionsFromSearch } from "../src/data/mock-options.ts";
+
+const day = parseIsoDate;
 
 // The mock's Envelopes page data. The API source answers the same shapes (its fake-fetch tests are in api-data-source.test.ts);
 // the real Worker runs the same cases through its own tests.
@@ -15,8 +17,8 @@ const NEW = {
 	name: "Spring picnic",
 	tag: "picnic",
 	kind: "budget",
-	start: "2026-12-10",
-	end: "2026-12-20",
+	start: day("2026-12-10"),
+	end: day("2026-12-20"),
 	cents: 15_000,
 	private: false,
 	requestId: "request-0001",
@@ -145,8 +147,8 @@ describe("changing one", () => {
 			version: reunion.version,
 			name: "Reunion weekend",
 			tag: "reunion",
-			start: "2026-12-01",
-			end: "2027-01-03",
+			start: day("2026-12-01"),
+			end: day("2027-01-03"),
 			cents: 70_000,
 		});
 		expect(answer).toEqual({ kind: "saved", id: "reunion" });
@@ -163,7 +165,13 @@ describe("changing one", () => {
 	it("a save from an older version is stale; a missing id is gone", async () => {
 		const source = as("admin");
 		const reunion = await idOf(source, "reunion");
-		const edit = { ...NEW, id: reunion.id, tag: "reunion", start: "2026-12-01", end: "2027-01-03" } as const;
+		const edit = {
+			...NEW,
+			id: reunion.id,
+			tag: "reunion",
+			start: day("2026-12-01"),
+			end: day("2027-01-03"),
+		} as const;
 		await source.saveEnvelope({ ...edit, version: 0, requestId: "request-0010" });
 		expect(await source.saveEnvelope({ ...edit, version: 0, requestId: "request-0011" })).toEqual({
 			kind: "stale",
@@ -259,8 +267,8 @@ describe("closing and reopening", () => {
 			version: trains.version,
 			name: trains.name ?? "",
 			tag: "trains",
-			start: "2026-12-01",
-			end: "2026-12-31",
+			start: day("2026-12-01"),
+			end: day("2026-12-31"),
 			cents: 12_900,
 			private: true,
 			requestId: "request-0050",

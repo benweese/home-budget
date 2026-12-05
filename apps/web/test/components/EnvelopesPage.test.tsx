@@ -1,3 +1,4 @@
+import { parseIsoDate } from "@home-budget/core";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource, type Role } from "../../src/data/data-source.ts";
@@ -6,6 +7,8 @@ import type { MockOptions } from "../../src/data/mock-options.ts";
 import { EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
 import { mount } from "./render.tsx";
+
+const day = parseIsoDate;
 
 /** The page as `as`, in a mock state. `wrap` changes what the source does. */
 async function open(
@@ -411,8 +414,8 @@ test("an edit of an envelope someone changed first says it changed, and shows wh
 		name: "Reunion weekend",
 		tag: "reunion",
 		kind: "budget",
-		start: "2026-12-01",
-		end: "2027-01-03",
+		start: day("2026-12-01"),
+		end: day("2027-01-03"),
 		cents: 60_000,
 		private: false,
 		requestId: "other-0001",
