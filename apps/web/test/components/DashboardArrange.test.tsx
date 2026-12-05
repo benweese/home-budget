@@ -198,3 +198,20 @@ test("on a phone the cards that only show on a wide screen get no bar", async ()
 	expect(root.querySelector('[data-arrange-bar="owed-to-family"]')).toBeNull();
 	expect(barOf(root, "savings").getAttribute("aria-label")).toMatch(/^Savings, \d of 7$/);
 });
+
+test("at the largest text on a phone nothing sticks out sideways, bars and all", async () => {
+	await page.viewport(390, 844);
+	document.documentElement.style.fontSize = "310%";
+	try {
+		const { root } = await open(390);
+		await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+		await new Promise((r) => setTimeout(r, 200));
+		const out = [...root.querySelectorAll("*")]
+			.map((el) => ({ el, right: el.getBoundingClientRect().right, width: el.getBoundingClientRect().width }))
+			.filter(({ right, width }) => right > window.innerWidth + 1 && width > 0)
+			.map(({ el }) => `${el.tagName}.${el.className}`);
+		expect(out).toEqual([]);
+	} finally {
+		document.documentElement.style.removeProperty("font-size");
+	}
+});

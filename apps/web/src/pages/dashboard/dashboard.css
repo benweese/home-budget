@@ -499,9 +499,13 @@
 }
 .dash-w--arranging {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 	align-content: start;
 	border-radius: var(--hb-radius-card);
+}
+.dash-w--arranging > * {
+	min-width: 0;
 }
 .dash-w--arranging.dash-desktop-only {
 	display: none;
@@ -533,6 +537,9 @@
 }
 .dash-bar-title {
 	display: inline-flex;
+	flex-wrap: wrap;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	align-items: center;
 	gap: var(--hb-space-2);
 	flex: 1 1 auto;
