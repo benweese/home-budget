@@ -647,6 +647,89 @@ interactions.push(
 	},
 );
 
+// Money movements: the form, the catches panel and its warnings, Remove's two steps, Try a bank line, and the menu.
+const MOVEMENTS = "money-movements?as=admin";
+const onMovements =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a money movement" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeMovement = (match, moneyOut) => async (page) => {
+	await page.getByLabel("Match", { exact: true }).fill(match);
+	await page.getByLabel("When the money goes out, it is").selectOption(moneyOut);
+};
+interactions.push(
+	{
+		name: "money movements: the add form open",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New money movement" }).waitFor(),
+		),
+	},
+	{
+		name: "money movements: a blank form saved (every mistake on its field)",
+		path: MOVEMENTS,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.locator("[aria-invalid='true']").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: what a Match would catch (becomes Savings out)",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), typeMovement("escrow", "savings out"), (p) =>
+			p.getByText("Becomes Savings out.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Remove asks first",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Remove to trust"), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "money movements: Remove then Yes, remove it",
+		path: MOVEMENTS,
+		run: onMovements(press("Remove to trust"), press("Yes, remove it"), (p) =>
+			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: a filter that finds nothing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
+			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Try a bank line",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(
+			(p) => p.getByLabel("Bank line", { exact: true }).fill("Online transfer to mortgage escrow"),
+			press("Try it"),
+			(p) =>
+				p
+					.getByText(/Mortgage payback/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: the Menu lists Money movements for the admin",
+		path: MOVEMENTS,
+		run: onMovements(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
+		}),
+	},
+);
+
 // Help and Emergency: reached from the footer links on Partner's page and the dashboard, and from each other.
 interactions.push(
 	{
@@ -980,6 +1063,12 @@ const result = await runA11yChecks({
 		"aliases?as=admin&mock=loading",
 		"aliases?as=admin&mock=error",
 		"aliases",
+		"money-movements?as=admin",
+		"money-movements?as=admin&movements=empty",
+		"money-movements?as=admin&movements=problems",
+		"money-movements?as=admin&mock=loading",
+		"money-movements?as=admin&mock=error",
+		"money-movements",
 		"help",
 		"help?as=admin",
 		"help?mock=error",

@@ -232,6 +232,14 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   A new row's id is `alias-req-<requestId>` (the guard trigger refuses a second insert, the route answers from the first); a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person, another row or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted. A refusal or `gone` is not kept, so the same id can be pressed again.
 - Tests: `test/api/aliases.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
 
+## Money movements page (`api/movements-data.ts`, `api/movement-writes.ts`, `api/routes/admin.ts`; `docs/money-movements-page.md`, MR-122)
+
+- **Routes (Admin only, 403 before the body is read):** `GET /api/money-movements/snapshot` → core's `MovementsSnapshot` (parsed through `movementsSnapshotSchema` on the way out), `POST /api/money-movements` (body `MovementSaveBody`; `id` = change that row) → `saved` | `refused` | `gone`, `POST /api/money-movements/:id/remove` (body `{ requestId }`) → `removed` | `gone`. The old `GET /api/money-movements` list stays.
+- **One loader** (`loadMovementsSnapshot`) feeds the read and the write's re-check: the active rows with ids, every non-archived person (an allowance may be for a child), and the aliases, bank words and recent lines from the Aliases loader (only to warn and to show catches).
+- **Writes** run core's `movementFormCheck` on the Worker's own rows (a refusal is a 200 answer, nothing written; a row that isn't active is `gone`), then persist in one `db.batch` with one audit line (table `money_movements`; `before` / `after` hold the fields, `after` also the request id, what was asked and the answer). A new row's id is `movement-req-<requestId>`; a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted.
+- **Reconcile does not read this table yet** (and `matching.ts` is untouched): the page only edits the table.
+- Tests: `test/api/money-movements.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
+
 ## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
 
 - **Routes (Admin only, `access.ts`):** `GET /api/simplefin` → `{ connected, key: ready|missing|invalid, unreadable, lastTestAt, needsRelogin }` (never the value),
