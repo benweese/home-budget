@@ -108,7 +108,7 @@ function Notice({
 
 /**
  * "Edit transaction: <name>": on the page, in the Add form's spot, no dialog. What is open comes from core's form (an open
- * transaction has every field; a locked one is read-only with its reason, a Private box with its own Save and the note only
+ * transaction has every field; a locked one is read-only with its reason, a Private box with its own Save, the envelope of a bank line with none and the note only
  * when it needed one; another person's Private one is read-only and says only they can undo it). Each mistake sits on its
  * field and in one summary, and focus goes to the first bad field. What a Save, Remove or Undo did is said in a status box
  * that is on the page before it has words, with Undo for the change just made. "Remove this transaction" asks first, in a
@@ -141,12 +141,20 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 				? amountBox.current
 				: form.note.editable
 					? noteBox.current
-					: section.current?.querySelector<HTMLElement>('input[type="checkbox"]');
+					: form.envelope.editable
+						? envelopeBox.current
+						: section.current?.querySelector<HTMLElement>('input[type="checkbox"]');
 		(first ?? reasonBox.current ?? noticeBox.current)?.focus();
 	}, [ui.openSeq]);
 	useLayoutEffect(() => {
 		// A saved or removed line keeps focus away: the page returns it to the entry button, or to this line after a remove.
-		if (ui.noticeSeq > 0 && notice !== undefined && notice.kind !== "saved" && notice.kind !== "removed") {
+		if (
+			ui.noticeSeq > 0 &&
+			notice !== undefined &&
+			notice.kind !== "saved" &&
+			notice.kind !== "removed" &&
+			!(notice.kind === "problem" && notice.quiet === true)
+		) {
 			noticeBox.current?.focus();
 		}
 	}, [ui.noticeSeq]);
@@ -280,6 +288,17 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						maxLength={form.note.maxLength}
 						error={ui.errors.note}
 						inputRef={noteBox}
+					/>
+				)}
+				{!open && form.envelope.editable && (
+					<SelectField
+						label="Which envelope?"
+						value={ui.envelopeId}
+						options={form.envelope.options}
+						onChange={actions.setEnvelope}
+						{...(form.envelope.hint === undefined ? {} : { hint: form.envelope.hint })}
+						error={ui.errors.envelope}
+						selectRef={envelopeBox}
 					/>
 				)}
 				{form.private !== undefined && (

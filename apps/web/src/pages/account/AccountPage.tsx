@@ -1,0 +1,57 @@
+import { accountPage } from "@home-budget/core";
+import { useId } from "preact/hooks";
+import { AvatarName } from "../../components/Avatar.tsx";
+import { useLabelledBy } from "../../components/StateScope.tsx";
+import { LinkButton } from "../../components/LinkButton.tsx";
+import type { AvatarPerson } from "../../avatar-model.ts";
+import type { Role } from "../../data/data-source.ts";
+
+/** Everything the account page shows, as facts: who, in what role, where Log out goes (none on the demo), and whether this is the demo. */
+export interface AccountPageFacts {
+	readonly person: AvatarPerson;
+	readonly role: Role;
+	readonly signOutUrl: string | undefined;
+	readonly demo: boolean;
+}
+
+/**
+ * The account page: who is signed in, what the role can open, and Log out. Read-only. The words come from core's
+ * `accountPage`; this only lays them out. Log out is a real link (it leaves the app for Access's logout address), not a
+ * button that scripts a move. The pure view, so `/gallery` and the tests show every state.
+ */
+export function AccountPage({ facts }: { facts: AccountPageFacts }) {
+	const view = accountPage({
+		name: facts.person.name,
+		role: facts.role,
+		signOut: facts.signOutUrl !== undefined,
+		demo: facts.demo,
+	});
+	const whoId = useId();
+	const outId = useId();
+	const whoLabelled = useLabelledBy(whoId);
+	const outLabelled = useLabelledBy(outId);
+	return (
+		<div class="acct">
+			<h1 class="page-title">{view.title}</h1>
+			<section class="card acct-card" aria-labelledby={whoLabelled}>
+				<h2 id={whoId}>Signed in as</h2>
+				<dl class="acct-rows">
+					{view.rows.map((row) => (
+						<div class="acct-row" key={row.label}>
+							<dt>{row.label}</dt>
+							<dd>{row.label === "Name" ? <AvatarName person={facts.person} /> : row.value}</dd>
+						</div>
+					))}
+				</dl>
+				<p class="acct-note">{view.roleNote}</p>
+			</section>
+			<section class="card acct-card" aria-labelledby={outLabelled}>
+				<h2 id={outId}>Switch person</h2>
+				<p class="acct-note">{view.switchHint}</p>
+				{view.logOut.kind === "button" && facts.signOutUrl !== undefined && (
+					<LinkButton href={facts.signOutUrl}>{view.logOut.label}</LinkButton>
+				)}
+			</section>
+		</div>
+	);
+}

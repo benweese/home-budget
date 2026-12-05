@@ -59,6 +59,8 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	/** The item that is asking "Drop this?" before it goes through. */
 	const confirming = signal<string | undefined>(undefined);
 	const notice = signal<Notice | undefined>(undefined);
+	/** "Pull now" has been pressed and its answer is on its way (it can take a while: the bank is asked). */
+	const pulling = signal(false);
 	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
 	/** After a press whose list couldn't be read again: the rows shown may be out of date. */
 	const staleList = signal(false);
@@ -147,7 +149,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 	/** A button press. Drop this? asks first: the first press shows "Yes, drop it" / "No, keep it", the second goes through. */
 	const press = async (itemId: string, action: ReconcileAction, confirmed = false): Promise<void> => {
 		const current = load.value;
-		if (current.kind !== "ready" || pressed.value !== undefined) return;
+		if (current.kind !== "ready" || pressed.value !== undefined || pulling.value) return;
 		if (action === "drop" && !confirmed) {
 			confirming.value = itemId;
 			// "No, keep it" is the safe place to land.
@@ -194,7 +196,43 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 		}
 	};
 
+	/**
+	 * "Pull now": the server runs the bank pull in the mode Settings say. One press at a time (a second is ignored while one is
+	 * on its way, and the server refuses a second within two minutes). Whatever the answer, the page is read again so the run shows.
+	 */
+	const pullNow = async (): Promise<void> => {
+		if (load.value.kind !== "ready" || pulling.value || pressed.value !== undefined) return;
+		batch(() => {
+			confirming.value = undefined;
+			pulling.value = true;
+			notice.value = { kind: "working", text: "Pulling the bank…" };
+		});
+		try {
+			const result = await source.pullNow();
+			const fresh = await refresh();
+			const words = result.message;
+			batch(() => {
+				notice.value =
+					result.kind === "done"
+						? { kind: "done", text: fresh === undefined ? `${words}${BEHIND}` : words }
+						: result.kind === "refused"
+							? { kind: "refused", text: words }
+							: { kind: "problem", text: words };
+				moveFocus("status");
+			});
+		} catch (error) {
+			batch(() => {
+				notice.value = { kind: "problem", text: messageOf(error, UNREACHABLE) };
+				moveFocus("status");
+			});
+		} finally {
+			pulling.value = false;
+		}
+	};
+
 	return {
+		pulling,
+		pullNow,
 		load,
 		filter,
 		historyLimit,

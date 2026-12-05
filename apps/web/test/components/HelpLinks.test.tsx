@@ -80,5 +80,6 @@ test("Help and Emergency stay out of the Switch page menu", async () => {
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
+		"Account",
 	]);
 });
