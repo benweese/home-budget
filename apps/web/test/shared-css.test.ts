@@ -26,6 +26,8 @@ describe("cards", () => {
 
 	it("a form card stops at 40rem", () => {
 		expect(body(app, ".card--form")).toContain("max-width: 40rem");
+		// The whole box, outline and padding included, not just its content.
+		expect(body(app, ".card--form")).toContain("box-sizing: border-box");
 	});
 });
 

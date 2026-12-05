@@ -70,3 +70,44 @@ describe("the chart's marks under the shading", () => {
 		expect(body(css, ".dash-band-flag--holiday")).toContain("--hb-color-text)");
 	});
 });
+
+describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
+	const wide = css.slice(css.indexOf("@media (min-width: 56rem)"), css.indexOf("/* The verdict sits"));
+	const fullRow = (id: string): boolean =>
+		(rule(wide, `.dash-w--${id}`)?.body ?? "").includes("grid-column: 1 / -1");
+
+	it("each big card takes a full row from 56rem; Savings and Owed to family share one", () => {
+		for (const id of ["verdict", "job-health", "tiles", "chart", "envelopes", "add-charge"])
+			expect(fullRow(id), id).toBe(true);
+		for (const id of ["savings", "owed-to-family"]) expect(fullRow(id), id).toBe(false);
+	});
+
+	it("the needs-a-note line has no box of its own: the bank-status card holds it", () => {
+		expect(rule(css, ".dash-w--needs-note")).toBeUndefined();
+		expect(body(css, ".dash-status")).toContain("display: grid");
+	});
+
+	it("the tiles are raised fills on the inner surface, four across from 56rem, two on a phone", () => {
+		expect(body(css, ".dash-tile")).toContain("background: var(--hb-color-surface-inner)");
+		expect(body(css, ".dash-tiles")).toContain(
+			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr))",
+		);
+		// The second `.dash-tiles` rule is the one inside the 56rem media query.
+		const all = rules(css).filter((r) => r.selectors.includes(".dash-tiles"));
+		expect(all.at(-1)?.body).toContain("repeat(4, minmax(0, 1fr))");
+		expect(css).toMatch(/@media \(min-width: 56rem\)\s*\{\s*\.dash-tiles/);
+	});
+
+	it("the verdict sits on the inner surface and Savings / Owed match heights", () => {
+		expect(body(css, ".dash-w--verdict .hb-answer")).toContain("background: var(--hb-color-surface-inner)");
+		expect(body(css, ".dash-w--savings > .card")).toContain("height: 100%");
+	});
+
+	it("the phone title cap (14vw) stays on the dashboard alone", () => {
+		expect(body(css, ".dash > .page-title")).toContain("font-size: min(var(--hb-text-xl), 14vw)");
+	});
+
+	it("tiles keep their outline in forced colours", () => {
+		expect(body(forced, ".dash-tile")).toContain("border: 1px solid CanvasText");
+	});
+});

@@ -14,13 +14,17 @@ other pages read. The page decides nothing: it only shows the answer, in words a
    the last ones we have." The tiles are dimmed while it shows.
 3. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
 4. **The verdict.** One headline with an icon and a sentence of why.
-5. **The bank line and the Reconcile button.**
-6. **A line about payments that need a note,** only when there are some.
-7. **The four tiles** (below), then **Savings**, **Owed to family**, **the balance chart** and **Envelopes this week**.
-8. **Add a charge.**
+5. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
+   note (only when there are some).
+6. **At a glance:** one outlined card holding the four tiles (below).
+7. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
+   **Envelopes this week**, each its own outlined card.
+8. **Add a charge,** a card that stops at 40rem wide.
 9. **Help and Emergency links** at the very end.
 
-On a phone every part is there except **Owed to family**, which needs a wider screen.
+On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
+The look is the Lynx Ledger's: dark outlined cards with a one-step lighter tile inside At a glance (two by two on a
+phone, four across from 56rem). The verdict keeps its coloured bar, its words and its icon.
 
 ## The verdict
 
