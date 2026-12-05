@@ -188,6 +188,8 @@ export function EntryButton({ entry, onOpen, open = false, mover }: EntryButtonP
 					const step = stepOfKey(event);
 					if (step === undefined || mover === undefined) return;
 					event.preventDefault();
+					// Holding the keys down is one move, not a walk across the week.
+					if (event.repeat) return;
 					// The page decides: while a form is open or a move is out, it says so (or waits) instead of moving.
 					mover.onStep(entry.id, step);
 				}}

@@ -146,7 +146,13 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 	}, [ui.openSeq]);
 	useLayoutEffect(() => {
 		// A saved or removed line keeps focus away: the page returns it to the entry button, or to this line after a remove.
-		if (ui.noticeSeq > 0 && notice !== undefined && notice.kind !== "saved" && notice.kind !== "removed") {
+		if (
+			ui.noticeSeq > 0 &&
+			notice !== undefined &&
+			notice.kind !== "saved" &&
+			notice.kind !== "removed" &&
+			!(notice.kind === "problem" && notice.quiet === true)
+		) {
 			noticeBox.current?.focus();
 		}
 	}, [ui.noticeSeq]);

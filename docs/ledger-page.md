@@ -105,8 +105,9 @@ Drag a transaction onto another day's column (a mouse, or a finger where the bro
 and press **Shift with the left or right arrow** to move it one column. Both are shortcuts for the edit form's
 **Which day?** field, which is always there, so nothing needs a drag. Only what the edit form leaves open can move
 (Planned, Charged, Pending, or Posted and not yet confirmed); a locked entry, someone else's Private one and a recurring
-occurrence with no entry row are not draggable. A day that is posted and locked, past the ledger's days, or the entry's
-own day shows no drop sign.
+occurrence with no entry row are not draggable. A day that is posted and locked, or the entry's own day, shows no drop
+sign. Dropping on a weekend or holiday column that holds several days lands on that column's day, the one its Add
+button uses.
 
 - The line under the days' buttons says how ("To move a transaction to another day, drag it there, ...").
 - A move says what it did ("Moved Gloom Coffee to Fri Dec 4.") with **Undo**, and focus lands on the entry on its new day

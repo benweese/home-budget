@@ -29,5 +29,6 @@ same gesture.
 
 - HTML5 drag and drop works with a mouse and, on iPadOS, with a long press; a phone shows one day at a time, so there the
   keys and the form are the way. A touch drag built on pointer events is a later choice, not needed for the rule.
-- Firefox starts a drag from a draggable list item that holds a button; it is not tested in CI (Chromium only).
+- Unverified: whether Firefox starts a drag from a draggable list item whose child is a button (CI runs Chromium only). If it doesn't, drag is dead there and the keys and the form remain; the alternatives are why that is acceptable.
+- Shift with an arrow is not guaranteed under every screen reader's browse mode (NVDA, JAWS may take it first). The edit form's day field is the alternative that always works; it is named in the line under the day buttons.
 - A page that adopts the mover owes the same two alternatives.

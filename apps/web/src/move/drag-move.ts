@@ -13,9 +13,16 @@ import { signal, type Signal } from "@preact/signals";
 /** The drag's data type, so a file or some text dragged in from elsewhere is never taken for a move. */
 export const MOVE_TYPE = "application/x-budget-bob-move";
 
+/** The slice of a drag's data store this needs (the real `DataTransfer` fits). */
+export interface DragData {
+	setData(type: string, value: string): void;
+	effectAllowed: string;
+	dropEffect: string;
+}
+
 /** The slice of a drag event this needs (the real `DragEvent` fits). */
 export interface DragLike {
-	readonly dataTransfer: DataTransfer | null;
+	readonly dataTransfer: DragData | null;
 	preventDefault(): void;
 }
 

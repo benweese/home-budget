@@ -64,14 +64,14 @@ test("dragging a transaction onto another day moves it, says so and offers Undo"
 		expect(entryIn(dayOf(root, "Fri Dec 4"), GLOOM)).not.toBeNull();
 	});
 	expect(entryIn(dayOf(root, "Thu Dec 3"), GLOOM)).toBeNull();
-	await expect.element(page.getByText("Moved Gloom Coffee to Fri Dec 4.")).toBeVisible();
+	await expect.element(page.getByText("Moved Gloom Coffee to Fri Dec 4.").first()).toBeVisible();
 	// Focus lands back on the entry, where a keyboard user can carry on.
 	expect(document.activeElement).toBe(entryIn(dayOf(root, "Fri Dec 4"), GLOOM));
 	await page.getByRole("button", { name: "Undo moving Gloom Coffee" }).click();
 	await vi.waitFor(() => {
 		expect(entryIn(dayOf(root, "Thu Dec 3"), GLOOM)).not.toBeNull();
 	});
-	await expect.element(page.getByText("Undone. Gloom Coffee is back as it was.")).toBeVisible();
+	await expect.element(page.getByText("Undone. Gloom Coffee is back as it was.").first()).toBeVisible();
 });
 
 test("a day shows an outline while a transaction is over it, and loses it when the drag leaves or ends", async () => {
@@ -127,7 +127,7 @@ test("Shift and the right arrow on a selected transaction moves it one day on, a
 	await vi.waitFor(() => {
 		expect(entryIn(dayOf(root, "Fri Dec 4"), GLOOM)).not.toBeNull();
 	});
-	await expect.element(page.getByText("Moved Gloom Coffee to Fri Dec 4.")).toBeVisible();
+	await expect.element(page.getByText("Moved Gloom Coffee to Fri Dec 4.").first()).toBeVisible();
 	expect(document.activeElement).toBe(entryIn(dayOf(root, "Fri Dec 4"), GLOOM));
 	await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
 	await vi.waitFor(() => {
@@ -152,13 +152,44 @@ test("the keys are taken by the page (no default left), and a bare arrow is not"
 	});
 });
 
+test("holding the keys down is one move, not a walk across the week", async () => {
+	const root = await open();
+	const button = entryIn(dayOf(root, "Thu Dec 3"), GLOOM);
+	if (button === null) throw new Error("no entry");
+	const repeat = new KeyboardEvent("keydown", {
+		key: "ArrowRight",
+		shiftKey: true,
+		repeat: true,
+		bubbles: true,
+		cancelable: true,
+	});
+	button.dispatchEvent(repeat);
+	expect(repeat.defaultPrevented).toBe(true);
+	await new Promise((r) => setTimeout(r, 100));
+	expect(entryIn(dayOf(root, "Thu Dec 3"), GLOOM)).not.toBeNull();
+});
+
+test("a move says it in the live region, which was on the page before the words", async () => {
+	const root = await open();
+	const live = root.querySelector(".ledger-live");
+	expect(live?.textContent).toBe("");
+	entryIn(dayOf(root, "Thu Dec 3"), GLOOM)?.focus();
+	await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+	await vi.waitFor(() => {
+		expect(live?.textContent).toBe("Moved Gloom Coffee to Fri Dec 4.");
+	});
+});
+
 test("Shift and an arrow on a locked transaction moves nothing and says why", async () => {
 	const root = await open();
 	const locked = entryIn(dayOf(root, "Wed Dec 2"), "led-053");
 	locked?.focus();
 	await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
-	await expect.element(page.getByText(/Not moved\. That one is locked/)).toBeVisible();
+	await expect.element(page.getByText(/Not moved\. That one is locked/).first()).toBeVisible();
 	expect(entryIn(dayOf(root, "Wed Dec 2"), "led-053")).not.toBeNull();
+	// A refusal leaves focus on the entry: a keyboard user keeps their place.
+	expect(document.activeElement).toBe(entryIn(dayOf(root, "Wed Dec 2"), "led-053"));
+	expect(root.querySelector(".ledger-live")?.textContent).toContain("Not moved.");
 });
 
 test("past the last day on show, the move says so in words instead of going", async () => {
@@ -167,7 +198,7 @@ test("past the last day on show, the move says so in words instead of going", as
 	if (button === null) throw new Error("no entry");
 	button.focus();
 	await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
-	await expect.element(page.getByText(/That is the last day on show/)).toBeVisible();
+	await expect.element(page.getByText(/That is the last day on show/).first()).toBeVisible();
 	expect(entryIn(dayOf(root, "Mon Dec 7"), "led-058")).not.toBeNull();
 });
 
@@ -182,7 +213,7 @@ test("while a transaction is open for editing nothing is draggable, and the keys
 	const button = entryIn(dayOf(root, "Thu Dec 3"), GLOOM);
 	button?.focus();
 	await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
-	await expect.element(page.getByText(/Close the edit form first/)).toBeVisible();
+	await expect.element(page.getByText(/Close the edit form first/).first()).toBeVisible();
 	expect(entryIn(dayOf(root, "Thu Dec 3"), GLOOM)).not.toBeNull();
 });
 

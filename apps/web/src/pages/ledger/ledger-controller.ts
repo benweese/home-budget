@@ -81,7 +81,12 @@ export type EditNotice =
 	  }
 	| { readonly kind: "undone"; readonly text: string }
 	| { readonly kind: "undo-refused"; readonly text: string }
-	| { readonly kind: "problem"; readonly text: string };
+	| {
+			readonly kind: "problem";
+			readonly text: string;
+			/** Say it without taking focus: a refused move leaves the person where they were, on the entry. */
+			readonly quiet?: boolean;
+	  };
 
 /** Where focus goes next: an entry's button (after Close or Save), or the status line (after Remove, when the entry is gone). */
 export interface EditFocus {
@@ -165,6 +170,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/** Counts up each time a transaction opens, so the form can move focus to its first open field. */
 	const eOpenSeq = signal(0);
 	const saving = signal(false);
+	/** A move is out: nothing else moves, and no form opens, until it has answered. */
+	const moving = signal(false);
 	/** "Remove this transaction" was pressed: the confirm box is showing. */
 	const confirmRemove = signal(false);
 	const removing = signal(false);
@@ -290,7 +297,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	};
 
 	/** A Save, a Remove or an Undo of an edit is out: nothing else takes the form's spot until it has answered. */
-	const editWriteOut = (): boolean => saving.value || removing.value || eUndoing.value !== undefined;
+	const editWriteOut = (): boolean =>
+		saving.value || removing.value || eUndoing.value !== undefined || moving.value;
 
 	/** Opens the form on `date` (the focus column's day when none): one form, so opening it again just moves it to that day. */
 	const openAdd = (date?: IsoDate): void => {
@@ -676,10 +684,16 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	// Moving a transaction to another day, by drag or by key: an edit that changes only the day (core's `ledgerMoveCheck`),
 	// saved through the same `editTransaction` write, with the same Undo and the same line saying what happened.
 
+	/** A refused move: written on the status line and said by the live region, with focus left where it was (on the entry). */
+	const refusedMove = (text: string): void => {
+		batch(() => {
+			eSay({ kind: "problem", text, quiet: true });
+			announcement.value = text;
+		});
+	};
+
 	/** What is held and what it is over, for the drag. */
 	const drag = createDragState();
-	/** A move is out: nothing else moves until it has answered. */
-	const moving = signal(false);
 	/** The id of a move still waiting for an answer, by entry and day: a retry of the same move writes once. */
 	const pendingMoves = new Map<string, string>();
 
@@ -696,12 +710,12 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		if (from === undefined || to === undefined || from.key === to.key) return;
 		// An open edit form holds typed values for its own transaction: a move would leave them stale.
 		if (editId.value !== undefined) {
-			eSay({ kind: "problem", text: MOVE_FORM_OPEN });
+			refusedMove(MOVE_FORM_OPEN);
 			return;
 		}
 		const checked = ledgerMoveCheck(current.snapshot, { entryId, toDate: to.add.defaultDate }, source.now());
 		if (!checked.ok) {
-			if (checked.kind === "refused") eSay({ kind: "problem", text: checked.message });
+			if (checked.kind === "refused") refusedMove(checked.message);
 			return;
 		}
 		const pendingKey = `${entryId}>${checked.request.date}`;
@@ -713,22 +727,21 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			pendingMoves.delete(pendingKey);
 			if (!result.ok) {
 				const words = result.kind === "fields" ? (result.problems.at(0)?.message ?? "") : result.message;
-				eSay({ kind: "problem", text: `${NOT_MOVED} ${words}` });
+				refusedMove(`${NOT_MOVED} ${words}`);
 				return;
 			}
 			const fresh = await refresh();
 			batch(() => {
 				const text = checked.plan.confirmation;
-				eSay({
-					kind: "saved",
-					text: fresh ? text : withBehind(text),
-					undoId: result.undoId,
-					undoName: checked.plan.undoName,
-				});
+				const said = fresh ? text : withBehind(text);
+				eSay({ kind: "saved", text: said, undoId: result.undoId, undoName: checked.plan.undoName });
+				// The status box may arrive with these words (a node that arrives with words is not read), so the page's own
+				// live region, which is always there, says them too.
+				announcement.value = said;
 				focusAfter("entry", entryId);
 			});
 		} catch (error) {
-			eSay({ kind: "problem", text: messageOf(error, UNMOVABLE) });
+			refusedMove(messageOf(error, UNMOVABLE));
 		} finally {
 			moving.value = false;
 		}
@@ -747,10 +760,9 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			step,
 		);
 		if (to === undefined) {
-			eSay({
-				kind: "problem",
-				text: `Not moved. That is the ${step < 0 ? "first" : "last"} day on show. Show more days with the buttons above the days, or change its day in the edit form.`,
-			});
+			refusedMove(
+				`Not moved. That is the ${step < 0 ? "first" : "last"} day on show. Show more days with the buttons above the days, or change its day in the edit form.`,
+			);
 			return;
 		}
 		void moveEntry(entryId, to);

@@ -46,7 +46,13 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			noticeSeq: ctrl.eNoticeSeq.value,
 			undoing: ctrl.eUndoing.value,
 		},
-		moveOff: ctrl.moving.value || ctrl.editId.value !== undefined || ctrl.adding.value,
+		moveOff:
+			ctrl.moving.value ||
+			ctrl.editId.value !== undefined ||
+			ctrl.adding.value ||
+			ctrl.saving.value ||
+			ctrl.removing.value ||
+			ctrl.eUndoing.value !== undefined,
 		editOpenId: ctrl.editId.value,
 		editFocus: ctrl.eFocus.value,
 	};

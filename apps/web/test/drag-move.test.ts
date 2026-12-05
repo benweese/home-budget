@@ -6,6 +6,7 @@ import {
 	neighbour,
 	placeProps,
 	stepOfKey,
+	type DragData,
 	type DragLike,
 } from "../src/move/drag-move.ts";
 
@@ -27,7 +28,7 @@ const key = (
 const fakeEvent = () => {
 	const data = new Map<string, string>();
 	const seen = { prevented: 0, effect: "", dropEffect: "" };
-	const dataTransfer = {
+	const dataTransfer: DragData = {
 		setData: (type: string, value: string) => {
 			data.set(type, value);
 		},
@@ -43,7 +44,7 @@ const fakeEvent = () => {
 		set dropEffect(value: string) {
 			seen.dropEffect = value;
 		},
-	} as unknown as DataTransfer;
+	};
 	const event: DragLike = {
 		dataTransfer,
 		preventDefault: () => {

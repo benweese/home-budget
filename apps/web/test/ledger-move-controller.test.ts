@@ -81,6 +81,7 @@ describe("moving a transaction to another day", () => {
 		await ctrl.moveEntry(GLOOM, key("2026-12-01"));
 		expect(ctrl.eNotice.value).toEqual({
 			kind: "problem",
+			quiet: true,
 			text: "Not moved. Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
 		});
 		expect(columnOf(ctrl, GLOOM)).toBe("2026-12-03");
@@ -94,6 +95,7 @@ describe("moving a transaction to another day", () => {
 		await ctrl.moveEntry("led-147", key("2026-12-03"));
 		expect(ctrl.eNotice.value).toEqual({
 			kind: "problem",
+			quiet: true,
 			text: "Not moved. That one is Private. Only Morticia can change it.",
 		});
 		expect(columnOf(ctrl, "led-147")).toBe("2026-12-04");
@@ -117,7 +119,7 @@ describe("moving a transaction to another day", () => {
 		if (entry === undefined) throw new Error("no entry");
 		ctrl.openEntry(entry);
 		await ctrl.moveEntry(GLOOM, key("2026-12-04"));
-		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: MOVE_FORM_OPEN });
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: MOVE_FORM_OPEN, quiet: true });
 		expect(columnOf(ctrl, GLOOM)).toBe("2026-12-03");
 	});
 
@@ -140,6 +142,40 @@ describe("moving a transaction to another day", () => {
 	});
 });
 
+describe("while a move is out, and what the page says", () => {
+	it("opens no form until it has answered", async () => {
+		const { ctrl } = await ready((source) => ({
+			...source,
+			now: () => source.now(),
+			editTransaction: async (request) => {
+				await new Promise((r) => setTimeout(r, 5));
+				return source.editTransaction(request);
+			},
+		}));
+		const entry = readyState(ctrl)
+			.view.columns.flatMap((c) => c.entries)
+			.find((e) => e.id === "led-055");
+		if (entry === undefined) throw new Error("no entry");
+		const moving = ctrl.moveEntry(GLOOM, key("2026-12-04"));
+		ctrl.openEntry(entry);
+		ctrl.openAdd();
+		expect(ctrl.editId.value).toBeUndefined();
+		expect(ctrl.addOpen.value).toBe(false);
+		await moving;
+		ctrl.openEntry(entry);
+		expect(ctrl.editId.value).toBe("led-055");
+	});
+
+	it("says a move in the live region too, and a refusal quietly, without taking focus", async () => {
+		const { ctrl } = await ready();
+		await ctrl.moveEntry(GLOOM, key("2026-12-04"));
+		expect(ctrl.announcement.value).toBe("Moved Gloom Coffee to Fri Dec 4.");
+		await ctrl.moveEntry(GLOOM, key("2026-12-01"));
+		expect(ctrl.announcement.value).toContain("Not moved.");
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "problem", quiet: true });
+	});
+});
+
 describe("a move that doesn't reach the server", () => {
 	it("says nothing was moved, and a retry of the same move reuses its request id", async () => {
 		const sent: EditTransactionRequest[] = [];
@@ -154,7 +190,7 @@ describe("a move that doesn't reach the server", () => {
 			},
 		}));
 		await ctrl.moveEntry(GLOOM, key("2026-12-04"));
-		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: UNMOVABLE });
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: UNMOVABLE, quiet: true });
 		expect(columnOf(ctrl, GLOOM)).toBe("2026-12-03");
 		expect(ctrl.moving.value).toBe(false);
 		fail = false;
@@ -175,7 +211,7 @@ describe("a move that doesn't reach the server", () => {
 			editTransaction: () => Promise.reject(new DataSourceError("Not today.", { status: 409 })),
 		}));
 		await ctrl.moveEntry(GLOOM, key("2026-12-04"));
-		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: "Not today." });
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: "Not today.", quiet: true });
 	});
 
 	it("says the page may be out of date when it can't read again afterwards", async () => {

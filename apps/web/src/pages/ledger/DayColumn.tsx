@@ -25,7 +25,7 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);
 	const tone = day.end?.tone ?? "ok";
-	// A day takes a dragged entry unless it is locked or past the ledger's days (no Add either), or the entry is already in it.
+	// A day takes a dragged entry unless it is locked (no Add either), or the entry is already in it.
 	const place =
 		mover === undefined || mover.off
 			? undefined
