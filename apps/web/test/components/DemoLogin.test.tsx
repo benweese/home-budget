@@ -1,3 +1,4 @@
+import { render } from "preact";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
@@ -180,5 +181,20 @@ test("the bar reads again after a switch and keeps the same button (so focus sta
 	await expect.element(page.getByRole("button", { name: "Logged in as Morticia" })).toBeVisible();
 	expect(root.querySelector("button")).toBe(button);
 	expect(document.activeElement).toBe(button);
+	expect(load).toHaveBeenCalledTimes(2);
+});
+
+test("the bar reads again when the shell's own read of the session works (its reload key changes), so a first failed read heals", async () => {
+	let works = false;
+	const load = vi.fn(() =>
+		works ? Promise.resolve({ people, current: "admin" as const }) : Promise.reject(new Error("no")),
+	);
+	const root = mount(<DemoLoginBar load={load} reloadKey={undefined} />);
+	await expect.poll(() => load.mock.calls.length).toBe(1);
+	expect(root.querySelector("button")).toBeNull();
+	// The shell has its person now: the same bar is told so, and asks again.
+	works = true;
+	render(<DemoLoginBar load={load} reloadKey="gomez" />, root);
+	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	expect(load).toHaveBeenCalledTimes(2);
 });
