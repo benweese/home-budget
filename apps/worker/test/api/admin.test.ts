@@ -42,6 +42,20 @@ describe("GET /api/settings (Admin)", () => {
 		});
 	});
 
+	test("the admin's phone number is masked like the editor's, a turned-off (blank) row stays blank, the shape is the same", async () => {
+		await env.DB.prepare(
+			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('admin_phone', '2026-12-10', '', 'Admin phone', '')`,
+		).run();
+		const res = await gomez.api.settings.$get({ query: {} });
+		const text = JSON.stringify(await res.clone().json());
+		const body = ok(res, await res.json());
+		const phone = body.settings.find((s) => s.key === "admin_phone");
+		expect(phone?.current).toEqual({ value: "A number ending in 99", effectiveFrom: "2026-01-01" });
+		expect(phone?.history.map((h) => h.value)).toEqual(["A number ending in 99", ""]);
+		expect(text).not.toContain("0199");
+		expect(Object.keys(phone ?? {}).sort()).toEqual(["current", "history", "key", "label", "notes"]);
+	});
+
 	test("a later row is history until its day: the value in force is the latest on or before today", async () => {
 		await env.DB.prepare(
 			`INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('cushion', '2026-12-15', '60000', 'Cushion', 'raised')`,

@@ -827,6 +827,108 @@ describe("the Settings editor", () => {
 		}
 	});
 
+	it("turn off POSTs the day and the stamp to the key's /off route; edit PUTs the value to the key's day; remove POSTs to its /remove", async () => {
+		const saved = { kind: "saved", key: "add_sanity_cap", effectiveFrom: "2026-12-20" };
+		const server = admin(() => json(saved));
+		const source = await server.open();
+		const off = {
+			requestId: "press-off-0001",
+			effectiveFrom: "2026-12-20",
+			expected: "1@2026-01-01#aaaaaaaa",
+		};
+		expect(await source.turnOffSetting("add_sanity_cap", { ...off, stray: "x" } as typeof off)).toEqual(
+			saved,
+		);
+		const edit = { requestId: "press-edit-0001", value: "650", expected: "2@2026-12-20#bbbbbbbb" };
+		expect(await source.editSetting("a/b", "2026-12-20", { ...edit, confirmed: true })).toEqual(saved);
+		expect(await source.editSetting("cushion", "2026-12-20", edit)).toEqual(saved);
+		const removed = { kind: "removed", key: "cushion", effectiveFrom: "2026-12-20" };
+		const removeServer = admin(() => json(removed));
+		const removeSource = await removeServer.open();
+		const remove = { requestId: "press-remove-0001", expected: "2@2026-12-20#bbbbbbbb" };
+		expect(await removeSource.removeSetting("cushion", "2026-12-20", remove)).toEqual(removed);
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/settings/add_sanity_cap/off", body: off },
+			{ method: "PUT", path: "/api/settings/a%2Fb/2026-12-20", body: { ...edit, confirmed: true } },
+			{ method: "PUT", path: "/api/settings/cushion/2026-12-20", body: edit },
+		]);
+		expect(removeServer.calls).toEqual([
+			{ method: "POST", path: "/api/settings/cushion/2026-12-20/remove", body: remove },
+		]);
+	});
+
+	it("every answer an edit, a turn off or a remove can give is an answer with the server's words", async () => {
+		const edits = [
+			{ kind: "refused", errors: { value: "Enter a value." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of edits) {
+			const source = await admin(() => json(answer)).open();
+			expect(
+				await source.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+			).toEqual(answer);
+		}
+		for (const answer of [
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+			{ kind: "unknown", message: "Not here." },
+		]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" })).toEqual(
+				answer,
+			);
+		}
+		const source = await admin(() => json({ kind: "stale", message: "Changed." })).open();
+		expect(
+			await source.turnOffSetting("add_sanity_cap", {
+				requestId: "p",
+				effectiveFrom: "2026-12-20",
+				expected: "x",
+			}),
+		).toEqual({ kind: "stale", message: "Changed." });
+	});
+
+	it("an odd answer to an edit, a turn off or a remove is refused in words", async () => {
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(
+			odd.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		await expect(
+			odd.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		await expect(
+			odd.turnOffSetting("add_sanity_cap", { requestId: "p", effectiveFrom: "2026-12-20", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		const wrong = await admin(() => json({ kind: "removed", key: "cushion", effectiveFrom: "soon" })).open();
+		await expect(
+			wrong.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+	});
+
+	it("their errors read in the server's words: 403 for a Member, 409 for a reused id, and no connection", async () => {
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can see or change Settings." } }, 403),
+		).open();
+		await expect(
+			forbidden.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(
+			reused.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+		).rejects.toMatchObject({ status: 409, code: "conflict" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(
+			down.turnOffSetting("add_sanity_cap", { requestId: "p", effectiveFrom: "2026-12-20", expected: "x" }),
+		).rejects.toMatchObject({ message: "Can't reach the server right now." });
+	});
+
 	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
 		const forbidden = () =>
 			json({ error: { code: "forbidden", message: "Only an Admin can see or change Settings." } }, 403);

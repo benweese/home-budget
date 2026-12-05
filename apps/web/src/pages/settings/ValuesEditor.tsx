@@ -361,8 +361,11 @@ function RowList({
 function Group({ group, view, ui }: { group: SettingGroupView; view: SettingsPageView; ui: ValuesUi }) {
 	// A group that holds the open form stays open, so the form can't be hidden under a closed fold.
 	const holdsForm = group.rows.some((r) => r.key === ui.editing?.key || r.key === ui.removing?.key);
+	// Once a form has opened the fold it stays open: closing it on Cancel would hide the button focus goes back to.
+	const [pinned, setPinned] = useState(false);
+	if (holdsForm && !pinned) setPinned(true);
 	return (
-		<details class="sv-group" open={holdsForm ? true : undefined}>
+		<details class="sv-group" open={holdsForm || pinned ? true : undefined}>
 			<summary>
 				{group.title} ({group.rows.length})
 			</summary>

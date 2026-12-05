@@ -504,3 +504,300 @@ test("the whole change can be done with the keyboard", async () => {
 	await expect.element(page.getByText(W.savedTitle("Cushion"))).toBeVisible();
 	expect(root.querySelector("form.sv-form")).toBeNull();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Turn off, edit and remove
+
+/** The groups are folds; a test that needs a button inside one opens them all. */
+const openGroups = (root: HTMLElement): void => {
+	for (const group of root.querySelectorAll<HTMLDetailsElement>("details.sv-group")) group.open = true;
+};
+const turnOffButton = (name: string) => page.getByRole("button", { name: `Turn off ${name}`, exact: true });
+const editButton = (name: string) => page.getByRole("button", { name, exact: true });
+const buttonsIn = (el: HTMLElement): string[] =>
+	[...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+
+test("an optional key offers Turn off; a required key never does", async () => {
+	const { root } = await open();
+	await ready();
+	expect(buttonsIn(rowOf(root, "Cushion")).some((b) => /^Turn off/.test(b))).toBe(false);
+	expect(buttonsIn(rowOf(root, "Reconcile mode")).some((b) => /^Turn off/.test(b))).toBe(false);
+	openGroups(root);
+	await expect.element(turnOffButton("spending limit for add it")).toBeVisible();
+});
+
+test("a key already turned off says Turned off and what the app does instead, and offers no second Turn off", async () => {
+	const { root } = await open({ settings: "off" });
+	await ready();
+	const row = [...root.querySelectorAll<HTMLElement>(".sv-row")].find((r) =>
+		/spending limit/i.test(r.textContent),
+	);
+	if (row === undefined) throw new Error("no row");
+	expect(row.querySelector(".sv-value")?.textContent).toBe("Turned off");
+	expect(row.textContent).toContain("no spending limit");
+	expect(buttonsIn(row).some((b) => /^Turn off/.test(b))).toBe(false);
+});
+
+test("Turn off opens a form with only the day, says what happens, and focus is on the day", async () => {
+	const { root } = await open();
+	await ready();
+	openGroups(root);
+	await turnOffButton("spending limit for add it").click();
+	expect(root.querySelectorAll("form.sv-form").length).toBe(1);
+	const form = root.querySelector<HTMLElement>("form.sv-form");
+	expect(form?.querySelector("input[type=date]")).not.toBeNull();
+	expect(form?.querySelector("input[type=text], select")).toBeNull();
+	await expect.element(page.getByLabelText(W.stopsLabel)).toHaveFocus();
+	expect(root.querySelector(".sv-preview")?.textContent).toContain("turned off");
+});
+
+test("saving a turn off sends the day and the stamp, then says it is turned off with focus on the status", async () => {
+	const sent: { key: string; effectiveFrom: string; requestId: string }[] = [];
+	const { root } = await open({}, (source) => ({
+		...source,
+		turnOffSetting: (key, body) => {
+			sent.push({ key, effectiveFrom: body.effectiveFrom, requestId: body.requestId });
+			return source.turnOffSetting(key, body);
+		},
+	}));
+	await ready();
+	openGroups(root);
+	await turnOffButton("spending limit for add it").click();
+	await page.getByRole("button", { name: W.saveOff }).click();
+	await flush();
+	expect(sent).toHaveLength(1);
+	expect(sent.at(0)?.key).toBe("add_sanity_cap");
+	expect(statusBox(root).textContent).toContain("turned off");
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(root.querySelector("form.sv-form")).toBeNull();
+});
+
+test("a day that has gone by is refused under the date field on a turn off", async () => {
+	const { root } = await open();
+	await ready();
+	openGroups(root);
+	await turnOffButton("spending limit for add it").click();
+	await page.getByLabelText(W.stopsLabel).fill("2020-01-01");
+	await page.getByRole("button", { name: W.saveOff }).click();
+	expect(root.querySelector("[aria-invalid=true]")?.getAttribute("type")).toBe("date");
+});
+
+test("Cancel on a turn off closes the form and puts focus back on Turn off", async () => {
+	const { root } = await open();
+	await ready();
+	openGroups(root);
+	await turnOffButton("spending limit for add it").click();
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(root.querySelector("form.sv-form")).toBeNull();
+	expect((document.activeElement as HTMLElement | null)?.getAttribute("aria-label")).toMatch(/^Turn off/);
+});
+
+test("a waiting change has Edit and Remove with names that say which change", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	const labels = buttonsIn(rowOf(root, "Cushion"));
+	expect(labels).toContain("Edit cushion change on Sun, Dec 20, 2026");
+	expect(labels).toContain("Remove cushion change on Sun, Dec 20, 2026");
+	// A change already in force has neither.
+	expect(rowOf(root, "Escrow").querySelectorAll(".sv-waiting").length).toBe(0);
+});
+
+test("Edit opens the form with the row's value and its day written out (not a field), and focus on the value", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	await editButton("Edit cushion change on Sun, Dec 20, 2026").click();
+	await expect.element(page.getByRole("form", { name: "Edit the change to cushion" })).toBeVisible();
+	expect(inputOf(/./).value).toBe("600.00");
+	expect(root.querySelector("form.sv-form input[type=date]")).toBeNull();
+	expect(root.querySelector(".sv-fixed-day")?.textContent).toContain("Sun, Dec 20, 2026");
+	await expect.element(valueField()).toHaveFocus();
+	// While the form is open, the row's other buttons are out of the way.
+	expect(buttonsIn(rowOf(root, "Cushion")).some((b) => /^Remove/.test(b))).toBe(false);
+});
+
+test("saving an edit sends the value to the row's day and says the change was edited", async () => {
+	const sent: { key: string; day: string; value: string }[] = [];
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		editSetting: (key, day, body) => {
+			sent.push({ key, day, value: body.value });
+			return source.editSetting(key, day, body);
+		},
+	}));
+	await ready();
+	await editButton("Edit cushion change on Sun, Dec 20, 2026").click();
+	await valueField().fill("650");
+	expect(root.querySelector(".sv-preview")?.textContent).toContain("$650.00");
+	await page.getByRole("button", { name: W.saveEdit }).click();
+	await flush();
+	expect(sent).toEqual([{ key: "cushion", day: "2026-12-20", value: "650" }]);
+	expect(statusBox(root).textContent).toContain(W.editedTitle("Cushion"));
+	expect(rowOf(root, "Cushion").textContent).toContain("$650.00");
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("a mistake in an edit is written under the value; the same value says so; nothing is sent", async () => {
+	const sent: string[] = [];
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		editSetting: (key, day, body) => {
+			sent.push(key);
+			return source.editSetting(key, day, body);
+		},
+	}));
+	await ready();
+	await editButton("Edit cushion change on Sun, Dec 20, 2026").click();
+	await page.getByRole("button", { name: W.saveEdit }).click();
+	expect(root.querySelector("[aria-invalid=true]")?.textContent ?? "").toBe("");
+	expect(root.textContent).toContain("already has");
+	await valueField().fill("abc");
+	await page.getByRole("button", { name: W.saveEdit }).click();
+	await expect.element(valueField()).toHaveFocus();
+	expect(sent).toEqual([]);
+});
+
+test("an edit of a change that has gone says so in the status and the form closes", async () => {
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		editSetting: () => Promise.resolve({ kind: "gone", message: "That change isn't there any more." }),
+	}));
+	await ready();
+	await editButton("Edit cushion change on Sun, Dec 20, 2026").click();
+	await valueField().fill("650");
+	await page.getByRole("button", { name: W.saveEdit }).click();
+	await flush();
+	expect(root.querySelector("form.sv-form")).toBeNull();
+	expect(statusBox(root).textContent).toContain(W.goneTitle);
+	expect(statusBox(root).textContent).toContain("isn't there any more");
+});
+
+test("an edit that is on its way is busy and cannot be pressed twice", async () => {
+	let release: () => void = () => undefined;
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		editSetting: (key, day, body) =>
+			new Promise((resolve) => {
+				release = () => {
+					void source.editSetting(key, day, body).then(resolve);
+				};
+			}),
+	}));
+	await ready();
+	await editButton("Edit cushion change on Sun, Dec 20, 2026").click();
+	await valueField().fill("650");
+	await page.getByRole("button", { name: W.saveEdit }).click();
+	await expect
+		.element(page.getByRole("button", { name: W.savingLabel }))
+		.toHaveAttribute("aria-disabled", "true");
+	expect(statusBox(root).textContent).toContain(W.workingSave);
+	release();
+	await flush();
+	expect(statusBox(root).textContent).toContain(W.editedTitle("Cushion"));
+});
+
+test("Remove asks first, in words, with focus on 'No, keep it'; nothing is sent", async () => {
+	const sent: string[] = [];
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		removeSetting: (key, day, body) => {
+			sent.push(key);
+			return source.removeSetting(key, day, body);
+		},
+	}));
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	await expect.element(page.getByRole("group", { name: W.removeGroup })).toBeVisible();
+	expect(root.querySelector(".sv-confirm")?.textContent).toContain(
+		"Remove the change to $600.00 on Sun, Dec 20, 2026? Cushion stays as it is now.",
+	);
+	await expect.element(page.getByRole("button", { name: W.noRemove })).toHaveFocus();
+	expect(sent).toEqual([]);
+	// While the question shows, the row's Edit and Remove are out of the way.
+	expect(buttonsIn(rowOf(root, "Cushion")).some((b) => /^Edit|^Remove cushion/.test(b))).toBe(false);
+});
+
+test("'No, keep it' puts the question away and focus back on Remove", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	await page.getByRole("button", { name: W.noRemove }).click();
+	expect(root.querySelector(".sv-confirm")).toBeNull();
+	expect(document.activeElement?.getAttribute("aria-label")).toBe(
+		"Remove cushion change on Sun, Dec 20, 2026",
+	);
+	expect(rowOf(root, "Cushion").textContent).toContain("From");
+});
+
+test("'Yes, remove it' removes the change, says so and where it is kept, and focus is on the status", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await flush();
+	expect(statusBox(root).textContent).toContain(W.removedTitle("Cushion"));
+	expect(statusBox(root).textContent).toContain("activity log");
+	expect(rowOf(root, "Cushion").textContent).not.toContain(W.laterTerm);
+	expect(root.querySelector(".sv-confirm")).toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("a removal that is on its way is busy; a lost connection keeps the question and says so", async () => {
+	let down = true;
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		removeSetting: (key, day, body) =>
+			down
+				? Promise.reject(new DataSourceError("Can't reach the server right now."))
+				: source.removeSetting(key, day, body),
+	}));
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await flush();
+	expect(statusBox(root).textContent).toContain(W.problemTitle);
+	expect(statusBox(root).textContent).toContain("Can't reach the server right now.");
+	expect(root.querySelector(".sv-confirm")).not.toBeNull();
+	down = false;
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await flush();
+	expect(statusBox(root).textContent).toContain(W.removedTitle("Cushion"));
+});
+
+test("a removal of a change that is gone or stale says so, and the page is read again", async () => {
+	const { root } = await open({ settings: "scheduled" }, (source) => ({
+		...source,
+		removeSetting: () => Promise.resolve({ kind: "stale", message: "Someone changed this setting first." }),
+	}));
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await flush();
+	expect(root.querySelector(".sv-confirm")).toBeNull();
+	expect(statusBox(root).textContent).toContain(W.staleNoticeTitle);
+});
+
+test("the admin's phone: a waiting change shows only the mask, Edit starts empty, and no digits are in the page", async () => {
+	const { root } = await open({ settings: "scheduled" }, (source) => source);
+	await ready();
+	const text = root.textContent;
+	expect(text).not.toMatch(/555/);
+	await page.getByRole("button", { name: "Change admin's phone number", exact: true }).click();
+	await valueField().fill(["(555)", " 010-", "0177"].join(""));
+	await page.getByLabelText(W.startsLabel).fill("2027-01-10");
+	await saveButton().click();
+	await flush();
+	await editButton("Edit admin's phone number change on Sun, Jan 10, 2027").click();
+	expect(inputOf(/./).value).toBe("");
+	expect(root.textContent).not.toMatch(/555|0177/);
+});
+
+test("a fold that was open stays open after Cancel, and focus is back on the button inside it", async () => {
+	const { root } = await open();
+	await ready();
+	openGroups(root);
+	await turnOffButton("spending limit for add it").click();
+	await page.getByRole("button", { name: W.cancel }).click();
+	const group = root.querySelector<HTMLDetailsElement>("details.sv-group");
+	expect(group?.open).toBe(true);
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Turn off spending limit for add it");
+});

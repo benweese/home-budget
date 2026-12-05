@@ -528,3 +528,340 @@ describe("the admin's phone number", () => {
 		expect(ctrl.errors.value.value).not.toContain("12");
 	});
 });
+
+describe("turning an optional key off", () => {
+	it("opens a form with only the day, on today; a required key opens nothing", async () => {
+		const { ctrl } = await ready();
+		ctrl.openOff("cushion");
+		expect(ctrl.editing.value).toBeUndefined();
+		ctrl.openOff("nonsense");
+		expect(ctrl.editing.value).toBeUndefined();
+		ctrl.openOff("add_sanity_cap");
+		expect(ctrl.editing.value).toMatchObject({ key: "add_sanity_cap", mode: "off", day: undefined });
+		expect(ctrl.form.value).toEqual({ value: "", effectiveFrom: "2026-12-03" });
+		expect(ctrl.focusTarget.value.id).toBe("field:effectiveFrom");
+		expect(ctrl.preview()?.summary).toBe("Spending limit for Add it is now turned off.");
+	});
+
+	it("sends the turn off, reads the rows again, and says so", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			turnOffSetting: (key, body) => {
+				sent.push(`${key}|${body.effectiveFrom}|${body.requestId}`);
+				return s.turnOffSetting(key, body);
+			},
+		}));
+		ctrl.openOff("add_sanity_cap");
+		await ctrl.save();
+		expect(sent).toEqual(["add_sanity_cap|2026-12-03|request-0001"]);
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({
+			kind: "saved",
+			title: W.turnedOffTitle("Spending limit for Add it"),
+		});
+		expect(rowOf(ctrl, "add_sanity_cap").currentText).toBe("Turned off");
+		expect(rowOf(ctrl, "add_sanity_cap").canTurnOff).toBe(false);
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("from a later day: the key stays as it is until then", async () => {
+		const { ctrl } = await ready();
+		ctrl.openOff("add_sanity_cap");
+		ctrl.setField("effectiveFrom", "2026-12-20");
+		expect(ctrl.preview()?.summary).toContain("will be turned off from Sun, Dec 20, 2026");
+		await ctrl.save();
+		const row = rowOf(ctrl, "add_sanity_cap");
+		expect(row.currentText).not.toBe("Turned off");
+		expect(row.scheduled.map((s) => [s.day, s.off, s.valueText])).toEqual([
+			["2026-12-20", true, "Turned off"],
+		]);
+	});
+
+	it("a day that has gone by is written on the day field with focus there, and nothing is sent", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			turnOffSetting: (key, body) => {
+				sent.push(key);
+				return s.turnOffSetting(key, body);
+			},
+		}));
+		ctrl.openOff("add_sanity_cap");
+		ctrl.setField("effectiveFrom", "2026-12-01");
+		await ctrl.save();
+		expect(ctrl.errors.value.effectiveFrom).toContain("Pick today or a later day");
+		expect(ctrl.focusTarget.value.id).toBe("field:effectiveFrom");
+		expect(sent).toEqual([]);
+	});
+
+	it("a refusal from the server is written on the day; a stale answer closes the form with the page read again", async () => {
+		const refused = await ready({}, (s) => ({
+			...s,
+			turnOffSetting: () =>
+				Promise.resolve({ kind: "refused", errors: { effectiveFrom: "Taken." }, first: "effectiveFrom" }),
+		}));
+		refused.ctrl.openOff("add_sanity_cap");
+		await refused.ctrl.save();
+		expect(refused.ctrl.errors.value.effectiveFrom).toBe("Taken.");
+		expect(refused.ctrl.editing.value?.mode).toBe("off");
+		const stale = await ready({}, (s) => ({
+			...s,
+			turnOffSetting: () => Promise.resolve({ kind: "stale", message: "Changed." }),
+		}));
+		stale.ctrl.openOff("add_sanity_cap");
+		await stale.ctrl.save();
+		expect(stale.ctrl.editing.value).toBeUndefined();
+		expect(stale.ctrl.notice.value).toMatchObject({ kind: "stale", title: W.staleNoticeTitle });
+	});
+
+	it("a lost connection keeps the form and the request id; the retry is the same press", async () => {
+		const ids: string[] = [];
+		let down = true;
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			turnOffSetting: (key, body) => {
+				ids.push(body.requestId);
+				return down ? Promise.reject(new DataSourceError("Offline.")) : s.turnOffSetting(key, body);
+			},
+		}));
+		ctrl.openOff("add_sanity_cap");
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", lines: ["Offline."] });
+		expect(ctrl.editing.value?.mode).toBe("off");
+		down = false;
+		await ctrl.save();
+		expect(ids).toEqual(["request-0001", "request-0001"]);
+		expect(ctrl.notice.value?.kind).toBe("saved");
+	});
+
+	it("cancel closes the form and puts focus back on Turn off", async () => {
+		const { ctrl } = await ready();
+		ctrl.openOff("add_sanity_cap");
+		ctrl.cancel();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("off:add_sanity_cap");
+	});
+});
+
+describe("editing a change that waits for a later day", () => {
+	const scheduled = { scenario: undefined, settings: "scheduled" } as const;
+
+	it("opens with the row's value and its own day, which can't change; cancel puts focus back on Edit", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openEdit("cushion", "2026-12-20");
+		expect(ctrl.editing.value).toMatchObject({ key: "cushion", mode: "edit", day: "2026-12-20" });
+		expect(ctrl.form.value).toEqual({ value: "600.00", effectiveFrom: "2026-12-20" });
+		expect(ctrl.focusTarget.value.id).toBe("field:value");
+		ctrl.cancel();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("edit:cushion@2026-12-20");
+	});
+
+	it("saves the new value on the same day: no new row, the day is kept, the notice says edited", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openEdit("cushion", "2026-12-20");
+		ctrl.setField("value", "650");
+		expect(ctrl.preview()?.summary).toBe(
+			"Cushion will be $650.00 from Sun, Dec 20, 2026. Until then it stays as it is.",
+		);
+		await ctrl.save();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.editedTitle("Cushion") });
+		const row = rowOf(ctrl, "cushion");
+		expect(row.scheduled.map((s) => [s.day, s.valueText])).toEqual([["2026-12-20", "$650.00"]]);
+		expect(row.currentText).toBe("$500.00");
+	});
+
+	it("the same value and a mistake are written on the value field, and nothing is sent", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready(scheduled, (s) => ({
+			...s,
+			editSetting: (key, day, body) => {
+				sent.push(`${key}@${day}`);
+				return s.editSetting(key, day, body);
+			},
+		}));
+		ctrl.openEdit("cushion", "2026-12-20");
+		await ctrl.save();
+		expect(ctrl.errors.value.value).toContain("already has");
+		ctrl.setField("value", "abc");
+		await ctrl.save();
+		expect(ctrl.errors.value.value).toContain("dollars and cents");
+		expect(ctrl.focusTarget.value.id).toBe("field:value");
+		expect(sent).toEqual([]);
+	});
+
+	it("a row that is not waiting (started, or gone) opens nothing and says so, with the page read again", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openEdit("cushion", "2026-01-01");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.goneTitle });
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("going live asks first on an edit too, and the yes is what is sent", async () => {
+		const sent: (boolean | undefined)[] = [];
+		const { ctrl } = await ready(scheduled, (s) => ({
+			...s,
+			editSetting: (key, day, body) => {
+				sent.push(body.confirmed);
+				return s.editSetting(key, day, body);
+			},
+		}));
+		ctrl.openChange("reconcile_mode");
+		ctrl.setField("value", "off");
+		ctrl.setField("effectiveFrom", "2026-12-22");
+		await ctrl.save();
+		ctrl.openEdit("reconcile_mode", "2026-12-22");
+		ctrl.setField("value", "live");
+		await ctrl.save();
+		expect(ctrl.confirming.value?.title).toBe("Turn on live bank writes?");
+		expect(sent).toEqual([]);
+		await ctrl.confirmYes();
+		expect(sent).toEqual([true]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.editedTitle("Reconcile mode") });
+	});
+
+	it("an answer of gone, stale or a refusal from the server is shown in its words", async () => {
+		for (const [answer, title] of [
+			[{ kind: "gone", message: "Gone." }, W.goneTitle],
+			[{ kind: "stale", message: "Changed." }, W.staleNoticeTitle],
+			[{ kind: "unknown", message: "No." }, W.unknownTitle],
+		] as const) {
+			const { ctrl } = await ready(scheduled, (s) => ({ ...s, editSetting: () => Promise.resolve(answer) }));
+			ctrl.openEdit("cushion", "2026-12-20");
+			ctrl.setField("value", "650");
+			await ctrl.save();
+			expect(ctrl.editing.value).toBeUndefined();
+			expect(ctrl.notice.value).toMatchObject({
+				kind: "stale" === answer.kind || "gone" === answer.kind ? "stale" : "unknown",
+				title,
+				lines: [answer.message],
+			});
+		}
+		const { ctrl } = await ready(scheduled, (s) => ({
+			...s,
+			editSetting: () => Promise.resolve({ kind: "refused", errors: { value: "Nope." }, first: "value" }),
+		}));
+		ctrl.openEdit("cushion", "2026-12-20");
+		ctrl.setField("value", "650");
+		await ctrl.save();
+		expect(ctrl.errors.value.value).toBe("Nope.");
+		expect(ctrl.editing.value?.mode).toBe("edit");
+	});
+
+	it("the admin's phone: an edit starts empty and only the mask is ever shown", async () => {
+		const { ctrl } = await ready(scheduled);
+		const before = rowOf(ctrl, "admin_phone");
+		expect(before.canTurnOff).toBe(true);
+		ctrl.openChange("admin_phone");
+		ctrl.setField("value", PHONE_TYPED);
+		ctrl.setField("effectiveFrom", "2026-12-22");
+		await ctrl.save();
+		ctrl.openEdit("admin_phone", "2026-12-22");
+		expect(ctrl.form.value.value).toBe("");
+		expect(JSON.stringify(snapshotOf(ctrl))).not.toContain(PHONE_DIGITS);
+	});
+});
+
+describe("removing a change that waits for a later day", () => {
+	const scheduled = { settings: "scheduled" } as const;
+
+	it("asks first, in core's words, with focus on 'No, keep it', and sends nothing", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready(scheduled, (s) => ({
+			...s,
+			removeSetting: (key, day, body) => {
+				sent.push(key);
+				return s.removeSetting(key, day, body);
+			},
+		}));
+		ctrl.openRemove("cushion", "2026-12-20");
+		expect(ctrl.removing.value?.question).toBe(
+			"Remove the change to $600.00 on Sun, Dec 20, 2026? Cushion stays as it is now.",
+		);
+		expect(ctrl.focusTarget.value.id).toBe("keep");
+		expect(sent).toEqual([]);
+	});
+
+	it("'No, keep it' drops the question and puts focus back on Remove", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openRemove("cushion", "2026-12-20");
+		ctrl.removeNo();
+		expect(ctrl.removing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("remove:cushion@2026-12-20");
+		expect(rowOf(ctrl, "cushion").scheduled).toHaveLength(1);
+	});
+
+	it("'Yes, remove it' sends the removal with the stamp the page showed, then reads the rows again", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready(scheduled, (s) => ({
+			...s,
+			removeSetting: (key, day, body) => {
+				sent.push(`${key}@${day}|${body.requestId}`);
+				return s.removeSetting(key, day, body);
+			},
+		}));
+		ctrl.openRemove("cushion", "2026-12-20");
+		await ctrl.removeYes();
+		expect(sent).toEqual(["cushion@2026-12-20|request-0001"]);
+		expect(ctrl.removing.value).toBeUndefined();
+		expect(rowOf(ctrl, "cushion").scheduled).toEqual([]);
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.removedTitle("Cushion") });
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("a row that is not waiting says so at once and sends nothing", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openRemove("cushion", "2026-01-01");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ctrl.removing.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "stale", title: W.goneTitle });
+	});
+
+	it("a lost connection keeps the question and the request id; a stale or gone answer closes it with the page read again", async () => {
+		const ids: string[] = [];
+		let down = true;
+		const lost = await ready(scheduled, (s) => ({
+			...s,
+			removeSetting: (key, day, body) => {
+				ids.push(body.requestId);
+				return down ? Promise.reject(new DataSourceError("Offline.")) : s.removeSetting(key, day, body);
+			},
+		}));
+		lost.ctrl.openRemove("cushion", "2026-12-20");
+		await lost.ctrl.removeYes();
+		expect(lost.ctrl.notice.value).toMatchObject({ kind: "problem", lines: ["Offline."] });
+		expect(lost.ctrl.removing.value?.key).toBe("cushion");
+		down = false;
+		await lost.ctrl.removeYes();
+		expect(ids).toEqual(["request-0001", "request-0001"]);
+		expect(lost.ctrl.notice.value?.kind).toBe("saved");
+		for (const answer of [
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+			{ kind: "unknown", message: "No." },
+		] as const) {
+			const { ctrl } = await ready(scheduled, (s) => ({
+				...s,
+				removeSetting: () => Promise.resolve(answer),
+			}));
+			ctrl.openRemove("cushion", "2026-12-20");
+			await ctrl.removeYes();
+			expect(ctrl.removing.value).toBeUndefined();
+			expect(ctrl.notice.value?.lines).toEqual([answer.message]);
+		}
+	});
+
+	it("nothing opens while a press is in flight, and a form opened later drops the question", async () => {
+		const { ctrl } = await ready(scheduled);
+		ctrl.openRemove("cushion", "2026-12-20");
+		ctrl.openChange("escrow");
+		expect(ctrl.removing.value).toBeUndefined();
+		expect(ctrl.editing.value?.key).toBe("escrow");
+		ctrl.openRemove("cushion", "2026-12-20");
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.removing.value?.key).toBe("cushion");
+	});
+});

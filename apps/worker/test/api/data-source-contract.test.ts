@@ -731,3 +731,119 @@ describe("the API source: the Settings editor", () => {
 		expect(await rows()).toBe((count ?? 0) + 1);
 	});
 });
+
+describe("the API source: turn off, edit and remove", () => {
+	const stamp = async (source: DataSource, key: string): Promise<string> =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.version ?? "";
+	const rowsOf = async (source: DataSource, key: string) =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.rows ?? [];
+
+	it("a Member's calls reject 403, and nothing is written", async () => {
+		const member = await open("morticia");
+		const failed = async (run: () => Promise<unknown>) => {
+			const error: unknown = await run().then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+			return error instanceof DataSourceError ? error.status : undefined;
+		};
+		expect(
+			await failed(() =>
+				member.turnOffSetting("add_sanity_cap", {
+					requestId: "contract-off-0001",
+					effectiveFrom: "2026-12-03",
+					expected: "x",
+				}),
+			),
+		).toBe(403);
+		expect(
+			await failed(() =>
+				member.editSetting("cushion", "2026-12-20", {
+					requestId: "contract-edit-0001",
+					value: "1",
+					expected: "x",
+				}),
+			),
+		).toBe(403);
+		expect(
+			await failed(() =>
+				member.removeSetting("cushion", "2026-12-20", { requestId: "contract-remove-0001", expected: "x" }),
+			),
+		).toBe(403);
+	});
+
+	it("turns the spending limit off (blank row, history kept); the same request id answers the same", async () => {
+		const source = await open("gomez");
+		const before = await rowsOf(source, "add_sanity_cap");
+		const body = {
+			requestId: "contract-off-0002",
+			effectiveFrom: "2026-12-03",
+			expected: await stamp(source, "add_sanity_cap"),
+		};
+		const first = await source.turnOffSetting("add_sanity_cap", body);
+		expect(first).toEqual({ kind: "saved", key: "add_sanity_cap", effectiveFrom: "2026-12-03" });
+		expect(await source.turnOffSetting("add_sanity_cap", body)).toEqual(first);
+		const after = await rowsOf(source, "add_sanity_cap");
+		expect(after.slice(0, before.length)).toEqual(before);
+		expect(after.at(-1)).toMatchObject({ effectiveFrom: "2026-12-03", value: "" });
+		expect(after).toHaveLength(before.length + 1);
+		expect(
+			await source.turnOffSetting("cushion", {
+				requestId: "contract-off-0003",
+				effectiveFrom: "2026-12-03",
+				expected: await stamp(source, "cushion"),
+			}),
+		).toMatchObject({ kind: "refused", first: "effectiveFrom" });
+	});
+
+	it("edits a waiting row's value, then removes it: the key carries on, and the day is free again", async () => {
+		const source = await open("gomez");
+		const schedule = {
+			requestId: "contract-edit-0002",
+			value: "$1,700",
+			effectiveFrom: "2026-12-20",
+			expected: await stamp(source, "escrow"),
+		};
+		expect(await source.saveSetting("escrow", schedule)).toMatchObject({ kind: "saved" });
+		const old = await stamp(source, "escrow");
+		const edit = { requestId: "contract-edit-0003", value: "$1,750", expected: old };
+		const first = await source.editSetting("escrow", "2026-12-20", edit);
+		expect(first).toEqual({ kind: "saved", key: "escrow", effectiveFrom: "2026-12-20" });
+		expect(await source.editSetting("escrow", "2026-12-20", edit)).toEqual(first);
+		expect((await rowsOf(source, "escrow")).at(-1)).toMatchObject({
+			effectiveFrom: "2026-12-20",
+			value: "175000",
+		});
+		// The edit changed the stamp: the old one is stale.
+		expect(
+			await source.editSetting("escrow", "2026-12-20", {
+				requestId: "contract-edit-0004",
+				value: "$1,800",
+				expected: old,
+			}),
+		).toMatchObject({ kind: "stale" });
+		// A row in force can't be edited or removed.
+		expect(
+			await source.editSetting("escrow", "2026-01-01", {
+				requestId: "contract-edit-0005",
+				value: "$1,800",
+				expected: await stamp(source, "escrow"),
+			}),
+		).toMatchObject({ kind: "gone" });
+		const remove = { requestId: "contract-remove-0002", expected: await stamp(source, "escrow") };
+		const gone = await source.removeSetting("escrow", "2026-12-20", remove);
+		expect(gone).toEqual({ kind: "removed", key: "escrow", effectiveFrom: "2026-12-20" });
+		expect(await source.removeSetting("escrow", "2026-12-20", remove)).toEqual(gone);
+		expect((await rowsOf(source, "escrow")).map((r) => r.effectiveFrom)).toEqual([
+			"2026-01-01",
+			"2026-12-03",
+		]);
+		expect(
+			await source.saveSetting("escrow", {
+				...schedule,
+				requestId: "contract-edit-0006",
+				expected: await stamp(source, "escrow"),
+			}),
+		).toMatchObject({ kind: "saved" });
+	});
+});
