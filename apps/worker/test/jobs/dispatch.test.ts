@@ -1,4 +1,3 @@
-import { keepHealthFresh } from "./fresh-health.ts";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
@@ -16,6 +15,7 @@ import {
 } from "../../src/jobs/dispatch.ts";
 import type { DueJob, JobKind } from "@home-budget/core";
 import { call, localBindings, refused, seedApi } from "../api/helpers.ts";
+import { keepHealthFresh } from "./fresh-health.ts";
 
 seedApi();
 

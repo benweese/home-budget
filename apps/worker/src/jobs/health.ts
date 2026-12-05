@@ -22,7 +22,7 @@
  */
 
 import { type IsoDate } from "@home-budget/core";
-import { and, asc, desc, eq, like } from "drizzle-orm";
+import { and, asc, desc, eq, like, sql } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
 import { DATA_STALE_HOURS, JOB_LATE_HOURS, jobStatus } from "../api/job-health.ts";
 import { loadJobHealth } from "../api/reconcile-data.ts";
@@ -204,7 +204,7 @@ async function newestAt(db: Db, pattern: string, action?: string): Promise<strin
 				...(action === undefined ? [] : [eq(t.auditLog.action, action)]),
 			),
 		)
-		.orderBy(desc(t.auditLog.at), desc(t.auditLog.id))
+		.orderBy(desc(sql`julianday(${t.auditLog.at})`), desc(t.auditLog.id))
 		.limit(1);
 	return row?.at;
 }
@@ -220,7 +220,7 @@ export async function loadHealthFacts(db: Db, now: Date): Promise<HealthFacts> {
 		.select({ at: t.auditLog.at })
 		.from(t.auditLog)
 		.where(eq(t.auditLog.tableName, JOB_RECORD_TABLE))
-		.orderBy(asc(t.auditLog.at), asc(t.auditLog.id))
+		.orderBy(asc(sql`julianday(${t.auditLog.at})`), asc(t.auditLog.id))
 		.limit(1);
 	return {
 		mode,

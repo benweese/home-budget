@@ -7,9 +7,9 @@ import type { DueJob, JobKind } from "@home-budget/core";
 import { BackupError } from "../backup/crypto.ts";
 import { describeOutcome, runBackup, type BackupEnv } from "../backup/run.ts";
 import type { Db } from "../db/index.ts";
-import { HealthError, runHealthCheck } from "./health.ts";
 import { runPull } from "../pull/run.ts";
 import type { Fetch } from "../simplefin/client.ts";
+import { HealthError, runHealthCheck } from "./health.ts";
 
 /** What a stub says it would have done, kept in the record of the run. */
 export function wouldRun(job: DueJob): string {

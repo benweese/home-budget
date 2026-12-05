@@ -251,6 +251,14 @@ describe("runHealthCheck against the database", () => {
 		expect((await loadHealthFacts(db(), NOW)).backup.lastGoodAt).toBe(hoursAgo(32));
 	});
 
+	test("the newest line is the newest moment, with or without fractional seconds", async () => {
+		// Two backup lines a moment apart: as text "…:00Z" sorts after "…:00.500Z", but the second one is later.
+		await system("backup@2027-03-09T05", "2027-03-09T10:00:00.500Z");
+		await system("backup@2027-03-09T06", "2027-03-09T10:00:00Z");
+		const { backup } = await loadHealthFacts(db(), NOW);
+		expect(backup.lastGoodAt).toBe("2027-03-09T10:00:00.500Z");
+	});
+
 	test("a failed backup throws a HealthError with its code, and the message holds only our words", async () => {
 		await system(`failed@backup@2027-03-10T04@${hoursAgo(8)}`, hoursAgo(8), "failed");
 		const error = await runHealthCheck(db(), NOW).catch((e: unknown) => e);
