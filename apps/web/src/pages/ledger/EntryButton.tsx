@@ -1,5 +1,6 @@
-import type { LedgerEntryView } from "@home-budget/core";
+import { ledgerCanMove, LEDGER_MOVE_SHORTCUTS, type LedgerEntryView } from "@home-budget/core";
 import { Icon } from "../../components/Icon.tsx";
+import { handleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
 const Gap = () => <span class="visually-hidden">, </span>;
@@ -133,6 +134,15 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 	);
 }
 
+/** How an entry can be moved to another day: dragged, or with Shift and an arrow on its button. */
+export interface EntryMover {
+	readonly drag: DragState;
+	/** Moves are off (an edit form is open, or a move is out): nothing is draggable; the keys still ask the page, which says why not. */
+	readonly off: boolean;
+	/** Shift and the left (-1) or right (1) arrow on the entry. */
+	readonly onStep: (entryId: string, step: -1 | 1) => void;
+}
+
 export interface EntryButtonProps {
 	entry: LedgerEntryView;
 	/**
@@ -143,11 +153,15 @@ export interface EntryButtonProps {
 	onOpen?: ((entry: LedgerEntryView) => void) | undefined;
 	/** The entry whose form is open: it gets the brand outline. */
 	open?: boolean;
+	/** Without it the entry can't be moved from here. */
+	mover?: EntryMover | undefined;
 }
 
 /** One entry on a day: amount colour and sign, status as outline + icon + word, lock, clock and tags. */
-export function EntryButton({ entry, onOpen, open = false }: EntryButtonProps) {
-	const cls = `ledger-entry ledger-entry--${entry.status}${open ? " ledger-entry--open" : ""}`;
+export function EntryButton({ entry, onOpen, open = false, mover }: EntryButtonProps) {
+	const movable = mover !== undefined && ledgerCanMove(entry);
+	const held = movable && mover.drag.dragging.value === entry.id;
+	const cls = `ledger-entry ledger-entry--${entry.status}${open ? " ledger-entry--open" : ""}${held ? " ledger-entry--held" : ""}`;
 	// A recurring occurrence no entry row stands for yet has nothing to open.
 	if (onOpen === undefined || entry.virtual) {
 		return (
@@ -158,15 +172,24 @@ export function EntryButton({ entry, onOpen, open = false }: EntryButtonProps) {
 			</li>
 		);
 	}
+	const handle = movable ? handleProps(mover.drag, entry.id, !mover.off) : undefined;
 	return (
-		<li class={cls}>
+		<li class={cls} {...handle}>
 			<button
 				type="button"
 				class="ledger-entry-body ledger-entry-button"
 				data-entry-id={entry.id}
 				aria-expanded={open ? "true" : undefined}
+				aria-keyshortcuts={movable ? LEDGER_MOVE_SHORTCUTS : undefined}
 				onClick={() => {
 					onOpen(entry);
+				}}
+				onKeyDown={(event) => {
+					const step = stepOfKey(event);
+					if (step === undefined || mover === undefined) return;
+					event.preventDefault();
+					// The page decides: while a form is open or a move is out, it says so (or waits) instead of moving.
+					mover.onStep(entry.id, step);
 				}}
 			>
 				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>

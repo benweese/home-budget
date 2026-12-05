@@ -452,6 +452,23 @@
 .ledger-entry--open {
 	border-color: var(--hb-color-brand);
 }
+/* Moving by drag (a mouse or a finger where the browser drags): the day it is over shows a brand outline, the one held is
+   dimmed. Static, no animation. The key and the edit form do the same without dragging. */
+.ledger-day--drop {
+	outline: 3px solid var(--hb-color-brand);
+	outline-offset: 2px;
+}
+.ledger-entry--held {
+	opacity: 0.6;
+}
+.ledger-move-hint {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.ledger-entry[draggable="true"] {
+	cursor: grab;
+}
 .ledger-entry-body {
 	box-sizing: border-box;
 	display: grid;
@@ -577,6 +594,9 @@
 	}
 	.ledger-entry--open {
 		border-color: Highlight;
+	}
+	.ledger-day--drop {
+		outline-color: Highlight;
 	}
 	.ledger-tag,
 	.ledger-chip {

@@ -46,6 +46,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			noticeSeq: ctrl.eNoticeSeq.value,
 			undoing: ctrl.eUndoing.value,
 		},
+		moveOff: ctrl.moving.value || ctrl.editId.value !== undefined || ctrl.adding.value,
 		editOpenId: ctrl.editId.value,
 		editFocus: ctrl.eFocus.value,
 	};
@@ -72,6 +73,13 @@ const actionsOf = (ctrl: LedgerController): LedgerActions => ({
 		void ctrl.undo(entryId);
 	},
 	openEntry: ctrl.openEntry,
+	move: {
+		drag: ctrl.drag,
+		drop: (entryId, dayKey) => {
+			void ctrl.moveEntry(entryId, dayKey);
+		},
+		step: ctrl.moveStep,
+	},
 	edit: {
 		setAmount: ctrl.setEditAmount,
 		setNote: ctrl.setEditNote,

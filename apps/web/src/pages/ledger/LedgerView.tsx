@@ -1,11 +1,13 @@
-import type {
-	IsoDate,
-	LedgerAddForm,
-	LedgerEditForm,
-	LedgerEntryView,
-	LedgerView as View,
+import {
+	LEDGER_MOVE_HINT,
+	type IsoDate,
+	type LedgerAddForm,
+	type LedgerEditForm,
+	type LedgerEntryView,
+	type LedgerView as View,
 } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
+import type { DragState } from "../../move/drag-move.ts";
 import { Banner } from "../../components/Banner.tsx";
 import { AddTransaction, type AddTransactionActions, type AddTransactionUi } from "./AddTransaction.tsx";
 import { DayColumn } from "./DayColumn.tsx";
@@ -29,6 +31,8 @@ export interface LedgerUi {
 	/** What the live region says (the day, its balance and state, or a Danger zone jump). */
 	readonly announcement: string;
 	readonly pickError?: string | undefined;
+	/** A move is out, or an edit form is open: nothing is draggable until it is done. */
+	readonly moveOff?: boolean | undefined;
 }
 
 export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
@@ -44,6 +48,14 @@ export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	readonly openEntry?: ((entry: LedgerEntryView) => void) | undefined;
 	/** The edit form's buttons and fields. */
 	readonly edit: EditTransactionActions;
+	/** Moves a transaction to another day: a drop on a day (by its key), or Shift and an arrow on it. Without it nothing moves. */
+	readonly move?: LedgerMoveActions | undefined;
+}
+
+export interface LedgerMoveActions {
+	readonly drag: DragState;
+	readonly drop: (entryId: string, dayKey: IsoDate) => void;
+	readonly step: (entryId: string, step: -1 | 1) => void;
 }
 
 export interface LedgerViewProps {
@@ -114,7 +126,7 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 					closeBlocked={ui.add.adding}
 				/>
 			)}
-			{(editForm !== undefined || ui.edit.notice !== undefined) && !ui.addOpen && (
+			{((editForm !== undefined && !ui.addOpen) || ui.edit.notice !== undefined) && (
 				<EditTransaction form={editForm} ui={ui.edit} actions={actions.edit} titleId={editTitleId} />
 			)}
 			<LedgerNav
@@ -124,6 +136,7 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 				onType={actions.typePick}
 				pickError={ui.pickError}
 			/>
+			{actions.move !== undefined && <p class="ledger-move-hint">{LEDGER_MOVE_HINT}</p>}
 			<div class="ledger-days">
 				{view.columns.map((day) => (
 					<DayColumn
@@ -133,6 +146,16 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 						onAdd={actions.openAdd}
 						onOpenEntry={actions.openEntry}
 						openEntryId={ui.editOpenId}
+						mover={
+							actions.move === undefined
+								? undefined
+								: {
+										drag: actions.move.drag,
+										off: ui.moveOff === true,
+										onStep: actions.move.step,
+										onDrop: actions.move.drop,
+									}
+						}
 					/>
 				))}
 			</div>
