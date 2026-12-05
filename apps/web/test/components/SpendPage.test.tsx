@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { partnerCheck } from "@home-budget/core";
 import { demoNow, partnerSnapshot } from "@home-budget/mocks";
@@ -6,6 +6,10 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { SpendPage } from "../../src/pages/spend/SpendPage.tsx";
 import { mount } from "./render.tsx";
+
+afterEach(async () => {
+	await page.viewport(414, 800);
+});
 
 /** Mounts the page on the mock source and waits until it has loaded (or shows its loading / error state). */
 async function open(options: MockOptions = {}) {
@@ -56,6 +60,23 @@ test("home: the title, the Updated line, the form, the envelopes, the next payda
 	await expect.element(heading("Needs a note")).toBeVisible();
 });
 
+test("on a phone Partner's envelopes start open (they are her main answer), and the toggle can close them", async () => {
+	const { root } = await open();
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+	expect(root.querySelector(".spend-env-open")).toBeNull();
+	await toggle.click();
+	await expect.element(page.getByText("$127.60 left")).not.toBeVisible();
+	await expect.element(page.getByText(/^Open \$755\.10 held back/)).toBeVisible();
+});
+
+test("on a wide screen Partner's envelopes have no toggle at all", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	await expect.element(page.getByText("$127.60 left")).toBeVisible();
+	expect(root.querySelector(".spend-env-toggle")).toBeNull();
+});
+
 test("the envelope dropdown lists the admin's own private envelope, by name", async () => {
 	const { root } = await open({ as: "admin" });
 	expect(optionsIn(root)).toContain("Gomez's train set");
@@ -104,7 +125,9 @@ test("on a phone width the three weekly envelopes sit side by side in one row", 
 	// The cards get the width they really get on a 390px phone: the screen less the shell's side gutters and the
 	// section card's padding (4vw, 15.6px, four times).
 	const root = await openAtPhoneWidth();
-	const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+	const cards = [
+		...root.querySelectorAll(".spend-envelopes-card > div > .spend-envelopes > .spend-envelope"),
+	];
 	expect(cards).toHaveLength(3);
 	const rects = cards.map((c) => c.getBoundingClientRect());
 	expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
@@ -134,7 +157,9 @@ test("with large text the envelope cards wrap instead of squeezing, and nothing 
 	document.documentElement.style.fontSize = "200%";
 	try {
 		const root = await openAtPhoneWidth();
-		const cards = [...root.querySelectorAll(".spend-envelopes-card > .spend-envelopes > .spend-envelope")];
+		const cards = [
+			...root.querySelectorAll(".spend-envelopes-card > div > .spend-envelopes > .spend-envelope"),
+		];
 		const rects = cards.map((c) => c.getBoundingClientRect());
 		expect(new Set(rects.map((r) => Math.round(r.top))).size).toBeGreaterThan(1);
 		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
