@@ -30,6 +30,7 @@ import {
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
+	pullNowResultSchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
@@ -190,6 +191,8 @@ function movementSaveJson(body: MovementSaveBody): Record<string, unknown> {
 		...(body.personId === undefined ? {} : { personId: body.personId }),
 	};
 }
+/** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
+export const SIGN_OUT_URL = "/cdn-cgi/access/logout";
 
 /**
  * Makes the data source for this page load: asks `/api/me` once (who is signed in, and the server's moment), so a
@@ -247,6 +250,8 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
 		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
+		// The local test setup signs in with a stub token and has no Access to log out of.
+		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
 
 	return {
@@ -319,6 +324,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: {
 							private: request.private,
 							...(request.note === undefined ? {} : { note: request.note }),
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 							requestId: request.requestId,
 						},
 					}),
@@ -436,6 +442,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					reconcileActionResultSchema,
 				),
 			),
+
+		pullNow: () =>
+			call(async () => parsed(await client.api.reconcile.pull.$post({ query: {} }), pullNowResultSchema)),
 
 		simplefinStatus: () =>
 			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),

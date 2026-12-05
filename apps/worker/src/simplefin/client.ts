@@ -15,7 +15,8 @@ import type { AccessParts } from "./setup-token.ts";
 
 /** The most days one request asks for (the protocol sets no limit; 60 is what an earlier client of this bank used without trouble). */
 export const WINDOW_DAYS = 60;
-const TIMEOUT_MS = 20_000;
+/** The bridge can be slow (a busy day, many accounts); a pull waits for it, as a Cron Trigger or a button press has the time. */
+const TIMEOUT_MS = 55_000;
 /** The longest answer read: 60 days of a busy household's lines is far less than this. */
 const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
@@ -51,7 +52,8 @@ export interface BankError {
 export type BankFailure =
 	| "revoked" // 403: the saved access was turned off or is wrong
 	| "payment-required" // 402
-	| "unreachable" // network, timeout
+	| "unreachable" // network
+	| "timeout" // no answer in time
 	| "redirected"
 	| "bridge-error" // any other status
 	| "bad-answer"; // not the data it should be
@@ -60,6 +62,7 @@ export const BANK_FAILURE_WORDS: Readonly<Record<BankFailure, string>> = {
 	revoked: "SimpleFIN refused the saved access. Make a new setup token and connect again.",
 	"payment-required": "SimpleFIN says payment is required. Check the SimpleFIN Bridge subscription.",
 	unreachable: "Couldn't reach SimpleFIN.",
+	timeout: "SimpleFIN took too long to answer, so the pull gave up. It will try again at the next pull.",
 	redirected: "SimpleFIN tried to send the app to another address.",
 	"bridge-error": "SimpleFIN answered with an error.",
 	"bad-answer": "SimpleFIN sent something that isn't bank data.",
@@ -252,6 +255,10 @@ async function boundedText(response: Response): Promise<string | undefined> {
 	return new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(all);
 }
 
+/** Whether a failed call ran out of time (the error's class name only, never its text). */
+const timedOut = (error: unknown): boolean =>
+	error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+
 const realFetch: Fetch = (input, init) => fetch(input, init);
 
 async function fetchWindow(
@@ -273,8 +280,10 @@ async function fetchWindow(
 			redirect: "manual",
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
-	} catch {
-		return { ok: false, reason: "unreachable" };
+	} catch (error) {
+		// A wait that ran out is its own reason: it means a slow bridge, not a broken connection. Only the error's class
+		// name is looked at, never its text.
+		return { ok: false, reason: timedOut(error) ? "timeout" : "unreachable" };
 	}
 	if (response.status === 403) return { ok: false, reason: "revoked" };
 	if (response.status === 402) return { ok: false, reason: "payment-required" };
@@ -283,8 +292,8 @@ async function fetchWindow(
 	let text: string | undefined;
 	try {
 		text = await boundedText(response);
-	} catch {
-		return { ok: false, reason: "unreachable" };
+	} catch (error) {
+		return { ok: false, reason: timedOut(error) ? "timeout" : "unreachable" };
 	}
 	if (text === undefined) return { ok: false, reason: "bad-answer" };
 	let json: unknown;

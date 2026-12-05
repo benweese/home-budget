@@ -234,7 +234,7 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		validate("json", ledgerPrivateBodySchema),
 		async (c) => {
 			const { id } = c.req.valid("param");
-			const { requestId, note, private: ticked } = c.req.valid("json");
+			const { requestId, note, envelopeId, private: ticked } = c.req.valid("json");
 			const db = c.get("db");
 			const viewer = c.get("viewer");
 			const clock = c.get("clock");
@@ -243,11 +243,16 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			if (await usedElsewhere(db, requestId)) throw USED;
 
 			const input = await readInput(db, clock, viewer);
-			const checked = ledgerPrivateCheck(ledgerSnapshotOf(input), {
-				entryId: id,
-				private: ticked,
-				...(note === undefined ? {} : { note }),
-			});
+			const checked = ledgerPrivateCheck(
+				ledgerSnapshotOf(input),
+				{
+					entryId: id,
+					private: ticked,
+					...(note === undefined ? {} : { note }),
+					...(envelopeId === undefined ? {} : { envelopeId }),
+				},
+				clock.now,
+			);
 			if (!checked.ok) return c.json(checked);
 			return c.json(
 				await saveChange(db, viewer, clock, {

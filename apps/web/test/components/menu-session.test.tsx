@@ -16,6 +16,7 @@ vi.mock("../../src/data/index.ts", async () => {
 	let source: DataSource | undefined;
 	return {
 		MOCK_MODE: true,
+		signOutFallback: () => Promise.resolve(undefined),
 		getDataSource: (): Promise<DataSource> => {
 			control.calls += 1;
 			if (control.failing) return Promise.reject(new Error("no connection"));
@@ -80,6 +81,7 @@ const ADMIN_MENU = [
 	"Aliases",
 	"Money movements",
 	"Settings",
+	"Account",
 ];
 
 async function openShell(path: string): Promise<HTMLElement> {
@@ -94,7 +96,7 @@ test("the session can't be read: the page opens, the menu has no Reconcile, a qu
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
 	await page.getByText("Menu", { exact: true }).click();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Account"]);
 	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
 	await new Promise((resolve) => setTimeout(resolve, 0));
@@ -145,7 +147,7 @@ test("after the demo's person switch the old role is not used while the new read
 	control.failing = true;
 	demoEpoch.value += 1;
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
-	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
+	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Account"]);
 	// The retry belongs to the new epoch: it asks again and the role arrives.
 	control.failing = false;
 	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);

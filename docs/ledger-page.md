@@ -26,8 +26,10 @@ leaves it (see "What the server keeps" below).
 
 ## The days
 
-A bank closes on weekends and holidays, so those days are folded into the next business day: Saturday and Sunday show
-inside Monday's column, which says "Weekend folded in". Each day shows its date, tags (Today, Payday, Day posted and
+A bank closes on weekends and holidays, and posts what happened on them on the next business day. So each closed day has
+a column of its own while it is still ahead or under way (Saturday and Sunday are two columns, with their own end-of-day
+balances), and once the next business day has come, the closed days fold into it: Saturday and Sunday then show inside
+Monday's column, which says "Weekend folded in". Each day shows its date, tags (Today, Payday, Day posted and
 locked), the balance at the end of the day with a word, what came In and went Out, and its transactions.
 
 A **phone shows one day** at a time and a **wide screen shows five**, with today in the middle. The wide layout starts
@@ -98,6 +100,25 @@ Private entries keep it (a date only). It changes no balance, lock or placement.
 A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
 
 The server's audit log records only that a change happened ("Edited on the Lynx Ledger."), never what it held.
+
+## Move a transaction to another day
+
+Drag a transaction onto another day's column (a mouse, or a finger where the browser drags, like an iPad), or select it
+and press **Shift with the left or right arrow** to move it one column. Both are shortcuts for the edit form's
+**Which day?** field, which is always there, so nothing needs a drag. Only what the edit form leaves open can move
+(Planned, Charged, Pending, or Posted and not yet confirmed); a locked entry, someone else's Private one and a recurring
+occurrence with no entry row are not draggable. A day that is posted and locked, or the entry's own day, shows no drop
+sign. Dropping on a weekend or holiday column that holds several days lands on that column's day, the one its Add
+button uses.
+
+- The line under the days' buttons says how ("To move a transaction to another day, drag it there, ...").
+- A move says what it did ("Moved Gloom Coffee to Fri Dec 4.") with **Undo**, and focus lands on the entry on its new day
+  (on a phone, which shows one day, on the status line). A refused move says "Not moved." and why; at the first or last
+  day on show it says so and points to the day buttons and the edit form.
+- Only the day changes: status, amount, envelope, Private and who made it stay. It is saved through the same write as
+  Save changes, so the server's checks and Undo apply.
+- While an edit form is open nothing is draggable, and the keys say to close the form first.
+- The mover (`apps/web/src/move/drag-move.ts`) knows only ids, so another page can use it.
 
 ## What the server keeps
 
