@@ -161,6 +161,7 @@ Matching (MR-081, MR-084) is in `packages/core/src/reconcile.ts`, weekend placem
 
 - **MR-080: Pending.** A pending bank charge missing from the record is added on today as Pending. When it posts, it becomes Posted, with Amount changed if the amount differs.
   - Example: the Raven's Roost shows pending $26.50 on Wed Dec 2, so it's added on Dec 2 as Pending. It posts Thu Dec 3 at $31.80 and becomes Posted, $31.80, was $26.50.
+  - Whenever reconcile adds or posts an entry it also keeps the day the bank posted it (`postedOn`), wherever placement put the entry. It is a fact for display (the Ledger's "Posted Wed Dec 2" note): it changes no balance, lock or placement. A locked entry is never touched, so one written before this was kept has none.
 - **MR-081: Reposted.** A pending charge reposted under a new id is matched by amount, merchant and date, and never added twice.
   - Example: Graveside Grocer's pending $87.40 vanishes and reposts the next day under a new id, same amount and merchant. The existing entry matches it; no second entry is added.
 - **MR-082: Vanished.** A vanished pending charge goes back to Charged and keeps rolling forward. It's never deleted by itself; after 7 days it asks "Drop this?", which archives it and never deletes it.

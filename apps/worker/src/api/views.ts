@@ -65,6 +65,12 @@ export interface EntryView {
 	readonly movementKind: string | null;
 	readonly recurringId: string | null;
 	readonly scheduledDate: IsoDate | null;
+	/**
+	 * The day the bank posted it, null until it did (or for an entry written before this was kept). An entry can sit on
+	 * another day than this one (a weekend spread, an older record), so this is how a page says when the bank posted it.
+	 * A date only: it is sent even when the note is Private.
+	 */
+	readonly postedOn: IsoDate | null;
 	/** Who added it through the app (a person id), or null for entries from the bank or the forecast. */
 	readonly createdBy: string | null;
 	/** When it was added and when it last changed (ISO moments); equal means untouched since (see Undo). */
@@ -126,6 +132,7 @@ export function entryViews(
 		movementKind: entry.movementKind ?? null,
 		recurringId: entry.recurringId ?? null,
 		scheduledDate: entry.scheduledDate ?? null,
+		postedOn: entry.postedOn ?? null,
 		createdBy: entry.createdBy ?? null,
 		createdAt: entry.createdAt,
 		updatedAt: entry.updatedAt,

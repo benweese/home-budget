@@ -277,6 +277,8 @@ export const entries = sqliteTable(
 		recurringId: text("recurring_id").references(() => recurring.id),
 		/** The day a recurring schedule said, before a shift moved it (the mortgage pot counts by this day). */
 		scheduledDate: text("scheduled_date"),
+		/** The day the bank posted a bank-brought or bank-posted entry; null until then. A fact for display, never a rule input. */
+		postedOn: text("posted_on"),
 		createdBy: text("created_by").references(() => people.id),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
@@ -284,6 +286,7 @@ export const entries = sqliteTable(
 	},
 	(t) => [
 		check("entries_date", sql`${t.date} IS NOT NULL AND ${isoDate(t.date)} AND ${isoDate(t.scheduledDate)}`),
+		check("entries_posted_on", isoDate(t.postedOn)),
 		check(
 			"entries_cents",
 			sql`${wholeCents(t.amountCents)} AND ${wholeCents(t.previousAmountCents)} AND ${wholeCents(t.expectedFinalCents)}`,

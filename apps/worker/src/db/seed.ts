@@ -161,6 +161,7 @@ export function addamsSeedRows(): SeedRows {
 		...(r.movementKind === undefined ? {} : { movementKind: r.movementKind }),
 		...(r.recurring === undefined ? {} : { recurringId: recurringId(r.recurring) }),
 		...(r.scheduledDate === undefined ? {} : { scheduledDate: r.scheduledDate }),
+		...(r.postedOn === undefined ? {} : { postedOn: r.postedOn }),
 		...(r.createdBy === undefined ? {} : { createdBy: r.createdBy }),
 		parts: r.parts,
 		createdAt: SEEDED_AT,
