@@ -836,9 +836,8 @@ describe("the Settings editor", () => {
 			effectiveFrom: "2026-12-20",
 			expected: "1@2026-01-01#aaaaaaaa",
 		};
-		expect(await source.turnOffSetting("add_sanity_cap", { ...off, stray: "x" } as typeof off)).toEqual(
-			saved,
-		);
+		const withStray = { ...off, stray: "x" };
+		expect(await source.turnOffSetting("add_sanity_cap", withStray)).toEqual(saved);
 		const edit = { requestId: "press-edit-0001", value: "650", expected: "2@2026-12-20#bbbbbbbb" };
 		expect(await source.editSetting("a/b", "2026-12-20", { ...edit, confirmed: true })).toEqual(saved);
 		expect(await source.editSetting("cushion", "2026-12-20", edit)).toEqual(saved);

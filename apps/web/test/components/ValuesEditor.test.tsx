@@ -589,7 +589,7 @@ test("Cancel on a turn off closes the form and puts focus back on Turn off", asy
 	await turnOffButton("spending limit for add it").click();
 	await page.getByRole("button", { name: W.cancel }).click();
 	expect(root.querySelector("form.sv-form")).toBeNull();
-	expect((document.activeElement as HTMLElement | null)?.getAttribute("aria-label")).toMatch(/^Turn off/);
+	expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Turn off/);
 });
 
 test("a waiting change has Edit and Remove with names that say which change", async () => {
