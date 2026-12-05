@@ -8,7 +8,7 @@
  * before these rules run and comes in as {@link EnvelopePart}s.
  */
 
-import { addDays, daysBetween, weekday, type IsoDate } from "./dates.ts";
+import { addDays, compareDates, weekday, type IsoDate } from "./dates.ts";
 import { envelopeWeek } from "./weeks.ts";
 
 /** Funded from the household's own cash flow, or by money someone gave the household for a purpose. */
@@ -92,7 +92,7 @@ function assertCents(cents: number, what: string): void {
 }
 
 const within = (date: IsoDate, period: EnvelopePeriod): boolean =>
-	daysBetween(period.start, date) >= 0 && daysBetween(date, period.end) >= 0;
+	compareDates(period.start, date) <= 0 && compareDates(date, period.end) <= 0;
 
 /** The envelope's period holding `date`, or undefined when a custom envelope doesn't cover it. */
 export function envelopePeriod(envelope: Envelope, date: IsoDate): EnvelopePeriod | undefined {
@@ -108,7 +108,7 @@ export function envelopeAmount(envelope: Envelope, period: EnvelopePeriod): numb
 	if (cadence.kind === "custom") return cadence.cents;
 	let best: WeeklyAmount | undefined;
 	for (const amount of cadence.amounts) {
-		if (daysBetween(amount.from, period.start) >= 0 && (!best || daysBetween(best.from, amount.from) > 0)) {
+		if (compareDates(amount.from, period.start) <= 0 && (!best || compareDates(best.from, amount.from) < 0)) {
 			best = amount;
 		}
 	}
@@ -199,7 +199,7 @@ export function moveProblems(move: EnvelopeMove, envelopes: readonly Envelope[])
 
 /** True when the envelope is open on `date` (closed from its `closedOn` day). */
 export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
-	return envelope.closedOn === undefined || daysBetween(date, envelope.closedOn) > 0;
+	return envelope.closedOn === undefined || compareDates(date, envelope.closedOn) < 0;
 }
 
 /**
@@ -211,6 +211,9 @@ export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
  *   end or after it closed (they stay in its history).
  *
  * Moved = net of this period's valid moves made by `today`. Left = budget − spent + moved.
+ *
+ * One call reads every entry. To summarise many envelopes and weeks over the same entries (the forecast does),
+ * index them once with {@link entriesByDate} and call {@link envelopeSummaryIn}: the same numbers.
  */
 export function envelopeSummary(
 	envelope: Envelope,
@@ -222,12 +225,69 @@ export function envelopeSummary(
 ): EnvelopeSummary | undefined {
 	const period = envelopePeriod(envelope, date);
 	if (!period) return undefined;
+	for (const entry of entries) assertCents(entry.amountCents, "amountCents");
+	return summarise(envelope, period, today, entries, moves, envelopes);
+}
+
+/** Entries in date order (the same day keeps its order), for reading the ones in a date range without a full scan. */
+export interface EntriesByDate {
+	readonly sorted: readonly EnvelopeEntry[];
+}
+
+/** Puts `entries` in date order once; throws on an amount that isn't whole cents, as {@link envelopeSummary} does. */
+export function entriesByDate(entries: readonly EnvelopeEntry[]): EntriesByDate {
+	for (const entry of entries) assertCents(entry.amountCents, "amountCents");
+	return { sorted: entries.toSorted((a, b) => compareDates(a.date, b.date)) };
+}
+
+/** The index of the first entry dated on or after `date` (the length when there is none). */
+function firstOnOrAfter(sorted: readonly EnvelopeEntry[], date: IsoDate): number {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		const found = sorted.at(mid);
+		if (found !== undefined && compareDates(found.date, date) < 0) low = mid + 1;
+		else high = mid;
+	}
+	return low;
+}
+
+/**
+ * {@link envelopeSummary} over an index: the same numbers, reading only the entries that can count for the period
+ * (from its start up to its end and `today`) instead of all of them.
+ */
+export function envelopeSummaryIn(
+	envelope: Envelope,
+	date: IsoDate,
+	today: IsoDate,
+	index: EntriesByDate,
+	moves: readonly EnvelopeMove[],
+	envelopes: readonly Envelope[],
+): EnvelopeSummary | undefined {
+	const period = envelopePeriod(envelope, date);
+	if (!period) return undefined;
+	// Nothing after `today` counts, and a weekly period ignores what comes after its end.
+	const lastDay =
+		envelope.cadence.kind === "weekly" && compareDates(period.end, today) < 0 ? period.end : today;
+	const from = firstOnOrAfter(index.sorted, period.start);
+	const to = firstOnOrAfter(index.sorted, addDays(lastDay, 1));
+	return summarise(envelope, period, today, index.sorted.slice(from, to), moves, envelopes);
+}
+
+function summarise(
+	envelope: Envelope,
+	period: EnvelopePeriod,
+	today: IsoDate,
+	entries: readonly EnvelopeEntry[],
+	moves: readonly EnvelopeMove[],
+	envelopes: readonly Envelope[],
+): EnvelopeSummary {
+	const custom = envelope.cadence.kind === "custom";
 	let spent = 0;
 	for (const entry of entries) {
-		assertCents(entry.amountCents, "amountCents");
-		if (daysBetween(entry.date, today) < 0 || entry.amountCents === 0) continue;
-		const custom = envelope.cadence.kind === "custom";
-		const inRange = custom ? daysBetween(period.start, entry.date) >= 0 : within(entry.date, period);
+		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
+		const inRange = custom ? compareDates(period.start, entry.date) <= 0 : within(entry.date, period);
 		if (!inRange || (!custom && entry.amountCents > 0)) continue;
 		const sign = entry.amountCents < 0 ? 1 : -1;
 		for (const part of entry.parts) {
@@ -238,7 +298,7 @@ export function envelopeSummary(
 	}
 	let moved = 0;
 	for (const move of moves) {
-		if (move.periodStart !== period.start || daysBetween(move.madeOn, today) < 0) continue;
+		if (move.periodStart !== period.start || compareDates(move.madeOn, today) > 0) continue;
 		if (moveProblems(move, envelopes).length > 0) continue;
 		if (move.to === envelope.id) moved += move.cents;
 		if (move.from === envelope.id) moved -= move.cents;
@@ -269,8 +329,8 @@ export function reserveOpenThrough(period: EnvelopePeriod): IsoDate {
  */
 export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, today: IsoDate): number {
 	if (!isOpenOn(envelope, today) || summary.budget === undefined) return 0;
-	if (daysBetween(today, summary.period.start) > 0) return summary.budget;
-	if (envelope.cadence.kind === "weekly" && daysBetween(reserveOpenThrough(summary.period), today) > 0)
+	if (compareDates(today, summary.period.start) < 0) return summary.budget;
+	if (envelope.cadence.kind === "weekly" && compareDates(reserveOpenThrough(summary.period), today) < 0)
 		return 0;
 	return Math.max(summary.left ?? 0, 0);
 }
@@ -328,7 +388,10 @@ export function envelopeProblems(envelopes: readonly Envelope[]): Map<string, st
 	for (const envelope of envelopes) {
 		if (envelope.cadence.kind === "weekly" && envelope.cadence.amounts.length === 0)
 			add(envelope.id, "no amount");
-		if (envelope.cadence.kind === "custom" && daysBetween(envelope.cadence.start, envelope.cadence.end) < 0) {
+		if (
+			envelope.cadence.kind === "custom" &&
+			compareDates(envelope.cadence.end, envelope.cadence.start) < 0
+		) {
 			add(envelope.id, "end date is before the start date");
 		}
 		const twin =
