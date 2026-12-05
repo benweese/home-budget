@@ -44,6 +44,16 @@ async function makeDataSource(search: string): Promise<DataSource> {
 }
 
 /**
+ * Where Log out goes when the session can't be read at all (a login the app has no person for, a server that is down):
+ * the real app only. The demo and the local stub login have no login to leave. Kept here, behind the same switch that
+ * keeps the API source out of the demo build, so the public demo never holds the address.
+ */
+export async function signOutFallback(): Promise<string | undefined> {
+	if (MOCK_MODE || LOCAL_LOGIN) return undefined;
+	return (await import("./api-data-source.ts")).SIGN_OUT_URL;
+}
+
+/**
  * The data source for this page load: made once, so the mock's in-memory writes survive a change of route (a link
  * keeps the query, so the key stays the same). On the mock the query picks the household and scenario, so a different
  * query is a different source (a test opening the app as another person); on the API nothing depends on it.

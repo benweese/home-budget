@@ -16,6 +16,7 @@ vi.mock("../../src/data/index.ts", async () => {
 	let source: DataSource | undefined;
 	return {
 		MOCK_MODE: true,
+		signOutFallback: () => Promise.resolve(undefined),
 		getDataSource: (): Promise<DataSource> => {
 			control.calls += 1;
 			if (control.failing) return Promise.reject(new Error("no connection"));

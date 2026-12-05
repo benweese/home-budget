@@ -9,7 +9,7 @@ import { demoEpoch } from "./demo-switch.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
-import { MOCK_MODE } from "./data/index.ts";
+import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
 import { matchRoute, navLinks } from "./route-match.ts";
 import { currentPath } from "./router.ts";
@@ -42,6 +42,8 @@ function useSession(
 	>(undefined);
 	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
 	const [retried, setRetried] = useState<number | undefined>(undefined);
+	// Log out must work even when the session can't be read (a login with no person here is exactly when it is needed).
+	const [fallbackOut, setFallbackOut] = useState<string | undefined>(undefined);
 	const current = session?.epoch === epoch ? session : undefined;
 	const known = current !== undefined;
 	const retriedNow = retried === epoch;
@@ -53,6 +55,12 @@ function useSession(
 			if (!live) return;
 			if (read === undefined) {
 				setFailedAt(epoch);
+				void signOutFallback().then(
+					(url) => {
+						if (live) setFallbackOut(url);
+					},
+					() => undefined,
+				);
 				if (!retriedNow)
 					timer = setTimeout(() => {
 						setRetried(epoch);
@@ -70,7 +78,7 @@ function useSession(
 	return {
 		person: current?.person,
 		role: current?.role,
-		signOutUrl: current?.signOutUrl,
+		signOutUrl: current?.signOutUrl ?? fallbackOut,
 		failed: failedAt === epoch,
 	};
 }

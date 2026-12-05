@@ -12,6 +12,7 @@ import {
 } from "@home-budget/core";
 import { demoNow, unlockedNow } from "@home-budget/mocks";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
+import { signOutFallback } from "../src/data/index.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import { MOCK_SCENARIOS, mockOptionsFromSearch, type MockScenario } from "../src/data/mock-options.ts";
 
@@ -85,6 +86,16 @@ describe("the session", () => {
 
 	it("reads the snapshot as that person", async () => {
 		expect((await createMockDataSource({ as: "admin" }).partnerSnapshot()).viewerId).toBe("gomez");
+	});
+});
+
+describe("the Log out fallback", () => {
+	it("is nothing on the demo build (the mock build holds no login address at all)", async () => {
+		expect(await signOutFallback()).toBeUndefined();
+	});
+
+	it("is nothing in a session the mock makes: the demo's session carries no sign-out address", async () => {
+		expect((await createMockDataSource({ as: "admin" }).session()).signOutUrl).toBeUndefined();
 	});
 });
 

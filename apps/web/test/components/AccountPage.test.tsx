@@ -125,6 +125,20 @@ test("the route shows the Log out address the session carries", async () => {
 	await expect.element(page.getByText(/^This is the demo/)).toBeVisible();
 });
 
+test("a login with no name on file still gets the page, not a retry that can't work", async () => {
+	const base = createMockDataSource({ as: "member" });
+	const source: DataSource = {
+		...base,
+		session: async () => ({ ...(await base.session()), displayNames: {}, signOutUrl: OUT }),
+	};
+	const root = mount(<AccountRoute load={() => Promise.resolve(source)} />);
+	// The badge shows initials here (no avatar on file), so the name is read from the end of its own text.
+	await expect
+		.poll(() => root.querySelectorAll(".acct-row dd").item(0).textContent.endsWith("No name on file"))
+		.toBe(true);
+	expect(root.querySelectorAll(".acct-row dd").item(1).textContent).toBe("Member");
+});
+
 test("the route says it couldn't load, with Try again, when the session can't be read", async () => {
 	const base = createMockDataSource({ as: "admin" });
 	let broken = true;

@@ -213,8 +213,12 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 export function AccountRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(async () => {
 		const session = await (await load()).session();
-		const person = personOfSession(session);
-		if (person === undefined) throw new Error("The session has no name for this person.");
+		// A login with no name on file still gets the page (and its Log out), saying so, not a retry that can't work.
+		const person = personOfSession(session) ?? {
+			id: session.personId,
+			name: "No name on file",
+			avatar: null,
+		};
 		return { person, role: session.role, signOutUrl: session.signOutUrl, demo: MOCK_MODE };
 	}, [load]);
 	const [state, retry] = useLoaded(loadFacts);

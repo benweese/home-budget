@@ -82,7 +82,7 @@ export function SiteNav({
 					))}
 					{logOutHref !== undefined && (
 						<li>
-							<a class="site-nav-link" href={logOutHref}>
+							<a class="site-nav-link" href={logOutHref} onClick={close}>
 								Log out
 							</a>
 						</li>
