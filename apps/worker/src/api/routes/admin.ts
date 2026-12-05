@@ -8,6 +8,10 @@
 
 import {
 	aliasFormCheck,
+	cardEndCheck,
+	cardRemoveCheck,
+	cardSaveCheck,
+	CARD_STALE_WORDS,
 	isLocked,
 	parseIsoDate,
 	parseReconcileItemId,
@@ -20,12 +24,22 @@ import {
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cardEndBodySchema,
+	cardEndResultSchema,
+	cardRemoveBodySchema,
+	cardRemoveResultSchema,
+	cardSaveBodySchema,
+	cardSaveResultSchema,
+	cardsSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
 	type AliasRemoveResult,
 	type AliasSaveResult,
+	type CardEndResult,
+	type CardRemoveResult,
+	type CardSaveResult,
 	type ReconcileActionResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
@@ -45,6 +59,15 @@ import {
 	replayAlias,
 } from "../alias-writes.ts";
 import { requireAdmin } from "../auth.ts";
+import {
+	cardIdFor,
+	persistCardEdit,
+	persistCardEnd,
+	persistCardRemove,
+	persistNewCard,
+	replayCard,
+} from "../card-writes.ts";
+import { loadCardsSnapshot } from "../cards-data.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
@@ -448,6 +471,161 @@ export const adminRoutes = new Hono<AppEnv>()
 			})),
 		});
 	})
+
+	// The Cards page's data (MR-126): the active rows, the people a card may belong to, and what reconcile reads a bank line with
+	// (so the page's look-up reads a pasted line the same way; the line itself never reaches the Worker). Checked on the way out
+	// against the wire schema the page parses.
+	.get("/cards/snapshot", requireAdmin("cards"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadCardsSnapshot(c.get("db"), c.get("clock"));
+		return c.json(cardsSnapshotSchema.parse(snapshot));
+	})
+
+	// Save a row (no `id` = a new one). Admin only (checked before the body is read). Core's check runs again on the Worker's own
+	// rows: a refusal is a 200 answer with core's words and writes nothing; a row that isn't there is `gone`, and one that changed
+	// since the page read it is `stale`. A repeat of the request id gets the first answer and writes once; the same id with other
+	// changes is a 409.
+	.post("/cards", requireAdmin("cards"), smallBody, validate("json", cardSaveBodySchema), async (c) => {
+		const { requestId, ...body } = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		// What was asked, in a fixed field order: a repeat must match it exactly.
+		const request = JSON.stringify([
+			"save",
+			body.id ?? null,
+			body.basis ?? null,
+			body.last4,
+			body.owner,
+			body.from ?? null,
+			body.to ?? null,
+			body.notes,
+		]);
+		const first = await replayCard(db, requestId, viewer, request, cardSaveResultSchema);
+		if (first !== undefined) return c.json(first);
+
+		const checked = cardSaveCheck(await loadCardsSnapshot(db, clock), body);
+		if (!checked.ok) {
+			const answer: CardSaveResult =
+				checked.kind === "refused"
+					? { kind: "refused", errors: checked.errors, first: checked.first }
+					: { kind: checked.kind, message: checked.message };
+			return c.json(answer);
+		}
+		const { plan } = checked;
+		const write = { requestId, request, viewer, clock };
+		const again = async () => {
+			const raced = await replayCard(db, requestId, viewer, request, cardSaveResultSchema);
+			return raced === undefined ? undefined : c.json(raced);
+		};
+		if (plan.kind === "same") {
+			const same: CardSaveResult = { kind: "saved", id: plan.id, change: "same" };
+			return c.json(same);
+		}
+		if (plan.kind === "create") {
+			const created: CardSaveResult = { kind: "saved", id: cardIdFor(requestId), change: "created" };
+			try {
+				await persistNewCard(db, { ...write, fields: plan.fields, answer: created });
+				return c.json(created);
+			} catch (error) {
+				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+		}
+		const edited: CardSaveResult = { kind: "saved", id: plan.id, change: "edited" };
+		const done = await persistCardEdit(db, {
+			...write,
+			id: plan.id,
+			before: plan.before,
+			fields: plan.fields,
+			answer: edited,
+		});
+		if (done) return c.json(edited);
+		const raced = await again();
+		if (raced !== undefined) return raced;
+		const stale: CardSaveResult = { kind: "stale", message: CARD_STALE_WORDS };
+		return c.json(stale);
+	})
+
+	// End a row on a day (or, with `on: null`, give it no last day): the row stays (the past keeps its owner). Same request-id rules
+	// as a save.
+	.post(
+		"/cards/:id/end",
+		requireAdmin("cards"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", cardEndBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, on } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["end", id, basis, on]);
+			const first = await replayCard(db, requestId, viewer, request, cardEndResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = cardEndCheck(await loadCardsSnapshot(db, clock), { id, basis, on });
+			if (!checked.ok) {
+				const answer: CardEndResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const ended: CardEndResult = { kind: "ended", on, same: checked.same };
+			if (checked.same) return c.json(ended);
+			const done = await persistCardEnd(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.plan.before,
+				endOn: on,
+				answer: ended,
+			});
+			if (done) return c.json(ended);
+			const raced = await replayCard(db, requestId, viewer, request, cardEndResultSchema);
+			const stale: CardEndResult = { kind: "stale", message: CARD_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Remove a row: it is archived (it leaves the list and stops mapping its card), never deleted. Same request-id rules as a save.
+	.post(
+		"/cards/:id/remove",
+		requireAdmin("cards"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", cardRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["remove", id, basis]);
+			const first = await replayCard(db, requestId, viewer, request, cardRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = cardRemoveCheck(await loadCardsSnapshot(db, clock), { id, basis });
+			if (!checked.ok) {
+				const answer: CardRemoveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const removed: CardRemoveResult = { kind: "removed" };
+			const done = await persistCardRemove(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.before,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayCard(db, requestId, viewer, request, cardRemoveResultSchema);
+			const stale: CardRemoveResult = { kind: "stale", message: CARD_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
 
 	.get("/money-movements", requireAdmin("movements"), validate("query", emptyQuery), async (c) => {
 		const rows = await c
