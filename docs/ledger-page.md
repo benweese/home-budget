@@ -26,10 +26,8 @@ leaves it (see "What the server keeps" below).
 
 ## The days
 
-A bank closes on weekends and holidays, and posts what happened on them on the next business day. So each closed day has
-a column of its own while it is still ahead or under way (Saturday and Sunday are two columns, with their own end-of-day
-balances), and once the next business day has come, the closed days fold into it: Saturday and Sunday then show inside
-Monday's column, which says "Weekend folded in". Each day shows its date, tags (Today, Payday, Day posted and
+A bank closes on weekends and holidays, so those days are folded into the next business day: Saturday and Sunday show
+inside Monday's column, which says "Weekend folded in". Each day shows its date, tags (Today, Payday, Day posted and
 locked), the balance at the end of the day with a word, what came In and went Out, and its transactions.
 
 A **phone shows one day** at a time and a **wide screen shows five**, with today in the middle. The wide layout starts
