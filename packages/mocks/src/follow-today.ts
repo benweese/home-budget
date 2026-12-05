@@ -33,6 +33,7 @@ import {
 	type JobHealthFacts,
 	type MemberFreshnessFacts,
 	type IsoDate,
+	type LedgerSnapshot,
 	type PartnerSnapshot,
 	type PullFacts,
 	type ReconcilePageEntry,
@@ -211,6 +212,22 @@ export function shiftDashboardFacts<S extends DashboardSnapshot>(snapshot: S, da
 /** The whole dashboard snapshot moved by `days`: Partner's half, then its own facts. */
 export function shiftDashboardSnapshot(snapshot: DashboardSnapshot, days: number): DashboardSnapshot {
 	return shiftDashboardFacts(shiftPartnerSnapshot(snapshot, days), days);
+}
+
+/**
+ * The Lynx Ledger's snapshot moved by `days`: the dashboard's snapshot (its entries, rules, envelopes, moves and clock facts),
+ * then the one date its per-entry facts hold, the day the bank posted a bank entry (`postedOn`). Everything else in the
+ * facts is not a date. Like the others it is the same snapshot back when `days` is 0.
+ */
+export function shiftLedgerSnapshot<S extends LedgerSnapshot>(snapshot: S, days: number): S {
+	if (days === 0) return snapshot;
+	const moved = shiftDashboardFacts(shiftPartnerSnapshot(snapshot, days), days);
+	return {
+		...moved,
+		entryFacts: moved.entryFacts.map((f) =>
+			f.postedOn === undefined ? f : { ...f, postedOn: shiftDay(f.postedOn, days) },
+		),
+	};
 }
 
 function shiftPageEntry(entry: ReconcilePageEntry, days: number): ReconcilePageEntry {

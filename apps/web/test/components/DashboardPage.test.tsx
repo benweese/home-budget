@@ -115,8 +115,9 @@ test("headings go h1, then h2s in the layout's order; no level is skipped (phone
 		"H2 Envelopes this week",
 		"H2 Add a charge",
 	]);
-	// "At a glance" is for screen readers only, but it is in the outline, so no level is skipped.
-	expect(root.querySelector("h2.visually-hidden")?.textContent).toBe("At a glance");
+	// "At a glance" is the visible heading of its card (it used to be for screen readers only).
+	expect(root.querySelector("h2.visually-hidden")).toBeNull();
+	expect(html(root.querySelector(".dash-glance h2") ?? document.body).textContent).toBe("At a glance");
 });
 
 test("one h1 and a labelled region for every card; no empty landmark or heading", async () => {
@@ -131,12 +132,17 @@ test("one h1 and a labelled region for every card; no empty landmark or heading"
 	for (const h of root.querySelectorAll("h1, h2")) expect(h.textContent.trim()).not.toBe("");
 });
 
-test("only the big cards are named regions (chart, envelopes, Add a charge); the small ones are plain sections", async () => {
+test("only the big cards are named regions (At a glance, chart, envelopes, Add a charge); the small ones are plain sections", async () => {
 	const { root } = await open();
 	const names = [
 		...root.querySelectorAll("section[aria-labelledby], section[aria-label], [role='region']"),
 	].map((el) => document.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent);
-	expect(names).toEqual(["Checking balance, next 90 days", "Envelopes this week", "Add a charge"]);
+	expect(names).toEqual([
+		"At a glance",
+		"Checking balance, next 90 days",
+		"Envelopes this week",
+		"Add a charge",
+	]);
 });
 
 test("the below-zero label is drawn under the balance line, so the line is never hidden", async () => {
@@ -439,6 +445,151 @@ test("the widget order follows the view model's layout (desktop and phone)", asy
 	expect(ids.filter((id) => id !== "needs-note")).toEqual(expected);
 	expect(home.layout.find((w) => w.id === "owed-to-family")?.mobile).toBe(false);
 	expect(root.querySelector(".dash-w--owed-to-family")?.classList.contains("dash-desktop-only")).toBe(true);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The look: outlined cards, raised tiles, the shared status card (the Lynx Ledger prototype)
+
+const rectOf = (el: Element | null | undefined): DOMRect => (el ?? document.body).getBoundingClientRect();
+const style = (el: Element | null | undefined): CSSStyleDeclaration => getComputedStyle(el ?? document.body);
+
+test("every box on the page is an outlined card: 1px outline in the border token, the surface fill", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	const probe = document.createElement("div");
+	probe.className = "card";
+	root.append(probe);
+	const reference = style(probe);
+	for (const selector of [
+		".dash-status",
+		".dash-glance",
+		".dash-savings",
+		".dash-owed",
+		".dash-chart-card",
+		".dash-envelopes",
+		".dash-add",
+	]) {
+		const card = root.querySelector(selector);
+		expect(card, selector).not.toBeNull();
+		expect(style(card).borderTopWidth, selector).toBe("1px");
+		expect(style(card).borderTopStyle, selector).toBe("solid");
+		expect(style(card).borderTopColor, selector).toBe(reference.borderTopColor);
+		expect(style(card).backgroundColor, selector).toBe(reference.backgroundColor);
+	}
+	probe.remove();
+});
+
+test("the bank line, the Reconcile button and the needs-a-note line share ONE card", async () => {
+	const { root } = await open();
+	const cards = root.querySelectorAll(".dash-status");
+	expect(cards).toHaveLength(1);
+	const [card] = cards;
+	expect(card?.querySelector(".dash-health-line")?.textContent).toMatch(/^Bank: last good pull today, /);
+	expect(card?.querySelector("a[href*='/reconcile']")?.textContent).toBe("Reconcile");
+	expect(card?.querySelector(".dash-needs-note")?.textContent).toMatch(/^2 Venmo payments need a note/);
+	// The note line is under the bank line, not a second box.
+	expect(rectOf(card?.querySelector(".dash-needs-note")).top).toBeGreaterThan(
+		rectOf(card?.querySelector(".dash-health-line")).bottom - 1,
+	);
+	expect(root.querySelectorAll(".dash-w--needs-note")).toHaveLength(0);
+});
+
+test("the status card keeps the bank line and the Reconcile button when nothing needs a note", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	const real = source.dashboardSnapshot.bind(source);
+	vi.spyOn(source, "dashboardSnapshot").mockImplementation(async () => {
+		const snapshot = await real();
+		return {
+			...snapshot,
+			ledger: { ...snapshot.ledger, entries: snapshot.ledger.entries.filter((e) => !/venmo/i.test(e.note)) },
+		};
+	});
+	const root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
+	const card = root.querySelector(".dash-status");
+	expect(card?.querySelector(".dash-health-line")).not.toBeNull();
+	expect(card?.querySelector(".dash-needs-note")).toBeNull();
+	expect(card?.textContent).toContain("Reconcile");
+});
+
+test("At a glance is one outlined card holding the four raised tiles, lighter than the card", async () => {
+	const { root } = await open();
+	const glance = root.querySelector(".dash-glance");
+	const tiles = [...root.querySelectorAll(".dash-glance .dash-tile")];
+	expect(tiles).toHaveLength(4);
+	expect(root.querySelectorAll(".dash-tile")).toHaveLength(4);
+	for (const tile of tiles) {
+		expect(style(tile).backgroundColor).not.toBe(style(glance).backgroundColor);
+	}
+	expect(new Set(tiles.map((t) => style(t).backgroundColor)).size).toBe(1);
+});
+
+test("the tiles are two by two on a phone and four across from 56rem", async () => {
+	await page.viewport(390, 844);
+	const { root } = await open();
+	const tops = () => [...root.querySelectorAll(".dash-tile")].map((t) => Math.round(rectOf(t).top));
+	const lefts = () => [...root.querySelectorAll(".dash-tile")].map((t) => Math.round(rectOf(t).left));
+	expect(new Set(tops()).size).toBe(2);
+	expect(new Set(lefts()).size).toBe(2);
+	await page.viewport(1280, 900);
+	expect(new Set(tops()).size).toBe(1);
+	expect(new Set(lefts()).size).toBe(4);
+});
+
+test("the tiles are still two across at 320px, the narrowest phone", async () => {
+	await page.viewport(320, 700);
+	const { root } = await open();
+	const lefts = [...root.querySelectorAll(".dash-tile")].map((t) => Math.round(rectOf(t).left));
+	expect(new Set(lefts).size).toBe(2);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+});
+
+test("stale: the As of line sits above the tiles with a gap", async () => {
+	const { root } = await open({ as: "admin", scenario: "stale" });
+	const asof = rectOf(root.querySelector(".dash-glance .dash-asof"));
+	const tiles = rectOf(root.querySelector(".dash-tiles"));
+	expect(tiles.top - asof.bottom).toBeGreaterThanOrEqual(7);
+});
+
+test("Savings and Owed to family sit side by side on a desktop, the same height", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	const savings = rectOf(root.querySelector(".dash-savings"));
+	const owed = rectOf(root.querySelector(".dash-owed"));
+	expect(Math.round(savings.top)).toBe(Math.round(owed.top));
+	expect(owed.left).toBeGreaterThan(savings.right);
+	expect(Math.round(savings.height)).toBe(Math.round(owed.height));
+});
+
+test("the envelopes take a full row on a desktop and Add a charge stops at 40rem under them", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	const chart = rectOf(root.querySelector(".dash-chart-card"));
+	const envelopes = rectOf(root.querySelector(".dash-envelopes"));
+	const add = rectOf(root.querySelector(".dash-add"));
+	expect(Math.round(envelopes.width)).toBe(Math.round(chart.width));
+	expect(add.top).toBeGreaterThan(envelopes.bottom - 1);
+	expect(add.width).toBeLessThanOrEqual(640);
+	expect(add.left).toBe(envelopes.left);
+});
+
+test("the verdict keeps its coloured left bar, one step lighter than the cards, with words and an icon", async () => {
+	const { root } = await open();
+	const verdict = root.querySelector(".dash-w--verdict .hb-answer");
+	expect(Number.parseFloat(style(verdict).borderLeftWidth)).toBeGreaterThan(4);
+	expect(style(verdict).borderLeftColor).toBe(style(verdict?.querySelector("h2")).color);
+	expect(style(verdict).backgroundColor).not.toBe(style(root.querySelector(".dash-glance")).backgroundColor);
+	expect(verdict?.querySelector("h2 svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(verdict?.querySelector("h2")?.textContent).toBe("You're okay");
+});
+
+test("the title keeps its 14vw cap on a phone and is 2rem from 60rem", async () => {
+	await page.viewport(390, 844);
+	const { root } = await open();
+	const title = root.querySelector("h1.page-title");
+	expect(Number.parseFloat(style(title).fontSize)).toBeLessThanOrEqual(24);
+	await page.viewport(1280, 900);
+	expect(Number.parseFloat(style(title).fontSize)).toBe(32);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -1,5 +1,8 @@
-/* Partner's page. Mobile first: one column in reading order; two columns from 56rem (rem, so large text keeps one
-   column longer). Colours, sizes and spacing all come from the tokens. */
+/* Partner's page. Mobile first: one column in reading order (the DOM order is the reading and focus order, so nothing
+   is reordered); from 60rem (rem, so large text keeps one column longer, and the width the envelope cards drop their
+   phone toggle at) a top row of Next payday (narrow) and Envelopes (wide), then the form side (the Check form, its answer,
+   Add it and Recently added) and the side column (Move money, Needs a note). Colours, sizes and spacing all come from
+   the tokens. */
 
 .spend {
 	grid-column: 1 / -1;
@@ -19,10 +22,16 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 }
-@media (min-width: 56rem) {
+@media (min-width: 60rem) {
 	.spend {
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		column-gap: var(--hb-space-5);
+	}
+	/* The top row: payday takes a third, the envelopes two thirds; each card is as tall as its own words. */
+	.spend-top {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+		column-gap: var(--hb-space-5);
+		align-items: start;
 	}
 	.spend > .page-title,
 	.spend > .hb-banner,
@@ -33,7 +42,6 @@
 	}
 }
 
-.spend-updated,
 .spend-asof {
 	margin: 0;
 	color: var(--hb-color-text-muted);
@@ -56,6 +64,17 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 }
+/* The answer card's words sit close under its heading: one small gap between the reason, the pull offers and the Text link
+   (the answer card itself, its left bar and its icon and word, come from the component kit). */
+.spend-result .hb-answer-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.spend-result .hb-answer-body > * {
+	margin: 0;
+	min-width: 0;
+}
 .spend-add {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -65,11 +84,16 @@
 .spend-actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--hb-space-3);
+	gap: var(--hb-space-2) var(--hb-space-3);
 	margin-top: var(--hb-space-3);
 }
 .spend-text-admin {
 	margin-top: var(--hb-space-3);
+}
+/* Inside an answer card the body's own gap spaces them (the extra top margin would double it). */
+.spend-result .spend-offers,
+.spend-result .spend-text-admin {
+	margin-top: 0;
 }
 .spend-text-admin .spend-actions {
 	margin-top: 0;
@@ -114,20 +138,28 @@
 	outline-offset: 2px;
 }
 
-/* Envelope cards: one sentence each, in reading order. Side by side in a row, as on the Sheet; the track minimum is
-   in rem, so with larger text the row wraps to two and then one instead of squeezing the amounts. */
+/* Envelope cards: one sentence each, in reading order, drawn as dark inner cards (the page colour, a 1px outline)
+   inside the outlined envelopes card. On a phone they stack full width, one per row; from 40rem they sit side by side
+   as on the Sheet. The track minimum is in rem, so with larger text the row wraps to fewer cards instead of squeezing
+   the amounts. */
 .spend-envelopes {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
 }
+@media (min-width: 40rem) {
+	.spend-envelopes {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+	}
+}
 .spend-envelope {
+	background: var(--hb-color-bg);
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
-	padding: var(--hb-space-2);
+	padding: var(--hb-space-2) var(--hb-space-3);
 	overflow-wrap: break-word;
 }
 .spend-envelope p {
@@ -252,7 +284,8 @@
 	justify-self: stretch;
 }
 
-/* Recently added: a native list, one row per entry. Everything is words first; the avatar only sits beside a name. */
+/* Recently added: a native list, one row per entry, rows told apart by a divider line (no box round each). Everything
+   is words first; the avatar only sits beside a name. */
 .spend-recent h2 {
 	margin-bottom: var(--hb-space-2);
 }
@@ -274,24 +307,33 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-1);
 	justify-items: start;
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	padding: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-divider);
+	padding-top: var(--hb-space-3);
 	overflow-wrap: anywhere;
+}
+.spend-recent-row:first-child {
+	border-top: 0;
+	padding-top: 0;
 }
 .spend-recent-row > * {
 	margin: 0;
 	max-width: 100%;
 }
+/* The name on the left, the amount at the right edge; on a very narrow card the amount wraps under the name. */
 .spend-recent-main {
 	display: flex;
 	flex-wrap: wrap;
+	justify-content: space-between;
 	column-gap: var(--hb-space-3);
 	align-items: baseline;
+	width: 100%;
 }
 .spend-recent-label,
 .spend-recent-amount {
 	font-weight: 700;
+}
+.spend-recent-label {
+	min-width: 0;
 }
 .spend-recent-meta {
 	display: flex;
@@ -302,6 +344,7 @@
 }
 .spend-recent-reason {
 	margin-top: var(--hb-space-1);
+	color: var(--hb-color-text-muted);
 }
 .spend-recent-row .hb-button-wrap {
 	margin-top: var(--hb-space-2);

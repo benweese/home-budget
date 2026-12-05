@@ -1,0 +1,17 @@
+{
+	"name": "@home-budget/landing",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite build --watch",
+		"build": "vite build",
+		"build:deploy": "vite build --mode deploy",
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@home-budget/ui-tokens": "*"
+	},
+	"devDependencies": {
+		"vite": "8.3.8"
+	}
+}

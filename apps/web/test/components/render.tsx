@@ -1,5 +1,7 @@
 import "@home-budget/ui-tokens/tokens.css";
 import "@home-budget/ui-tokens/base.css";
+// The same order as src/main.tsx: a page sheet can rely on coming after app.css (the shared .card).
+import "../../src/app.css";
 import "../../src/components/components.css";
 import "../../src/pages/spend/spend.css";
 import "../../src/pages/dashboard/dashboard.css";
@@ -7,7 +9,6 @@ import "../../src/pages/help/help.css";
 import "../../src/pages/ledger/ledger.css";
 import "../../src/pages/reconcile/reconcile.css";
 import "../../src/pages/settings/settings.css";
-import "../../src/app.css";
 import { render, type ComponentChild } from "preact";
 import { afterEach } from "vitest";
 
@@ -22,9 +23,12 @@ export function mount(ui: ComponentChild): HTMLElement {
 	return root;
 }
 
-afterEach(() => {
+/** Takes down everything `mount` rendered (effects cleaned up, containers removed). Runs after each test by itself; call it earlier to stop a page before the test's own clean-up touches the router. */
+export function unmountAll(): void {
 	for (const root of roots.splice(0)) {
 		render(null, root);
 		root.remove();
 	}
-});
+}
+
+afterEach(unmountAll);

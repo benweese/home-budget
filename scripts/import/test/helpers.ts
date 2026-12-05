@@ -59,3 +59,15 @@ export const count = (db: DatabaseSync, sql: string, ...params: (string | number
 export const write = (file: string, text: string): void => {
 	writeFileSync(file, text);
 };
+
+/** The ledger wrangler keeps in a database it migrated: one row per migration file, oldest first. */
+export function markMigrated(db: DatabaseSync): DatabaseSync {
+	db.exec(
+		"CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+	);
+	for (const f of readdirSync(MIGRATIONS)
+		.filter((n) => n.endsWith(".sql"))
+		.sort())
+		db.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(f);
+	return db;
+}

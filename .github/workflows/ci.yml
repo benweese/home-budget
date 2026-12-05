@@ -71,3 +71,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run app:build
       - run: npm run app:a11y
+      - run: npm run landing:build
+      - run: npm run landing:a11y
