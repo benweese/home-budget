@@ -41,6 +41,13 @@ const optionsIn = (root: HTMLElement): string[] =>
 
 const heading = (name: string) => page.getByRole("heading", { name });
 
+/** A token's hex value as the `rgb(...)` text a computed style reports. */
+function rgbOf(hex: string): string {
+	const h = hex.trim().replace("#", "");
+	const n = Number.parseInt(h, 16);
+	return `rgb(${String((n >> 16) & 255)}, ${String((n >> 8) & 255)}, ${String(n & 255)})`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The page in each scenario
 
@@ -121,18 +128,98 @@ async function openAtPhoneWidth(options: MockOptions = {}) {
 	return root;
 }
 
-test("on a phone width the three weekly envelopes sit side by side in one row", async () => {
+test("on a phone width the open envelopes stack, one full-width card per row (none squeezed three across)", async () => {
 	// The cards get the width they really get on a 390px phone: the screen less the shell's side gutters and the
 	// section card's padding (4vw, 15.6px, four times).
 	const root = await openAtPhoneWidth();
+	const list = root.querySelector(".spend-envelopes-card > div > .spend-envelopes");
+	const cards = [...(list?.querySelectorAll(":scope > .spend-envelope") ?? [])];
+	expect(cards).toHaveLength(3);
+	const box = list?.getBoundingClientRect();
+	const rects = cards.map((c) => c.getBoundingClientRect());
+	// One per row: each starts below the one before ...
+	expect(rects.every((r, i) => i === 0 || r.top >= (rects.at(i - 1)?.bottom ?? 0))).toBe(true);
+	// ... and each is the list's whole width.
+	for (const r of rects) {
+		expect(Math.round(r.left)).toBe(Math.round(box?.left ?? -1));
+		expect(Math.round(r.right)).toBe(Math.round(box?.right ?? -1));
+	}
+	expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+});
+
+test("an envelope card is a dark inner card with its own outline inside the outlined envelopes card", async () => {
+	const { root } = await open();
+	const inner = getComputedStyle(root.querySelector(".spend-envelope") ?? root);
+	const card = getComputedStyle(root.querySelector(".spend-envelopes-card") ?? root);
+	const tokens = getComputedStyle(document.documentElement);
+	expect(inner.backgroundColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-bg")));
+	expect(inner.borderTopWidth).toBe("1px");
+	expect(inner.borderTopColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-border")));
+	expect(card.backgroundColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-surface-raised")));
+	expect(inner.backgroundColor).not.toBe(card.backgroundColor);
+});
+
+test("on a desktop width the top row is Next payday (narrow, left) and the Envelopes card (wide, right), then the form and the side column", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	const rect = (selector: string) => root.querySelector(selector)?.getBoundingClientRect();
+	const payday = rect(".spend-payday");
+	const envelopes = rect(".spend-envelopes-card");
+	const form = rect(".spend-form:not(.spend-move)");
+	const move = rect(".spend-move");
+	const recent = rect(".spend-recent");
+	if (!payday || !envelopes || !form || !move || !recent) throw new Error("a card is missing");
+	// One row: payday on the left and about half as wide as the envelopes on the right.
+	expect(Math.round(payday.top)).toBe(Math.round(envelopes.top));
+	expect(payday.right).toBeLessThanOrEqual(envelopes.left);
+	expect(envelopes.width).toBeGreaterThan(payday.width * 1.8);
+	// Under it: the form on the left (at most 40rem), Move money on the right, same top.
+	expect(form.top).toBeGreaterThan(envelopes.bottom - 1);
+	expect(Math.round(form.top)).toBe(Math.round(move.top));
+	expect(form.right).toBeLessThanOrEqual(move.left);
+	// The form card stops short of its column (its 40rem cap), so the answer and Recently added below are wider.
+	expect(form.width).toBeLessThan(recent.width);
+	// Recently added is under the form, in the left column, and the focus order is the visual one (left column, then right).
+	expect(recent.top).toBeGreaterThan(form.bottom - 1);
+	expect(recent.left).toBeLessThan(move.left);
+	const order = [
+		".spend-payday",
+		".spend-envelopes-card",
+		".spend-form:not(.spend-move)",
+		".spend-recent",
+		".spend-move",
+		".spend-notes",
+	]
+		.map((selector) => root.querySelector(selector))
+		.filter((el): el is Element => el !== null);
+	expect(order).toHaveLength(6);
+	for (const [i, el] of order.entries()) {
+		const next = order[i + 1];
+		if (next) expect(Boolean(el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+	}
+	// On a wide screen the open cards are one row.
 	const cards = [
 		...root.querySelectorAll(".spend-envelopes-card > div > .spend-envelopes > .spend-envelope"),
 	];
-	expect(cards).toHaveLength(3);
-	const rects = cards.map((c) => c.getBoundingClientRect());
-	expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
-	expect(rects.every((r, i) => i === 0 || r.left >= (rects.at(i - 1)?.right ?? 0))).toBe(true);
-	expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+	expect(new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top))).size).toBe(1);
+});
+
+test("on a phone width the page is one column in reading order: payday, envelopes, form, recently added, move money, needs a note", async () => {
+	const root = await openAtPhoneWidth();
+	const tops = [
+		".spend-payday",
+		".spend-envelopes-card",
+		".spend-form:not(.spend-move)",
+		".spend-recent",
+		".spend-move",
+		".spend-notes",
+	].map((selector) => root.querySelector(selector)?.getBoundingClientRect());
+	for (const [i, r] of tops.entries()) {
+		if (!r) throw new Error("a card is missing");
+		const next = tops[i + 1];
+		if (next) expect(next.top).toBeGreaterThanOrEqual(r.bottom - 1);
+		expect(Math.round(r.left)).toBe(Math.round(tops[0]?.left ?? -1));
+	}
 });
 
 test("an over envelope in a narrow card keeps its amount whole and inside the card", async () => {
@@ -152,7 +239,7 @@ test("an over envelope in a narrow card keeps its amount whole and inside the ca
 	}
 });
 
-test("with large text the envelope cards wrap instead of squeezing, and nothing scrolls sideways", async () => {
+test("with large text the envelope cards stay stacked instead of squeezing, and nothing scrolls sideways", async () => {
 	await page.viewport(390, 844);
 	document.documentElement.style.fontSize = "200%";
 	try {
