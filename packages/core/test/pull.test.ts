@@ -211,6 +211,8 @@ describe("pullReconcile: the day a rolled charge was spent, run after run", () =
 		const moved = second.moves.find((m) => m.entryId === "e1");
 		expect(moved?.to).toBe("2026-12-08");
 		const spentOn = second.nextRollState.get("e1")?.origin;
+		expect(spentOn).toBeDefined();
+		if (spentOn === undefined) return;
 		expect(
 			spendDay({ date: d("2026-12-08"), amountCents: -3_500, parts: [], status: "pending", spentOn }),
 		).toBe("2026-12-04");
