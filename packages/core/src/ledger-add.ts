@@ -114,7 +114,7 @@ export function ledgerAddForm(snapshot: LedgerSnapshot, now: Date, defaultDate?:
 	// A locked day takes nothing, so the form opens on today instead. If today's own column is locked too, the form still
 	// opens on it and `ledgerAddCheck` refuses the add in words, so falling back never writes to a locked day.
 	const wanted = defaultDate === undefined ? today : clampToRange(defaultDate, range);
-	const open = !ledgerColumn(ctx, columnKeyOf(wanted)).locked;
+	const open = !ledgerColumn(ctx, columnKeyOf(wanted, range.rules)).locked;
 	return {
 		title: "Add a transaction",
 		submitLabel: "Add transaction",
@@ -212,8 +212,9 @@ export function checkLedgerFields(
 	if (!draft.ok) problems.push(...draft.problems);
 	// A day in range can still be locked; a day already refused (not a day, out of range) says so once.
 	if (isIsoDate(request.date) && !problems.some((p) => p.field === "day")) {
-		const key = columnKeyOf(request.date);
-		if (ledgerColumn(ledgerContext(snapshot, now), key).locked) {
+		const ctx = ledgerContext(snapshot, now);
+		const key = columnKeyOf(request.date, ctx.range.rules);
+		if (ledgerColumn(ctx, key).locked) {
 			problems.push({ field: "day", message: lockedDayWords(request.date, key, verb) });
 		}
 	}
