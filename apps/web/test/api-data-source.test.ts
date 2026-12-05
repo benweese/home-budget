@@ -189,45 +189,169 @@ describe("Undo", () => {
 	});
 });
 
-describe("the Lynx Ledger (no endpoint on the Worker yet)", () => {
-	it("every ledger method rejects with a DataSourceError in plain words, and sends nothing", async () => {
-		const server = fakeServer(() => json({}));
+// Real answers, made by the mock (so the shapes are core's own): one add, one edit, one Private change, one remove.
+const ledgerMock = createMockDataSource({ as: "member", now: demoNow });
+const asked = {
+	direction: "out" as const,
+	amountText: "3.50",
+	note: "Gloom Coffee",
+	date: "2026-12-03",
+	envelopeId: "eatingout",
+	private: false,
+	requestId: "press-ledger-0001",
+};
+const added = await ledgerMock.addTransaction(asked);
+if (!added.ok) throw new Error("the mock should add");
+const editAsked = {
+	entryId: added.entryId,
+	amountText: "4.00",
+	note: "Gloom Coffee",
+	date: "2026-12-03",
+	envelopeId: "eatingout",
+	status: "charged" as const,
+	private: false,
+	requestId: "press-ledger-0002",
+};
+const edited = await ledgerMock.editTransaction(editAsked);
+if (!edited.ok) throw new Error("the mock should edit");
+const ticked = await ledgerMock.setPrivate({
+	entryId: added.entryId,
+	private: true,
+	requestId: "press-ledger-0003",
+});
+if (!ticked.ok) throw new Error("the mock should tick Private");
+const removed = await ledgerMock.removeTransaction({
+	entryId: added.entryId,
+	requestId: "press-ledger-0004",
+});
+if (!removed.ok) throw new Error("the mock should remove");
+const id = encodeURIComponent(added.entryId);
+
+describe("the Lynx Ledger", () => {
+	it("reads the snapshot from its own address", async () => {
+		const server = fakeServer(async () => json(await ledgerMock.ledgerSnapshot()));
 		const source = await server.open();
-		const asked = {
-			direction: "out" as const,
-			amountText: "1",
-			note: "x",
-			date: "2026-12-03",
-			private: false,
-			requestId: "press-ledger-0001",
+		const snapshot = await source.ledgerSnapshot();
+		expect(server.calls.map((c) => [c.method, c.path])).toEqual([["GET", "/api/snapshot/ledger"]]);
+		expect(snapshot.entryFacts.some((f) => f.entryId === added.entryId)).toBe(false);
+		expect(snapshot.ledger.entries.length).toBeGreaterThan(0);
+	});
+
+	it("sends an add as one request, and reads core's answer, a refusal in words included", async () => {
+		const server = fakeServer(() => json(added));
+		const source = await server.open();
+		expect(await source.addTransaction(asked)).toMatchObject({ ok: true, entryId: added.entryId });
+		const { requestId, ...fields } = asked;
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/ledger/transactions", body: { ...fields, requestId } },
+		]);
+		const problems = {
+			ok: false,
+			problems: [{ field: "amount", message: "Enter an amount." }],
+			firstField: "amount",
+			summary: "Nothing was added. Fix the 1 marked field and try again.",
 		};
-		const attempts = [
-			() => source.ledgerSnapshot(),
-			() => source.addTransaction(asked),
-			() => source.undoTransaction("entry-x", "press-ledger-0002"),
-			() =>
-				source.editTransaction({
-					entryId: "entry-x",
-					amountText: "1",
-					note: "x",
-					date: "2026-12-03",
-					status: "charged",
-					private: false,
-					requestId: "press-ledger-0003",
-				}),
-			() => source.setPrivate({ entryId: "entry-x", private: true, requestId: "press-ledger-0004" }),
-			() => source.removeTransaction({ entryId: "entry-x", requestId: "press-ledger-0005" }),
-			() => source.undoLedgerChange("undo-x", "press-ledger-0006"),
-		];
-		for (const attempt of attempts) {
-			const error: unknown = await attempt().then(
-				() => undefined,
-				(e: unknown) => e,
-			);
+		const refused = await fakeServer(() => json(problems)).open();
+		expect(await refused.addTransaction({ ...asked, amountText: "" })).toEqual(problems);
+	});
+
+	it("an edit and a Private change go to the entry's own address, encoded, with their request ids", async () => {
+		const server = fakeServer((call) => json(call.path.endsWith("/private") ? ticked : edited));
+		const source = await server.open();
+		expect(await source.editTransaction(editAsked)).toMatchObject({ ok: true });
+		expect(
+			await source.setPrivate({ entryId: added.entryId, private: true, requestId: "press-ledger-0003" }),
+		).toMatchObject({ ok: true });
+		const { entryId, requestId, ...fields } = editAsked;
+		expect(entryId).toBe(added.entryId);
+		expect(server.calls).toEqual([
+			{ method: "PATCH", path: `/api/ledger/transactions/${id}`, body: { ...fields, requestId } },
+			{
+				method: "PATCH",
+				path: `/api/ledger/transactions/${id}/private`,
+				body: { private: true, requestId: "press-ledger-0003" },
+			},
+		]);
+	});
+
+	it("a Private change sends the note only when there is one", async () => {
+		const server = fakeServer(() => json(ticked));
+		const source = await server.open();
+		await source.setPrivate({
+			entryId: added.entryId,
+			private: false,
+			note: "Venmo - dinner",
+			requestId: "press-ledger-0005",
+		});
+		expect(server.calls.at(0)?.body).toEqual({
+			private: false,
+			note: "Venmo - dinner",
+			requestId: "press-ledger-0005",
+		});
+	});
+
+	it("Remove, Undo of an add and Undo of a change each have their own address", async () => {
+		const server = fakeServer((call) =>
+			json(
+				call.path.endsWith("/remove")
+					? removed
+					: call.path.endsWith("/undo-add")
+						? { kind: "undone", entryId: added.entryId, movedBack: false, message: "Undone." }
+						: { kind: "undone", message: "Undone. Gloom Coffee is back." },
+			),
+		);
+		const source = await server.open();
+		expect(
+			await source.removeTransaction({ entryId: added.entryId, requestId: "press-ledger-0004" }),
+		).toMatchObject({ ok: true });
+		expect(await source.undoTransaction(added.entryId, "press-ledger-0006")).toMatchObject({
+			kind: "undone",
+		});
+		expect(await source.undoLedgerChange("undo-press-ledger-0004", "press-ledger-0007")).toMatchObject({
+			kind: "undone",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: `/api/ledger/transactions/${id}/remove`,
+				body: { requestId: "press-ledger-0004" },
+			},
+			{
+				method: "POST",
+				path: `/api/ledger/transactions/${id}/undo-add`,
+				body: { requestId: "press-ledger-0006" },
+			},
+			{
+				method: "POST",
+				path: "/api/ledger/undo/undo-press-ledger-0004",
+				body: { requestId: "press-ledger-0007" },
+			},
+		]);
+	});
+
+	it("an odd answer, a reused request id and no connection are DataSourceErrors in words", async () => {
+		const odd = await fakeServer(() => json({ ok: true })).open();
+		await expect(odd.addTransaction(asked)).rejects.toMatchObject({
+			message: "The server's answer wasn't what this page expects. Reload the page and try again.",
+		});
+		const used = await fakeServer(() =>
+			json(
+				{ error: { code: "conflict", message: "That request id was already used. Make a new request." } },
+				409,
+			),
+		).open();
+		await expect(used.editTransaction(editAsked)).rejects.toMatchObject({ status: 409, code: "conflict" });
+		const down = await fakeServer(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const attempt of [
+			() => down.ledgerSnapshot(),
+			() => down.removeTransaction({ entryId: "a", requestId: "press-ledger-0008" }),
+		]) {
+			const error: unknown = await attempt().catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(DataSourceError);
-			expect(error instanceof Error && error.message).toBe("The ledger isn't connected to the server yet.");
+			expect(error).toMatchObject({ message: "Can't reach the server right now." });
 		}
-		expect(server.calls).toEqual([]);
 	});
 });
 

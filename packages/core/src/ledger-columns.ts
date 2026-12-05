@@ -12,7 +12,14 @@
 import { bankHolidayName } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, weekday, type IsoDate } from "./dates.ts";
 import { envelopeNameFor } from "./envelopes.ts";
-import { isLocked, isLockedDay, recordBalanceOnDay, type Entry, type EntryStatus } from "./entries.ts";
+import {
+	bankBalanceOnDay,
+	isLocked,
+	isLockedDay,
+	recordBalanceOnDay,
+	type Entry,
+	type EntryStatus,
+} from "./entries.ts";
 import {
 	buildForecast,
 	FORECAST_DAYS,
@@ -341,12 +348,19 @@ export interface LedgerDay {
 }
 
 /**
- * SEAM (MR-111): the bank's end-of-day balance a locked day must match. The snapshot doesn't carry the bank's balance
- * for a day yet, so every day counts as matching; when it does, the lock needs it equal to the record's balance as well
- * as every entry being Posted and confirmed. Kept as one named function so that is the only place to change.
+ * The bank's end-of-day balance a locked day must match (MR-111): today's posted balance (the snapshot's `openingCents`)
+ * less the bank's own posted amounts dated after the day, up to today. Bank amounts are the Posted entries the bank brought in
+ * or that reconcile confirmed (the same set the Worker's own day lock uses). A day after today has no bank balance yet, so
+ * it has none here and never locks.
  */
-function bankBalanceForDayLock(endCents: number): number {
-	return endCents;
+function bankBalanceForDayLock(ctx: LedgerContext, day: IsoDate): number | undefined {
+	if (daysBetween(ctx.today, day) > 0) return undefined;
+	const { openingCents, entries } = ctx.snapshot.ledger;
+	const bankItems = entries.filter((e) => {
+		const facts = factsOf(ctx.snapshot, e.id);
+		return e.status === "posted" && (facts.source === "bank" || facts.confirmed);
+	});
+	return bankBalanceOnDay(day, ctx.today, openingCents, bankItems);
 }
 
 /** The balance at the end of `date`: the forecast's, the record's before today, none past the forecast. */
@@ -400,14 +414,16 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const endCents = balanceOn(ctx, key);
 	const cushion = snapshot.cushionCents;
 	const end = endCents === undefined ? undefined : ledgerBalance(endCents, cushion);
+	const bankCents = bankBalanceForDayLock(ctx, key);
 	const locked =
 		endCents !== undefined &&
+		bankCents !== undefined &&
 		virtual.length === 0 &&
 		!hasReserve &&
 		isLockedDay(
 			realEntries.map((e) => entryOf(e, factsFor(e))),
 			endCents,
-			bankBalanceForDayLock(endCents),
+			bankCents,
 		);
 
 	// The worst balance any day of the column ends with: a folded day can dip lower than the end of day.

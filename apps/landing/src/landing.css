@@ -1,0 +1,878 @@
+@import "@home-budget/ui-tokens/tokens.css";
+@import "@home-budget/ui-tokens/base.css";
+
+/*
+ * The landing page. Always dark, like the app, the Lynx Ledger and the demo: every colour, size and radius is a
+ * ui-tokens value, and the cards, chips, buttons, day cards and tags copy the Ledger page's own (ledger.css), so
+ * the front door and the app read as one product. No script, no motion. Sizes are in rem so text size and zoom win.
+ */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+[hidden] {
+	display: none !important;
+}
+body {
+	margin: 0;
+	min-height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	background: var(--hb-color-bg);
+	color: var(--hb-color-text);
+	font: inherit;
+	overflow-wrap: break-word;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+	margin: 0;
+}
+/* Grid and flex items may shrink below their longest word, so nothing pushes the page sideways at the largest text size. */
+:where(div, section, article, header, footer, nav, ul, ol, li, p, h1, h2, h3, dl, dt, dd, span, a) {
+	min-width: 0;
+}
+:where(h1, h2, h3, p, li, dd, dt, summary, .btn) {
+	overflow-wrap: anywhere;
+}
+/* One column that may shrink (a bare grid's single column won't go below its longest word). */
+.hero-copy,
+.demo-copy,
+.section-head,
+.verdict,
+.principle,
+.checking,
+.ledger-intro,
+.lost .copy,
+.faq details > div,
+.site-footer .wrap,
+.notice {
+	grid-template-columns: minmax(0, 1fr);
+}
+ul,
+ol {
+	padding: 0;
+	list-style: none;
+}
+img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+a {
+	color: var(--hb-color-brand);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	text-decoration-thickness: 2px;
+}
+.sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.amt {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.icon {
+	width: 1.15em;
+	height: 1.15em;
+	flex: none;
+	vertical-align: -0.2em;
+	fill: none;
+	stroke: currentColor;
+}
+.wrap {
+	width: 100%;
+	max-width: 72rem;
+	margin-inline: auto;
+	padding-inline: max(min(var(--hb-space-4), 4vw), env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+.skip {
+	position: fixed;
+	max-width: calc(100vw - 2 * var(--hb-space-2));
+	inset-inline-start: var(--hb-space-2);
+	top: -100vh;
+	z-index: 10;
+	padding: var(--hb-space-3) var(--hb-space-4);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+	font-weight: 700;
+}
+.skip:focus {
+	top: var(--hb-space-2);
+}
+
+/* ---------- header: the app's grid. Name, links, then the demo button where the login sits ---------- */
+.site-header {
+	border-bottom: 1px solid var(--hb-color-divider);
+	padding-block: var(--hb-space-3);
+}
+.bar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"name demo"
+		"links links";
+	align-items: center;
+	gap: var(--hb-space-1) var(--hb-space-4);
+}
+.app-name {
+	grid-area: name;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-3);
+	min-height: var(--hb-target-min);
+	color: var(--hb-color-text);
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+.app-name img {
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: var(--hb-radius-control);
+}
+.bar nav {
+	grid-area: links;
+}
+.bar nav ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-2);
+}
+.bar nav a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-2);
+	color: var(--hb-color-text);
+	font-weight: 700;
+	text-decoration: none;
+	border-radius: var(--hb-radius-control);
+}
+.bar nav a:hover {
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.25em;
+}
+.bar .btn {
+	grid-area: demo;
+}
+@media (min-width: 52rem) {
+	.bar {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas: "name links demo";
+		gap: var(--hb-space-2) var(--hb-space-5);
+	}
+	.bar nav {
+		justify-self: start;
+	}
+}
+
+/* ---------- buttons: the app's .hb-button ---------- */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--hb-space-2);
+	max-width: 100%;
+	min-height: var(--hb-target-min);
+	min-width: var(--hb-target-min);
+	padding: var(--hb-space-2) var(--hb-space-4);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+	font: inherit;
+	font-weight: 700;
+	text-decoration: none;
+}
+.btn:hover {
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+}
+.btn.secondary {
+	background: transparent;
+	color: var(--hb-color-brand);
+}
+.btn.big {
+	padding-inline: var(--hb-space-5);
+	font-size: var(--hb-text-lg);
+}
+.cta-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+}
+
+/* ---------- sections ---------- */
+section {
+	padding-block: clamp(2.5rem, 7vw, 4rem);
+}
+.section-head {
+	display: grid;
+	gap: var(--hb-space-2);
+	max-width: 42rem;
+	margin-bottom: var(--hb-space-5);
+}
+.eyebrow {
+	color: var(--hb-color-brand);
+	font-weight: 700;
+}
+h1 {
+	font-size: clamp(2.25rem, 7vw, 3.75rem);
+	line-height: 1.08;
+	font-weight: 800;
+	letter-spacing: -0.015em;
+}
+h2 {
+	font-size: clamp(1.625rem, 4.5vw, 2.375rem);
+	line-height: 1.15;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+h3 {
+	font-size: var(--hb-text-lg);
+	line-height: 1.25;
+	font-weight: 700;
+}
+.lede {
+	max-width: 38rem;
+	font-size: clamp(1.125rem, 2.6vw, 1.375rem);
+	line-height: 1.5;
+}
+.card {
+	background: var(--hb-color-surface-raised);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	padding: min(var(--hb-space-4), 4vw);
+}
+.band {
+	background: var(--hb-color-surface-raised);
+	border-block: 1px solid var(--hb-color-divider);
+}
+.band .card {
+	background: var(--hb-color-bg);
+}
+
+/* ---------- hero ---------- */
+.hero {
+	padding-block: clamp(2rem, 6vw, 3.5rem);
+}
+.hero-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-6);
+	align-items: center;
+}
+.hero-copy {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.notice {
+	display: flex;
+	gap: var(--hb-space-2);
+	align-items: flex-start;
+	max-width: 38rem;
+	padding: var(--hb-space-3) var(--hb-space-4);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+}
+.notice .icon {
+	margin-top: 0.2em;
+	color: var(--hb-color-brand);
+}
+.art {
+	display: grid;
+	place-items: center;
+	padding: var(--hb-space-4);
+	background: var(--hb-color-surface-raised);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+}
+.hero .art img {
+	width: min(100%, 26rem);
+}
+@media (min-width: 52rem) {
+	.hero-grid {
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+		gap: var(--hb-space-7);
+	}
+}
+
+/* ---------- the answers: the app's answer cards ---------- */
+.verdicts {
+	display: grid;
+	gap: var(--hb-space-3);
+	grid-template-columns: minmax(0, 1fr);
+}
+.verdict {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+	border-width: 2px;
+}
+.verdict h3 {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	font-size: var(--hb-text-xl);
+}
+.verdict .icon {
+	width: 1.4em;
+	height: 1.4em;
+}
+.verdict .asked {
+	color: var(--hb-color-text-muted);
+}
+.verdict .asked strong {
+	color: var(--hb-color-text);
+}
+.verdict.yes {
+	border-color: var(--hb-color-good);
+}
+.verdict.yes h3 {
+	color: var(--hb-color-good);
+}
+.verdict.ask {
+	border-color: var(--hb-color-tight);
+}
+.verdict.ask h3 {
+	color: var(--hb-color-tight);
+}
+.verdict.no {
+	border-color: var(--hb-color-bad);
+}
+.verdict.no h3 {
+	color: var(--hb-color-bad);
+}
+.verdict dl {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+.verdict dd {
+	margin-block-end: var(--hb-space-2);
+}
+.verdict dt {
+	color: var(--hb-color-text-muted);
+}
+@media (min-width: 52rem) {
+	.verdicts {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+.steps {
+	display: grid;
+	gap: var(--hb-space-3);
+	margin-top: var(--hb-space-5);
+	counter-reset: step;
+}
+.steps li {
+	display: grid;
+	grid-template-columns: 2.75rem minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-items: start;
+	counter-increment: step;
+}
+.steps li::before {
+	content: counter(step);
+	display: grid;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	border-radius: 50%;
+	background: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+	font-weight: 800;
+	font-size: var(--hb-text-lg);
+}
+.steps strong {
+	display: block;
+	font-size: 1.125rem;
+}
+@media (min-width: 52rem) {
+	.steps {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* ---------- the ledger sample: day cards, tags, chips, as on the Lynx Ledger page ---------- */
+.ledger-intro {
+	display: grid;
+	gap: var(--hb-space-4);
+	margin-bottom: var(--hb-space-5);
+}
+.ledger-intro .section-head {
+	margin-bottom: 0;
+}
+.bullets {
+	display: grid;
+	gap: var(--hb-space-3);
+	max-width: 42rem;
+}
+.bullets li {
+	display: grid;
+	grid-template-columns: 1.4rem minmax(0, 1fr);
+	gap: var(--hb-space-2);
+}
+.bullets .icon {
+	margin-top: 0.25em;
+	color: var(--hb-color-brand);
+}
+.checking {
+	display: grid;
+	gap: var(--hb-space-1);
+	margin-bottom: var(--hb-space-3);
+}
+.checking .label {
+	color: var(--hb-color-text-muted);
+}
+.checking .big {
+	font-size: var(--hb-text-3xl);
+	font-weight: 800;
+	line-height: 1.1;
+}
+.tone {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+}
+.tone.good {
+	color: var(--hb-color-good);
+}
+.checking .small strong {
+	color: var(--hb-color-text);
+}
+.checking .small {
+	color: var(--hb-color-text-muted);
+}
+.days {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-items: start;
+}
+.day {
+	min-width: 0;
+	background: var(--hb-color-surface-raised);
+	border: 2px solid var(--hb-color-divider);
+	border-radius: var(--hb-radius-card);
+	overflow-wrap: break-word;
+}
+.day.today {
+	border-color: var(--hb-color-brand);
+}
+.day h3 {
+	font-size: var(--hb-text-xl);
+	line-height: 1.2;
+}
+.day-top,
+.eod {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	align-content: start;
+	padding: min(var(--hb-space-3), 3vw) min(var(--hb-space-3), 3vw) 0;
+}
+.eod {
+	padding-bottom: min(var(--hb-space-3), 3vw);
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+}
+.tag {
+	display: inline-flex;
+	gap: var(--hb-space-1);
+	align-items: baseline;
+	padding: 0.1rem var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-pill);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+}
+.tag.is-today {
+	background: var(--hb-color-brand);
+	border-color: var(--hb-color-brand);
+	color: var(--hb-color-on-brand);
+}
+.eod-label {
+	color: var(--hb-color-text-muted);
+}
+.eod-amount {
+	font-size: var(--hb-text-2xl);
+	font-weight: 700;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+.inout {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.inout .in {
+	color: var(--hb-color-good);
+	font-weight: 700;
+}
+.inout .out {
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+.entries {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: min(var(--hb-space-3), 3vw);
+}
+.entry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	padding: min(var(--hb-space-2), 2vw) min(var(--hb-space-3), 3vw);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-bg);
+}
+.entry.dashed {
+	border-style: dashed;
+}
+.entry-l1 {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--hb-space-1) var(--hb-space-3);
+	font-weight: 700;
+}
+.entry-l1 .amt.out {
+	color: var(--hb-color-bad);
+}
+.entry-l1 .amt.in {
+	color: var(--hb-color-good);
+}
+.entry-l2 {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+}
+.chip {
+	display: inline-flex;
+	gap: var(--hb-space-1);
+	align-items: baseline;
+	max-width: 100%;
+	padding: 0.1rem var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	font-size: var(--hb-text-sm);
+	overflow-wrap: anywhere;
+}
+.chip.status {
+	font-weight: 700;
+}
+.chip .icon {
+	align-self: center;
+}
+@media (min-width: 40rem) {
+	.days {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (min-width: 64rem) {
+	.days {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+.sample-note {
+	margin-top: var(--hb-space-3);
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.envs {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin-top: var(--hb-space-3);
+	/* Rem-based, so a bigger text size gets fewer columns. */
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+.env {
+	display: grid;
+	gap: 0.05rem;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-bg);
+}
+.env b {
+	font-size: 1.0625rem;
+}
+.env .left {
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+	line-height: 1.2;
+}
+.env .sub {
+	color: var(--hb-color-text-muted);
+}
+
+.env-card {
+	margin-top: var(--hb-space-3);
+}
+.env-card h3 {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.env-card h3 span {
+	color: var(--hb-color-text-muted);
+	font-size: 0.9375rem;
+	font-weight: 400;
+}
+
+/* ---------- principles ---------- */
+.grid4 {
+	display: grid;
+	gap: var(--hb-space-3);
+	grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 40rem) {
+	.grid4 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (min-width: 64rem) {
+	.grid4 {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+.principle {
+	display: grid;
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.principle .badge {
+	display: grid;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-brand);
+}
+.principle .badge .icon {
+	width: 1.5rem;
+	height: 1.5rem;
+}
+
+/* ---------- demo ---------- */
+.demo {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-5);
+	align-items: center;
+}
+.demo-copy {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.demo-art img {
+	width: min(100%, 15rem);
+}
+.demo ol {
+	display: grid;
+	gap: var(--hb-space-2);
+	list-style: decimal;
+	padding-inline-start: 1.4rem;
+}
+.demo li::marker {
+	color: var(--hb-color-brand);
+	font-weight: 800;
+}
+@media (min-width: 52rem) {
+	.demo {
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
+		gap: var(--hb-space-7);
+	}
+}
+
+/* ---------- questions: native details, no script ---------- */
+.faq {
+	display: grid;
+	gap: var(--hb-space-2);
+	max-width: 48rem;
+}
+.faq details {
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-bg);
+}
+.faq summary {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-3);
+	min-height: var(--hb-target-min);
+	padding: var(--hb-space-2) min(var(--hb-space-4), 4vw);
+	font-weight: 700;
+	font-size: 1.0625rem;
+	cursor: pointer;
+	list-style: none;
+}
+.faq summary::-webkit-details-marker {
+	display: none;
+}
+.faq summary::before {
+	content: "";
+	flex: none;
+	width: 0.6rem;
+	height: 0.6rem;
+	margin-inline: 0.2rem 0.1rem;
+	border-inline-end: 3px solid currentColor;
+	border-block-end: 3px solid currentColor;
+	transform: rotate(-45deg);
+}
+.faq details[open] summary::before {
+	transform: rotate(45deg);
+}
+.faq details > div {
+	display: grid;
+	gap: var(--hb-space-2);
+	padding: 0 min(var(--hb-space-4), 4vw) min(var(--hb-space-4), 4vw);
+}
+
+/* ---------- 404 ---------- */
+.lost {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-5);
+	align-items: center;
+	padding-block: clamp(2rem, 6vw, 4rem);
+}
+.lost .copy {
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+}
+.lost img {
+	width: min(100%, 14rem);
+}
+@media (min-width: 40rem) {
+	.lost {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--hb-space-7);
+	}
+}
+
+/* ---------- footer: like the app's ---------- */
+.site-footer {
+	margin-top: auto;
+	border-top: 1px solid var(--hb-color-divider);
+	padding-block: var(--hb-space-5) var(--hb-space-7);
+	color: var(--hb-color-text-muted);
+}
+.site-footer .wrap {
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.site-footer ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--hb-space-2);
+}
+.site-footer li a {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-1);
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-2);
+}
+.foot-brand {
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-3);
+	color: var(--hb-color-text);
+	font-weight: 700;
+	font-size: 1.125rem;
+}
+.foot-brand img {
+	width: 2rem;
+	height: 2rem;
+	border-radius: var(--hb-radius-control);
+}
+
+/* ---------- reader settings ---------- */
+.home-main {
+	flex: 1;
+}
+@media (forced-colors: active) {
+	.btn,
+	.card,
+	.env,
+	.entry,
+	.chip,
+	.tag,
+	.notice,
+	.art,
+	.day,
+	.faq details {
+		border-color: CanvasText;
+	}
+	.tag.is-today,
+	.steps li::before {
+		forced-color-adjust: none;
+		background: Canvas;
+		color: CanvasText;
+		border: 2px solid CanvasText;
+	}
+	.verdict.yes,
+	.verdict.ask,
+	.verdict.no {
+		border-color: CanvasText;
+	}
+	.day.today {
+		border-width: 4px;
+	}
+	.btn:not(.secondary) {
+		forced-color-adjust: none;
+		background: ButtonFace;
+		color: ButtonText;
+		border-color: ButtonText;
+	}
+}
+
+/* The icon sprite is drawn once and hidden (an attribute would be an inline style, which the page's CSP refuses). */
+.sprite {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
+
+/* Big amounts may break at the largest text sizes rather than run off the screen. */
+.eod-amount.amt,
+.checking .big,
+.env .left,
+.env .sub,
+.entry-l1 .amt {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}

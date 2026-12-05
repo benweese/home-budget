@@ -1,5 +1,8 @@
-/* The admin's dashboard. Mobile first: one column in reading order; from 56rem a two-column grid whose order is still
-   the reading order. Colours, sizes and spacing come from the tokens. */
+/* The admin's dashboard, in the Lynx Ledger prototype's look. Mobile first: one column in reading order; from 56rem
+   a two-column grid whose order is still the reading order: the verdict, the status card, At a glance, the chart, the
+   envelopes and Add a charge each take a full row, and Savings and Owed to family share one. Every box is the shared
+   outlined `.card` (app.css), except the verdict, which keeps its coloured left bar. Colours, sizes and spacing come
+   from the tokens. */
 
 .dash {
 	grid-column: 1 / -1;
@@ -8,13 +11,15 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 }
-/* The page title is a single long word: capped by the width (14vw) so it stays whole at the largest text; it still
-   follows the reader's text size up to about 225% on a phone. */
-.dash > .page-title {
-	font-size: min(var(--hb-text-xl), 14vw);
-}
 .dash > * {
 	min-width: 0;
+}
+/* The dashboard's title is a single long word: on a phone it is capped by the width (14vw) so it stays whole at the
+   largest text, and still follows the reader's text size up to about 225%. From 60rem the shared 2rem applies. */
+@media (max-width: 59.9375rem) {
+	.dash > .page-title {
+		font-size: min(var(--hb-text-xl), 14vw);
+	}
 }
 .dash-grid-widgets {
 	display: grid;
@@ -43,13 +48,32 @@
 	}
 	.dash-w--verdict,
 	.dash-w--job-health,
-	.dash-w--needs-note,
 	.dash-w--tiles,
-	.dash-w--chart {
+	.dash-w--chart,
+	.dash-w--envelopes,
+	.dash-w--add-charge {
 		grid-column: 1 / -1;
 	}
 }
+/* The verdict sits one step lighter than the cards, as in the prototype (its left bar and words keep their tone). */
+.dash-w--verdict .hb-answer {
+	background: var(--hb-color-surface-inner);
+}
+/* Savings and Owed to family are the same height side by side, whatever their words. */
+.dash-w--savings > .card,
+.dash-w--owed-to-family > .card {
+	box-sizing: border-box;
+	height: 100%;
+}
 
+/* The status card: the bank line (with the Reconcile button) and, under it, the note line. */
+.dash-status {
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.dash-status > * {
+	min-width: 0;
+}
 /* Job health: the line and the Reconcile link. */
 .dash-health {
 	display: flex;
@@ -81,14 +105,15 @@
 	color: var(--hb-color-brand);
 }
 
-/* Tiles: two across on a phone, four from 56rem, one at the largest text. */
-.dash-asof {
+/* At a glance: one outlined card (the shared .card) holding the raised tiles: two across on a phone, four from 56rem,
+   one at the largest text. */
+.dash-glance .dash-asof {
 	margin: 0 0 var(--hb-space-2);
 	color: var(--hb-color-text-muted);
 }
 .dash-tiles {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
 	gap: var(--hb-space-3);
 	margin: 0;
 }
@@ -98,12 +123,13 @@
 	}
 }
 .dash-tile {
-	background: var(--hb-color-surface-raised);
+	background: var(--hb-color-surface-inner);
 	border-radius: var(--hb-radius-card);
 	padding: var(--hb-gutter-s, var(--hb-space-3));
 	min-width: 0;
 	overflow-wrap: break-word;
-	hyphens: auto;
+	/* "Locked until ..." stays whole; only a word wider than the tile breaks. */
+	hyphens: manual;
 }
 .dash-tile dt {
 	color: var(--hb-color-text-muted);

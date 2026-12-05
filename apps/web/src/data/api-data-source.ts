@@ -22,6 +22,11 @@ import {
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
+	ledgerAddAnswerSchema,
+	ledgerChangeUndoAnswerSchema,
+	ledgerEditAnswerSchema,
+	ledgerRemoveAnswerSchema,
+	ledgerSnapshotSchema,
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
@@ -63,22 +68,20 @@ import {
 	type AddChargeRequest,
 	type AddEntryRequest,
 	type AddEntryResult,
+	type AddTransactionRequest,
 	type AddTransactionResult,
+	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
+	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
+	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
 	type DataSource,
 	type Session,
 	type Snapshot,
 } from "./data-source.ts";
-
-/**
- * What the Lynx Ledger's methods say until the Worker has a ledger endpoint (a later change): the page shows it with a
- * Try again button. Nothing is sent.
- */
-export const LEDGER_NOT_CONNECTED = "The ledger isn't connected to the server yet.";
 
 export interface ApiSourceOptions {
 	/** Where the API is. Default: this page's own address (a relative `/api/...`). */
@@ -257,24 +260,93 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await client.api.snapshot.dashboard.$get({ query: {} }), dashboardSnapshotSchema),
 			),
 
-		ledgerSnapshot: (): Promise<LedgerSnapshot> => Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		ledgerSnapshot: (): Promise<LedgerSnapshot> =>
+			call(async () => parsed(await client.api.snapshot.ledger.$get({ query: {} }), ledgerSnapshotSchema)),
 
-		addTransaction: (): Promise<AddTransactionResult> =>
-			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		addTransaction: (request: AddTransactionRequest): Promise<AddTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions.$post({
+						json: {
+							direction: request.direction,
+							amountText: request.amountText,
+							note: request.note,
+							date: request.date,
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+							private: request.private,
+							requestId: request.requestId,
+						},
+					}),
+					ledgerAddAnswerSchema,
+				),
+			),
 
-		undoTransaction: (): Promise<UndoResult> => Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		undoTransaction: (entryId: string, requestId: string): Promise<UndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"]["undo-add"].$post({
+						param: { id: encodeURIComponent(entryId) },
+						json: { requestId },
+					}),
+					undoResultSchema,
+				),
+			),
 
-		editTransaction: (): Promise<EditTransactionResult> =>
-			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		editTransaction: (request: EditTransactionRequest): Promise<EditTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"].$patch({
+						param: { id: encodeURIComponent(request.entryId) },
+						json: {
+							amountText: request.amountText,
+							note: request.note,
+							date: request.date,
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+							status: request.status,
+							private: request.private,
+							requestId: request.requestId,
+						},
+					}),
+					ledgerEditAnswerSchema,
+				),
+			),
 
-		setPrivate: (): Promise<EditTransactionResult> =>
-			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		setPrivate: (request: SetPrivateRequest): Promise<EditTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"].private.$patch({
+						param: { id: encodeURIComponent(request.entryId) },
+						json: {
+							private: request.private,
+							...(request.note === undefined ? {} : { note: request.note }),
+							requestId: request.requestId,
+						},
+					}),
+					ledgerEditAnswerSchema,
+				),
+			),
 
-		removeTransaction: (): Promise<RemoveTransactionResult> =>
-			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		removeTransaction: (request: RemoveTransactionRequest): Promise<RemoveTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.transactions[":id"].remove.$post({
+						param: { id: encodeURIComponent(request.entryId) },
+						json: { requestId: request.requestId },
+					}),
+					ledgerRemoveAnswerSchema,
+				),
+			),
 
-		undoLedgerChange: (): Promise<LedgerChangeUndoResult> =>
-			Promise.reject(new DataSourceError(LEDGER_NOT_CONNECTED)),
+		undoLedgerChange: (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.undo[":id"].$post({
+						param: { id: encodeURIComponent(undoId) },
+						json: { requestId },
+					}),
+					ledgerChangeUndoAnswerSchema,
+				),
+			),
 
 		addEntry: (request: AddEntryRequest): Promise<AddEntryResult> =>
 			call(async () =>

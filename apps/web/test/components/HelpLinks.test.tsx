@@ -58,12 +58,12 @@ test("in the app: Help from Partner's page opens Help with the admin's name, Eme
 	mount(<App />);
 	await page.getByRole("link", { name: "Help", exact: true }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Help" })).toBeVisible();
-	await expect.poll(() => document.title).toBe("Help – Budget Ben");
+	await expect.poll(() => document.title).toBe("Help – Budget Bob");
 	expect(location.pathname).toBe("/help");
 	await expect.element(page.getByRole("link", { name: "Text Gomez" }).first()).toBeVisible();
 	await page.getByRole("navigation", { name: "More help" }).getByRole("link", { name: "Emergency" }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Emergency" })).toBeVisible();
-	await expect.poll(() => document.title).toBe("Emergency – Budget Ben");
+	await expect.poll(() => document.title).toBe("Emergency – Budget Bob");
 	await page.getByRole("link", { name: "Back to Can I spend this?" }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Can I spend this?" })).toBeVisible();
 });

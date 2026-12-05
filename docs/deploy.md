@@ -196,6 +196,11 @@ the placeholders they are: type your own values on your own computer.
 
 14. Check the deployed site from the outside, as a stranger. See the next section.
 
+15. Real data (production only, never the demo): the checked local import goes up as one SQL file that you load with your
+    own commands. Migrate the database first (step 7 with the production config), then follow
+    [Loading it into the real app](./import#loading-it-into-the-real-app). Use a production config for it (`--mode
+production`): the steps above are the demo's, and the demo's database must never get real data.
+
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
 
@@ -321,6 +326,49 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 - It does not hide the source: the repository is public and the built files carry source maps.
 - Search engines may index it (no `noindex` is sent, except on `/gallery`). To stop that, add `X-Robots-Tag: noindex` to `/*` in
   `apps/web/public/_headers` (the production app is behind Access anyway).
+
+## Landing page
+
+The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is two static pages, the front door and a 404, with no script
+and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
+holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
+
+Use `<demo address>` for the demo's address and `<bare domain>` for your domain. Run these on your own computer, from the
+repository root.
+
+1. Build it with the demo's address. The page links to the demo, and a public repository can't carry that address, so the
+   deploy build refuses to run without it:
+
+   ```sh
+   VITE_DEMO_URL=<demo address> npm run landing:build:deploy
+   ```
+
+   The address is `https://` plus a host, nothing after it. A plain `npm run landing:build` uses a placeholder and is for checking only.
+
+2. Check it as a stranger would get it (starts `wrangler dev` on port 8797, or `LANDING_A11Y_PORT`):
+
+   ```sh
+   npm run landing:a11y
+   ```
+
+3. Deploy it. Wrangler is installed in the worker workspace only, so this runs it from there, against the landing config:
+
+   ```sh
+   npm run landing:deploy
+   ```
+
+4. Put the domains on the Worker, in the Cloudflare dashboard: Workers & Pages, `budget-bob-landing`, Domains, add a custom
+   domain for `<bare domain>` and another for `www.<bare domain>`. Cloudflare adds the DNS records itself. If the bare
+   domain has an old redirect to the app (a redirect rule or a Bulk Redirect), remove it first, or it will win.
+
+5. The Worker also answers on its `workers.dev` address (`workers_dev` is on in the config). Once both domains work, set `workers_dev` to `false` in `apps/landing/wrangler.jsonc` and deploy again if you want one address only.
+
+6. Look at both addresses in a private window. Both should show the page, an address that isn't there should show the 404
+   page with a 404 status, and `/api/health` should be a 404.
+
+Nothing here has been run against a real account: `wrangler dev` serves the files, the config is read by Wrangler, and
+the custom domains on a bare domain are **unconfirmed**. The page says "Early days, built for one household" in words; when
+that stops being true, change it with the FAQ and the plan.
 
 ## Check the deployed site
 

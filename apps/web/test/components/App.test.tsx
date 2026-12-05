@@ -21,7 +21,7 @@ test("/ sends a member to Partner's page, replacing the entry and keeping the mo
 	expect(location.pathname).toBe("/spend");
 	expect(location.search).toBe("?as=member");
 	await expect.element(page.getByRole("heading", { level: 1, name: "Can I spend this?" })).toBeVisible();
-	await expect.poll(() => document.title).toBe("Can I spend this? – Budget Ben");
+	await expect.poll(() => document.title).toBe("Can I spend this? – Budget Bob");
 });
 
 test("everyone lands on Partner's page; the admin reaches the dashboard from the Menu", () => {
@@ -41,8 +41,22 @@ test("the shell has the skip link, the app name, one main, a footer and the conn
 	const root = mount(<App />);
 	await expect.element(page.getByRole("link", { name: "Skip to main content" })).toBeInTheDocument();
 	expect(root.querySelectorAll("main").length).toBe(1);
-	expect(root.querySelector("header .app-name")?.textContent).toBe("Budget Ben");
+	expect(root.querySelector("header .app-name")?.textContent).toBe("Budget Bob");
 	expect(root.querySelector("footer [data-api-status]")).not.toBeNull();
+});
+
+test("the header shows the brand mark before the name: decoration only, so no alt text and hidden from a screen reader", async () => {
+	history.replaceState(null, "", "/spend");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.element(page.getByRole("link", { name: "Skip to main content" })).toBeInTheDocument();
+	const brand = root.querySelector("header .site-brand");
+	const mark = brand?.querySelector("img");
+	expect(mark?.getAttribute("src")).toBe("/icons/budget-bob-icon-192.png");
+	expect(mark?.getAttribute("alt")).toBe("");
+	expect(mark?.getAttribute("aria-hidden")).toBe("true");
+	expect(brand?.firstElementChild).toBe(mark);
+	expect(brand?.querySelector(".app-name")?.textContent).toBe("Budget Bob");
 });
 
 test("an unknown address says so in words and offers the way home", async () => {
@@ -51,7 +65,7 @@ test("an unknown address says so in words and offers the way home", async () => 
 	mount(<App />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 	await expect.element(page.getByRole("link", { name: "Go to the home page" })).toHaveAttribute("href", "/");
-	await expect.poll(() => document.title).toBe("Page not found – Budget Ben");
+	await expect.poll(() => document.title).toBe("Page not found – Budget Bob");
 });
 
 test("navigate switches the page without a reload, and Back goes to the last path", async () => {
@@ -114,13 +128,13 @@ test("the demo header says who is logged in: a button with the written name firs
 	expect(root.querySelector(".site-header .signed-in")).toBeNull();
 });
 
-test("the header's order: the app name, the Menu button, then who is using the app", async () => {
+test("the header's order: the brand and app name, the Menu button, then who is using the app", async () => {
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.poll(() => root.querySelector(".site-header .site-person button") !== null).toBe(true);
 	const order = [...root.querySelectorAll(".site-header > *")].map((el) => el.className);
-	expect(order).toEqual(["app-name", "site-nav", "site-person"]);
+	expect(order).toEqual(["site-brand", "site-nav", "site-person"]);
 });
 
 test("on the real app (no demo) the same slot is the 'Signed in as <name>' line: the name, with the avatar beside it", () => {
@@ -151,5 +165,5 @@ test("when the name can't be read the slot says so quietly, in the demo and on t
 test("while the name is still loading on the real app the header has no empty person box (no empty grid row on a phone)", () => {
 	const root = mount(<SiteHeader links={[]} person={undefined} failed={false} demo={false} />);
 	expect(root.querySelector(".site-person")).toBeNull();
-	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["app-name"]);
+	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["site-brand"]);
 });

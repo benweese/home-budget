@@ -94,6 +94,14 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
 	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
 	{ method: "POST", path: "/api/entries/:id/undo", access: "any" },
+	// The Lynx Ledger: its snapshot and its writes (add, edit, Private, remove, Undo). Member and Admin; see routes/ledger.ts.
+	{ method: "GET", path: "/api/snapshot/ledger", access: "any" },
+	{ method: "POST", path: "/api/ledger/transactions", access: "any" },
+	{ method: "PATCH", path: "/api/ledger/transactions/:id", access: "any" },
+	{ method: "PATCH", path: "/api/ledger/transactions/:id/private", access: "any" },
+	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
+	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
+	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.

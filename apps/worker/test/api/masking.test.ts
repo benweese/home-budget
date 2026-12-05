@@ -187,7 +187,7 @@ describe("privacyFor", () => {
 		createdBy,
 		builtIn: false,
 	});
-	const household: Pick<Household, "everyEnvelope" | "settingRows"> = {
+	const household: Pick<Household, "everyEnvelope" | "settingRows" | "entries"> = {
 		settingRows: [
 			{
 				key: "tag_aliases",
@@ -203,6 +203,7 @@ describe("privacyFor", () => {
 			envelope("c", "mine", "me", true),
 			envelope("d", "gift2", "x", true),
 		],
+		entries: [],
 	};
 	const privacy = privacyFor(household, { id: "me", name: "Me", role: "member" });
 	const mask = privacy.note;

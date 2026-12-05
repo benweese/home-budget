@@ -42,15 +42,16 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### The plan and the ledger
 
-| Table                     | What it holds                                                                                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                    |
-| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                  |
-| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                               |
-| `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                |
-| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did. |
-| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                             |
-| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                  |
+| Table                     | What it holds                                                                                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                                            |
+| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                                          |
+| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                                                       |
+| `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                                        |
+| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did, and who ticked Private. |
+| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                                                     |
+| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                                          |
+| `ledger_work`             | The Lynx Ledger's short-lived working rows: the answer a request got (so a retry writes once) and the copy an Undo needs. Wiped after 30 minutes.                                  |
 
 ### Matching words
 
@@ -84,10 +85,10 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 Rows are archived (they get an `archived_at` time), never removed.
 
-- Database triggers refuse a `DELETE` on every history table, and `audit_log` and `pull_log` refuse `UPDATE` too.
+- Database triggers refuse a `DELETE` on every history table (one exception: the Lynx Ledger's Remove really deletes a Planned or Charged entry the bank has not confirmed), and `audit_log` and `pull_log` refuse `UPDATE` too.
 - A second set of triggers refuses an `INSERT` that would replace a row, because SQLite's replace deletes the old row
   without a trace. A row's id (and a setting's key and day) never changes.
-- Only `settings` and `job_health` may be replaced on purpose. `entry_parts` and `roll_state` are working data and can
+- Only `settings` and `job_health` may be replaced on purpose. `entry_parts`, `roll_state` and `ledger_work` are working data and can
   be deleted. The Worker's own code never uses replace or upsert, and a test checks its source for them.
 - Triggers stop a stray query. They do not stop someone who has the right to change the database's structure.
 

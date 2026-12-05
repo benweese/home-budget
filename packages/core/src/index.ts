@@ -103,6 +103,7 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export { SNAPSHOT_BACK_DAYS, entriesForSnapshot, snapshotCutoff } from "./snapshot-window.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,
@@ -601,6 +602,9 @@ export {
 	ledgerPrivateCheck,
 	ledgerRemoveCheck,
 	LEDGER_AUDIT_NOTES,
+	LEDGER_UNDO_GONE,
+	LEDGER_UNDO_STALE,
+	LEDGER_UNDONE_MESSAGE,
 	NOT_THERE,
 	REMOVE_LABEL,
 	REMOVE_LOCKED,

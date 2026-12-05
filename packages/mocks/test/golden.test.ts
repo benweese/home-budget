@@ -1334,7 +1334,7 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 
 	rule(
 		"MR-111",
-		"Dec 1 and Thanksgiving's Friday are posted and locked; Nov 30 is not (a hand-set Posted)",
+		"Dec 1 and Thanksgiving's Friday are posted and locked; Nov 30 is not (Awaiting the bank)",
 		() => {
 			const v = ledgerView(gomez, demoNow, d("2026-11-27"));
 			expect(column(v, "2026-11-27").locked).toBe(true);
