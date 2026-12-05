@@ -563,3 +563,4 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 });
 
 export * from "./simplefin-wire.ts";
+export * from "./aliases-wire.ts";
