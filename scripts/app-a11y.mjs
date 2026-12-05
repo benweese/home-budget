@@ -647,7 +647,7 @@ interactions.push(
 	},
 );
 
-// Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, the Member's view, and the menu.
+// Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
 	(...steps) =>
@@ -711,8 +711,55 @@ interactions.push(
 	{
 		name: "envelopes: Reopen a closed envelope",
 		path: ENVELOPES,
-		run: onEnvelopes(press("Reopen Halloween 2026"), (p) =>
-			p.getByText("Reopened Halloween 2026.").waitFor({ timeout: 5_000 }),
+		run: onEnvelopes(press("Reopen Science fair"), (p) =>
+			p.getByText("Reopened Science fair.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's Add money form open",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(press("Add money to Uncle Fester's gift"), (p) =>
+			p.getByRole("heading", { name: "Add money to Uncle Fester's gift" }).waitFor(),
+		),
+	},
+	{
+		name: "envelopes: a fund's blank deposit saved (the mistake on its field)",
+		path: ENVELOPES,
+		run: onEnvelopes(press("Add money to Uncle Fester's gift"), press("Save deposit"), (p) =>
+			p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's deposit saved",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(
+			press("Add money to Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("40"),
+			press("Save deposit"),
+			(p) => p.getByText("Added money to Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a check back over what the fund holds is refused on its field",
+		path: ENVELOPES,
+		run: onEnvelopes(
+			press("Give money back from Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("999"),
+			press("Save check back"),
+			(p) =>
+				p.getByText("The fund holds only $250.00. Give back that much or less.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's check back saved",
+		path: ENVELOPES,
+		run: onEnvelopes(
+			press("Give money back from Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("50"),
+			press("Save check back"),
+			(p) => p.getByText("Recorded a check back from Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
