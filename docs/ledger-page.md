@@ -92,7 +92,7 @@ day). It can still sit on a different day than the bank posted it (older data, a
 When the bank posted it on a day that is neither the day it sits on nor the column it is folded into, the entry says so
 in words: "Posted Wed Dec 2", and so do the read-only facts of its form (a locked or
 someone else's Private entry): "Bank posted it: Wed Dec 2". An open form shows no such line. Typed entries never have it;
-Private entries keep it (a date only). It changes no balance, lock or placement. Try Pick a day Nov 27 on the demo.
+Private entries keep it (a date only). It changes no balance, lock or placement. The server already stores the bank's posted day on an entry the bank posts (the entry's `postedOn`, kept by reconcile), so the ledger endpoint, when it exists, fills this fact from it. Try Pick a day Nov 27 on the demo.
 
 A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
 
