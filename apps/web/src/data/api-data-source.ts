@@ -173,6 +173,9 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 	};
 }
 
+/** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
+export const SIGN_OUT_URL = "/cdn-cgi/access/logout";
+
 /**
  * Makes the data source for this page load: asks `/api/me` once (who is signed in, and the server's moment), so a
  * login that doesn't work fails here, in words, before any page tries to draw.
@@ -229,6 +232,8 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
 		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
+		// The local test setup signs in with a stub token and has no Access to log out of.
+		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
 
 	return {
