@@ -97,6 +97,10 @@ test("Shift with the up or down arrow on a button moves the card too, once howev
 	await vi.waitFor(() => {
 		expect(cardsOf(root)).toEqual(before);
 	});
+	// Focus stays on the button that had it, not the one for the direction pressed.
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("aria-label")).toBe("Move up, Balance chart");
+	});
 	// A key held down repeats: only the first press counts.
 	const target = barOf(root, "chart").querySelector("button");
 	target?.dispatchEvent(

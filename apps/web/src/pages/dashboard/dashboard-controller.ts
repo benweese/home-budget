@@ -75,9 +75,30 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	let confirmed: readonly string[] = [];
 	let saving: Promise<void> = Promise.resolve();
 	let epoch = 0;
+	/** The order still being saved (the newest), while any save is queued or out; a read that comes back meanwhile keeps it. */
+	let pending: readonly MovableWidgetId[] | undefined;
+	let inFlight = 0;
+	/** Counts the moves made, so a read can tell whether one happened while it was out. */
+	let moves = 0;
+	/** Whether the status line holds a failure (Done rearranging leaves that one up). */
+	let sayIsFailure = false;
 
 	const readNow = async (): Promise<{ snapshot: DashboardSnapshot; home: DashboardHome }> => {
 		const snapshot = await source.dashboardSnapshot();
+		return { snapshot, home: dashboardHome(snapshot, source.now()) };
+	};
+
+	/**
+	 * What a read brings: the server's order, unless the person moved a card while it was out or a save is still going: then
+	 * the read may have been answered before that save landed, so the screen keeps the order the saves have reached (the
+	 * newest one still going, else the last the server confirmed) and leaves `confirmed` for the saves to set.
+	 */
+	const adopt = (data: { snapshot: DashboardSnapshot; home: DashboardHome }, movesBefore: number) => {
+		if (pending === undefined && moves === movesBefore) {
+			confirmed = data.snapshot.dashboardOrder ?? [];
+			return data;
+		}
+		const snapshot: DashboardSnapshot = { ...data.snapshot, dashboardOrder: pending ?? confirmed };
 		return { snapshot, home: dashboardHome(snapshot, source.now()) };
 	};
 
@@ -85,8 +106,8 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
 		try {
-			const data = await readNow();
-			confirmed = data.snapshot.dashboardOrder ?? [];
+			const before = moves;
+			const data = adopt(await readNow(), before);
 			batch(() => {
 				load.value = { kind: "ready", ...data };
 				day.value = data.home.addCharge.defaultDate;
@@ -101,9 +122,8 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		try {
 			// Let a save in flight finish first, so the read can't bring back the order from before it.
 			await saving;
-			const data = await readNow();
-			confirmed = data.snapshot.dashboardOrder ?? [];
-			load.value = { kind: "ready", ...data };
+			const before = moves;
+			load.value = { kind: "ready", ...adopt(await readNow(), before) };
 			return true;
 		} catch {
 			return false;
@@ -183,22 +203,31 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	};
 
 	/** Says something in the live region; the same words twice in a row still announce (a trailing no-break space changes the text). */
-	const arrangeWords = (text: string): void => {
+	const arrangeWords = (text: string, failure = false): void => {
+		sayIsFailure = failure;
 		arrangeSay.value = arrangeSay.value === text ? `${text}\u00a0` : text;
 	};
 
 	const saveOrder = (order: readonly MovableWidgetId[]): void => {
 		showOrder(order);
 		const mine = epoch;
+		pending = order;
+		moves += 1;
+		inFlight += 1;
 		saving = saving.then(async () => {
-			if (mine !== epoch) return;
 			try {
-				await source.saveDashboardOrder(order);
-				confirmed = order;
-			} catch (error) {
-				epoch += 1;
-				showOrder(confirmed);
-				arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed));
+				if (mine !== epoch) return;
+				try {
+					await source.saveDashboardOrder(order);
+					confirmed = order;
+				} catch (error) {
+					epoch += 1;
+					showOrder(confirmed);
+					arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed), true);
+				}
+			} finally {
+				inFlight -= 1;
+				if (inFlight === 0) pending = undefined;
 			}
 		});
 	};
@@ -219,10 +248,13 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	};
 
 	/** Move up (-1) or down (1) one place among the cards seen (`wide`: the desktop-only ones count). */
-	const moveCard = (id: string, step: -1 | 1, wide: boolean): void => {
+	const moveCard = (id: string, step: -1 | 1, wide: boolean, focusDir?: "up" | "down"): void => {
 		const current = load.value;
 		if (current.kind !== "ready" || !isMovableWidget(id)) return;
-		takeMove(moveWidgetStep(current.home.layout, id, step, wide), { id, dir: step < 0 ? "up" : "down" });
+		takeMove(moveWidgetStep(current.home.layout, id, step, wide), {
+			id,
+			dir: focusDir ?? (step < 0 ? "up" : "down"),
+		});
 	};
 
 	/** A card dropped onto another's place. */
@@ -248,9 +280,16 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		arrangeFocus,
 		drag,
 		toggleArranging: () => {
-			arranging.value = !arranging.value;
-			drag.dragging.value = undefined;
-			drag.over.value = undefined;
+			const on = !arranging.value;
+			batch(() => {
+				arranging.value = on;
+				drag.dragging.value = undefined;
+				drag.over.value = undefined;
+				arrangeFocus.value = undefined;
+				// Said as the bars appear (the hint is not live); on Done the old line goes, unless it is a failure.
+				if (on) arrangeWords(ARRANGE_WORDS.on);
+				else if (!sayIsFailure) arrangeSay.value = "";
+			});
 		},
 		moveCard,
 		dropCard,

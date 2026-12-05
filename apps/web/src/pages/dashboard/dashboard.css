@@ -476,6 +476,7 @@
 /* Rearranging the cards: the switch row, then each card with a bar above it (its drag handle and its Move up / Move down
    buttons). No animation; the held card is dashed, the card it would land on gets the brand outline. */
 .dash-arrange {
+	position: relative;
 	display: grid;
 	gap: var(--hb-space-2);
 }
@@ -488,8 +489,13 @@
 .dash-arrange-say {
 	margin: 0;
 }
+/* The status line stays in the page (so a screen reader has it before it has words) but takes no room when empty. */
 .dash-arrange-say:empty {
-	display: none;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 .dash-w--arranging {
 	display: grid;

@@ -42,6 +42,68 @@ describe("rearranging the cards", () => {
 		expect(ctrl.arranging.value).toBe(false);
 	});
 
+	it("turning it on says so, and Done clears the line of the last move", async () => {
+		const { ctrl } = await ready();
+		ctrl.toggleArranging();
+		expect(ctrl.arrangeSay.value).toBe(
+			"Rearranging. Each card now has a bar with Move up and Move down buttons.",
+		);
+		ctrl.moveCard("chart", -1, true);
+		expect(ctrl.arrangeFocus.value).toBeDefined();
+		ctrl.toggleArranging();
+		expect(ctrl.arrangeSay.value).toBe("");
+		expect(ctrl.arrangeFocus.value).toBeUndefined();
+	});
+
+	it("Done leaves a failure's words up", async () => {
+		const { ctrl } = await ready({ as: "admin" }, (m) => ({
+			...m,
+			saveDashboardOrder: () => Promise.reject(new Error("boom")),
+		}));
+		ctrl.toggleArranging();
+		ctrl.moveCard("chart", -1, true);
+		await settle();
+		ctrl.toggleArranging();
+		expect(ctrl.arrangeSay.value).toBe("Couldn't reach the server, so that wasn't saved. Try again.");
+	});
+
+	it("a move by key keeps focus on the button that had it", async () => {
+		const { ctrl } = await ready();
+		ctrl.moveCard("chart", -1, true, "down");
+		expect(ctrl.arrangeFocus.value).toMatchObject({ id: "chart", dir: "down" });
+	});
+
+	it("a read that was answered before a move's save landed doesn't put the old order back", async () => {
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let reads = 0;
+		const { ctrl } = await ready({ as: "admin" }, (m) => ({
+			...m,
+			dashboardSnapshot: async () => {
+				reads += 1;
+				const answer = await m.dashboardSnapshot();
+				// The refresh after Add a charge is the second read: answered late, with the order from before the move.
+				if (reads === 2) await gate;
+				return answer;
+			},
+		}));
+		ctrl.setAmount("5");
+		ctrl.setNote("lunch");
+		const adding = ctrl.add();
+		await settle();
+		ctrl.moveCard("chart", -1, true);
+		const moved = orderOf(ctrl);
+		await settle();
+		release();
+		await adding;
+		await settle();
+		expect(orderOf(ctrl)).toEqual(moved);
+		// And the last order the server has is the moved one: a later failed save goes back to it, not the old one.
+		expect(homeOf(ctrl).arranged).toBe(true);
+	});
+
 	it("a move shows at once, says where the card is now, and is saved for the person", async () => {
 		const { ctrl, mock } = await ready();
 		const before = orderOf(ctrl);
@@ -280,5 +342,57 @@ describe("rearranging the cards", () => {
 		ctrl.moveCard("tiles", -1, true);
 		await settle();
 		expect(orderOf(ctrl)).toEqual(elsewhere);
+	});
+
+	it("a read answered while the move's own save is still out keeps the moved order too", async () => {
+		let releaseRead: () => void = () => undefined;
+		const readGate = new Promise<void>((resolve) => {
+			releaseRead = resolve;
+		});
+		let releaseSave: () => void = () => undefined;
+		const saveGate = new Promise<void>((resolve) => {
+			releaseSave = resolve;
+		});
+		let reads = 0;
+		const { ctrl } = await ready({ as: "admin" }, (m) => ({
+			...m,
+			saveDashboardOrder: async (order) => {
+				await saveGate;
+				await m.saveDashboardOrder(order);
+			},
+			dashboardSnapshot: async () => {
+				reads += 1;
+				const answer = await m.dashboardSnapshot();
+				if (reads === 2) await readGate;
+				return answer;
+			},
+		}));
+		ctrl.setAmount("5");
+		ctrl.setNote("lunch");
+		const adding = ctrl.add();
+		await settle();
+		ctrl.moveCard("chart", -1, true);
+		const moved = orderOf(ctrl);
+		releaseRead();
+		await adding;
+		await settle();
+		// The read has landed and the save has not: the screen still shows the move.
+		expect(orderOf(ctrl)).toEqual(moved);
+		releaseSave();
+		await settle();
+		expect(orderOf(ctrl)).toEqual(moved);
+	});
+
+	it("once the saves are done, a read takes the server's order again (another device may have changed it)", async () => {
+		const mock = createMockDataSource({ as: "admin" });
+		const ctrl = createDashboardController(mock, () => "req");
+		await ctrl.start();
+		ctrl.moveCard("chart", -1, true);
+		await settle();
+		await mock.saveDashboardOrder(["tiles", "verdict"]);
+		ctrl.setAmount("5");
+		ctrl.setNote("lunch");
+		await ctrl.add();
+		expect(orderOf(ctrl).at(0)).toBe("tiles");
 	});
 });

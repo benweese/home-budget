@@ -205,6 +205,10 @@ describe("moving one place", () => {
 		expect(down.ok && down.order.at(-1)).toBe("envelopes");
 	});
 
+	it("a card that isn't drawn has nowhere to move from", () => {
+		expect(moveWidgetStep(admin, "owed-to-family", 1, false)).toEqual({ ok: false, kind: "same" });
+	});
+
 	it("moves a card down", () => {
 		const r = moveWidgetStep(admin, "verdict", 1, true);
 		expect(r.ok && r.words).toBe("Moved Verdict down. It is now 2 of 8.");

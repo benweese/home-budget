@@ -42,7 +42,8 @@ export function cleanDashboardOrder(stored: unknown): MovableWidgetId[] {
 	if (!Array.isArray(stored)) return [];
 	const seen = new Set<string>();
 	const out: MovableWidgetId[] = [];
-	for (const id of stored as unknown[]) {
+	const list: readonly unknown[] = stored;
+	for (const id of list) {
 		if (typeof id === "string" && isMovableWidget(id) && !seen.has(id)) {
 			seen.add(id);
 			out.push(id);
@@ -153,8 +154,10 @@ export function moveWidgetStep(
 ): WidgetMove {
 	const seen = seenCards(layout, wide);
 	const at = seen.indexOf(id);
-	const neighbour = at === -1 ? undefined : seen.at(at + step);
-	if (at === -1 || at + step < 0 || neighbour === undefined) {
+	// A card that isn't drawn has no place to move from.
+	if (at === -1) return { ok: false, kind: "same" };
+	const neighbour = seen.at(at + step);
+	if (at + step < 0 || neighbour === undefined) {
 		return {
 			ok: false,
 			kind: "end",
@@ -182,6 +185,7 @@ export function moveWidgetOnto(
 /** What the Arrange controls say, in the words the page uses. */
 export const ARRANGE_WORDS = {
 	open: "Rearrange the cards",
+	on: "Rearranging. Each card now has a bar with Move up and Move down buttons.",
 	done: "Done rearranging",
 	reset: "Back to the usual order",
 	resetDone: "Back in the usual order.",

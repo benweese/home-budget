@@ -275,7 +275,14 @@ function ArrangeSlot({
 					event.preventDefault();
 					// Holding the keys down is one move, not a run to the end of the page.
 					if (event.repeat) return;
-					ctrl.moveCard(id, step, wide);
+					// Focus goes back to the button that had it (the card has moved in the page).
+					const buttons = [...event.currentTarget.querySelectorAll("button")];
+					ctrl.moveCard(
+						id,
+						step,
+						wide,
+						buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up",
+					);
 				}}
 			>
 				<span class="dash-bar-title">
