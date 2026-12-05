@@ -80,6 +80,8 @@ import {
 	type Envelope,
 	type EnvelopeSummary,
 	type Schedule,
+	movableOrder,
+	moveWidgetStep,
 } from "@home-budget/core";
 import {
 	accounts,
@@ -1472,11 +1474,15 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			});
 			const venmo = idOf(gomez, "Venmo", "2026-11-29");
 			expect(ledgerEditForm(gomez, venmo, demoNow)?.note.editable).toBe(true);
-			const filled = ledgerPrivateCheck(gomez, {
-				entryId: venmo,
-				private: false,
-				note: "Venmo - birthday cake",
-			});
+			const filled = ledgerPrivateCheck(
+				gomez,
+				{
+					entryId: venmo,
+					private: false,
+					note: "Venmo - birthday cake",
+				},
+				demoNow,
+			);
 			expect(filled.ok && filled.plan.confirmation).toBe(
 				"Saved. Venmo - birthday cake. It no longer needs a note.",
 			);
@@ -1488,11 +1494,11 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			expect(asGomez?.banner?.text).toBe(
 				"Morticia hid what this transaction was. You can see the amount, the day and the envelope. Only Morticia can undo it.",
 			);
-			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false });
+			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false }, demoNow);
 			expect(!untick.ok && untick.kind === "refused" && untick.message).toBe(
 				"That one is Private. Only Morticia can change it.",
 			);
-			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false });
+			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false }, demoNow);
 			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
 		},
 	);
@@ -1545,6 +1551,42 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			expect(!hers.ok && hers.kind === "refused" && hers.message).toBe(
 				"Not moved. That one is Private. Only Morticia can change it.",
 			);
+		},
+	);
+});
+
+describe("rearranging the dashboard (MR-120)", () => {
+	const gomez = dashboardSnapshot("gomez");
+	const morticia = dashboardSnapshot("morticia");
+	const idsOf = (home: ReturnType<typeof dashboardHome>) => movableOrder(home.layout);
+
+	rule(
+		"MR-120",
+		"a person's saved card order moves the cards among their places, only for them, and the moves say where the card went",
+		() => {
+			const usual = dashboardHome(gomez, demoNow);
+			expect(usual.arranged).toBe(false);
+			// Saved for Gomez, applied to Gomez: the chart goes first among the movable cards (a card missing from the list follows the one before it).
+			const mine = { ...gomez, dashboardOrder: ["chart", ...idsOf(usual).filter((id) => id !== "chart")] };
+			const arranged = dashboardHome(mine, demoNow);
+			expect(idsOf(arranged).at(0)).toBe("chart");
+			expect(arranged.arranged).toBe(true);
+			// The same cards, nothing lost or doubled, and the reserved places stay where they were.
+			expect([...idsOf(arranged)].sort()).toEqual([...idsOf(usual)].sort());
+			expect(arranged.layout.map((w) => w.shown)).toEqual(usual.layout.map((w) => w.shown));
+			// Morticia's snapshot carries her own (here none), so her page is untouched.
+			expect(dashboardHome(morticia, demoNow).arranged).toBe(false);
+			// An unknown or repeated id is dropped.
+			expect(
+				idsOf(
+					dashboardHome({ ...gomez, dashboardOrder: ["nope", ...mine.dashboardOrder, "chart"] }, demoNow),
+				),
+			).toEqual(idsOf(arranged));
+			// A step skips the card a phone doesn't draw, and the end says so.
+			const down = moveWidgetStep(usual.layout, "savings", 1, false);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now \d of 7\.$/);
+			const top = moveWidgetStep(usual.layout, "verdict", -1, true);
+			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 		},
 	);
 });

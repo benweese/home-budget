@@ -464,7 +464,7 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	],
 	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
 	["locked-note", "Edit transaction: locked, and it needed a note (Private and the note are open)"],
-	["locked-no-note", "Edit transaction: locked, no note field (only Private is open)"],
+	["locked-no-note", "Edit transaction: locked, no note field (Private and the envelope are open)"],
 	["private-own", "Edit transaction: the viewer's own Private charge"],
 	["private-other", "Edit transaction: another person's Private charge (read-only, only they can undo it)"],
 	["income", "Edit transaction: income (no envelope, with its reason)"],

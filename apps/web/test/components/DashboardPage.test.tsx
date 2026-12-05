@@ -1058,8 +1058,9 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
-	expect(stops.slice(0, 9)).toEqual([
+	expect(stops.slice(0, 10)).toEqual([
 		"Open Can I spend this?",
+		"Rearrange the cards",
 		"Reconcile",
 		"Show the numbers",
 		"Envelopes this week",

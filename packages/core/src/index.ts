@@ -390,6 +390,23 @@ export {
 	type VerdictTone,
 } from "./dashboard.ts";
 export {
+	ARRANGE_WORDS,
+	arrangeLayout,
+	cleanDashboardOrder,
+	dashboardLayoutFor,
+	isMovableWidget,
+	isUsualOrder,
+	MOVABLE_WIDGETS,
+	moveWidgetOnto,
+	moveWidgetStep,
+	movableOrder,
+	sameOrder,
+	widgetPlace,
+	widgetTitle,
+	type MovableWidgetId,
+	type WidgetMove,
+} from "./dashboard-arrange.ts";
+export {
 	dayFromText,
 	formatDay,
 	formatMoney,
@@ -602,6 +619,9 @@ export {
 	NOT_THERE,
 	REMOVE_LABEL,
 	REMOVE_LOCKED,
+	ENVELOPE_LOCKED,
+	ENVELOPE_NOT_AVAILABLE,
+	SPLIT_HINT,
 	REMOVE_NOT_OFFERED,
 	undoneWords,
 	type LedgerEditFact,

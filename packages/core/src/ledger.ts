@@ -46,6 +46,8 @@ export interface LedgerEntryFacts {
 	 * entry's note reads as closed once it locks.
 	 */
 	readonly neededNote?: boolean;
+	/** The line is a money movement (savings, trust, a mortgage set-aside or payback), which never draws on an envelope. */
+	readonly movement?: boolean;
 	/**
 	 * The day the bank posted a bank-sourced entry. An entry can sit on another day than the one the bank posted it
 	 * (older data, a line moved by hand, imported history), so this is how the ledger says when the bank actually posted it. None for a typed entry. Only words:
