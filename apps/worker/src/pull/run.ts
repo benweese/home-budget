@@ -50,6 +50,7 @@ export interface PullDeps {
 const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
 
 const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
+const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
 
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
@@ -158,6 +159,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			pending: tx.pending,
 			...(tx.posted === undefined ? {} : { posted: tx.posted }),
 		}));
+	// Where a failure after the bank's answer happened: working the answer out, or saving it. They get their own codes.
+	let stage: "reconcile" | "save" = "reconcile";
 	try {
 		const stored = new Map(household.entries.map((e) => [e.id, e]));
 		const entries: readonly ReconcileEntry[] = household.entries;
@@ -211,6 +214,8 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			windowTo: result.window.to,
 			counts: result.counts,
 			added: result.adds.length,
+			// The changes the plan wants, not the ones that landed: a change that lost a race to a person's edit is counted here
+			// and skipped by `savePull` (its `changed` is the true number, used in the line this pull returns).
 			updated: touched.size,
 		};
 		const health: HealthUpdate = {
@@ -219,6 +224,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			lastError: noticed,
 			needsRelogin: false,
 		};
+		stage = "save";
 		const saved = await savePull(db, {
 			run,
 			log,
@@ -249,15 +255,13 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
 		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.
 		if (error instanceof PullError) throw error;
+		const code = stage === "save" ? "save-failed" : "reconcile-failed";
+		const words = stage === "save" ? SAVE_FAILED : RECONCILE_FAILED;
 		try {
-			await savePull(db, {
-				run: record("error", SAVE_FAILED),
-				log: failLog("save-failed"),
-				health: { lastError: SAVE_FAILED },
-			});
+			await savePull(db, { run: record("error", words), log: failLog(code), health: { lastError: words } });
 		} catch {
 			// The failure record couldn't be saved either: the dispatcher's own line still says the pull failed.
 		}
-		throw new PullError("save-failed", SAVE_FAILED);
+		throw new PullError(code, words);
 	}
 }

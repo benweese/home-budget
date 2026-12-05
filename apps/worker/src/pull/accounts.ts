@@ -1,7 +1,7 @@
 /**
  * Which of the bank's accounts is which of the household's Accounts rows. A row names its bank account (`bankAccountId`);
  * a row whose account isn't in the bank's answer (an Accounts list typed before the first pull, or a re-made connection)
- * is found by what the Sheet used: the checking account is the one named "Checking", a savings or trust account is the
+ * is found by its name: the checking account is the one named "Checking", a savings or trust account is the
  * one whose name holds its last 4 digits. Only a single, unclaimed candidate counts: two candidates are no match, never
  * a guess. Pure.
  */

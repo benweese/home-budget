@@ -567,7 +567,7 @@ writes nothing. In order, from `apps/worker` unless noted:
    records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
    (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (desktop): the last run should say Dry run,
    "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
-6. **Go live.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
+6. **Go live, only once step 5's dry run looks right.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
    today's date as `YYYY-MM-DD` in the household time zone. This **writes to the live database**:
 
    ```sh
@@ -589,7 +589,7 @@ short code, and Cloudflare's error list shows a failed invocation. Codes: `key-m
 secret, above), `needs-relogin` or `revoked` (log in at SimpleFIN Bridge and make a new token), `payment-required`,
 `unreachable`, `bridge-error`, `bad-answer` (SimpleFIN or the network, tried again at the next slot), `bank-error` (the bank
 reported a problem with the checking account, so nothing was reconciled and the window stays where it was, so the next good pull
-backfills), `no-checking` (no account in the answer is the checking account: check the Accounts list) and `save-failed` (the
+backfills), `no-checking` (no account in the answer is the checking account: check the Accounts list) `reconcile-failed` (the pull couldn't be worked out from the bank's answer; nothing changed) and `save-failed` (the
 database refused the pull; nothing changed). None of these holds free text from the bank: a bank error is kept only as a short code
 that passes an allow-list.
 

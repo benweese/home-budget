@@ -13,7 +13,7 @@ import { addDays, dateInZone, instantInZone, type IsoDate } from "@home-budget/c
 import { z } from "zod";
 import type { AccessParts } from "./setup-token.ts";
 
-/** The most days one request asks for (the protocol sets no limit; the Sheet's client used 60 and it held). */
+/** The most days one request asks for (the protocol sets no limit; 60 is what an earlier client of this bank used without trouble). */
 export const WINDOW_DAYS = 60;
 const TIMEOUT_MS = 20_000;
 /** The longest answer read: 60 days of a busy household's lines is far less than this. */
