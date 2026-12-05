@@ -3,7 +3,7 @@ import { defineConfig } from "vitepress";
 // Docs site (= the project wiki), published to GitHub Pages under /home-budget/. Always dark (brand tokens in
 // theme/custom.css). Edited only through pull requests.
 export default defineConfig({
-	title: "home-budget",
+	title: "Budget Bob",
 	description: "A simple family cash-flow app on Cloudflare Workers + D1, accessible by default.",
 	lang: "en-US",
 	base: "/home-budget/",
@@ -11,8 +11,17 @@ export default defineConfig({
 	lastUpdated: true,
 	appearance: "force-dark",
 	srcExclude: ["README.md", "scripts/**"],
-	head: [["meta", { name: "color-scheme", content: "dark" }]],
+	head: [
+		["meta", { name: "color-scheme", content: "dark" }],
+		// Raster favicons only (the brand has no SVG source). `base` is not added to head hrefs.
+		["link", { rel: "icon", href: "/home-budget/favicon.ico", sizes: "32x32 48x48" }],
+		["link", { rel: "icon", href: "/home-budget/favicon-32.png", sizes: "32x32", type: "image/png" }],
+		["link", { rel: "icon", href: "/home-budget/favicon-48.png", sizes: "48x48", type: "image/png" }],
+		["link", { rel: "apple-touch-icon", href: "/home-budget/budget-bob-icon-192.png" }],
+	],
 	themeConfig: {
+		// The brand mark before the site title; the title beside it names the site, so the image is decoration.
+		logo: { src: "/budget-bob-icon-192.png", alt: "" },
 		nav: [
 			{ text: "Overview", link: "/" },
 			{ text: "Decisions", link: "/adr/" },

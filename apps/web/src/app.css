@@ -45,8 +45,23 @@ body {
 	align-items: center;
 	gap: var(--hb-space-2) var(--hb-space-4);
 }
-.site-header .app-name {
+.site-header .site-brand {
 	grid-area: title;
+	display: flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+/* The brand's icon, as on the landing page: 2.5rem square with .6rem corners. It never shrinks, so the name wraps
+   (not the mark) at 320px or at large text. */
+.site-header .site-brand-mark {
+	flex: none;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 0.6rem;
+}
+.site-header .app-name {
+	min-width: 0;
 	overflow-wrap: anywhere;
 }
 .site-header .site-nav {

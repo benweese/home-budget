@@ -3,14 +3,14 @@
 The front end: Preact + Signals, built by Vite into `dist/`, which the Worker serves as static assets.
 
 - Entry `src/main.tsx` imports `@home-budget/ui-tokens/tokens.css`, then `base.css`, then `app.css`.
-- The app name lives in `src/app-name.ts` only (also hard-coded once in `index.html`'s `<title>` and
-  `<noscript>`; change all three together).
+- The app name lives in `src/app-name.ts` only (also hard-coded once in `index.html`'s `<title>`, `<noscript>` and
+  the iOS title, and in the manifest; `test/app-name.test.ts` and `test/manifest.test.ts` keep them in step).
 - **Strict CSP** (`public/_headers`): no inline `<script>` or `<style>`, no `style=""` attributes in HTML,
   no third-party origins. Setting styles from JS through the CSSOM is fine. `npm run app:a11y` fails on any
   violation.
 - `vite.config.ts` dedupes `preact`: the docs workspace hoists Preact 10, and without the dedupe
   `@preact/signals` binds to it and signal updates never re-render. Keep it.
-- Header: a grid (`.site-header` in `app.css`): from 40rem the name, the Menu button, then the login pushed right; under 40rem the name and Menu on row one, the login full width on row two (the Menu's list opens under its button, right-aligned). Tracks use `minmax(0, …)`; nothing overlaps at 320px or at large text.
+- Header: a grid (`.site-header` in `app.css`): the brand mark (`.site-brand-mark`, the 192 icon at 2.5rem with .6rem corners, `alt=""` and `aria-hidden`: decoration, the written name stays) sits before the name in one `.site-brand` box that takes the first grid area; the mark never shrinks, the name wraps. From 40rem the name, the Menu button, then the login pushed right; under 40rem the name and Menu on row one, the login full width on row two (the Menu's list opens under its button, right-aligned). Tracks use `minmax(0, …)`; nothing overlaps at 320px or at large text.
 - Layout: 1 → 2 → 3 columns at 40rem / 64rem (rem, so large text gets fewer columns). Every size from tokens.
 - Words before colour: every status has text (`statusText` in `src/health.ts`).
 - **Components** (`src/components/`, ADR 0012): Button (no disabled style: `unavailableReason` → aria-disabled +
@@ -53,10 +53,14 @@ The front end: Preact + Signals, built by Vite into `dist/`, which the Worker se
 - Tests: pure helpers in Node (`test/*.test.ts`); components in a real browser via Vitest browser mode
   (`test/components/`, `vitest.components.config.ts`). Grid tracks use `minmax(0, 1fr)` (large text).
 - Dev: `npm run dev:web` (vite build --watch) + `npm run dev:worker` (wrangler dev) in two terminals.
-- **PWA** (ADR 0013): `public/manifest.webmanifest` + `public/icons/` (the icon source). No service worker yet.
-  Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all.
-  `budget-ben-icon-1024.png` and `budget-ben-icon-maskable.svg` are source art (not linked): regenerate the
-  PNGs from the SVGs; the maskable art stays scaled to ≤ 0.8 (safe zone; tested).
+- **PWA and brand** (ADR 0013): `public/manifest.webmanifest` + `public/icons/` (the app icons, raster only: the brand has no SVG source). No service worker yet.
+  Keep 192/512 `any` and the maskable 512 as separate entries; `test/manifest.test.ts` checks it all, including that the
+  maskable art stays inside the 80% safe circle and that every icon is a full-bleed square on the background colour.
+  `budget-bob-icon-1024.png` is the source art (not linked). The favicons (`icons/favicon-32.png`, `favicon-48.png` and
+  `public/favicon.ico`, both sizes) are made from the 512 icon with ImageMagick `convert` (no SVG icon link).
+  `public/brand/cloudflare-access/` holds the logos to upload to Cloudflare Access's login page and App Launcher
+  (its README says which goes where; `test/cloudflare-logos.test.ts` checks the sizes). Page titles are set per page
+  in `App.tsx` as `<page> – <APP_NAME>`.
 - **Data source** (`src/data/`, ADR 0015, view models: ADR 0016): pages read and write through the one `DataSource` interface (session, `partnerSnapshot`,
   `dashboardSnapshot`, `addEntry`, `addCharge`, `saveNote`, `moveBetweenEnvelopes` (optionally with the press's `requestId`, so a retry writes once), `undo(entryId, requestId)` (answers core's `UndoResult`; a refusal is an answer, not an error), `reconcileSnapshot()` + `reconcileAction({ itemId, action, requestId })` (the Reconcile page; admin only, a Member's call rejects 403), `now`). `addEntry`'s write carries the new `entryId` (the mock and the API both set it; the wire's `PartnerAddAnswer`). `createMockDataSource` backs it with `@home-budget/mocks` and an
   in-memory store (writes show on the next read); `createApiDataSource` (below) implements the same interface. Mock switches, dev and

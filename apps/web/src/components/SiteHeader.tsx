@@ -5,8 +5,11 @@ import { DemoLoginBar } from "./DemoLogin.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 import { SiteNav } from "./SiteNav.tsx";
 
+/** The brand's app icon (the 192 PNG: about 27 KB, sharp at 2.5rem even at 3x). */
+export const BRAND_MARK = "/icons/budget-bob-icon-192.png";
+
 /**
- * The app header, a grid: the app name, the "Menu" button and then who is using the app, pushed to the right edge on a
+ * The app header, a grid: the brand mark and the app name, the "Menu" button and then who is using the app, pushed to the right edge on a
  * wide screen. Under 40rem the first row is the name and the Menu button (its list opens under the button, right
  * aligned) and the second row is the full-width login button. In the demo (the mock build) that slot is the
  * "Logged in as <name>" button (`DemoLoginBar`); on the real app it is the "Signed in as <name>" line, since Access
@@ -27,7 +30,11 @@ export function SiteHeader({
 }) {
 	return (
 		<header class="site-header">
-			<p class="app-name">{APP_NAME}</p>
+			<div class="site-brand">
+				{/* Decoration: the written name beside it says it all, so no alt text and hidden from a screen reader. */}
+				<img class="site-brand-mark" src={BRAND_MARK} alt="" aria-hidden="true" width="40" height="40" />
+				<p class="app-name">{APP_NAME}</p>
+			</div>
 			<SiteNav links={links} />
 			{/* No box at all when there is nothing to show, so a phone gets no empty grid row. */}
 			{(demo || person !== undefined || failed) && (
