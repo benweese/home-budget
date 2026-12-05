@@ -77,6 +77,7 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 		"The Lynx Ledger",
 		"Reconcile",
 		"Aliases",
+		"Money movements",
 		"Settings",
 	]);
 });
@@ -108,7 +109,15 @@ test("after the demo's person switch the old role is not used while the new read
 	await expect.poll(() => root.querySelector(".site-person button")?.textContent).toBe("Logged in as Gomez");
 	await expect
 		.poll(() => menuTexts(root))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"]);
+		.toEqual([
+			"Dashboard",
+			"Can I spend this?",
+			"The Lynx Ledger",
+			"Reconcile",
+			"Aliases",
+			"Money movements",
+			"Settings",
+		]);
 	// A switch whose re-read fails: the old admin must not keep the admin's menu.
 	control.failing = true;
 	demoEpoch.value += 1;
@@ -121,5 +130,13 @@ test("after the demo's person switch the old role is not used while the new read
 		.toBe("Logged in as Gomez");
 	await expect
 		.poll(() => menuTexts(root), { timeout: 6000 })
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"]);
+		.toEqual([
+			"Dashboard",
+			"Can I spend this?",
+			"The Lynx Ledger",
+			"Reconcile",
+			"Aliases",
+			"Money movements",
+			"Settings",
+		]);
 });

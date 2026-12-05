@@ -26,6 +26,7 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
@@ -1157,6 +1158,22 @@ export function Gallery() {
 					Try a bank line, loading and an error.
 				</p>
 				{aliasesStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-movements">
+				<h2 id="g-movements">Money movements page states</h2>
+				<p>
+					The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
+					(nothing typed, every field wrong, an allowance for a person, what its words would catch, an alias
+					using the same words, another money movement winning, the words fitting the other way), a save on
+					its way, after saving, a refusal, Remove asking first, after removing, a row already gone, a call
+					that failed, a list that may be out of date, every answer of Try a bank line, loading and an error.
+				</p>
+				{movementsStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>

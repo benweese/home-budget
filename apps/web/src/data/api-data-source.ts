@@ -19,6 +19,9 @@ import {
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
 	dashboardSnapshotSchema,
+	movementRemoveResultSchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
@@ -34,6 +37,9 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	MovementRemoveResult,
+	MovementSaveBody,
+	MovementSaveResult,
 	ReconcileActionResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
@@ -43,6 +49,7 @@ import type {
 	DashboardSnapshot,
 	LedgerSnapshot,
 	MoveResult,
+	MovementsSnapshot,
 	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
@@ -166,6 +173,18 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
 		notes: body.notes,
+	};
+}
+
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function movementSaveJson(body: MovementSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		...(body.moneyIn === undefined ? {} : { moneyIn: body.moneyIn }),
+		...(body.moneyOut === undefined ? {} : { moneyOut: body.moneyOut }),
+		...(body.personId === undefined ? {} : { personId: body.personId }),
 	};
 }
 
@@ -373,6 +392,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Money movements routes, the same way (the id is URL-encoded by hand).
+		movementsSnapshot: (): Promise<MovementsSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/money-movements/snapshot`), movementsSnapshotSchema),
+			),
+
+		saveMovement: (body: MovementSaveBody): Promise<MovementSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements`, movementSaveJson(body)),
+					movementSaveResultSchema,
+				),
+			),
+
+		removeMovement: (id: string, requestId: string): Promise<MovementRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements/${encodeURIComponent(id)}/remove`, { requestId }),
+					movementRemoveResultSchema,
 				),
 			),
 

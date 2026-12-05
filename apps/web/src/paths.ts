@@ -10,6 +10,7 @@ export const PATHS = {
 	ledger: "/ledger",
 	reconcile: "/reconcile",
 	aliases: "/aliases",
+	moneyMovements: "/money-movements",
 	settings: "/settings",
 	help: "/help",
 	emergency: "/emergency",
