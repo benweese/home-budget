@@ -12,6 +12,12 @@ import {
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
+	settingFormCheck,
+	settingSpec,
+	settingValueCheck,
+	SETTING_STALE_WORDS,
+	SETTING_UNKNOWN_WORDS,
+	valueInForce,
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
@@ -22,11 +28,15 @@ import {
 	aliasesSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	settingSaveBodySchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
 	type AliasRemoveResult,
 	type AliasSaveResult,
 	type ReconcileActionResult,
+	type SettingSaveResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
 	type SimplefinStatus,
@@ -49,6 +59,8 @@ import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
+import { loadSettingsSnapshot } from "../settings-data.ts";
+import { persistSetting, replaySetting } from "../setting-writes.ts";
 import { smallBody } from "./pages.ts";
 import {
 	jobHealthView,
@@ -112,6 +124,109 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 		return c.json({ today, settings });
 	})
+
+	// The Settings editor's data (MR-119): every key the app reads with its rows (the admin's phone number masked, the sealed
+	// SimpleFIN row never selected). Checked on the way out against the wire schema the page parses.
+	.get("/settings/snapshot", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
+		const { snapshot } = await loadSettingsSnapshot(c.get("db"), c.get("clock"));
+		return c.json(settingsSnapshotSchema.parse(snapshot));
+	})
+
+	// Change one setting: a NEW row from today or a later day, never an edit of an old one. Admin only (checked before the body is
+	// read). Core's form check runs again on the Worker's own rows: a refusal, a stale save, a question to confirm and an
+	// unknown key are 200 answers that write nothing. A repeat of the request id gets the first answer and writes once; the same
+	// id for other changes is a 409.
+	.put(
+		"/settings/:key",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyParam),
+		validate("json", settingSaveBodySchema),
+		async (c) => {
+			const { key } = c.req.valid("param");
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const spec = settingSpec(key);
+			if (spec === undefined) {
+				const unknown: SettingSaveResult = { kind: "unknown", message: SETTING_UNKNOWN_WORDS };
+				return c.json(unknown);
+			}
+			// What was asked, in a fixed order. A sensitive value is left out (the stored row is compared instead).
+			const request = JSON.stringify([
+				key,
+				spec.sensitive ? null : body.value.trim(),
+				body.effectiveFrom,
+				body.expected,
+			]);
+			const first = await replaySetting(db, body.requestId, viewer, request, settingSaveResultSchema);
+			if (first !== undefined) {
+				if (spec.sensitive && first.kind === "saved") {
+					const typed = settingValueCheck(spec, body.value);
+					const [row] = await db
+						.select({ value: t.settings.value })
+						.from(t.settings)
+						.where(and(eq(t.settings.key, key), eq(t.settings.effectiveFrom, first.effectiveFrom)));
+					if (!typed.ok || row?.value !== typed.stored) {
+						throw new ApiError(
+							409,
+							"conflict",
+							"That request id was already used for something else. Make a new request.",
+						);
+					}
+				}
+				return c.json(first);
+			}
+			const { snapshot, rows } = await loadSettingsSnapshot(db, clock);
+			const checked = settingFormCheck(snapshot, {
+				key,
+				value: body.value,
+				effectiveFrom: body.effectiveFrom,
+				expected: body.expected,
+			});
+			if (!checked.ok) {
+				const answer: SettingSaveResult =
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			// Going live is asked first, and the server holds to it: no "yes" in the body, nothing is written.
+			if (checked.confirm !== undefined && body.confirmed !== true) {
+				const ask: SettingSaveResult = { kind: "confirm", confirm: checked.confirm };
+				return c.json(ask);
+			}
+			const own = rows.filter((r) => r.key === key);
+			const saved: SettingSaveResult = {
+				kind: "saved",
+				key,
+				effectiveFrom: checked.request.effectiveFrom,
+			};
+			const before = valueInForce(own, checked.request.effectiveFrom)?.value ?? null;
+			const wrote = await persistSetting(db, {
+				key,
+				day: checked.request.effectiveFrom,
+				value: checked.stored,
+				label: checked.label,
+				before,
+				sensitive: spec.sensitive,
+				rowCount: own.length,
+				newest: own.at(-1)?.effectiveFrom ?? "none",
+				requestId: body.requestId,
+				request,
+				viewer,
+				clock,
+				answer: saved,
+			});
+			if (wrote) return c.json(saved);
+			// Nothing written: a copy of this very press may have just written it, else the key changed under us.
+			const raced = await replaySetting(db, body.requestId, viewer, request, settingSaveResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			const stale: SettingSaveResult = { kind: "stale", message: SETTING_STALE_WORDS };
+			return c.json(stale);
+		},
+	)
 
 	.get("/reconcile", requireAdmin("reconcile"), validate("query", reconcileQuery), async (c) => {
 		const { run } = c.req.valid("query");

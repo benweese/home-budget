@@ -103,6 +103,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
+	// The Settings editor (MR-119): its data, and a change (a new row from today or a later day). Written for real.
+	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },
+	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
@@ -122,7 +125,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
-	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
 	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
