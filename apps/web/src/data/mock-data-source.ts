@@ -9,6 +9,7 @@ import {
 	checkUndo,
 	dashboardAddCharge,
 	dateInZone,
+	parseIsoDate,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
@@ -44,6 +45,13 @@ import {
 	recentSnapshot,
 	reconcileRecurring,
 	reconcileSnapshot,
+	followDays,
+	shiftDashboardFacts,
+	shiftDay,
+	shiftEpoch,
+	shiftPartnerSnapshot,
+	shiftReconcileRecurring,
+	shiftReconcileSnapshot,
 	type ReconcileScenario,
 	staleSnapshot,
 	tightSnapshot,
@@ -137,8 +145,15 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const scenario = options.scenario;
 	const role = options.as ?? "member";
 	const personId = role === "admin" ? "gomez" : "morticia";
+	// The public demo follows today: the whole household moves by whole weeks to the latest Thursday on or before the
+	// real day. Only the ordinary state does: a scenario, or a clock named in the address, is exactly what was asked for.
+	const days =
+		options.followToday === undefined || scenario !== undefined || options.now !== undefined
+			? 0
+			: followDays(options.followToday);
 	// "unlocked" is a Tuesday in the middle of the month; every other state is the demo Thursday.
-	const clock = options.now ?? (scenario === "unlocked" ? unlockedNow : demoNow);
+	const base = scenario === "unlocked" ? unlockedNow : demoNow;
+	const clock = options.now ?? (days === 0 ? base : new Date(shiftEpoch(base.getTime(), days)));
 
 	const written: { id: string; entry: ForecastEntry; plan: AddPlan; fact: AddedFact }[] = [];
 	const writtenMoves: EnvelopeMove[] = [];
@@ -151,7 +166,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const archived = new Set<string>();
 
 	// The Reconcile page's store: what each button did shows on the next read.
-	const reconcileStart = reconcileSnapshot(RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items");
+	const reconcileStart = shiftReconcileSnapshot(
+		reconcileSnapshot(RECONCILE_SCENARIO[scenario ?? "stale"] ?? "items"),
+		days,
+	);
+	const reconcileFrom = shiftReconcileRecurring(reconcileRecurring, days);
 	/** Entries a Reconcile button archived (never deleted): off every list. */
 	const reconcileArchived = new Set<string>();
 	/** Items whose roll cap "Still coming" started over: not waiting on the admin again until they wait out the cap. */
@@ -177,7 +196,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	};
 
 	const readAll = (): Snapshot => {
-		const start = partnerSnapshot(personId);
+		const start = shiftPartnerSnapshot(partnerSnapshot(personId), days);
 		const scenic =
 			scenario === "stale"
 				? staleSnapshot(start)
@@ -223,7 +242,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
-	const readDashboard = (): DashboardSnapshot => withDashboardFacts(read());
+	const readDashboard = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
 
 	/** Keeps what a write plan says to add, so the next read of either page shows it. */
 	const record = (plan: AddPlan): string => {
@@ -257,7 +276,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	return {
 		scenario,
-		suggestedCheck: scenario === undefined ? SHOES : SUGGESTED[scenario],
+		suggestedCheck:
+			scenario === undefined
+				? { ...SHOES, date: shiftDay(parseIsoDate(SHOES.date), days) }
+				: SUGGESTED[scenario],
 		session: (): Promise<Session> =>
 			Promise.resolve({
 				role,
@@ -388,7 +410,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			const found = [...needsAdmin.didntPost, ...needsAdmin.dropAsks, ...needsAdmin.notAtBank].find(
 				(i) => i.entryId === entryId,
 			)?.entry;
-			const recurring = reconcileRecurring.get(entryId);
+			const recurring = reconcileFrom.get(entryId);
 			const plan = planReconcileAction({
 				itemId,
 				action,

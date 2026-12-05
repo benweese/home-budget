@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { runCommand, type Command, type Outcome } from "../src/run.ts";
-import type { Cell } from "@home-budget/core/import";
+import { cellKey, type Cell } from "@home-budget/core/import";
 import { fakeSheetDownload } from "@home-budget/mocks";
 import { writeWorkbook } from "../src/xlsx-write.ts";
 import { count, fakeRepo, migrate, tempDir, write } from "./helpers.ts";
@@ -20,7 +20,14 @@ interface World {
 
 /** A folder with the fake files, a migrated local database and an env file naming them. */
 function world(
-	over: { mismatch?: boolean; extraEnv?: string; skipBank?: boolean; skipDb?: boolean } = {},
+	over: {
+		mismatch?: boolean;
+		extraEnv?: string;
+		skipBank?: boolean;
+		skipDb?: boolean;
+		/** IMPORT_START_MONTH; most tests load every month (`all`), the trimming tests say otherwise. */
+		start?: string;
+	} = {},
 ): World {
 	const dir = tempDir();
 	const files = join(dir, "files");
@@ -47,6 +54,7 @@ function world(
 			...(over.skipBank ? [] : [`BANK_LINES_FILE=${join(files, "fake-bank-lines.csv")}`]),
 			`REPORT_DIR=${reports}`,
 			`LOCAL_DB_FILE=${db}`,
+			...(over.start === "" ? [] : [`IMPORT_START_MONTH=${over.start ?? "all"}`]),
 			over.extraEnv ?? "",
 		].join("\n"),
 	);
@@ -664,5 +672,91 @@ describe("the months the download should hold", () => {
 		const out = run("run", world({ extraEnv: "IMPORT_FIRST_MONTH=2026-09" }), ["--no-write"]);
 		expect(out.exitCode).toBe(2);
 		expect(text(out)).toContain("go together");
+	});
+});
+
+describe("run: trimmed to recent months, with the bank file", () => {
+	it("loads the month before the download's day and on by default, and adds the older lines as history", () => {
+		const w = world({ start: "" });
+		const out = run("run", w);
+		expect(out.exitCode).toBe(0);
+		const t = text(out);
+		expect(t).toContain("Loaded from 2026-11 on: 1 older month tab left out (October 2026).");
+		expect(t).toContain("Bank file: 27 lines");
+		expect(t).toContain("ok   Bank file: 27 in the file, 27 accounted for");
+		expect(t).toContain("the database holds what the plan loaded");
+		// 19 entries from November and December's tabs, and 14 from the bank file's October lines.
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NULL")).toBe(33);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE date < '2026-11-01'")).toBe(14);
+		expect(
+			rows(w, "SELECT count(*) FROM entries WHERE date < '2026-11-01' AND source = 'bank' AND confirmed = 1"),
+		).toBe(14);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE date < '2026-11-01' AND status = 'posted'")).toBe(14);
+	});
+	it("takes a start month from the env file", () => {
+		const w = world({ start: "2026-12" });
+		const t = text(run("run", w));
+		expect(t).toContain("Loaded from 2026-12 on: 2 older month tabs left out (October 2026, November 2026).");
+		expect(rows(w, "SELECT count(*) FROM entries WHERE date < '2026-12-01'")).toBe(24);
+	});
+	it("loads every tab with IMPORT_START_MONTH=all, adding nothing the Sheet already has", () => {
+		const w = world({ start: "all" });
+		const t = text(run("run", w));
+		expect(t).not.toContain("older month tab");
+		expect(t).not.toContain("isn't written YYYY-MM");
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(33);
+	});
+	it("trims without a bank file too: the older tabs are just left out", () => {
+		const w = world({ start: "", skipBank: true });
+		const out = run("run", w);
+		expect(out.exitCode).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(19);
+	});
+	it("check reads the same run back, and a re-run archives it", () => {
+		const w = world({ start: "" });
+		run("run", w);
+		expect(run("check", w).exitCode).toBe(0);
+		const again = run("run", w);
+		expect(again.exitCode).toBe(0);
+		expect(rows(w, "SELECT count(*) FROM entries WHERE archived_at IS NULL")).toBe(33);
+		expect(rows(w, "SELECT count(*) FROM entries")).toBe(66);
+	});
+	it("compare sets only the start month on against the bank, so the older lines are no differences", () => {
+		const w = world({ start: "" });
+		const out = run("compare", w);
+		expect(text(out)).toContain("Bank lines: 13 in the file, 13 accounted for");
+	});
+});
+
+describe("a comment thread on a cell", () => {
+	it("never reaches the database as a note, and the review list names the cell", () => {
+		const w = world({ start: "all" });
+		const wb = fakeSheetDownload();
+		const thread =
+			"[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    @pat@example.com please look";
+		const edited = {
+			...wb,
+			sheets: wb.sheets.map((s) => {
+				if (s.name !== "November 2026") return s;
+				const cells = new Map(s.cells);
+				const key = cellKey(2, 6);
+				const cell = cells.get(key);
+				if (cell !== undefined) cells.set(key, { ...cell, note: thread });
+				return { ...s, cells };
+			}),
+		};
+		writeFileSync(join(w.files, "fake-download.xlsx"), writeWorkbook(edited));
+		const out = run("run", w);
+		expect(text(out)).toContain("November 2026: 1 cell holds a comment thread (F2)");
+		const db = new DatabaseSync(w.db);
+		try {
+			const notes = db
+				.prepare("SELECT note FROM entries")
+				.all()
+				.map((r) => String(Object.values(r)[0]));
+			expect(notes.some((n) => n.includes("@pat") || n.includes("Threaded"))).toBe(false);
+		} finally {
+			db.close();
+		}
 	});
 });
