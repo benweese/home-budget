@@ -17,6 +17,10 @@ what was true last month.
 **Saving never edits an old row.** It adds one, from today or a later day (at most a year ahead). A day that has already gone by
 is refused, because the forecast and the old reports were worked out with the old value.
 
+The one exception is a change that **has not started yet**. A row that waits for a day after today can be **edited** (its value)
+or **removed** (taken back), so a mistaken scheduled change can be corrected. A row in force, starting today or in the past is
+history and is never touched.
+
 ## What is on it
 
 1. **The ones you change most.** The cushion, the escrow target, the reconcile mode, the bank pull hours, the job-health hour,
@@ -29,6 +33,13 @@ is refused, because the forecast and the old reports were worked out with the ol
    on** is a native date field that starts today. Each mistake is written on its own field and focus goes to the first one.
    When the form is good, "If you save" says what will happen, in words, before anything is sent.
 4. **Required settings with no value.** A banner names them. A required key with no value in force yet must start today.
+5. **Turn off.** An optional key (the Add it limit, the mortgage set-aside, the pull, job-health and backup hours, the admin's
+   phone number, the tag spellings) also has **Turn off**. It opens a form with only the day it stops. A required key never has
+   the button. A key that is off says "Turned off" and what the app does instead (for example "Add it has no spending limit.").
+6. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
+   ("Edit cushion change on Sun, Dec 20, 2026"). Edit opens the form with the row's value; its day is written out and can't change
+   (to move a change, remove it and make a new one). Remove asks first: "Remove the change to the new value on that day? The
+   setting stays as it is now." with **Yes, remove it** and **No, keep it** (focus starts on No).
 
 ## The rules
 
@@ -37,7 +48,17 @@ is refused, because the forecast and the old reports were worked out with the ol
   hourly dispatcher uses (core's `jobScheduleProblems`) runs on them, so the page never accepts a schedule the dispatcher
   would refuse. The page does not enforce the order of the pulls, the backup and the health check; the help text says it.
 - **The roll cap** is a whole number of business days, 0 to 30.
-- **A blank is always refused.** A key is never left with no value, so an optional key can't be switched off here.
+- **A blank is refused in a save.** A key is never left with no value by accident. To have none, an optional key uses **Turn
+  off**.
+- **Turn off** adds a new row from today or a later day whose value is blank. Every reader of an optional key reads a blank as
+  "none": the Add it limit means no limit, the phone has no Text link, the tag spellings are none, an hour is its default, and the
+  mortgage set-aside goes back to each item's own amount. It is refused for a required key, for a key with no value from that day,
+  and for a key already off from that day.
+- **Edit and remove** are only for a row strictly after today, and only while the key is as the page showed it (an edit counts as a
+  change). An edit keeps the row's day and is checked like a save, including the question before going live; the same value is
+  refused. A remove archives the row: it is written in full to the activity log first, then removed, so the key carries on as it
+  was and the day is free again. A row that is gone or has started is answered "That change has gone or has started" and the page
+  is read again.
 - **Refused:** an unknown key, an invalid value, a stale save, a day in the past, a day more than a year ahead, a day that
   already has a row for this key, and a value that is already in force from that day.
 - **A stale save** (someone saved this key after the form opened) is refused and the rows are read again.
@@ -56,7 +77,8 @@ It is sensitive. The page and every answer carry only "A number ending in 99". T
 isn't shown. The number is checked for shape (7 to 15 digits, an optional +) and stored as digits. It is never in the audit
 line (which says only that it changed), never logged and never sent to the page.
 
-Note: the older `GET /api/settings` list (Admin only) still returns the raw rows, phone included. The editor never reads it.
+The older `GET /api/settings` list (Admin only) is masked the same way ("A number ending in 99"; a turned-off blank row stays
+blank) and keeps its shape. The editor never reads it.
 
 ## What is never offered
 
@@ -71,27 +93,37 @@ A status box sits above the list before it has words, so what a press says is an
 first field to fix. A retry of the same press writes once, because it reuses the press's request id. If the rows can't be read
 again after a write, they stay with "The settings may be out of date" and Try again.
 
-## What the server does with a save
+## What the server does with a write
 
-A save is **admin only**: a Member is refused (403) before the request is read. The Worker reads the key's rows fresh and runs
+Every write (save, turn off, edit, remove) is **admin only**: a Member is refused (403) before the request is read. The Worker reads the key's rows fresh and runs
 core's check again on them, so the words are the page's words. One audit line (table `settings`, record `<key>@<day>`) is
 written first, and the row is inserted only while that line exists, in one guarded statement: if the key got another row since
 the check, nothing is written and the answer is a stale save. A repeat of the same request id gets the first answer and writes
-nothing more; the same id for another change, or from another person, is a 409. The Worker only ever inserts here (it never
-replaces a settings row for this).
+nothing more; the same id for another change, or from another person, is a 409. A save and a turn off only insert (the Worker never
+replaces a settings row). An edit is one guarded UPDATE of the value, and a remove one guarded DELETE, each under the same kind of
+audit line (`update`, `archive`) and each only while the key's rows are exactly what the check saw and the row starts after today.
+The stamp the page carries is `<rows>@<newest day>#<fingerprint of every day and value>`, so an edit also makes an old stamp stale.
 
-| Call                         | What it does                                                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/settings/snapshot` | The page's data (every catalog key's rows, the people a key may name, today). The sealed row and phone digits are left out. |
-| `PUT /api/settings/:key`     | Add a row for a key. Answers `saved`, `refused`, `stale`, `confirm` or `unknown`.                                           |
+**Why a delete is allowed here.** Rows are never deleted anywhere else. Migration 0007 changes the one guard on `settings`: the
+database refuses a DELETE unless the newest line in the activity log is an `archive` line for that very row (`<key>@<day>`), and
+the sealed SimpleFIN row can never go. The Worker writes that line (holding the whole row, except the phone number, which is
+only recorded as set) and the DELETE in one batch.
+
+| Call                                  | What it does                                                                                                                |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/settings/snapshot`          | The page's data (every catalog key's rows, the people a key may name, today). The sealed row and phone digits are left out. |
+| `PUT /api/settings/:key`              | Add a row for a key. Answers `saved`, `refused`, `stale`, `confirm` or `unknown`.                                           |
+| `POST /api/settings/:key/off`         | Turn an optional key off from a day (a blank row). Answers like a save.                                                     |
+| `PUT /api/settings/:key/:day`         | Edit the value of the row waiting on that day. Answers like a save, or `gone`.                                              |
+| `POST /api/settings/:key/:day/remove` | Take back the row waiting on that day. Answers `removed`, `stale`, `gone` or `unknown`.                                     |
 
 ## Known limits
 
-- No editing or removing a row that waits for a later day: a mistaken scheduled row is corrected by saving another day.
-- An optional key (such as the Add it limit) can't be switched off here; a blank is refused.
+- A change's day can't be edited: remove it and make a new one.
+- A change that has started can't be undone here: change the setting from today instead.
 - The mortgage words, paycheck words and bank words are edited as lists of words, with the same checks the app reads them with.
 
 ## In the demo
 
 The public demo keeps the rows in the tab only: what you save is in memory, and a reload starts again. The demo's switches are
-`?settings=list|bare|scheduled`. The phone number in the demo is made up.
+`?settings=list|bare|scheduled|off` (`off` starts with the Add it limit turned off). The phone number in the demo is made up.

@@ -515,7 +515,7 @@ const openGroups = (root: HTMLElement): void => {
 const turnOffButton = (name: string) => page.getByRole("button", { name: `Turn off ${name}`, exact: true });
 const editButton = (name: string) => page.getByRole("button", { name, exact: true });
 const buttonsIn = (el: HTMLElement): string[] =>
-	[...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "");
+	[...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
 
 test("an optional key offers Turn off; a required key never does", async () => {
 	const { root } = await open();

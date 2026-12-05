@@ -128,6 +128,24 @@ describe("a turned-off row in words", () => {
 	});
 });
 
+describe("a blank in a REQUIRED key is not 'turned off' (it is a broken value, said so)", () => {
+	const broken = settingsPage(
+		snap([
+			...BASE.filter((r) => !(r.key === "cushion")),
+			raw("cushion", "2026-01-01", ""),
+			raw("cushion", "2026-12-20", ""),
+		]),
+	);
+	const cushion = broken.featured.find((r) => r.key === "cushion");
+
+	it("is not off, is in force, and is read as unreadable, today and in a waiting row", () => {
+		expect(cushion).toMatchObject({ off: false, inForce: true, canTurnOff: false });
+		expect(cushion?.currentText).toContain("Can't be read");
+		expect(cushion?.history.map((h) => h.off)).toEqual([false]);
+		expect(cushion?.scheduled.map((h) => h.off)).toEqual([false]);
+	});
+});
+
 describe("the page's words for turn off, edit and remove", () => {
 	const page = settingsPage(snap());
 	const all = [...page.featured, ...page.groups.flatMap((g) => g.rows)];

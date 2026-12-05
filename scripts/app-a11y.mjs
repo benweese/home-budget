@@ -647,7 +647,7 @@ interactions.push(
 	},
 );
 
-// Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, and waiting changes.
+// Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
 	(...steps) =>
@@ -719,6 +719,60 @@ interactions.push(
 		name: "settings editor: changes waiting for a day",
 		path: `${VALUES}&settings=scheduled`,
 		run: onValues((p) => p.getByText("Starting later").first().waitFor({ timeout: 5_000 })),
+	},
+	// Turn off, edit and remove. The save button's name is exact: the row buttons carry longer names with the same start.
+	{
+		name: "settings editor: the turn off form (only the day)",
+		path: VALUES,
+		run: onValues(press("Turn off admin's phone number"), (p) =>
+			p.getByRole("heading", { level: 4, name: "Turn off admin's phone number" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a turn off saved",
+		path: VALUES,
+		run: onValues(
+			press("Turn off admin's phone number"),
+			(p) => p.getByRole("button", { name: "Turn off", exact: true }).click(),
+			(p) => p.getByText("Admin's phone number turned off").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a key that is turned off, every fold open",
+		path: `${VALUES}&settings=off`,
+		run: onValues(
+			(p) =>
+				p.evaluate(() => {
+					for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+				}),
+			(p) => p.getByText("Turned off").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: editing a waiting change",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues(
+			press("Edit cushion change on Sun, Dec 20, 2026"),
+			(p) => p.getByRole("heading", { level: 4, name: "Edit the change to cushion" }).waitFor(),
+			typeValue("650"),
+			(p) => p.getByText("If you save").waitFor({ timeout: 5_000 }),
+			press("Save edit"),
+			(p) => p.getByText("Cushion change edited").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: the question before removing a waiting change",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
+			p.getByRole("group", { name: "Remove this change?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a waiting change removed",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), press("Yes, remove it"), (p) =>
+			p.getByText("Cushion: change removed").waitFor({ timeout: 5_000 }),
+		),
 	},
 );
 
@@ -1050,6 +1104,7 @@ const result = await runA11yChecks({
 		"settings?as=admin&mock=error",
 		"settings?as=admin&settings=scheduled",
 		"settings?as=admin&settings=bare",
+		"settings?as=admin&settings=off",
 		"settings",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=empty",

@@ -645,7 +645,7 @@ describe("turning an optional key off", () => {
 });
 
 describe("editing a change that waits for a later day", () => {
-	const scheduled = { scenario: undefined, settings: "scheduled" } as const;
+	const scheduled = { settings: "scheduled" } as const;
 
 	it("opens with the row's value and its own day, which can't change; cancel puts focus back on Edit", async () => {
 		const { ctrl } = await ready(scheduled);

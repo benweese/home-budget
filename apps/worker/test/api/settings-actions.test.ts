@@ -15,6 +15,8 @@ import {
 	type SettingRemoveResult,
 	type SettingSaveResult,
 } from "@home-budget/core/wire";
+import { persistSettingEdit, persistSettingRemove, rowsText } from "../../src/api/setting-writes.ts";
+import { createDb } from "../../src/db/index.ts";
 import { householdSettings, type SettingRow } from "../../src/db/settings.ts";
 import { call, refused, seedApi, type Who } from "./helpers.ts";
 
@@ -37,6 +39,7 @@ const count = async (table: string): Promise<number> =>
 	(await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())?.n ?? -1;
 const settingRows = (key: string) =>
 	rows(`SELECT effective_from, value FROM settings WHERE key = '${key}' ORDER BY effective_from`);
+const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 const counts = async () => ({ settings: await count("settings"), audit: await count("audit_log") });
 const auditFor = async (id: string) =>
 	rows(
@@ -490,5 +493,73 @@ describe("the old list at GET /api/settings", () => {
 
 	test("a Member still gets 403", async () => {
 		expect((await refused(await call("/api/settings", { as: "morticia" }))).status).toBe(403);
+	});
+});
+
+describe("the writes guard themselves (a race the check could not see)", () => {
+	const write = async (day: string, over: { stamp?: string; today?: string; requestId?: string } = {}) => {
+		const stored = await settingRows("mortgage_words");
+		const viewer = { id: "gomez", name: "Gomez", role: "admin" } as const;
+		return {
+			key: "mortgage_words",
+			day,
+			label: "Mortgage words",
+			before: textOf(stored.find((r) => r["effective_from"] === day)?.["value"]),
+			sensitive: false,
+			stamp:
+				over.stamp ??
+				rowsText(
+					stored.map((r) => ({ effectiveFrom: String(r["effective_from"]), value: String(r["value"]) })),
+				),
+			today: over.today ?? TODAY,
+			requestId: over.requestId ?? requestId(),
+			request: "guard",
+			viewer,
+			clock: {
+				now: new Date(`${TODAY}T15:00:00Z`),
+				today: parseIsoDate(TODAY),
+				timeZone: "America/New_York",
+				overridden: true,
+			},
+			answer: { kind: "saved" },
+		};
+	};
+
+	test("a key that changed since the check, or a row that has started, is not edited or removed", async () => {
+		const db = createDb(env.DB);
+		expect((await save("mortgage_words", "a", "2026-12-29")).kind).toBe("saved");
+		const before = await counts();
+		const stale = await write("2026-12-29", { stamp: "2026-01-01=[]" });
+		expect(await persistSettingEdit(db, { ...stale, value: '["b"]' })).toBe(false);
+		expect(await persistSettingRemove(db, stale)).toBe(false);
+		// Today has reached the row's day: it is history now.
+		const started = await write("2026-12-29", { today: "2026-12-29" });
+		expect(await persistSettingEdit(db, { ...started, value: '["b"]' })).toBe(false);
+		expect(await persistSettingRemove(db, started)).toBe(false);
+		expect(await counts()).toEqual(before);
+		expect((await settingRows("mortgage_words")).at(-1)?.["value"]).toBe('["a"]');
+		// The same write with what the check saw goes through, once (the request id is used up by then).
+		const good = await write("2026-12-29");
+		expect(await persistSettingEdit(db, { ...good, value: '["b"]' })).toBe(true);
+		expect(await persistSettingEdit(db, { ...good, value: '["c"]' })).toBe(false);
+		expect((await settingRows("mortgage_words")).at(-1)?.["value"]).toBe('["b"]');
+		const removal = await write("2026-12-29");
+		expect(await persistSettingRemove(db, removal)).toBe(true);
+		expect(await persistSettingRemove(db, removal)).toBe(false);
+		expect((await settingRows("mortgage_words")).map((r) => r["effective_from"])).toEqual(["2026-01-01"]);
+	});
+
+	test("an old request id repeated after the row was edited again still gets its first answer, not a 409", async () => {
+		expect((await save("paycheck_words", "a", "2026-12-30")).kind).toBe("saved");
+		const idA = requestId();
+		const expectedA = await versionOf("paycheck_words");
+		const first = await edit("paycheck_words", "2026-12-30", "b", { requestId: idA });
+		expect((await edit("paycheck_words", "2026-12-30", "c")).kind).toBe("saved");
+		const again = await put("gomez", "paycheck_words/2026-12-30", {
+			requestId: idA,
+			value: "b",
+			expected: expectedA,
+		});
+		expect(await again.json()).toEqual(first);
 	});
 });

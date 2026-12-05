@@ -47,7 +47,7 @@ own balance, so the two can't differ yet. A real check needs an independent open
 
 ## Settings
 
-All three are optional: a key with no value in force uses its default. Like every Setting they are effective-dated.
+All three are optional: a key with no value in force uses its default, and so does a key the Settings editor has **turned off** (a blank row). Like every Setting they are effective-dated.
 
 | Key               | Value                                    | Default          |
 | ----------------- | ---------------------------------------- | ---------------- |

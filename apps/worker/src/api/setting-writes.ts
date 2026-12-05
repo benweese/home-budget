@@ -191,6 +191,7 @@ export async function persistSettingEdit(
 					eq(t.settings.key, key),
 					eq(t.settings.effectiveFrom, day),
 					sql`${t.settings.effectiveFrom} > ${write.today}`,
+					keyUnchanged(key, write.stamp),
 					lineOf(write, recordId, at),
 				),
 			)
@@ -233,6 +234,7 @@ export async function persistSettingRemove(db: Db, write: SettingRowWrite): Prom
 					eq(t.settings.key, key),
 					eq(t.settings.effectiveFrom, day),
 					sql`${t.settings.effectiveFrom} > ${write.today}`,
+					keyUnchanged(key, write.stamp),
 					lineOf(write, recordId, at),
 				),
 			)
