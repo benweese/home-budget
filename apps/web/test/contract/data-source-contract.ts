@@ -21,6 +21,7 @@ import {
 	dashboardSnapshotSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
+	pullNowResultSchema,
 	reconcileSnapshotSchema,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -770,6 +771,18 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					);
 				expect(press).toBeInstanceOf(DataSourceError);
 				if (press instanceof DataSourceError) expect(press.status).toBe(403);
+			});
+
+			it("Pull now: a Member is refused with a 403; the admin gets an answer in words that fits the wire shape", async () => {
+				const member: unknown = await (await world.open("morticia")).pullNow().then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(member).toBeInstanceOf(DataSourceError);
+				if (member instanceof DataSourceError) expect(member.status).toBe(403);
+				const result = await (await world.open("gomez")).pullNow();
+				expect(pullNowResultSchema.safeParse(result).success).toBe(true);
+				expect(result.message).not.toBe("");
 			});
 
 			it("a button on an item that isn't waiting is refused in words, and nothing changes", async () => {
