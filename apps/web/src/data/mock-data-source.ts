@@ -610,7 +610,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (mixed !== undefined) return Promise.reject(mixed);
 			const first = seenEdits.get(requestId);
 			if (first !== undefined) return Promise.resolve(first);
-			const checked = ledgerPrivateCheck(readLedger(), asked);
+			const checked = ledgerPrivateCheck(readLedger(), asked, clock);
 			if (!checked.ok) return Promise.resolve(checked);
 			const done = saveEdit(checked.plan, LEDGER_AUDIT_NOTES.private);
 			if (done.ok) seenEdits.set(requestId, done);

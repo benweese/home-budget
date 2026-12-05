@@ -182,6 +182,8 @@ describe("a live pull", () => {
 			amountCents: -525,
 			owner: "household",
 			createdBy: null,
+			// No alias knows this line, so its note stays open to fix once it locks.
+			neededNote: true,
 		});
 		const train = await entryByNote("Model Rail Emporium #trains");
 		expect(train?.status).toBe("pending");
