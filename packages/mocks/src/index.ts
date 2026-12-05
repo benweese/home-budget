@@ -5,5 +5,6 @@ export * from "./partner.ts";
 export * from "./dashboard.ts";
 export * from "./sheet-download.ts";
 export * from "./reconcile.ts";
+export * from "./aliases.ts";
 export * from "./ledger.ts";
 export * from "./follow-today.ts";

@@ -83,7 +83,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 - **Layout:** `src/index.ts` (root app: `secureHeaders`, `/api`, JSON 404 and 500; exports `AppType`) · `src/api/app.ts`
   (the `/api` chain: `no-store`, now override, `/health`, auth, clock, then routes) · `api/routes/read.ts` (everyone
-  signed in) · `api/routes/admin.ts` (Admin-only routes; the writes are 501 stubs until the write API lands) ·
+  signed in) · `api/routes/admin.ts` (Admin-only routes; the writes that aren't built are 501 stubs) ·
   `access.ts` (`API_ROUTES`, the table of every route and who may call it) · `auth.ts` · `clock.ts` · `errors.ts` ·
   `schemas.ts` (Zod query/param schemas, `validate`) · `load.ts` (one `db.batch` read of the household) · `model.ts`
   (core inputs from rows) · `views.ts`, `dashboard.ts`, `reconcile-data.ts`, `job-health.ts`, `needs-note.ts`
@@ -117,7 +117,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons and the SimpleFIN token / disconnect routes, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes and the Aliases page's save / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -221,6 +221,16 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   `npm run app:build:local` (repo root), `npm run dev:worker`, open `http://localhost:8787/dashboard?login=gomez`
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
   the seed has no Venmo payment, so Needs a note is empty until you add one).
+
+## Aliases page (`api/aliases-data.ts`, `api/alias-writes.ts`, `api/routes/admin.ts`; `docs/aliases-page.md`, MR-118)
+
+- **Routes (Admin only, 403 before the body is read):** `GET /api/aliases/snapshot` → core's `AliasesSnapshot` (parsed through `aliasesSnapshotSchema` on the way out),
+  `POST /api/aliases` (body `AliasSaveBody`; `id` = change that row) → `saved` | `refused` | `gone`, `POST /api/aliases/:id/remove` (body `{ requestId }`) → `removed` | `gone`. The old `GET /api/aliases` list stays.
+- **One loader** (`loadAliasesSnapshot`) feeds the read and the write's re-check. Envelopes offered: open, not private, `budget` kind (a private name never leaves). People: those with a role (a child has none). Words: `householdSettings().bankLineWords`.
+  **Recent lines:** the raw bank text is never stored, so they are the notes of non-archived `source = bank` entries dated within `RECENT_LINE_DAYS` (90) of today, tags stripped (`stripNoteTags`), newest first, at most `RECENT_LINE_LIMIT` (200); an entry whose parts or note touch another person's private envelope is dropped (`privacyFor`), not masked.
+- **Writes** run core's `aliasFormCheck` on the Worker's own rows (a refusal is a 200 answer, nothing written; an edit of a row that isn't active is `gone`), then persist in one `db.batch` with one audit line (table `aliases`; `before` / `after` hold the fields, `after` also the request id, what was asked and the answer).
+  A new row's id is `alias-req-<requestId>` (the guard trigger refuses a second insert, the route answers from the first); a change or removal writes its audit line only while no line has the request id, and its UPDATE only when that line exists. A repeat gets the first answer; another person, another row or other changes under the same id is a 409. A removal sets `archived_at`; nothing is deleted. A refusal or `gone` is not kept, so the same id can be pressed again.
+- Tests: `test/api/aliases.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
 
 ## The Lynx Ledger (`api/routes/ledger.ts`, `api/ledger-writes.ts`, `docs/ledger-page.md`, ADR 0020)
 

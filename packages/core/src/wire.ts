@@ -720,3 +720,4 @@ export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z
 ]);
 
 export * from "./simplefin-wire.ts";
+export * from "./aliases-wire.ts";

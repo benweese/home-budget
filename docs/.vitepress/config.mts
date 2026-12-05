@@ -48,6 +48,7 @@ export default defineConfig({
 					{ text: "The dashboard", link: "/dashboard" },
 					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
+					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 				],
