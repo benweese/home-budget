@@ -15,6 +15,7 @@ import {
 } from "../../src/jobs/dispatch.ts";
 import type { DueJob, JobKind } from "@home-budget/core";
 import { call, localBindings, refused, seedApi } from "../api/helpers.ts";
+import { keepHealthFresh } from "./fresh-health.ts";
 
 seedApi();
 
@@ -169,6 +170,8 @@ describe("stubs touch nothing else", () => {
 });
 
 describe("the scheduled handler", () => {
+	beforeAll(() => keepHealthFresh({ backup: true }));
+
 	test("is the default export's `scheduled`, and runs a tick at the trigger's scheduled time", async () => {
 		await app.scheduled({ scheduledTime: Date.parse("2027-01-08T14:00:00Z") }, localBindings());
 		const ids = (await lines()).map((r) => r.recordId);
