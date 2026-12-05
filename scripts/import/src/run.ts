@@ -81,6 +81,9 @@ export interface Outcome {
 	readonly files: readonly string[];
 }
 
+/** Without IMPORT_START_MONTH, the import loads the download's month and the one before it. */
+export const RECENT_MONTHS = 2;
+
 /** How many items to show per list on the screen; the report file has them all. */
 export const SCREEN_LIMIT = 25;
 
@@ -177,10 +180,14 @@ function planFrom(loaded: Loaded, workbook: Workbook, existing: ExistingFacts): 
 	const asOf = loaded.config.asOf;
 	if (asOf !== undefined && !isIsoDate(asOf))
 		throw new Error("IMPORT_AS_OF in the env file must be a day written YYYY-MM-DD.");
+	// Trimmed to recent months unless the env file says otherwise: IMPORT_START_MONTH=all loads every tab.
+	const start = loaded.config.startMonth;
 	return buildImportPlan({
 		workbook,
 		household: loaded.household,
 		existing,
+		bankLines: loaded.bankLines,
+		...(start === undefined ? { recentMonths: RECENT_MONTHS } : start === "all" ? {} : { startMonth: start }),
 		...(asOf === undefined ? {} : { asOf }),
 		...(loaded.config.expectedMonths === undefined ? {} : { expectedMonths: loaded.config.expectedMonths }),
 	});

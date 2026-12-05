@@ -16,7 +16,7 @@ import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
 import { DateField } from "./components/DateField.tsx";
-import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
+import { DemoLogin, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
 import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
@@ -25,7 +25,8 @@ import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
-import { StateScope } from "./components/StateScope.tsx";
+import { SiteNav } from "./components/SiteNav.tsx";
+import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
 import {
@@ -41,6 +42,8 @@ import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
+import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
 import { SettingsView, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
@@ -372,11 +375,37 @@ const HELP_FACTS: PartnerHelp = {
 	},
 };
 
-const LOGINS: readonly DemoPerson[] = [
+/** The demo's two people, as the demo login flips between them (the second has initials, no avatar). */
+const LOGIN_PAIR: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
-	{ as: "member", id: "sample-long", name: LONG_NAME.name, avatar: null },
 ];
+/** A name too long for one line: the button wraps it and grows taller. */
+const LOGIN_LONG: readonly DemoPerson[] = [
+	{ as: "admin", id: "sample-long", name: LONG_NAME.name, avatar: null },
+	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
+];
+
+/** The header's page menu, with made-up pages (the last is a desktop-only one: the list leaves it out below 56rem). */
+const MENU_LINKS = [
+	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
+	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
+	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
+] as const;
+
+/** The demo login as the header has it, flipping between the two people like the real one (without a page change). */
+function GalleryLogin({ people }: { people: readonly DemoPerson[] }) {
+	const [current, setCurrent] = useState<DemoPerson["as"]>("admin");
+	return (
+		<DemoLogin
+			people={people}
+			current={current}
+			onChoose={(p) => {
+				setCurrent(p.as);
+			}}
+		/>
+	);
+}
 
 const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["okay", "You're okay, with Groceries over its week"],
@@ -466,6 +495,71 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		dismiss: () => {},
 	},
 };
+
+/** Each state of the shared envelope widget: made-up facts, a phone or a wide screen (whatever the real one is), open or not. */
+const ENVELOPE_STATES: readonly {
+	readonly which: GalleryEnvelopes;
+	readonly title: string;
+	readonly narrow: boolean;
+	readonly startOpen: boolean;
+}[] = [
+	{ which: "week", title: "Phone, collapsed: the toggle and the Open total", narrow: true, startOpen: false },
+	{
+		which: "week",
+		title: "Phone, open: the cards (Partner's page starts here)",
+		narrow: true,
+		startOpen: true,
+	},
+	{ which: "week", title: "From 60rem: no toggle, the cards always shown", narrow: false, startOpen: false },
+	{ which: "over", title: "Phone, collapsed, an envelope over its week", narrow: true, startOpen: false },
+	{ which: "over", title: "Phone, open, an envelope over its week", narrow: true, startOpen: true },
+	{
+		which: "no-amount",
+		title: "Phone, open, a weekly envelope with no amount",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "stale",
+		title: "Phone, collapsed, numbers that may be out of date",
+		narrow: true,
+		startOpen: false,
+	},
+	{
+		which: "stale",
+		title: "Phone, open, numbers that may be out of date (dimmed)",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "private-owner",
+		title: "Phone, open, a private envelope seen by its owner",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "private-other",
+		title: "Phone, open, a private envelope seen by the other person",
+		narrow: true,
+		startOpen: true,
+	},
+	{ which: "empty", title: "No envelopes set up", narrow: true, startOpen: false },
+];
+
+/** One envelope widget in a named card, as a page makes it. */
+function EnvelopeState({ which, narrow, startOpen }: Omit<(typeof ENVELOPE_STATES)[number], "title">) {
+	const titleId = useId();
+	return (
+		<section class="card spend-envelopes-card" aria-labelledby={useLabelledBy(titleId)}>
+			<EnvelopeCardsView
+				home={galleryEnvelopes(which)}
+				titleId={titleId}
+				narrow={narrow}
+				{...(startOpen ? { startOpen } : {})}
+			/>
+		</section>
+	);
+}
 
 /**
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
@@ -644,11 +738,30 @@ export function Gallery() {
 					))}
 				</ul>
 				<SignedIn person={LONG_NAME} />
-				<div class="gallery-row">
-					{LOGINS.map((p) => (
-						<DemoLoginButton key={p.id} person={p} onChoose={() => {}} />
-					))}
-				</div>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-header">
+				<h2 id="g-header">Header: the Menu and the demo login</h2>
+				<p>
+					The page menu is one native button, "Menu" (three lines and the word), at every width; its list of
+					pages is a navigation, with the page you are on bold and underlined. The demo login is one button,
+					"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
+					and back.
+				</p>
+				<State title="Menu, closed">
+					<SiteNav links={MENU_LINKS} label="Switch page, closed example" />
+				</State>
+				<State title="Menu, open: the current page marked">
+					<div class="gallery-menu-room">
+						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen />
+					</div>
+				</State>
+				<State title="Demo login as a person with an avatar (press it to flip)">
+					<GalleryLogin people={LOGIN_PAIR} />
+				</State>
+				<State title="Demo login with a name too long for one line">
+					<GalleryLogin people={LOGIN_LONG} />
+				</State>
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-recent">
@@ -1133,6 +1246,21 @@ export function Gallery() {
 						onRetry={() => {}}
 					/>
 				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-envelopes">
+				<h2 id="g-envelopes">Envelope cards states</h2>
+				<p>
+					The envelope cards the dashboard and Partner's page share, each state drawn with the phone layout or
+					the wide one whatever this screen is: a toggle button with the Open total when collapsed, the cards
+					when open, and from 60rem no toggle at all. Also an envelope over its week, one with no amount,
+					numbers that may be out of date, a private envelope seen by each person, and none set up.
+				</p>
+				{ENVELOPE_STATES.map(({ title, ...state }) => (
+					<State key={title} title={title}>
+						<EnvelopeState {...state} />
+					</State>
+				))}
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-desktop">

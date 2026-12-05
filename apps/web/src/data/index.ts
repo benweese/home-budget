@@ -16,6 +16,13 @@ export const MOCK_MODE: boolean = configured !== "api";
 /** True only in a `--mode localdev` build (set in `vite.config.ts`, which forces it off in every other mode). */
 const LOCAL_LOGIN: boolean = import.meta.env.VITE_LOCAL_LOGIN === "1";
 
+/**
+ * True only in a `--mode publicdemo` build (set in `vite.config.ts`, which forces it off in every other mode): the demo
+ * household moves forward by whole weeks so the public demo reads as this week. The default build, the tests and the checks
+ * keep the fixtures' own Thursday, so what they read never depends on the day they run.
+ */
+const FOLLOW_TODAY: boolean = import.meta.env.VITE_FOLLOW_TODAY === "1";
+
 /** The source made for one page load, with the query it was made for (see `getDataSource`). */
 let shared: { readonly key: string; readonly source: Promise<DataSource> } | undefined;
 
@@ -23,7 +30,10 @@ async function makeDataSource(search: string): Promise<DataSource> {
 	if (MOCK_MODE) {
 		// The mock is loaded on demand: a build on the API never downloads the Addams household.
 		const { createMockDataSource } = await import("./mock-data-source.ts");
-		return createMockDataSource(mockOptionsFromSearch(search, MOCK_MODE));
+		return createMockDataSource({
+			...mockOptionsFromSearch(search, MOCK_MODE),
+			...(FOLLOW_TODAY ? { followToday: new Date() } : {}),
+		});
 	}
 	const { createApiDataSource } = await import("./api-data-source.ts");
 	if (LOCAL_LOGIN) {

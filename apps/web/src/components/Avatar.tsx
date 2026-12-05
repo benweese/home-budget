@@ -72,13 +72,23 @@ export function Avatar({ person }: { person: AvatarPerson }) {
 
 /**
  * A person's avatar and their name, side by side: the one way to name a person on screen. The text is the name (or
- * `children`, e.g. "Log in as Gomez"); a long one wraps instead of being cut off.
+ * `children`, e.g. "Logged in as Gomez"); a long one wraps instead of being cut off. The avatar is on the left, or with
+ * `after` on the right: either way the name comes first in the page's order, so it is read first.
  */
-export function AvatarName({ person, children }: { person: AvatarPerson; children?: ComponentChildren }) {
+export function AvatarName({
+	person,
+	children,
+	after = false,
+}: {
+	person: AvatarPerson;
+	children?: ComponentChildren;
+	after?: boolean;
+}) {
+	const words = <span class="hb-avatar-text">{children ?? person.name}</span>;
 	return (
 		<span class="hb-avatar-name">
-			<Avatar person={person} />
-			<span class="hb-avatar-text">{children ?? person.name}</span>
+			{after ? words : <Avatar person={person} />}
+			{after ? <Avatar person={person} /> : words}
 		</span>
 	);
 }

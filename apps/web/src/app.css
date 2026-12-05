@@ -32,29 +32,64 @@ body {
 	padding: var(--hb-gutter);
 	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
+/* The header is a grid. Under 40rem: the app name and the Menu button on the first row, the login button full width on
+   the second. From 40rem: the name, the Menu button, then the login pushed to the right edge. Tracks use minmax(0, …)
+   so nothing overlaps at 320px or at large text; the name wraps before it can push the Menu button out. */
 .site-header {
 	border-bottom: 1px solid var(--hb-color-divider);
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"title menu"
+		"person person";
 	align-items: center;
-	column-gap: var(--hb-space-4);
+	gap: var(--hb-space-2) var(--hb-space-4);
 }
-/* The demo's "Log in as" buttons sit at the end of the header, and wrap below it on a narrow screen. */
+.site-header .app-name {
+	grid-area: title;
+	overflow-wrap: anywhere;
+}
+.site-header .site-nav {
+	grid-area: menu;
+	justify-self: end;
+}
+.site-header .site-person {
+	grid-area: person;
+}
+@media (min-width: 40rem) {
+	.site-header {
+		grid-template-columns: auto auto minmax(0, 1fr) auto;
+		grid-template-areas: "title menu . person";
+	}
+	.site-header .site-nav {
+		justify-self: start;
+	}
+	.site-header .site-person {
+		justify-self: end;
+	}
+}
+/* The demo's login: one button. Full width on a phone's second row; its own width from 40rem. */
 .demo-login {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--hb-space-2) var(--hb-space-3);
-	margin-inline-start: auto;
+	min-width: 0;
 }
-.demo-login-note {
+.demo-login .hb-button-wrap,
+.demo-login .hb-button {
+	width: 100%;
+	max-width: 100%;
+}
+.demo-login .hb-button {
+	justify-content: center;
+}
+.demo-login-single {
 	margin: 0;
-	color: var(--hb-color-text-muted);
 }
-.demo-login-buttons {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--hb-space-2);
+@media (min-width: 40rem) {
+	.demo-login .hb-button-wrap,
+	.demo-login .hb-button {
+		width: auto;
+	}
 }
 .app-name {
 	margin: 0;
@@ -125,6 +160,10 @@ body {
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
 }
+/* An open menu's list is drawn over what follows it: leave it room in the gallery. */
+.gallery-menu-room {
+	min-height: 12rem;
+}
 .gallery-row {
 	display: flex;
 	flex-wrap: wrap;
@@ -171,30 +210,64 @@ ul.gallery-row {
 	margin: 0;
 }
 
-/* Switch page. A phone gets a compact row of plain links; from 56rem up a native <details> menu. The other one is
-   display: none, so only one is ever in the page for a screen reader. */
+/* Switch page: one native <details> menu at every width. Its button is a bordered "Menu" (three lines and the word);
+   the list drops under it, right-aligned on a phone (the button is at the right edge) and left-aligned from 40rem. */
 .site-nav {
 	min-width: 0;
-	flex: 1 1 auto;
+	position: relative;
 }
 .site-nav ul {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 }
-.site-nav-row {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--hb-space-4);
-}
 .site-nav-menu {
-	display: none;
+	display: block;
 }
-.site-nav-link,
 .site-nav-summary {
 	display: inline-flex;
 	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
 	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-text);
+	font-weight: 700;
+	cursor: pointer;
+	list-style: none;
+}
+.site-nav-summary::-webkit-details-marker {
+	display: none;
+}
+.site-nav-menu[open] > .site-nav-summary {
+	border-color: var(--hb-color-brand);
+}
+.site-nav-list {
+	position: absolute;
+	right: 0;
+	top: calc(100% + var(--hb-space-1));
+	z-index: 5;
+	/* min(): a bare 14rem would beat max-width on a 320px screen with large text. */
+	min-width: min(14rem, calc(100vw - 2rem));
+	max-width: calc(100vw - 2rem);
+	padding: var(--hb-space-2);
+	background: var(--hb-color-surface-raised);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+@media (min-width: 40rem) {
+	.site-nav-list {
+		right: auto;
+		left: 0;
+	}
+}
+.site-nav-link {
+	display: flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-3);
 	color: var(--hb-color-brand);
 	overflow-wrap: anywhere;
 }
@@ -206,48 +279,13 @@ ul.gallery-row {
 	text-underline-offset: 0.25em;
 	text-decoration-thickness: 2px;
 }
-@media (min-width: 56rem) {
-	.site-nav {
-		flex: 0 0 auto;
-		margin-left: auto;
-		position: relative;
-	}
-	.site-nav-row {
-		display: none;
-	}
-	.site-nav-menu {
-		display: block;
-	}
-	.site-nav-summary {
-		cursor: pointer;
-		font-weight: 700;
-		padding-inline: var(--hb-space-3);
-		border: 1px solid var(--hb-color-border);
-		border-radius: var(--hb-radius-control);
-	}
-	.site-nav-list {
-		position: absolute;
-		right: 0;
-		z-index: 5;
-		min-width: 14rem;
-		margin-top: var(--hb-space-1);
-		padding: var(--hb-space-2);
-		background: var(--hb-color-surface-raised);
-		border: 1px solid var(--hb-color-border);
-		border-radius: var(--hb-radius-control);
-	}
-	.site-nav-list .site-nav-link {
-		display: flex;
-		padding-inline: var(--hb-space-3);
-	}
-}
 @media (forced-colors: active) {
 	.site-nav-link[aria-current="page"] {
 		color: LinkText;
 	}
 }
 
-/* A page that needs a wide screen. Mobile first: below 56rem (the width the "Switch page" menu starts at, in rem so large
+/* A page that needs a wide screen. Mobile first: below 56rem (the width the app switches layouts at, in rem so large
    text counts) only the card shows; from 56rem only the page does. The other is display: none, so it is also out of the
    reading order, and nothing waits for a script to measure the screen. */
 .desktop-only {
@@ -321,8 +359,7 @@ ul.gallery-row {
 	margin: 0;
 }
 
-/* Who is signed in: the person's avatar and name, in the header on every screen size. On a phone it wraps below the
-   links; from 56rem it sits next to the "Switch page" menu. */
+/* Who is using the app, in the header's last grid area: the demo's login button, or the "Signed in as" line. */
 .site-person {
 	min-width: 0;
 }

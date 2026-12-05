@@ -45,8 +45,8 @@ import {
 	partnerAdd,
 	partnerHome,
 	type AddPlan,
-	type EnvelopeCard,
 	type EnvelopeOption,
+	type PartnerHome,
 	type PartnerSnapshot,
 	type SpendRequest,
 } from "./partner.ts";
@@ -675,11 +675,8 @@ export interface DashboardHome {
 	readonly savings: SavingsWidget;
 	readonly owedToFamily: OwedToFamilyWidget;
 	readonly chart: BalanceChart;
-	readonly envelopes: {
-		readonly cards: readonly EnvelopeCard[];
-		/** Open custom envelopes, behind an expand control. */
-		readonly more: readonly EnvelopeCard[];
-	};
+	/** Partner's envelopes part as it is, with the Open total (see `PartnerHome`). */
+	readonly envelopes: PartnerHome["envelopes"];
 	readonly addCharge: AddChargeForm;
 }
 

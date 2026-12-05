@@ -115,9 +115,8 @@ function Ready({
 			<div class="spend-top">
 				<Payday home={home} />
 				<section class="card spend-envelopes-card" aria-labelledby="spend-envelopes-title">
-					<h2 id="spend-envelopes-title">Envelopes this week</h2>
-					{home.freshness.asOfText !== undefined && <p class="spend-asof">{home.freshness.asOfText}</p>}
-					<EnvelopeCards home={home} />
+					{/* Partner's page starts the cards open on a phone: they are its main answer. */}
+					<EnvelopeCards home={home} titleId="spend-envelopes-title" startOpen />
 				</section>
 			</div>
 			<div class="spend-main">

@@ -6,5 +6,6 @@ export * from "./import/plan.ts";
 export * from "./import/check.ts";
 export * from "./import/review.ts";
 export * from "./import/compare.ts";
+export * from "./import/history.ts";
 export * from "./import/report.ts";
 export * from "./import/bank-lines.ts";

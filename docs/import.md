@@ -23,6 +23,37 @@ the review list, the check and the dry-run flag are for. Read the output before 
 - **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017), and refuses to do
   even that when it would set aside work done in the app since (see "Running it again").
 
+## Recent months from the Sheet, older history from the bank
+
+The old months of the Sheet were built by hand before this design, so they hold lumped cells and marks the bank
+doesn't agree with. The import therefore loads only **recent months** from the Sheet and builds the older history
+from the bank file:
+
+- **Start month.** `IMPORT_START_MONTH=YYYY-MM` in the env file (or `all` for every tab, the way the import first
+  worked: with `all` the bank file only feeds the compare and adds nothing). Without it the import loads the month of the download's day and the one before it (a download from 5 December
+  starts in November), plus every later tab (the planned months). Month tabs before the start month are left out,
+  counted as such in the report, and need not be readable.
+- **Opening balance.** The start month's tab already carries the balance from the month before; the report says it
+  ("Opening balance on the day before it: …"). When that tab has no carried balance the month before's last end-of-day
+  balance is used, and when the two disagree the report says so. The one-time check still compares every day of the
+  loaded months with the file's balances.
+- **The bank file** (`BANK_LINES_FILE`) runs through the app's own reconcile matching against the Sheet's entries from
+  the start month on. A line a Sheet entry already stands for adds nothing. Every other line becomes an entry, the way
+  the reconcile would add it (its placement day, posted and confirmed, or pending on the day of the download): every
+  line before the start month (the older history), and any line since that the Sheet has no entry for. Merchants come from the aliases, owners
+  from the aliases, the card rules and the household, an envelope from the alias when it has one, no tags and no
+  hand-written notes (the note is the merchant, as the reconcile writes it). They sit on a tab of their own in the report ("Bank file"), and the check's balances (which belong to the
+  Sheet's month tabs) leave them out. They are never linked to recurring items.
+- **The compare** covers the lines from the start month on only, against the Sheet's own marks. Older lines are
+  history, not differences.
+- **What the CSV needs:** a header row naming `date`, `description` and `amount` (any case; a `CHECK #` column is
+  ignored), and optionally `status` (`posted` or `pending`; blank is posted) and `id`. Export it from as far back as
+  the history should go (the import takes whatever the file holds).
+
+Transfers (the trust, savings, the mortgage) are read through the Accounts tab and the household file's money
+movement rows. Where there are none, a bank line for a transfer loads as an ordinary merchant, and the report says so:
+fill those in and run the import again.
+
 ## Steps
 
 1. **Download the spreadsheet as Excel.** In the spreadsheet, choose **File > Download > Microsoft Excel (.xlsx)**.
@@ -32,16 +63,17 @@ the review list, the check and the dry-run flag are for. Read the output before 
 2. **Move the file out of Downloads** to a folder that is not inside any git repository, for example
    `~/.config/budget-bob/`. Do not put it in this repository, even temporarily.
 3. **Make the env file.** Copy `scripts/import/import.env.example` to `~/.config/budget-bob/import.env` and fill it in:
-   `IMPORT_FILE` (the download), `HOUSEHOLD_FILE`, and, for the compare, `BANK_LINES_FILE`. `REPORT_DIR` defaults to
+   `IMPORT_FILE` (the download), `HOUSEHOLD_FILE`, and `BANK_LINES_FILE` (the bank CSV: older history, gap fills and the compare). `REPORT_DIR` defaults to
    `~/.config/budget-bob/reports` (created with mode 0700; every report is mode 0600). The tool only changes a folder
    it made itself: an existing `REPORT_DIR` that holds other files, or an empty one other people can read, is refused.
    To check that the download holds every month you expect, add `IMPORT_FIRST_MONTH` and `IMPORT_LAST_MONTH`
-   (`YYYY-MM`, for example `2025-09` and `2026-12`): a month in that range with no tab fails the check.
+   (`YYYY-MM`, for example `2025-09` and `2026-12`): a month in that range with no tab fails the check (months before
+   `IMPORT_START_MONTH` are not looked for). `IMPORT_START_MONTH` picks the first month to load (see above).
 4. **Make the household file.** Copy `scripts/import/household.example.json` to
    `~/.config/budget-bob/household.json` and fill in what the spreadsheet keeps in its script and not on a tab: the
    people (id, name, owner tag, role; a child has no role), the bank's words on a statement line, the money movement
    words, the last 4 of the checking account, the time zone. What is missing is reported, never guessed.
-5. **Make the bank lines file** (only for the compare). The spreadsheet keeps no bank transactions, so this is a CSV
+5. **Make the bank lines file.** The spreadsheet keeps no bank transactions, so this is a CSV
    from the bank's own download with a header row naming `date`, `description` and `amount`, and optionally `status`
    (`posted` or `pending`; blank means posted) and `id`. Dates are `YYYY-MM-DD` or `MM/DD/YYYY`; amounts are signed
    (money out is negative; `(20.00)` and `$1,234.50` are fine). A line that can't be read is listed by row number and
@@ -119,7 +151,7 @@ only the file was; it is not a statement about the database. The exit code is `0
 that don't add up, two owner tags on one entry, notes and bank lines that match no merchant (or a suspect one such as a
 lone "and"), and cells with a fill colour it doesn't know. Nothing in it was changed or guessed.
 
-**The reconcile compare** runs the app's own bank reconcile once, as a dry run, over the imported entries and the bank
+**The reconcile compare** runs the app's own bank reconcile once, as a dry run, over the Sheet's imported entries (not the ones the bank file added) and the bank
 lines, and says what it would do with every one in plain words: matched, added, amount differs, not at bank, or didn't
 post. Where the download kept the cell marks, each outcome is set beside the mark the spreadsheet gave the cell
 (dark fill = cleared, underline = added by reconcile, yellow = amount changed to the bank's) and every difference is
@@ -194,6 +226,12 @@ then says to stop it and try again, without changing anything.
 
 ## Known limits
 
+- **Bank history is thin on purpose:** entries built from the bank file have no tags, no hand-written notes and no recurring link,
+  and an envelope only when the alias names one. Transfers need the Accounts tab and money movement rows (above).
+  A line right at the start month's edge is matched to a Sheet entry within the reconcile's few days, so it may be
+  history on one side and a match on the other, never both.
+- **The bank's STATUS words:** `posted` and `pending` (any case) are read; any other word rejects that row, listed by
+  row number, so nothing is dropped silently.
 - **Never run on a real download** (see the top of this page).
 - A yellow cell becomes "amount changed" without the earlier amount: the download keeps the new amount only.
 - Fill colours: plain colours, theme colours (looked up in the file's theme, with their tint) and indexed colours
@@ -207,8 +245,12 @@ then says to stop it and try again, without changing anything.
   before trusting a run.
 - A download that was never opened and saved again may hold formulas with no saved value; the file reader counts them
   and the import report says so. Open the file in the spreadsheet and download it again.
-- Note author prefixes added by a spreadsheet's comment threads are not stripped; if they appear, the review list shows
-  the notes that match nothing.
+- **Comment threads are never read as a note.** When a cell's note slot holds a thread (the download writes it as a
+  `[Threaded comment]` placeholder followed by every comment and reply, which can carry other people's names and email
+  addresses), the entry loads with no note and the review list names the cell by its address, never by its words.
+  Only that placeholder wording is recognised, and it was written from how the format is documented, not from a real
+  download: if a thread still shows up as a note on the review list's "no merchant" items, tell us what its first line
+  says. Resolve or delete the thread in the Sheet before the real upload.
 - A setting or weekly amount that an earlier import wrote can be changed but never removed.
 - Imported accounts carry a placeholder bank account id (`import-<role>`) until the bank is connected and the real one is set.
 - The app's pages open only for a person whose login matches `people.access_subject`, and the import adds people

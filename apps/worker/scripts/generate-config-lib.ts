@@ -385,7 +385,7 @@ function publicDemoMessages(
 ): string[] {
 	const messages = [
 		`Wrote ${out} (${PUBLIC_DEMO_MODE}). It serves the built files in apps/web/dist and nothing else: no Worker code, database, bucket, cron or secret. Never commit it.`,
-		"Build the files first with plain `npm run app:build` (never VITE_DATA_SOURCE=api): the demo runs on the made-up in-memory data. Then run `npm run security:check:public -- https://<the demo's address>` after the deploy (docs/deploy.md, Public demo).",
+		"Build the files first with `npm run app:build:public-demo` (never VITE_DATA_SOURCE=api): the demo runs on the made-up in-memory data. Then run `npm run security:check:public -- https://<the demo's address>` after the deploy (docs/deploy.md, Public demo).",
 	];
 	const set = new Map(Object.entries(env));
 	const unused = ACCESS_SETTINGS.filter((name) => set.get(name) !== undefined);

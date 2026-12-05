@@ -7,6 +7,9 @@ export type IconName =
 	| "info"
 	| "question"
 	| "lock"
+	| "menu"
+	| "chevron-up"
+	| "chevron-down"
 	| "planned"
 	| "charged"
 	| "pending"
@@ -41,6 +44,11 @@ const paths: Record<IconName, string> = {
 	calendar:
 		"M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M9 3.5v4M15 3.5v4",
 	recurring: "M5 12a7 7 0 0 1 12-4.9L19 9M19 12a7 7 0 0 1-12 4.9L5 15M19 4v5h-5M5 20v-5h5",
+	// Three lines: the menu button's "hamburger" (the word "Menu" is beside it).
+	menu: "M4 7h16M4 12h16M4 17h16",
+	// The disclosure arrows: down = closed, up = open (the words beside them say which).
+	"chevron-up": "M6 15l6-6 6 6",
+	"chevron-down": "M6 9l6 6 6-6",
 	// A ring with a "?".
 	question:
 		"M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4zM9.7 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.1.9-1.1 1.7M12 17.2h.01",

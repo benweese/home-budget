@@ -19,6 +19,8 @@ export interface ButtonProps {
 	 * style: it can't be focused, gives no reason and fails contrast.
 	 */
 	unavailableReason?: string;
+	/** The id of a visible or screen-reader-only hint that goes with the button (read after its name). */
+	describedBy?: string;
 	/** Lets the page move focus to the button (e.g. back to it after Cancel). */
 	buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
@@ -31,6 +33,7 @@ export function Button({
 	variant = "primary",
 	busy = false,
 	unavailableReason,
+	describedBy,
 	buttonRef,
 }: ButtonProps) {
 	const reasonId = useId();
@@ -43,7 +46,9 @@ export function Button({
 				aria-label={label}
 				{...(buttonRef === undefined ? {} : { ref: buttonRef })}
 				aria-disabled={unavailable || busy ? "true" : undefined}
-				aria-describedby={unavailable ? reasonId : undefined}
+				aria-describedby={
+					unavailable ? (describedBy === undefined ? reasonId : `${reasonId} ${describedBy}`) : describedBy
+				}
 				onClick={(event) => {
 					if (unavailable || busy) {
 						event.preventDefault();

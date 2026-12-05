@@ -14,6 +14,7 @@
 import { addDays, dateInZone, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import {
 	envelopeNameFor,
+	envelopeReserve,
 	envelopeSummary,
 	isOpenOn,
 	moveProblems,
@@ -306,6 +307,14 @@ export interface PartnerHome {
 		readonly cards: readonly EnvelopeCard[];
 		/** Open custom envelopes, behind an expand control. */
 		readonly more: readonly EnvelopeCard[];
+		/**
+		 * The "Open" total (MR-054): what the forecast still holds back for the envelopes the cards show, this period's
+		 * reserves added up. Every card counts, the other person's private one included (its amount is on its card;
+		 * only its name is hidden), and nothing the cards don't show.
+		 */
+		readonly openCents: number;
+		/** `openCents` as money, "$258.50". */
+		readonly openText: string;
 	};
 	/** "No envelope" first, then every open envelope in the cards' order, except another person's private one. */
 	readonly envelopeOptions: readonly EnvelopeOption[];
@@ -344,6 +353,20 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 	};
 }
 
+/**
+ * The Open total: the forecast's reserve (`envelopeReserve`) for each envelope that has a card, in this period. It is
+ * this period's own, so last week's leftover (which the forecast keeps holding until Wednesday) is not in it, and an
+ * over-spent envelope adds $0, never less.
+ */
+function openTotal(ctx: Context): number {
+	let total = 0;
+	for (const envelope of ctx.open) {
+		const summary = summaryFor(ctx, envelope, ctx.today);
+		if (summary !== undefined) total += envelopeReserve(envelope, summary, ctx.today);
+	}
+	return total;
+}
+
 /** Everything Partner's home screen shows, at `now`. */
 export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 	const ctx = contextOf(snapshot, now);
@@ -355,6 +378,7 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			: `As of ${formatDay(freshness.asOf)}`
 		: undefined;
 	const cards = ctx.open.flatMap((e) => cardOf(ctx, e, asOfText) ?? []);
+	const openCents = openTotal(ctx);
 	const usable = new Set(ctx.open.filter((e) => !isForeignPrivate(ctx, e)).map((e) => e.id));
 	return {
 		today,
@@ -375,6 +399,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		envelopes: {
 			cards: cards.filter((c) => c.cadence === "weekly"),
 			more: cards.filter((c) => c.cadence === "custom"),
+			openCents,
+			openText: formatMoney(openCents),
 		},
 		envelopeOptions: [
 			{ value: "", label: "No envelope" },

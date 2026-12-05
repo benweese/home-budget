@@ -1,4 +1,4 @@
-import type { LedgerView } from "@home-budget/core";
+import { formatMoney, type LedgerView } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
@@ -96,23 +96,22 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef 
 }
 
 /**
- * "Envelopes this week": the shared cards, as the dashboard shows them. The Open total is passed as `openText` for the
- * widget's phone-only collapse; until that lands the widget ignores it.
+ * "Envelopes this week": the shared cards, as the dashboard shows them. The widget owns the heading and the phone-only
+ * collapse; the page names its section by the widget's heading (`titleId`) and passes core's Open total as money.
  */
 export function EnvelopesCard({ view, adminName }: { view: LedgerView; adminName: string }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const { envelopes } = view;
 	const home = {
-		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: envelopes.open.text },
+		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: formatMoney(envelopes.open.cents) },
 		admin: { name: adminName },
 		freshness: {},
 	};
 	return (
 		<section class="card ledger-envelopes" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{envelopes.heading}</h2>
+			<EnvelopeCards home={home} titleId={titleId} />
 			<p class="spend-asof">{envelopes.weekText}</p>
-			<EnvelopeCards home={home} />
 		</section>
 	);
 }

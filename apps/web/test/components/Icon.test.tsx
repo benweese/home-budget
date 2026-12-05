@@ -20,6 +20,8 @@ const NAMES: readonly IconName[] = [
 	"plus",
 	"calendar",
 	"recurring",
+	"chevron-up",
+	"chevron-down",
 ];
 
 function draw(name: IconName): SVGSVGElement {
@@ -68,6 +70,9 @@ describe("Icon", () => {
 		// The bare marks stay bare.
 		expect(d("check")).not.toMatch(/z/i);
 		expect(d("cross")).not.toMatch(/z/i);
+		// The two arrows point opposite ways: down (closed) and up (open).
+		expect(d("chevron-down")).not.toBe(d("chevron-up"));
+		expect(d("chevron-down")).not.toMatch(/z/i);
 	});
 
 	it("sits on the text's baseline, measured in the browser: inline, and as the first item of a flex row (a banner's title)", () => {

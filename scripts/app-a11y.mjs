@@ -137,6 +137,9 @@ const onSpend =
 	};
 const seeHeading = (name) => (page) =>
 	page.getByRole("heading", { level: 2, name, exact: true }).waitFor({ timeout: 5_000 });
+/** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
+const menuLink = (page, name) =>
+	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -313,6 +316,14 @@ const interactions = [
 		run: onSpend((p) => p.getByText(/^More envelopes/).click()),
 	},
 	{
+		name: "spend: envelopes closed (the phone's toggle; wide screens have none)",
+		path: SPEND,
+		run: onSpend(async (p) => {
+			const toggle = p.getByRole("button", { name: "Envelopes this week" });
+			if ((await toggle.count()) > 0) await toggle.click();
+		}),
+	},
+	{
 		name: "spend: error, Try again",
 		path: `${SPEND}?mock=error`,
 		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),
@@ -327,6 +338,12 @@ const onDash =
 		await page.getByRole("button", { name: "Add charge" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+/** Phone width only: the envelope cards start collapsed on the dashboard, behind a toggle. From 60rem there is none. */
+const openEnvelopes = async (page) => {
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	if ((await toggle.count()) > 0 && (await toggle.getAttribute("aria-expanded")) === "false")
+		await toggle.click();
+};
 const addCharge =
 	(amount, note, { day } = {}) =>
 	async (page) => {
@@ -362,7 +379,12 @@ interactions.push(
 	{
 		name: "dashboard: more envelopes open",
 		path: DASH,
-		run: onDash((p) => p.getByText(/^More envelopes/).click()),
+		run: onDash(openEnvelopes, (p) => p.getByText(/^More envelopes/).click()),
+	},
+	{
+		name: "dashboard: envelopes open (the phone's toggle; wide screens have none)",
+		path: DASH,
+		run: onDash(openEnvelopes),
 	},
 	{
 		name: "dashboard: charge added",
@@ -388,11 +410,31 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: Switch page menu open (desktop width)",
+		name: "dashboard: the Menu open (phone and desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) await menu.click();
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
+		}),
+	},
+	{
+		// The list's own min width (14rem) is bigger than a phone at the largest size: it must shrink to the screen,
+		// never run off its left edge. The text size is set first so the open list is measured at 310%.
+		name: "dashboard: the Menu open at the largest text stays on screen",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
+			const edge = await p.evaluate(() => {
+				const list = document.querySelector(".site-nav-list")?.getBoundingClientRect();
+				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
+			});
+			if (edge === undefined) throw new Error("the open Menu has no list");
+			if (edge.left < 0 || edge.right > edge.width + 0.5)
+				throw new Error(
+					`the open Menu list runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+				);
 		}),
 	},
 	{
@@ -459,25 +501,34 @@ interactions.push(
 		},
 	},
 	{
-		name: "reconcile: the Switch page menu lists Reconcile and marks it (admin, desktop width)",
+		name: "reconcile: the Menu lists Reconcile and marks it (admin, desktop width); a phone's Menu leaves it out",
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) {
-				await menu.click();
-				await p.getByRole("link", { name: "Reconcile" }).waitFor();
-			} else await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+			await p.getByText("Menu", { exact: true }).click();
+			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
+			else {
+				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
+				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
+			}
 		},
 	},
 	{
-		name: "spend: the Switch page menu has no Reconcile for a member (desktop width)",
+		name: "spend: the Menu has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
-			const menu = p.getByText("Switch page", { exact: true });
-			if (await menu.isVisible()) await menu.click();
-			if ((await p.getByRole("link", { name: "Reconcile" }).count()) > 0)
-				throw new Error("a member sees Reconcile");
+			await p.getByText("Menu", { exact: true }).click();
+			await menuLink(p, "Can I spend this?").waitFor();
+			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
+		}),
+	},
+	{
+		name: "spend: the demo login flips to the other person and back",
+		path: "spend",
+		run: onSpend(async (p) => {
+			await p.getByRole("button", { name: "Logged in as Morticia" }).click();
+			await p.getByRole("button", { name: "Logged in as Gomez" }).waitFor();
+			await p.getByText("Now logged in as Gomez.").waitFor({ state: "attached" });
 		}),
 	},
 	{
