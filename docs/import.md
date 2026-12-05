@@ -245,8 +245,12 @@ then says to stop it and try again, without changing anything.
   before trusting a run.
 - A download that was never opened and saved again may hold formulas with no saved value; the file reader counts them
   and the import report says so. Open the file in the spreadsheet and download it again.
-- Note author prefixes added by a spreadsheet's comment threads are not stripped; if they appear, the review list shows
-  the notes that match nothing.
+- **Comment threads are never read as a note.** When a cell's note slot holds a thread (the download writes it as a
+  `[Threaded comment]` placeholder followed by every comment and reply, which can carry other people's names and email
+  addresses), the entry loads with no note and the review list names the cell by its address, never by its words.
+  Only that placeholder wording is recognised, and it was written from how the format is documented, not from a real
+  download: if a thread still shows up as a note on the review list's "no merchant" items, tell us what its first line
+  says. Resolve or delete the thread in the Sheet before the real upload.
 - A setting or weekly amount that an earlier import wrote can be changed but never removed.
 - Imported accounts carry a placeholder bank account id (`import-<role>`) until the bank is connected and the real one is set.
 - The app's pages open only for a person whose login matches `people.access_subject`, and the import adds people

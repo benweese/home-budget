@@ -5,6 +5,7 @@ import {
 	bankFileEntries,
 	bankWordsOf,
 	cellKey,
+	isCommentThread,
 	buildImportPlan,
 	checkText,
 	compareText,
@@ -980,5 +981,66 @@ describe("the bank file's history, edge by edge", () => {
 			bank.items,
 		);
 		expect(withBankEntries).toEqual(withoutThem);
+	});
+});
+
+describe("a comment thread in a cell's note slot", () => {
+	const thread = [
+		"[Threaded comment]",
+		"",
+		"Your version of Excel allows you to read this threaded comment; however, any edits to it will get removed if the file is opened in a newer version of Excel.",
+		"",
+		"Comment:",
+		"    @gomez@example.com can you check this one?",
+		"Reply:",
+		"    done",
+	].join("\n");
+	const withThread = (note: string): Workbook => {
+		const wb = fakeSheetDownload();
+		return {
+			...wb,
+			sheets: wb.sheets.map((s) => {
+				if (s.name !== "November 2026") return s;
+				const cells = new Map(s.cells);
+				const key = cellKey(2, 6); // F2, "Cryptic Cafe"
+				const cell = cells.get(key);
+				if (cell !== undefined) cells.set(key, { ...cell, note });
+				return { ...s, cells };
+			}),
+		};
+	};
+	const build = (note: string): ImportPlan =>
+		buildImportPlan({ workbook: withThread(note), household, existing: { people: [], envelopes: [] } });
+
+	it("is never the entry's note, and the plan holds none of its words", () => {
+		const q = build(thread);
+		const e = q.entries.find((x) => x.tab === "November 2026" && x.address === "F2");
+		expect(e?.note).toBe("");
+		expect(e?.cents).toBe(-1995);
+		expect(JSON.stringify(q.entries)).not.toContain("example.com");
+		expect(q.threadCells).toEqual([{ tab: "November 2026", address: "F2" }]);
+	});
+
+	it("is named on the review list by its address, never by its text", () => {
+		const q = build(thread);
+		const text = reviewText(reviewList(q, household, bank.items), { limit: 0 }).join("\n");
+		expect(text).toContain("November 2026: 1 cell holds a comment thread (F2)");
+		expect(text).not.toContain("example.com");
+	});
+
+	it("leaves a real note alone, even one that mentions a thread", () => {
+		const q = build("Cryptic Cafe, see the thread");
+		expect(q.entries.find((x) => x.address === "F2" && x.tab === "November 2026")?.note).toBe(
+			"Cryptic Cafe, see the thread",
+		);
+		expect(q.threadCells).toEqual([]);
+	});
+
+	it("reads Excel's placeholder wherever the line sits", () => {
+		expect(isCommentThread("[Threaded comment]\n\nComment: hi")).toBe(true);
+		expect(isCommentThread("  [threaded comment] x")).toBe(true);
+		expect(isCommentThread("Your version of Excel allows you to read this threaded comment; ...")).toBe(true);
+		expect(isCommentThread("a note")).toBe(false);
+		expect(isCommentThread(undefined)).toBe(false);
 	});
 });

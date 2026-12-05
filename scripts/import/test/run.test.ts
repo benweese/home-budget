@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { runCommand, type Command, type Outcome } from "../src/run.ts";
-import type { Cell } from "@home-budget/core/import";
+import { cellKey, type Cell } from "@home-budget/core/import";
 import { fakeSheetDownload } from "@home-budget/mocks";
 import { writeWorkbook } from "../src/xlsx-write.ts";
 import { count, fakeRepo, migrate, tempDir, write } from "./helpers.ts";
@@ -725,5 +725,38 @@ describe("run: trimmed to recent months, with the bank file", () => {
 		const w = world({ start: "" });
 		const out = run("compare", w);
 		expect(text(out)).toContain("Bank lines: 13 in the file, 13 accounted for");
+	});
+});
+
+describe("a comment thread on a cell", () => {
+	it("never reaches the database as a note, and the review list names the cell", () => {
+		const w = world({ start: "all" });
+		const wb = fakeSheetDownload();
+		const thread =
+			"[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment.\n\nComment:\n    @pat@example.com please look";
+		const edited = {
+			...wb,
+			sheets: wb.sheets.map((s) => {
+				if (s.name !== "November 2026") return s;
+				const cells = new Map(s.cells);
+				const key = cellKey(2, 6);
+				const cell = cells.get(key);
+				if (cell !== undefined) cells.set(key, { ...cell, note: thread });
+				return { ...s, cells };
+			}),
+		};
+		writeFileSync(join(w.files, "fake-download.xlsx"), writeWorkbook(edited));
+		const out = run("run", w);
+		expect(text(out)).toContain("November 2026: 1 cell holds a comment thread (F2)");
+		const db = new DatabaseSync(w.db);
+		try {
+			const notes = db
+				.prepare("SELECT note FROM entries")
+				.all()
+				.map((r) => String(Object.values(r)[0]));
+			expect(notes.some((n) => n.includes("example.com") || n.includes("Threaded"))).toBe(false);
+		} finally {
+			db.close();
+		}
 	});
 });

@@ -119,6 +119,14 @@ export function reviewList(
 			where: "month tabs",
 			text: `${String(n)} cell${n === 1 ? " has" : "s have"} a fill colour (${rgb}) that is neither cleared nor changed; the import ignored it`,
 		});
+	for (const tab of new Set(plan.threadCells.map((c) => c.tab))) {
+		const cells = plan.threadCells.filter((c) => c.tab === tab);
+		const shown = cells.slice(0, 10).map((c) => c.address);
+		other.push({
+			where: tab,
+			text: `${String(cells.length)} cell${cells.length === 1 ? " holds" : "s hold"} a comment thread (${shown.join(", ")}${cells.length > shown.length ? ", …" : ""}): it was not read as the entry's note, because a thread holds other people's words. Resolve or delete it in the Sheet if you want it gone`,
+		});
+	}
 	for (const p of plan.tagAliasProblems) other.push({ where: "household file", text: p });
 	for (const r of plan.recurring)
 		if (r.kindGuessed)

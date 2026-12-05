@@ -230,6 +230,8 @@ export interface ImportPlan {
 	readonly tagAliasProblems: readonly string[];
 	/** What was left out before the start month and what the bank file added. */
 	readonly history: PlanHistory;
+	/** Amount cells whose note slot held a comment thread: left out of the entry's note (addresses only, never the text). */
+	readonly threadCells: readonly { readonly tab: string; readonly address: string }[];
 }
 
 export interface PlanHistory {
@@ -849,6 +851,11 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		tabs.push({ tab: tab.tab, kind: "month", inFile, loaded, rejected: rej, skipped: skip });
 	}
 	rejected.push(...entryRejected);
+	const threadCells = monthTabs.flatMap((t) =>
+		[...t.cells, ...t.below]
+			.filter((c) => c.thread === true)
+			.map((c) => ({ tab: t.tab, address: c.address })),
+	);
 	const unreadFills = [...otherFills.values()].reduce((sum, c) => sum + c, 0);
 	if (unreadFills > 0) notices.push(unreadFillsSentence(unreadFills, otherFills.size));
 
@@ -1039,6 +1046,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 		monthRangeNote: coverage.rangeNote,
 		otherFills,
 		tagAliasProblems: tagged.problems,
+		threadCells,
 		history: {
 			...(startKey === undefined ? {} : { startMonth: keyText(startKey) }),
 			leftOutTabs: leftOut.map((l) => l.name),
