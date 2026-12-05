@@ -1,7 +1,7 @@
 /**
  * The Worker side of the hourly dispatcher. One trigger fires every hour (UTC); `runDueJobs` reads the household's
  * time zone, job hours and `reconcile_mode` from Settings, finds what already ran, asks core's `dueJobs` which jobs are
- * due, and runs them. The backup body is real, the others are stubs (see `bodies.ts`): a stub's run is recorded, nothing else happens.
+ * due, and runs them. The backup, pull and health bodies are real, a stub (see `bodies.ts`) only records that it would have run.
  *
  * - **Record = the audit log** (no new table): one `system` line per run, `table_name` `scheduled_job`, `record_id`
  *   `<job>@<slot>` (e.g. `pull@2026-03-08T09`), action `would-run` (a dry-run pull is `dry-run`), the details in
