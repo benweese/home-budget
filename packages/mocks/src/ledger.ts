@@ -186,17 +186,6 @@ const history: Row[] = [
 		envelope: "groceries",
 		was: -6_200,
 	}),
-	// Uncle Fester's $250.00, typed in on the first day of the history and tagged to his fund (MR-135). The balances are worked
-	// back from today's, so a deposit on the first day moves no day's balance.
-	{
-		date: "2026-11-05",
-		cents: 25_000,
-		note: "Fund deposit #fester",
-		status: "posted",
-		owner: HOUSEHOLD,
-		by: "gomez",
-		envelope: "fester",
-	},
 	// Set to Posted by hand and not confirmed yet. It sits on the first day of the history on purpose: a hand-set Posted isn't
 	// the bank's own, so every earlier day's balance parts from the bank's and can't lock (nothing comes before this day).
 	{
@@ -268,6 +257,17 @@ const ahead: Row[] = [
 	{ date: "2027-01-08", cents: 129_000, note: "Morticia's commission", owner: "morticia", by: "morticia" },
 	{ date: "2027-01-28", cents: -22_000, note: "Crypt Dental", owner: HOUSEHOLD, by: "gomez" },
 	{ date: "2027-02-14", cents: -9_000, note: "Dinner out", owner: HOUSEHOLD, by: "morticia" },
+	// Uncle Fester's $250.00, typed in on the first day of the history and tagged to his fund (MR-135). The balances are worked
+	// back from today's, so a deposit on the first day moves no day's balance. It is the last row so no other row's id moves.
+	{
+		date: "2026-11-05",
+		cents: 25_000,
+		note: "Fund deposit #fester",
+		status: "posted",
+		owner: HOUSEHOLD,
+		by: "gomez",
+		envelope: "fester",
+	},
 ];
 
 const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: LedgerEntryFacts[] } => {

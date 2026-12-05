@@ -61,6 +61,11 @@ export interface Session {
 	readonly personId: string;
 	readonly displayNames: Readonly<Record<string, string>>;
 	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
+	/**
+	 * Where Log out goes. Only the real app has one (Cloudflare Access ends the login there); the demo and the local
+	 * test setup have no login, so it is left out and the app shows no Log out.
+	 */
+	readonly signOutUrl?: string;
 }
 
 /**

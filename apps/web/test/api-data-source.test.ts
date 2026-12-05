@@ -47,7 +47,11 @@ function fakeServer(
 		calls.push(call);
 		return answer(call);
 	};
-	return { calls, open: () => createApiDataSource({ base: "http://localhost", fetch: send }) };
+	return {
+		calls,
+		open: (extra: { readonly token?: string } = {}) =>
+			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
+	};
 }
 
 const REQUEST = { amountCents: 1_250, note: "coffee", date: "2026-12-03", requestId: "press-add-0001" };
@@ -63,6 +67,18 @@ const moved = await mock.moveBetweenEnvelopes({
 	cents: 100,
 });
 if (moved.kind !== "write") throw new Error("the mock should move");
+
+describe("Log out", () => {
+	it("carries Access's logout address in the session on the real app", async () => {
+		const source = await fakeServer(() => json({})).open();
+		expect((await source.session()).signOutUrl).toBe("/cdn-cgi/access/logout");
+	});
+
+	it("leaves it out when a local stub login is in use (no Access to log out of)", async () => {
+		const source = await fakeServer(() => json({})).open({ token: "a.b.c" });
+		expect((await source.session()).signOutUrl).toBeUndefined();
+	});
+});
 
 describe("Add it", () => {
 	it("passes the entry's id from the answer on, and sends the request as one add", async () => {

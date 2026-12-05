@@ -913,6 +913,38 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: move a transaction to the next day with Shift and an arrow, Moved with Undo",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			async (p) => {
+				await p
+					.getByRole("button", { name: /^Edit Lurch Hardware/ })
+					.first()
+					.focus();
+				await p.keyboard.press("Shift+ArrowRight");
+			},
+			seeText("Moved Lurch Hardware to Fri Dec 4."),
+			(p) => p.getByRole("button", { name: "Undo moving Lurch Hardware" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a move onto a locked day is refused in words",
+		path: LEDGER,
+		run: onLedger(
+			async (p) => {
+				await p.getByLabel("Pick a day").fill("2026-12-02");
+				await p.getByRole("button", { name: "Show this day" }).click();
+				await p
+					.getByRole("button", { name: /^Edit The Raven's Roost/ })
+					.first()
+					.focus();
+				await p.keyboard.press("Shift+ArrowLeft");
+			},
+			seeText(/Not moved\./),
+		),
+	},
+	{
 		name: "ledger: edit with mistakes, one summary and the first field marked",
 		path: LEDGER,
 		forced: true,
@@ -1122,6 +1154,10 @@ const result = await runA11yChecks({
 		"envelopes?as=admin&mock=error",
 		"envelopes?as=member",
 		"envelopes",
+		"account?as=admin",
+		"account?as=member",
+		"account?mock=error",
+		"account?mock=loading",
 		"help",
 		"help?as=admin",
 		"help?mock=error",
@@ -1148,6 +1184,7 @@ const result = await runA11yChecks({
 		"aliases?as=admin&aliases=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
+		"account?as=admin",
 		"spend",
 		"spend?mock=stale",
 		"spend?mock=error",

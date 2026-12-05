@@ -50,9 +50,9 @@ nothing else (the button and the answer both say "dry run"), a live one writes. 
 work and the route refuses. The page is read again afterwards, so the new run shows.
 
 - **One at a time.** A press first claims a line in the audit log (`manual_pull`) with a conditional insert, only when no manual
-  pull and no scheduled pull (`pull@<slot>`) claimed a line in the last minute. A double click, a second admin, or a press as the
-  schedule starts is told "a pull started less than a minute ago" and nothing runs. A press when SimpleFIN isn't connected is
-  refused in words, and also uses up the minute.
+  pull and no scheduled pull (`pull@<slot>`) claimed a line in the last two minutes. A double click, a second admin, or a press as the
+  schedule starts is told "a pull started in the last couple of minutes" and nothing runs. A press when SimpleFIN isn't connected is
+  refused in words before it claims anything.
 - Every outcome is an answer in words with status 200 (done, refused, failed), never bank text. A pull that fails is saved as a
   failed run, like a scheduled one, and shows in the history.
 - Known limit: the schedule doesn't look for a manual pull, only the other way round. A live pull started by hand in the same

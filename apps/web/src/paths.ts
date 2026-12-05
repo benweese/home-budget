@@ -12,6 +12,7 @@ export const PATHS = {
 	reconcile: "/reconcile",
 	aliases: "/aliases",
 	settings: "/settings",
+	account: "/account",
 	help: "/help",
 	emergency: "/emergency",
 	/** A developer page: in the routes table, but never linked to from the app. */

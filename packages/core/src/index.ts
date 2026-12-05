@@ -104,6 +104,12 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export {
+	accountPage,
+	type AccountPageFacts,
+	type AccountPageRow,
+	type AccountPageView,
+} from "./account-page.ts";
 export { SNAPSHOT_BACK_DAYS, entriesForSnapshot, snapshotCutoff } from "./snapshot-window.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
@@ -576,12 +582,15 @@ export {
 	columnDatesOf,
 	columnIndex,
 	columnKeyOf,
+	columnRules,
+	isFolded,
 	LEDGER_AHEAD_DAYS,
 	LEDGER_BACK_DAYS,
 	LEDGER_COLUMNS,
 	ledgerRange,
 	ledgerWindow,
 	stepColumns,
+	type ColumnRules,
 	type LedgerRange,
 	type LedgerWindow,
 } from "./ledger-days.ts";
@@ -652,6 +661,9 @@ export {
 	NOT_THERE,
 	REMOVE_LABEL,
 	REMOVE_LOCKED,
+	ENVELOPE_LOCKED,
+	ENVELOPE_NOT_AVAILABLE,
+	SPLIT_HINT,
 	REMOVE_NOT_OFFERED,
 	undoneWords,
 	type LedgerEditFact,
@@ -667,3 +679,12 @@ export {
 	type LedgerRemovePlan,
 	type LedgerRemoveResult,
 } from "./ledger-edit.ts";
+export {
+	ledgerCanMove,
+	ledgerMoveCheck,
+	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_SHORTCUTS,
+	NOT_MOVED,
+	type LedgerMoveRequest,
+	type LedgerMoveResult,
+} from "./ledger-move.ts";

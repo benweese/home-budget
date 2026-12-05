@@ -50,6 +50,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/reconcile",
 		"/aliases",
 		"/settings",
+		"/account",
 	]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
@@ -118,10 +119,12 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"Reconcile",
 		"Aliases",
 		"Settings",
+		"Account",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -136,6 +139,7 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/settings?as=admin",
+		"/account?as=admin",
 	]);
 });
 
@@ -166,6 +170,7 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		"page",
 		null,
 		null,
+		null,
 	]);
 });
 
@@ -178,6 +183,7 @@ test("desktop, member: no Reconcile, Aliases or Settings in the menu, and none a
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Account",
 	]);
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Reconcile");
 	expect(root.querySelector('nav a[href^="/reconcile"]')).toBeNull();
@@ -198,6 +204,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"Envelopes",
 		"Aliases",
 		"Settings",
+		"Account",
 	]);
 	// One list: no second row of the same links.
 	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(6);
@@ -213,6 +220,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 			"Reconcile",
 			"Aliases",
 			"Settings",
+			"Account",
 		]);
 });
 
@@ -227,6 +235,7 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"Envelopes",
 		"Aliases",
 		"Settings",
+		"Account",
 	]);
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))

@@ -228,6 +228,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"Envelopes",
 		"Aliases",
 		"Settings",
+		"Account",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
@@ -236,6 +237,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"/envelopes?as=admin",
 		"/aliases?as=admin",
 		"/settings?as=admin",
+		"/account?as=admin",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
@@ -403,6 +405,7 @@ test("after a switch the menu follows the new person: Reconcile appears for the 
 		"Can I spend this?",
 		"The Lynx Ledger",
 		"Envelopes",
+		"Account",
 	]);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
@@ -417,11 +420,12 @@ test("after a switch the menu follows the new person: Reconcile appears for the 
 			"Reconcile",
 			"Aliases",
 			"Settings",
+			"Account",
 		]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect
 		.poll(() => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
+		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Account"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

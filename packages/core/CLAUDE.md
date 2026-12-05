@@ -114,7 +114,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
   The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
-- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`; MR-107 to MR-117; ADR 0016's pattern):
+- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`, `ledger-move.ts`; MR-107 to MR-117 and MR-119; ADR 0016's pattern):
   `ledgerView(snapshot, now, focusDate?)` is the page as words: header (checking today, lowest day ahead), Open total, the
   danger list and its button tone, five day columns (weekends and a bank holiday fold into the next bank day; each column
   has tags, In/Out, an end-of-day balance with tone and words, entries with marks, a lock, and an Add button with its
@@ -130,7 +130,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   `ledgerRemoveCheck` answer ok with a plan or refuse (a `fields` refusal carries a problem per field, the first field
   and a summary; a `refused` one a message); `applyLedgerWrite` / `ledgerEntryState` are what a source runs and what an
   Undo restores. `LEDGER_AUDIT_NOTES` are the only audit words (content-free). `LedgerEntryFacts.neededNote` keeps a
-  bare Venmo's note open after it is filled in (MR-116). `LedgerEntryFacts.postedOn` (bank entries only) is the bank's posted day: `postedNote` ("Posted Wed Dec 2") when it differs from the day and the column the entry sits in, and a "Bank posted it" line in the read-only facts (locked or someone else's Private); typed entries never show either, Private entries keep them (a date only); it changes no balance, lock or placement (MR-109). Fixtures: `packages/mocks/src/ledger.ts`.
+  bare Venmo's note open after it is filled in (MR-116); the pull also sets it on a bank line no alias or movement named (`PullAdd.neededNote`), and a locked bank line with no envelope keeps its envelope open too (`LedgerPrivateRequest.envelopeId`; `ledgerPrivateCheck` takes `now` for the envelope list). `LedgerEntryFacts.postedOn` (bank entries only) is the bank's posted day: `postedNote` ("Posted Wed Dec 2") when it differs from the day and the column the entry sits in, and a "Bank posted it" line in the read-only facts (locked or someone else's Private); typed entries never show either, Private entries keep them (a date only); it changes no balance, lock or placement (MR-109). Fixtures: `packages/mocks/src/ledger.ts`.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.
