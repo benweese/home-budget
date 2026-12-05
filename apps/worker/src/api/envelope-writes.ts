@@ -141,7 +141,7 @@ interface Change {
 	readonly action: "update" | "close" | "reopen";
 	readonly set: Partial<typeof t.envelopes.$inferInsert>;
 	readonly before: unknown;
-	readonly after: unknown;
+	readonly after: object;
 }
 
 export interface ChangeEnvelopeWrite extends Common {
@@ -168,7 +168,7 @@ export async function persistEnvelopeChange(db: Db, write: ChangeEnvelopeWrite):
 				table: "envelopes",
 				recordId: id,
 				before: change.before,
-				after: { ...(change.after as object), requestId, request, answer },
+				after: { ...change.after, requestId, request, answer },
 			},
 			sql`${activeRow(id)} AND ${requestUnseen(requestId)} AND ${atVersion(id, version)}`,
 		),
