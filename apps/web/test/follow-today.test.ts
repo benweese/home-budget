@@ -1,6 +1,7 @@
 import {
 	dashboardHome,
 	dateInZone,
+	ledgerView,
 	parseIsoDate,
 	partnerCheck,
 	partnerHome,
@@ -118,6 +119,37 @@ describe("following today", () => {
 		const pinned = new Date("2026-12-05T15:00:00Z");
 		const plain = await createMockDataSource({ now: pinned }).partnerSnapshot();
 		expect(await createMockDataSource({ now: pinned, followToday: REAL }).partnerSnapshot()).toEqual(plain);
+	});
+
+	it("the Lynx Ledger follows too: today is the moved Thursday, and the bank's posted day moves with its entry", async () => {
+		const plain = createMockDataSource({ as: "admin" });
+		const source = createMockDataSource({ followToday: REAL, as: "admin" });
+		const snapshot = await source.ledgerSnapshot();
+		const view = ledgerView(snapshot, source.now());
+		expect(view.today).toBe(THURSDAY);
+		expect(view.focusKey).toBe(THURSDAY);
+		expect(view.columns.some((c) => c.key === THURSDAY)).toBe(true);
+		const was = await plain.ledgerSnapshot();
+		const posted = was.entryFacts.filter((f) => f.postedOn !== undefined);
+		expect(posted.length).toBeGreaterThan(0);
+		for (const fact of posted) {
+			const now = snapshot.entryFacts.find((f) => f.entryId === fact.entryId)?.postedOn;
+			expect(now).toBe(
+				new Date(Date.parse(`${fact.postedOn ?? ""}T00:00:00Z`) + DAYS * DAY).toISOString().slice(0, 10),
+			);
+		}
+	});
+
+	it("the Lynx Ledger's scenarios keep the fixtures' own days, whatever the real day", async () => {
+		for (const scenario of ["red", "clear", "over", "empty"] as const) {
+			const plain = await createMockDataSource({ scenario, as: "admin" }).ledgerSnapshot();
+			const following = await createMockDataSource({
+				scenario,
+				as: "admin",
+				followToday: REAL,
+			}).ledgerSnapshot();
+			expect(following, scenario).toEqual(plain);
+		}
 	});
 
 	it("a scenario's snapshot is the fixtures' own, whatever the real day", async () => {

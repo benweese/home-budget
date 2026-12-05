@@ -74,6 +74,13 @@ export const LEDGER_AUDIT_NOTES = {
 	restore: "Put back with Undo on the Lynx Ledger.",
 } as const;
 
+/** What an Undo says when there is nothing to put back (it never existed, or has run out). */
+export const LEDGER_UNDO_GONE = "That can't be undone any more.";
+/** What an Undo says when something has written to the entry since: Undo is only good right after. */
+export const LEDGER_UNDO_STALE = "That changed after you saved it, so it can't be undone here.";
+/** What undoing a just-added transaction says when it worked: the ledger deletes it for good, no copy kept. */
+export const LEDGER_UNDONE_MESSAGE = "Undone. It is deleted for good: no copy is kept.";
+
 /** All four statuses, in the order a transaction moves through them. */
 const STATUS_OPTIONS: readonly { readonly value: EntryStatus; readonly label: string }[] = [
 	{ value: "planned", label: "Planned" },

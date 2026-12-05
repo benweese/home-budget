@@ -27,3 +27,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0019](./0019-nightly-encrypted-backup)                   | Nightly backup: read through the binding, encrypt in the Worker, keep by count | Accepted |
 | [0021](./0021-public-demo-is-files-only)                  | Public demo: the built files only, no Worker code, database or login           | Accepted |
 | [0020](./0020-the-lynx-ledger-page)                       | The Lynx Ledger page: rem breakpoint, folded columns, mock first, own Undo     | Accepted |
+| [0022](./0022-the-landing-page)                           | The landing page: its own script-free static site, always dark                 | Accepted |

@@ -125,10 +125,11 @@ export function entryViews(
 		confirmed: entry.confirmed,
 		locked: isLocked(entry),
 		dayLocked: locked.has(entry.date),
-		note: privacy.note(entry.note),
+		note: privacy.entryNote(entry.id, entry.note),
 		needsNote: needsPaymentNote(entry.note),
 		owner: entry.owner,
-		merchant: entry.merchant ?? null,
+		// A bank entry's merchant says what it was just as its note does: another person's Private one has none.
+		merchant: privacy.entryHidden(entry.id) ? null : (entry.merchant ?? null),
 		movementKind: entry.movementKind ?? null,
 		recurringId: entry.recurringId ?? null,
 		scheduledDate: entry.scheduledDate ?? null,
@@ -427,7 +428,7 @@ export function forecastResponse(
 					return {
 						kind: "entry",
 						refId: line.entryId,
-						label: privacy.note(line.note),
+						label: privacy.entryNote(line.entryId, line.note),
 						amountCents: line.amountCents,
 						status: line.status,
 						pastDue: line.pastDue,

@@ -5,7 +5,7 @@
  * archiving a private envelope never un-hides it. Every route builds its answer through one `Privacy`.
  */
 
-import { envelopeNameFor, tagSpellings, type Envelope } from "@home-budget/core";
+import { envelopeNameFor, PRIVATE_DESCRIPTION, tagSpellings, type Envelope } from "@home-budget/core";
 import { everyTagAlias } from "../db/settings.ts";
 import type { Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
@@ -45,11 +45,18 @@ export interface Privacy {
 	readonly id: (envelopeId: string) => string;
 	/** A note with every hidden envelope's `#tag` turned into `#private` (any `:amount` kept). */
 	readonly note: (note: string) => string;
+	/**
+	 * An entry's note as the viewer may read it: a Private transaction ticked by someone else reads "Private transaction"
+	 * (the whole note, not even the Admin sees it), anything else as {@link Privacy.note} says.
+	 */
+	readonly entryNote: (entryId: string, note: string) => string;
+	/** True for a Private transaction ticked by someone else: nothing that says what it was (a description, a merchant) may leave. */
+	readonly entryHidden: (entryId: string) => boolean;
 }
 
 /** The privacy rules for one viewer, from every envelope row (archived included). */
 export function privacyFor(
-	household: Pick<Household, "everyEnvelope" | "settingRows">,
+	household: Pick<Household, "everyEnvelope" | "settingRows" | "entries">,
 	viewer: Viewer,
 ): Privacy {
 	const hidden: Envelope[] = household.everyEnvelope.filter(
@@ -60,18 +67,22 @@ export function privacyFor(
 	const aliases = everyTagAlias(household.settingRows);
 	const hiddenTags = hidden.flatMap((e) => [e.tag, ...tagSpellings(aliases, e.tag)]);
 	const names = new Set(hiddenTags.map(normalizeTag));
+	const privateTo = new Set(
+		household.entries.filter((e) => e.privateBy !== undefined && e.privateBy !== viewer.id).map((e) => e.id),
+	);
+	const maskNote = (note: string): string => {
+		if (hidden.length === 0) return note;
+		const read = note.replace(NOTE_TAG, (whole, before: string, name: string, amount: string | undefined) =>
+			names.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
+		);
+		// A tag the pattern can't read (digits, say) is still masked, by its exact text.
+		return maskLiteral(read, hiddenTags);
+	};
 	return {
 		hides: (envelopeId) => opaque.has(envelopeId),
 		id: (envelopeId) => opaque.get(envelopeId) ?? envelopeId,
-		note: (note) => {
-			if (hidden.length === 0) return note;
-			const read = note.replace(
-				NOTE_TAG,
-				(whole, before: string, name: string, amount: string | undefined) =>
-					names.has(normalizeTag(name)) ? `${before}${PRIVATE_TAG}${amount ?? ""}` : whole,
-			);
-			// A tag the pattern can't read (digits, say) is still masked, by its exact text.
-			return maskLiteral(read, hiddenTags);
-		},
+		note: maskNote,
+		entryNote: (entryId, note) => (privateTo.has(entryId) ? PRIVATE_DESCRIPTION : maskNote(note)),
+		entryHidden: (entryId) => privateTo.has(entryId),
 	};
 }
