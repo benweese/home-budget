@@ -100,7 +100,8 @@ describe("opening and closing a change", () => {
 		ctrl.notice.value = { kind: "saved", title: "x", lines: [] };
 		ctrl.errors.value = { value: "old" };
 		ctrl.openChange("cushion");
-		expect(ctrl.editing.value).toEqual({ key: "cushion", expected: "2@2026-01-01" });
+		expect(ctrl.editing.value?.key).toBe("cushion");
+		expect(ctrl.editing.value?.expected).toMatch(/^2@2026-01-01#[0-9a-f]{8}$/);
 		expect(ctrl.form.value).toEqual({ value: "500.00", effectiveFrom: "2026-12-03" });
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value).toBeUndefined();
@@ -188,7 +189,7 @@ describe("saving", () => {
 			"Cushion will be $600.00 from Sun, Dec 20, 2026. Until then it stays as it is.",
 		);
 		expect(rowOf(ctrl, "cushion").currentText).toBe("$500.00");
-		expect(rowOf(ctrl, "cushion").scheduled).toEqual([
+		expect(rowOf(ctrl, "cushion").scheduled).toMatchObject([
 			{ fromText: "Sun, Dec 20, 2026", valueText: "$600.00" },
 		]);
 	});

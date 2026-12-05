@@ -26,7 +26,7 @@ import { coreEntry, type StoredEntry } from "../db/map.ts";
 import {
 	SETTING_KEYS,
 	householdSettings,
-	settingCentsHistory,
+	optionalCentsHistory,
 	type HouseholdSettings,
 } from "../db/settings.ts";
 import { ApiError } from "./errors.ts";
@@ -110,7 +110,7 @@ export function forecastInput(
 		recurring,
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
-		setAside: settingCentsHistory(household.settingRows, SETTING_KEYS.setAside),
+		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
 	};
 }
 

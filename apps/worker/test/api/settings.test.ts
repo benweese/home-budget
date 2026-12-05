@@ -121,7 +121,7 @@ describe("GET /api/settings/snapshot", () => {
 		expect(snap.settings.map((s) => s.key)).toEqual(SETTING_SPECS.map((s) => s.key));
 		const cushion = snap.settings.find((s) => s.key === "cushion");
 		expect(cushion?.rows).toEqual([{ effectiveFrom: "2026-01-01", value: "50000", label: "Cushion" }]);
-		expect(cushion?.version).toBe("1@2026-01-01");
+		expect(cushion?.version).toMatch(/^1@2026-01-01#[0-9a-f]{8}$/);
 		// Not seeded: no rows.
 		expect(snap.settings.find((s) => s.key === "job_pull_hours")?.rows).toEqual([]);
 		expect(snap.settings.find((s) => s.key === "job_pull_hours")?.version).toBe("0@none");
@@ -421,7 +421,8 @@ describe("idempotent on the request id", () => {
 	test("two saves racing on the same stamp: the second writes nothing (the insert is guarded on the key's rows)", async () => {
 		const db = createDb(env.DB);
 		const stamp = await versionOf("bank_virtual_card_marker");
-		const [count0, newest] = stamp.split("@");
+		const [count0, newestAndSum] = stamp.split("@");
+		const newest = newestAndSum?.split("#")[0];
 		const write = (requestId: string, value: string) =>
 			persistSetting(db, {
 				key: "bank_virtual_card_marker",

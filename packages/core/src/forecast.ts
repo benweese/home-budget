@@ -75,6 +75,8 @@ export interface ForecastRecurring {
 export interface SetAsideAmount {
 	readonly from: IsoDate;
 	readonly cents: number;
+	/** The setting was turned off from this day: nothing is in force (the item keeps its own amount). `cents` is 0 and not read. */
+	readonly off?: true;
 }
 
 export interface ForecastInput {
@@ -174,7 +176,7 @@ export function amountInForce(amounts: readonly SetAsideAmount[], day: IsoDate):
 			best = amount;
 		}
 	}
-	return best?.cents;
+	return best?.off === true ? undefined : best?.cents;
 }
 
 const occurrenceKey = (itemId: string, scheduled: IsoDate): string => `${itemId}|${scheduled}`;
@@ -187,6 +189,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 	const { today } = input;
 	assertCents(input.openingCents, "openingCents");
 	for (const amount of input.setAside) {
+		if (amount.off === true) continue;
 		assertCents(amount.cents, "set-aside cents");
 		if (amount.cents < 0) throw new RangeError("A set-aside can't be below $0");
 	}

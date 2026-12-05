@@ -75,7 +75,8 @@ export function jobScheduleFrom(
 ): JobSchedule {
 	const read = <T>(key: string, parse: (value: string) => T, fallback: T): T => {
 		const row = settingOn(rows, key, day);
-		if (row === undefined) return fallback;
+		// A blank row is a turned-off key (the Settings editor): the default, and nothing to report.
+		if (row === undefined || row.value === "") return fallback;
 		try {
 			return parse(row.value);
 		} catch {

@@ -12,6 +12,7 @@ import {
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
+	maskedSettingValue,
 	settingFormCheck,
 	settingSpec,
 	settingValueCheck,
@@ -28,6 +29,9 @@ import {
 	aliasesSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	settingEditBodySchema,
+	settingOffBodySchema,
+	settingRemoveBodySchema,
 	settingSaveBodySchema,
 	settingSaveResultSchema,
 	settingsSnapshotSchema,
@@ -60,6 +64,7 @@ import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
 import { loadSettingsSnapshot } from "../settings-data.ts";
+import { editSetting, removeSetting, turnOffSetting } from "../setting-actions.ts";
 import { persistSetting, replaySetting } from "../setting-writes.ts";
 import { smallBody } from "./pages.ts";
 import {
@@ -75,6 +80,7 @@ import {
 	dateParam,
 	emptyQuery,
 	idParam,
+	keyDayParam,
 	keyParam,
 	reconcileQuery,
 	validate,
@@ -102,12 +108,14 @@ const notBuilt = (): never => {
 export const adminRoutes = new Hono<AppEnv>()
 	.get("/settings", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
 		const today = c.get("clock").today;
-		const rows = await c
+		const stored = await c
 			.get("db")
 			.select(t.settingColumns)
 			.from(t.settings)
 			.where(ne(t.settings.key, SIMPLEFIN_KEY))
 			.orderBy(asc(t.settings.key), asc(t.settings.effectiveFrom));
+		// The admin's phone number is masked here as in the editor ("A number ending in NN"); a turned-off (blank) row stays blank.
+		const rows = stored.map((r) => ({ ...r, value: maskedSettingValue(r.key, r.value) }));
 		const keys = [...new Set(rows.map((r) => r.key))];
 		const settings: SettingView[] = keys.map((key) => {
 			const own = rows.filter((r) => r.key === key);
@@ -225,6 +233,63 @@ export const adminRoutes = new Hono<AppEnv>()
 			if (raced !== undefined) return c.json(raced);
 			const stale: SettingSaveResult = { kind: "stale", message: SETTING_STALE_WORDS };
 			return c.json(stale);
+		},
+	)
+
+	// Turn an optional key off from a day (a new blank row). Admin only, before the body is read; core's check runs on the
+	// Worker's own rows. A repeat of the request id gets the first answer.
+	.post(
+		"/settings/:key/off",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyParam),
+		validate("json", settingOffBodySchema),
+		async (c) => {
+			const { key } = c.req.valid("param");
+			const answer = await turnOffSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				c.req.valid("json"),
+			);
+			return c.json(answer);
+		},
+	)
+
+	// Edit the value of a change that waits for a day after today (its key and day never change). Same rules as a save.
+	.put(
+		"/settings/:key/:day",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyDayParam),
+		validate("json", settingEditBodySchema),
+		async (c) => {
+			const { key, day } = c.req.valid("param");
+			const answer = await editSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				parseIsoDate(day),
+				c.req.valid("json"),
+			);
+			return c.json(answer);
+		},
+	)
+
+	// Take back a change that waits for a day after today: its row is written to the audit log, then removed (migration 0007).
+	.post(
+		"/settings/:key/:day/remove",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyDayParam),
+		validate("json", settingRemoveBodySchema),
+		async (c) => {
+			const { key, day } = c.req.valid("param");
+			const answer = await removeSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				parseIsoDate(day),
+				c.req.valid("json"),
+			);
+			return c.json(answer);
 		},
 	)
 

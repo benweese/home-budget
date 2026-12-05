@@ -106,6 +106,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// The Settings editor (MR-119): its data, and a change (a new row from today or a later day). Written for real.
 	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings" },
+	// Turn an optional key off from a day, edit a change that waits for a later day, remove one (its row is kept in the audit log).
+	{ method: "POST", path: "/api/settings/:key/off", access: "admin", action: "settings" },
+	{ method: "PUT", path: "/api/settings/:key/:day", access: "admin", action: "settings" },
+	{ method: "POST", path: "/api/settings/:key/:day/remove", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },

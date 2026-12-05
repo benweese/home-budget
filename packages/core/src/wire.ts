@@ -163,7 +163,11 @@ const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
 	madeOn: isoDateSchema,
 });
 
-const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({ from: isoDateSchema, cents: centsSchema });
+const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({
+	from: isoDateSchema,
+	cents: centsSchema,
+	off: z.exactOptional(z.literal(true)),
+});
 
 const freshnessFacts = {
 	mode: z.enum(["live", "dry-run", "off"]),

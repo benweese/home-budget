@@ -144,7 +144,7 @@ describe("saving", () => {
 		const page = settingsPage(await source.settingsSnapshot());
 		const cushion = page.featured.find((r) => r.key === "cushion");
 		expect(cushion?.currentText).toBe("$500.00");
-		expect(cushion?.scheduled).toEqual([{ fromText: "Fri, Jan 1, 2027", valueText: "$700.00" }]);
+		expect(cushion?.scheduled).toMatchObject([{ fromText: "Fri, Jan 1, 2027", valueText: "$700.00" }]);
 	});
 
 	it("follows the mock's clock: a pretend day moves today", async () => {

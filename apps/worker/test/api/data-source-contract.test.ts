@@ -666,13 +666,14 @@ describe("the API source: the Settings editor", () => {
 	it("a good save adds a new row (the same request id is the same answer and writes once)", async () => {
 		const source = await open("gomez");
 		const before = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
+		const stampThen = await stamp(source, "escrow");
 		const first = await press(source, "escrow", { value: "$1,600", requestId: "contract-set-0002" });
 		expect(first).toEqual({ kind: "saved", key: "escrow", effectiveFrom: "2026-12-03" });
 		expect(
 			await press(source, "escrow", {
 				value: "$1,600",
 				requestId: "contract-set-0002",
-				expected: "1@2026-01-01",
+				expected: stampThen,
 			}),
 		).toEqual(first);
 		const after = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
