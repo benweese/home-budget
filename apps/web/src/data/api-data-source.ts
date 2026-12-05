@@ -27,6 +27,7 @@ import {
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
+	pullNowResultSchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
@@ -422,6 +423,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					reconcileActionResultSchema,
 				),
 			),
+
+		pullNow: () =>
+			call(async () => parsed(await client.api.reconcile.pull.$post({ query: {} }), pullNowResultSchema)),
 
 		simplefinStatus: () =>
 			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),

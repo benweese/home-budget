@@ -472,6 +472,33 @@ describe("the Reconcile page", () => {
 		expect(await other.reconcileAction(request)).toEqual(refused);
 	});
 
+	it("Pull now posts to its route and reads done, refused and failed, in the server's words", async () => {
+		const answers = [
+			{
+				kind: "done",
+				mode: "dry-run",
+				message: "Dry run done: nothing was written to the record. Checked 3 lines.",
+			},
+			{ kind: "refused", reason: "busy", message: "A pull started less than a minute ago." },
+			{ kind: "failed", message: "The bank didn't answer, so nothing changed." },
+		];
+		for (const answer of answers) {
+			const server = admin(() => json(answer));
+			const source = await server.open();
+			expect(await source.pullNow()).toEqual(answer);
+			expect(server.calls).toEqual([{ method: "POST", path: "/api/reconcile/pull", body: undefined }]);
+		}
+	});
+
+	it("Pull now refuses a Member (403) and an answer that isn't one of its answers", async () => {
+		const member = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can do that." } }, 403),
+		).open();
+		await expect(member.pullNow()).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const odd = await admin(() => json({ kind: "done", mode: "sometimes", message: "x" })).open();
+		await expect(odd.pullNow()).rejects.toBeInstanceOf(DataSourceError);
+	});
+
 	it("each button is sent as its own action word, and each reply is read as that button's answer", async () => {
 		const itemId = "didnt-post:entry-006";
 		const server = admin((call) => {

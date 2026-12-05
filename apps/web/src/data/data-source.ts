@@ -36,6 +36,7 @@ import type {
 	AliasSaveBody,
 	AliasSaveResult,
 	PartnerAddAnswer,
+	PullNowResult,
 	ReconcileActionResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
@@ -234,6 +235,12 @@ export interface DataSource {
 	 * `requestId` of the press so a retry of it writes once.
 	 */
 	reconcileAction(request: ReconcileActionRequest): Promise<ReconcileActionResult>;
+	/**
+	 * Pull now (admin only): runs the bank pull and reconcile on demand, in the mode Settings say (dry-run reports and writes
+	 * nothing; live writes). Every outcome is an answer in words, not an error: done, refused (pulls off, one already started
+	 * a moment ago, no connection) or failed (it ran and didn't work; the run is saved).
+	 */
+	pullNow(): Promise<PullNowResult>;
 	/**
 	 * Settings: is a SimpleFIN connection stored and readable, and is the encryption key in place (admin only: a Member's call
 	 * rejects 403). Never the connection itself: there is no field for it.

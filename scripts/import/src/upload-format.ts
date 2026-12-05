@@ -160,9 +160,12 @@ export const COUNT_STATEMENTS: readonly string[] = [
 	"SELECT name FROM d1_migrations ORDER BY id;",
 ];
 
-/** The counts file a person runs against the real database, before the load (nothing there yet) and after it. */
-export const countsSql = (): string =>
-	`-- Questions for the real database: row counts per table, two money totals and the migrations. Read only.\n${COUNT_STATEMENTS.join("\n")}\n`;
+/**
+ * The counts file a person runs against the real database, before the load (nothing there yet) and after it. It is
+ * handed to wrangler as `--command "$(cat counts.sql)"` (a remote `--file` run answers with an import summary, not the
+ * rows), so it holds statements only: a leading `--` comment would be read as a wrangler option.
+ */
+export const countsSql = (): string => `${COUNT_STATEMENTS.join("\n")}\n`;
 
 /** What the questions answer: a number per label, and the migrations in the order the database applied them. */
 export interface Answers {
@@ -205,7 +208,11 @@ export function parseAnswers(text: string): { answers?: Answers; problem?: strin
 	walk(json);
 	const answers = answersFromRows(collected);
 	if (answers.values.size === 0 && answers.migrations.length === 0)
-		return { problem: "That file holds no answers to the counts file's questions." };
+		return {
+			problem: text.includes("Total queries executed")
+				? 'That file holds wrangler\'s summary of a file import, not the answers: ask with --command "$(cat counts.sql)" instead of --file.'
+				: "That file holds no answers to the counts file's questions.",
+		};
 	return { answers };
 }
 

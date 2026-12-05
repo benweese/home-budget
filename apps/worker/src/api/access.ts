@@ -106,6 +106,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
+	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
+	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
 	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.
