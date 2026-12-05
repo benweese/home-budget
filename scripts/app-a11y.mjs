@@ -676,10 +676,10 @@ interactions.push(
 		),
 	},
 	{
-		name: "money movements: what a Match would catch (becomes Savings out)",
+		name: "money movements: what a Match would catch (an alias names it today)",
 		path: MOVEMENTS,
 		forced: true,
-		run: onMovements(press("Add a money movement"), typeMovement("escrow", "savings out"), (p) =>
+		run: onMovements(press("Add a money movement"), typeMovement("Graveside", "savings out"), (p) =>
 			p.getByText("Becomes Savings out.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
