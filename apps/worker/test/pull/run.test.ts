@@ -5,6 +5,7 @@ import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
 import { liveBodies } from "../../src/jobs/bodies.ts";
 import { JOB_RECORD_TABLE, runDueJobs } from "../../src/jobs/dispatch.ts";
+import { parseIsoDate } from "@home-budget/core";
 import { PullError, runPull } from "../../src/pull/run.ts";
 import { sealText, loadSettingsKey } from "../../src/simplefin/sealed.ts";
 import { saveSealed, wipeSealed, SIMPLEFIN_KEY } from "../../src/simplefin/store.ts";
@@ -407,6 +408,193 @@ describe("a pull that can't work", () => {
 			.where(eq(t.pullLog.runId, run?.id ?? ""));
 		expect(logs.filter((l) => !l.ok).map((l) => l.error)).toEqual(["act.hmm"]);
 		expect((await db().select().from(t.jobHealth)).at(0)?.lastError).toMatch(/act\.hmm/);
+	});
+});
+
+describe("a pull the bank only half answered, or the database refused", () => {
+	test("an error the bank reports for the checking account stops the pull before anything is reconciled or the window moves", async () => {
+		const before = (await db().select().from(t.jobHealth)).at(0);
+		const entries = (await db().select().from(t.entries)).length;
+		const { send } = bank({
+			...goodAnswer,
+			errlist: [{ code: "act.hmm", msg: "x", account_id: "acct-checking" }],
+		});
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T14:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "bank-error" });
+		expect((await db().select().from(t.entries)).length).toBe(entries);
+		const health = (await db().select().from(t.jobHealth)).at(0);
+		expect(health?.lastGoodLiveRunAt).toBe(before?.lastGoodLiveRunAt);
+		expect(health?.lastError).toMatch(/checking account/);
+		expect(await runAt("2026-12-07T14:00:00.000Z")).toMatchObject({ outcome: "error" });
+	});
+
+	test("an error with no account named counts the same", async () => {
+		const { send } = bank({ ...goodAnswer, errlist: [{ code: "gen.", msg: "x" }] });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T15:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "bank-error" });
+	});
+
+	test("a batch the database refuses is saved as a failed run (nothing else changes), then thrown", async () => {
+		// The id the next added entry would get is taken: the guard trigger refuses the insert, so the whole batch rolls back.
+		const at = "2026-12-07T16:00:00.000Z";
+		await db().insert(t.entries).values({
+			id: "bank-20261207T160000000Z-0001",
+			date: "2026-12-01",
+			amountCents: -1,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Id squatter",
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						{
+							id: "n1",
+							posted: epoch("2026-12-07T13:00:00Z"),
+							amount: "-1.11",
+							description: "Brand new line",
+							pending: false,
+						},
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await expect(
+			runPull(db(), "live", new Date(at), { settingsKey: TEST_KEY, send: bank(answer).send }),
+		).rejects.toMatchObject({ code: "save-failed" });
+		expect(await entryByNote("Brand new line")).toBeUndefined();
+		const run = await runAt(at);
+		expect(run).toMatchObject({ outcome: "error", added: 0 });
+		expect(run?.error).toMatch(/couldn't be saved/);
+		expect((await db().select().from(t.jobHealth)).at(0)?.lastError).toMatch(/couldn't be saved/);
+	});
+});
+
+describe("what a live pull does to entries that need care", () => {
+	test("a tip-style Pending entry that posts for another amount keeps the was-amount and loses its expected final", async () => {
+		await db().insert(t.entries).values({
+			id: "entry-tip-1",
+			date: "2026-12-07",
+			amountCents: -400,
+			expectedFinalCents: -450,
+			status: "pending",
+			source: "typed",
+			confirmed: false,
+			note: "The Raven's Roost",
+			owner: "household",
+			createdAt: "2026-12-02T12:00:00.000Z",
+			updatedAt: "2026-12-02T12:00:00.000Z",
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						{
+							id: "tip",
+							posted: epoch("2026-12-07T17:00:00Z"),
+							amount: "-4.55",
+							description: "RAVENS ROOST #9",
+							pending: false,
+						},
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-08T10:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		const tip = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-tip-1"))).at(0);
+		expect(tip).toMatchObject({
+			status: "posted",
+			amountCents: -455,
+			previousAmountCents: -400,
+			expectedFinalCents: null,
+			confirmed: false,
+			postedOn: "2026-12-07",
+		});
+	});
+
+	test("a change that lost a race to a person's edit is skipped, with no audit line and no roll state", async () => {
+		const at = "2026-12-08T11:00:00.000Z";
+		await db().insert(t.entries).values({
+			id: "entry-race-1",
+			date: "2026-12-01",
+			amountCents: -700,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Raced thing",
+			owner: "household",
+			createdAt: "2026-12-01T12:00:00.000Z",
+			updatedAt: "2026-12-08T10:59:00.000Z",
+		});
+		const stale = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-1"))).at(0);
+		if (stale === undefined) throw new Error("seed");
+		const before = { ...stale, updatedAt: "2026-12-01T12:00:00.000Z" };
+		const { savePull } = await import("../../src/pull/persist.ts");
+		const { entryFromRows } = await import("../../src/db/map.ts");
+		const read = { ...entryFromRows(before, []) };
+		const saved = await savePull(db(), {
+			run: {
+				id: "run-race",
+				now: at,
+				mode: "live",
+				outcome: "ok",
+				windowFrom: parseIsoDate("2026-12-01"),
+				windowTo: parseIsoDate("2026-12-08"),
+				today: parseIsoDate("2026-12-08"),
+				counts: { matched: 0, amountDiffers: 0, missing: 0, extra: 1, pending: 0 },
+				added: 0,
+				updated: 1,
+			},
+			log: [],
+			health: {},
+			live: {
+				adds: [],
+				updates: [],
+				moves: [{ entryId: "entry-race-1", to: parseIsoDate("2026-12-08"), reason: "not posted" }],
+				stored: new Map([[read.id, read]]),
+				oldRollState: new Map(),
+				nextRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
+				accounts: [],
+			},
+		});
+		expect(saved.changed).toBe(0);
+		expect((await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-1"))).at(0)?.date).toBe(
+			"2026-12-01",
+		);
+		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-race-1"))).toEqual([]);
+		const audit = await db().select().from(t.auditLog).where(eq(t.auditLog.recordId, "entry-race-1"));
+		expect(audit).toEqual([]);
+	});
+
+	test("after an outage the window reaches back to the last good live run, in 60-day windows", async () => {
+		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-09-01T12:00:00.000Z" });
+		const { send, calls } = bank({
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) => ({ ...a, transactions: [] })),
+		});
+		await runPull(db(), "dry-run", new Date("2026-12-08T12:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect(calls).toHaveLength(2);
+		expect(await runAt("2026-12-08T12:00:00.000Z")).toMatchObject({
+			windowFrom: "2026-09-01",
+			windowTo: "2026-12-08",
+		});
+		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-12-07T12:00:00.000Z" });
 	});
 });
 

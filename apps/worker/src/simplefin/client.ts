@@ -97,7 +97,7 @@ export function parseCents(value: unknown): number | undefined {
 		return undefined;
 	if (/[^0]/.test(fraction.slice(2))) return undefined;
 	const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2));
-	return negative ? -cents : cents;
+	return negative && cents !== 0 ? -cents : cents;
 }
 
 const looseNumber = z.union([z.number(), z.string()]);
@@ -133,15 +133,14 @@ const epoch = (value: unknown): number | undefined => {
 
 /** Bank text safe to keep: control and broken characters out, one line, at most 200 characters. */
 export function cleanBankText(value: string | undefined): string {
-	return (
-		(value ?? "")
-			// eslint-disable-next-line no-control-regex -- stripping control characters is the point
-			.replace(/[\u0000-\u001f\u007f]/g, " ")
-			.replace(/�/g, "")
-			.replace(/\s+/g, " ")
-			.trim()
-			.slice(0, 200)
-	);
+	const cleaned = (value ?? "")
+		// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+		.replace(/[\u0000-\u001f\u007f]/g, " ")
+		.replace(/\ufffd/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	// By characters, not UTF-16 units: a cut never splits one.
+	return Array.from(cleaned).slice(0, 200).join("");
 }
 
 /** The bank's answer (parsed JSON) as plain data. Never throws on a bad line or account: they are skipped and counted. */

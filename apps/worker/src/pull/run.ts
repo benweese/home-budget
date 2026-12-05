@@ -49,6 +49,8 @@ export interface PullDeps {
 
 const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
 
+const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
+
 const NO_COUNTS = { matched: 0, amountDiffers: 0, missing: 0, extra: 0, pending: 0 } as const;
 
 const ACCESS_WORDS = {
@@ -138,6 +140,16 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 		return fail("error", "no-checking", "The checking account didn't come back from SimpleFIN.");
 	}
 
+	// An error the bank reports for the checking account (or none in particular) means these lines may be partial: reconciling
+	// them could roll or vanish entries wrongly and would move the window past what was missed. Stop, and try the next slot.
+	if (bank.errors.some((e) => e.accountId === undefined || e.accountId === checking.bank?.id)) {
+		return fail(
+			"error",
+			"bank-error",
+			"The bank reported a problem with the checking account, so nothing was reconciled.",
+		);
+	}
+
 	const lines = (account: BankAccount): BankItem[] =>
 		account.transactions.map((tx) => ({
 			id: tx.id,
@@ -146,87 +158,106 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 			pending: tx.pending,
 			...(tx.posted === undefined ? {} : { posted: tx.posted }),
 		}));
-	const stored = new Map(household.entries.map((e) => [e.id, e]));
-	const entries: readonly ReconcileEntry[] = household.entries;
-	const accountList = accountRows.map((a) => {
-		const rebind = matches.find((m) => m.row.id === a.id)?.rebind;
-		return accountFromRow(rebind === undefined ? a : { ...a, bankAccountId: rebind });
-	});
-	const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
-	const result = pullReconcile({
-		bankItems: lines(checking.bank),
-		entries,
-		aliases: aliasRows.map(aliasFromRow),
-		movements: household.movementRows,
-		words: settings.bankLineWords,
-		accounts: accountList,
-		cards: cardRows.map(cardFromRow),
-		mortgageWords: settings.mortgageWords,
-		paycheckWords: settings.paycheckWords,
-		virtualCardOwner: settings.virtualCardOwner,
-		today,
-		windowFrom: from,
-		rollState: oldRoll,
-		rollCapDays: settings.rollCapDays,
-	});
+	try {
+		const stored = new Map(household.entries.map((e) => [e.id, e]));
+		const entries: readonly ReconcileEntry[] = household.entries;
+		const accountList = accountRows.map((a) => {
+			const rebind = matches.find((m) => m.row.id === a.id)?.rebind;
+			return accountFromRow(rebind === undefined ? a : { ...a, bankAccountId: rebind });
+		});
+		const oldRoll = new Map(rollRows.map((r) => [r.entryId, rollStateFromRow(r)]));
+		const result = pullReconcile({
+			bankItems: lines(checking.bank),
+			entries,
+			aliases: aliasRows.map(aliasFromRow),
+			movements: household.movementRows,
+			words: settings.bankLineWords,
+			accounts: accountList,
+			cards: cardRows.map(cardFromRow),
+			mortgageWords: settings.mortgageWords,
+			paycheckWords: settings.paycheckWords,
+			virtualCardOwner: settings.virtualCardOwner,
+			today,
+			windowFrom: from,
+			rollState: oldRoll,
+			rollCapDays: settings.rollCapDays,
+		});
 
-	const log: PullLogLine[] = matches.map((m: AccountMatch): PullLogLine => {
-		if (m.bank === undefined) {
-			return { accountId: m.row.id, ok: false, error: "not-returned", itemCount: 0, pendingCount: 0 };
-		}
-		const bankError = bank.errors.find((e) => e.accountId === m.bank?.id);
-		return {
-			accountId: m.row.id,
-			ok: bankError === undefined,
-			...(bankError === undefined ? {} : { error: bankError.code }),
-			itemCount: m.bank.transactions.length,
-			pendingCount: m.bank.transactions.filter((tx) => tx.pending).length,
-			...(m.bank.balanceDate === undefined ? {} : { bankUpdatedOn: m.bank.balanceDate }),
+		const log: PullLogLine[] = matches.map((m: AccountMatch): PullLogLine => {
+			if (m.bank === undefined) {
+				return { accountId: m.row.id, ok: false, error: "not-returned", itemCount: 0, pendingCount: 0 };
+			}
+			const bankError = bank.errors.find((e) => e.accountId === m.bank?.id);
+			return {
+				accountId: m.row.id,
+				ok: bankError === undefined,
+				...(bankError === undefined ? {} : { error: bankError.code }),
+				itemCount: m.bank.transactions.length,
+				pendingCount: m.bank.transactions.filter((tx) => tx.pending).length,
+				...(m.bank.balanceDate === undefined ? {} : { bankUpdatedOn: m.bank.balanceDate }),
+			};
+		});
+		const touched = new Set([
+			...result.updates.map((u) => u.before.id),
+			...result.moves.map((m) => m.entryId),
+		]);
+		const noticed =
+			bank.errors.length > 0
+				? `The bank reported: ${[...new Set(bank.errors.map((e) => e.code))].join(", ")}.`
+				: null;
+		const run: RunRecord = {
+			...record("ok"),
+			windowFrom: result.window.from,
+			windowTo: result.window.to,
+			counts: result.counts,
+			added: result.adds.length,
+			updated: touched.size,
 		};
-	});
-	const touched = new Set([...result.updates.map((u) => u.before.id), ...result.moves.map((m) => m.entryId)]);
-	const noticed =
-		bank.errors.length > 0
-			? `The bank reported: ${[...new Set(bank.errors.map((e) => e.code))].join(", ")}.`
-			: null;
-	const run: RunRecord = {
-		...record("ok"),
-		windowFrom: result.window.from,
-		windowTo: result.window.to,
-		counts: result.counts,
-		added: result.adds.length,
-		updated: touched.size,
-	};
-	const health: HealthUpdate = {
-		lastGoodPullAt: at,
-		...(mode === "live" ? { lastGoodLiveRunAt: at } : {}),
-		lastError: noticed,
-		needsRelogin: false,
-	};
-	const saved = await savePull(db, {
-		run,
-		log,
-		health,
-		...(mode === "live"
-			? {
-					live: {
-						adds: result.adds,
-						updates: result.updates,
-						moves: result.moves,
-						stored,
-						oldRollState: oldRoll,
-						nextRollState: result.nextRollState,
-						accounts: matches,
-					},
-				}
-			: {}),
-	});
-	const c = result.counts;
-	const done =
-		mode === "live"
-			? `Pulled the bank (live): ${String(c.matched)} matched, ${String(saved.added)} added, ${String(saved.changed)} changed, ${String(c.pending)} pending.`
-			: `Pulled the bank (dry-run, nothing written): ${String(c.matched)} matched, ${String(c.missing)} would be added, ${String(touched.size)} would change.`;
-	return result.skipped.length > 0
-		? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.`
-		: done;
+		const health: HealthUpdate = {
+			lastGoodPullAt: at,
+			...(mode === "live" ? { lastGoodLiveRunAt: at } : {}),
+			lastError: noticed,
+			needsRelogin: false,
+		};
+		const saved = await savePull(db, {
+			run,
+			log,
+			health,
+			...(mode === "live"
+				? {
+						live: {
+							adds: result.adds,
+							updates: result.updates,
+							moves: result.moves,
+							stored,
+							oldRollState: oldRoll,
+							nextRollState: result.nextRollState,
+							accounts: matches,
+						},
+					}
+				: {}),
+		});
+		const c = result.counts;
+		const done =
+			mode === "live"
+				? `Pulled the bank (live): ${String(c.matched)} matched, ${String(saved.added)} added, ${String(saved.changed)} changed, ${String(c.pending)} pending.`
+				: `Pulled the bank (dry-run, nothing written): ${String(c.matched)} matched, ${String(c.missing)} would be added, ${String(touched.size)} would change.`;
+		return result.skipped.length > 0
+			? `${done} ${String(result.skipped.length)} change(s) refused by the entry rules.`
+			: done;
+	} catch (error) {
+		// Anything that goes wrong after the bank answered (the rules, or a database that refuses the batch, which rolls back
+		// whole) is still saved as a failed run, so the Reconcile page and the health row say so; then it is thrown.
+		if (error instanceof PullError) throw error;
+		try {
+			await savePull(db, {
+				run: record("error", SAVE_FAILED),
+				log: failLog("save-failed"),
+				health: { lastError: SAVE_FAILED },
+			});
+		} catch {
+			// The failure record couldn't be saved either: the dispatcher's own line still says the pull failed.
+		}
+		throw new PullError("save-failed", SAVE_FAILED);
+	}
 }

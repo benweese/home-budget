@@ -55,6 +55,8 @@ describe("cleanBankText", () => {
 		expect(cleanBankText("  Moon\tMart \u0000 #12\n� ")).toBe("Moon Mart #12");
 		expect(cleanBankText(undefined)).toBe("");
 		expect(cleanBankText("x".repeat(300))).toHaveLength(200);
+		// A cut never splits a character made of two UTF-16 units.
+		expect(cleanBankText("a" + "😀".repeat(250))).toBe("a" + "😀".repeat(199));
 	});
 });
 

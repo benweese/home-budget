@@ -238,7 +238,12 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 			);
 		}
 
-		// The roll state: what changed against what was stored.
+		// The roll state: what changed against what was stored. For an entry whose change above was refused (a person edited it
+		// meanwhile), the roll state is left alone too: it would describe a move that didn't happen.
+		const landed = (entryId: string) =>
+			changes.has(entryId)
+				? sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`
+				: sql`1 = 1`;
 		for (const [entryId, state] of live.nextRollState) {
 			const old = live.oldRollState.get(entryId);
 			if (old === undefined) {
@@ -246,7 +251,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					db.insert(t.rollState).select(
 						sql`SELECT ${entryId}, ${state.origin ?? null}, ${state.vanishedOn ?? null}
 							WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND archived_at IS NULL)
-							AND NOT EXISTS (SELECT 1 FROM roll_state WHERE entry_id = ${entryId})`,
+							AND NOT EXISTS (SELECT 1 FROM roll_state WHERE entry_id = ${entryId}) AND ${landed(entryId)}`,
 					),
 				);
 			} else if (old.origin !== state.origin || old.vanishedOn !== state.vanishedOn) {
@@ -254,7 +259,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 					db
 						.update(t.rollState)
 						.set({ origin: state.origin ?? null, vanishedOn: state.vanishedOn ?? null })
-						.where(eq(t.rollState.entryId, entryId)),
+						.where(and(eq(t.rollState.entryId, entryId), landed(entryId))),
 				);
 			}
 		}
