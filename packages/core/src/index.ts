@@ -103,6 +103,7 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export { SNAPSHOT_BACK_DAYS, entriesForSnapshot, snapshotCutoff } from "./snapshot-window.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
 	bankBalanceOnDay,
