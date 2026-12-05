@@ -496,6 +496,23 @@ Access application) right away. Generating and deploying again without `CUSTOM_D
 - The exact dashboard path to edit a hostname-based application's hostnames; the page that describes it could not
   be read from this environment.
 
+## Set the household time zone
+
+Every hourly job, "today" and the day lock read the household's time zone from Settings. A database that has none (a data
+upload whose household file had no time zone) makes every hourly run fail with "The household time zone isn't set in
+Settings." There is no Settings editor for it yet, so it is one row. Check first, then add it (swap in your own IANA zone,
+for example `America/Chicago`):
+
+```sh
+npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+  --command "SELECT key, effective_from, value FROM settings WHERE key = 'time_zone'"
+npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+  --command "INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('time_zone', '2000-01-01', 'America/New_York', 'Time zone', 'Household time zone')"
+```
+
+The row is in force from its `effective_from` day, so `2000-01-01` covers every day. The next hourly run picks it up.
+This **writes to the live database**; run only the first command if you are unsure.
+
 ## Add the SimpleFIN encryption key (`SETTINGS_KEY`)
 
 Settings has a SimpleFIN page where the admin pastes a setup token. The Worker keeps the connection it gets from that
