@@ -32,7 +32,7 @@ import { formatDay, formatMoney } from "./format.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
 import { needsPaymentNote } from "./payment-notes.ts";
-import { clampToRange, columnDatesOf, ledgerRange, type LedgerRange } from "./ledger-days.ts";
+import { clampToRange, columnDatesOf, columnRules, ledgerRange, type LedgerRange } from "./ledger-days.ts";
 import {
 	factsOf,
 	isWithheldFrom,
@@ -162,7 +162,7 @@ export function ledgerContext(snapshot: LedgerSnapshot, now: Date): LedgerContex
 		today,
 		home,
 		forecast: buildForecast({ ...snapshot.ledger, today }),
-		range: ledgerRange(today),
+		range: ledgerRange(columnRules(today, snapshot.ledger.entries)),
 		viewerId: snapshot.viewerId,
 		recurringById: new Map(snapshot.ledger.recurring.map((r) => [r.id, r])),
 	};
@@ -296,7 +296,7 @@ export interface LedgerTag {
 }
 
 export interface LedgerDay {
-	/** The column's business day. */
+	/** The column's last day: a business day, or a closed day that has a column of its own. */
 	readonly key: IsoDate;
 	/** Every day the column holds (closed days folded in, then the key). */
 	readonly dates: readonly IsoDate[];
@@ -310,8 +310,6 @@ export interface LedgerDay {
 	readonly tags: readonly LedgerTag[];
 	/** "Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon." None when nothing was folded in. */
 	readonly foldNote?: string;
-	/** On a closed day that is today: why today's column is another day's. */
-	readonly todayNote?: string;
 	/** Every entry on the column is Posted and confirmed (and the day has no recurring or reserve lines): see MR-111. */
 	readonly locked: boolean;
 	/** The end-of-day balance of the column's last day; none past the forecast. */
@@ -379,7 +377,7 @@ const listDays = (days: readonly IsoDate[]): string => {
 
 export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	const { snapshot, today, forecast, range } = ctx;
-	const dates = columnDatesOf(key);
+	const dates = columnDatesOf(key, range.rules);
 	const folded = dates.filter((d) => d !== key);
 	const isToday = dates.includes(today);
 
@@ -478,11 +476,6 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 			: {
 					foldNote: `Includes ${listDays(folded)}. The bank posts ${folded.length === 1 ? "it" : "these"} on ${heading.slice(0, 3)}.`,
 				}),
-		...(isToday && today !== key
-			? {
-					todayNote: `Today is ${shortDay(today)}. The bank is closed, so it shows in this column, ${heading}.`,
-				}
-			: {}),
 		locked,
 		...(end === undefined ? {} : { end }),
 		endWords,
