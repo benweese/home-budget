@@ -104,6 +104,12 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export {
+	accountPage,
+	type AccountPageFacts,
+	type AccountPageRow,
+	type AccountPageView,
+} from "./account-page.ts";
 export { SNAPSHOT_BACK_DAYS, entriesForSnapshot, snapshotCutoff } from "./snapshot-window.ts";
 export { envelopeWeek, TUESDAY_WEEKS_FROM, type EnvelopeWeek } from "./weeks.ts";
 export {
@@ -532,12 +538,15 @@ export {
 	columnDatesOf,
 	columnIndex,
 	columnKeyOf,
+	columnRules,
+	isFolded,
 	LEDGER_AHEAD_DAYS,
 	LEDGER_BACK_DAYS,
 	LEDGER_COLUMNS,
 	ledgerRange,
 	ledgerWindow,
 	stepColumns,
+	type ColumnRules,
 	type LedgerRange,
 	type LedgerWindow,
 } from "./ledger-days.ts";

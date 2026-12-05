@@ -20,6 +20,7 @@ export function SiteHeader({
 	person,
 	failed,
 	demo,
+	logOutHref,
 }: {
 	links: readonly NavLink[];
 	person: AvatarPerson | undefined;
@@ -27,6 +28,8 @@ export function SiteHeader({
 	failed: boolean;
 	/** The demo (mock) build: the login button instead of the signed-in line. */
 	demo: boolean;
+	/** The real app's Log out address (the last item of the Menu); none on the demo or while the session is unread. */
+	logOutHref?: string | undefined;
 }) {
 	return (
 		<header class="site-header">
@@ -35,7 +38,7 @@ export function SiteHeader({
 				<img class="site-brand-mark" src={BRAND_MARK} alt="" aria-hidden="true" width="40" height="40" />
 				<p class="app-name">{APP_NAME}</p>
 			</div>
-			<SiteNav links={links} />
+			<SiteNav links={links} logOutHref={logOutHref} />
 			{/* No box at all when there is nothing to show, so a phone gets no empty grid row. */}
 			{(demo || person !== undefined || failed) && (
 				<div class="site-person">

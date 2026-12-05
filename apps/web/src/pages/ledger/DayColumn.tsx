@@ -61,7 +61,6 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 					</ul>
 				)}
 				{day.foldNote !== undefined && <p class="ledger-note">{day.foldNote}</p>}
-				{day.todayNote !== undefined && <p class="ledger-note">{day.todayNote}</p>}
 			</div>
 			<div class="ledger-eod">
 				<p class="ledger-eod-label">

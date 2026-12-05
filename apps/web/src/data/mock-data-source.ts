@@ -281,7 +281,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** What each press that worked would write, in order (the plan: archive, restart the roll cap, end the item it came from). */
 	const reconcileWrites: MockReconcileWrite[] = [];
 
-	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's one-a-minute claim). */
+	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's two-minute claim). */
 	let pullingNow = false;
 
 	const reconcileRead = (): ReconcileSnapshot => {
