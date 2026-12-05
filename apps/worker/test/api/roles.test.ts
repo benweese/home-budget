@@ -187,6 +187,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",
 			"POST /api/ledger/undo/:id",
+			"PUT /api/dashboard/layout",
 		]);
 		for (const route of pageWrites) {
 			const res = await call(fill(route.path), { method: route.method, body: {} });

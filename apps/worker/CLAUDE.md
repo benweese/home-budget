@@ -213,6 +213,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   Known limit: the Admin's "already a tag" warning can reveal that a typed spelling equals someone's private tag (accepted:
   only the Admin edits Settings, and the warning names no envelope). A Member's vocabulary never gets it: the spellings are applied
   before hidden envelopes drop out.
+- **Dashboard order** (`people.dashboard_order`, migration 0007, MR-120): a person's order of the dashboard's cards, nullable JSON (an array of core's movable widget ids), no CHECK: it is read through core's `cleanDashboardOrder`, so an unknown or odd value reads as the app's own order. `PUT /api/dashboard/layout` (any signed-in person) replaces the caller's own row only (the id is the viewer's, never the body's), an empty list stores NULL, and it leaves no audit line (no money, nobody else's data). `dashboardOrderOf` in `snapshots.ts` puts only the viewer's order in the dashboard snapshot. **Deploy order:** `api/load.ts` reads every `people` column, so apply migration 0007 to a D1 BEFORE the Worker that has this column goes live (old code ignoring the column is safe the other way round).
 - **Avatars:** `people.avatar` (migration 0003) holds one of core's `AVATAR_KEYS` or nothing; no CHECK, so the list changes
   in code alone. Never an image.
 - **Wire schemas** live in `packages/core/src/wire.ts` (`@home-budget/core/wire`); the Worker validates request bodies with

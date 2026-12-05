@@ -14,7 +14,7 @@ import {
 	type PartnerAddResult,
 	type SpendRequest,
 } from "@home-budget/core";
-import type { PartnerAddAnswer } from "@home-budget/core/wire";
+import type { DashboardOrderResult, PartnerAddAnswer } from "@home-budget/core/wire";
 import {
 	entryRequestSchema,
 	moveBodySchema,
@@ -23,6 +23,7 @@ import {
 	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
+	dashboardOrderBodySchema,
 	dashboardSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
@@ -120,6 +121,20 @@ export const pageRoutes = new Hono<AppEnv>()
 	.get("/snapshot/dashboard", validate("query", emptyQuery), async (c) => {
 		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
 		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
+	})
+
+	// The viewer's own order of the dashboard's cards (MR-120): a whole replacement, so repeating it writes the same thing.
+	// Only the viewer's own row is touched (the id comes from who is signed in, never the body), and an empty list puts
+	// the app's own order back. It holds no money, so it leaves no audit line.
+	.put("/dashboard/layout", smallBody, validate("json", dashboardOrderBodySchema), async (c) => {
+		const { order } = c.req.valid("json");
+		const result: DashboardOrderResult = { kind: "saved", order };
+		await c
+			.get("db")
+			.update(t.people)
+			.set({ dashboardOrder: order.length === 0 ? null : JSON.stringify(order) })
+			.where(eq(t.people.id, c.get("viewer").id));
+		return c.json(result);
 	})
 
 	// Add it (`kind: "add"`) and Add a charge (`kind: "charge"`). Idempotent on `requestId`: the repeat gets the

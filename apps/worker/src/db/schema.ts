@@ -62,6 +62,12 @@ export const people = sqliteTable(
 		 * CHECKed on purpose: a key the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
 		 */
 		avatar: text("avatar"),
+		/**
+		 * This person's own order of the dashboard's cards (MR-120): a JSON list of card ids. Empty = the app's own order.
+		 * Not CHECKed on purpose: it is read through `cleanDashboardOrder`, so an id the app no longer knows is left out
+		 * and the list of cards can change in code alone.
+		 */
+		dashboardOrder: text("dashboard_order"),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 	},

@@ -194,12 +194,12 @@ test("Shift and an arrow on a locked transaction moves nothing and says why", as
 
 test("past the last day on show, the move says so in words instead of going", async () => {
 	const root = await open();
-	const button = entryIn(dayOf(root, "Mon Dec 7"), "led-058");
+	const button = entryIn(dayOf(root, "Sat Dec 5"), "led-058");
 	if (button === null) throw new Error("no entry");
 	button.focus();
 	await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
 	await expect.element(page.getByText(/That is the last day on show/).first()).toBeVisible();
-	expect(entryIn(dayOf(root, "Mon Dec 7"), "led-058")).not.toBeNull();
+	expect(entryIn(dayOf(root, "Sat Dec 5"), "led-058")).not.toBeNull();
 });
 
 test("while a transaction is open for editing nothing is draggable, and the keys say to close the form", async () => {

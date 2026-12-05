@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
+import { isMovableWidget, MOVABLE_WIDGETS, type MovableWidgetId } from "./dashboard-arrange.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
@@ -250,7 +251,43 @@ const dashboardFields = {
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
 	settingsProblems: opt(z.array(text)),
+	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 };
+
+/**
+ * Saving the viewer's order of the dashboard's cards (MR-120): the movable ids in the order wanted, or an empty list for the
+ * app's own order. A whole replacement, so repeating it writes the same thing. Anything but known movable ids is a 400.
+ */
+export interface DashboardOrderBody {
+	readonly order: readonly MovableWidgetId[];
+}
+
+const movableWidgetSchema = z.custom<MovableWidgetId>(
+	(value) => typeof value === "string" && isMovableWidget(value),
+	{
+		error: "Not a card that moves.",
+	},
+);
+
+export const dashboardOrderBodySchema: z.ZodType<DashboardOrderBody> = z
+	.object({
+		order: z
+			.array(movableWidgetSchema)
+			.max(MOVABLE_WIDGETS.length)
+			.refine((ids) => new Set(ids).size === ids.length, { error: "Each card may be listed once." }),
+	})
+	.strict();
+
+/** What a saved order answers: the order as stored (cleaned). */
+export interface DashboardOrderResult {
+	readonly kind: "saved";
+	readonly order: readonly MovableWidgetId[];
+}
+
+export const dashboardOrderResultSchema: z.ZodType<DashboardOrderResult> = z.object({
+	kind: z.literal("saved"),
+	order: z.array(movableWidgetSchema),
+});
 
 /** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
 export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object(dashboardFields);

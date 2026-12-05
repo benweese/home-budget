@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "07869724-bf14-4e80-9b57-986a8d1947a8",
+  "id": "43bd01da-eb01-4db6-a654-2614442210b1",
   "prevId": "24171295-c853-4e7b-84aa-a33909417a5a",
   "tables": {
     "accounts": {
@@ -581,13 +581,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "fund_return": {
-          "name": "fund_return",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -706,10 +699,6 @@
         "entries_posted_on": {
           "name": "entries_posted_on",
           "value": "(\"entries\".\"posted_on\" IS NULL OR (\"entries\".\"posted_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entries\".\"posted_on\") IS \"entries\".\"posted_on\"))"
-        },
-        "entries_fund_return": {
-          "name": "entries_fund_return",
-          "value": "\"entries\".\"fund_return\" IS NULL OR (\"entries\".\"fund_return\" = 1 AND \"entries\".\"amount_cents\" < 0)"
         },
         "entries_cents": {
           "name": "entries_cents",
@@ -1522,6 +1511,13 @@
         },
         "avatar": {
           "name": "avatar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dashboard_order": {
+          "name": "dashboard_order",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
