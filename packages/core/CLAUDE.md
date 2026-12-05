@@ -53,7 +53,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Reconcile write plan:** `reconcilePlan(bankItems, match, window, ctx, paycheckWords)` lists adds, updates and
   skipped changes (with the entry rules' reason) for a run; a posted add or update also carries `postedOn` (the bank's posted day, kept as a fact on `Entry`; pending ones have none, locked ones are left alone); `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
-  entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+  entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id. An entry matched to a pending item keeps its origin (a move starts it): the spend day (`spentOn`) survives the pending roll, and `reconcileLists` never lists a Pending entry as Didn't post; a posted match or a Posted entry drops the state.
 - **The bank pull** (`pull.ts`): `pullReconcile(input)` is the whole reconcile for one pull, composed from the parts above: names (`canonicalizeAll`), `reconcileMatch`, `reconcilePlan`, `rollPlan`; it
   adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. It returns adds, updates (with `why`), skipped
   changes, moves and the next roll state; the Worker (`apps/worker/src/pull/`) loads rows, calls it and saves the answer. Pure, no clock.

@@ -65,4 +65,15 @@ describe("a charge the bank pull rolled forward", () => {
 		// Still 11,740 + 5,000 from the first test: the planned 900 counts only from its own day.
 		expect(groceries?.spentCents).toBe(11_740 + 5_000);
 	});
+
+	test("a roll-state row with only a vanish day has no origin: the line counts on its own day", async () => {
+		await charge("roll-4", "2026-12-02", "charged", 400);
+		await sql(`INSERT INTO roll_state (entry_id, vanished_on) VALUES ('roll-4', '2026-12-01')`);
+		const snapshot = partnerSnapshotSchema.parse(
+			await (await call("/api/snapshot/partner", { as: "morticia" })).json(),
+		);
+		const line = snapshot.ledger.entries.find((e) => e.id === "roll-4");
+		expect(line).toBeDefined();
+		expect(line?.spentOn).toBeUndefined();
+	});
 });
