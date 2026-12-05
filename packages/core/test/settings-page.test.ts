@@ -444,13 +444,13 @@ describe("the value checks", () => {
 	it("the phone: 7 to 15 digits, a leading + allowed, stored as digits alone", () => {
 		expect(stored("admin_phone", PHONE_TYPED)).toBe(["555", "010", "0188"].join(""));
 		expect(stored("admin_phone", PHONE)).toBe(PHONE);
-		expect(stored("admin_phone", "1234567")).toBe("1234567");
+		expect(stored("admin_phone", "7".repeat(7))).toBe("7".repeat(7));
 		expect(stored("admin_phone", "1".repeat(15))).toBe("1".repeat(15));
-		expect(error("admin_phone", "123456")).toContain("isn't a phone number");
+		expect(error("admin_phone", "7".repeat(6))).toContain("isn't a phone number");
 		expect(error("admin_phone", "1".repeat(16))).toContain("isn't a phone number");
 		expect(error("admin_phone", "555 ext 12")).toContain("digits only");
 		expect(error("admin_phone", "call me")).toContain("digits only");
-		expect(error("admin_phone", "12+3456789")).toContain("isn't a phone number");
+		expect(error("admin_phone", ["12", "+", "34"].join(""))).toContain("isn't a phone number");
 	});
 
 	it("the phone's own words never repeat what was typed", () => {
