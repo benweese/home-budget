@@ -271,6 +271,23 @@ describe("fetchBank", () => {
 		expect(r).toEqual({ ok: false, reason });
 	});
 
+	test("a wait that ran out is a timeout, not an unreachable bridge", async () => {
+		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
+		const timeout = new DOMException("The operation timed out.", "TimeoutError");
+		expect(await fetchBank(access, range, ZONE, { send: () => Promise.reject(timeout) })).toEqual({
+			ok: false,
+			reason: "timeout",
+		});
+		const aborted = new DOMException("aborted", "AbortError");
+		expect(await fetchBank(access, range, ZONE, { send: () => Promise.reject(aborted) })).toEqual({
+			ok: false,
+			reason: "timeout",
+		});
+		expect(
+			await fetchBank(access, range, ZONE, { send: () => Promise.reject(new TypeError("fetch failed")) }),
+		).toEqual({ ok: false, reason: "unreachable" });
+	});
+
 	test("a network failure, text that isn't JSON and an answer over the size limit are failures", async () => {
 		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
 		expect(await fetchBank(access, range, ZONE, { send: () => Promise.reject(new Error("down")) })).toEqual({
