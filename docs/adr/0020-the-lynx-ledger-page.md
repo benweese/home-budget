@@ -17,9 +17,8 @@ has to work on a phone and a wide screen, for people with large text, and the se
   cramped ones. Navigation has both sets of buttons in the page and CSS shows one, so a screen reader meets one.
 - **Always dark.** The whole app already is ([ADR 0010](./0010-typography-and-reader-settings)); the ledger adds no theme
   toggle and no Smart Invert rule of its own. Status is never colour alone: outline shape, icon and a word.
-- **Columns fold.** A weekend or a bank holiday folds into the next bank day, because the bank posts it then, but only
-  once that day has come: until then each closed day is a column of its own, so a weekend's balances aren't lumped
-  together while they can still change. The column says what it holds. That is core's rule (MR-107), not the page's.
+- **Columns fold.** A weekend or a bank holiday is folded into the next bank day, because the bank posts it then; the
+  column says what it holds. That is core's rule (MR-107), not the page's.
 - **Mock first.** The page reads and writes only through `DataSource`: `ledgerSnapshot`, `addTransaction` and
   `undoTransaction`. The mock implements them on the same in-memory store as the other pages; the API source rejects
   with "The ledger isn't connected to the server yet." and the page shows that with Try again. The server work is a

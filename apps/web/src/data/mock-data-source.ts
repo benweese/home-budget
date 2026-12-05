@@ -49,7 +49,12 @@ import {
 	type SpendRequest,
 	type UndoResult,
 } from "@home-budget/core";
-import type { ReconcileActionResult } from "@home-budget/core/wire";
+import {
+	pullNowDoneWords,
+	pullNowRefusal,
+	type PullNowResult,
+	type ReconcileActionResult,
+} from "@home-budget/core/wire";
 import {
 	badSnapshot,
 	clearLedgerSnapshot,
@@ -179,6 +184,9 @@ export { LEDGER_UNDO_STALE };
 
 const UNREACHABLE = "Can't reach the server right now.";
 
+/** What the mock's pull says it found (counts only, like the Worker's line). */
+const MOCK_PULL_LINE = "Checked 14 bank lines: 13 matched, 1 not yet in the record.";
+
 /** One entry a person added through a page, with what the pages and the Lynx Ledger know of it. */
 interface WrittenRow {
 	id: string;
@@ -273,6 +281,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenReconcile = new Map<string, ReconcileActionResult>();
 	/** What each press that worked would write, in order (the plan: archive, restart the roll cap, end the item it came from). */
 	const reconcileWrites: MockReconcileWrite[] = [];
+
+	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's one-a-minute claim). */
+	let pullingNow = false;
 
 	const reconcileRead = (): ReconcileSnapshot => {
 		const { needsAdmin } = reconcileStart;
@@ -762,6 +773,23 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (broken) return unreachable();
 			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 			return Promise.resolve(reconcileRead());
+		},
+		pullNow: async (): Promise<PullNowResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const { mode } = reconcileRead();
+			if (mode === "off") {
+				return pullNowRefusal("off");
+			}
+			// A press while another is still being answered is the double press the Worker refuses.
+			if (pullingNow) return pullNowRefusal("busy");
+			pullingNow = true;
+			try {
+				await Promise.resolve();
+			} finally {
+				pullingNow = false;
+			}
+			return { kind: "done", mode, message: pullNowDoneWords(mode, MOCK_PULL_LINE) };
 		},
 		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
 			if (broken) return unreachable();

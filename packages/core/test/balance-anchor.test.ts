@@ -6,8 +6,6 @@ const entry = (date: string, amountCents: number, extra: Partial<AnchorEntry> = 
 	date: d(date),
 	amountCents,
 	status: "posted",
-	source: "typed",
-	confirmed: false,
 	...extra,
 });
 
@@ -33,16 +31,16 @@ describe("which day the bank's balance belongs to", () => {
 		expect(postedBalanceToday(100_000, asOf, today, posted)).toBe(100_000 - 2_000 - 500);
 	});
 
-	it("never adds what the bank already holds: a bank entry, a confirmed one, or one that has not posted", () => {
+	it("adds a Posted bank line dated after the balance's day too, and never an unposted one", () => {
+		// A bank file loaded after the balance was taken holds lines the balance cannot contain.
 		const asOf = d("2026-12-02");
 		const rows = [
-			entry("2026-12-03", -2_000, { source: "bank" }),
-			entry("2026-12-03", -3_000, { confirmed: true }),
+			entry("2026-12-03", -2_000),
 			entry("2026-12-03", -4_000, { status: "charged" }),
 			entry("2026-12-03", -5_000, { status: "pending" }),
 			entry("2026-12-03", -6_000, { status: "planned" }),
 		];
-		expect(postedBalanceToday(100_000, asOf, today, rows)).toBe(100_000);
+		expect(postedBalanceToday(100_000, asOf, today, rows)).toBe(98_000);
 	});
 
 	it("refuses a balance that is not whole cents", () => {
@@ -67,5 +65,28 @@ describe("which day the bank's balance belongs to", () => {
 		expect(endOf("2026-12-05")).toBe(98_000);
 		// Without the bring-forward the balance sits on today and every day is off by what posted since.
 		expect(recordBalanceOnDay(d("2026-12-02"), today, 100_000, rows)).toBe(102_000);
+	});
+
+	it("keeps both days right when a bank file lands after the balance: Dec 2 ends on the bank's number, Dec 3 on the next", () => {
+		// The bank said $1,500.00 at 3:38pm Wed Dec 2. Dec 3: a bank line (posted, -$19.00) and three typed lines
+		// (-$12.50, -$70.00, +$6.40). Whether those three are Planned or Posted, the days must not move.
+		const asOf = d("2026-12-02");
+		for (const typedStatus of ["planned", "posted"] as const) {
+			const rows = [
+				entry("2026-12-02", -2_300),
+				entry("2026-12-02", -4_700),
+				entry("2026-12-03", -1_900),
+				entry("2026-12-03", -1_250, { status: typedStatus }),
+				entry("2026-12-03", -7_000, { status: typedStatus }),
+				entry("2026-12-03", 640, { status: typedStatus }),
+				entry("2026-12-04", -1_100, { status: "charged" }),
+				entry("2026-12-05", -350, { status: "planned" }),
+			];
+			const opening = postedBalanceToday(150_000, asOf, today, rows);
+			const endOf = (day: string): number => recordBalanceOnDay(d(day), today, opening, rows);
+			expect(endOf("2026-12-02")).toBe(150_000);
+			expect(endOf("2026-12-03")).toBe(150_000 - 1_900 - 1_250 - 7_000 + 640);
+			expect(endOf("2026-12-01")).toBe(150_000 + 2_300 + 4_700);
+		}
 	});
 });

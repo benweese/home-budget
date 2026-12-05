@@ -51,7 +51,7 @@ test("a phone shows one day (today), and a wide screen shows five", async () => 
 	await vi.waitFor(() => {
 		expect(shownDays(root).length).toBe(5);
 	});
-	expect(shownDays(root)).toEqual(["Tue Dec 1", "Wed Dec 2", "Thu Dec 3", "Fri Dec 4", "Sat Dec 5"]);
+	expect(shownDays(root)).toEqual(["Tue Dec 1", "Wed Dec 2", "Thu Dec 3", "Fri Dec 4", "Mon Dec 7"]);
 });
 
 test("the five-day layout starts at a width in rem, so large text (which widens rem) falls back to one day", async () => {
@@ -90,15 +90,14 @@ test("the page is always dark", async () => {
 	expect(getComputedStyle(root).colorScheme).toBe("dark");
 });
 
-test("a day says its state in words: a locked day, a payday, a weekend day of its own", async () => {
+test("a day says its state in words: a locked day, a payday, a weekend folded into Monday", async () => {
 	const { root } = await open();
 	const text = root.textContent;
 	expect(text).toContain("Day posted and locked");
 	expect(text).toContain("Tue Dec 1 is posted and locked, so nothing can be added to it.");
 	expect(text).toContain("Payday");
-	// A weekend still ahead is a column per day: nothing is folded in until its lines have posted.
-	expect(text).not.toContain("Weekend folded in");
-	expect(text).toContain("Sat Dec 5");
+	expect(text).toContain("Weekend folded in");
+	expect(text).toContain("Includes Sat Dec 5 and Sun Dec 6. The bank posts these on Mon.");
 	// A locked day has no Add button of its own.
 	expect(page.getByRole("button", { name: "Add a transaction on Tue Dec 1" }).elements().length).toBe(0);
 	expect(page.getByRole("button", { name: "Add a transaction on Thu Dec 3" }).elements().length).toBe(1);

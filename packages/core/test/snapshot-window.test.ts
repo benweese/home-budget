@@ -4,7 +4,6 @@ import {
 	dashboardHome,
 	daysBetween,
 	entriesForSnapshot,
-	columnRules,
 	ledgerRange,
 	ledgerView,
 	NEEDS_NOTE_LOOKBACK_DAYS,
@@ -190,7 +189,7 @@ describe("a trimmed snapshot reads exactly like the full one", () => {
 			expect(dashboardHome(small, now)).toEqual(dashboardHome(full, now));
 			expect(ledgerView(small, now)).toEqual(ledgerView(full, now));
 			// The oldest and newest days the ledger can open on, where the window's margin matters most.
-			const range = ledgerRange(columnRules(day, all));
+			const range = ledgerRange(day);
 			for (const focus of [range.min, range.max]) {
 				expect(ledgerView(small, now, focus)).toEqual(ledgerView(full, now, focus));
 			}

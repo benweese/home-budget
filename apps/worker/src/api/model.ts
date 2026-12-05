@@ -57,7 +57,7 @@ export function checkingBalanceCents(household: Household): number {
 
 /**
  * The bank's posted checking balance at the end of `today`: the stored balance, brought forward from the day the bank
- * reported it (its "as of" day on the household's clock) by the entries posted by hand since. A fresh balance comes back
+ * reported it (its "as of" day on the household's clock) by the Posted entries dated after it. A fresh balance comes back
  * as it is. A 409 when the bank hasn't reported one yet.
  */
 export function checkingOpeningCents(household: Household, today: IsoDate, timeZone: string): number {

@@ -287,6 +287,8 @@ const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
 	notice: undefined,
+	pulling: false,
+	onPullNow: () => {},
 	stale: false,
 	onPress: () => {},
 	onCancelConfirm: () => {},

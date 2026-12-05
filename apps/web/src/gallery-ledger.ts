@@ -150,7 +150,7 @@ const ROWS: readonly Row[] = [
 		by: "sample-1",
 		privateBy: "sample-1",
 	},
-	// A weekend ahead (a column for each day), with income.
+	// A weekend folded into Monday, with income.
 	{
 		date: "2026-12-05",
 		cents: -3_500,
