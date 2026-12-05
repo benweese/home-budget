@@ -212,8 +212,8 @@ differs.
 - **Checks again, first.** It re-runs the one-time check on the rows as the local database holds them _now_ (it does not
   trust an old report). Anything but `PASS` (or a database with no import in it) stops it, with the check's own words.
 - **Refuses what isn't the import's.** An active row whose id isn't `imp-…` in entries, recurring, aliases, cards,
-  accounts, envelope moves or money movements (the demo seed, or something made in the local app), a person with a demo
-  login (`dev-…`), a local database that is behind this repository's migrations, or a table the export hasn't decided
+  accounts, envelope moves or money movements that isn't from the **latest** run (the demo seed, an older run that was
+  switched back on, or something made in the local app), a person with a demo login (`dev-…`), a local database that is behind this repository's migrations, or a table the export hasn't decided
   about. Entries that were edited in the local app after the import are only _told_, not refused: the check already
   proved the facts that matter, and the edit is your own.
 - **Loads the dump into a fresh copy first.** In memory, on a database that has only had the Worker's migrations
@@ -224,8 +224,10 @@ differs.
 
 What goes up: people, settings, recurring items, envelopes, weekly amounts, envelope moves, entries and their parts,
 aliases, money movements, cards and accounts, in that order (parents before children), as one `INSERT` per line, data
-only (no schema, no migrations ledger, no transaction statements). Only **active** rows go: an earlier import run's rows
-were archived by a re-run and are history, not data.
+only (no schema, no migrations ledger, no transaction statements). Only **active** rows go
+of the tables an import re-run archives rows in (entries, recurring, aliases, cards, accounts, envelope moves, money
+movements, and the parts of active entries): an earlier run's rows are history, not data. People, settings, envelopes and
+weekly amounts have no run id and go as they are, so a leftover row there goes up too: the export can't tell it from yours.
 
 What stays out, on purpose:
 
@@ -260,8 +262,9 @@ a file on `;` or strips comments can't misread a bank memo.
    folder, and prints eight numbered steps with your paths filled in. Run those, in order. They are explained here; the
    printed ones are the ones to copy.
 
-2. **Migrate the real database first.** The real database was missing migration 0005 (`entries.posted_on`) when this
-   was written, and the dump writes that column:
+2. **Migrate the real database first.** The dump writes every column the latest migrations add (the real database was
+   missing migration 0005, `entries.posted_on`, when this was written), and the "before" check in the next step fails
+   when the migrations differ:
 
    ```sh
    cd apps/worker
@@ -279,11 +282,15 @@ a file on `;` or strips comments can't misread a bank memo.
    cd ../.. && npm run import:verify-upload -- <folder>/manifest.json <folder>/remote-before.json --before
    ```
 
-   ✅ `PASS: the real database is migrated and empty.` and the dump file's checksum is the one the export wrote. ❌ A
+   ✅ `PASS: the real database is migrated and empty.` and the dump file's checksum is the one the export wrote. This
+   is also the safety net against the wrong database: the demo's database holds people and entries, so it is never
+   "empty". ❌ A
    `DIFFERENT` line means the real database already holds rows: stop, and read "Repeat load" below. **Unconfirmed:**
    that wrangler prints only JSON to the file with `--json` (the check skips lines before the first `[` or `{`, and
-   tells you plainly when it can't read the file). If it can't, run the same file without `--json` and tell Claude what
-   it printed.
+   tells you plainly when it can't read the file). If it can't, or says it found no answers, run the questions in
+   `counts.sql` one at a time with `--command "<one statement>"` (and `--json`), or without `--json` and compare by eye
+   with `manifest.json`, and tell Claude what it printed. **Unconfirmed:** that a `--file` run with `--json` returns
+   every SELECT's rows.
 
 4. **Note the way back.** Time Travel keeps the database's history (30 days on the paid plan, 7 on free; see the
    operations runbook). Write down the bookmark _before_ the load:

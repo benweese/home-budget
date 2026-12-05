@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	statSync,
+	symlinkSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -7,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand, type Context, type Outcome } from "../src/run.ts";
 import { exportUpload, verifyUpload } from "../src/upload.ts";
 import {
+	answersFromRows,
 	compareAnswers,
 	COUNT_STATEMENTS,
 	NOT_UPLOADED,
@@ -63,6 +73,9 @@ function world(over: { mismatch?: boolean; ledger?: boolean } = {}): World {
 		now: NOW,
 	});
 	expect(fx.exitCode).toBe(0);
+	// the export reads the Worker's migrations and the generated config from the repo root: give it a stand-in root
+	mkdirSync(join(dir, "apps", "worker"), { recursive: true });
+	symlinkSync(join(REPO, "apps", "worker", "migrations"), join(dir, "apps", "worker", "migrations"));
 	const db = join(dir, "local.sqlite");
 	const raw = new DatabaseSync(db);
 	migrate(raw);
@@ -85,7 +98,7 @@ function world(over: { mismatch?: boolean; ledger?: boolean } = {}): World {
 }
 
 const ctx = (w: World, argv: string[] = [], shellEnv: Record<string, string> = {}, now = NOW): Context => ({
-	repoRoot: REPO,
+	repoRoot: w.dir,
 	envFile: w.env,
 	argv,
 	shellEnv,
@@ -114,13 +127,15 @@ const withDb = <T>(w: World, f: (db: DatabaseSync) => T): T => {
 };
 
 /** What the real database would answer to the counts file after `sql` ran on a freshly migrated one. */
-function remoteAnswers(sql: string | undefined): string {
+function remoteResults(sql: string | undefined): { results: Record<string, unknown>[] }[] {
 	const db = markMigrated(migratedMemoryDb());
 	if (sql !== undefined) db.exec(sql);
-	const results = COUNT_STATEMENTS.map((s) => ({ results: db.prepare(s).all(), success: true, meta: {} }));
+	const results = COUNT_STATEMENTS.map((s) => ({ results: db.prepare(s).all() }));
 	db.close();
-	return JSON.stringify(results);
+	return results;
 }
+const remoteAnswers = (sql: string | undefined): string =>
+	JSON.stringify(remoteResults(sql).map((r) => ({ ...r, success: true, meta: {} })));
 
 const folderOf = (o: Outcome): string => {
 	const file = o.files[0];
@@ -129,8 +144,8 @@ const folderOf = (o: Outcome): string => {
 };
 const manifestOf = (o: Outcome): Manifest => {
 	const m = readManifest(readFileSync(join(folderOf(o), "manifest.json"), "utf8"));
-	expect(m.manifest).toBeDefined();
-	return m.manifest as Manifest;
+	if (m.manifest === undefined) throw new Error(m.problem ?? "no manifest");
+	return m.manifest;
 };
 
 describe("export: what a checked import writes", () => {
@@ -169,13 +184,8 @@ describe("export: what a checked import writes", () => {
 		db.exec(dump);
 		expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
 		const m = manifestOf(out);
-		const after = Object.fromEntries(
-			COUNT_STATEMENTS.slice(0, -1).map((s) => {
-				const row = db.prepare(s).get() as { label: string; value: number };
-				return [row.label, row.value];
-			}),
-		);
-		expect(after).toEqual(m.after);
+		const after = answersFromRows(COUNT_STATEMENTS.flatMap((s) => db.prepare(s).all()));
+		expect(Object.fromEntries(after.values)).toEqual(m.after);
 		expect(m.after["entries"]).toBe(33);
 		db.close();
 	});
@@ -195,11 +205,11 @@ describe("export: what a checked import writes", () => {
 	});
 
 	it("writes rows in primary key order (settings by key and day, parts by entry and position)", () => {
-		const keys = (table: string, take: (m: RegExpExecArray) => string): string[] =>
+		const keys = (table: string, take: (m: readonly string[]) => string): string[] =>
 			dump
 				.split("\n")
 				.filter((l) => l.includes(`INTO "${table}" `))
-				.map((l) => take(/VALUES \('([^']*)', '?([^',]*)/.exec(l) ?? ([] as unknown as RegExpExecArray)));
+				.map((l) => take(/VALUES \('([^']*)', '?([^',]*)/.exec(l) ?? []));
 		const parts = keys("entry_parts", (m) => `${m[1] ?? ""}\u0000${(m[2] ?? "").padStart(6, "0")}`);
 		expect(parts.length).toBeGreaterThan(5);
 		expect(parts).toEqual([...parts].sort());
@@ -211,8 +221,10 @@ describe("export: what a checked import writes", () => {
 		const m = manifestOf(out);
 		withDb(w, (db) => {
 			for (const t of ARCHIVABLE) {
-				const active = db.prepare(`SELECT count(*) AS c FROM ${t} WHERE archived_at IS NULL`).get();
-				expect(m.after[t], t).toBe((active as { c: number }).c);
+				const active = Object.values(
+					db.prepare(`SELECT count(*) AS c FROM ${t} WHERE archived_at IS NULL`).get() ?? {},
+				).at(0);
+				expect(m.after[t], t).toBe(active);
 			}
 		});
 		const total = [...countInserts(dump).values()].reduce((a, b) => a + b, 0);
@@ -249,10 +261,11 @@ describe("export: what a checked import writes", () => {
 				.prepare(
 					"SELECT merchant, note FROM entries WHERE merchant IS NOT NULL AND length(merchant) > 4 LIMIT 5",
 				)
-				.all(),
-		) as { merchant: string }[];
+				.all()
+				.map((r) => String(r["merchant"])),
+		);
 		expect(sample.length).toBeGreaterThan(0);
-		for (const s of sample) expect(words(out)).not.toContain(s.merchant);
+		for (const merchant of sample) expect(words(out)).not.toContain(merchant);
 	});
 });
 
@@ -319,6 +332,21 @@ describe("export: what stays out", () => {
 		expect(m.after["recurring"]).toBeGreaterThan(0);
 	});
 
+	it("warns, without refusing, when the generated config on disk is not the production one", () => {
+		const w = loadedWorld();
+		const config = join(w.dir, "apps", "worker", "wrangler.generated.jsonc");
+		writeFileSync(config, '// x\n{\n\t"name": "home-budget-demo"\n}\n');
+		const demo = exported(w);
+		expect(demo.exitCode).toBe(0);
+		expect(words(demo)).toContain('is for the Worker "home-budget-demo", not the production one');
+		writeFileSync(config, '// x\n{\n\t"name": "home-budget"\n}\n');
+		const prod = exported(w, [], {}, LATER);
+		expect(words(prod)).not.toContain("Heads up:");
+		unlinkSync(config);
+		const none = exported(w, [], {}, new Date("2026-12-06T01:02:03.000Z"));
+		expect(words(none)).toContain("There is no apps/worker/wrangler.generated.jsonc yet");
+	});
+
 	it("tells, without refusing, when imported entries were changed in the local app", () => {
 		const w = loadedWorld();
 		withDb(w, (db) => {
@@ -377,7 +405,19 @@ describe("export: refusals (nothing is written)", () => {
 		});
 		const out = exported(w);
 		expect(out.exitCode).toBe(1);
-		expect(words(out)).toContain("1 active row in aliases isn't from the import");
+		expect(words(out)).toContain("1 active row in aliases isn't from the latest import run");
+		nothingWritten(w);
+	});
+
+	it("refuses an older run's row that is active again (only the latest run was checked)", () => {
+		const w = loadedWorld();
+		expect(imported(w).exitCode).toBe(0); // run 2 archives run 1
+		withDb(w, (db) => {
+			db.exec("UPDATE aliases SET archived_at = NULL WHERE id = 'imp-1-alias-1'");
+		});
+		const out = exported(w);
+		expect(out.exitCode).toBe(1);
+		expect(words(out)).toContain("1 active row in aliases isn't from the latest import run");
 		nothingWritten(w);
 	});
 
@@ -633,9 +673,10 @@ describe("verify-upload", () => {
 	});
 
 	it("reads wrangler's output in the shapes it comes in: a list of results, one object, text before the JSON", () => {
-		const list = JSON.parse(remoteAnswers(dumpSql)) as { results: unknown[] }[];
+		const list = remoteResults(dumpSql);
 		const flat = { results: list.flatMap((r) => r.results) };
 		expect(verify(JSON.stringify(flat)).exitCode).toBe(0);
+		expect(verify(`[wrangler:info] using config\n${remoteAnswers(dumpSql)}`).exitCode).toBe(0);
 		expect(
 			verify(`⛅️ wrangler 4.0\n🌀 Executing on remote database DB:\n${remoteAnswers(dumpSql)}`).exitCode,
 		).toBe(0);
@@ -665,16 +706,16 @@ describe("verify-upload", () => {
 	});
 
 	it("fails, not 'could not run', when the answers hold counts but no migrations ledger", () => {
-		const list = JSON.parse(remoteAnswers(undefined)) as { results: { name?: string }[] }[];
-		const noLedger = list.map((r) => ({ results: r.results.filter((x) => x.name === undefined) }));
+		const list = remoteResults(undefined);
+		const noLedger = list.map((r) => ({ results: r.results.filter((x) => x["name"] === undefined) }));
 		const r = verify(JSON.stringify(noLedger), ["--before"]);
 		expect(r.exitCode).toBe(1);
 		expect(words(r)).toContain("no migrations ledger");
 	});
 
 	it("says a count is missing from the answers rather than passing without it", () => {
-		const list = JSON.parse(remoteAnswers(dumpSql)) as { results: { label?: string }[] }[];
-		const without = list.map((r) => ({ results: r.results.filter((x) => x.label !== "cards") }));
+		const list = remoteResults(dumpSql);
+		const without = list.map((r) => ({ results: r.results.filter((x) => x["label"] !== "cards") }));
 		const r = verify(JSON.stringify(without));
 		expect(r.exitCode).toBe(1);
 		expect(words(r)).toMatch(/cards\s+no answer in that file/);

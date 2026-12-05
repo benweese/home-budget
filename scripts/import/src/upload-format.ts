@@ -173,16 +173,22 @@ export const LABELS: readonly string[] = [...UPLOAD_TABLES.map((t) => t.name), .
 
 /** What `wrangler d1 execute --json` printed, read by the shape of each row, not by its position. */
 export function parseAnswers(text: string): { answers?: Answers; problem?: string } {
-	// Wrangler may print a line or two before the JSON: start at the first line that opens it.
+	// Wrangler may print lines before the JSON (some start with `[`): try each line that opens one, first to last.
 	const lines = text.split("\n");
-	const start = lines.findIndex((l) => l.startsWith("[") || l.startsWith("{"));
-	if (start === -1) return { problem: "There is no JSON in that file." };
+	const starts = lines.flatMap((l, i) => (l.startsWith("[") || l.startsWith("{") ? [i] : []));
+	if (starts.length === 0) return { problem: "There is no JSON in that file." };
 	let json: unknown;
-	try {
-		json = JSON.parse(lines.slice(start).join("\n"));
-	} catch {
-		return { problem: "That file isn't valid JSON (wrangler's --json output was expected)." };
+	let parsed = false;
+	for (const start of starts) {
+		try {
+			json = JSON.parse(lines.slice(start).join("\n"));
+			parsed = true;
+			break;
+		} catch {
+			// not the start of the JSON: try the next line that opens one
+		}
 	}
+	if (!parsed) return { problem: "That file isn't valid JSON (wrangler's --json output was expected)." };
 	const collected: Record<string, unknown>[] = [];
 	const isList = (v: unknown): v is unknown[] => Array.isArray(v);
 	const walk = (node: unknown): void => {

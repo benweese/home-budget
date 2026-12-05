@@ -115,17 +115,19 @@ interface LocalFacts {
 	readonly undecided: readonly string[];
 }
 
-function readLocal(db: DatabaseSync): LocalFacts {
+function readLocal(db: DatabaseSync, run: number): LocalFacts {
 	const known = new Set([...UPLOAD_TABLES.map((t) => t.name), ...NOT_UPLOADED, ...SYSTEM_TABLES]);
 	const undecided = all(db, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
 		.map((r) => text(r, "name"))
 		.filter((n) => !known.has(n));
 	const notImports: string[] = [];
+	// Only the latest run's rows were checked: an older run's rows that are active again aren't this import's.
+	const mine = `imp-${String(run)}-`;
 	for (const t of IMPORT_ID_TABLES) {
-		const n = number(db, `SELECT count(*) FROM ${t} WHERE archived_at IS NULL AND id NOT LIKE 'imp-%'`);
+		const n = number(db, `SELECT count(*) FROM ${t} WHERE archived_at IS NULL AND id NOT LIKE '${mine}%'`);
 		if (n > 0)
 			notImports.push(
-				`${String(n)} active ${n === 1 ? "row" : "rows"} in ${t} ${n === 1 ? "isn't" : "aren't"} from the import (the demo seed, or made in the app).`,
+				`${String(n)} active ${n === 1 ? "row" : "rows"} in ${t} ${n === 1 ? "isn't" : "aren't"} from the latest import run (the demo seed, an older run, or made in the app).`,
 			);
 	}
 	const demoLogins = number(db, "SELECT count(*) FROM people WHERE access_subject LIKE 'dev-%'");
@@ -140,7 +142,7 @@ function readLocal(db: DatabaseSync): LocalFacts {
 		notImports,
 		edited: number(
 			db,
-			"SELECT count(*) FROM entries WHERE id LIKE 'imp-%' AND archived_at IS NULL AND updated_at <> created_at",
+			`SELECT count(*) FROM entries WHERE id LIKE '${mine}%' AND archived_at IS NULL AND updated_at <> created_at`,
 		),
 		loginLinks: number(db, "SELECT count(*) FROM people WHERE access_subject IS NOT NULL"),
 		sealedValues: number(db, "SELECT count(*) FROM settings WHERE sealed_value IS NOT NULL"),
@@ -224,6 +226,17 @@ function dryLoad(repoRoot: string, dump: string, tables: readonly TableRows[]): 
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
+/** A line about the generated config on disk when it isn't clearly the production one (a heads-up, never a refusal). */
+function configNote(repoRoot: string): string | undefined {
+	const file = join(repoRoot, "apps", "worker", "wrangler.generated.jsonc");
+	if (!existsSync(file))
+		return "There is no apps/worker/wrangler.generated.jsonc yet: make the PRODUCTION one first (npm run config:generate -w @home-budget/worker -- --mode production).";
+	const name = /"name":\s*"([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1];
+	return name === "home-budget"
+		? undefined
+		: `apps/worker/wrangler.generated.jsonc is for the Worker "${name ?? "unknown"}", not the production one ("home-budget"): make the production config before running the commands below, or they point at the wrong database.`;
+}
+
 /** The exit-1 refusal when the check didn't pass (or nothing was loaded): what the check said, no more. */
 function checkRefusal(run: number, check: ReturnType<typeof oneTimeCheck>): Outcome {
 	return refuse([
@@ -252,7 +265,7 @@ export function exportUpload(ctx: Context): Outcome {
 			const plan = planFrom(loaded, workbook, readExisting(open));
 			const run = latestRun(open);
 			const check = oneTimeCheck(plan, run === 0 ? undefined : readCounts(open, run));
-			return { run, check, facts: run > 0 && check.pass ? readLocal(open) : undefined };
+			return { run, check, facts: run > 0 && check.pass ? readLocal(open, run) : undefined };
 		});
 		if (seen.facts === undefined) return checkRefusal(seen.run, seen.check);
 		const facts = seen.facts;
@@ -305,7 +318,7 @@ export function exportUpload(ctx: Context): Outcome {
 		for (const [file, body] of files) writeFileSync(file, body, { mode: 0o600, flag: "wx" });
 		return {
 			exitCode: 0,
-			lines: exportWords(ctx.repoRoot, dir, dumpFile, manifest, facts, seen.run),
+			lines: exportWords(ctx.repoRoot, dir, dumpFile, manifest, facts, seen.run, configNote(ctx.repoRoot)),
 			files: files.map(([f]) => f),
 		};
 	} catch (e) {
@@ -327,6 +340,7 @@ function exportWords(
 	m: Manifest,
 	facts: LocalFacts,
 	run: number,
+	config: string | undefined,
 ): string[] {
 	const rows = facts.tables.map((t) => t.rows.length).reduce((a, b) => a + b, 0);
 	const worker = quoted(join(repoRoot, "apps", "worker"));
@@ -351,8 +365,9 @@ function exportWords(
 		"  manifest.json     the counts and the checksum",
 		"  counts.sql        read-only questions for the real database",
 		"",
+		...(config === undefined ? [] : [`Heads up: ${config}`, ""]),
 		"Next, run these yourself. This tool never touches Cloudflare. Use the PRODUCTION config (npm run config:generate -- --mode production), not the demo's.",
-		`  1. Migrate the real database first (it was missing 0005 last time):  (cd ${worker} && npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc)`,
+		`  1. Migrate the real database first (the dump writes every column the latest migrations add):  (cd ${worker} && npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc)`,
 		`  2. Ask it what it holds:  (cd ${worker} && ${wrangler} --yes --json --file ${file("counts.sql")} > ${file("remote-before.json")})`,
 		`  3. Check that it is empty and migrated:  (cd ${root} && npm run import:verify-upload -- ${manifest} ${file("remote-before.json")} --before)   ✅ PASS`,
 		`  4. Note the Time Travel bookmark (your way back if the load stops halfway):  (cd ${worker} && npx wrangler d1 time-travel info DB -c wrangler.generated.jsonc)`,
