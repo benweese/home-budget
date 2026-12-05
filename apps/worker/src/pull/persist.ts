@@ -265,7 +265,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 		}
 		for (const entryId of live.oldRollState.keys()) {
 			if (!live.nextRollState.has(entryId))
-				statements.push(db.delete(t.rollState).where(eq(t.rollState.entryId, entryId)));
+				statements.push(db.delete(t.rollState).where(and(eq(t.rollState.entryId, entryId), landed(entryId))));
 		}
 
 		// The bank's reported balances (the only stored balances).

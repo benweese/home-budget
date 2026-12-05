@@ -128,6 +128,7 @@ describe("a pull with no connection", () => {
 describe("a dry-run pull", () => {
 	test("reports and records, and writes no entry, balance or roll state", async () => {
 		const before = (await db().select().from(t.entries)).length;
+		const accountBefore = await checking();
 		const { send, calls } = bank(goodAnswer);
 		const line = await runPull(db(), "dry-run", new Date("2026-12-03T14:00:00Z"), {
 			settingsKey: TEST_KEY,
@@ -136,7 +137,7 @@ describe("a dry-run pull", () => {
 		expect(line).toMatch(/dry-run, nothing written/);
 		expect(line).toMatch(/1 would be added/);
 		expect((await db().select().from(t.entries)).length).toBe(before);
-		expect(await checking()).toMatchObject({ balanceCents: expect.anything() as unknown });
+		expect(await checking()).toEqual(accountBefore);
 		expect(await runAt("2026-12-03T14:00:00.000Z")).toMatchObject({
 			mode: "dry-run",
 			outcome: "ok",
@@ -580,6 +581,59 @@ describe("what a live pull does to entries that need care", () => {
 		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-race-1"))).toEqual([]);
 		const audit = await db().select().from(t.auditLog).where(eq(t.auditLog.recordId, "entry-race-1"));
 		expect(audit).toEqual([]);
+	});
+
+	test("a roll state is not deleted when the entry's change lost the race (the entry keeps its old date)", async () => {
+		const at = "2026-12-08T11:30:00.000Z";
+		await db().insert(t.entries).values({
+			id: "entry-race-2",
+			date: "2026-12-01",
+			amountCents: -800,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Raced again",
+			owner: "household",
+			createdAt: "2026-12-01T12:00:00.000Z",
+			updatedAt: "2026-12-08T11:29:00.000Z",
+		});
+		await db()
+			.insert(t.rollState)
+			.values({ entryId: "entry-race-2", origin: "2026-12-01", vanishedOn: null });
+		const stale = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-2"))).at(0);
+		if (stale === undefined) throw new Error("seed");
+		const { entryFromRows } = await import("../../src/db/map.ts");
+		const read = entryFromRows({ ...stale, updatedAt: "2026-12-01T12:00:00.000Z" }, []);
+		const { savePull } = await import("../../src/pull/persist.ts");
+		const saved = await savePull(db(), {
+			run: {
+				id: "run-race-2",
+				now: at,
+				mode: "live",
+				outcome: "ok",
+				windowFrom: parseIsoDate("2026-12-01"),
+				windowTo: parseIsoDate("2026-12-08"),
+				today: parseIsoDate("2026-12-08"),
+				counts: { matched: 0, amountDiffers: 0, missing: 0, extra: 1, pending: 0 },
+				added: 0,
+				updated: 1,
+			},
+			log: [],
+			health: {},
+			live: {
+				adds: [],
+				updates: [],
+				moves: [{ entryId: "entry-race-2", to: parseIsoDate("2026-12-08"), reason: "not posted" }],
+				stored: new Map([[read.id, read]]),
+				oldRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
+				nextRollState: new Map(),
+				accounts: [],
+			},
+		});
+		expect(saved.changed).toBe(0);
+		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-race-2"))).toHaveLength(
+			1,
+		);
 	});
 
 	test("after an outage the window reaches back to the last good live run, in 60-day windows", async () => {
