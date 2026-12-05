@@ -31,6 +31,14 @@ import {
 	isLockedDay,
 	isOpenOn,
 	judgeFreshness,
+	ledgerAddCheck,
+	ledgerEditCheck,
+	ledgerEditForm,
+	ledgerPrivateCheck,
+	ledgerRemoveCheck,
+	ledgerBalance,
+	ledgerDangerJump,
+	ledgerView,
 	matchLine,
 	mortgageNoteKind,
 	mortgagePaydayShifts,
@@ -84,14 +92,18 @@ import {
 	envelopes,
 	forecastInput,
 	freshFacts,
+	ledgerSnapshot,
 	mondayBankItems,
 	mortgageEntries,
 	moves,
 	movementRows,
+	overLedgerSnapshot,
 	ownerSettings,
 	partnerSnapshot,
 	recentSnapshot,
+	redLedgerSnapshot,
 	recurring,
+	emptyLedgerSnapshot,
 	savingsAccountLines,
 	settings,
 	staleSnapshot,
@@ -201,18 +213,26 @@ describe("Schedules", () => {
 describe("Entries", () => {
 	rule(
 		"MR-030",
-		"new entries start Charged or Planned; who may move each status; the bank posts a Planned entry it matches",
+		"new entries start Charged or Planned; a person moves an unconfirmed entry to any status; the bank's own moves; a hand-set Posted stays unconfirmed",
 		() => {
 			const hemlock = newTypedEntry(d("2026-12-01"), -4_200, demoToday);
 			const opera = newTypedEntry(d("2026-12-12"), -6_000, demoToday);
 			expect(hemlock.status).toBe("charged");
 			expect(opera.status).toBe("planned");
-			expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
+			// By hand: any status, both ways.
 			expect(changeStatus(opera, "charged", "hand").ok).toBe(true);
+			expect(changeStatus(opera, "posted", "hand").ok).toBe(true);
+			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(true);
+			const byHand = changeStatus(hemlock, "posted", "hand");
+			expect(byHand.ok && byHand.entry.confirmed).toBe(false);
+			// The bank: a matched Planned entry posts, and a vanished Pending one goes back to Charged, but it never says Planned
+			// became merely Charged.
+			expect(changeStatus(opera, "charged", "bank").ok).toBe(false);
 			expect(changeStatus(opera, "posted", "bank").ok).toBe(true);
-			expect(changeStatus(opera, "posted", "hand").ok).toBe(false);
-			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "hand").ok).toBe(false);
 			expect(changeStatus({ ...hemlock, status: "pending" }, "charged", "bank").ok).toBe(true);
+			// A locked entry (Posted and confirmed) changes for nobody.
+			const locked = { ...hemlock, status: "posted" as const, confirmed: true };
+			expect(changeStatus(locked, "charged", "hand").ok).toBe(false);
 		},
 	);
 
@@ -1033,6 +1053,389 @@ describe("the Reconcile page (MR-106)", () => {
 			outcomeText: "The latest bank pull failed.",
 		});
 	});
+});
+
+describe("the Lynx Ledger (MR-107 to MR-117)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const morticia = ledgerSnapshot("morticia");
+	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
+		const found = v.columns.find((c) => c.key === key);
+		if (!found) throw new Error(`no column ${key}`);
+		return found;
+	};
+
+	rule(
+		"MR-107",
+		"Thanksgiving's Thursday folds into Friday, a weekend into Monday, Saturday's today into Monday",
+		() => {
+			const v = ledgerView(gomez, demoNow, d("2026-11-27"));
+			expect(column(v, "2026-11-27")).toMatchObject({
+				dates: ["2026-11-26", "2026-11-27"],
+				foldNote: "Includes Thu Nov 26. The bank posts it on Fri.",
+			});
+			expect(column(v, "2026-11-27").tags.map((t) => t.text)).toContain("Thanksgiving Day");
+			expect(column(v, "2026-11-30")).toMatchObject({
+				dates: ["2026-11-28", "2026-11-29", "2026-11-30"],
+				foldNote: "Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon.",
+			});
+			expect(column(v, "2026-11-30").tags.map((t) => t.text)).toEqual(["Weekend folded in"]);
+			const sat = ledgerView(gomez, new Date("2026-12-05T15:00:00Z"));
+			expect(sat.focusKey).toBe("2026-12-07");
+			expect(column(sat, "2026-12-07").todayNote).toBe(
+				"Today is Sat Dec 5. The bank is closed, so it shows in this column, Mon Dec 7.",
+			);
+			const first = ledgerView(gomez, demoNow, d("2026-11-05")).nav;
+			expect(first.lastWeek).toMatchObject({
+				available: false,
+				reason: "The ledger starts Thu Nov 5, 28 days before today.",
+			});
+			expect(ledgerView(gomez, demoNow).columns.map((c) => c.key)).toEqual([
+				"2026-12-01",
+				"2026-12-02",
+				"2026-12-03",
+				"2026-12-04",
+				"2026-12-07",
+			]);
+		},
+	);
+
+	rule(
+		"MR-108",
+		"today ends at $907.40; exactly $500.00 is at the cushion, a cent less is under, a cent below zero is red",
+		() => {
+			const v = ledgerView(gomez, demoNow);
+			expect(v.header.checking).toMatchObject({ text: "$907.40", tone: "ok", words: "Above the cushion" });
+			expect(ledgerBalance(50_000, 50_000)).toMatchObject({ tone: "ok", words: "At the cushion" });
+			expect(ledgerBalance(49_999, 50_000)).toMatchObject({ tone: "under", words: "Under the cushion" });
+			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "-$0.01" });
+			const monday = column(v, "2026-12-07");
+			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$510.20" });
+			expect(monday.end?.text).toBe("$2,622.35");
+			expect(Object.keys(monday.totals)).toEqual(["inCents", "inText", "outCents", "outText"]);
+		},
+	);
+
+	rule(
+		"MR-109",
+		"the lock, the clock, Awaiting the bank, Amount changed and Needs a note on Nov 30 and Dec 2",
+		() => {
+			const nov30 = column(ledgerView(gomez, demoNow, d("2026-11-30")), "2026-11-30").entries;
+			const named = (name: string) => nov30.find((e) => e.name === name);
+			expect(named("Graveside Grocer")).toMatchObject({
+				amountText: "-$64.90",
+				lock: true,
+				markWords: "Locked.",
+				amountChanged: { text: "Amount changed to the bank's. Was -$62.00." },
+			});
+			expect(named("Venmo")).toMatchObject({ lock: true, needsNote: true });
+			expect(named("Fester's Bulb Barn")).toMatchObject({
+				awaitingBank: true,
+				lock: false,
+				statusWord: "Posted",
+			});
+			const roost = column(ledgerView(gomez, demoNow, d("2026-12-02")), "2026-12-02").entries.find(
+				(e) => e.name === "The Raven's Roost",
+			);
+			expect(roost).toMatchObject({
+				clock: true,
+				markWords: "Pending.",
+				fromBank: true,
+				statusWord: "Pending",
+			});
+			const dividends = column(ledgerView(gomez, demoNow, d("2026-12-04")), "2026-12-04").entries.find(
+				(e) => e.name === "Gomez's dividends",
+			);
+			expect(dividends).toMatchObject({
+				virtual: true,
+				amountText: "+$3,100.00",
+				directionWords: "Money in",
+			});
+		},
+	);
+
+	rule(
+		"MR-110",
+		"three yellow days; a roof repair makes seventeen days in fifteen columns and some are below zero (red); an empty ledger has none",
+		() => {
+			const { danger } = ledgerView(gomez, demoNow);
+			expect(danger.tone).toBe("yellow");
+			expect(danger.items.map((i) => i.text)).toEqual([
+				"Mon Dec 14: $364.95 (under the cushion)",
+				"Thu Jan 14: $266.85 (under the cushion)",
+				"Thu Feb 11: $473.75 (under the cushion)",
+			]);
+			const jump = ledgerDangerJump(danger, d("2026-12-14"));
+			expect(jump?.item.announcement).toBe(
+				"Danger zone 2 of 3: Thu Jan 14. End of day $266.85, $233.15 under the cushion.",
+			);
+			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
+			expect(red.tone).toBe("red");
+			expect(red.items).toHaveLength(15);
+			expect(red.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
+			expect(red.items.find((i) => i.columnKey === "2026-12-14")?.text).toBe(
+				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
+			);
+			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
+			expect(none).toMatchObject({
+				hidden: true,
+				clearText: "No day in the next 90 days goes under the $500.00 cushion.",
+			});
+		},
+	);
+
+	rule(
+		"MR-111",
+		"Dec 1 and Thanksgiving's Friday are posted and locked; Nov 30 is not (a hand-set Posted)",
+		() => {
+			const v = ledgerView(gomez, demoNow, d("2026-11-27"));
+			expect(column(v, "2026-11-27").locked).toBe(true);
+			expect(column(v, "2026-11-27").tags.map((t) => t.text)).toEqual([
+				"Day posted and locked",
+				"Thanksgiving Day",
+			]);
+			expect(column(v, "2026-12-01").locked).toBe(true);
+			expect(column(v, "2026-11-30").locked).toBe(false);
+			expect(column(v, "2026-12-01").add.available).toBe(false);
+		},
+	);
+
+	rule("MR-112", "Open is $832.50; with Groceries $12.40 over it is $694.90 and the cards agree", () => {
+		const v = ledgerView(gomez, demoNow);
+		expect(v.envelopes.open).toEqual({ cents: 83_250, text: "Open $832.50" });
+		expect(v.envelopes.cards.map((c) => c.big)).toEqual(["$137.60 left", "$15.90 left", "$29.00 left"]);
+		const over = ledgerView(overLedgerSnapshot(gomez), demoNow);
+		expect(over.envelopes.cards.at(0)?.big).toBe("$12.40 over");
+		expect(over.envelopes.open).toEqual({ cents: 69_490, text: "Open $694.90" });
+	});
+
+	rule("MR-113", "the birthday present is Private transaction to Gomez and in full to Morticia", () => {
+		const row = (s: typeof gomez) =>
+			column(ledgerView(s, demoNow, d("2026-12-04")), "2026-12-04").entries.find(
+				(e) => e.amountCents === -4_800,
+			);
+		expect(row(gomez)).toMatchObject({
+			name: "Private transaction",
+			withheld: true,
+			private: true,
+			amountText: "-$48.00",
+			statusWord: "Planned",
+			envelope: "Shopping",
+		});
+		expect(row(morticia)).toMatchObject({
+			name: "Birthday present for Gomez",
+			withheld: false,
+			private: true,
+		});
+		expect(JSON.stringify(gomez)).not.toContain("Birthday present");
+	});
+
+	rule(
+		"MR-114",
+		"a charge today is Charged, income later is Planned, a locked day and bad fields are refused",
+		() => {
+			const request = {
+				direction: "out",
+				amountText: "12.50",
+				note: "Coffee",
+				date: "2026-12-03",
+				private: false,
+			} as const;
+			const charged = ledgerAddCheck(gomez, request, demoNow);
+			expect(charged.ok && charged.plan.entry).toMatchObject({
+				amountCents: -1_250,
+				status: "charged",
+				ownerId: "gomez",
+			});
+			const income = ledgerAddCheck(
+				gomez,
+				{ ...request, direction: "in", amountText: "1200.00", note: "Paycheck", date: "2026-12-18" },
+				demoNow,
+			);
+			expect(income.ok && income.plan.entry).toMatchObject({
+				amountCents: 120_000,
+				status: "planned",
+				parts: [],
+			});
+			const locked = ledgerAddCheck(gomez, { ...request, date: "2026-11-27" }, demoNow);
+			expect(!locked.ok && locked.problems).toEqual([
+				{
+					field: "day",
+					message: "Fri Nov 27 is posted and locked, so nothing can be added to it. Pick another day.",
+				},
+			]);
+			const bad = ledgerAddCheck(
+				gomez,
+				{ ...request, amountText: "0", note: "", date: "2026-11-04" },
+				demoNow,
+			);
+			expect(!bad.ok && bad.problems.map((p) => p.field)).toEqual(["amount", "note", "day"]);
+		},
+	);
+
+	const idOf = (snapshot: typeof gomez, note: string, date: string): string => {
+		const found = snapshot.ledger.entries.find((e) => e.note === note && e.date === date);
+		if (!found) throw new Error(`no ${note} on ${date}`);
+		return found.id;
+	};
+
+	rule(
+		"MR-115",
+		"an unlocked transaction edits in every field; the bank's amount and a locked day are kept; any status by hand, Posted unconfirmed",
+		() => {
+			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+			const open = ledgerEditForm(gomez, hardware, demoNow);
+			expect(open).toMatchObject({
+				mode: "open",
+				title: "Edit transaction: Lurch Hardware",
+				amount: { editable: true },
+				status: { editable: true },
+				remove: { available: true },
+			});
+			const request = {
+				entryId: hardware,
+				amountText: "35.00",
+				note: "Lurch Hardware",
+				date: "2026-12-03",
+				envelopeId: "shopping",
+				status: "posted",
+				private: false,
+			} as const;
+			const hand = ledgerEditCheck(gomez, request, demoNow);
+			expect(hand.ok && hand.plan.confirmation).toBe(
+				"Saved. Lurch Hardware, -$35.00, Posted. It locks once the bank confirms it.",
+			);
+			expect(hand.ok && hand.plan.write).toMatchObject({ amountCents: -3_500, confirmed: false });
+			// The bank's pending charge keeps the bank's amount and can be set back to Charged by hand.
+			const roost = idOf(gomez, "The Raven's Roost", "2026-12-02");
+			expect(ledgerEditForm(gomez, roost, demoNow)).toMatchObject({
+				amount: { editable: false, hint: "The bank sets this amount." },
+				remove: { available: false },
+			});
+			const back = ledgerEditCheck(
+				gomez,
+				{
+					...request,
+					entryId: roost,
+					amountText: "1.00",
+					note: "The Raven's Roost",
+					date: "2026-12-02",
+					envelopeId: "eatingout",
+					status: "charged",
+				},
+				demoNow,
+			);
+			expect(back.ok && back.plan.write).toMatchObject({ amountCents: -2_650, status: "charged" });
+			// Moving onto Tue Dec 1 (posted and locked) is refused in words.
+			const moved = ledgerEditCheck(gomez, { ...request, date: "2026-12-01" }, demoNow);
+			expect(!moved.ok && moved.kind === "fields" && moved.problems).toEqual([
+				{
+					field: "day",
+					message: "Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
+				},
+			]);
+			// Income has no envelope; the direction is not changed by editing.
+			const paycheck = idOf(gomez, "Morticia's commission", "2027-01-08");
+			expect(ledgerEditForm(gomez, paycheck, demoNow)).toMatchObject({
+				direction: "in",
+				envelope: { editable: false, hint: "Income has no envelope." },
+			});
+		},
+	);
+
+	describe("MR-109: the day the bank posted it", () => {
+		const friday = d("2026-11-27");
+		const sunday = d("2026-11-29");
+		const at = (snapshot: typeof gomez, key: string, note: string) =>
+			column(ledgerView(snapshot, demoNow, d(key)), key).entries.find((e) => e.name === note);
+
+		it("a Friday purchase the bank posted on Wednesday sits on Friday and says 'Posted Wed Dec 2'; a Sunday one posted on its Monday column says nothing", () => {
+			expect(at(gomez, "2026-11-27", "Graveside Grocer")).toMatchObject({
+				date: friday,
+				postedNote: "Posted Wed Dec 2",
+				lock: true,
+			});
+			const monday = ledgerView(gomez, demoNow, d("2026-11-30"));
+			const pharmacy = column(monday, "2026-11-30").entries.find(
+				(e) => e.name === "Nevermore Pharmacy" && e.date === sunday,
+			);
+			expect(pharmacy?.foldedTag).toBe("Sun");
+			expect(pharmacy?.postedNote).toBeUndefined();
+		});
+
+		it("says nothing for an entry the bank posted on the day it sits on, or one that has no posted day", () => {
+			expect(at(gomez, "2026-11-30", "Crypt insurance")?.postedNote).toBeUndefined();
+			expect(at(gomez, "2026-12-03", "Lurch Hardware")?.postedNote).toBeUndefined();
+		});
+
+		it("is in the form of a locked bank entry beside its Day", () => {
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-27");
+			expect(ledgerEditForm(gomez, grocer, demoNow)?.facts).toEqual(
+				expect.arrayContaining([
+					{ label: "Day", value: "Fri Nov 27" },
+					{ label: "Bank posted it", value: "Wed Dec 2" },
+				]),
+			);
+		});
+	});
+
+	rule(
+		"MR-116",
+		"a locked transaction is read-only but for Private and a note that was needed; only the person who ticked Private unticks it",
+		() => {
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
+			expect(ledgerEditForm(gomez, grocer, demoNow)).toMatchObject({
+				mode: "locked",
+				note: { editable: false },
+				saveLabel: "Save",
+			});
+			const venmo = idOf(gomez, "Venmo", "2026-11-29");
+			expect(ledgerEditForm(gomez, venmo, demoNow)?.note.editable).toBe(true);
+			const filled = ledgerPrivateCheck(gomez, {
+				entryId: venmo,
+				private: false,
+				note: "Venmo - birthday cake",
+			});
+			expect(filled.ok && filled.plan.confirmation).toBe(
+				"Saved. Venmo - birthday cake. It no longer needs a note.",
+			);
+			expect(filled.ok && filled.plan.write.neededNote).toBe(true);
+			// Morticia's gift is Private: Gomez opens it read-only as Private and can't untick it.
+			const gift = idOf(morticia, "Birthday present for Gomez", "2026-12-04");
+			const asGomez = ledgerEditForm(gomez, gift, demoNow);
+			expect(asGomez).toMatchObject({ mode: "withheld", title: "Private transaction" });
+			expect(asGomez?.banner?.text).toBe(
+				"Morticia hid what this transaction was. You can see the amount, the day and the envelope. Only Morticia can undo it.",
+			);
+			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false });
+			expect(!untick.ok && untick.kind === "refused" && untick.message).toBe(
+				"That one is Private. Only Morticia can change it.",
+			);
+			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false });
+			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-117",
+		"only Planned and Charged are removed, for good; Pending, Posted and locked ones say why not",
+		() => {
+			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+			const removed = ledgerRemoveCheck(gomez, hardware);
+			expect(removed.ok && removed.plan.confirmation).toBe(
+				"Removed. Lurch Hardware is out of the balance. It is deleted for good.",
+			);
+			const roost = ledgerRemoveCheck(gomez, idOf(gomez, "The Raven's Roost", "2026-12-02"));
+			expect(!roost.ok && roost.message).toBe(
+				"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.",
+			);
+			const bulbs = ledgerRemoveCheck(gomez, idOf(gomez, "Fester's Bulb Barn", "2026-11-30"));
+			expect(bulbs.ok).toBe(false);
+			const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
+			expect(!grocer.ok && grocer.message).toBe(
+				"That one is locked: the bank confirmed it, so it can't be removed.",
+			);
+		},
+	);
 });
 
 describe("money rules guard", () => {

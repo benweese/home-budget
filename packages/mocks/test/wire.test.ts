@@ -11,6 +11,7 @@ import {
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
+	ledgerSnapshotSchema,
 	MAX_REQUEST_CENTS,
 	moveRequestSchema,
 	moveResultSchema,
@@ -28,6 +29,7 @@ import {
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
+	ledgerSnapshot,
 	overSnapshot,
 	partnerSnapshot,
 	recentSnapshot,
@@ -50,6 +52,30 @@ describe("the wire schemas accept exactly what core produces", () => {
 			const snapshot = partnerSnapshot(who);
 			expect(partnerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
 		}
+	});
+
+	it("the Lynx Ledger's snapshot survives JSON unchanged, for both people, and its facts are checked", () => {
+		for (const who of ["gomez", "morticia"] as const) {
+			const snapshot = ledgerSnapshot(who);
+			expect(snapshot.entryFacts.length).toBeGreaterThan(100);
+			expect(ledgerSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+		const snapshot = ledgerSnapshot("gomez");
+		const first = snapshot.entryFacts.at(0);
+		// A fact that names an unknown source, or an entry with two sets of facts, is refused.
+		expect(
+			ledgerSnapshotSchema.safeParse(
+				overTheWire({ ...snapshot, entryFacts: [{ ...first, source: "elsewhere" }] }),
+			).success,
+		).toBe(false);
+		expect(
+			ledgerSnapshotSchema.safeParse(overTheWire({ ...snapshot, entryFacts: [first, first] })).success,
+		).toBe(false);
+		const noFacts = plainObject(overTheWire(snapshot));
+		delete noFacts["entryFacts"];
+		expect(ledgerSnapshotSchema.safeParse(noFacts).success).toBe(false);
+		// Not strict: the Worker may say more.
+		expect(ledgerSnapshotSchema.safeParse(overTheWire({ ...snapshot, extra: 1 })).success).toBe(true);
 	});
 
 	it("the Recently-added facts survive JSON unchanged, for both people", () => {

@@ -489,7 +489,7 @@ describe("reconcilePlan: updates", () => {
 		);
 		expect(r.updates).toEqual([]);
 		expect(r.skipped.map((s) => [s.entry.id, s.bank.id, s.reason])).toEqual([
-			["e2", "b2", "An entry can't go from posted to pending"],
+			["e2", "b2", "posted → pending happens only by hand"],
 			["e1", "b1", "The entry is locked"],
 		]);
 	});

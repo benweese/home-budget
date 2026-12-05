@@ -15,8 +15,11 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Schedules:** `scheduledDates(schedule, from, to)` gives each time a schedule falls (scheduled + actual
   date after the shift). A rule change never edits a schedule in place: `changeSchedule` ends it the day before
   and starts the new one, so history keeps the old rule.
-- **Entries:** status Planned → Charged → Pending → Posted (`changeStatus` holds the allowed moves and who
-  makes them), source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
+- **Entries:** status Planned, Charged, Pending, Posted. `changeStatus(entry, to, by)`: a person (`by` "hand") moves an
+  unconfirmed entry to any other status, both ways, and the result is unconfirmed (a hand-set Posted is "Awaiting the
+  bank"); the bank (`BANK_MOVES`: planned or charged to pending or posted, pending to posted or charged) keeps its own
+  moves and refuses the rest ("posted → pending happens only by hand"); a confirmed Posted is locked and takes no move
+  (MR-030). Source typed / bank, Amount changed keeps the amount before. Locks are computed, never stored:
   locked = Posted + confirmed by reconcile; unlocking clears the confirmation. Who may unlock is the Worker's
   check, not core's.
 - **Owners:** `resolveOwner` — set by hand > alias owner > recurring → household > card rules (virtual card →
@@ -67,7 +70,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
-  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Which envelope an
+  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
   and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):
@@ -106,6 +109,22 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
   The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
+- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`; MR-107 to MR-117; ADR 0016's pattern):
+  `ledgerView(snapshot, now, focusDate?)` is the page as words: header (checking today, lowest day ahead), Open total, the
+  danger list and its button tone, five day columns (weekends and a bank holiday fold into the next bank day; each column
+  has tags, In/Out, an end-of-day balance with tone and words, entries with marks, a lock, and an Add button with its
+  reason) and the navigation with its limits. A `LedgerSnapshot` is a `DashboardSnapshot` plus `entryFacts` (per-entry
+  owner, private, locked-by-bank, was-amount, bank id), kept beside the forecast entries. `redactLedgerFor(snapshot, viewerId)`
+  withholds another person's private notes (the server does it; the view also hides them defensively). The day lock is
+  `isLockedDay` plus no unplaced recurring lines; the bank-match is the one seam, `bankBalanceForDayLock` in
+  `ledger-columns.ts`. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. `checkLedgerFields`
+  (ledger-add.ts) is the one field check the add and edit forms share. `ledger-edit.ts` is edit, Private and remove:
+  `ledgerEditForm(snapshot, entryId, now)` is the form as words (mode open / locked / withheld, title, facts, the reason
+  banner, each field's hint and whether it is open, the Remove block); `ledgerEditCheck`, `ledgerPrivateCheck` and
+  `ledgerRemoveCheck` answer ok with a plan or refuse (a `fields` refusal carries a problem per field, the first field
+  and a summary; a `refused` one a message); `applyLedgerWrite` / `ledgerEntryState` are what a source runs and what an
+  Undo restores. `LEDGER_AUDIT_NOTES` are the only audit words (content-free). `LedgerEntryFacts.neededNote` keeps a
+  bare Venmo's note open after it is filled in (MR-116). `LedgerEntryFacts.postedOn` (bank entries only) is the bank's posted day: `postedNote` ("Posted Wed Dec 2") when it differs from the day and the column the entry sits in, and a "Bank posted it" line in the read-only facts (locked or someone else's Private); typed entries never show either, Private entries keep them (a date only); it changes no balance, lock or placement (MR-109). Fixtures: `packages/mocks/src/ledger.ts`.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.

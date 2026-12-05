@@ -141,6 +141,9 @@ describe("each scenario puts the page in its state", () => {
 		noruns: "yes",
 		cleanrun: "yes",
 		failedpull: "yes",
+		// The Lynx Ledger's states: Partner's page is the ordinary Thursday.
+		red: "yes",
+		clear: "yes",
 	};
 
 	it.each(MOCK_SCENARIOS.filter((s) => s !== "error" && s !== "loading"))("%s", async (scenario) => {

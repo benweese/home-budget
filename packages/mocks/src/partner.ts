@@ -76,7 +76,7 @@ export const freshFacts: FreshnessFacts = {
  * the tag vocabulary and from the notes of entries drawn on it. Amounts stay (the plan shows them). The API does
  * the same before a snapshot leaves the Worker.
  */
-function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
+export function redactPrivate(snapshot: PartnerSnapshot): PartnerSnapshot {
 	const foreign = snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId);
 	if (foreign.length === 0) return snapshot;
 	const alias = new Map(foreign.map((e, i) => [e.id, `private-${String(i + 1)}`]));
