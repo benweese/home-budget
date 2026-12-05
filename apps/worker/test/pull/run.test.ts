@@ -1,0 +1,708 @@
+import { env } from "cloudflare:workers";
+import { and, eq } from "drizzle-orm";
+import { describe, expect, test, vi } from "vitest";
+import { createDb } from "../../src/db/index.ts";
+import * as t from "../../src/db/schema.ts";
+import { liveBodies } from "../../src/jobs/bodies.ts";
+import { JOB_RECORD_TABLE, runDueJobs } from "../../src/jobs/dispatch.ts";
+import { parseIsoDate } from "@home-budget/core";
+import { PullError, runPull } from "../../src/pull/run.ts";
+import { sealText, loadSettingsKey } from "../../src/simplefin/sealed.ts";
+import { saveSealed, wipeSealed, SIMPLEFIN_KEY } from "../../src/simplefin/store.ts";
+import type { Fetch } from "../../src/simplefin/client.ts";
+import { TEST_KEY } from "../simplefin/keys.ts";
+import { localBindings, seedApi } from "../api/helpers.ts";
+
+seedApi();
+
+const db = () => createDb(env.DB);
+/** The seed's Thursday, 10:00 in New York. */
+const NOW = new Date("2026-12-03T15:00:00Z");
+const epoch = (iso: string): number => Date.parse(iso) / 1000;
+const ACCESS = "https://user1:secret1@bridge.example.com/simplefin";
+
+async function connect(): Promise<void> {
+	const key = await loadSettingsKey(TEST_KEY);
+	if (!key.ok) throw new Error("test key");
+	await saveSealed(db(), await sealText(key.key, ACCESS, SIMPLEFIN_KEY), "gomez", NOW.toISOString());
+}
+
+interface Calls {
+	url: string;
+	headers: Record<string, string>;
+}
+function bank(body: unknown, status = 200): { send: Fetch; calls: Calls[] } {
+	const calls: Calls[] = [];
+	const send: Fetch = (input, init) => {
+		const headers = new Headers(init.headers);
+		calls.push({ url: input, headers: { authorization: headers.get("Authorization") ?? "" } });
+		return Promise.resolve(new Response(JSON.stringify(body), { status }));
+	};
+	return { send, calls };
+}
+
+/** What the bank says on the seed's Thursday: the pending Raven's Roost posted, a coffee the record lacks, the train set pending. */
+const goodAnswer = {
+	errlist: [],
+	accounts: [
+		{
+			id: "acct-checking",
+			name: "Everyday Checking",
+			balance: "1234.56",
+			"available-balance": "1200.00",
+			"balance-date": epoch("2026-12-03T13:00:00Z"),
+			transactions: [
+				{
+					id: "t1",
+					posted: epoch("2026-12-02T17:00:00Z"),
+					amount: "-26.50",
+					description: "RAVENS ROOST #4",
+					pending: false,
+				},
+				{
+					id: "t2",
+					posted: epoch("2026-12-02T17:00:00Z"),
+					amount: "-5.25",
+					description: "Crypt Coffee Cart",
+					pending: false,
+				},
+				{ id: "t3", posted: 0, amount: "-129.00", description: "MODEL RAIL EMPORIUM", pending: true },
+			],
+		},
+		{
+			id: "acct-savings",
+			name: "Vault Savings 7702",
+			balance: "5000.00",
+			"balance-date": epoch("2026-12-03T13:00:00Z"),
+			transactions: [],
+		},
+		{
+			id: "acct-trust",
+			name: "Vault Savings 9903",
+			balance: "900.00",
+			"balance-date": epoch("2026-12-03T13:00:00Z"),
+			transactions: [],
+		},
+	],
+};
+
+const entryByNote = async (note: string) =>
+	(await db().select().from(t.entries).where(eq(t.entries.note, note))).at(0);
+/** The run a pull at `iso` saved (its id is made from the moment). */
+const runAt = async (iso: string) =>
+	(
+		await db()
+			.select()
+			.from(t.reconcileRuns)
+			.where(eq(t.reconcileRuns.id, `run-${iso.replace(/[^0-9A-Za-z]/g, "")}`))
+	).at(0);
+const checking = async () =>
+	(await db().select().from(t.accounts).where(eq(t.accounts.role, "checking"))).at(0);
+
+describe("a pull with no connection", () => {
+	test("does nothing and says so (not an alarm: the connection may not be made yet)", async () => {
+		const { send, calls } = bank(goodAnswer);
+		const line = await runPull(db(), "live", NOW, { settingsKey: TEST_KEY, send });
+		expect(line).toMatch(/isn't connected/);
+		expect(calls).toEqual([]);
+		expect(await runAt(NOW.toISOString())).toBeUndefined();
+	});
+
+	test("a saved connection with no usable key is a recorded failure", async () => {
+		await connect();
+		const { send, calls } = bank(goodAnswer);
+		await expect(
+			runPull(db(), "live", new Date("2026-12-03T12:00:00Z"), { settingsKey: undefined, send }),
+		).rejects.toMatchObject({
+			name: "PullError",
+			code: "key-missing",
+		});
+		expect(calls).toEqual([]);
+		expect(await runAt("2026-12-03T12:00:00.000Z")).toMatchObject({ outcome: "error", mode: "live" });
+		const logs = await db().select().from(t.pullLog).where(eq(t.pullLog.runId, "run-20261203T120000000Z"));
+		expect(logs).toHaveLength(3);
+		expect(logs.every((l) => !l.ok && l.error === "key-missing")).toBe(true);
+	});
+});
+
+describe("a dry-run pull", () => {
+	test("reports and records, and writes no entry, balance or roll state", async () => {
+		const before = (await db().select().from(t.entries)).length;
+		const accountBefore = await checking();
+		const { send, calls } = bank(goodAnswer);
+		const line = await runPull(db(), "dry-run", new Date("2026-12-03T14:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send,
+		});
+		expect(line).toMatch(/dry-run, nothing written/);
+		expect(line).toMatch(/1 would be added/);
+		expect((await db().select().from(t.entries)).length).toBe(before);
+		expect(await checking()).toEqual(accountBefore);
+		expect(await runAt("2026-12-03T14:00:00.000Z")).toMatchObject({
+			mode: "dry-run",
+			outcome: "ok",
+			added: 0,
+			updated: 0,
+			missing: 1,
+		});
+		const health = (await db().select().from(t.jobHealth)).at(0);
+		expect(health?.lastGoodPullAt).toBe("2026-12-03T14:00:00.000Z");
+		// The live-run stamp is the one dry runs never move.
+		expect(health?.lastGoodLiveRunAt).not.toBe("2026-12-03T14:00:00.000Z");
+		// The request: the bare address, the Basic header, pending lines asked for, no credentials in the URL.
+		const call = calls.at(0);
+		expect(call?.url).toMatch(
+			/^https:\/\/bridge\.example\.com\/simplefin\/accounts\?start-date=\d+&end-date=\d+&pending=1&version=2$/,
+		);
+		expect(call?.url).not.toMatch(/secret1|user1/);
+		expect(call?.headers["authorization"]).toBe(`Basic ${btoa("user1:secret1")}`);
+	});
+});
+
+describe("a live pull", () => {
+	test("posts what posted, adds what is missing, moves what is pending and keeps the bank's balances", async () => {
+		const { send } = bank(goodAnswer);
+		const line = await runPull(db(), "live", NOW, { settingsKey: TEST_KEY, send });
+		expect(line).toMatch(/^Pulled the bank \(live\)/);
+
+		const roost = await entryByNote("The Raven's Roost");
+		expect(roost).toMatchObject({
+			status: "posted",
+			confirmed: true,
+			postedOn: "2026-12-02",
+			amountCents: -2_650,
+		});
+		const coffee = await entryByNote("Crypt Coffee Cart");
+		expect(coffee).toMatchObject({
+			status: "posted",
+			source: "bank",
+			confirmed: true,
+			date: "2026-12-02",
+			postedOn: "2026-12-02",
+			amountCents: -525,
+			owner: "household",
+			createdBy: null,
+		});
+		const train = await entryByNote("Model Rail Emporium #trains");
+		expect(train?.status).toBe("pending");
+
+		expect(await checking()).toMatchObject({
+			balanceCents: 123_456,
+			availableCents: 120_000,
+			balanceAsOf: "2026-12-03T13:00:00.000Z",
+		});
+		const savings = (await db().select().from(t.accounts).where(eq(t.accounts.role, "savings"))).at(0);
+		expect(savings?.balanceCents).toBe(500_000);
+
+		expect(await runAt(NOW.toISOString())).toMatchObject({
+			mode: "live",
+			outcome: "ok",
+			added: 1,
+			error: null,
+		});
+		const health = (await db().select().from(t.jobHealth)).at(0);
+		expect(health).toMatchObject({
+			lastGoodPullAt: NOW.toISOString(),
+			lastGoodLiveRunAt: NOW.toISOString(),
+			needsRelogin: false,
+			lastError: null,
+		});
+
+		// Every change has an audit line from the system, under this run.
+		const audit = await db()
+			.select()
+			.from(t.auditLog)
+			.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.actorKind, "system")));
+		expect(audit.map((a) => a.action).sort()).toEqual(["create", "update", "update"]);
+		expect(audit.every((a) => a.runId !== null)).toBe(true);
+		// Nothing in the pull's own records holds bank text beyond the entry's note.
+		const logs = await db()
+			.select()
+			.from(t.pullLog)
+			.where(eq(t.pullLog.runId, (await runAt(NOW.toISOString()))?.id ?? ""));
+		expect(logs.map((l) => [l.ok, l.itemCount, l.pendingCount, l.bankUpdatedOn])).toContainEqual([
+			true,
+			3,
+			1,
+			"2026-12-03",
+		]);
+	});
+
+	test("the next pull of the same lines changes nothing", async () => {
+		const entries = (await db().select().from(t.entries)).length;
+		const { send } = bank(goodAnswer);
+		await runPull(db(), "live", new Date("2026-12-03T21:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await db().select().from(t.entries)).length).toBe(entries);
+		expect(await runAt("2026-12-03T21:00:00.000Z")).toMatchObject({ added: 0, updated: 0, matched: 3 });
+	});
+
+	test("an entry the bank never shows rolls forward behind it and is remembered", async () => {
+		// The planned manicure (Dec 5) is in the future: untouched. A Charged entry dated Dec 1 the bank doesn't know rolls.
+		await db().insert(t.entries).values({
+			id: "entry-lost-1",
+			date: "2026-12-01",
+			amountCents: -999,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Lost receipt",
+			owner: "household",
+			createdAt: "2026-12-01T12:00:00.000Z",
+			updatedAt: "2026-12-01T12:00:00.000Z",
+		});
+		const { send } = bank(goodAnswer);
+		await runPull(db(), "live", new Date("2026-12-03T22:00:00Z"), { settingsKey: TEST_KEY, send });
+		const lost = await entryByNote("Lost receipt");
+		expect(lost?.date).toBe("2026-12-03");
+		expect(lost?.updatedAt).toBe("2026-12-03T22:00:00.000Z");
+		const state = (await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-lost-1"))).at(
+			0,
+		);
+		expect(state?.origin).toBe("2026-12-01");
+	});
+});
+
+describe("roll state across pulls", () => {
+	const seedEntry = (id: string, note: string, status: "charged" | "pending") =>
+		db().insert(t.entries).values({
+			id,
+			date: "2026-12-02",
+			amountCents: -300,
+			status,
+			source: "typed",
+			confirmed: false,
+			note,
+			owner: "household",
+			createdAt: "2026-12-02T12:00:00.000Z",
+			updatedAt: "2026-12-02T12:00:00.000Z",
+		});
+	const rollOf = async (id: string) =>
+		(await db().select().from(t.rollState).where(eq(t.rollState.entryId, id))).at(0);
+
+	test("a Pending entry whose bank line vanished goes back to Charged, and its state gains the day it vanished", async () => {
+		await seedEntry("entry-vanish-1", "Gone pending thing", "pending");
+		await db()
+			.insert(t.rollState)
+			.values({ entryId: "entry-vanish-1", origin: "2026-12-01", vanishedOn: null });
+		const { send } = bank(goodAnswer);
+		await runPull(db(), "live", new Date("2026-12-03T23:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect(await entryByNote("Gone pending thing")).toMatchObject({ status: "charged" });
+		expect(await rollOf("entry-vanish-1")).toMatchObject({ origin: "2026-12-01", vanishedOn: "2026-12-03" });
+	});
+
+	test("an entry the bank now shows drops its roll state", async () => {
+		await seedEntry("entry-matched-1", "Cobweb Cafe", "charged");
+		await db()
+			.insert(t.rollState)
+			.values({ entryId: "entry-matched-1", origin: "2026-11-30", vanishedOn: null });
+		const withLine = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						...(goodAnswer.accounts[0]?.transactions ?? []),
+						{
+							id: "t9",
+							posted: epoch("2026-12-02T17:00:00Z"),
+							amount: "-3.00",
+							description: "Cobweb Cafe",
+							pending: false,
+						},
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-03T23:30:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(withLine).send,
+		});
+		expect(await entryByNote("Cobweb Cafe")).toMatchObject({ status: "posted", confirmed: true });
+		expect(await rollOf("entry-matched-1")).toBeUndefined();
+	});
+});
+
+describe("a pull that can't work", () => {
+	const record = async (iso: string) => ({
+		run: await runAt(iso),
+		health: (await db().select().from(t.jobHealth)).at(0),
+	});
+
+	test("a bank that needs a new login stops before anything is reconciled, and says so", async () => {
+		const { send } = bank({
+			errlist: [{ code: "con.auth", msg: "log in again", conn_id: "c1" }],
+			accounts: goodAnswer.accounts,
+		});
+		const entries = (await db().select().from(t.entries)).length;
+		await expect(
+			runPull(db(), "live", new Date("2026-12-04T14:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toBeInstanceOf(PullError);
+		expect((await db().select().from(t.entries)).length).toBe(entries);
+		const { run, health } = await record("2026-12-04T14:00:00.000Z");
+		expect(run).toMatchObject({ outcome: "needs-relogin", mode: "live" });
+		expect(health).toMatchObject({ needsRelogin: true });
+		expect(health?.lastError).toMatch(/new login/);
+	});
+
+	test("a good pull afterwards clears the login flag", async () => {
+		const { send } = bank(goodAnswer);
+		await runPull(db(), "live", new Date("2026-12-04T20:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect((await record("2026-12-04T20:00:00.000Z")).health).toMatchObject({
+			needsRelogin: false,
+			lastError: null,
+		});
+	});
+
+	test("a refused access (403) is a failed run, flags a new login and never leaks the address", async () => {
+		const { send } = bank({}, 403);
+		const caught = await runPull(db(), "live", new Date("2026-12-05T14:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send,
+		}).catch((e: unknown) => e);
+		expect(caught).toMatchObject({ code: "revoked" });
+		expect(JSON.stringify(caught instanceof Error ? caught.message : caught)).not.toMatch(
+			/bridge|secret|user1/,
+		);
+		expect((await record("2026-12-05T14:00:00.000Z")).run).toMatchObject({ outcome: "needs-relogin" });
+	});
+
+	test("an unreachable bank, a payment problem and nonsense are failed runs with a fixed code", async () => {
+		const down: Fetch = () => Promise.reject(new Error("boom https://user1:secret1@bridge.example.com"));
+		await expect(
+			runPull(db(), "live", new Date("2026-12-05T15:00:00Z"), { settingsKey: TEST_KEY, send: down }),
+		).rejects.toMatchObject({ code: "unreachable" });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-05T16:00:00Z"), {
+				settingsKey: TEST_KEY,
+				send: bank({}, 402).send,
+			}),
+		).rejects.toMatchObject({ code: "payment-required" });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-05T17:00:00Z"), {
+				settingsKey: TEST_KEY,
+				send: bank("nope").send,
+			}),
+		).rejects.toMatchObject({ code: "bad-answer" });
+		const runs = await db().select().from(t.reconcileRuns).where(eq(t.reconcileRuns.outcome, "error"));
+		expect(JSON.stringify(runs)).not.toMatch(/secret1|user1|bridge\.example/);
+	});
+
+	test("a bank with no checking account is a failed run", async () => {
+		const { send } = bank({ accounts: [goodAnswer.accounts[1]] });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-06T14:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "no-checking" });
+	});
+
+	test("a savings account the bank reports an error for is logged, and the pull still reconciles checking", async () => {
+		const { send } = bank({
+			...goodAnswer,
+			errlist: [{ code: "act.hmm", msg: "x", account_id: "acct-savings" }],
+		});
+		await runPull(db(), "live", new Date("2026-12-06T20:00:00Z"), { settingsKey: TEST_KEY, send });
+		const run = await runAt("2026-12-06T20:00:00.000Z");
+		expect(run?.outcome).toBe("ok");
+		const logs = await db()
+			.select()
+			.from(t.pullLog)
+			.where(eq(t.pullLog.runId, run?.id ?? ""));
+		expect(logs.filter((l) => !l.ok).map((l) => l.error)).toEqual(["act.hmm"]);
+		expect((await db().select().from(t.jobHealth)).at(0)?.lastError).toMatch(/act\.hmm/);
+	});
+});
+
+describe("a pull the bank only half answered, or the database refused", () => {
+	test("an error the bank reports for the checking account stops the pull before anything is reconciled or the window moves", async () => {
+		const before = (await db().select().from(t.jobHealth)).at(0);
+		const entries = (await db().select().from(t.entries)).length;
+		const { send } = bank({
+			...goodAnswer,
+			errlist: [{ code: "act.hmm", msg: "x", account_id: "acct-checking" }],
+		});
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T14:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "bank-error" });
+		expect((await db().select().from(t.entries)).length).toBe(entries);
+		const health = (await db().select().from(t.jobHealth)).at(0);
+		expect(health?.lastGoodLiveRunAt).toBe(before?.lastGoodLiveRunAt);
+		expect(health?.lastError).toMatch(/checking account/);
+		expect(await runAt("2026-12-07T14:00:00.000Z")).toMatchObject({ outcome: "error" });
+	});
+
+	test("an error with no account named counts the same", async () => {
+		const { send } = bank({ ...goodAnswer, errlist: [{ code: "gen.", msg: "x" }] });
+		await expect(
+			runPull(db(), "live", new Date("2026-12-07T15:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).rejects.toMatchObject({ code: "bank-error" });
+	});
+
+	test("a batch the database refuses is saved as a failed run (nothing else changes), then thrown", async () => {
+		// The id the next added entry would get is taken: the guard trigger refuses the insert, so the whole batch rolls back.
+		const at = "2026-12-07T16:00:00.000Z";
+		await db().insert(t.entries).values({
+			id: "bank-20261207T160000000Z-0001",
+			date: "2026-12-01",
+			amountCents: -1,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Id squatter",
+			owner: "household",
+			createdAt: at,
+			updatedAt: at,
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						{
+							id: "n1",
+							posted: epoch("2026-12-07T13:00:00Z"),
+							amount: "-1.11",
+							description: "Brand new line",
+							pending: false,
+						},
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await expect(
+			runPull(db(), "live", new Date(at), { settingsKey: TEST_KEY, send: bank(answer).send }),
+		).rejects.toMatchObject({ code: "save-failed" });
+		expect(await entryByNote("Brand new line")).toBeUndefined();
+		const run = await runAt(at);
+		expect(run).toMatchObject({ outcome: "error", added: 0 });
+		expect(run?.error).toMatch(/couldn't be saved/);
+		expect((await db().select().from(t.jobHealth)).at(0)?.lastError).toMatch(/couldn't be saved/);
+	});
+});
+
+describe("what a live pull does to entries that need care", () => {
+	test("a tip-style Pending entry that posts for another amount keeps the was-amount and loses its expected final", async () => {
+		await db().insert(t.entries).values({
+			id: "entry-tip-1",
+			date: "2026-12-07",
+			amountCents: -400,
+			expectedFinalCents: -450,
+			status: "pending",
+			source: "typed",
+			confirmed: false,
+			note: "The Raven's Roost",
+			owner: "household",
+			createdAt: "2026-12-02T12:00:00.000Z",
+			updatedAt: "2026-12-02T12:00:00.000Z",
+		});
+		const answer = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						{
+							id: "tip",
+							posted: epoch("2026-12-07T17:00:00Z"),
+							amount: "-4.55",
+							description: "RAVENS ROOST #9",
+							pending: false,
+						},
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-08T10:00:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(answer).send,
+		});
+		const tip = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-tip-1"))).at(0);
+		expect(tip).toMatchObject({
+			status: "posted",
+			amountCents: -455,
+			previousAmountCents: -400,
+			expectedFinalCents: null,
+			confirmed: false,
+			postedOn: "2026-12-07",
+		});
+	});
+
+	test("a change that lost a race to a person's edit is skipped, with no audit line and no roll state", async () => {
+		const at = "2026-12-08T11:00:00.000Z";
+		await db().insert(t.entries).values({
+			id: "entry-race-1",
+			date: "2026-12-01",
+			amountCents: -700,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Raced thing",
+			owner: "household",
+			createdAt: "2026-12-01T12:00:00.000Z",
+			updatedAt: "2026-12-08T10:59:00.000Z",
+		});
+		const stale = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-1"))).at(0);
+		if (stale === undefined) throw new Error("seed");
+		const before = { ...stale, updatedAt: "2026-12-01T12:00:00.000Z" };
+		const { savePull } = await import("../../src/pull/persist.ts");
+		const { entryFromRows } = await import("../../src/db/map.ts");
+		const read = { ...entryFromRows(before, []) };
+		const saved = await savePull(db(), {
+			run: {
+				id: "run-race",
+				now: at,
+				mode: "live",
+				outcome: "ok",
+				windowFrom: parseIsoDate("2026-12-01"),
+				windowTo: parseIsoDate("2026-12-08"),
+				today: parseIsoDate("2026-12-08"),
+				counts: { matched: 0, amountDiffers: 0, missing: 0, extra: 1, pending: 0 },
+				added: 0,
+				updated: 1,
+			},
+			log: [],
+			health: {},
+			live: {
+				adds: [],
+				updates: [],
+				moves: [{ entryId: "entry-race-1", to: parseIsoDate("2026-12-08"), reason: "not posted" }],
+				stored: new Map([[read.id, read]]),
+				oldRollState: new Map(),
+				nextRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
+				accounts: [],
+			},
+		});
+		expect(saved.changed).toBe(0);
+		expect((await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-1"))).at(0)?.date).toBe(
+			"2026-12-01",
+		);
+		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-race-1"))).toEqual([]);
+		const audit = await db().select().from(t.auditLog).where(eq(t.auditLog.recordId, "entry-race-1"));
+		expect(audit).toEqual([]);
+	});
+
+	test("a roll state is not deleted when the entry's change lost the race (the entry keeps its old date)", async () => {
+		const at = "2026-12-08T11:30:00.000Z";
+		await db().insert(t.entries).values({
+			id: "entry-race-2",
+			date: "2026-12-01",
+			amountCents: -800,
+			status: "charged",
+			source: "typed",
+			confirmed: false,
+			note: "Raced again",
+			owner: "household",
+			createdAt: "2026-12-01T12:00:00.000Z",
+			updatedAt: "2026-12-08T11:29:00.000Z",
+		});
+		await db()
+			.insert(t.rollState)
+			.values({ entryId: "entry-race-2", origin: "2026-12-01", vanishedOn: null });
+		const stale = (await db().select().from(t.entries).where(eq(t.entries.id, "entry-race-2"))).at(0);
+		if (stale === undefined) throw new Error("seed");
+		const { entryFromRows } = await import("../../src/db/map.ts");
+		const read = entryFromRows({ ...stale, updatedAt: "2026-12-01T12:00:00.000Z" }, []);
+		const { savePull } = await import("../../src/pull/persist.ts");
+		const saved = await savePull(db(), {
+			run: {
+				id: "run-race-2",
+				now: at,
+				mode: "live",
+				outcome: "ok",
+				windowFrom: parseIsoDate("2026-12-01"),
+				windowTo: parseIsoDate("2026-12-08"),
+				today: parseIsoDate("2026-12-08"),
+				counts: { matched: 0, amountDiffers: 0, missing: 0, extra: 1, pending: 0 },
+				added: 0,
+				updated: 1,
+			},
+			log: [],
+			health: {},
+			live: {
+				adds: [],
+				updates: [],
+				moves: [{ entryId: "entry-race-2", to: parseIsoDate("2026-12-08"), reason: "not posted" }],
+				stored: new Map([[read.id, read]]),
+				oldRollState: new Map([[read.id, { origin: parseIsoDate("2026-12-01") }]]),
+				nextRollState: new Map(),
+				accounts: [],
+			},
+		});
+		expect(saved.changed).toBe(0);
+		expect(await db().select().from(t.rollState).where(eq(t.rollState.entryId, "entry-race-2"))).toHaveLength(
+			1,
+		);
+	});
+
+	test("after an outage the window reaches back to the last good live run, in 60-day windows", async () => {
+		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-09-01T12:00:00.000Z" });
+		const { send, calls } = bank({
+			...goodAnswer,
+			accounts: goodAnswer.accounts.map((a) => ({ ...a, transactions: [] })),
+		});
+		await runPull(db(), "dry-run", new Date("2026-12-08T12:00:00Z"), { settingsKey: TEST_KEY, send });
+		expect(calls).toHaveLength(2);
+		expect(await runAt("2026-12-08T12:00:00.000Z")).toMatchObject({
+			windowFrom: "2026-09-01",
+			windowTo: "2026-12-08",
+		});
+		await db().update(t.jobHealth).set({ lastGoodLiveRunAt: "2026-12-07T12:00:00.000Z" });
+	});
+});
+
+describe("the hourly job runs the real pull in the mode Settings say", () => {
+	test("dry-run is the seed's mode; a later `reconcile_mode` row switches the same job to live", async () => {
+		const answer = {
+			...goodAnswer,
+			accounts: [{ ...goodAnswer.accounts[0], transactions: [] }, ...goodAnswer.accounts.slice(1)],
+		};
+		const { send, calls } = bank(answer);
+		const bodies = liveBodies({ ...localBindings(), SETTINGS_KEY: TEST_KEY }, db(), send);
+		const first = await runDueJobs(db(), new Date("2026-12-08T14:00:00Z"), bodies.run, bodies.real);
+		const pull = first.ran.find((r) => r.job.job === "pull");
+		expect(pull?.action).toBe("run");
+		expect(pull?.message).toMatch(/\(dry-run, nothing written\)/);
+		expect(calls.length).toBe(1);
+
+		await db().insert(t.settings).values({
+			key: "reconcile_mode",
+			effectiveFrom: "2026-12-08",
+			value: "live",
+			label: "Reconcile mode",
+			notes: "",
+		});
+		const second = await runDueJobs(db(), new Date("2026-12-08T20:00:00Z"), bodies.run, bodies.real);
+		const live = second.ran.find((r) => r.job.job === "pull");
+		expect(live?.message).toMatch(/^Pulled the bank \(live\)/);
+		const claim = (
+			await db()
+				.select()
+				.from(t.auditLog)
+				.where(and(eq(t.auditLog.tableName, JOB_RECORD_TABLE), eq(t.auditLog.recordId, "pull@2026-12-08T15")))
+		).at(0);
+		expect(claim?.action).toBe("run");
+	});
+
+	test("a failing pull is a failed job in the record, with the code and nothing else", async () => {
+		const bodies = liveBodies({ ...localBindings(), SETTINGS_KEY: TEST_KEY }, db(), bank({}, 403).send);
+		const tick = await runDueJobs(db(), new Date("2026-12-09T14:00:00Z"), bodies.run, bodies.real);
+		expect(tick.ran.find((r) => r.job.job === "pull")).toMatchObject({
+			action: "failed",
+			message: "PullError: revoked",
+		});
+	});
+});
+
+describe("disconnecting", () => {
+	test("a wiped connection means no pull, not an error", async () => {
+		await wipeSealed(db(), "gomez", NOW.toISOString());
+		const { send, calls } = bank(goodAnswer);
+		expect(
+			await runPull(db(), "live", new Date("2026-12-10T14:00:00Z"), { settingsKey: TEST_KEY, send }),
+		).toMatch(/isn't connected/);
+		expect(calls).toEqual([]);
+		vi.restoreAllMocks();
+	});
+});

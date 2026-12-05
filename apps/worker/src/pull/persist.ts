@@ -1,0 +1,325 @@
+/**
+ * Saving a pull. Every pull is one `db.batch` (D1 runs a batch as one transaction: all of it lands or none of it does):
+ * the run, its pull-log lines, and, for a live run, the entries it adds and changes with an audit line each, the roll
+ * state, the bank's balances and the job-health row. A dry run saves the run, the log lines and the health row only.
+ *
+ * Nothing is replaced or deleted: entries are inserted or updated (guarded on the `updated_at` the pull read, so a
+ * change a person made in between wins and the pull's change to that entry is skipped), and an audit line follows each.
+ * Audit lines and the run row hold counts, ids and dates, never the bank's text.
+ */
+
+import type { EntryStatus, IsoDate, PullAdd, PullMove, PullUpdate, RollState } from "@home-budget/core";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import { entryRows, type StoredEntry } from "../db/map.ts";
+import type { AccountMatch } from "./accounts.ts";
+
+export type RunOutcome = "ok" | "error" | "needs-relogin";
+
+export interface RunRecord {
+	readonly id: string;
+	readonly now: string;
+	readonly mode: "live" | "dry-run";
+	readonly outcome: RunOutcome;
+	readonly windowFrom: IsoDate;
+	readonly windowTo: IsoDate;
+	readonly today: IsoDate;
+	readonly counts: {
+		readonly matched: number;
+		readonly amountDiffers: number;
+		readonly missing: number;
+		readonly extra: number;
+		readonly pending: number;
+	};
+	readonly added: number;
+	readonly updated: number;
+	/** A fixed plain sentence or code list: never text from the bank. */
+	readonly error?: string;
+}
+
+export interface PullLogLine {
+	readonly accountId: string;
+	readonly ok: boolean;
+	readonly error?: string;
+	readonly itemCount: number;
+	readonly pendingCount: number;
+	readonly bankUpdatedOn?: IsoDate;
+}
+
+export interface HealthUpdate {
+	readonly lastGoodPullAt?: string;
+	readonly lastGoodLiveRunAt?: string;
+	/** `null` clears the last error; undefined leaves it. */
+	readonly lastError?: string | null;
+	readonly needsRelogin?: boolean;
+}
+
+export interface LiveWrites {
+	readonly adds: readonly PullAdd[];
+	readonly updates: readonly PullUpdate[];
+	readonly moves: readonly PullMove[];
+	/** The entries as they were read, by id (their `updatedAt` is what a change is guarded on). */
+	readonly stored: ReadonlyMap<string, StoredEntry>;
+	readonly oldRollState: ReadonlyMap<string, RollState>;
+	readonly nextRollState: ReadonlyMap<string, RollState>;
+	readonly accounts: readonly AccountMatch[];
+}
+
+export interface PullSave {
+	readonly run: RunRecord;
+	readonly log: readonly PullLogLine[];
+	readonly health: HealthUpdate;
+	readonly live?: LiveWrites;
+}
+
+const stamp = (now: string): string => now.replace(/[^0-9A-Za-z]/g, "");
+
+/** `db.batch` wants a non-empty tuple; there is always at least the run row. */
+async function runBatch(db: Db, statements: readonly BatchItem<"sqlite">[]): Promise<unknown[]> {
+	const [first, ...rest] = statements;
+	if (first === undefined) return [];
+	return db.batch([first, ...rest]);
+}
+
+const auditCreate = (db: Db, at: string, table: string, recordId: string, after: unknown, runId: string) =>
+	db.insert(t.auditLog).values({
+		at,
+		actorKind: "system",
+		actorId: null,
+		action: "create",
+		tableName: table,
+		recordId,
+		before: null,
+		after: JSON.stringify(after),
+		runId,
+	});
+
+/** An audit line written only while the entry carries this pull's stamp: a change that lost a race leaves no line. */
+const auditAfterUpdate = (
+	db: Db,
+	at: string,
+	entryId: string,
+	before: unknown,
+	after: unknown,
+	runId: string,
+): BatchItem<"sqlite"> =>
+	db.insert(t.auditLog).select(
+		sql`SELECT NULL, ${at}, 'system', NULL, 'update', 'entries', ${entryId}, ${JSON.stringify(before)}, ${JSON.stringify(after)}, ${runId}
+			WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`,
+	);
+
+const facts = (e: {
+	date: IsoDate;
+	amountCents: number;
+	status: EntryStatus;
+	confirmed: boolean;
+	postedOn?: IsoDate | undefined;
+	previousAmountCents?: number | undefined;
+}) => ({
+	date: e.date,
+	amountCents: e.amountCents,
+	status: e.status,
+	confirmed: e.confirmed,
+	postedOn: e.postedOn ?? null,
+	previousAmountCents: e.previousAmountCents ?? null,
+});
+
+/** Saves one pull. Returns how many entries it really added and changed (a guarded change that lost a race isn't counted). */
+export async function savePull(db: Db, save: PullSave): Promise<{ added: number; changed: number }> {
+	const { run, log, health, live } = save;
+	const at = run.now;
+	const statements: BatchItem<"sqlite">[] = [];
+	const updateAt: number[] = [];
+
+	statements.push(
+		db.insert(t.reconcileRuns).values({
+			id: run.id,
+			startedAt: at,
+			finishedAt: at,
+			mode: run.mode,
+			outcome: run.outcome,
+			windowFrom: run.windowFrom,
+			windowTo: run.windowTo,
+			today: run.today,
+			...run.counts,
+			added: run.mode === "live" ? run.added : 0,
+			updated: run.mode === "live" ? run.updated : 0,
+			balanceDiffCents: null,
+			error: run.error ?? null,
+		}),
+	);
+	for (const line of log) {
+		statements.push(
+			db.insert(t.pullLog).values({
+				id: `pull-${stamp(at)}-${line.accountId}`,
+				runId: run.id,
+				accountId: line.accountId,
+				pulledAt: at,
+				ok: line.ok,
+				error: line.error ?? null,
+				itemCount: line.itemCount,
+				pendingCount: line.pendingCount,
+				bankUpdatedOn: line.bankUpdatedOn ?? null,
+			}),
+		);
+	}
+
+	let added = 0;
+	if (live !== undefined && run.mode === "live") {
+		live.adds.forEach((add, i) => {
+			const id = `bank-${stamp(at)}-${String(i + 1).padStart(4, "0")}`;
+			const stored: StoredEntry = {
+				...add.entry,
+				id,
+				note: add.note,
+				owner: add.owner,
+				...(add.merchant === undefined ? {} : { merchant: add.merchant }),
+				...(add.movementKind === undefined ? {} : { movementKind: add.movementKind }),
+				parts: add.parts,
+				createdAt: at,
+				updatedAt: at,
+			};
+			const rows = entryRows(stored);
+			statements.push(db.insert(t.entries).values(rows.entry));
+			if (rows.parts.length > 0) statements.push(db.insert(t.entryParts).values(rows.parts));
+			statements.push(
+				auditCreate(db, at, "entries", id, { ...facts(add.entry), source: "bank", pull: run.id }, run.id),
+			);
+			added++;
+		});
+
+		// One UPDATE per changed entry: the bank's change (status, amount, confirmation) and the roll's day together.
+		const moveTo = new Map(live.moves.map((m) => [m.entryId, m.to]));
+		const changes = new Map<string, { before: StoredEntry; after: ReturnType<typeof facts>; why: string }>();
+		for (const u of live.updates) {
+			const before = live.stored.get(u.before.id);
+			if (before === undefined) continue;
+			changes.set(before.id, {
+				before,
+				after: facts({ ...u.after, date: moveTo.get(before.id) ?? u.after.date }),
+				why: u.why,
+			});
+		}
+		for (const [entryId, to] of moveTo) {
+			const before = live.stored.get(entryId);
+			if (before === undefined || changes.has(entryId)) continue;
+			changes.set(entryId, { before, after: facts({ ...before, date: to }), why: "roll" });
+		}
+		for (const [entryId, change] of changes) {
+			const { before, after } = change;
+			updateAt.push(statements.length);
+			statements.push(
+				db
+					.update(t.entries)
+					.set({
+						date: after.date,
+						amountCents: after.amountCents,
+						previousAmountCents: after.previousAmountCents,
+						status: after.status,
+						confirmed: after.confirmed,
+						postedOn: after.postedOn,
+						// A tip's expected final only lives on a Pending entry.
+						expectedFinalCents: after.status === "pending" ? (before.expectedFinalCents ?? null) : null,
+						updatedAt: at,
+					})
+					.where(
+						and(
+							eq(t.entries.id, entryId),
+							isNull(t.entries.archivedAt),
+							eq(t.entries.updatedAt, before.updatedAt),
+						),
+					)
+					.returning({ id: t.entries.id }),
+			);
+			statements.push(
+				auditAfterUpdate(db, at, entryId, facts(before), { ...after, why: change.why, pull: run.id }, run.id),
+			);
+		}
+
+		// The roll state: what changed against what was stored. For an entry whose change above was refused (a person edited it
+		// meanwhile), the roll state is left alone too: it would describe a move that didn't happen.
+		const landed = (entryId: string) =>
+			changes.has(entryId)
+				? sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`
+				: sql`1 = 1`;
+		for (const [entryId, state] of live.nextRollState) {
+			const old = live.oldRollState.get(entryId);
+			if (old === undefined) {
+				statements.push(
+					db.insert(t.rollState).select(
+						sql`SELECT ${entryId}, ${state.origin ?? null}, ${state.vanishedOn ?? null}
+							WHERE EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND archived_at IS NULL)
+							AND NOT EXISTS (SELECT 1 FROM roll_state WHERE entry_id = ${entryId}) AND ${landed(entryId)}`,
+					),
+				);
+			} else if (old.origin !== state.origin || old.vanishedOn !== state.vanishedOn) {
+				statements.push(
+					db
+						.update(t.rollState)
+						.set({ origin: state.origin ?? null, vanishedOn: state.vanishedOn ?? null })
+						.where(and(eq(t.rollState.entryId, entryId), landed(entryId))),
+				);
+			}
+		}
+		for (const entryId of live.oldRollState.keys()) {
+			if (!live.nextRollState.has(entryId))
+				statements.push(db.delete(t.rollState).where(and(eq(t.rollState.entryId, entryId), landed(entryId))));
+		}
+
+		// The bank's reported balances (the only stored balances).
+		for (const match of live.accounts) {
+			// An account found by its name or last 4 is remembered by its bank id from now on.
+			if (match.rebind !== undefined) {
+				statements.push(
+					db.update(t.accounts).set({ bankAccountId: match.rebind }).where(eq(t.accounts.id, match.row.id)),
+				);
+			}
+			const bank = match.bank;
+			if (bank === undefined || bank.balanceCents === null) continue;
+			statements.push(
+				db
+					.update(t.accounts)
+					.set({
+						balanceCents: bank.balanceCents,
+						availableCents: bank.availableCents,
+						balanceAsOf: bank.balanceAt ?? at,
+					})
+					.where(eq(t.accounts.id, match.row.id)),
+			);
+		}
+	}
+
+	// The job-health row: make it if the database has none, then set what this pull learned.
+	statements.push(
+		db
+			.insert(t.jobHealth)
+			.select(
+				sql`SELECT 1, NULL, NULL, NULL, NULL, 0, ${at} WHERE NOT EXISTS (SELECT 1 FROM job_health WHERE id = 1)`,
+			),
+	);
+	statements.push(
+		db
+			.update(t.jobHealth)
+			.set({
+				...(health.lastGoodPullAt === undefined ? {} : { lastGoodPullAt: health.lastGoodPullAt }),
+				...(health.lastGoodLiveRunAt === undefined ? {} : { lastGoodLiveRunAt: health.lastGoodLiveRunAt }),
+				...(health.lastError === undefined
+					? {}
+					: health.lastError === null
+						? { lastError: null, lastErrorAt: null }
+						: { lastError: health.lastError, lastErrorAt: at }),
+				...(health.needsRelogin === undefined ? {} : { needsRelogin: health.needsRelogin }),
+				updatedAt: at,
+			})
+			.where(eq(t.jobHealth.id, 1)),
+	);
+
+	const results = await runBatch(db, statements);
+	const changed = updateAt.filter((i) => {
+		const rows = results.at(i);
+		return Array.isArray(rows) && rows.length > 0;
+	}).length;
+	return { added, changed };
+}

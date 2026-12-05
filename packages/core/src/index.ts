@@ -13,6 +13,7 @@ export {
 export {
 	addDays,
 	dateInZone,
+	instantInZone,
 	compareDates,
 	daysBetween,
 	isIsoDate,
@@ -278,6 +279,15 @@ export {
 	type ReconcileSkip,
 	type ReconcileUpdate,
 } from "./writes.ts";
+export {
+	pullReconcile,
+	type PullAdd,
+	type PullInput,
+	type PullMove,
+	type PullResult,
+	type PullSkip,
+	type PullUpdate,
+} from "./pull.ts";
 export {
 	DEFAULT_ROLL_CAP_DAYS,
 	DROP_ASK_DAYS,
