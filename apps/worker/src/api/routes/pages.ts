@@ -37,6 +37,7 @@ import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
 import { addedSince, loadChangedEntryIds } from "../added.ts";
 import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
+import { notYours } from "../ledger-writes.ts";
 import { loadHousehold } from "../load.ts";
 import { loadJobHealth } from "../reconcile-data.ts";
 import { emptyQuery, idParam, validate } from "../schemas.ts";
@@ -54,7 +55,7 @@ import {
 } from "../writes.ts";
 
 /** Everything a snapshot needs, read fresh. */
-async function readInput(
+export async function readInput(
 	db: Db,
 	clock: Clock,
 	viewer: Viewer,
@@ -222,6 +223,11 @@ export const pageRoutes = new Hono<AppEnv>()
 				message,
 			});
 			const row = await db.select().from(t.entries).where(eq(t.entries.id, id)).get();
+			// Someone else's Private transaction reads as "not yours" to everyone, the admin too (only they can take it back).
+			if (row !== undefined && row.privateBy !== null && row.privateBy !== viewer.id) {
+				const stranger = notYours();
+				return c.json(refuse(stranger.reason, stranger.message));
+			}
 			const verdict = canUndo(
 				row === undefined
 					? undefined

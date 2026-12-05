@@ -280,6 +280,10 @@ export const entries = sqliteTable(
 		/** The day the bank posted a bank-brought or bank-posted entry; null until then. A fact for display, never a rule input. */
 		postedOn: text("posted_on"),
 		createdBy: text("created_by").references(() => people.id),
+		/** The person who ticked Private on the Lynx Ledger: only they see the description. Null = not private. */
+		privateBy: text("private_by").references(() => people.id),
+		/** The entry once needed a note (a bare Venmo): its note stays open to edit after it locks. */
+		neededNote: bool("needed_note").notNull().default(false),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
 		archivedAt: text("archived_at"),
@@ -348,6 +352,36 @@ export const rollState = sqliteTable(
 		vanishedOn: text("vanished_on"),
 	},
 	(t) => [check("roll_state_dates", sql`${isoDate(t.origin)} AND ${isoDate(t.vanishedOn)}`)],
+);
+
+/**
+ * The Lynx Ledger's short-lived working rows (never history): the answer a request id got, so a retry writes once, and the
+ * copy an Undo needs for a few minutes after an edit or a delete. Purged by the Worker on every ledger write, so a
+ * transaction deleted for good leaves nothing behind once its Undo is gone. No guard triggers, like `entry_parts`.
+ */
+export const ledgerWork = sqliteTable(
+	"ledger_work",
+	{
+		/** `request:<requestId>` or `undo:<undoId>`. */
+		key: text("key").primaryKey(),
+		kind: text("kind").$type<"request" | "undo">().notNull(),
+		actorId: text("actor_id")
+			.notNull()
+			.references(() => people.id),
+		/** The entry it is about (no foreign key: a deleted entry is the point). */
+		entryId: text("entry_id").notNull(),
+		/** JSON: the answer (a request), or the entry as it was (an undo). */
+		payload: text("payload").notNull(),
+		/** How many audit lines the entry had right after the write: an Undo is good only while that is still true. */
+		auditCount: integer("audit_count").notNull().default(0),
+		createdAt: text("created_at").notNull(),
+	},
+	(t) => [
+		check("ledger_work_kind", sql`${t.kind} IN ('request', 'undo')`),
+		check("ledger_work_payload", sql`json_valid(${t.payload})`),
+		check("ledger_work_at", isoTimestamp(t.createdAt)),
+		index("ledger_work_at_idx").on(t.createdAt),
+	],
 );
 
 /** The Aliases table: words that pick out a merchant, with its usual envelope and owner. */
@@ -604,6 +638,7 @@ export const TABLES = [
 	entries,
 	entryParts,
 	rollState,
+	ledgerWork,
 	aliases,
 	moneyMovements,
 	cards,

@@ -5,8 +5,9 @@ every transaction, day by day. It lives at `/ledger` and is in the **Switch page
 it is worked out by the app's money rules (see [Money rules](./money-rules#the-lynx-ledger)) from the same snapshot the
 other pages read; the page only shows the answer, in words and an icon, never in colour alone.
 
-Today the page runs on the demo data. Connecting it to the server comes later: until then the real app shows
-"The ledger isn't connected to the server yet." with a Try again button.
+On the demo it runs on made-up data kept in the browser. On the real app it reads and writes through the server: every add,
+edit, Private tick, Remove and Undo is saved there, and the server hides another person's Private description before anything
+leaves it (see "What the server keeps" below).
 
 ## From the top
 
@@ -92,11 +93,25 @@ day). It can still sit on a different day than the bank posted it (older data, a
 When the bank posted it on a day that is neither the day it sits on nor the column it is folded into, the entry says so
 in words: "Posted Wed Dec 2", and so do the read-only facts of its form (a locked or
 someone else's Private entry): "Bank posted it: Wed Dec 2". An open form shows no such line. Typed entries never have it;
-Private entries keep it (a date only). It changes no balance, lock or placement. The server already stores the bank's posted day on an entry the bank posts (the entry's `postedOn`, kept by reconcile), so the ledger endpoint, when it exists, fills this fact from it. Try Pick a day Nov 27 on the demo.
+Private entries keep it (a date only). It changes no balance, lock or placement. The server already stores the bank's posted day on an entry the bank posts (the entry's `postedOn`, kept by reconcile), so the ledger endpoint fills this fact from it. Try Pick a day Nov 27 on the demo.
 
 A big bank charge (over the app's size limit) stays editable: the limit applies to an amount you change, not to one you leave alone.
 
 The server's audit log records only that a change happened ("Edited on the Lynx Ledger."), never what it held.
+
+## What the server keeps
+
+- **Private is hidden by the server, not the page.** The person who ticked Private is stored on the transaction. Everyone
+  else, the admin included, gets "Private transaction" in place of the description from every read that shows entries: the
+  ledger, Partner's page, the dashboard, the lists and the forecast. Amounts, days, statuses and envelopes stay. Only the
+  person who ticked it can untick it, edit it, remove it or undo its add.
+- **Remove is a real delete.** The row and its envelope parts are deleted; the database only allows that for a Planned or
+  Charged transaction the bank has not confirmed (every other table and row still refuses a delete).
+- **Undo is a short-lived copy.** An edit, a Private change or a Remove keeps the transaction as it was for 30 minutes, for the
+  person who made the change only, and it is gone once it is used or something else writes to the transaction. After 30
+  minutes the next change on the ledger wipes it, so a removed transaction leaves nothing behind but the fixed words in the
+  audit log.
+- **A retry writes once.** Every write carries a request id, and the answer is kept 30 minutes for a retry of the same press.
 
 ## What a Member sees
 

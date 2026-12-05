@@ -177,7 +177,7 @@ describe("entries", () => {
 	});
 
 	test("are archived, not deleted: archived_at can be set, a DELETE is refused", async () => {
-		const row = entry();
+		const row = entry({ status: "pending" });
 		await db.insert(t.entries).values(row);
 		await db.update(t.entries).set({ archivedAt: TS }).where(eq(t.entries.id, row.id));
 		expect((await db.select().from(t.entries).where(eq(t.entries.id, row.id)))[0]?.archivedAt).toBe(TS);
@@ -185,6 +185,25 @@ describe("entries", () => {
 			/archived, never deleted/,
 		);
 		expect(await failure(() => sqlRun("DELETE FROM entries"))).toMatch(/archived, never deleted/);
+	});
+
+	test("the one delete: a Planned or Charged entry the bank has not confirmed (the Lynx Ledger's Remove)", async () => {
+		const planned = entry({ status: "planned" });
+		const charged = entry({ status: "charged" });
+		const posted = entry({ status: "posted", confirmed: true });
+		const unconfirmedPosted = entry({ status: "posted" });
+		await db.insert(t.entries).values([planned, charged, posted, unconfirmedPosted]);
+		await db.delete(t.entries).where(eq(t.entries.id, planned.id));
+		await db.delete(t.entries).where(eq(t.entries.id, charged.id));
+		for (const row of [posted, unconfirmedPosted]) {
+			expect(await failure(() => db.delete(t.entries).where(eq(t.entries.id, row.id)))).toMatch(
+				/archived, never deleted/,
+			);
+		}
+		const left = await db.select({ id: t.entries.id }).from(t.entries);
+		expect(left.map((r) => r.id)).toEqual(expect.arrayContaining([posted.id, unconfirmedPosted.id]));
+		expect(left.map((r) => r.id)).not.toContain(planned.id);
+		expect(left.map((r) => r.id)).not.toContain(charged.id);
 	});
 });
 
@@ -215,7 +234,7 @@ describe("no delete path", () => {
 	});
 
 	test("the seed covers every table that has the guard", () => {
-		expect(protectedTables).toHaveLength(t.TABLES.length - 2);
+		expect(protectedTables).toHaveLength(t.TABLES.length - 3);
 		expect(t.TABLES.map((x) => getTableName(x))).toEqual(expect.arrayContaining(protectedTables));
 	});
 

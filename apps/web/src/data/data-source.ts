@@ -6,6 +6,7 @@
  * core result type the Worker's own re-check produces.
  */
 
+import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	AvatarKey,
@@ -139,7 +140,7 @@ export type LedgerChangeUndoResult =
 	| { readonly kind: "refused"; readonly message: string };
 
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
-export const LEDGER_UNDONE_MESSAGE = "Undone. It is deleted for good: no copy is kept.";
+export { LEDGER_UNDONE_MESSAGE };
 
 export interface DataSource {
 	session(): Promise<Session>;

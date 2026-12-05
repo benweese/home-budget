@@ -15,6 +15,8 @@ import {
 	ledgerEditCheck,
 	ledgerEntryState,
 	ledgerPrivateCheck,
+	LEDGER_UNDO_GONE,
+	LEDGER_UNDO_STALE,
 	ledgerRemoveCheck,
 	LEDGER_AUDIT_NOTES,
 	NOT_THERE,
@@ -167,10 +169,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 
 const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 
-/** What an Undo says when there is nothing to put back (it never existed, or this session lost it). */
-const LEDGER_UNDO_GONE = "That can't be undone any more.";
-/** What an Undo says when something has written to the entry since: Undo is only good right after. */
-export const LEDGER_UNDO_STALE = "That changed after you saved it, so it can't be undone here.";
+export { LEDGER_UNDO_STALE };
 
 const UNREACHABLE = "Can't reach the server right now.";
 
