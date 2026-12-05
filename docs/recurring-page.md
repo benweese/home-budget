@@ -1,0 +1,101 @@
+# The Recurring items page
+
+The admin's list of **recurring items**: the bills, paychecks and transfers that repeat, and the schedule each one follows. It
+is **admin only** (`/recurring`) and fits a phone. It is in the admin's "Switch page" menu on every screen width. Anyone else who
+opens it sees "This page is for the admin" and none of the data.
+
+It reads one thing, the Recurring snapshot (`GET /api/recurring/snapshot`), and core's view models word it
+([MR-124](./money-rules)). The page decides nothing: the words, the checks, the plan and the preview all come from core, and
+the days come from the schedule engine.
+
+## In plain words
+
+The forecast does not guess what is coming: it places each recurring item on the days its schedule says. A paycheck every other
+Friday, the electric bill on the 20th, the insurance on the last day of the month. This page is where the admin keeps that list.
+
+Nothing here moves money or rewrites entries that already exist. **Entries already placed stay where they are**, and the page
+says how many an item has before a change or a removal.
+
+## What is on it
+
+1. **The list.** A count ("7 items.", or "Showing 2 of 7." when a filter is on) and, when some rows need fixing, "2 need
+   fixing." The count and that line always cover the whole table, so a filter never hides a problem. Each row (a card, so a phone
+   needs no sideways scrolling) shows the **Amount** (money out is negative, money in has a plus), the **Kind**, the
+   **Paycheck** flag, how it **Repeats** and what happens when the bank is closed, its **Status** (running, yet to start or
+   ended), and **Coming up** (the next three days). Running items come first, then ones yet to start, then ended ones, by name.
+   **Find an item** narrows the list as you type. **Show ended items** only appears when there are some; an ended item with a
+   problem is always shown.
+2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
+   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time.
+   The table also notes when no paycheck or no mortgage paycheck is open, because the dashboard's verdict and the day lock start
+   from them.
+3. **The form.** **Add an item** and each row's **Edit** open it. Fields: **Name**, which way the money goes, **Amount**,
+   **Kind**, **Paycheck**, **Repeats every** (weeks, months or years) with **How many**, the day of the week or month, **When
+   the bank is closed**, **Starts** (or **New rule starts** for an item that is already running) and **Last day (optional)**.
+   Each mistake is written on its own field and focus goes to the first one. The server checks the form again, and a refusal from
+   it is written on the fields it names. There is **no Envelope kind**: an envelope's reserve is computed, so nothing is stored
+   for it.
+4. **What saving does.** Once the form is good, one sentence says what pressing Save will do: "A new item that starts Dec 3,
+   2026.", "The item is changed where it is.", or "The old rule ends Dec 9, 2026 and a new rule starts Dec 10, 2026." A "Heads
+   up" notice says when entries already placed stay where they are.
+5. **When it falls.** Beside the form (under it on a phone), the next five days the typed rule falls on, the way the forecast
+   places them: a day moved off a weekend says so. One short summary line is live; the list under it is plain text.
+6. **End.** Each row's **End** asks for a last day (not before the item starts). Nothing after that day falls; earlier days keep
+   the rule. It does not delete anything.
+7. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
+   the list and the forecast, and the row is kept in the history, not deleted.
+
+## A rule change versus an edit in place
+
+A **new amount, schedule, shift or paycheck flag** is a new rule. Saving it **ends the old row the day before** the new rule's
+first day and **starts a new row that day**, so earlier days keep the old rule and the history stays true. The new rule's first day
+must be after the old row's first day, today or later, and no later than the day after the old row's end.
+
+A **new name, kind or last day** changes the same row where it is. So does any field of an item that has not started yet.
+
+## What a press says
+
+A status box sits above the list before it has any words, so what a press says is announced: "Saved Cobweb dusting.", "Removed
+Crypt insurance. It is out of the list and the forecast.", "Nothing changed" with the reason when the server couldn't be reached.
+After a save, an End or a removal focus moves to the status box; a refused form puts focus on the first field to fix; a failed
+removal puts it back on that row's Remove button. A retry of the same press writes once, because it reuses the press's request
+id. If the list can't be read again after a write, the rows stay with "The list may be out of date" and Try again. An item that
+changed since the page read it says "That item changed first", and one someone else already removed says so; both read the list
+again.
+
+## What a Member sees
+
+Nothing of the data. A member who opens the address sees "This page is for the admin", the page never asks for its data, and the
+server refuses their request before it reads anything. The Recurring link is not in their menu.
+
+## What the server does with a write
+
+Every write is **admin only**: a Member is refused (403) before the request is read. The Worker reads the table fresh and runs
+core's checks again on its own rows, so the words are the page's words. A refusal comes back as an answer with nothing written.
+
+- **Stale-save refusal.** The page sends what it last saw of the item (its `basis`). If the row is different now, the answer is
+  `stale` and nothing is written. The check is made again inside the database write, so a change that lands between the check
+  and the write still writes nothing.
+- **Archive, never delete.** A removal sets `archived_at`; a rule change ends a row and adds another. No row is deleted.
+- **Idempotent.** Each write carries a `requestId`. A repeat of the same request gets the first answer back and writes nothing;
+  the same id used for something else (or by someone else) is a 409. A new row's id is made from the request id, so two copies
+  of one press can only insert once.
+- **Audit.** Each change writes an audit line (who, before, after); the `after` also holds the request id, what was asked and
+  the answer. A rule change writes one line for the old row and one for the new row.
+
+**Known limit:** the "same name at the same time" check runs on the rows read a moment before the write, with no database rule
+behind it. Two admin tabs saving at the same moment can add the same name twice (the list then marks both as needing a fix).
+With one admin this is not worth a rule yet.
+
+| Call                             | What it does                                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/recurring/snapshot`    | The page's data: today, and the active rows with how many entries ahead each has.                                    |
+| `POST /api/recurring`            | Save: a new item, or the one named by `id` (an edit in place, or a new rule). `saved`, `refused`, `stale` or `gone`. |
+| `POST /api/recurring/:id/end`    | Set the last day. `ended`, `refused`, `stale` or `gone`.                                                             |
+| `POST /api/recurring/:id/remove` | Archive an item. `removed`, `stale` or `gone`.                                                                       |
+
+## In the demo
+
+The public demo keeps the list in the tab only: what you add, end or remove is in memory, and a reload starts again. The demo's
+switches are `?recurring=list|empty|problems|history` (`history` shows an item whose rule changed once, so an old row has ended
+and a new one has begun).
