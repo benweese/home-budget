@@ -13,6 +13,13 @@ import {
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cardEndBodySchema,
+	cardEndResultSchema,
+	cardRemoveBodySchema,
+	cardRemoveResultSchema,
+	cardSaveBodySchema,
+	cardSaveResultSchema,
+	cardsSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -32,6 +39,7 @@ import {
 } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
+	cardsSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -404,5 +412,85 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Cards page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = cardsSnapshot(scenario);
+			expect(cardsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot with a day that isn't a day or a money movement kind that doesn't exist", () => {
+		const good = plainObject(overTheWire(cardsSnapshot()));
+		expect(cardsSnapshotSchema.safeParse(good).success).toBe(true);
+		expect(cardsSnapshotSchema.safeParse({ ...good, today: "soon" }).success).toBe(false);
+		expect(
+			cardsSnapshotSchema.safeParse({
+				...good,
+				cards: [{ id: "c", last4: "1111", owner: "x", from: "x", notes: "" }],
+			}).success,
+		).toBe(false);
+		expect(
+			cardsSnapshotSchema.safeParse({ ...good, movements: [{ match: "x", moneyIn: "free money" }] }).success,
+		).toBe(false);
+	});
+
+	it("takes a save with the press's id, nothing extra, and an id short enough to make a row id from", () => {
+		const body = { requestId: "r1", last4: "4242", owner: "gomez", notes: "" };
+		expect(cardSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(
+			cardSaveBodySchema.safeParse({
+				...body,
+				id: "card-1",
+				basis: "[]",
+				from: "2026-12-04",
+				to: "2027-01-31",
+			}).success,
+		).toBe(true);
+		expect(cardSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(cardSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(cardSaveBodySchema.safeParse({ ...body, from: "soon" }).success).toBe(false);
+		expect(cardSaveBodySchema.safeParse({ ...body, notes: "x".repeat(401) }).success).toBe(false);
+		expect(cardSaveBodySchema.safeParse({ ...body, notes: "x".repeat(400) }).success).toBe(true);
+		expect(cardSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(50) }).success).toBe(true);
+		expect(cardSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(51) }).success).toBe(false);
+		expect(cardSaveBodySchema.safeParse({ ...body, last4: "1".repeat(21) }).success).toBe(false);
+	});
+
+	it("takes an end (a day or null) and a remove with the press's id and what the page saw", () => {
+		const end = { requestId: "r2", basis: "[1]", on: "2026-12-31" };
+		expect(cardEndBodySchema.safeParse(end).success).toBe(true);
+		expect(cardEndBodySchema.safeParse({ ...end, on: null }).success).toBe(true);
+		expect(cardEndBodySchema.safeParse({ ...end, on: "" }).success).toBe(false);
+		expect(cardEndBodySchema.safeParse({ ...end, on: "soon" }).success).toBe(false);
+		expect(cardEndBodySchema.safeParse({ requestId: "r2", on: "2026-12-31" }).success).toBe(false);
+		expect(cardRemoveBodySchema.safeParse({ requestId: "r2", basis: "[1]" }).success).toBe(true);
+		expect(cardRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(false);
+		expect(cardRemoveBodySchema.safeParse({ requestId: "r2", basis: "[1]", id: "a" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses one that isn't an answer", () => {
+		const ok = (schema: { safeParse: (v: unknown) => { success: boolean } }, value: unknown) =>
+			schema.safeParse(value).success;
+		expect(ok(cardSaveResultSchema, { kind: "saved", id: "card-1", change: "created" })).toBe(true);
+		expect(ok(cardSaveResultSchema, { kind: "saved", id: "card-1", change: "sideways" })).toBe(false);
+		expect(ok(cardSaveResultSchema, { kind: "refused", errors: { last4: "No." }, first: "last4" })).toBe(
+			true,
+		);
+		expect(ok(cardSaveResultSchema, { kind: "refused", errors: { colour: "No." }, first: "last4" })).toBe(
+			false,
+		);
+		expect(ok(cardSaveResultSchema, { kind: "stale", message: "Old." })).toBe(true);
+		expect(ok(cardSaveResultSchema, { kind: "gone", message: "Gone." })).toBe(true);
+		expect(ok(cardEndResultSchema, { kind: "ended", on: "2026-12-31", same: false })).toBe(true);
+		expect(ok(cardEndResultSchema, { kind: "ended", on: null, same: true })).toBe(true);
+		expect(ok(cardEndResultSchema, { kind: "ended", on: "2026-12-31" })).toBe(false);
+		expect(ok(cardEndResultSchema, { kind: "refused", message: "No." })).toBe(true);
+		expect(ok(cardRemoveResultSchema, { kind: "removed" })).toBe(true);
+		expect(ok(cardRemoveResultSchema, { kind: "stale", message: "Old." })).toBe(true);
+		expect(ok(cardRemoveResultSchema, { kind: "unknown" })).toBe(false);
 	});
 });
