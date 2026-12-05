@@ -500,10 +500,12 @@ Access application) right away. Generating and deploying again without `CUSTOM_D
 
 Every hourly job, "today" and the day lock read the household's time zone from Settings. A database that has none (a data
 upload whose household file had no time zone) makes every hourly run fail with "The household time zone isn't set in
-Settings." There is no Settings editor for it yet, so it is one row. Check first, then add it (swap in your own IANA zone,
-for example `America/Chicago`):
+Settings." There is no Settings editor for it yet, so it is one row. Run it from `apps/worker`, where
+`wrangler.generated.jsonc` lives (from anywhere else wrangler says it can't find the `DB` database). Check first, then add it (swap
+in your own IANA zone, for example `America/Chicago`):
 
 ```sh
+cd apps/worker
 npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
   --command "SELECT key, effective_from, value FROM settings WHERE key = 'time_zone'"
 npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
