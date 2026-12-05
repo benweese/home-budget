@@ -13,6 +13,7 @@
 
 import {
 	avatarOf,
+	entriesForSnapshot,
 	HOUSEHOLD,
 	memberFreshness,
 	withTagAliases,
@@ -21,6 +22,8 @@ import {
 	type FreshnessFacts,
 	type FreshnessInput,
 	type JobHealthFacts,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
 	type MemberFreshnessFacts,
 	type PartnerPerson,
 	type PartnerSnapshot,
@@ -122,7 +125,13 @@ const masked = (envelope: Envelope, privacy: Privacy): Envelope =>
 		: envelope;
 
 /** Nothing hidden: only for deciding what to store (a note that holds another person's private tag), never for an answer. */
-const OPEN: Privacy = { hides: () => false, id: (id) => id, note: (note) => note };
+const OPEN: Privacy = {
+	hides: () => false,
+	id: (id) => id,
+	note: (note) => note,
+	entryNote: (_id, note) => note,
+	entryHidden: () => false,
+};
 
 export function partnerSnapshotOf(
 	input: SnapshotInput,
@@ -155,9 +164,10 @@ export function partnerSnapshotOf(
 			openingCents: ledger.openingCents,
 			recurring: ledger.recurring,
 			setAside: ledger.setAside,
-			entries: ledger.entries.map((e) => ({
+			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
+			entries: entriesForSnapshot(ledger.entries, clock.today, ledger.envelopes).map((e) => ({
 				...e,
-				note: privacy.note(e.note),
+				note: privacy.entryNote(e.id, e.note),
 				parts: e.parts.map((p) => ({ ...p, envelopeId: privacy.id(p.envelopeId) })),
 			})),
 			envelopes: ledger.envelopes.map((e) => masked(e, privacy)),
@@ -187,4 +197,25 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 	};
+}
+
+/**
+ * What the Lynx Ledger reads: the dashboard's snapshot plus the facts about each entry (who made it, who it belongs to, who
+ * ticked Private, whether the bank confirmed it). Every Private description someone else ticked is already withheld (the
+ * `entryNote` of the viewer's `Privacy`, so every other read hides it the same way), and the amounts, days, statuses and
+ * envelopes stay.
+ */
+export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
+	const facts = input.household.entries.map((e): LedgerEntryFacts => ({
+		entryId: e.id,
+		source: e.source,
+		confirmed: e.confirmed,
+		...(e.previousAmountCents === undefined ? {} : { previousAmountCents: e.previousAmountCents }),
+		...(e.owner === HOUSEHOLD ? {} : { ownerId: e.owner }),
+		...(e.createdBy === undefined ? {} : { createdBy: e.createdBy }),
+		...(e.privateBy === undefined ? {} : { privateBy: e.privateBy }),
+		...(e.neededNote === true ? { neededNote: true } : {}),
+		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
+	}));
+	return { ...dashboardSnapshotOf(input), entryFacts: facts };
 }

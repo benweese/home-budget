@@ -33,12 +33,15 @@ const toWorker =
 		return Promise.resolve(app.request(input, init, localBindings()));
 	};
 
+// Each source opened sees a moment one second after the last: what every test adds is then newer than what the tests before
+// added (with one pinned moment the "Recently added" list, which keeps the newest five, would tie and cut the newest).
+let opened = 0;
 const open = (who: Person, extra: ApiSourceOptions = {}) =>
 	createApiDataSource({
 		base: "http://localhost",
 		fetch: toWorker({ value: false }),
 		token: stubToken(LOCAL_LOGINS[who] ?? ""),
-		now: new Date(NOW),
+		now: new Date(Date.parse(NOW) + (opened += 1) * 1000),
 		...extra,
 	});
 
@@ -53,6 +56,7 @@ let vanished = 0;
 
 // The API source against the same contract the mock passes (apps/web/test/contract).
 describeDataSourceContract("the API", () => ({
+	ledger: true,
 	open: (who) => open(who),
 	failing: async () => {
 		const down = { value: false };
@@ -153,7 +157,8 @@ describe("the API source, beyond the contract", () => {
 	});
 
 	it("the local 'now' makes the server's clock, and without one now() follows the server and keeps moving", async () => {
-		const pinned = await open("morticia");
+		const moment = new Date("2026-12-03T15:00:00.000Z");
+		const pinned = await open("morticia", { now: moment });
 		expect(pinned.now().toISOString()).toBe("2026-12-03T15:00:00.000Z");
 		const live = await createApiDataSource({
 			base: "http://localhost",

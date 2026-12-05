@@ -6,7 +6,7 @@ export interface TextFieldProps {
 	label: string;
 	value: string;
 	onInput: (value: string) => void;
-	/** Extra help under the label, read out with the field. */
+	/** Extra help under the field, read out with it. */
 	hint?: string;
 	/** An error in words. Sets aria-invalid; the message sits in a live region so it's announced when it appears. */
 	error?: string | undefined;
@@ -44,11 +44,6 @@ export function TextField({
 			<label class="hb-label" for={id}>
 				{label}
 			</label>
-			{hint && (
-				<p id={hintId} class="hb-hint">
-					{hint}
-				</p>
-			)}
 			<input
 				id={id}
 				{...(inputRef === undefined ? {} : { ref: inputRef })}
@@ -67,6 +62,11 @@ export function TextField({
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
 			/>
+			{hint && (
+				<p id={hintId} class="hb-hint">
+					{hint}
+				</p>
+			)}
 			<p class="hb-error" aria-live="polite">
 				{error && (
 					<span id={errorId} class="hb-error-text">

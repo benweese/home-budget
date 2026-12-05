@@ -54,6 +54,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   skipped changes (with the entry rules' reason) for a run; a posted add or update also carries `postedOn` (the bank's posted day, kept as a fact on `Entry`; pending ones have none, locked ones are left alone); `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
   entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+- **The bank pull** (`pull.ts`): `pullReconcile(input)` is the whole reconcile for one pull, composed from the parts above: names (`canonicalizeAll`), `reconcileMatch`, `reconcilePlan`, `rollPlan`; it
+  adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. It returns adds, updates (with `why`), skipped
+  changes, moves and the next roll state; the Worker (`apps/worker/src/pull/`) loads rows, calls it and saves the answer. Pure, no clock.
 - **Reconcile items and undo** (`reconcile-items.ts`, `undo.ts`; MR-103, MR-104): `reconcileLists` works out Didn't post, Drop this?
   and Not at bank from entries + roll state + the newest live run; `actionsFor(kind)` says which buttons an item offers
   (`didnt-post`: still-coming / skip / ended; `drop-ask`: drop; `not-at-bank` and `amount-differs`: none); `planReconcileAction`
@@ -62,6 +65,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **The Reconcile page** (`reconcile-page.ts`, MR-106): `reconcilePage(snapshot, now, filter?, limit?)` (the newest `HISTORY_PAGE` = 25 runs by default, with `history.total/shown/hasMore/statusText`, and only their pulls) turns a `ReconcileSnapshot` (mode, runs, pulls, people, `needsAdmin` lists with their entries) into the page's words: `lastRun`
   (when on the household's clock, live / dry run, outcome, counts, balance check; a dry run is a warning; a failed run says only `FAILED_PULL_WORDS`, never the bank's error), `needs` (the entries with a button, in the order Didn't post, Drop this?, each item with a reason, age, who added it and `ActionView`s from `actionsFor`; Drop this? has `confirm: true`, words in `DROP_CONFIRM`; only these are counted, `needsItemIds(snapshot)` lists their ids without wording), `info` ("For your information": Not at bank and Amount differs, never counted; `datedWords` is the one age wording) and `history` (rows, the filter with counts, pulls). The run filter is `filterRuns` /
   `runMatches` (`RUN_FILTERS`: all / live / dry-run / failed; a failed dry run is under both Dry runs and Failed). Money is only formatted. The wire schema is `reconcileSnapshotSchema` (not strict: the Worker may say more).
+- **Snapshot window** (`snapshot-window.ts`): `entriesForSnapshot(entries, today, envelopes)` drops the Posted entries no page number can read (older than `SNAPSHOT_BACK_DAYS` and before every fund's start, not standing for a recurring occurrence inside the window); the Worker uses it so a page's data doesn't grow with the history. A page's lookback longer than `SNAPSHOT_BACK_DAYS` needs that constant raised; the equivalence tests (full vs trimmed give identical page view models) fail otherwise.
 - **Recently added** (`recently-added.ts`, MR-105): `recentlyAdded(snapshot, now)` lists what people added through the app (last `RECENT_ADDS_DAYS` = 14, newest
   first, at most `RECENT_ADDS_LIMIT` = 10) with who, when (`formatMoment`), the envelope (another person's private one reads "Private") and `canUndo` + plain words for the
   viewer. The ledger's entries carry no author, so the snapshot's optional `added` holds `AddedFact`s (`entryId`, `addedBy`, `addedAt`, `updatedAt`, `confirmed`, `changedSince`);
@@ -116,8 +120,9 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   reason) and the navigation with its limits. A `LedgerSnapshot` is a `DashboardSnapshot` plus `entryFacts` (per-entry
   owner, private, locked-by-bank, was-amount, bank id), kept beside the forecast entries. `redactLedgerFor(snapshot, viewerId)`
   withholds another person's private notes (the server does it; the view also hides them defensively). The day lock is
-  `isLockedDay` plus no unplaced recurring lines; the bank-match is the one seam, `bankBalanceForDayLock` in
-  `ledger-columns.ts`. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. `checkLedgerFields`
+  `isLockedDay` plus no unplaced recurring lines; the bank's balance for the day is `bankBalanceForDayLock` in
+  `ledger-columns.ts` (today's posted balance less the bank's own Posted lines after the day; none after today, so a
+  future day never locks). The Worker's day lock (`lockedDays`) is the same rule: change both together. `ledgerAddForm` / `ledgerAddCheck` reuse `addDraft` (partner.ts) so the rules are not forked. `checkLedgerFields`
   (ledger-add.ts) is the one field check the add and edit forms share. `ledger-edit.ts` is edit, Private and remove:
   `ledgerEditForm(snapshot, entryId, now)` is the form as words (mode open / locked / withheld, title, facts, the reason
   banner, each field's hint and whether it is open, the Remove block); `ledgerEditCheck`, `ledgerPrivateCheck` and

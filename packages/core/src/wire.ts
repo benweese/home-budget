@@ -38,6 +38,8 @@ import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
+import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
+import type { LedgerEditPlan, LedgerEditResult, LedgerEntryWrite, LedgerRemovePlan } from "./ledger-edit.ts";
 import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
@@ -586,6 +588,136 @@ export const reconcileSnapshotSchema: z.ZodType<ReconcileSnapshot> = z.object({
 		),
 	}),
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Lynx Ledger's writes (add, edit, Private, remove, Undo)
+
+const addProblem = z.object({ field: z.enum(["amount", "note", "day", "envelope"]), message: text });
+const addField = z.enum(["amount", "note", "day", "envelope"]);
+
+/** What the add form sends. The owner and who made it are never read from the body: the session decides. */
+export const ledgerAddBodySchema = z
+	.object({
+		direction: z.enum(["out", "in"]),
+		amountText: z.string().max(64),
+		note: z.string().max(500),
+		date: z.string().max(32),
+		envelopeId: opt(z.string().max(64)),
+		private: z.boolean(),
+		requestId: requestIdSchema,
+	})
+	.strict();
+
+/** What the edit form sends (the entry is in the path). */
+export const ledgerEditBodySchema = z
+	.object({
+		amountText: z.string().max(64),
+		note: z.string().max(500),
+		date: z.string().max(32),
+		envelopeId: opt(z.string().max(64)),
+		status: entryStatus,
+		private: z.boolean(),
+		requestId: requestIdSchema,
+	})
+	.strict();
+
+/** The Private box, and the note on a locked entry that needed one (the entry is in the path). */
+export const ledgerPrivateBodySchema = z
+	.object({ private: z.boolean(), note: opt(z.string().max(500)), requestId: requestIdSchema })
+	.strict();
+
+const newLedgerEntry: z.ZodType<LedgerNewEntry> = z.object({
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	note: text,
+	status: entryStatus,
+	ownerId: id,
+	createdBy: id,
+	envelopeId: opt(id),
+	parts: z.array(envelopePart),
+	direction: z.enum(["out", "in"]),
+	private: z.boolean(),
+	privateBy: opt(id),
+});
+
+const ledgerAddPlan: z.ZodType<LedgerAddPlan> = z.object({
+	entry: newLedgerEntry,
+	summary: text,
+	confirmation: text,
+});
+
+const ledgerFieldProblems = {
+	problems: z.array(addProblem),
+	firstField: addField,
+	summary: text,
+};
+
+/** What an add answers: core's result and, for a write, the id of the entry made. */
+export type LedgerAddAnswer =
+	| (Extract<LedgerAddResult, { readonly ok: true }> & { readonly entryId: string })
+	| Extract<LedgerAddResult, { readonly ok: false }>;
+
+export const ledgerAddAnswerSchema: z.ZodType<LedgerAddAnswer> = z.union([
+	z.object({ ok: z.literal(true), plan: ledgerAddPlan, entryId: id }),
+	z.object({ ok: z.literal(false), ...ledgerFieldProblems }),
+]);
+
+const ledgerEntryWrite: z.ZodType<LedgerEntryWrite> = z.object({
+	entryId: id,
+	date: isoDateSchema,
+	amountCents: centsSchema,
+	note: text,
+	status: entryStatus,
+	parts: z.array(envelopePart),
+	confirmed: z.boolean(),
+	privateBy: opt(id),
+	neededNote: z.boolean(),
+});
+
+const ledgerEditPlan: z.ZodType<LedgerEditPlan> = z.object({
+	write: ledgerEntryWrite,
+	confirmation: text,
+	undone: text,
+	undoName: text,
+});
+
+/** What an edit or a Private change answers: the plan written and the id of the Undo good right after it, or why not. */
+export type LedgerEditAnswer =
+	| { readonly ok: true; readonly plan: LedgerEditPlan; readonly undoId: string }
+	| Extract<LedgerEditResult, { readonly ok: false }>;
+
+export const ledgerEditAnswerSchema: z.ZodType<LedgerEditAnswer> = z.union([
+	z.object({ ok: z.literal(true), plan: ledgerEditPlan, undoId: id }),
+	z.object({ ok: z.literal(false), kind: z.literal("fields"), ...ledgerFieldProblems }),
+	z.object({ ok: z.literal(false), kind: z.literal("refused"), message: text }),
+]);
+
+const ledgerRemovePlan: z.ZodType<LedgerRemovePlan> = z.object({
+	entryId: id,
+	confirmation: text,
+	undoName: text,
+	undone: text,
+});
+
+/** What a remove answers: the plan and the id of the Undo good right after it, or why not in words. */
+export type LedgerRemoveAnswer =
+	| { readonly ok: true; readonly plan: LedgerRemovePlan; readonly undoId: string }
+	| { readonly ok: false; readonly message: string };
+
+export const ledgerRemoveAnswerSchema: z.ZodType<LedgerRemoveAnswer> = z.union([
+	z.object({ ok: z.literal(true), plan: ledgerRemovePlan, undoId: id }),
+	z.object({ ok: z.literal(false), message: text }),
+]);
+
+/** What undoing an edit, a Private change or a remove answers: a refusal is an answer, not an error. */
+export type LedgerChangeUndoAnswer =
+	| { readonly kind: "undone"; readonly message: string }
+	| { readonly kind: "refused"; readonly message: string };
+
+export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z.union([
+	z.object({ kind: z.literal("undone"), message: text }),
+	z.object({ kind: z.literal("refused"), message: text }),
+]);
 
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";

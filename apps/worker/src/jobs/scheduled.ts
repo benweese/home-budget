@@ -19,13 +19,9 @@ export interface Tick {
 }
 
 export async function scheduled(controller: Tick, env: Bindings): Promise<void> {
-	const bodies = liveBodies(env);
-	const tick = await runDueJobs(
-		createDb(env.DB),
-		new Date(controller.scheduledTime),
-		bodies.run,
-		bodies.real,
-	);
+	const db = createDb(env.DB);
+	const bodies = liveBodies(env, db);
+	const tick = await runDueJobs(db, new Date(controller.scheduledTime), bodies.run, bodies.real);
 	const failed = tick.ran.filter((ran) => ran.action === "failed");
 	if (failed.length > 0)
 		throw new Error(

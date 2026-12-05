@@ -196,6 +196,11 @@ the placeholders they are: type your own values on your own computer.
 
 14. Check the deployed site from the outside, as a stranger. See the next section.
 
+15. Real data (production only, never the demo): the checked local import goes up as one SQL file that you load with your
+    own commands. Migrate the database first (step 7 with the production config), then follow
+    [Loading it into the real app](./import#loading-it-into-the-real-app). Use a production config for it (`--mode
+production`): the steps above are the demo's, and the demo's database must never get real data.
+
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
 
@@ -321,6 +326,49 @@ day and the browser does the arithmetic, so the demo reads as this week without 
 - It does not hide the source: the repository is public and the built files carry source maps.
 - Search engines may index it (no `noindex` is sent, except on `/gallery`). To stop that, add `X-Robots-Tag: noindex` to `/*` in
   `apps/web/public/_headers` (the production app is behind Access anyway).
+
+## Landing page
+
+The landing page (`apps/landing`, [ADR 0022](./adr/0022-the-landing-page)) is two static pages, the front door and a 404, with no script
+and no API. It has its own assets-only Worker, `budget-bob-landing`, and its own config, `apps/landing/wrangler.jsonc`, which
+holds no account id, host name, binding or secret (a test checks that). It is meant for the bare domain and `www`.
+
+Use `<demo address>` for the demo's address and `<bare domain>` for your domain. Run these on your own computer, from the
+repository root.
+
+1. Build it with the demo's address. The page links to the demo, and a public repository can't carry that address, so the
+   deploy build refuses to run without it:
+
+   ```sh
+   VITE_DEMO_URL=<demo address> npm run landing:build:deploy
+   ```
+
+   The address is `https://` plus a host, nothing after it. A plain `npm run landing:build` uses a placeholder and is for checking only.
+
+2. Check it as a stranger would get it (starts `wrangler dev` on port 8797, or `LANDING_A11Y_PORT`):
+
+   ```sh
+   npm run landing:a11y
+   ```
+
+3. Deploy it. Wrangler is installed in the worker workspace only, so this runs it from there, against the landing config:
+
+   ```sh
+   npm run landing:deploy
+   ```
+
+4. Put the domains on the Worker, in the Cloudflare dashboard: Workers & Pages, `budget-bob-landing`, Domains, add a custom
+   domain for `<bare domain>` and another for `www.<bare domain>`. Cloudflare adds the DNS records itself. If the bare
+   domain has an old redirect to the app (a redirect rule or a Bulk Redirect), remove it first, or it will win.
+
+5. The Worker also answers on its `workers.dev` address (`workers_dev` is on in the config). Once both domains work, set `workers_dev` to `false` in `apps/landing/wrangler.jsonc` and deploy again if you want one address only.
+
+6. Look at both addresses in a private window. Both should show the page, an address that isn't there should show the 404
+   page with a 404 status, and `/api/health` should be a 404.
+
+Nothing here has been run against a real account: `wrangler dev` serves the files, the config is read by Wrangler, and
+the custom domains on a bare domain are **unconfirmed**. The page says "Early days, built for one household" in words; when
+that stops being true, change it with the FAQ and the plan.
 
 ## Check the deployed site
 
@@ -492,6 +540,57 @@ To remove a connection without replacing it, use Disconnect in Settings; it work
 
 **Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
 the real one. The tests use made-up keys of their own and never touch a network.
+
+## Turn on the bank pull
+
+The hourly job pulls the bank four times a day (03, 09, 15 and 21 in the household's time zone, from Settings) once SimpleFIN is
+connected. Until you do these steps it does nothing: with no connection a pull says "SimpleFIN isn't connected yet" and
+writes nothing. In order, from `apps/worker` unless noted:
+
+1. **Deploy this version of the Worker** (the pull is code, so a redeploy is needed). The generated config already has the
+   hourly Cron Trigger; nothing in it changes.
+
+   ```sh
+   cd apps/worker
+   npm run config:generate -w @home-budget/worker -- --mode demo   # or production; the same values as your last deploy
+   npx wrangler deploy -c wrangler.generated.jsonc
+   ```
+
+2. **Set `SETTINGS_KEY`** if you haven't (the section above): `openssl rand -base64 32`, keep a copy, then
+   `npx wrangler secret put SETTINGS_KEY -c wrangler.generated.jsonc`. It is the one key that seals the connection.
+3. **Connect SimpleFIN.** In SimpleFIN Bridge make a setup token, open the app's Settings, SimpleFIN, paste it, Connect.
+   A token works once: if Connect says it was used, make a new one.
+4. **Accounts.** Settings keeps an Accounts list (checking, savings, trust by last 4). The pull finds each account by its bank
+   id, or, for a row whose id isn't there yet, by the name ("Checking") or the last 4 in the name, and remembers it.
+5. **First pull, a dry run.** The import leaves `reconcile_mode` at `dry-run`. The next 03, 09, 15 or 21 o'clock pull
+   records a run and a pull-log line per account and changes no entry. To see it sooner, use Cloudflare's dashboard
+   (Worker, Settings, Triggers, Cron, "Trigger") or wait. Open the Reconcile page (desktop): the last run should say Dry run,
+   "Matched", "Missing", and the counts should look like the week you remember. ✅ the run says OK.
+6. **Go live, only once step 5's dry run looks right.** Settings are effective-dated rows, so the switch is a new row from today. Replace `<today>` with
+   today's date as `YYYY-MM-DD` in the household time zone. This **writes to the live database**:
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+     --command "INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('reconcile_mode', '<today>', 'live', 'Reconcile mode', 'Went live')"
+   ```
+
+   Check it took: `SELECT key, effective_from, value FROM settings WHERE key = 'reconcile_mode'` shows the new row last. The next
+   pull is live: it adds what the bank has and the record lacks, posts what posted, moves unposted entries on behind the
+   bank, and saves the bank's balances (which the day lock and "Checking today" read).
+
+7. **Check the first live pull by hand.** Compare the bank's balance with the app's "In the bank" line, and look at the
+   new entries on the Ledger. If anything looks wrong, set `reconcile_mode` back to `dry-run` (same command, a row with
+   a later date) and tell Claude; a live pull only adds, changes status, amount and day, and rolls unposted entries on, and
+   every change has a `system` line in the audit log under the run's id.
+
+**If a pull fails** the run is recorded (Reconcile page, red), the job's line in the audit log says `failed@pull@...` with a
+short code, and Cloudflare's error list shows a failed invocation. Codes: `key-missing` / `key-invalid` / `unreadable` (the
+secret, above), `needs-relogin` or `revoked` (log in at SimpleFIN Bridge and make a new token), `payment-required`,
+`unreachable`, `bridge-error`, `bad-answer` (SimpleFIN or the network, tried again at the next slot), `bank-error` (the bank
+reported a problem with the checking account, so nothing was reconciled and the window stays where it was, so the next good pull
+backfills), `no-checking` (no account in the answer is the checking account: check the Accounts list) `reconcile-failed` (the pull couldn't be worked out from the bank's answer; nothing changed) and `save-failed` (the
+database refused the pull; nothing changed). None of these holds free text from the bank: a bank error is kept only as a short code
+that passes an allow-list.
 
 ## What is checked, and what isn't
 

@@ -8,7 +8,7 @@
  * there are no cliffs. It dips under the $500 cushion on a few days and never below zero; `redLedgerSnapshot` does go below.
  *
  * What it holds, on purpose: twenty-eight days of history (bank rows the bank confirmed, so locked; typed rows the person
- * set to Posted that the bank hasn't confirmed yet; a pending charge; an amount the bank changed; a Venmo that needs a note;
+ * set to Posted that the bank hasn't confirmed yet (and a bank row it hasn't confirmed); a pending charge; an amount the bank changed; a Venmo that needs a note;
  * Thanksgiving's Thursday and a weekend that fold into the next business day), today's charge, planned spending and
  * recurring bills ahead, income, and a Private gift of Morticia's that Gomez sees only as "Private transaction".
  */
@@ -134,13 +134,10 @@ const history: Row[] = [
 	bankPosted("2026-11-06", -35_000, "School lunches and supplies"),
 	bankPosted("2026-11-02", -23_000, "Hearse insurance"),
 	bankPosted("2026-11-09", -52_000, "Hearse tires", { owner: "gomez" }),
-	bankPosted("2026-11-10", -61_200, "Hearse payment", { stands: ["hearse-payment", "2026-11-10"] }),
+	bankPosted("2026-11-10", -61_200, "Hearse payment"),
 	bankPosted("2026-11-11", -23_400, "Internet and phone"),
 	bankPosted("2026-11-12", 4_200, "Refund from Hemlock & Co.", { owner: "gomez" }),
-	bankPosted("2026-11-13", 145_000, "Morticia's gallery", {
-		owner: "morticia",
-		stands: ["morticia-s-gallery", "2026-11-15"],
-	}),
+	bankPosted("2026-11-13", 145_000, "Morticia's gallery", { owner: "morticia" }),
 	bankPosted("2026-11-13", -7_800, "Water"),
 	bankPosted("2026-11-15", -30_000, "Streaming and music"),
 	bankPosted("2026-11-16", -45_000, "Credit card payment"),
@@ -179,6 +176,7 @@ const history: Row[] = [
 		cents: -1_875,
 		note: "Fester's Bulb Barn",
 		status: "posted",
+		bank: true,
 		owner: "gomez",
 		by: "gomez",
 		envelope: "shopping",
@@ -188,6 +186,16 @@ const history: Row[] = [
 		envelope: "groceries",
 		was: -6_200,
 	}),
+	// Set to Posted by hand and not confirmed yet. It sits on the first day of the history on purpose: a hand-set Posted isn't
+	// the bank's own, so every earlier day's balance parts from the bank's and can't lock (nothing comes before this day).
+	{
+		date: "2026-11-05",
+		cents: -1_200,
+		note: "Fester's car wash",
+		status: "posted",
+		owner: "gomez",
+		by: "gomez",
+	},
 	// This week: Dec 1 through today.
 	bankPosted("2026-12-02", -23_000, "Hearse insurance"),
 	bankPosted("2026-12-01", -8_740, "Graveside Grocer", { owner: "morticia", envelope: "groceries" }),

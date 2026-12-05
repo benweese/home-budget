@@ -1,0 +1,473 @@
+/**
+ * The Lynx Ledger's own routes, for anyone signed in (Member and Admin): its snapshot and its writes (add, edit, the
+ * Private box, Remove, and the Undo of each). Core decides every one (`ledgerAddCheck`, `ledgerEditCheck`,
+ * `ledgerPrivateCheck`, `ledgerRemoveCheck`) on the viewer's own masked snapshot, so the words, the limits and the lock rules are
+ * the mock's; `ledger-writes.ts` persists only a plan that passed. A check that doesn't pass is 200 data (`ok: false`) and
+ * writes nothing. Every write is idempotent on its `requestId`.
+ */
+
+import {
+	canUndo,
+	HOUSEHOLD,
+	ledgerAddCheck,
+	ledgerEditCheck,
+	ledgerPrivateCheck,
+	ledgerRemoveCheck,
+	LEDGER_AUDIT_NOTES,
+	LEDGER_UNDONE_MESSAGE,
+	NOT_THERE,
+	type LedgerAddResult,
+	type LedgerEditPlan,
+	type LedgerEditResult,
+	type LedgerRemoveResult,
+} from "@home-budget/core";
+import {
+	ledgerAddAnswerSchema,
+	ledgerAddBodySchema,
+	ledgerChangeUndoAnswerSchema,
+	ledgerEditAnswerSchema,
+	ledgerEditBodySchema,
+	ledgerPrivateBodySchema,
+	ledgerRemoveAnswerSchema,
+	ledgerSnapshotSchema,
+	undoBodySchema,
+	undoResultSchema,
+	type LedgerAddAnswer,
+	type LedgerEditAnswer,
+	type LedgerRemoveAnswer,
+	type UndoResult,
+} from "@home-budget/core/wire";
+import { and, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import * as t from "../../db/schema.ts";
+import type { Db } from "../../db/index.ts";
+import type { AppEnv, Clock, Viewer } from "../env.ts";
+import type { Household } from "../load.ts";
+import { privacyFor } from "../privacy.ts";
+import { ApiError } from "../errors.ts";
+import { changedSinceAdd } from "../item-writes.ts";
+import {
+	auditCountOf,
+	loadEntry,
+	notYours,
+	persistAdd,
+	persistChange,
+	persistRemove,
+	persistUndoAdd,
+	replayLedger,
+	undoIdFor,
+	undoLedgerChange,
+	usedElsewhere,
+} from "../ledger-writes.ts";
+import { emptyQuery, idParam, validate } from "../schemas.ts";
+import { ledgerSnapshotOf } from "../snapshots.ts";
+import { entryIdFor } from "../writes.ts";
+import { readInput, smallBody } from "./pages.ts";
+
+const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
+const CHANGED = new ApiError(
+	409,
+	"conflict",
+	"That transaction changed while you were saving. Reload the page.",
+);
+const NOT_AVAILABLE = "That envelope isn't available. Reload the page.";
+const IN_PRIVATE_ENVELOPE = "That one is in someone else's private envelope. Only they can change it.";
+const TOO_LARGE = "That number is too large to work with. Check it, or ask the admin to add it.";
+
+type FieldProblems = Extract<LedgerEditResult, { readonly kind: "fields" }>;
+
+/** One problem on one field, in the shape core's own field problems have. */
+const oneProblem = (
+	field: "amount" | "envelope",
+	message: string,
+	verb: "added" | "saved",
+): FieldProblems => ({
+	ok: false,
+	kind: "fields",
+	problems: [{ field, message }],
+	firstField: field,
+	summary: `Nothing was ${verb}. Fix the 1 marked field and try again.`,
+});
+
+/** Core's rules run on numbers a request chose: one too big to add exactly (a RangeError) is words, never a 500. */
+function safely<R>(run: () => R, tooLarge: R): R {
+	try {
+		return run();
+	} catch (error) {
+		if (error instanceof RangeError) return tooLarge;
+		throw error;
+	}
+}
+
+/** The entry changed between the read core checked and the row about to be written. */
+const changedSinceRead = (
+	household: Household,
+	row: { readonly id: string; readonly updatedAt: string },
+): boolean => household.entries.find((e) => e.id === row.id)?.updatedAt !== row.updatedAt;
+
+/** The entry sits in another person's private envelope (or its note names that envelope's tag): what the page shows of it is masked. */
+const inPrivateEnvelope = (
+	privacy: ReturnType<typeof privacyFor>,
+	entry: {
+		readonly row: { readonly note: string };
+		readonly parts: readonly { readonly envelopeId: string }[];
+	},
+): boolean =>
+	entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.row.note) !== entry.row.note;
+
+/** Every envelope a write names must be a real, live one: a hidden envelope's `private-N` id (or anything else) is not. */
+const unknownEnvelope = (
+	household: Household,
+	parts: readonly { readonly envelopeId: string }[],
+): boolean => {
+	const known = new Set(household.envelopes.map((e) => e.id));
+	return !parts.every((p) => known.has(p.envelopeId));
+};
+
+export const ledgerRoutes = new Hono<AppEnv>()
+	.get("/snapshot/ledger", validate("query", emptyQuery), async (c) => {
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"), { withAdded: true });
+		// Checked on the way out: the page parses the same schema.
+		return c.json(ledgerSnapshotSchema.parse(ledgerSnapshotOf(input)));
+	})
+
+	// Add a transaction (charge or income). The owner and who made it come from the session, never the body.
+	.post("/ledger/transactions", smallBody, validate("json", ledgerAddBodySchema), async (c) => {
+		const { requestId, envelopeId, ...rest } = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		const first = await replayLedger(db, requestId, "add", viewer, clock, ledgerAddAnswerSchema);
+		if (first !== undefined) return c.json(first);
+		if (await usedElsewhere(db, requestId)) throw USED;
+
+		const input = await readInput(db, clock, viewer);
+		const snapshot = ledgerSnapshotOf(input);
+		const tooLarge: LedgerAddResult = {
+			ok: false,
+			problems: [{ field: "amount", message: TOO_LARGE }],
+			firstField: "amount",
+			summary: "Nothing was added. Fix the 1 marked field and try again.",
+		};
+		const result = safely(
+			() =>
+				ledgerAddCheck(snapshot, { ...rest, ...(envelopeId === undefined ? {} : { envelopeId }) }, clock.now),
+			tooLarge,
+		);
+		if (!result.ok) return c.json(result);
+		const { entry } = result.plan;
+		const owners = new Set([HOUSEHOLD, ...input.household.people.map((p) => p.id)]);
+		if (unknownEnvelope(input.household, entry.parts) || !owners.has(entry.ownerId)) {
+			const problem = oneProblem("envelope", NOT_AVAILABLE, "added");
+			return c.json({
+				ok: false as const,
+				problems: problem.problems,
+				firstField: problem.firstField,
+				summary: problem.summary,
+			});
+		}
+		const entryId = entryIdFor(requestId);
+		const answer: LedgerAddAnswer = { ...result, entryId };
+		try {
+			await persistAdd(db, {
+				requestId,
+				viewer,
+				clock,
+				entry: { ...entry },
+				answer,
+			});
+		} catch (error) {
+			// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
+			const raced = await replayLedger(db, requestId, "add", viewer, clock, ledgerAddAnswerSchema);
+			if (raced !== undefined) return c.json(raced);
+			throw error;
+		}
+		return c.json(answer);
+	})
+
+	// Edit an open transaction.
+	.patch(
+		"/ledger/transactions/:id",
+		smallBody,
+		validate("param", idParam),
+		validate("json", ledgerEditBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, envelopeId, ...rest } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "edit", viewer, clock, ledgerEditAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const snapshot = ledgerSnapshotOf(input);
+			const tooLarge = oneProblem("amount", TOO_LARGE, "saved");
+			const checked = safely<LedgerEditResult>(
+				() =>
+					ledgerEditCheck(
+						snapshot,
+						{ entryId: id, ...rest, ...(envelopeId === undefined ? {} : { envelopeId }) },
+						clock.now,
+					),
+				tooLarge,
+			);
+			if (!checked.ok) return c.json(checked);
+			return c.json(
+				await saveChange(db, viewer, clock, {
+					kind: "edit",
+					id,
+					requestId,
+					plan: checked.plan,
+					household: input.household,
+				}),
+			);
+		},
+	)
+
+	// The Private box, and the note on a locked transaction that needed one.
+	.patch(
+		"/ledger/transactions/:id/private",
+		smallBody,
+		validate("param", idParam),
+		validate("json", ledgerPrivateBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, note, private: ticked } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "private", viewer, clock, ledgerEditAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const checked = ledgerPrivateCheck(ledgerSnapshotOf(input), {
+				entryId: id,
+				private: ticked,
+				...(note === undefined ? {} : { note }),
+			});
+			if (!checked.ok) return c.json(checked);
+			return c.json(
+				await saveChange(db, viewer, clock, {
+					kind: "private",
+					id,
+					requestId,
+					plan: checked.plan,
+					household: input.household,
+				}),
+			);
+		},
+	)
+
+	// Remove: a real delete of a Planned or Charged transaction the bank hasn't confirmed.
+	.post(
+		"/ledger/transactions/:id/remove",
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "remove", viewer, clock, ledgerRemoveAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const checked: LedgerRemoveResult = ledgerRemoveCheck(ledgerSnapshotOf(input), id);
+			if (!checked.ok) return c.json(checked);
+			const before = await loadEntry(db, id);
+			if (before === undefined || before.row.archivedAt !== null) {
+				return c.json({ ok: false as const, message: NOT_THERE });
+			}
+			if (changedSinceRead(input.household, before.row)) throw CHANGED;
+			if (inPrivateEnvelope(privacyFor(input.household, viewer), before)) {
+				return c.json({ ok: false as const, message: IN_PRIVATE_ENVELOPE });
+			}
+			const answer: LedgerRemoveAnswer = { ok: true, plan: checked.plan, undoId: undoIdFor(requestId) };
+			const done = await persistRemove(db, {
+				requestId,
+				viewer,
+				clock,
+				before,
+				undone: checked.plan.undone,
+				answer,
+				undoId: answer.undoId,
+				auditBefore: await auditCountOf(db, id),
+			});
+			if (!done) {
+				const raced = await replayLedger(db, requestId, "remove", viewer, clock, ledgerRemoveAnswerSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw CHANGED;
+			}
+			return c.json(answer);
+		},
+	)
+
+	// Undo of a transaction just added: the same rule as Partner's Undo (who, and untouched), but it deletes for good.
+	.post(
+		"/ledger/transactions/:id/undo-add",
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "undo-add", viewer, clock, undoResultSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+			const found = await loadEntry(db, id);
+			const row = found?.row;
+			const refuse = (verdict: Extract<ReturnType<typeof canUndo>, { ok: false }>): UndoResult => ({
+				kind: "refused",
+				reason: verdict.reason,
+				message: verdict.message,
+			});
+			// Someone else's Private transaction reads as "not yours" to everyone, the admin too.
+			if (row !== undefined && row.privateBy !== null && row.privateBy !== viewer.id) {
+				return c.json(refuse(notYours()));
+			}
+			// A transaction deleted for good leaves its audit line: that is how "already undone" is told from "never there".
+			const deletedBy =
+				row === undefined
+					? await db
+							.select({ actorId: t.auditLog.actorId, at: t.auditLog.at })
+							.from(t.auditLog)
+							.where(
+								and(
+									eq(t.auditLog.tableName, "entries"),
+									eq(t.auditLog.recordId, id),
+									eq(t.auditLog.action, "delete"),
+								),
+							)
+							.get()
+					: undefined;
+			const verdict = canUndo(
+				row === undefined
+					? deletedBy === undefined
+						? undefined
+						: {
+								id,
+								source: "typed",
+								status: "charged",
+								confirmed: false,
+								createdBy: deletedBy.actorId,
+								createdAt: deletedBy.at,
+								updatedAt: deletedBy.at,
+								archived: true,
+							}
+					: {
+							id: row.id,
+							source: row.source,
+							status: row.status,
+							confirmed: row.confirmed,
+							createdBy: row.createdBy,
+							createdAt: row.createdAt,
+							updatedAt: row.updatedAt,
+							archived: row.archivedAt !== null,
+							changedSince: await changedSinceAdd(db, id),
+						},
+				viewer,
+			);
+			if (!verdict.ok) return c.json(refuse(verdict));
+			if (row === undefined) {
+				return c.json<UndoResult>({
+					kind: "refused",
+					reason: "not-found",
+					message: "That entry isn't there. Reload the page.",
+				});
+			}
+			const answer: UndoResult = {
+				kind: "undone",
+				entryId: id,
+				movedBack: false,
+				message: LEDGER_UNDONE_MESSAGE,
+			};
+			const done = await persistUndoAdd(db, { requestId, viewer, clock, row, answer });
+			if (done) return c.json(answer);
+			const raced = await replayLedger(db, requestId, "undo-add", viewer, clock, undoResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			return c.json<UndoResult>({
+				kind: "refused",
+				reason: "changed",
+				message: "This one changed while you were undoing it. Reload the page.",
+			});
+		},
+	)
+
+	// Undo of an edit, a Private change or a remove, right after it, by the person who made it.
+	.post(
+		"/ledger/undo/:id",
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id: undoId } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "undo", viewer, clock, ledgerChangeUndoAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+			return c.json(await undoLedgerChange(db, { undoId, requestId, viewer, clock }));
+		},
+	);
+
+/**
+ * Saves a passed edit or Private check: the same write either way. The page only knows an opaque id for another person's private
+ * envelope, and a note that names its tag reads `#private`, so a write that would carry either back would corrupt the stored
+ * row: such a transaction is refused for anyone but the envelope's creator.
+ */
+async function saveChange(
+	db: Db,
+	viewer: Viewer,
+	clock: Clock,
+	args: {
+		readonly kind: "edit" | "private";
+		readonly id: string;
+		readonly requestId: string;
+		readonly plan: LedgerEditPlan;
+		readonly household: Household;
+	},
+): Promise<LedgerEditAnswer> {
+	const { kind, id, requestId, plan, household } = args;
+	const before = await loadEntry(db, id);
+	if (before === undefined || before.row.archivedAt !== null) {
+		return { ok: false, kind: "refused", message: NOT_THERE };
+	}
+	// The check ran on the rows read at the start: it holds only while the entry is still as it was then (someone may have ticked
+	// Private, edited it, or reconcile confirmed it since).
+	if (changedSinceRead(household, before.row)) throw CHANGED;
+	const privacy = privacyFor(household, viewer);
+	if (inPrivateEnvelope(privacy, before)) return { ok: false, kind: "refused", message: IN_PRIVATE_ENVELOPE };
+	const parts = plan.write.parts;
+	if (unknownEnvelope(household, parts)) return oneProblem("envelope", NOT_AVAILABLE, "saved");
+	const undoId = undoIdFor(requestId);
+	const answer: LedgerEditAnswer = { ok: true, plan, undoId };
+	const done = await persistChange(db, {
+		requestId,
+		viewer,
+		clock,
+		before,
+		write: { ...plan.write, parts },
+		auditWords: kind === "edit" ? LEDGER_AUDIT_NOTES.edit : LEDGER_AUDIT_NOTES.private,
+		undone: plan.undone,
+		answer,
+		kind,
+		undoId,
+		auditBefore: await auditCountOf(db, id),
+	});
+	if (done) return answer;
+	// The same request arriving twice at once gets the first answer; anything else changed first.
+	const raced = await replayLedger(db, requestId, kind, viewer, clock, ledgerEditAnswerSchema);
+	if (raced !== undefined) return raced;
+	throw CHANGED;
+}

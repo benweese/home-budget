@@ -735,6 +735,51 @@ describe("a day lock", () => {
 		expect(col(other, "2026-12-01").locked).toBe(false);
 	});
 
+	it("needs the record's balance to equal the bank's", () => {
+		// A hand-set Posted entry after the day isn't the bank's own, so the record is higher than the bank by its amount (it comes off today's balance).
+		const hand = entry("2026-12-02", -1_875, { status: "posted" });
+		const apart = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), hand] });
+		expect(col(apart, "2026-12-01").locked).toBe(false);
+		// A Charged entry on an earlier day isn't in the bank's balance yet, so the record is lower than the bank by it.
+		const charged = entry("2026-11-30", -2_000);
+		const ahead = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), charged] });
+		expect(col(ahead, "2026-12-01").locked).toBe(false);
+		// The bank's own Posted lines after the day cancel out: the day still matches.
+		const later = lockedEntry("2026-12-02", -1_875);
+		const matched = withDay([...lockedPair, later]);
+		expect(col(matched, "2026-12-01").locked).toBe(true);
+		expect(col(matched, "2026-12-02").locked).toBe(true);
+		// The bank's own line that reconcile hasn't confirmed, and a typed line reconcile confirmed, are both the bank's.
+		const unconfirmedBank = entry("2026-12-02", -300, { status: "posted" });
+		const confirmedTyped = entry("2026-12-02", -400, { status: "posted" });
+		const both = withDay(lockedPair, {
+			entries: [...lockedPair.map((r) => r.entry), unconfirmedBank, confirmedTyped],
+			facts: [
+				...lockedPair.map((r) => r.facts),
+				{ entryId: unconfirmedBank.id, source: "bank", confirmed: false },
+				{ entryId: confirmedTyped.id, source: "typed", confirmed: true },
+			],
+		});
+		expect(col(both, "2026-12-01").locked).toBe(true);
+	});
+
+	it("keeps a folded column open until its business day has arrived", () => {
+		// Saturday Dec 5 is today: its column is keyed on Monday Dec 7, which hasn't happened.
+		const sat = lockedEntry("2026-12-05", -1_000);
+		const v = ledgerView(
+			ledgerOf({ entries: [sat.entry], facts: [sat.facts] }),
+			new Date("2026-12-05T15:00:00Z"),
+		);
+		expect(col(v, "2026-12-07").locked).toBe(false);
+	});
+
+	it("never locks a day after today, whatever is on it", () => {
+		const tomorrow = lockedEntry("2026-12-04", -1_000);
+		const c = col(withDay([tomorrow]), "2026-12-04");
+		expect(c.locked).toBe(false);
+		expect(c.add.available).toBe(true);
+	});
+
 	it("a day with no entries is never locked", () => {
 		const c = col(ledgerView(ledgerOf(), now), "2026-12-02");
 		expect(c.locked).toBe(false);
