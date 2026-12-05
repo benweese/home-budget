@@ -11,6 +11,7 @@ import { readClock, readNowHeader } from "./clock.ts";
 import type { AppEnv } from "./env.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { devJobRoutes, devRoutesOff } from "./routes/dev-jobs.ts";
+import { ledgerRoutes } from "./routes/ledger.ts";
 import { pageRoutes } from "./routes/pages.ts";
 import { readRoutes } from "./routes/read.ts";
 
@@ -25,5 +26,6 @@ export const api = new Hono<AppEnv>()
 	.use("*", authenticate, readClock)
 	.route("/", readRoutes)
 	.route("/", pageRoutes)
+	.route("/", ledgerRoutes)
 	.route("/", adminRoutes)
 	.route("/", devJobRoutes);

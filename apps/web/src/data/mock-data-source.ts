@@ -15,6 +15,8 @@ import {
 	ledgerEditCheck,
 	ledgerEntryState,
 	ledgerPrivateCheck,
+	LEDGER_UNDO_GONE,
+	LEDGER_UNDO_STALE,
 	ledgerRemoveCheck,
 	LEDGER_AUDIT_NOTES,
 	NOT_THERE,
@@ -65,6 +67,7 @@ import {
 	reconcileRecurring,
 	reconcileSnapshot,
 	followDays,
+	shiftLedgerSnapshot,
 	shiftDashboardFacts,
 	shiftDay,
 	shiftEpoch,
@@ -166,10 +169,7 @@ const RECONCILE_SCENARIO: Partial<Record<MockScenario, ReconcileScenario>> = {
 
 const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 
-/** What an Undo says when there is nothing to put back (it never existed, or this session lost it). */
-const LEDGER_UNDO_GONE = "That can't be undone any more.";
-/** What an Undo says when something has written to the entry since: Undo is only good right after. */
-export const LEDGER_UNDO_STALE = "That changed after you saved it, so it can't be undone here.";
+export { LEDGER_UNDO_STALE };
 
 const UNREACHABLE = "Can't reach the server right now.";
 
@@ -366,7 +366,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	/** The Addams ledger in this scenario, for the person using the source (their Private rows readable, the other's withheld). */
 	const ledgerStart = (): LedgerSnapshot => {
-		const start = addamsLedgerSnapshot(personId);
+		const start = shiftLedgerSnapshot(addamsLedgerSnapshot(personId), days);
 		switch (scenario) {
 			case "stale":
 				return { ...start, freshness: staleSnapshot(start).freshness };

@@ -250,6 +250,10 @@ export interface StoredEntry extends Entry {
 	/** The day its schedule said, before a shift moved it. */
 	readonly scheduledDate?: IsoDate;
 	readonly createdBy?: string;
+	/** The person who ticked Private on the Lynx Ledger; none = not private. */
+	readonly privateBy?: string;
+	/** The entry once needed a note: its note stays open after it locks. */
+	readonly neededNote?: boolean;
 	/** Envelope parts in order; empty = no envelope. */
 	readonly parts: readonly EnvelopePart[];
 	readonly createdAt: string;
@@ -281,6 +285,8 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			scheduledDate: stored.scheduledDate ?? null,
 			postedOn: stored.postedOn ?? null,
 			createdBy: stored.createdBy ?? null,
+			privateBy: stored.privateBy ?? null,
+			neededNote: stored.neededNote ?? false,
 			createdAt: stored.createdAt,
 			updatedAt: stored.updatedAt,
 			archivedAt: stored.archivedAt ?? null,
@@ -319,6 +325,8 @@ export function entryFromRows(
 		...(row.scheduledDate === null ? {} : { scheduledDate: date(row.scheduledDate) }),
 		...(row.postedOn === null ? {} : { postedOn: date(row.postedOn) }),
 		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
+		...(row.privateBy === null ? {} : { privateBy: row.privateBy }),
+		...(row.neededNote ? { neededNote: true } : {}),
 		parts: partRows
 			.filter((p) => p.entryId === row.id)
 			.sort((a, b) => a.position - b.position)
