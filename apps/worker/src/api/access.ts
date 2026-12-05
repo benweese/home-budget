@@ -128,7 +128,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
-	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
