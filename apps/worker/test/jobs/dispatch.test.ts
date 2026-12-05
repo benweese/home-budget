@@ -258,7 +258,7 @@ describe("record shape", () => {
 				row.recordId,
 			).toBe(true);
 			expect(row.actorKind).toBe("system");
-			expect(["would-run", "dry-run", "failed", "config-error"]).toContain(row.action);
+			expect(["would-run", "dry-run", "run", "failed", "config-error"]).toContain(row.action);
 		}
 	});
 });

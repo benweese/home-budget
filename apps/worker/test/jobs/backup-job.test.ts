@@ -37,14 +37,14 @@ describe("the hourly trigger runs the real backup", () => {
 			.parse(JSON.parse(claim?.after ?? "null"));
 		expect(after).toMatchObject({ job: "backup", stub: false });
 		expect(after.message).toMatch(/^Backup written for 2027-02-10: /);
-		// The bank pull and the health check are still stubs, recorded as such.
+		// The bank pull is real too (nothing is connected here, so it says so and does nothing); the health check is a stub.
 		const pull = rows.find((r) => r.recordId === "pull@2027-02-10T09");
-		expect(pull?.action).toBe("dry-run");
-		expect(JSON.parse(pull?.after ?? "null")).toMatchObject({ stub: true });
+		expect(pull?.action).toBe("run");
+		expect(JSON.parse(pull?.after ?? "null")).toMatchObject({ stub: false, mode: "dry-run" });
 	});
 
 	test("the backup is stamped with the tick's moment, and the tick reports what the body did (counts only)", async () => {
-		const bodies = liveBodies(localBindings());
+		const bodies = liveBodies(localBindings(), db());
 		const result = await runDueJobs(db(), new Date("2027-02-15T14:00:00Z"), bodies.run, bodies.real);
 		const backup = result.ran.find((r) => r.job.job === "backup");
 		expect(backup?.action).toBe("run");

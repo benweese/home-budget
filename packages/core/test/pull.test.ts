@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import {
+	parseIsoDate,
+	pullReconcile,
+	type AliasRow,
+	type BankItem,
+	type BankLineWords,
+	type PullInput,
+	type ReconcileEntry,
+	type RollState,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const words: BankLineWords = {
+	virtualCard: { start: "VCX", marker: "VCARDCO" },
+	debitLeads: ["Purchase authorized on"],
+	cardWord: "Card",
+	placeCodes: ["NJ"],
+	transferWords: ["transfer"],
+};
+const aliases: AliasRow[] = [
+	{ match: "moon mart", merchant: "Moon Mart", envelopeId: "env-groceries", owner: "household" },
+	{ match: "cobweb cafe", merchant: "Cobweb Cafe" },
+];
+
+const bank = (id: string, cents: number, description: string, posted?: string): BankItem => ({
+	id,
+	amountCents: cents,
+	description,
+	pending: posted === undefined,
+	...(posted === undefined ? {} : { posted: d(posted) }),
+});
+const entry = (
+	id: string,
+	date: string,
+	cents: number,
+	note: string,
+	more: Partial<ReconcileEntry> = {},
+): ReconcileEntry => ({
+	id,
+	date: d(date),
+	amountCents: cents,
+	note,
+	status: "charged",
+	source: "typed",
+	confirmed: false,
+	...more,
+});
+
+const run = (
+	bankItems: BankItem[],
+	entries: ReconcileEntry[],
+	more: Partial<PullInput> = {},
+	rollState: ReadonlyMap<string, RollState> = new Map(),
+) =>
+	pullReconcile({
+		bankItems,
+		entries,
+		aliases,
+		movements: [],
+		words,
+		accounts: [],
+		cards: [],
+		mortgageWords: [],
+		paycheckWords: ["payroll"],
+		virtualCardOwner: "gomez",
+		today: d("2026-12-08"),
+		windowFrom: d("2026-11-25"),
+		rollState,
+		rollCapDays: 3,
+		...more,
+	});
+
+describe("pullReconcile: lines the record has no entry for", () => {
+	it("adds a posted line on its posted day, Posted and confirmed, with the alias's envelope and owner", () => {
+		const r = run([bank("b1", -4_250, "MOON MART #12", "2026-12-04")], []);
+		expect(r.adds).toHaveLength(1);
+		const [add] = r.adds;
+		expect(add?.entry).toMatchObject({
+			date: "2026-12-04",
+			amountCents: -4_250,
+			status: "posted",
+			source: "bank",
+			confirmed: true,
+			postedOn: "2026-12-04",
+		});
+		expect(add?.note).toBe("Moon Mart");
+		expect(add?.merchant).toBe("Moon Mart");
+		expect(add?.owner).toBe("household");
+		expect(add?.parts).toEqual([{ envelopeId: "env-groceries", cents: 4_250 }]);
+	});
+
+	it("adds a pending line on today as Pending, unconfirmed, with no posted day", () => {
+		const r = run([bank("b1", -900, "Cobweb Cafe")], []);
+		expect(r.adds[0]?.entry).toMatchObject({ date: "2026-12-08", status: "pending", confirmed: false });
+		expect(r.adds[0]?.entry.postedOn).toBeUndefined();
+		expect(r.adds[0]?.parts).toEqual([]);
+	});
+
+	it("gives money in no envelope part", () => {
+		const r = run([bank("b1", 12_000, "Moon Mart refund", "2026-12-07")], []);
+		expect(r.adds[0]?.parts).toEqual([]);
+	});
+
+	it("reports the counts and the posted-through day", () => {
+		const r = run([bank("b1", -900, "Cobweb Cafe", "2026-12-04"), bank("b2", -100, "Moon Mart")], []);
+		expect(r.counts).toMatchObject({ missing: 2, matched: 0, pending: 1 });
+		expect(r.postedThrough).toBe("2026-12-04");
+	});
+
+	it("reaches past today when the bank posted a later day", () => {
+		const r = run([bank("b1", -900, "Cobweb Cafe", "2026-12-09")], []);
+		expect(r.window).toEqual({ from: "2026-11-25", to: "2026-12-09", today: "2026-12-08" });
+	});
+});
+
+describe("pullReconcile: entries the bank matches", () => {
+	it("moves a Charged entry to Pending while its line is pending, and rolls it up behind the bank", () => {
+		const r = run(
+			[bank("b1", -900, "Cobweb Cafe"), bank("b2", -100, "Moon Mart", "2026-12-04")],
+			[entry("e1", "2026-12-06", -900, "Cobweb Cafe"), entry("e2", "2026-12-04", -100, "Moon Mart")],
+		);
+		const one = r.updates.find((u) => u.before.id === "e1");
+		expect(one?.after.status).toBe("pending");
+		expect(r.moves).toEqual([{ entryId: "e1", to: "2026-12-07", reason: "pending" }]);
+		const two = r.updates.find((u) => u.before.id === "e2");
+		expect(two?.after).toMatchObject({ status: "posted", confirmed: true, postedOn: "2026-12-04" });
+	});
+
+	it("sets the bank's amount when a matched entry posts for another amount", () => {
+		const r = run(
+			[bank("b1", -1_150, "Cobweb Cafe", "2026-12-05")],
+			[entry("e1", "2026-12-05", -900, "Cobweb Cafe", { status: "pending" })],
+		);
+		expect(r.updates[0]?.after).toMatchObject({
+			status: "posted",
+			amountCents: -1_150,
+			previousAmountCents: -900,
+			confirmed: false,
+		});
+	});
+
+	it("leaves a locked entry alone", () => {
+		const r = run(
+			[bank("b1", -900, "Cobweb Cafe", "2026-12-05")],
+			[entry("e1", "2026-12-05", -900, "Cobweb Cafe", { status: "posted", confirmed: true })],
+		);
+		expect(r.updates).toEqual([]);
+		expect(r.adds).toEqual([]);
+	});
+});
+
+describe("pullReconcile: entries the bank doesn't show", () => {
+	it("rolls an unposted entry to the next business day and keeps its state", () => {
+		const r = run(
+			[bank("b1", -1, "Unrelated", "2026-12-07")],
+			[entry("e1", "2026-12-05", -3_500, "manicure")],
+		);
+		expect(r.moves).toEqual([{ entryId: "e1", to: "2026-12-08", reason: "not posted" }]);
+		expect(r.nextRollState.get("e1")).toEqual({ origin: "2026-12-05" });
+	});
+
+	it("sends a Pending entry whose line vanished back to Charged and remembers the day", () => {
+		const r = run(
+			[bank("b1", -1, "Unrelated", "2026-12-07")],
+			[entry("e1", "2026-12-05", -3_500, "manicure", { status: "pending" })],
+		);
+		const back = r.updates.find((u) => u.before.id === "e1");
+		expect(back?.why).toBe("vanished");
+		expect(back?.after.status).toBe("charged");
+		expect(r.nextRollState.get("e1")).toEqual({ vanishedOn: "2026-12-08" });
+	});
+
+	it("rolls nothing while the bank has posted nothing", () => {
+		const r = run([bank("b1", -1, "Unrelated")], [entry("e1", "2026-12-05", -3_500, "manicure")]);
+		expect(r.moves).toEqual([]);
+	});
+});
