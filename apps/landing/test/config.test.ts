@@ -76,7 +76,7 @@ describe("public/_headers: the page's own security headers", () => {
 		expect(headers).toMatch(/Strict-Transport-Security: max-age=\d{8,}/);
 		expect(headers).toContain("X-Content-Type-Options: nosniff");
 		expect(headers).toContain("X-Frame-Options: DENY");
-		expect(headers).toMatch(/Referrer-Policy: (no-referrer|strict-origin-when-cross-origin)/);
+		expect(headers).toMatch(/Referrer-Policy: no-referrer/);
 	});
 });
 
@@ -104,6 +104,11 @@ describe("the demo's address", () => {
 			"https://user@demo.example.org/",
 			"demo.example.org",
 			"https://DEMO.example.org/",
+			"https://./",
+			"https://--/",
+			"https://localhost/",
+			"https://demo..example.org/",
+			"https://demo.example.123/",
 			"javascript:alert(1)",
 		])
 			expect(() => demoUrl("production", { VITE_DEMO_URL: bad }), bad).toThrow(/VITE_DEMO_URL/);

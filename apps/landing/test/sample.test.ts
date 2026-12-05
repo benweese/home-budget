@@ -18,7 +18,10 @@ interface Day {
 		readonly cents: number;
 		readonly chips: readonly string[];
 		readonly text: string;
+		/** The `in` or `out` class on the amount: it must agree with the sign of the cents. */
+		readonly kind: string;
 	}[];
+	readonly tags: readonly string[];
 }
 
 function days(): Day[] {
@@ -30,13 +33,16 @@ function days(): Day[] {
 			const entries = [...body.matchAll(/<li class="entry[^"]*">([^]*?)<\/li>/g)].map((e) => {
 				const entry = e[1] ?? "";
 				const shown =
-					/<span class="amt (?:in|out)" data-cents="(-?\d+)"><span class="sr">[^<]*<\/span>([^<]+)<\/span>/.exec(
+					/<span class="amt (in|out)" data-cents="(-?\d+)"><span class="sr">[^<]*<\/span>([^<]+)<\/span>/.exec(
 						entry,
 					);
 				const chips = [...entry.matchAll(/<span class="chip">([^<]+)<\/span>/g)].map((c) => c[1] ?? "");
-				return { cents: Number(shown?.[1]), chips, text: shown?.[2] ?? "" };
+				return { cents: Number(shown?.[2]), chips, text: shown?.[3] ?? "", kind: shown?.[1] ?? "" };
 			});
-			return { name, today: (m[1] ?? "").includes("today"), eod, entries };
+			const tags = [...body.matchAll(/<span class="tag[^"]*">([^]*?)<\/span>/g)].map((x) =>
+				(x[1] ?? "").replace(/<[^>]+>/g, "").trim(),
+			);
+			return { name, today: (m[1] ?? "").includes("today"), eod, entries, tags };
 		},
 	);
 }
@@ -51,6 +57,12 @@ describe("the sample week", () => {
 
 	it("shows each entry's amount as the same number in its data and its words", () => {
 		for (const day of week) for (const entry of day.entries) expect(cents(entry.text)).toBe(entry.cents);
+	});
+
+	it("colours an amount as money in or out to match its sign", () => {
+		for (const day of week)
+			for (const entry of day.entries)
+				expect(entry.kind, `${day.name} ${entry.text}`).toBe(entry.cents > 0 ? "in" : "out");
 	});
 
 	it("carries each day's balance forward from the opening balance", () => {
@@ -76,13 +88,24 @@ describe("the sample week", () => {
 		expect(cents(named)).toBe(CUSHION);
 	});
 
-	it("headlines today's balance and the lowest day ahead", () => {
-		const today = week.find((d) => d.today);
+	it("headlines today's balance and the lowest day ahead (today on, not the past)", () => {
+		const todayIndex = week.findIndex((d) => d.today);
+		const today = week[todayIndex];
 		expect(cents(/<p class="big amt">([^<]+)<\/p>/.exec(html)?.[1] ?? "")).toBe(today?.eod);
-		const lowest = week.reduce((a, b) => (b.eod < a.eod ? b : a));
+		const ahead = week.slice(todayIndex);
+		const lowest = ahead.reduce((a, b) => (b.eod < a.eod ? b : a));
 		const line = /Lowest day ahead: <strong class="amt">([^<]+)<\/strong> on (\w+)/.exec(html);
 		expect(cents(line?.[1] ?? "")).toBe(lowest.eod);
 		expect(line?.[2]).toBe(lowest.name);
+	});
+
+	it("puts payday on the one day with money coming in, wherever the page names it", () => {
+		const paydays = week.filter((d) => d.entries.some((e) => e.cents > 0));
+		expect(paydays.map((d) => d.name)).toEqual(["Thursday"]);
+		expect(paydays[0]?.tags).toContain("Payday");
+		expect(week.filter((d) => d.tags.includes("Payday"))).toHaveLength(1);
+		expect(/Next payday: (\w+)/.exec(html)?.[1]).toBe("Thursday");
+		expect(/payday on (\w+)/.exec(html)?.[1]).toBe("Thursday");
 	});
 
 	it("matches the in and out line of each day to its entries", () => {
@@ -129,6 +152,9 @@ describe("the three answers", () => {
 		const lowest = Math.min(...week.filter((d) => d.name !== "Monday").map((d) => d.eod)) - price;
 		const card = between(html, '<h3 id="v-yes">', "</article>");
 		expect(cents(/Lowest the balance gets<\/dt><dd>([^,<]+),/.exec(card)?.[1] ?? "")).toBe(lowest);
+		const ahead = week.filter((d) => d.name !== "Monday");
+		const lowestDay = ahead.reduce((a, b) => (b.eod < a.eod ? b : a)).name;
+		expect(/Lowest the balance gets<\/dt><dd>[^,<]+, on (\w+)/.exec(card)?.[1]).toBe(lowestDay);
 		expect(lowest).toBeGreaterThan(CUSHION);
 		const shopping = /<b>Shopping<\/b><span class="left amt">([^<]+) left/.exec(html)?.[1] ?? "";
 		expect(cents(/Envelope left after<\/dt><dd>([^ <]+) in Shopping/.exec(card)?.[1] ?? "")).toBe(

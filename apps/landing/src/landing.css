@@ -93,9 +93,6 @@ a {
 	fill: none;
 	stroke: currentColor;
 }
-.muted {
-	color: var(--hb-color-text-muted);
-}
 .wrap {
 	width: 100%;
 	max-width: 72rem;
@@ -868,9 +865,6 @@ h3 {
 	width: 0;
 	height: 0;
 	overflow: hidden;
-}
-.tick {
-	stroke: var(--hb-color-bg);
 }
 
 /* Big amounts may break at the largest text sizes rather than run off the screen. */

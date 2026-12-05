@@ -357,7 +357,9 @@ repository root.
    domain for `<bare domain>` and another for `www.<bare domain>`. Cloudflare adds the DNS records itself. If the bare
    domain has an old redirect to the app (a redirect rule or a Bulk Redirect), remove it first, or it will win.
 
-5. Look at both addresses in a private window. Both should show the page, an address that isn't there should show the 404
+5. The Worker also answers on its `workers.dev` address (`workers_dev` is on in the config). Once both domains work, set `workers_dev` to `false` in `apps/landing/wrangler.jsonc` and deploy again if you want one address only.
+
+6. Look at both addresses in a private window. Both should show the page, an address that isn't there should show the 404
    page with a 404 status, and `/api/health` should be a 404.
 
 Nothing here has been run against a real account: `wrangler dev` serves the files, the config is read by Wrangler, and

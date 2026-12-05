@@ -41,7 +41,7 @@ describe.each(PAGES)("%s", (file) => {
 		for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1);
 	});
 
-	it("gives every image an alt, a size, and only decorative images an empty alt", () => {
+	it("gives every image an alt attribute and a size", () => {
 		const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
 		expect(imgs.length).toBeGreaterThan(0);
 		for (const img of imgs) {
