@@ -102,3 +102,10 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
 - **Move money uses the existing `moveBetweenEnvelopes`.** The data source already had the call (and the Worker route behind it), so
   the form adds none. The mock now remembers a press's `requestId`, like the other writes, so a retry of the same move writes once.
   Core's `moveFormCheck` is the early, field-by-field copy of the rules `partnerMove` runs when the move is sent; a test holds the two together.
+
+## Addendum: the page menu
+
+Updated: the Switch page navigation described above is now one hamburger `<details>` menu ("Menu") at every width, not
+a row of plain links on a phone and a menu from 56rem. A `desktopOnly` page is still offered only from 56rem; below
+that the Menu leaves it out. Everything else in the Decision stands (the registry is the one source, the links are real
+`<a href>`s, Escape and leaving it close the menu).

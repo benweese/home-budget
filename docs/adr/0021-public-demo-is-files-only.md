@@ -36,7 +36,7 @@ requests are answered by Cloudflare without running code.
   `npm run security:check:public -- <address>` asks the deployed site, as a stranger, whether Access is still in front,
   whether the headers and CSP are strict, whether any `/api` address answers with data, and whether the files are the
   demo build.
-- **The footer** says "Demo: nothing you do here is saved." instead of "Can't reach the server right now" when no server
+- **The footer** says "Demo data: nothing you do here is saved." instead of "Can't reach the server right now" when no server
   answers on the demo build (it is built that way). A demo run next to a Worker still reads "Connected".
 - **The Access-protected demo mode stays** (`--mode demo`) for proving the stack before production. Only one of the two is
   deployed under the name at a time.

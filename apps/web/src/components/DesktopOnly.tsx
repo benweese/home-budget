@@ -18,7 +18,7 @@ export const ADMIN_PHONE_LINKS: readonly DesktopOnlyLink[] = [
 ];
 
 /**
- * A page that needs a wide screen. Below 56rem (the same width the "Switch page" menu starts at, in rem so large text
+ * A page that needs a wide screen. Below 56rem (the width the app switches layouts at, in rem so large text
  * counts) only the card is shown: what is going on in plain words and where to go instead. From 56rem the page itself is
  * shown and the card is not. Both are always in the page and CSS picks one (`display: none` takes the other out of
  * the reading order too), so there is no flash while a script measures the screen. The page's own content is only

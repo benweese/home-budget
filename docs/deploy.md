@@ -258,7 +258,7 @@ address). Run these on your own computer, from the repository root.
    and an open door are both there.
 
 5. Check it as a stranger. Open `https://<demo host>` in a private window: ✅ the page opens with no login, ✅ the footer
-   reads "Demo: nothing you do here is saved." Then:
+   reads "Demo data: nothing you do here is saved." Then:
 
    ```sh
    npm run security:check:public -- https://<demo host>

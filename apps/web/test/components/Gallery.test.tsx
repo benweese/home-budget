@@ -141,3 +141,23 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--over").length).toBe(2);
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
+
+test("the header's Menu and demo login have their states: closed, open with the current page marked, a login with an avatar, a long name", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-header']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
+		"Menu, closed",
+		"Menu, open: the current page marked",
+		"Demo login as a person with an avatar (press it to flip)",
+		"Demo login with a name too long for one line",
+	]);
+	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([false, true, undefined, undefined]);
+	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
+	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
+	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
+	expect(new Set(names).size).toBe(names.length);
+	expect(states.at(2)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(3)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+});

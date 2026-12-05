@@ -16,7 +16,7 @@ import { Banner } from "./components/Banner.tsx";
 import { Button } from "./components/Button.tsx";
 import { ChoiceField } from "./components/ChoiceField.tsx";
 import { DateField } from "./components/DateField.tsx";
-import { DemoLoginButton, type DemoPerson } from "./components/DemoLogin.tsx";
+import { DemoLogin, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
 import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
@@ -25,6 +25,7 @@ import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
 import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
@@ -352,11 +353,37 @@ const HELP_FACTS: PartnerHelp = {
 	},
 };
 
-const LOGINS: readonly DemoPerson[] = [
+/** The demo's two people, as the demo login flips between them (the second has initials, no avatar). */
+const LOGIN_PAIR: readonly DemoPerson[] = [
 	{ as: "admin", id: "sample-1", name: "Sample 1", avatar: "badge-1" },
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
-	{ as: "member", id: "sample-long", name: LONG_NAME.name, avatar: null },
 ];
+/** A name too long for one line: the button wraps it and grows taller. */
+const LOGIN_LONG: readonly DemoPerson[] = [
+	{ as: "admin", id: "sample-long", name: LONG_NAME.name, avatar: null },
+	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
+];
+
+/** The header's page menu, with made-up pages (the last is a desktop-only one: the list leaves it out below 56rem). */
+const MENU_LINKS = [
+	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
+	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
+	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
+] as const;
+
+/** The demo login as the header has it, flipping between the two people like the real one (without a page change). */
+function GalleryLogin({ people }: { people: readonly DemoPerson[] }) {
+	const [current, setCurrent] = useState<DemoPerson["as"]>("admin");
+	return (
+		<DemoLogin
+			people={people}
+			current={current}
+			onChoose={(p) => {
+				setCurrent(p.as);
+			}}
+		/>
+	);
+}
 
 const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["okay", "You're okay, with Groceries over its week"],
@@ -616,11 +643,30 @@ export function Gallery() {
 					))}
 				</ul>
 				<SignedIn person={LONG_NAME} />
-				<div class="gallery-row">
-					{LOGINS.map((p) => (
-						<DemoLoginButton key={p.id} person={p} onChoose={() => {}} />
-					))}
-				</div>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-header">
+				<h2 id="g-header">Header: the Menu and the demo login</h2>
+				<p>
+					The page menu is one native button, "Menu" (three lines and the word), at every width; its list of
+					pages is a navigation, with the page you are on bold and underlined. The demo login is one button,
+					"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
+					and back.
+				</p>
+				<State title="Menu, closed">
+					<SiteNav links={MENU_LINKS} label="Switch page, closed example" />
+				</State>
+				<State title="Menu, open: the current page marked">
+					<div class="gallery-menu-room">
+						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen />
+					</div>
+				</State>
+				<State title="Demo login as a person with an avatar (press it to flip)">
+					<GalleryLogin people={LOGIN_PAIR} />
+				</State>
+				<State title="Demo login with a name too long for one line">
+					<GalleryLogin people={LOGIN_LONG} />
+				</State>
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-recent">
