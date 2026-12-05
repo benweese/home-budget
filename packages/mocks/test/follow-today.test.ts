@@ -19,28 +19,36 @@ import {
 	type DashboardSnapshot,
 	type ForecastEntry,
 	type ForecastRecurring,
+	type LedgerSnapshot,
 	type PartnerSnapshot,
 	type RecurringFacts,
 	type ReconcileSnapshot,
 } from "@home-budget/core";
 import {
+	atCushionLedgerSnapshot,
 	badSnapshot,
+	clearLedgerSnapshot,
 	demoNow,
 	demoToday,
+	emptyLedgerSnapshot,
 	emptySnapshot,
 	followDays,
+	ledgerSnapshot,
 	lockSnapshot,
+	overLedgerSnapshot,
 	overSnapshot,
 	partnerSnapshot,
 	reconcileRecurring,
 	reconcileSnapshot,
 	recentSnapshot,
+	redLedgerSnapshot,
 	settings,
 	shiftDashboardFacts,
 	shiftDashboardSnapshot,
 	shiftDay,
 	shiftEpoch,
 	shiftInstant,
+	shiftLedgerSnapshot,
 	shiftPartnerSnapshot,
 	shiftReconcileRecurring,
 	shiftReconcileSnapshot,
@@ -180,6 +188,16 @@ describe("what the shift assumes of the fixtures", () => {
 		for (const entry of linked) {
 			const rule = rules.get(entry.recurring?.itemId ?? "");
 			expect(rule?.schedule.unit, entry.id).toBe("week");
+		}
+	});
+
+	it("the Lynx Ledger's entries that stand for a rule's occurrence stand for a weekly rule's too", () => {
+		const base = ledgerSnapshot("gomez");
+		const byId = new Map(base.ledger.recurring.map((r) => [r.id, r]));
+		const linked = base.ledger.entries.filter((e) => e.recurring !== undefined);
+		expect(linked.length).toBeGreaterThan(0);
+		for (const entry of linked) {
+			expect(byId.get(entry.recurring?.itemId ?? "")?.schedule.unit, entry.id).toBe("week");
 		}
 	});
 
@@ -562,6 +580,86 @@ describe("shiftDashboardSnapshot", () => {
 			auditPartner(snapshot, after, 35, label);
 			const found = leaves(snapshot).filter((l) => l.path === ".savings.asOfAt");
 			expect(found.length, label).toBe(1);
+		}
+	});
+});
+
+/** Everything the Lynx Ledger's mock can show, before the shift. */
+function ledgerStates(): [string, LedgerSnapshot][] {
+	const states: [string, LedgerSnapshot][] = [];
+	for (const who of ["gomez", "morticia"] as const) {
+		const base = ledgerSnapshot(who);
+		states.push(
+			[who, base],
+			[`${who} empty`, emptyLedgerSnapshot(base)],
+			[`${who} over`, overLedgerSnapshot(base)],
+			[`${who} red`, redLedgerSnapshot(base)],
+			[`${who} clear`, clearLedgerSnapshot(base)],
+			[`${who} at the cushion`, atCushionLedgerSnapshot(base, d("2026-12-14"))],
+		);
+	}
+	return states;
+}
+
+describe("shiftLedgerSnapshot", () => {
+	it("is the same snapshot back when nothing moves", () => {
+		const base = ledgerSnapshot("gomez");
+		expect(shiftLedgerSnapshot(base, 0)).toBe(base);
+	});
+
+	it.each([7, 35, 371])("moves every date, moment and epoch of every ledger state by %i days", (days) => {
+		for (const [label, snapshot] of ledgerStates()) {
+			// An empty ledger has next to no dates left to move (the audit wants a state with plenty): it has its own test.
+			if (label.endsWith("empty")) continue;
+			auditPartner(snapshot, shiftLedgerSnapshot(snapshot, days), days, `${label} +${String(days)}`);
+		}
+	});
+
+	it("moves what an empty ledger still holds, and adds nothing", () => {
+		const base = emptyLedgerSnapshot(ledgerSnapshot("gomez"));
+		const after = shiftLedgerSnapshot(base, 21);
+		const before = leaves(base);
+		expect(before.length).toBeGreaterThan(0);
+		const moved = new Map(leaves(after).map((l) => [l.at, l]));
+		expect(moved.size).toBe(before.length);
+		for (const leaf of before) {
+			const to = moved.get(leaf.at)?.value;
+			if (CALENDAR_PATHS.has(leaf.path) || RULE_SCHEDULE.test(leaf.path)) continue;
+			expect(to !== undefined && movedBy(leaf.value, to, 21), leaf.at).toBe(true);
+		}
+	});
+
+	it("moves the day the bank posted a bank entry with it, and leaves every other fact as it was", () => {
+		const base = ledgerSnapshot("gomez");
+		const posted = base.entryFacts.filter((f) => f.postedOn !== undefined);
+		expect(posted.length).toBeGreaterThan(0);
+		const after = shiftLedgerSnapshot(base, 28);
+		for (const [i, before] of base.entryFacts.entries()) {
+			const fact = after.entryFacts[i];
+			expect(fact?.entryId).toBe(before.entryId);
+			const { postedOn: was, ...rest } = before;
+			const { postedOn: now, ...restAfter } = fact ?? {};
+			expect(restAfter).toEqual(rest);
+			expect(now).toBe(was === undefined ? undefined : addDays(was, 28));
+		}
+	});
+
+	it("keeps the viewer's own view: a Private entry stays withheld from the other person", () => {
+		const before = ledgerSnapshot("morticia");
+		const after = shiftLedgerSnapshot(before, 14);
+		expect(after.viewerId).toBe("morticia");
+		expect(after.ledger.entries.map((e) => [e.id, e.note])).toEqual(
+			before.ledger.entries.map((e) => [e.id, e.note]),
+		);
+	});
+
+	it("keeps the weekday of every entry that is not pinned to a rule, whatever the shift", () => {
+		const before = ledgerSnapshot("gomez");
+		const after = shiftLedgerSnapshot(before, 63);
+		for (const [i, entry] of before.ledger.entries.entries()) {
+			const moved = after.ledger.entries[i];
+			if (entry.recurring !== undefined || moved === undefined) continue;
+			expect(weekday(moved.date), entry.id).toBe(weekday(entry.date));
 		}
 	});
 });

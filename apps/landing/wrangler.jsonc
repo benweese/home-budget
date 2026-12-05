@@ -1,0 +1,14 @@
+// The landing page is only files: no Worker code, no database, no bucket, no variable, no secret (test/config.test.ts
+// holds it to that). Build it first (`npm run landing:build:deploy` with VITE_DEMO_URL set), then
+// `npx wrangler deploy` from this folder. The custom domains (the bare domain and www) are added in the Cloudflare
+// dashboard on this Worker, so no production host name is written here. See docs/deploy.md, "Landing page".
+{
+	"name": "budget-bob-landing",
+	"compatibility_date": "2026-11-01",
+	"workers_dev": true,
+	"preview_urls": false,
+	"assets": {
+		"directory": "./dist",
+		"not_found_handling": "404-page",
+	},
+}

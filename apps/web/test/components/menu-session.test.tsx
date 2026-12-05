@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
+import type { DemoState } from "../../src/components/DemoLogin.tsx";
 import type { DataSource } from "../../src/data/data-source.ts";
+import { getDataSource } from "../../src/data/index.ts";
 import { demoEpoch } from "../../src/demo-switch.ts";
 import { navigate } from "../../src/router.ts";
-import { mount } from "./render.tsx";
+import { mount, unmountAll } from "./render.tsx";
 
 // The whole shell with a data source that can be made to fail, to see the menu when the session can't be read.
 const control = vi.hoisted(() => ({ failing: true, calls: 0 }));
@@ -23,10 +25,34 @@ vi.mock("../../src/data/index.ts", async () => {
 	};
 });
 
+// The demo's login button reads the session on its own, and the real read loads the mock module first, so it can land late,
+// even after its page is gone, and no test can say when. Here it answers at once from `control.failing`, like the real one
+// (nothing while the session can't be read, the two people when it can), so its reads leave no trace in the count below and
+// can't arrive in another test. The button itself (and its reload) is tested in DemoLogin.test.tsx.
+vi.mock("../../src/data/demo.ts", () => ({
+	demoState: () =>
+		control.failing
+			? Promise.reject(new Error("no connection"))
+			: Promise.resolve({
+					people: [
+						{ id: "gomez", name: "Gomez", avatar: null, as: "admin" },
+						{ id: "morticia", name: "Morticia", avatar: null, as: "member" },
+					],
+					current: "admin",
+				} satisfies DemoState),
+}));
+
 const rejections: unknown[] = [];
 const onRejection = (event: PromiseRejectionEvent): void => {
 	rejections.push(event.reason);
 };
+
+// The first read builds the mock household and loads its module: do that before any timed wait, so a slow machine
+// doesn't spend a test's waiting time on start-up work.
+beforeAll(async () => {
+	control.failing = false;
+	await (await getDataSource()).session();
+});
 
 beforeEach(async () => {
 	control.failing = true;
@@ -37,12 +63,16 @@ beforeEach(async () => {
 });
 afterEach(() => {
 	window.removeEventListener("unhandledrejection", onRejection);
+	// Take the page down first: going back to "/" with it still up would start reads of its own.
+	unmountAll();
 	history.replaceState(null, "", "/");
 	navigate("/", { replace: true });
 });
 
 const menuTexts = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] .site-nav-list a')].map((a) => a.textContent);
+
+const ADMIN_MENU = ["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"];
 
 async function openShell(path: string): Promise<HTMLElement> {
 	history.replaceState(null, "", path);
@@ -58,7 +88,8 @@ test("the session can't be read: the page opens, the menu has no Reconcile, a qu
 	await page.getByText("Menu", { exact: true }).click();
 	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
 	expect(root.querySelector(".site-person button")).toBeNull();
-	await new Promise((resolve) => setTimeout(resolve, 100));
+	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
+	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(rejections).toEqual([]);
 });
 
@@ -66,23 +97,13 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 	const root = await openShell("/spend");
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
 	control.failing = false;
-	// The demo's login button can show its name a moment before the shell's own retry lands, so wait for the quiet
-	// line to go as well: it clears when the session read arrives, which is what the menu below depends on.
+	// The quiet line goes only when the shell's own retry has worked (the 2 second timer: the wait is for that, not a guess).
+	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);
+	expect(root.querySelector(".site-person-note")).toBeNull();
+	// The login button, which read while the session was unreadable, reads again once the shell has its person.
 	await expect
-		.poll(
-			() => [root.querySelector(".site-person button")?.textContent, root.querySelector(".site-person-note")],
-			{ timeout: 6000 },
-		)
-		.toEqual(["Logged in as Gomez", null]);
-	await page.getByText("Menu", { exact: true }).click();
-	expect(menuTexts(root)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Reconcile",
-		"Aliases",
-		"Settings",
-	]);
+		.poll(() => root.querySelector(".site-person button")?.textContent)
+		.toContain("Logged in as Gomez");
 });
 
 test("it asks again when the person goes to another page, without waiting", async () => {
@@ -90,15 +111,17 @@ test("it asks again when the person goes to another page, without waiting", asyn
 	await expect.element(page.getByText(/^Couldn't load your name/)).toBeVisible();
 	control.failing = false;
 	navigate("/dashboard");
-	await expect
-		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 1500 })
-		.toBe("Logged in as Gomez");
+	// Well before the 2 second timer: only the page change can have asked again.
+	await expect.poll(() => menuTexts(root), { timeout: 1500 }).toEqual(ADMIN_MENU);
+	expect(root.querySelector(".site-person-note")).toBeNull();
 });
 
 test("once it works the session is not read again on every page change", async () => {
 	control.failing = false;
 	const root = await openShell("/spend");
-	await expect.poll(() => root.querySelector(".site-person button") !== null).toBe(true);
+	// The shell knows its role. Reads so far: the shell's and the page's, both made when they mounted.
+	await expect.poll(() => menuTexts(root)).toEqual(ADMIN_MENU);
+	expect(control.calls).toBe(2);
 	const before = control.calls;
 	navigate("/dashboard");
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
@@ -109,10 +132,7 @@ test("once it works the session is not read again on every page change", async (
 test("after the demo's person switch the old role is not used while the new read runs or fails, and it asks again", async () => {
 	control.failing = false;
 	const root = await openShell("/spend");
-	await expect.poll(() => root.querySelector(".site-person button")?.textContent).toBe("Logged in as Gomez");
-	await expect
-		.poll(() => menuTexts(root))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"]);
+	await expect.poll(() => menuTexts(root)).toEqual(ADMIN_MENU);
 	// A switch whose re-read fails: the old admin must not keep the admin's menu.
 	control.failing = true;
 	demoEpoch.value += 1;
@@ -120,10 +140,10 @@ test("after the demo's person switch the old role is not used while the new read
 	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
 	// The retry belongs to the new epoch: it asks again and the role arrives.
 	control.failing = false;
+	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);
+	expect(root.querySelector(".site-person-note")).toBeNull();
+	// The login button, which read while the session was unreadable, reads again once the shell has its person.
 	await expect
-		.poll(() => root.querySelector(".site-person button")?.textContent, { timeout: 6000 })
-		.toBe("Logged in as Gomez");
-	await expect
-		.poll(() => menuTexts(root), { timeout: 6000 })
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"]);
+		.poll(() => root.querySelector(".site-person button")?.textContent)
+		.toContain("Logged in as Gomez");
 });
