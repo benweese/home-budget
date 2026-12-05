@@ -621,9 +621,14 @@ export const ledgerEditBodySchema = z
 	})
 	.strict();
 
-/** The Private box, and the note on a locked entry that needed one (the entry is in the path). */
+/** The Private box, the note on a locked entry that needed one, and the envelope of a locked bank line that has none (the entry is in the path). */
 export const ledgerPrivateBodySchema = z
-	.object({ private: z.boolean(), note: opt(z.string().max(500)), requestId: requestIdSchema })
+	.object({
+		private: z.boolean(),
+		note: opt(z.string().max(500)),
+		envelopeId: opt(z.string().max(64)),
+		requestId: requestIdSchema,
+	})
 	.strict();
 
 const newLedgerEntry: z.ZodType<LedgerNewEntry> = z.object({

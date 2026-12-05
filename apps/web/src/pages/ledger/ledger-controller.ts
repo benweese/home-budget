@@ -559,9 +559,12 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			entryId: id,
 			private: ePrivate.value,
 			...(form.note.editable ? { note: eNote.value } : {}),
+			...(form.envelope.editable && form.direction === "out" && eEnvelope.value !== ""
+				? { envelopeId: eEnvelope.value }
+				: {}),
 		};
 		const checked = locked
-			? ledgerPrivateCheck(current.snapshot, lockedRequest)
+			? ledgerPrivateCheck(current.snapshot, lockedRequest, source.now())
 			: ledgerEditCheck(current.snapshot, request, source.now());
 		if (!checked.ok) {
 			editRefuse(checked);

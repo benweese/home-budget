@@ -301,6 +301,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: {
 							private: request.private,
 							...(request.note === undefined ? {} : { note: request.note }),
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 							requestId: request.requestId,
 						},
 					}),

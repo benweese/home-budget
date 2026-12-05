@@ -424,6 +424,72 @@ describe("edge cases", () => {
 		});
 	});
 
+	test("a locked bank line with no envelope takes one on the Private save, writes the part, and Undo puts it back", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-ledger-bare-1', '2026-12-02', -1234, 'posted', 'bank', 1, 'Crypt Coffee Cart', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		const patch = (body: Record<string, unknown>) =>
+			send("/api/ledger/transactions/entry-ledger-bare-1/private", "gomez", "PATCH", {
+				private: false,
+				requestId: requestId(),
+				...body,
+			});
+		// An envelope that isn't on the list is refused with words, and writes nothing.
+		const unknown = await read(await patch({ envelopeId: "no-such-envelope" }));
+		expect(unknown).toMatchObject({ ok: false, kind: "fields", firstField: "envelope" });
+		expect(await all("SELECT envelope_id FROM entry_parts WHERE entry_id = 'entry-ledger-bare-1'")).toEqual(
+			[],
+		);
+
+		const done = await read(await patch({ envelopeId: "shopping", note: "Crypt Coffee Cart" }));
+		expect(done.ok, JSON.stringify(done)).toBe(true);
+		expect(
+			await all("SELECT envelope_id, cents FROM entry_parts WHERE entry_id = 'entry-ledger-bare-1'"),
+		).toEqual([{ envelope_id: "shopping", cents: 1234 }]);
+		// Money and day are untouched; the line stays fixable afterwards.
+		expect(
+			await all(
+				"SELECT date, amount_cents, status, confirmed, needed_note FROM entries WHERE id = 'entry-ledger-bare-1'",
+			),
+		).toEqual([{ date: "2026-12-02", amount_cents: -1234, status: "posted", confirmed: 1, needed_note: 1 }]);
+
+		// The envelope may be fixed again (it was filled in here), and Undo puts the earlier one back.
+		const fixed = await read(await patch({ envelopeId: "groceries" }));
+		expect(fixed.ok, JSON.stringify(fixed)).toBe(true);
+		const back = await read(
+			await send(`/api/ledger/undo/${String(fixed.undoId)}`, "gomez", "POST", { requestId: requestId() }),
+		);
+		expect(back.kind).toBe("undone");
+		expect(await all("SELECT envelope_id FROM entry_parts WHERE entry_id = 'entry-ledger-bare-1'")).toEqual([
+			{ envelope_id: "shopping" },
+		]);
+	});
+
+	test("an envelope can't be changed on a locked line that already has one, or on money in", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-ledger-set-1', '2026-12-02', -500, 'posted', 'bank', 1, 'Moon Mart', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z'),
+			        ('entry-ledger-in-1', '2026-12-02', 900, 'posted', 'bank', 1, 'Refund', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		await sql(
+			"INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-ledger-set-1', 0, 'groceries', 500)",
+		);
+		for (const id of ["entry-ledger-set-1", "entry-ledger-in-1"]) {
+			const res = await read(
+				await send(`/api/ledger/transactions/${id}/private`, "gomez", "PATCH", {
+					private: false,
+					envelopeId: "shopping",
+					requestId: requestId(),
+				}),
+			);
+			expect(res).toMatchObject({ ok: false, kind: "refused" });
+		}
+		expect(await all("SELECT envelope_id FROM entry_parts WHERE entry_id = 'entry-ledger-set-1'")).toEqual([
+			{ envelope_id: "groceries" },
+		]);
+	});
+
 	test("an entry in another person's private envelope can't be changed by someone else, and nothing is written", async () => {
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)

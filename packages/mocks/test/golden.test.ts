@@ -1458,11 +1458,15 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			});
 			const venmo = idOf(gomez, "Venmo", "2026-11-29");
 			expect(ledgerEditForm(gomez, venmo, demoNow)?.note.editable).toBe(true);
-			const filled = ledgerPrivateCheck(gomez, {
-				entryId: venmo,
-				private: false,
-				note: "Venmo - birthday cake",
-			});
+			const filled = ledgerPrivateCheck(
+				gomez,
+				{
+					entryId: venmo,
+					private: false,
+					note: "Venmo - birthday cake",
+				},
+				demoNow,
+			);
 			expect(filled.ok && filled.plan.confirmation).toBe(
 				"Saved. Venmo - birthday cake. It no longer needs a note.",
 			);
@@ -1474,11 +1478,11 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			expect(asGomez?.banner?.text).toBe(
 				"Morticia hid what this transaction was. You can see the amount, the day and the envelope. Only Morticia can undo it.",
 			);
-			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false });
+			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false }, demoNow);
 			expect(!untick.ok && untick.kind === "refused" && untick.message).toBe(
 				"That one is Private. Only Morticia can change it.",
 			);
-			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false });
+			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false }, demoNow);
 			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
 		},
 	);
