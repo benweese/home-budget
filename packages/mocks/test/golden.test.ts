@@ -8,6 +8,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	aliasCatches,
+	aliasFormCheck,
+	aliasesPage,
+	tryLine,
 	bankHolidayName,
 	buildForecast,
 	canonicalizeAll,
@@ -87,6 +91,7 @@ import {
 	dashboardSnapshot,
 	demoNow,
 	reconcileSnapshot,
+	aliasesSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -1051,6 +1056,69 @@ describe("the Reconcile page (MR-106)", () => {
 		expect(reconcilePage(reconcileSnapshot("failed"), demoNow).lastRun).toMatchObject({
 			tone: "bad",
 			outcomeText: "The latest bank pull failed.",
+		});
+	});
+});
+
+describe("the Aliases page (MR-118)", () => {
+	rule("MR-118", "the Addams table lists, checks, catches and tries lines as the rule says", () => {
+		const snapshot = aliasesSnapshot();
+		const page = aliasesPage(snapshot);
+		expect(page.rows.map((r) => [r.match, r.envelopeLabel, r.ownerLabel])).toEqual([
+			["ATM", "No envelope", "Not set"],
+			["Crypt Card", "No envelope", "Household"],
+			["Graveside", "Groceries", "Not set"],
+			["Graveside Fuel", "No envelope", "Not set"],
+			["Hemlock & Co", "Shopping", "Not set"],
+			["Model Rail", "No envelope", "Gomez"],
+			["Ravens Roost", "Eating out", "Not set"],
+		]);
+		expect(page.countText).toBe("7 aliases.");
+		expect(page.problemText).toBe("");
+		// Rows that need fixing say so in words.
+		const bad = aliasesPage(aliasesSnapshot("problems"));
+		expect(bad.problemText).toBe("3 need fixing.");
+		expect(bad.rows.flatMap((r) => r.problems)).toEqual([
+			"no such envelope",
+			'same words as "Ravens Roost"',
+			"A money movement uses the same words, so it wins for every line that fits both",
+		]);
+		// A new "Cobweb" alias catches the subscription line, which reads as its own words today.
+		const cobweb = {
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			envelopeId: "",
+			owner: "",
+			cardPayment: false,
+			notes: "",
+		};
+		expect(aliasFormCheck(snapshot, cobweb).ok).toBe(true);
+		const report = aliasCatches(snapshot, cobweb);
+		expect(report.lines.map((l) => [l.outcomeText, l.todayText])).toEqual([
+			["Becomes Cobweb Subscription Box.", "COBWEB SUBSCRIPTION BOX"],
+		]);
+		// Editing "Graveside" leaves the fuel line to the longer alias.
+		const graveside = aliasCatches(snapshot, {
+			...cobweb,
+			id: "alias-1",
+			match: "Graveside",
+			merchant: "Graveside Shop",
+		});
+		expect(graveside.lines.map((l) => l.outcomeText)).toEqual([
+			"Becomes Graveside Shop.",
+			"Another alias wins: Graveside Fuel.",
+			// The ATM line names a plaza of the same name; the whole-word match fits it too.
+			"Becomes Graveside Shop.",
+		]);
+		// A line, tried: the alias with its envelope and owner; money in; a money movement.
+		expect(tryLine(snapshot, { text: snapshot.lines.at(5)?.text ?? "", moneyIn: false })).toMatchObject({
+			kind: "alias",
+			merchant: "Model Rail Emporium",
+			ownerLabel: "Gomez",
+		});
+		expect(tryLine(snapshot, { text: "Online transfer to mortgage escrow", moneyIn: false })).toMatchObject({
+			kind: "movement",
+			movement: "mortgage payback",
 		});
 	});
 });

@@ -8,6 +8,11 @@ import {
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
+	aliasRemoveBodySchema,
+	aliasRemoveResultSchema,
+	aliasSaveBodySchema,
+	aliasSaveResultSchema,
+	aliasesSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -26,6 +31,7 @@ import {
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import {
+	aliasesSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -346,5 +352,57 @@ describe("the undo and Reconcile button wire shapes", () => {
 		expect(parses({ ...good, timeZone: "Nowhere/Land" })).toBe(false);
 		expect(parses({ ...good, timeZone: "" })).toBe(false);
 		expect(parses({ ...good, timeZone: "Europe/London" })).toBe(true);
+	});
+});
+
+describe("the Aliases page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = aliasesSnapshot(scenario);
+			expect(aliasesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot with a money movement kind that doesn't exist", () => {
+		const bad = plainObject(overTheWire(aliasesSnapshot()));
+		expect(
+			aliasesSnapshotSchema.safeParse({ ...bad, movements: [{ match: "x", moneyIn: "free money" }] }).success,
+		).toBe(false);
+	});
+
+	it("takes a save with or without a row id, and nothing extra", () => {
+		const body = { requestId: "r1", match: "Cobweb", merchant: "Cobweb Box", cardPayment: false, notes: "" };
+		expect(aliasSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(
+			aliasSaveBodySchema.safeParse({ ...body, id: "alias-1", envelopeId: "groceries", owner: "gomez" })
+				.success,
+		).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, cardPayment: "yes" }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, match: "x".repeat(161) }).success).toBe(false);
+		// A new row's id is made from the request id, and an id is at most 64 characters: 54 plus the Worker's prefix.
+		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(54) }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes a remove with only the press's id", () => {
+		expect(aliasRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(true);
+		expect(aliasRemoveBodySchema.safeParse({}).success).toBe(false);
+		expect(aliasRemoveBodySchema.safeParse({ requestId: "r2", id: "a" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses a refusal naming a field that isn't on the form", () => {
+		expect(aliasSaveResultSchema.safeParse({ kind: "saved", id: "alias-9" }).success).toBe(true);
+		expect(
+			aliasSaveResultSchema.safeParse({ kind: "refused", errors: { match: "No." }, first: "match" }).success,
+		).toBe(true);
+		expect(aliasSaveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(
+			aliasSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "match" }).success,
+		).toBe(false);
+		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
+		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
 	});
 });

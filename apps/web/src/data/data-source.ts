@@ -8,6 +8,7 @@
 
 import type {
 	AddChargeResult,
+	AliasesSnapshot,
 	AvatarKey,
 	DashboardSnapshot,
 	LedgerAddRequest,
@@ -30,6 +31,9 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	AliasRemoveResult,
+	AliasSaveBody,
+	AliasSaveResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
 	SimplefinConnectResult,
@@ -236,6 +240,23 @@ export interface DataSource {
 	simplefinConnect(token: string): Promise<SimplefinConnectResult>;
 	/** Settings: wipes the stored connection (admin only). Fine when there is none. */
 	simplefinDisconnect(): Promise<SimplefinDisconnectResult>;
+	/**
+	 * Everything the Aliases page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
+	 * active aliases, what an alias may point at, the money movements, the bank's words and some recent lines. Plain JSON;
+	 * core's `aliasesPage`, `aliasCatches` and `tryLine` word it.
+	 */
+	aliasesSnapshot(): Promise<AliasesSnapshot>;
+	/**
+	 * Saves one alias (admin only): a new row, or the row named by `id`. The server checks the fields again on its own rows:
+	 * a form that isn't good comes back as `refused` with the same per-field words as core's `aliasFormCheck`, and a row that
+	 * is no longer there as `gone` (both are answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
+	/**
+	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
+	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

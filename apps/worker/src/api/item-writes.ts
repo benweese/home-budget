@@ -104,7 +104,7 @@ const entryArchivedAt = (entryId: string, at: string) =>
 	sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND archived_at = ${at})`;
 
 /** One audit line, written only when `when` holds (a conditional INSERT ... SELECT; NULL id = the next number). */
-const auditWhen = (
+export const auditWhen = (
 	db: Db,
 	line: {
 		readonly at: string;

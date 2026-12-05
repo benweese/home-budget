@@ -6,12 +6,26 @@
  * guard is covered now and nothing is written.
  */
 
-import { isLocked, parseIsoDate, parseReconcileItemId, planReconcileAction } from "@home-budget/core";
 import {
+	aliasFormCheck,
+	isLocked,
+	parseIsoDate,
+	parseReconcileItemId,
+	planReconcileAction,
+} from "@home-budget/core";
+import {
+	ALIAS_GONE_WORDS,
+	aliasRemoveBodySchema,
+	aliasRemoveResultSchema,
+	aliasSaveBodySchema,
+	aliasSaveResultSchema,
+	aliasesSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
+	type AliasRemoveResult,
+	type AliasSaveResult,
 	type ReconcileActionResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
@@ -21,6 +35,15 @@ import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
+import { loadAliasesSnapshot } from "../aliases-data.ts";
+import {
+	aliasIdFor,
+	fieldsOf,
+	persistAliasChange,
+	persistAliasRemove,
+	persistNewAlias,
+	replayAlias,
+} from "../alias-writes.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -289,6 +312,123 @@ export const adminRoutes = new Hono<AppEnv>()
 			})),
 		});
 	})
+
+	// The Aliases page's data (MR-118): the active rows, what an alias may point at, the money movements, the bank words and the
+	// recent bank lines. Checked on the way out against the wire schema the page parses.
+	.get("/aliases/snapshot", requireAdmin("aliases"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadAliasesSnapshot(c.get("db"), c.get("clock"), c.get("viewer"));
+		return c.json(aliasesSnapshotSchema.parse(snapshot));
+	})
+
+	// Save a row (no `id` = a new one). Admin only (checked before the body is read). The form is checked again by core on the
+	// Worker's own rows: a refusal is a 200 answer with core's words and writes nothing; a row that isn't there is `gone`. A
+	// repeat of the request id gets the first answer and writes once; the same id with other changes is a 409.
+	.post("/aliases", requireAdmin("aliases"), smallBody, validate("json", aliasSaveBodySchema), async (c) => {
+		const body = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		// What was asked, in a fixed field order: a repeat must match it exactly.
+		const request = JSON.stringify([
+			body.id ?? null,
+			body.match,
+			body.merchant,
+			body.envelopeId ?? null,
+			body.owner ?? null,
+			body.cardPayment,
+			body.notes,
+		]);
+		const first = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
+		if (first !== undefined) return c.json(first);
+
+		const snapshot = await loadAliasesSnapshot(db, clock, viewer);
+		const current = body.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === body.id);
+		if (body.id !== undefined && current === undefined) {
+			const gone: AliasSaveResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+			return c.json(gone);
+		}
+		const checked = aliasFormCheck(snapshot, {
+			...(body.id === undefined ? {} : { id: body.id }),
+			match: body.match,
+			merchant: body.merchant,
+			envelopeId: body.envelopeId ?? "",
+			owner: body.owner ?? "",
+			cardPayment: body.cardPayment,
+			notes: body.notes,
+		});
+		if (!checked.ok) {
+			const refused: AliasSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
+			return c.json(refused);
+		}
+		const fields = fieldsOf(checked.request);
+		const write = { requestId: body.requestId, request, viewer, clock };
+		const again = async () => {
+			const raced = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
+			return raced === undefined ? undefined : c.json(raced);
+		};
+
+		if (current === undefined) {
+			try {
+				const id = await persistNewAlias(db, {
+					...write,
+					fields,
+					answer: { kind: "saved", id: aliasIdFor(body.requestId) },
+				});
+				const saved: AliasSaveResult = { kind: "saved", id };
+				return c.json(saved);
+			} catch (error) {
+				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+		}
+		const saved: AliasSaveResult = { kind: "saved", id: current.id };
+		const changed = await persistAliasChange(db, {
+			...write,
+			id: current.id,
+			before: fieldsOf(current),
+			fields,
+			answer: saved,
+		});
+		if (changed) return c.json(saved);
+		const raced = await again();
+		if (raced !== undefined) return raced;
+		const gone: AliasSaveResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+		return c.json(gone);
+	})
+
+	// Remove a row: it is archived (it leaves the list and stops matching), never deleted. Same request-id rules as a save.
+	.post(
+		"/aliases/:id/remove",
+		requireAdmin("aliases"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", aliasRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayAlias(db, requestId, viewer, id, aliasRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const removed: AliasRemoveResult = { kind: "removed" };
+			const done = await persistAliasRemove(db, {
+				id,
+				requestId,
+				request: id,
+				viewer,
+				clock,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayAlias(db, requestId, viewer, id, aliasRemoveResultSchema);
+			// Not written: the row isn't active (never was, or already removed), unless a copy of this very press just wrote it.
+			const gone: AliasRemoveResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+			return c.json(raced ?? gone);
+		},
+	)
 
 	.get("/cards", requireAdmin("cards"), validate("query", emptyQuery), async (c) => {
 		const rows = await c

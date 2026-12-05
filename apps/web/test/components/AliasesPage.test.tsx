@@ -1,0 +1,846 @@
+import type { AliasSaveResult } from "@home-budget/core/wire";
+import { aliasesSnapshot } from "@home-budget/mocks";
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
+import { createMockDataSource } from "../../src/data/mock-data-source.ts";
+import type { MockOptions } from "../../src/data/mock-options.ts";
+import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
+import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
+import { mount } from "./render.tsx";
+
+/** The page as the admin, in a mock state. `wrap` changes what the source does. */
+async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
+	await page.viewport(390, 844);
+	const source = wrap(createMockDataSource({ as: "admin", ...options }));
+	const root = mount(<AliasesPage role="admin" source={source} />);
+	return { root, source };
+}
+const ready = async (): Promise<void> => {
+	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
+};
+const statusBox = (root: HTMLElement): HTMLElement => {
+	const found = root.querySelector<HTMLElement>(".ali-notice-box");
+	if (found === null) throw new Error("no status box");
+	return found;
+};
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".ali-row")];
+const rowTitles = (root: HTMLElement): (string | undefined)[] =>
+	rows(root).map((r) => r.querySelector("h3")?.textContent.replace(/^Match:\s*/, ""));
+const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+const addButton = () => page.getByRole("button", { name: W.add });
+const saveButton = () => page.getByRole("button", { name: /^Save alias|^Saving alias/ });
+const openAdd = async (): Promise<void> => {
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+};
+const catchesSummary = (root: HTMLElement): string =>
+	root.querySelector(".ali-catches-summary")?.textContent ?? "";
+const typed = (name: string): HTMLInputElement => {
+	const el = field(name).element();
+	if (!(el instanceof HTMLInputElement)) throw new Error(`${name} is not a text field`);
+	return el;
+};
+const chosen = (name: string): HTMLSelectElement => {
+	const el = page.getByRole("combobox", { name }).element();
+	if (!(el instanceof HTMLSelectElement)) throw new Error(`${name} is not a select`);
+	return el;
+};
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Loading, error, not for you
+
+test("loading: a status says Loading… and none of the page's cards are there", async () => {
+	const { root } = await open({ scenario: "loading" });
+	await expect.element(page.getByText("Loading…")).toBeVisible();
+	expect(root.querySelector("h2")).toBeNull();
+	expect(root.querySelector("[role=status]")).not.toBeNull();
+	await expect.element(page.getByRole("heading", { level: 1, name: W.title })).toBeVisible();
+});
+
+test("error: says it couldn't load, with Try again that reads it again", async () => {
+	let calls = 0;
+	await open({}, (source) => ({
+		...source,
+		aliasesSnapshot: () => {
+			calls += 1;
+			return calls === 1
+				? Promise.reject(new DataSourceError("Can't reach the server right now."))
+				: source.aliasesSnapshot();
+		},
+	}));
+	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	await page.getByRole("button", { name: "Try again" }).click();
+	await ready();
+	expect(calls).toBe(2);
+});
+
+test("a Member sees 'This page is for the admin' and the page never asks for its data", async () => {
+	await page.viewport(390, 844);
+	const source = createMockDataSource();
+	const read = vi.spyOn(source, "aliasesSnapshot");
+	const root = mount(<AliasesPage role="member" source={source} />);
+	await expect.element(page.getByRole("heading", { level: 1, name: W.forAdminTitle })).toBeVisible();
+	expect(read).not.toHaveBeenCalled();
+	expect(root.querySelector(".ali")).toBeNull();
+	expect(root.querySelectorAll("button, input, select")).toHaveLength(0);
+	await expect.element(page.getByRole("link", { name: W.openSpend })).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The list
+
+test("opening the page doesn't move focus: it stays where it was until a press asks for it", async () => {
+	const { root } = await open();
+	await ready();
+	await flush();
+	expect(document.activeElement).toBe(document.body);
+	expect(root.contains(document.activeElement)).toBe(false);
+});
+
+test("list: the heading, the intro, the count, and each row in Match order with every fact in words", async () => {
+	const { root } = await open();
+	await ready();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Aliases" })).toBeVisible();
+	await expect.element(page.getByText(W.intro)).toBeVisible();
+	expect(root.querySelector(".ali-count")?.textContent).toBe("7 aliases.");
+	expect(rowTitles(root)).toEqual([
+		"ATM",
+		"Crypt Card",
+		"Graveside",
+		"Graveside Fuel",
+		"Hemlock & Co",
+		"Model Rail",
+		"Ravens Roost",
+	]);
+	const crypt = rows(root).at(1);
+	expect(crypt?.textContent).toContain("Household");
+	expect(crypt?.textContent).toContain(W.cardYes);
+	const graveside = rows(root).at(2);
+	expect(graveside?.textContent).toContain("Graveside Grocer");
+	expect(graveside?.textContent).toContain("Groceries");
+	expect(graveside?.textContent).toContain("The corner grocer, in person and online.");
+	expect(graveside?.textContent).toContain("Wins 2 of 12 recent lines.");
+	expect(rows(root).at(0)?.textContent).toContain("Catches none of the recent lines.");
+	// Nothing needs fixing in the usual table.
+	expect(root.querySelector(".ali-problem-count")).toBeNull();
+	expect(root.querySelector(".ali-problems")).toBeNull();
+});
+
+test("each row's buttons name the Match, so a list of buttons can be told apart", async () => {
+	await open();
+	await ready();
+	await expect.element(page.getByRole("button", { name: "Edit Graveside", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Remove Graveside", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Edit Graveside Fuel", exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(7);
+	expect(page.getByRole("button", { name: /^Remove / }).elements()).toHaveLength(7);
+});
+
+test("empty: says there are no aliases yet and how to add one", async () => {
+	const { root } = await open({ aliases: "empty" });
+	await ready();
+	expect(root.querySelector(".ali-count")?.textContent).toBe("No aliases yet.");
+	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
+	await expect.element(page.getByText(W.emptyBody)).toBeVisible();
+	expect(root.querySelector(".ali-list")).toBeNull();
+	await expect.element(addButton()).toBeVisible();
+});
+
+test("the filter narrows the list as it is typed and says how many it shows; a filter that finds nothing says so, with a way back", async () => {
+	const { root } = await open();
+	await ready();
+	expect(field(W.filterLabel).element().getAttribute("inputmode")).toBe("search");
+	await field(W.filterLabel).fill("fuel");
+	await expect.poll(() => rows(root).length).toBe(1);
+	expect(root.querySelector(".ali-count")?.textContent).toBe("Showing 1 of 7.");
+	expect(rowTitles(root)).toEqual(["Graveside Fuel"]);
+	// The count line is the live part: a screen reader hears "Showing 1 of 7."
+	expect(root.querySelector(".ali-count")?.getAttribute("aria-live")).toBe("polite");
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	expect(rows(root)).toHaveLength(0);
+	await page.getByRole("button", { name: W.clearFilter }).click();
+	await expect.poll(() => rows(root).length).toBe(7);
+	expect(root.querySelector(".ali-count")?.textContent).toBe("7 aliases.");
+});
+
+test("problem rows: the count says how many need fixing, each row says why in words with an icon, and a filter never hides the count", async () => {
+	const { root } = await open({ aliases: "problems" });
+	await ready();
+	expect(root.querySelector(".ali-count")?.textContent).toBe("10 aliases.3 need fixing.");
+	const problem = rows(root).filter((r) => r.querySelector(".ali-problems") !== null);
+	expect(problem).toHaveLength(3);
+	for (const row of problem) {
+		expect(row.querySelector(".ali-problems-title svg[aria-hidden=true]")).not.toBeNull();
+		expect(row.querySelector(".ali-problems-title")?.textContent).toBe(W.needsFixing);
+	}
+	const texts = problem.map((r) => r.querySelector(".ali-problems ul")?.textContent);
+	expect(texts).toContain('Same words as "Ravens Roost".');
+	expect(texts).toContain("No such envelope.");
+	expect(texts.some((t) => t?.startsWith("A money movement uses the same words"))).toBe(true);
+	await field(W.filterLabel).fill("cobweb");
+	await expect.poll(() => rows(root).length).toBe(1);
+	expect(root.querySelector(".ali-count")?.textContent).toContain("3 need fixing.");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The form
+
+test("Add an alias opens the form with focus on the Match, with every field labelled and the dropdowns offering what an alias may point at", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	expect(document.activeElement).toBe(field(W.matchLabel).element());
+	for (const label of [W.matchLabel, W.merchantLabel, W.notesLabel])
+		await expect.element(field(label)).toBeVisible();
+	const envelope = page.getByRole("combobox", { name: W.envelopeLabel });
+	const owner = page.getByRole("combobox", { name: W.ownerLabel });
+	await expect.element(envelope).toBeVisible();
+	await expect.element(owner).toBeVisible();
+	const options = (el: Element): (string | null)[] =>
+		[...el.querySelectorAll("option")].map((o) => o.textContent);
+	expect(options(envelope.element())[0]).toBe("No envelope");
+	expect(options(envelope.element())).toContain("Groceries");
+	expect(options(owner.element()).slice(0, 2)).toEqual(["Not set", "Household"]);
+	expect(options(owner.element())).toContain("Gomez");
+	const check = page.getByRole("checkbox", { name: W.cardLabel });
+	await expect.element(check).toBeVisible();
+	expect(check.element().tagName).toBe("INPUT");
+	await expect.element(page.getByRole("button", { name: W.cancel })).toBeVisible();
+	expect(root.querySelector("form[aria-labelledby]")).not.toBeNull();
+});
+
+test("saving a blank form says what is wrong on the field itself (aria-invalid, linked, icon and words), with focus on the first", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "saveAlias");
+	await ready();
+	await openAdd();
+	await saveButton().click();
+	await expect.poll(() => document.activeElement).toBe(field(W.matchLabel).element());
+	for (const label of [W.matchLabel, W.merchantLabel]) {
+		const input = field(label).element();
+		expect(input.getAttribute("aria-invalid"), label).toBe("true");
+		const described = (input.getAttribute("aria-describedby") ?? "")
+			.split(" ")
+			.map((id) => document.getElementById(id));
+		expect(
+			described.some(
+				(el) =>
+					el !== null && el.querySelector("svg[aria-hidden=true]") !== null && el.textContent.length > 10,
+			),
+			label,
+		).toBe(true);
+	}
+	await expect.element(page.getByText("Enter the words the bank shows for this merchant.")).toBeVisible();
+	await expect.element(page.getByText("Enter the name to use for this merchant.")).toBeVisible();
+	expect(send).not.toHaveBeenCalled();
+	// Typing in a field clears just that field's mistake.
+	await field(W.matchLabel).fill("Cobweb");
+	await expect.poll(() => field(W.matchLabel).element().getAttribute("aria-invalid")).toBeNull();
+	expect(field(W.merchantLabel).element().getAttribute("aria-invalid")).toBe("true");
+	// Fixing the first moves focus to the next mistake on the next try.
+	await saveButton().click();
+	await expect.poll(() => document.activeElement).toBe(field(W.merchantLabel).element());
+	expect(root.querySelector(".ali-notice-box")?.textContent).toBe("");
+});
+
+test("a Match the same as another row is said on the Match, in core's words, naming that row", async () => {
+	await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("graveside");
+	await field(W.merchantLabel).fill("Graveside Anything");
+	await saveButton().click();
+	await expect.element(page.getByText(/"Graveside" already has these words/)).toBeVisible();
+	expect(document.activeElement).toBe(field(W.matchLabel).element());
+});
+
+test("a too-long note is said on the notes field", async () => {
+	await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.notesLabel).fill("n".repeat(201));
+	await saveButton().click();
+	await expect.element(page.getByText("Keep the notes to 200 characters or fewer.")).toBeVisible();
+	expect(document.activeElement).toBe(field(W.notesLabel).element());
+});
+
+test("saving a good form: 'Saved <merchant>.' in the status box with focus, the form closes and the new row is listed", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "saveAlias");
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await page.getByRole("combobox", { name: W.envelopeLabel }).selectOptions("shopping");
+	await page.getByRole("combobox", { name: W.ownerLabel }).selectOptions("gomez");
+	await page.getByRole("checkbox", { name: W.cardLabel }).click();
+	await field(W.notesLabel).fill("Monthly box");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(statusBox(root).querySelector(".hb-banner--good svg[aria-hidden=true]")).not.toBeNull();
+	expect(root.querySelector("form[aria-labelledby]:not(.ali-try form)")).toBeNull();
+	expect(root.querySelector(".ali-count")?.textContent).toBe("8 aliases.");
+	expect(rowTitles(root)).toContain("Cobweb");
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(send.mock.calls.at(0)?.at(0)).toMatchObject({
+		match: "Cobweb",
+		merchant: "Cobweb Subscription Box",
+		envelopeId: "shopping",
+		owner: "gomez",
+		cardPayment: true,
+		notes: "Monthly box",
+	});
+	const row = rows(root).find((r) => r.querySelector("h3")?.textContent.includes("Cobweb"));
+	expect(row?.textContent).toContain("Shopping");
+	expect(row?.textContent).toContain("Gomez");
+	expect(row?.textContent).toContain(W.cardYes);
+	expect(row?.textContent).toContain("Wins 1 of 12 recent lines.");
+});
+
+test("Enter in a field saves, like pressing Save alias", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(rowTitles(root)).toContain("Cobweb");
+});
+
+test("saving on its way: the button says so and ignores presses, the box says 'Saving…', and it writes once", async () => {
+	let release: (result: AliasSaveResult) => void = () => undefined;
+	const wait = vi.fn(() => new Promise<AliasSaveResult>((resolve) => (release = resolve)));
+	const { root } = await open({}, (s) => ({ ...s, saveAlias: wait }));
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect.element(page.getByRole("button", { name: W.savingLabel })).toBeVisible();
+	expect(root.querySelector(".ali-form button[aria-disabled=true]")?.textContent).toBe(W.saving);
+	expect(statusBox(root).textContent).toBe(W.workingSave);
+	// "Saving…" is a plain line, not a notice with a tone.
+	expect(statusBox(root).querySelector(".hb-banner")).toBeNull();
+	root.querySelector<HTMLButtonElement>(".ali-form button[aria-disabled=true]")?.click();
+	root.querySelector<HTMLFormElement>(".ali-form")?.requestSubmit();
+	expect(wait).toHaveBeenCalledTimes(1);
+	release({ kind: "saved", id: "alias-new-1" });
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+});
+
+test("a refusal from the server shows its words on each field it names, says nothing was saved, and puts focus on the first", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAlias: () =>
+			Promise.resolve({
+				kind: "refused",
+				errors: {
+					match: "Server words for the Match.",
+					merchant: "Server words for the name.",
+					envelope: "Server words for the envelope.",
+					owner: "Server words for the owner.",
+					notes: "Server words for the notes.",
+				},
+				first: "envelope",
+			}),
+	}));
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect.element(page.getByText(W.refusedTitle)).toBeVisible();
+	await expect.element(page.getByText(W.refusedBody)).toBeVisible();
+	expect(statusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
+	for (const word of ["Match", "name", "envelope", "owner", "notes"]) {
+		await expect.element(page.getByText(`Server words for the ${word}.`)).toBeVisible();
+	}
+	const invalid = [...root.querySelectorAll(".ali-form [aria-invalid=true]")];
+	expect(invalid).toHaveLength(5);
+	expect(document.activeElement).toBe(page.getByRole("combobox", { name: W.envelopeLabel }).element());
+	// What was typed is still there.
+	expect(typed(W.matchLabel).value).toBe("Cobweb");
+});
+
+test("a failed save says nothing changed in the status box, keeps the form and what was typed, and a retry sends the same request id", async () => {
+	let calls = 0;
+	const ids: string[] = [];
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAlias: (body) => {
+			calls += 1;
+			ids.push(body.requestId);
+			return calls === 1 ? Promise.reject(new Error("down")) : s.saveAlias(body);
+		},
+	}));
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	expect(statusBox(root).textContent).toContain(W.unreachable);
+	expect(statusBox(root).querySelector(".hb-banner--bad")).not.toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(typed(W.matchLabel).value).toBe("Cobweb");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(ids).toHaveLength(2);
+	expect(ids.at(0)).toBe(ids.at(1));
+});
+
+test("Cancel closes the form without sending anything and puts focus back on Add an alias", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "saveAlias");
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(root.querySelector(".ali-editor")).toBeNull();
+	expect(document.activeElement).toBe(addButton().element());
+	expect(send).not.toHaveBeenCalled();
+	// Opening it again starts blank.
+	await openAdd();
+	expect(typed(W.matchLabel).value).toBe("");
+});
+
+test("a Match a money movement also uses is saved with an info notice, shown before pressing Save and again after", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("to trust");
+	await field(W.merchantLabel).fill("Hobby Trust Fund");
+	await expect.element(page.getByText(W.warningsTitle)).toBeVisible();
+	const words = "A money movement uses these same words, so it wins for every line that fits both.";
+	await expect.element(page.getByText(words)).toBeVisible();
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Hobby Trust Fund.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain(words);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Editing
+
+test("Edit opens the form with the row's values and focus on the Match; saving replaces the row, and Cancel returns focus to its Edit button", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formEditHeading })).toBeVisible();
+	expect(document.activeElement).toBe(field(W.matchLabel).element());
+	expect(typed(W.matchLabel).value).toBe("Graveside");
+	expect(typed(W.merchantLabel).value).toBe("Graveside Grocer");
+	expect(chosen(W.envelopeLabel).value).toBe("groceries");
+	expect(typed(W.notesLabel).value).toBe("The corner grocer, in person and online.");
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect(document.activeElement).toBe(
+		page.getByRole("button", { name: "Edit Graveside", exact: true }).element(),
+	);
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await field(W.merchantLabel).fill("Graveside Grocery");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Graveside Grocery.")).toBeVisible();
+	expect(root.querySelector(".ali-count")?.textContent).toBe("7 aliases.");
+	expect(
+		rows(root).find((r) => r.querySelector("h3")?.textContent.endsWith("Graveside"))?.textContent,
+	).toContain("Graveside Grocery");
+});
+
+test("the catches panel: its summary is the live part, and typing the Match updates it with what each line becomes", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	const summary = root.querySelector(".ali-catches-summary");
+	expect(summary?.getAttribute("aria-live")).toBe("polite");
+	expect(root.querySelector(".ali-catches")?.getAttribute("aria-live")).toBeNull();
+	expect(summary?.textContent).toBe("Type the words to see which recent lines they catch.");
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await expect
+		.poll(() => catchesSummary(root))
+		.toBe("These words fit 1 of 12 recent lines; 1 would become Cobweb Subscription Box.");
+	// The same element, so its words are announced; the list under it is not live.
+	expect(root.querySelector(".ali-catches-summary")).toBe(summary);
+	expect(root.querySelector(".ali-catch-list")?.getAttribute("aria-live")).toBeNull();
+	const lines = [...root.querySelectorAll(".ali-catch")];
+	expect(lines).toHaveLength(1);
+	expect(lines.at(0)?.textContent).toContain("COBWEB SUBSCRIPTION BOX");
+	expect(lines.at(0)?.textContent).toContain("-$18.00");
+	expect(lines.at(0)?.textContent).toContain("Becomes Cobweb Subscription Box.");
+	// The line already read as that name today, so there is nothing to say about a change.
+	expect(lines.at(0)?.textContent).not.toContain("Today it reads as:");
+	expect(lines.at(0)?.querySelector("svg[aria-hidden=true]")).not.toBeNull();
+	await field(W.merchantLabel).fill("Cobweb Box");
+	await expect.element(page.getByText("Today it reads as: COBWEB SUBSCRIPTION BOX.")).toBeVisible();
+	expect(catchesSummary(root)).toContain("(1 read differently today)");
+	await field(W.matchLabel).fill("Nothing like it");
+	await expect.poll(() => catchesSummary(root)).toBe("These words catch none of the 12 recent lines.");
+	expect(root.querySelectorAll(".ali-catch")).toHaveLength(0);
+});
+
+test("the catches panel names the other outcomes in words: another alias wins, a tie, a money movement", async () => {
+	const { root } = await open();
+	await ready();
+	// Editing Graveside: the fuel line is Graveside Fuel's.
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await expect.poll(() => catchesSummary(root)).toContain("These words fit 3 of 12 recent lines");
+	expect(root.querySelector(".ali-catches")?.textContent).toContain("Another alias wins: Graveside Fuel.");
+	expect(root.querySelector(".ali-catches")?.textContent).toContain("Becomes Graveside Grocer.");
+	await page.getByRole("button", { name: W.cancel }).click();
+	// A new row with the same words but another merchant: neither wins.
+	await openAdd();
+	await field(W.matchLabel).fill("Graveside");
+	await field(W.merchantLabel).fill("Graveside Anything");
+	await expect
+		.element(page.getByText(/Tied with another alias for a different merchant/).first())
+		.toBeVisible();
+	// Words a money movement uses.
+	await field(W.matchLabel).fill("escrow");
+	await field(W.merchantLabel).fill("Escrow Company");
+	await expect.element(page.getByText("A money movement wins: mortgage payback.")).toBeVisible();
+});
+
+test("a long list of catches stops at 25 and says how many there were", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		aliasesSnapshot: async () => {
+			const snapshot = await source.aliasesSnapshot();
+			const lines = Array.from({ length: 30 }, (_, i) => ({
+				text: `Purchase authorized on 12/01 COBWEB SHOP ${String(i + 1)} NJ`,
+				amountCents: -1_000 - i,
+			}));
+			return { ...snapshot, lines };
+		},
+	}));
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Shop");
+	await expect.poll(() => root.querySelectorAll(".ali-catch").length).toBe(25);
+	await expect.element(page.getByText("Showing the first 25 of 30 lines.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Remove
+
+test("Remove asks first, with focus on 'No, keep it'; keeping goes back to Remove and removes nothing", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "removeAlias");
+	await ready();
+	await page.getByRole("button", { name: "Remove Graveside Fuel", exact: true }).click();
+	const group = root.querySelector("[role=group]");
+	expect(group?.getAttribute("aria-label")).toBe("Remove Graveside Fuel?");
+	await expect.element(page.getByText(/It stops matching bank lines/)).toBeVisible();
+	await expect.element(page.getByRole("button", { name: W.yesRemove })).toBeVisible();
+	expect(document.activeElement?.textContent).toBe(W.noKeep);
+	await page.getByRole("button", { name: W.noKeep }).click();
+	expect(document.activeElement).toBe(
+		page.getByRole("button", { name: "Remove Graveside Fuel", exact: true }).element(),
+	);
+	expect(root.querySelector("[role=group]")).toBeNull();
+	expect(send).not.toHaveBeenCalled();
+	expect(rows(root)).toHaveLength(7);
+});
+
+test("'Yes, remove it' archives the row: the list loses it, the status box says it no longer matches anything and takes focus", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "removeAlias");
+	await ready();
+	await page.getByRole("button", { name: "Remove Graveside Fuel", exact: true }).click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await expect.element(page.getByText("Removed Graveside Fuel.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain("It no longer matches anything.");
+	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(rowTitles(root)).not.toContain("Graveside Fuel");
+	expect(root.querySelector(".ali-count")?.textContent).toBe("6 aliases.");
+	// Graveside now wins the fuel line too: the counts were read again.
+	expect(
+		rows(root).find((r) => r.querySelector("h3")?.textContent.endsWith("Graveside"))?.textContent,
+	).toContain("Wins 3 of 12");
+});
+
+test("a removal that fails says nothing changed, keeps the row and puts focus back on its Remove button", async () => {
+	const { root } = await open({}, (s) => ({ ...s, removeAlias: () => Promise.reject(new Error("down")) }));
+	await ready();
+	await page.getByRole("button", { name: "Remove ATM", exact: true }).click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	expect(statusBox(root).textContent).toContain(W.unreachable);
+	expect(document.activeElement).toBe(
+		page.getByRole("button", { name: "Remove ATM", exact: true }).element(),
+	);
+	expect(rows(root)).toHaveLength(7);
+});
+
+test("a row that is already gone says so in the server's words, and the list is read again", async () => {
+	const { root, source } = await open();
+	await ready();
+	await source.removeAlias("alias-7", "someone-else-0001");
+	await page.getByRole("button", { name: "Remove ATM", exact: true }).click();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await expect.element(page.getByText(W.goneTitle)).toBeVisible();
+	expect(statusBox(root).textContent).toContain("That alias is already gone.");
+	expect(statusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
+	expect(rowTitles(root)).not.toContain("ATM");
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("saving a row someone removed meanwhile says it is gone, closes the form and reads the list again", async () => {
+	const { root, source } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Edit ATM", exact: true }).click();
+	await source.removeAlias("alias-7", "someone-else-0002");
+	await field(W.merchantLabel).fill("Cash Machine");
+	await saveButton().click();
+	await expect.element(page.getByText(W.goneTitle)).toBeVisible();
+	expect(root.querySelector(".ali-editor")).toBeNull();
+	expect(rowTitles(root)).not.toContain("ATM");
+});
+
+test("when the list can't be read again after a save, the rows stay with a 'may be out of date' banner and Try again reads it", async () => {
+	let reads = 0;
+	const { root } = await open({}, (s) => ({
+		...s,
+		aliasesSnapshot: () => {
+			reads += 1;
+			return reads === 2 ? Promise.reject(new Error("down")) : s.aliasesSnapshot();
+		},
+	}));
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect.element(page.getByText(W.staleTitle)).toBeVisible();
+	expect(rows(root)).toHaveLength(7);
+	await page.getByRole("button", { name: W.tryAgain }).click();
+	await expect.poll(() => rows(root).length).toBe(8);
+	expect(root.textContent).not.toContain(W.staleTitle);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Try a bank line
+
+const tryLineBox = () => field(W.tryLabel);
+const tryResult = (root: HTMLElement): string => root.querySelector(".ali-try-result")?.textContent ?? "";
+async function tryIt(text: string, moneyIn = false): Promise<void> {
+	await tryLineBox().fill(text);
+	const check = page.getByRole("checkbox", { name: W.tryMoneyIn });
+	const box = check.element();
+	if (box instanceof HTMLInputElement && box.checked !== moneyIn) await check.click();
+	await page.getByRole("button", { name: W.tryButton }).click();
+}
+
+test("try a bank line: its own card with a labelled field, a checkbox and Try it, and a status region that is there before any words", async () => {
+	const { root } = await open();
+	await ready();
+	const card = root.querySelector(".ali-try");
+	expect(card?.querySelector("h2")?.textContent).toBe(W.tryHeading);
+	await expect.element(tryLineBox()).toBeVisible();
+	await expect.element(page.getByRole("checkbox", { name: W.tryMoneyIn })).toBeVisible();
+	expect(card?.querySelector("[role=status]")?.textContent).toBe("");
+});
+
+test("try a bank line: an alias says the merchant, the alias, the envelope and owner", async () => {
+	const { root } = await open();
+	await ready();
+	await tryIt("Purchase authorized on 12/03 RAVENS ROOST NJ");
+	await expect.poll(() => tryResult(root)).toContain(`The Raven's Roost, from the alias "Ravens Roost".`);
+	expect(tryResult(root)).toContain("Envelope: Eating out. Owner: Not set.");
+	expect(tryResult(root)).not.toContain(W.tryCardPayment);
+	await tryIt("Crypt Card payment thank you");
+	await expect.poll(() => tryResult(root)).toContain("Owner: Household.");
+	expect(tryResult(root)).toContain(W.tryCardPayment);
+});
+
+test("try a bank line: a money movement, which way the money went matters, and no alias fits says what reconcile would call it", async () => {
+	const { root } = await open();
+	await ready();
+	await tryIt("Online transfer to mortgage escrow");
+	await expect.poll(() => tryResult(root)).toContain("A money movement: mortgage payback.");
+	// A movement has no envelope or owner of its own to report.
+	expect(tryResult(root)).not.toContain("Envelope:");
+	await tryIt("Online transfer to mortgage escrow", true);
+	await expect.poll(() => tryResult(root)).not.toContain("mortgage payback");
+	await tryIt("Zzz Unknown Shop");
+	await expect.poll(() => tryResult(root)).toContain("No alias fits. Reconcile would name it");
+});
+
+test("try a bank line: an empty line says what to do, and two aliases that tie say so", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		aliasesSnapshot: async () => {
+			const snapshot = await source.aliasesSnapshot();
+			return {
+				...snapshot,
+				aliases: [
+					{ id: "alias-a", match: "Cobweb", merchant: "Cobweb Box", notes: "" },
+					{ id: "alias-b", match: "Boxset", merchant: "Boxset Hub", notes: "" },
+				],
+			};
+		},
+	}));
+	await ready();
+	await page.getByRole("button", { name: W.tryButton }).click();
+	await expect.poll(() => tryResult(root)).toBe("Paste a bank line to see what the aliases make of it.");
+	await tryIt("COBWEB BOXSET NJ");
+	await expect.poll(() => tryResult(root)).toContain("Two aliases tie for different merchants");
+});
+
+test("try a bank line: the answer follows the table after a save, and Enter in the field presses Try it", async () => {
+	const { root } = await open();
+	await ready();
+	await tryLineBox().fill("Purchase authorized on 12/04 COBWEB SUBSCRIPTION BOX NJ");
+	await userEvent.keyboard("{Enter}");
+	await expect.poll(() => tryResult(root)).toContain("No alias fits.");
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(tryResult(root)).toContain("Cobweb Subscription Box, from the alias");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Accessibility rules
+
+const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
+	["the list", {}, () => Promise.resolve()],
+	["no aliases", { aliases: "empty" }, () => Promise.resolve()],
+	["problem rows", { aliases: "problems" }, () => Promise.resolve()],
+	[
+		"the add form",
+		{},
+		async () => {
+			await addButton().click();
+			await field(W.matchLabel).fill("Graveside");
+		},
+	],
+	[
+		"a remove question",
+		{},
+		async () => {
+			await page.getByRole("button", { name: "Remove ATM", exact: true }).click();
+		},
+	],
+];
+
+test("every control is at least 44px by 44px at a phone and a desktop width, in every state", async () => {
+	for (const [width, height] of [
+		[390, 844],
+		[1280, 900],
+	] as const) {
+		for (const [name, options, steps] of STATES) {
+			await page.viewport(width, height);
+			const root = mount(
+				<AliasesPage role="admin" source={createMockDataSource({ as: "admin", ...options })} />,
+			);
+			await ready();
+			await steps(root);
+			await flush();
+			const controls = root.querySelectorAll("button, input:not([type=checkbox]), select");
+			expect(controls.length, name).toBeGreaterThan(0);
+			for (const el of controls) {
+				const box = el.getBoundingClientRect();
+				const label = `${name} at ${String(width)}: ${el.tagName}: ${el.textContent}`;
+				expect(box.height, label).toBeGreaterThanOrEqual(44);
+				expect(box.width, label).toBeGreaterThanOrEqual(44);
+			}
+			// A checkbox is a 44px target too: the real input covers its whole choice.
+			for (const el of root.querySelectorAll("input[type=checkbox]")) {
+				const box = el.getBoundingClientRect();
+				expect(box.height, `${name}: checkbox`).toBeGreaterThanOrEqual(44);
+				expect(box.width, `${name}: checkbox`).toBeGreaterThanOrEqual(44);
+			}
+			root.remove();
+		}
+	}
+});
+
+test("native controls with visible labels: no div buttons, every control has a label, no animation or transition anywhere", async () => {
+	for (const [name, options, steps] of STATES) {
+		await page.viewport(390, 844);
+		const root = mount(
+			<AliasesPage role="admin" source={createMockDataSource({ as: "admin", ...options })} />,
+		);
+		await ready();
+		await steps(root);
+		await flush();
+		expect(root.querySelectorAll("[role=button], [onclick]"), name).toHaveLength(0);
+		for (const input of root.querySelectorAll("input, select")) {
+			expect(
+				root.querySelector(`label[for="${input.id}"]`)?.textContent || input.closest("label")?.textContent,
+				name,
+			).toBeTruthy();
+			expect(input.getAttribute("aria-label"), name).toBeNull();
+		}
+		for (const el of root.querySelectorAll("*")) {
+			const style = getComputedStyle(el);
+			expect(style.animationName, name).toBe("none");
+			expect(Number.parseFloat(style.transitionDuration), name).toBe(0);
+		}
+		// Headings go down one level at a time.
+		const levels = [...document.querySelectorAll("h1, h2, h3, h4")].map((h) => Number(h.tagName.slice(1)));
+		for (const [i, level] of levels.entries()) {
+			if (i > 0)
+				expect(level - (levels.at(i - 1) ?? 0), `${name}: ${levels.join(",")}`).toBeLessThanOrEqual(1);
+		}
+		root.remove();
+	}
+});
+
+test("a phone needs no sideways scrolling, also at 200% text, with the form open", async () => {
+	for (const fontSize of ["16px", "32px"]) {
+		document.documentElement.style.fontSize = fontSize;
+		try {
+			for (const [name, options, steps] of STATES) {
+				await page.viewport(390, 844);
+				const root = mount(
+					<AliasesPage role="admin" source={createMockDataSource({ as: "admin", ...options })} />,
+				);
+				await ready();
+				await steps(root);
+				await flush();
+				expect(document.documentElement.scrollWidth, `${name} at ${fontSize}`).toBeLessThanOrEqual(
+					document.documentElement.clientWidth,
+				);
+				root.remove();
+			}
+		} finally {
+			document.documentElement.style.fontSize = "";
+		}
+	}
+});
+
+test("words before colour: each outcome, problem and notice has an icon and words", async () => {
+	const { root } = await open({ aliases: "problems" });
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Graveside");
+	await field(W.merchantLabel).fill("Graveside Grocer");
+	await expect.poll(() => root.querySelectorAll(".ali-catch").length).toBeGreaterThan(0);
+	for (const item of root.querySelectorAll(".ali-catch-outcome")) {
+		expect(item.querySelector("svg[aria-hidden=true]")).not.toBeNull();
+		expect(item.textContent.length).toBeGreaterThan(10);
+	}
+	expect(root.querySelector(".ali-problem-count svg[aria-hidden=true]")).not.toBeNull();
+});
+
+test("the data is not touched on the mock when the form is only looked at: opening, typing and cancelling write nothing", async () => {
+	const { source } = await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await page.getByRole("button", { name: W.cancel }).click();
+	expect((await source.aliasesSnapshot()).aliases).toEqual(aliasesSnapshot("list").aliases);
+});

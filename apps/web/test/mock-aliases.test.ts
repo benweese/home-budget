@@ -1,0 +1,248 @@
+import { aliasFormCheck, aliasesPage } from "@home-budget/core";
+import { aliasSaveResultSchema, aliasesSnapshotSchema, ALIAS_GONE_WORDS } from "@home-budget/core/wire";
+import { aliasesSnapshot } from "@home-budget/mocks";
+import { describe, expect, it } from "vitest";
+import { createMockDataSource } from "../src/data/mock-data-source.ts";
+import { mockOptionsFromSearch } from "../src/data/mock-options.ts";
+
+// The mock's Aliases table. The API source answers the same shapes; its own tests (fake fetch) are in api-data-source.test.ts.
+// The real Worker isn't part of the shared contract yet, so these run on the mock only.
+
+const admin = (aliases?: "list" | "empty" | "problems") =>
+	createMockDataSource({ as: "admin", ...(aliases === undefined ? {} : { aliases }) });
+
+const NEW = {
+	match: "Cobweb",
+	merchant: "Cobweb Subscription Box",
+	cardPayment: false,
+	notes: "",
+	requestId: "request-0001",
+} as const;
+
+describe("reading", () => {
+	it("starts with the usual table, which the wire schema accepts, and a fresh copy each time", async () => {
+		const source = admin();
+		const snapshot = await source.aliasesSnapshot();
+		expect(aliasesSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot).toEqual(aliasesSnapshot("list"));
+		expect(await source.aliasesSnapshot()).toEqual(snapshot);
+	});
+
+	it.each(["list", "empty", "problems"] as const)("?aliases=%s starts that table", async (name) => {
+		const options = mockOptionsFromSearch(`?aliases=${name}`, true);
+		expect(options.aliases).toBe(name);
+		expect(await createMockDataSource({ as: "admin", ...options }).aliasesSnapshot()).toEqual(
+			aliasesSnapshot(name),
+		);
+	});
+
+	it("the switch is ignored when mock mode is off or the word is unknown", () => {
+		expect(mockOptionsFromSearch("?aliases=empty", false)).toEqual({});
+		expect(mockOptionsFromSearch("?aliases=nonsense", true)).toEqual({});
+	});
+
+	it("a Member's calls reject 403 and the error scenario rejects with its words", async () => {
+		const member = createMockDataSource({ as: "member" });
+		for (const call of [
+			() => member.aliasesSnapshot(),
+			() => member.saveAlias(NEW),
+			() => member.removeAlias("alias-1", "request-0002"),
+		]) {
+			await expect(call()).rejects.toMatchObject({ name: "DataSourceError", status: 403 });
+		}
+		const down = createMockDataSource({ as: "admin", scenario: "error" });
+		await expect(down.aliasesSnapshot()).rejects.toThrow("Can't reach the server right now.");
+		await expect(down.saveAlias(NEW)).rejects.toThrow("Can't reach the server right now.");
+		await expect(down.removeAlias("alias-1", "request-0003")).rejects.toThrow(
+			"Can't reach the server right now.",
+		);
+	});
+});
+
+describe("saving", () => {
+	it("a new row gets a new id, shows on the next read, and the snapshot's lines stay as seeded", async () => {
+		const source = admin();
+		const before = await source.aliasesSnapshot();
+		const result = await source.saveAlias(NEW);
+		expect(aliasSaveResultSchema.safeParse(result).success).toBe(true);
+		expect(result).toEqual({ kind: "saved", id: "alias-new-1" });
+		const after = await source.aliasesSnapshot();
+		expect(after.aliases).toHaveLength(before.aliases.length + 1);
+		expect(after.aliases.at(-1)).toEqual({
+			id: "alias-new-1",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			cardPayment: false,
+			notes: "",
+		});
+		expect(after.lines).toEqual(before.lines);
+		const second = await source.saveAlias({
+			...NEW,
+			match: "Hearse",
+			merchant: "Hearse Rental",
+			requestId: "request-0004",
+		});
+		expect(second).toEqual({ kind: "saved", id: "alias-new-2" });
+	});
+
+	it("keeps the envelope, owner and card payment, trimmed, and the page reads the new row", async () => {
+		const source = admin();
+		await source.saveAlias({
+			requestId: "request-0005",
+			match: "  Cobweb  ",
+			merchant: " Cobweb Subscription Box ",
+			envelopeId: "shopping",
+			owner: "gomez",
+			cardPayment: true,
+			notes: " monthly ",
+		});
+		const snapshot = await source.aliasesSnapshot();
+		expect(snapshot.aliases.at(-1)).toEqual({
+			id: "alias-new-1",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			envelopeId: "shopping",
+			owner: "gomez",
+			cardPayment: true,
+			notes: "monthly",
+		});
+		const row = aliasesPage(snapshot).rows.find((r) => r.id === "alias-new-1");
+		expect(row).toMatchObject({ envelopeLabel: "Shopping", ownerLabel: "Gomez", cardPayment: true });
+	});
+
+	it("the same request id is the same answer and writes once", async () => {
+		const source = admin();
+		const first = await source.saveAlias(NEW);
+		const again = await source.saveAlias(NEW);
+		expect(again).toEqual(first);
+		expect((await source.aliasesSnapshot()).aliases.filter((a) => a.match === "Cobweb")).toHaveLength(1);
+	});
+
+	it("an edit doesn't use up a new id: the next new row is the next number", async () => {
+		const source = admin();
+		await source.saveAlias({
+			...NEW,
+			id: "alias-1",
+			match: "Graveside",
+			merchant: "Graveside Grocery",
+			requestId: "request-0020",
+		});
+		expect(await source.saveAlias({ ...NEW, requestId: "request-0021" })).toEqual({
+			kind: "saved",
+			id: "alias-new-1",
+		});
+	});
+
+	it("an edit keeps the row's id and replaces the row in place", async () => {
+		const source = admin();
+		const before = await source.aliasesSnapshot();
+		const old = before.aliases.find((a) => a.id === "alias-1");
+		expect(old).toBeDefined();
+		const result = await source.saveAlias({
+			requestId: "request-0006",
+			id: "alias-1",
+			match: "Graveside",
+			merchant: "Graveside Grocery",
+			cardPayment: false,
+			notes: "changed",
+		});
+		expect(result).toEqual({ kind: "saved", id: "alias-1" });
+		const after = await source.aliasesSnapshot();
+		expect(after.aliases).toHaveLength(before.aliases.length);
+		expect(after.aliases.find((a) => a.id === "alias-1")).toEqual({
+			id: "alias-1",
+			match: "Graveside",
+			merchant: "Graveside Grocery",
+			cardPayment: false,
+			notes: "changed",
+		});
+	});
+
+	it("a form that isn't good is refused with core's own words, per field, and writes nothing", async () => {
+		const source = admin();
+		const snapshot = await source.aliasesSnapshot();
+		const body = {
+			...NEW,
+			match: "",
+			merchant: "",
+			envelopeId: "nonesuch",
+			owner: "nobody",
+			requestId: "request-0007",
+		};
+		const result = await source.saveAlias(body);
+		const expected = aliasFormCheck(snapshot, {
+			match: "",
+			merchant: "",
+			envelopeId: "nonesuch",
+			owner: "nobody",
+			cardPayment: false,
+			notes: "",
+		});
+		if (expected.ok || result.kind !== "refused") throw new Error("should be refused");
+		expect(result.errors).toEqual(expected.errors);
+		expect(result.first).toBe("match");
+		expect(Object.keys(result.errors).sort()).toEqual(["envelope", "match", "merchant", "owner"]);
+		expect(await source.aliasesSnapshot()).toEqual(snapshot);
+		// A refusal isn't kept: the same id can be pressed again once the form is right.
+		expect(await source.saveAlias({ ...NEW, requestId: "request-0007" })).toMatchObject({ kind: "saved" });
+	});
+
+	it("the same words as another row are refused on the Match", async () => {
+		const result = await admin().saveAlias({ ...NEW, match: "graveside", requestId: "request-0008" });
+		expect(result).toMatchObject({ kind: "refused", first: "match" });
+	});
+
+	it("an edit of a row that isn't there is gone, in words, and writes nothing", async () => {
+		const source = admin();
+		const before = await source.aliasesSnapshot();
+		const result = await source.saveAlias({ ...NEW, id: "alias-404", requestId: "request-0009" });
+		expect(result).toEqual({ kind: "gone", message: ALIAS_GONE_WORDS });
+		expect(await source.aliasesSnapshot()).toEqual(before);
+	});
+});
+
+describe("removing", () => {
+	it("archives the row: it leaves the next read, and is kept for the record", async () => {
+		const source = admin();
+		const before = await source.aliasesSnapshot();
+		expect(await source.removeAlias("alias-2", "request-0010")).toEqual({ kind: "removed" });
+		const after = await source.aliasesSnapshot();
+		expect(after.aliases.map((a) => a.id)).toEqual(
+			before.aliases.filter((a) => a.id !== "alias-2").map((a) => a.id),
+		);
+		expect(source.archivedAliases().map((a) => a.id)).toEqual(["alias-2"]);
+	});
+
+	it("the same request id answers the same and removes once; another id finds the row gone", async () => {
+		const source = admin();
+		await source.removeAlias("alias-2", "request-0011");
+		expect(await source.removeAlias("alias-2", "request-0011")).toEqual({ kind: "removed" });
+		expect(await source.removeAlias("alias-2", "request-0012")).toEqual({
+			kind: "gone",
+			message: ALIAS_GONE_WORDS,
+		});
+		expect(source.archivedAliases()).toHaveLength(1);
+	});
+
+	it("a removed row can be saved again as a new row, and an edit of it is gone", async () => {
+		const source = admin();
+		await source.removeAlias("alias-1", "request-0013");
+		expect(
+			await source.saveAlias({
+				...NEW,
+				match: "Graveside",
+				merchant: "Graveside Grocer",
+				requestId: "request-0014",
+			}),
+		).toMatchObject({ kind: "saved" });
+		expect(
+			await source.saveAlias({
+				...NEW,
+				id: "alias-1",
+				match: "Graveside",
+				merchant: "Graveside Grocer",
+				requestId: "request-0015",
+			}),
+		).toMatchObject({ kind: "gone" });
+	});
+});

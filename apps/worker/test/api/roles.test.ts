@@ -40,11 +40,10 @@ describe("the route table lists every route, and only real ones", () => {
 				action,
 			).toBe(true);
 		}
-		// The six things the plan names, each with a guarded write path too.
+		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts).
 		for (const action of [
 			"settings",
 			"recurring",
-			"aliases",
 			"cards",
 			"simplefin",
 			"unlock",
