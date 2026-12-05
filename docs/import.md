@@ -54,6 +54,13 @@ Transfers (the trust, savings, the mortgage) are read through the Accounts tab a
 movement rows. Where there are none, a bank line for a transfer loads as an ordinary merchant, and the report says so:
 fill those in and run the import again.
 
+**Money movement rows come from the household file only, and the app holds none of its own** (MR-134). Reconcile reads the
+Money movements table on every pull, so a fresh production database behaves like the Sheet only if it was loaded with the
+rows. `household.example.json` carries the whole rule set as rows (mortgage borrow and payback, trust and hobby, savings,
+the overdraft cases, the family loan, an allowance): copy it, change the words to the household's own, and the import loads
+them. With no rows at all nothing is read as a money movement. A Match may be a note's `#tag` (`#cousin`): a Venmo charge
+tagged that way, going out, is a family loan payback.
+
 ## Steps
 
 1. **Download the spreadsheet as Excel.** In the spreadsheet, choose **File > Download > Microsoft Excel (.xlsx)**.

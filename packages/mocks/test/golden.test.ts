@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	entryMovement,
+	movementName,
+	type MovementRow,
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
@@ -1504,6 +1507,33 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			);
 		},
 	);
+});
+
+describe("Reconcile reads the Money movements table", () => {
+	// The Addams table plus a tag row for a cousin's loan (a Match may be typed as a tag).
+	const withTag: readonly MovementRow[] = [
+		...movementRows,
+		{ match: "#cousin", moneyOut: "family loan payback" },
+	];
+	const line = (text: string, cents: number, rows: readonly MovementRow[] = withTag) =>
+		matchLine(text, cents, aliases, rows, bankLineWords);
+
+	rule("MR-134", "the rows decide, by direction; a #tag is a word; no rows, no movement", () => {
+		expect(line("Fester loan", 2_500)).toMatchObject({ movement: "family loan in" });
+		expect(line("Fester loan", -2_500)).toMatchObject({ movement: "family loan payback" });
+		const venmo = { note: "Venmo - birthday #cousin", amountCents: -2_000 };
+		expect(entryMovement(venmo, withTag)).toBe("family loan payback");
+		expect(movementName("family loan payback")).toBe("Family loan payback");
+		expect(entryMovement({ ...venmo, amountCents: 2_000 }, withTag)).toBeUndefined();
+		expect(entryMovement({ ...venmo, note: "Venmo - birthday #cousins" }, withTag)).toBeUndefined();
+		expect(
+			entryMovement(
+				venmo,
+				withTag.filter((row) => row.match !== "#cousin"),
+			),
+		).toBeUndefined();
+		expect(line("Fester loan", -2_500, []).kind).toBe("merchant");
+	});
 });
 
 describe("money rules guard", () => {

@@ -805,6 +805,7 @@ export function buildImportPlan(input: PlanInput): ImportPlan {
 				const resolution = resolveMerchant(stripNoteTags(cell.note), aliasCoreOk, movements, {
 					amountCents: cents,
 					words,
+					note: cell.note,
 					...(household.mortgageWords ? { mortgageWords: household.mortgageWords } : {}),
 				});
 				const alias = resolution.resolved ? resolution.alias : undefined;
