@@ -3,7 +3,8 @@ import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
-import { EntryButton } from "./EntryButton.tsx";
+import { placeProps } from "../../move/drag-move.ts";
+import { EntryButton, type EntryMover } from "./EntryButton.tsx";
 
 export interface DayColumnProps {
 	day: LedgerDay;
@@ -15,16 +16,32 @@ export interface DayColumnProps {
 	onOpenEntry?: ((entry: LedgerEntryView) => void) | undefined;
 	/** The entry whose form is open: it gets the brand outline. */
 	openEntryId?: string | undefined;
+	/** Moving entries between days: drag onto this day, or Shift and an arrow on an entry. Without it, nothing moves. */
+	mover?: (EntryMover & { readonly onDrop: (entryId: string, dayKey: IsoDate) => void }) | undefined;
 }
 
 /** One day: its date, tags, end-of-day balance with words, In and Out, the entries and its own Add button. */
-export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId }: DayColumnProps) {
+export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover }: DayColumnProps) {
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);
 	const tone = day.end?.tone ?? "ok";
+	// A day takes a dragged entry unless it is locked (no Add either), or the entry is already in it.
+	const place =
+		mover === undefined || mover.off
+			? undefined
+			: placeProps(
+					mover.drag,
+					day.key,
+					(held) => day.add.available && !day.entries.some((e) => e.id === held),
+					(held) => {
+						mover.onDrop(held, day.key);
+					},
+				);
+	const dropping = mover !== undefined && mover.drag.over.value === day.key;
 	return (
 		<section
-			class={`ledger-day ledger-day--bar-${day.bar}${day.isToday ? " ledger-day--today" : ""}${focused ? " ledger-day--focus" : ""}`}
+			{...place}
+			class={`ledger-day ledger-day--bar-${day.bar}${day.isToday ? " ledger-day--today" : ""}${focused ? " ledger-day--focus" : ""}${dropping ? " ledger-day--drop" : ""}`}
 			aria-labelledby={labelledBy}
 			aria-current={day.isToday ? "date" : undefined}
 		>
@@ -78,7 +95,13 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId }: Day
 			</div>
 			<ul class="ledger-entries">
 				{day.entries.map((entry) => (
-					<EntryButton key={entry.id} entry={entry} onOpen={onOpenEntry} open={entry.id === openEntryId} />
+					<EntryButton
+						key={entry.id}
+						entry={entry}
+						onOpen={onOpenEntry}
+						open={entry.id === openEntryId}
+						mover={mover}
+					/>
 				))}
 			</ul>
 			{day.emptyText !== "" && <p class="ledger-empty">{day.emptyText}</p>}

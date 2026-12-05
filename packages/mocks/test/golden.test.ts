@@ -39,6 +39,7 @@ import {
 	ledgerEditCheck,
 	ledgerEditForm,
 	ledgerPrivateCheck,
+	ledgerMoveCheck,
 	ledgerRemoveCheck,
 	ledgerBalance,
 	ledgerDangerJump,
@@ -1123,7 +1124,7 @@ describe("the Aliases page (MR-118)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-117)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -1517,6 +1518,35 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			const grocer = ledgerRemoveCheck(gomez, idOf(gomez, "Graveside Grocer", "2026-11-30"));
 			expect(!grocer.ok && grocer.message).toBe(
 				"That one is locked: the bank confirmed it, so it can't be removed.",
+			);
+		},
+	);
+
+	rule(
+		"MR-119",
+		"a transaction that isn't locked moves to another day with only its day changed; a locked day, a locked entry and someone else's Private one say why not",
+		() => {
+			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+			const moved = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-04" }, demoNow);
+			expect(moved.ok && moved.plan.confirmation).toBe("Moved Lurch Hardware to Fri Dec 4.");
+			expect(moved.ok && moved.plan.write).toMatchObject({
+				date: "2026-12-04",
+				status: "charged",
+				amountCents: -3_210,
+			});
+			const same = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-03" }, demoNow);
+			expect(same).toEqual({ ok: false, kind: "same" });
+			const locked = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-01" }, demoNow);
+			expect(!locked.ok && locked.kind === "refused" && locked.message).toBe(
+				"Not moved. Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
+			);
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
+			const confirmed = ledgerMoveCheck(gomez, { entryId: grocer, toDate: "2026-12-04" }, demoNow);
+			expect(!confirmed.ok && confirmed.kind === "refused" && confirmed.message).toContain("is locked");
+			const gift = idOf(morticia, "Birthday present for Gomez", "2026-12-04");
+			const hers = ledgerMoveCheck(gomez, { entryId: gift, toDate: "2026-12-07" }, demoNow);
+			expect(!hers.ok && hers.kind === "refused" && hers.message).toBe(
+				"Not moved. That one is Private. Only Morticia can change it.",
 			);
 		},
 	);

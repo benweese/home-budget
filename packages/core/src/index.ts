@@ -615,3 +615,12 @@ export {
 	type LedgerRemovePlan,
 	type LedgerRemoveResult,
 } from "./ledger-edit.ts";
+export {
+	ledgerCanMove,
+	ledgerMoveCheck,
+	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_SHORTCUTS,
+	NOT_MOVED,
+	type LedgerMoveRequest,
+	type LedgerMoveResult,
+} from "./ledger-move.ts";

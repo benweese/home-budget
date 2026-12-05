@@ -113,7 +113,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
   The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
-- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`; MR-107 to MR-117; ADR 0016's pattern):
+- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`, `ledger-move.ts`; MR-107 to MR-117 and MR-119; ADR 0016's pattern):
   `ledgerView(snapshot, now, focusDate?)` is the page as words: header (checking today, lowest day ahead), Open total, the
   danger list and its button tone, five day columns (weekends and a bank holiday fold into the next bank day; each column
   has tags, In/Out, an end-of-day balance with tone and words, entries with marks, a lock, and an Add button with its
