@@ -18,6 +18,7 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
@@ -59,6 +60,7 @@ import type {
 	AliasesSnapshot,
 	DashboardSnapshot,
 	LedgerSnapshot,
+	MovableWidgetId,
 	MoveResult,
 	SettingsSnapshot,
 	ReconcileSnapshot,
@@ -220,7 +222,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 	};
 	const client = hc<AppType>(base, { fetch: sendWithLogin });
 	/** A POST with a JSON body, for the routes the typed client doesn't know yet. */
-	const sendJson = (url: string, body: unknown, method = "POST"): Promise<Response> =>
+	const sendJson = (url: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<Response> =>
 		sendWithLogin(url, {
 			method,
 			headers: { "Content-Type": "application/json" },
@@ -531,6 +533,13 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					settingRemoveResultSchema,
 				),
 			),
+		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
+			call(async () => {
+				await parsed(
+					await sendJson(`${base}/api/dashboard/layout`, { order }, "PUT"),
+					dashboardOrderResultSchema,
+				);
+			}),
 
 		now: (): Date => {
 			if (override !== undefined) return override;

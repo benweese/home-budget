@@ -8,6 +8,7 @@ import {
 	applyLedgerWrite,
 	canUndo,
 	checkUndo,
+	cleanDashboardOrder,
 	dashboardAddCharge,
 	dateInZone,
 	HOUSEHOLD,
@@ -39,6 +40,7 @@ import {
 	type LedgerEntryFacts,
 	type LedgerEntryState,
 	type LedgerSnapshot,
+	type MovableWidgetId,
 	type MoveResult,
 	type ReconcileAction,
 	type ReconcileActionPlan,
@@ -347,7 +349,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
-	const readDashboard = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
+	/** The signed-in person's own order of the dashboard's cards, in memory (none = the app's own order). */
+	let dashboardOrder: readonly MovableWidgetId[] = [];
+
+	const readDashboard = (): DashboardSnapshot => ({
+		...shiftDashboardFacts(withDashboardFacts(read()), days),
+		...(dashboardOrder.length === 0 ? {} : { dashboardOrder }),
+	});
 
 	/** Keeps what a write plan says to add, so the next read of either page shows it. */
 	const record = (plan: AddPlan, privateBy?: string): string => {
@@ -529,6 +537,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
+		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> => {
+			if (broken) return unreachable();
+			dashboardOrder = cleanDashboardOrder(order);
+			return Promise.resolve();
+		},
 		ledgerSnapshot: () => (broken ? unreachable() : Promise.resolve(readLedger())),
 		addTransaction: (request: AddTransactionRequest): Promise<AddTransactionResult> => {
 			if (broken) return unreachable();

@@ -372,6 +372,42 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
+		name: "dashboard: Rearrange the cards, bars and buttons showing",
+		path: DASH,
+		forced: true,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: a card moved with its button, Moved and Back to the usual order on",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
+			(p) =>
+				p
+					.getByText(/^Moved Balance chart up\./)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: a card moved with Shift and an arrow",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
+			(p) => p.keyboard.press("Shift+ArrowUp"),
+			(p) =>
+				p
+					.getByText(/^Moved Add a charge up\./)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "dashboard: Show the numbers open (below zero)",
 		path: `${DASH}&mock=bad`,
 		run: onDash((p) => p.getByText("Show the numbers").click()),

@@ -60,6 +60,14 @@ describe("the keys", () => {
 		expect(stepOfKey(key("ArrowRight", { shiftKey: true }))).toBe(1);
 	});
 
+	it("reads Shift with the up or down arrow as back or forward for a column", () => {
+		expect(stepOfKey(key("ArrowUp", { shiftKey: true }), "vertical")).toBe(-1);
+		expect(stepOfKey(key("ArrowDown", { shiftKey: true }), "vertical")).toBe(1);
+		expect(stepOfKey(key("ArrowLeft", { shiftKey: true }), "vertical")).toBeUndefined();
+		expect(stepOfKey(key("ArrowDown"), "vertical")).toBeUndefined();
+		expect(stepOfKey(key("ArrowDown", { shiftKey: true, altKey: true }), "vertical")).toBeUndefined();
+	});
+
 	it("leaves a bare arrow, other keys and other modifiers alone", () => {
 		expect(stepOfKey(key("ArrowLeft"))).toBeUndefined();
 		expect(stepOfKey(key("ArrowUp", { shiftKey: true }))).toBeUndefined();

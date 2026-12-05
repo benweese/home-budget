@@ -1,8 +1,8 @@
 {
-  "id": "0f30575e-4dd7-4e92-af2c-997ff0a9e18c",
-  "prevId": "24171295-c853-4e7b-84aa-a33909417a5a",
   "version": "6",
   "dialect": "sqlite",
+  "id": "43bd01da-eb01-4db6-a654-2614442210b1",
+  "prevId": "24171295-c853-4e7b-84aa-a33909417a5a",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -85,16 +85,16 @@
           "columns": [
             "role"
           ],
-          "where": "\"accounts\".\"archived_at\" IS NULL",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"accounts\".\"archived_at\" IS NULL"
         },
         "accounts_last4_active": {
           "name": "accounts_last4_active",
           "columns": [
             "last4"
           ],
-          "where": "\"accounts\".\"archived_at\" IS NULL",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"accounts\".\"archived_at\" IS NULL"
         }
       },
       "foreignKeys": {},
@@ -205,15 +205,15 @@
         "aliases_envelope_id_envelopes_id_fk": {
           "name": "aliases_envelope_id_envelopes_id_fk",
           "tableFrom": "aliases",
+          "tableTo": "envelopes",
           "columnsFrom": [
             "envelope_id"
           ],
-          "tableTo": "envelopes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -328,28 +328,28 @@
         "audit_log_actor_id_people_id_fk": {
           "name": "audit_log_actor_id_people_id_fk",
           "tableFrom": "audit_log",
+          "tableTo": "people",
           "columnsFrom": [
             "actor_id"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "audit_log_run_id_reconcile_runs_id_fk": {
           "name": "audit_log_run_id_reconcile_runs_id_fk",
           "tableFrom": "audit_log",
+          "tableTo": "reconcile_runs",
           "columnsFrom": [
             "run_id"
           ],
-          "tableTo": "reconcile_runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -439,15 +439,15 @@
         "cards_owner_people_id_fk": {
           "name": "cards_owner_people_id_fk",
           "tableFrom": "cards",
+          "tableTo": "people",
           "columnsFrom": [
             "owner"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -652,41 +652,41 @@
         "entries_recurring_id_recurring_id_fk": {
           "name": "entries_recurring_id_recurring_id_fk",
           "tableFrom": "entries",
+          "tableTo": "recurring",
           "columnsFrom": [
             "recurring_id"
           ],
-          "tableTo": "recurring",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "entries_created_by_people_id_fk": {
           "name": "entries_created_by_people_id_fk",
           "tableFrom": "entries",
+          "tableTo": "people",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "entries_private_by_people_id_fk": {
           "name": "entries_private_by_people_id_fk",
           "tableFrom": "entries",
+          "tableTo": "people",
           "columnsFrom": [
             "private_by"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -791,28 +791,28 @@
         "entry_parts_entry_id_entries_id_fk": {
           "name": "entry_parts_entry_id_entries_id_fk",
           "tableFrom": "entry_parts",
+          "tableTo": "entries",
           "columnsFrom": [
             "entry_id"
           ],
-          "tableTo": "entries",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "entry_parts_envelope_id_envelopes_id_fk": {
           "name": "entry_parts_envelope_id_envelopes_id_fk",
           "tableFrom": "entry_parts",
+          "tableTo": "envelopes",
           "columnsFrom": [
             "envelope_id"
           ],
-          "tableTo": "envelopes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -916,41 +916,41 @@
         "envelope_moves_from_envelope_id_envelopes_id_fk": {
           "name": "envelope_moves_from_envelope_id_envelopes_id_fk",
           "tableFrom": "envelope_moves",
+          "tableTo": "envelopes",
           "columnsFrom": [
             "from_envelope_id"
           ],
-          "tableTo": "envelopes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "envelope_moves_to_envelope_id_envelopes_id_fk": {
           "name": "envelope_moves_to_envelope_id_envelopes_id_fk",
           "tableFrom": "envelope_moves",
+          "tableTo": "envelopes",
           "columnsFrom": [
             "to_envelope_id"
           ],
-          "tableTo": "envelopes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "envelope_moves_by_person_id_people_id_fk": {
           "name": "envelope_moves_by_person_id_people_id_fk",
           "tableFrom": "envelope_moves",
+          "tableTo": "people",
           "columnsFrom": [
             "by_person_id"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1008,15 +1008,15 @@
         "envelope_weekly_amounts_envelope_id_envelopes_id_fk": {
           "name": "envelope_weekly_amounts_envelope_id_envelopes_id_fk",
           "tableFrom": "envelope_weekly_amounts",
+          "tableTo": "envelopes",
           "columnsFrom": [
             "envelope_id"
           ],
-          "tableTo": "envelopes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1157,15 +1157,15 @@
         "envelopes_created_by_people_id_fk": {
           "name": "envelopes_created_by_people_id_fk",
           "tableFrom": "envelopes",
+          "tableTo": "people",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1345,15 +1345,15 @@
         "ledger_work_actor_id_people_id_fk": {
           "name": "ledger_work_actor_id_people_id_fk",
           "tableFrom": "ledger_work",
+          "tableTo": "people",
           "columnsFrom": [
             "actor_id"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1431,15 +1431,15 @@
         "money_movements_person_id_people_id_fk": {
           "name": "money_movements_person_id_people_id_fk",
           "tableFrom": "money_movements",
+          "tableTo": "people",
           "columnsFrom": [
             "person_id"
           ],
-          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1511,6 +1511,13 @@
         },
         "avatar": {
           "name": "avatar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dashboard_order": {
+          "name": "dashboard_order",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1647,28 +1654,28 @@
         "pull_log_run_id_reconcile_runs_id_fk": {
           "name": "pull_log_run_id_reconcile_runs_id_fk",
           "tableFrom": "pull_log",
+          "tableTo": "reconcile_runs",
           "columnsFrom": [
             "run_id"
           ],
-          "tableTo": "reconcile_runs",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "pull_log_account_id_accounts_id_fk": {
           "name": "pull_log_account_id_accounts_id_fk",
           "tableFrom": "pull_log",
+          "tableTo": "accounts",
           "columnsFrom": [
             "account_id"
           ],
-          "tableTo": "accounts",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2060,15 +2067,15 @@
         "roll_state_entry_id_entries_id_fk": {
           "name": "roll_state_entry_id_entries_id_fk",
           "tableFrom": "roll_state",
+          "tableTo": "entries",
           "columnsFrom": [
             "entry_id"
           ],
-          "tableTo": "entries",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2150,9 +2157,9 @@
   "views": {},
   "enums": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {}

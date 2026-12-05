@@ -16,6 +16,7 @@ import {
 	partnerHome,
 	recentlyAdded,
 	type LedgerAddRequest,
+	movableOrder,
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
@@ -123,6 +124,30 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					expect(home.viewer.isAdmin).toBe(who === "gomez");
 					expect(home.tiles.length).toBeGreaterThan(0);
 				}
+			});
+
+			it("a person's own order of the dashboard's cards is saved for them only, and an empty list puts the usual one back", async () => {
+				const gomez = await world.open("gomez");
+				const morticia = await world.open("morticia");
+				const order = [
+					"add-charge",
+					"chart",
+					"verdict",
+					"job-health",
+					"tiles",
+					"savings",
+					"owed-to-family",
+					"envelopes",
+				] as const;
+				await gomez.saveDashboardOrder(order);
+				expect((await gomez.dashboardSnapshot()).dashboardOrder).toEqual(order);
+				expect((await morticia.dashboardSnapshot()).dashboardOrder).toBeUndefined();
+				const home = dashboardHome(await gomez.dashboardSnapshot(), gomez.now());
+				expect(movableOrder(home.layout)).toEqual(order);
+				expect(home.arranged).toBe(true);
+				await gomez.saveDashboardOrder([]);
+				expect((await gomez.dashboardSnapshot()).dashboardOrder).toBeUndefined();
+				expect(dashboardHome(await gomez.dashboardSnapshot(), gomez.now()).arranged).toBe(false);
 			});
 
 			it("another person's private envelope is Private to the Member's view of the Admin's, and plain to its creator", async () => {
@@ -922,6 +947,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const attempts: Record<string, () => Promise<unknown>> = {
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
+					saveDashboardOrder: () => source.saveDashboardOrder(["chart"]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					addCharge: () =>

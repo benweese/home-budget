@@ -105,7 +105,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
   `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
-  an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`). A `DashboardSnapshot` is a `PartnerSnapshot`
+  an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`); `dashboard-arrange.ts` (MR-120) applies a person's saved card order to it (`dashboardLayoutFor`, `arrangeLayout`) and does the moves (`moveWidgetStep`, `moveWidgetOnto`) with their words, so the page never sorts. A `DashboardSnapshot` is a `PartnerSnapshot`
   plus escrow, savings and family-loan facts; the trust's balance is never in it. Rules: MR-101 (verdict), MR-102 (job
   health), MR-070 / MR-072 (mortgage tile). "Checking today" is the forecast's end-of-day balance (the Sheet's cell);
   the bank's posted balance is `numbers.inBankCents`, shown on the tile's small line ("In the bank: ..."). Pending

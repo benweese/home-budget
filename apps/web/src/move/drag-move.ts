@@ -106,17 +106,24 @@ export function placeProps(
 	};
 }
 
-/** Which way a key press asks to move: Shift and the left arrow is back (-1), Shift and the right arrow forward (1). */
-export function stepOfKey(event: {
-	readonly key: string;
-	readonly shiftKey: boolean;
-	readonly altKey: boolean;
-	readonly ctrlKey: boolean;
-	readonly metaKey: boolean;
-}): -1 | 1 | undefined {
+/**
+ * Which way a key press asks to move: Shift and the left arrow is back (-1), Shift and the right arrow forward (1). For
+ * things laid out in a column (`vertical`) it is the up arrow for back and the down arrow for forward.
+ */
+export function stepOfKey(
+	event: {
+		readonly key: string;
+		readonly shiftKey: boolean;
+		readonly altKey: boolean;
+		readonly ctrlKey: boolean;
+		readonly metaKey: boolean;
+	},
+	axis: "horizontal" | "vertical" = "horizontal",
+): -1 | 1 | undefined {
 	if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return undefined;
-	if (event.key === "ArrowLeft") return -1;
-	if (event.key === "ArrowRight") return 1;
+	const [back, forward] = axis === "horizontal" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+	if (event.key === back) return -1;
+	if (event.key === forward) return 1;
 	return undefined;
 }
 

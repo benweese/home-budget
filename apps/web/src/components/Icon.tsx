@@ -19,7 +19,8 @@ export type IconName =
 	| "right"
 	| "plus"
 	| "calendar"
-	| "recurring";
+	| "recurring"
+	| "grip";
 
 const paths: Record<IconName, string> = {
 	check: "M5 12.5l4.5 4.5L19 7.5",
@@ -46,6 +47,8 @@ const paths: Record<IconName, string> = {
 	recurring: "M5 12a7 7 0 0 1 12-4.9L19 9M19 12a7 7 0 0 1-12 4.9L5 15M19 4v5h-5M5 20v-5h5",
 	// Three lines: the menu button's "hamburger" (the word "Menu" is beside it).
 	menu: "M4 7h16M4 12h16M4 17h16",
+	// Two columns of three dots: a bar to drag a card by (its words say "Move").
+	grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 	// The disclosure arrows: down = closed, up = open (the words beside them say which).
 	"chevron-up": "M6 15l6-6 6 6",
 	"chevron-down": "M6 9l6 6 6-6",
