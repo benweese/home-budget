@@ -147,7 +147,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   a fake session. Seed with `seedAddams`; the dev logins (`src/dev/logins.ts`) are added by `seedApi`.
 - **Page snapshots** (`snapshots.ts`, `routes/pages.ts`): `GET /api/snapshot/partner` and `/dashboard` return core's
   `PartnerSnapshot` / `DashboardSnapshot` exactly (built from the loaded household with `model.ts`, parsed through the wire
-  schema on the way out). Same masking as every read (`privacyFor`); the trust account is in neither. Notes' private tags
+  schema on the way out). **Only the entries the pages can read** (`ledger.entries` goes through core's `entriesForSnapshot`: old Posted lines drop out, everything not Posted and a fund's whole run stay, so every number matches the full history; the read routes (`/api/entries` and the rest) still see everything). Same masking as every read (`privacyFor`); the trust account is in neither. Notes' private tags
   read `#private`, and so does any other spelling of a private envelope's tag (`tag_aliases`, every row ever). **A Member's
   pull facts are the small shape** (`memberFreshness`: `{ trouble, lastLiveOkAt? }`): no mode, login state, bank day, last
   good pull or last failure, and no Settings problems; the Admin's are unchanged. Both snapshots' `people` carry
