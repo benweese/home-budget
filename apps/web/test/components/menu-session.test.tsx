@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
+import type { DemoState } from "../../src/components/DemoLogin.tsx";
 import type { DataSource } from "../../src/data/data-source.ts";
 import { getDataSource } from "../../src/data/index.ts";
 import { demoEpoch } from "../../src/demo-switch.ts";
@@ -24,18 +25,21 @@ vi.mock("../../src/data/index.ts", async () => {
 	};
 });
 
-// The demo's login button reads the session on its own (after loading the mock module, so its read can land late, even after
-// its page is gone). That is the button's business, tested in DemoLogin.test.tsx; here it gets a fixed answer, so the only
-// reads left to see are the shell's and the page's, all made while they mount or change.
+// The demo's login button reads the session on its own, and the real read loads the mock module first, so it can land late,
+// even after its page is gone, and no test can say when. Here it answers at once from `control.failing`, like the real one
+// (nothing while the session can't be read, the two people when it can), so its reads leave no trace in the count below and
+// can't arrive in another test. The button itself (and its reload) is tested in DemoLogin.test.tsx.
 vi.mock("../../src/data/demo.ts", () => ({
 	demoState: () =>
-		Promise.resolve({
-			people: [
-				{ id: "gomez", name: "Gomez", avatar: null, as: "admin" },
-				{ id: "morticia", name: "Morticia", avatar: null, as: "member" },
-			],
-			current: "admin",
-		}),
+		control.failing
+			? Promise.reject(new Error("no connection"))
+			: Promise.resolve({
+					people: [
+						{ id: "gomez", name: "Gomez", avatar: null, as: "admin" },
+						{ id: "morticia", name: "Morticia", avatar: null, as: "member" },
+					],
+					current: "admin",
+				} satisfies DemoState),
 }));
 
 const rejections: unknown[] = [];
@@ -83,6 +87,7 @@ test("the session can't be read: the page opens, the menu has no Reconcile, a qu
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
 	await page.getByText("Menu", { exact: true }).click();
 	expect(menuTexts(root)).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
+	expect(root.querySelector(".site-person button")).toBeNull();
 	// A rejection nobody caught is reported at the end of the task that made it: one more turn of the event loop is enough.
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(rejections).toEqual([]);
@@ -95,6 +100,10 @@ test("it asks again after a couple of seconds, and then the name, the role and R
 	// The quiet line goes only when the shell's own retry has worked (the 2 second timer: the wait is for that, not a guess).
 	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);
 	expect(root.querySelector(".site-person-note")).toBeNull();
+	// The login button, which read while the session was unreadable, reads again once the shell has its person.
+	await expect
+		.poll(() => root.querySelector(".site-person button")?.textContent)
+		.toContain("Logged in as Gomez");
 });
 
 test("it asks again when the person goes to another page, without waiting", async () => {
@@ -133,4 +142,8 @@ test("after the demo's person switch the old role is not used while the new read
 	control.failing = false;
 	await expect.poll(() => menuTexts(root), { timeout: 6000 }).toEqual(ADMIN_MENU);
 	expect(root.querySelector(".site-person-note")).toBeNull();
+	// The login button, which read while the session was unreadable, reads again once the shell has its person.
+	await expect
+		.poll(() => root.querySelector(".site-person button")?.textContent)
+		.toContain("Logged in as Gomez");
 });
