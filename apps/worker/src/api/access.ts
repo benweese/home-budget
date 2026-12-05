@@ -102,6 +102,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
+	// The Envelopes page (MR-130 to MR-133): its data, saving an envelope, closing and reopening one. Member and Admin; see routes/envelope-editor.ts.
+	{ method: "GET", path: "/api/envelope-editor", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
