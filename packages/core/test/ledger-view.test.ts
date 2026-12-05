@@ -735,6 +735,51 @@ describe("a day lock", () => {
 		expect(col(other, "2026-12-01").locked).toBe(false);
 	});
 
+	it("needs the record's balance to equal the bank's", () => {
+		// A hand-set Posted entry after the day isn't the bank's own, so the record is lower than the bank by its amount.
+		const hand = entry("2026-12-02", -1_875, { status: "posted" });
+		const apart = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), hand] });
+		expect(col(apart, "2026-12-01").locked).toBe(false);
+		// A Charged entry on an earlier day isn't in the bank's balance yet, so the record is higher than the bank by it.
+		const charged = entry("2026-11-30", -2_000);
+		const ahead = withDay(lockedPair, { entries: [...lockedPair.map((r) => r.entry), charged] });
+		expect(col(ahead, "2026-12-01").locked).toBe(false);
+		// The bank's own Posted lines after the day cancel out: the day still matches.
+		const later = lockedEntry("2026-12-02", -1_875);
+		const matched = withDay([...lockedPair, later]);
+		expect(col(matched, "2026-12-01").locked).toBe(true);
+		expect(col(matched, "2026-12-02").locked).toBe(true);
+		// The bank's own line that reconcile hasn't confirmed, and a typed line reconcile confirmed, are both the bank's.
+		const unconfirmedBank = entry("2026-12-02", -300, { status: "posted" });
+		const confirmedTyped = entry("2026-12-02", -400, { status: "posted" });
+		const both = withDay(lockedPair, {
+			entries: [...lockedPair.map((r) => r.entry), unconfirmedBank, confirmedTyped],
+			facts: [
+				...lockedPair.map((r) => r.facts),
+				{ entryId: unconfirmedBank.id, source: "bank", confirmed: false },
+				{ entryId: confirmedTyped.id, source: "typed", confirmed: true },
+			],
+		});
+		expect(col(both, "2026-12-01").locked).toBe(true);
+		// A bank line that hasn't posted isn't in the bank's balance, and isn't in the record's either.
+		const pendingBank = entry("2026-12-02", -500, { status: "pending" });
+		const waiting = withDay(lockedPair, {
+			entries: [...lockedPair.map((r) => r.entry), pendingBank],
+			facts: [
+				...lockedPair.map((r) => r.facts),
+				{ entryId: pendingBank.id, source: "bank", confirmed: false },
+			],
+		});
+		expect(col(waiting, "2026-12-01").locked).toBe(true);
+	});
+
+	it("never locks a day after today, whatever is on it", () => {
+		const tomorrow = lockedEntry("2026-12-04", -1_000);
+		const c = col(withDay([tomorrow]), "2026-12-04");
+		expect(c.locked).toBe(false);
+		expect(c.add.available).toBe(true);
+	});
+
 	it("a day with no entries is never locked", () => {
 		const c = col(ledgerView(ledgerOf(), now), "2026-12-02");
 		expect(c.locked).toBe(false);

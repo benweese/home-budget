@@ -8,7 +8,7 @@
  * there are no cliffs. It dips under the $500 cushion on a few days and never below zero; `redLedgerSnapshot` does go below.
  *
  * What it holds, on purpose: twenty-eight days of history (bank rows the bank confirmed, so locked; typed rows the person
- * set to Posted that the bank hasn't confirmed yet; a pending charge; an amount the bank changed; a Venmo that needs a note;
+ * set to Posted that the bank hasn't confirmed yet (and a bank row it hasn't confirmed); a pending charge; an amount the bank changed; a Venmo that needs a note;
  * Thanksgiving's Thursday and a weekend that fold into the next business day), today's charge, planned spending and
  * recurring bills ahead, income, and a Private gift of Morticia's that Gomez sees only as "Private transaction".
  */
@@ -179,6 +179,7 @@ const history: Row[] = [
 		cents: -1_875,
 		note: "Fester's Bulb Barn",
 		status: "posted",
+		bank: true,
 		owner: "gomez",
 		by: "gomez",
 		envelope: "shopping",
@@ -188,6 +189,16 @@ const history: Row[] = [
 		envelope: "groceries",
 		was: -6_200,
 	}),
+	// Set to Posted by hand and not confirmed yet. It sits on the first day of the history on purpose: a hand-set Posted isn't
+	// the bank's own, so every earlier day's balance parts from the bank's and can't lock (nothing comes before this day).
+	{
+		date: "2026-11-05",
+		cents: -1_200,
+		note: "Fester's car wash",
+		status: "posted",
+		owner: "gomez",
+		by: "gomez",
+	},
 	// This week: Dec 1 through today.
 	bankPosted("2026-12-02", -23_000, "Hearse insurance"),
 	bankPosted("2026-12-01", -8_740, "Graveside Grocer", { owner: "morticia", envelope: "groceries" }),
