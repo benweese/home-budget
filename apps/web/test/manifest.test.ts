@@ -1,8 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
 import { color } from "@home-budget/ui-tokens";
 import { expect, test } from "vitest";
 import { APP_NAME } from "../src/app-name.ts";
 import html from "../index.html?raw";
 import manifestText from "../public/manifest.webmanifest?raw";
+import { decodePng, pixelAt } from "./support/png.ts";
 
 interface ManifestIcon {
 	src: string;
@@ -31,6 +33,12 @@ const iconFiles = import.meta.glob<string>("../public/icons/*", {
 	import: "default",
 	eager: true,
 });
+const iconBytes = (src: string): Uint8Array => readFileSync(new URL(`../public${src}`, import.meta.url));
+const hexToRgb = (hex: string): [number, number, number] => [
+	parseInt(hex.slice(1, 3), 16),
+	parseInt(hex.slice(3, 5), 16),
+	parseInt(hex.slice(5, 7), 16),
+];
 const iconData = (src: string): string | undefined => iconFiles[`../public${src}`];
 
 /** Width × height from a PNG's IHDR chunk (bytes 16–23). */
@@ -84,8 +92,8 @@ test("purposes: 192 and 512 as 'any', the maskable 512 on its own, never 'any ma
 
 test("index.html links the manifest, the icons and the iOS title", () => {
 	expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
-	expect(html).toContain('<link rel="apple-touch-icon" href="/icons/budget-ben-icon-180.png" />');
-	expect(pngSize("/icons/budget-ben-icon-180.png")).toBe("180x180");
+	expect(html).toContain('<link rel="apple-touch-icon" href="/icons/budget-bob-icon-180.png" />');
+	expect(pngSize("/icons/budget-bob-icon-180.png")).toBe("180x180");
 	expect(html).toContain(`<meta name="apple-mobile-web-app-title" content="${APP_NAME}" />`);
 });
 
@@ -96,12 +104,71 @@ test("the description is the same in the manifest and index.html", () => {
 	expect(inHtml).toBe(field("description"));
 });
 
-test("the maskable icon's art sits inside the 80% safe zone (scaled to 0.8 or less)", () => {
-	const data = iconData("/icons/budget-ben-icon-maskable.svg") ?? "";
-	const svg = data.startsWith("data:image/svg+xml;base64,")
-		? atob(data.slice(data.indexOf(",") + 1))
-		: decodeURIComponent(data.slice(data.indexOf(",") + 1));
-	const scale = /scale\(([\d.]+)\)/.exec(svg)?.[1];
-	expect(scale, "maskable SVG has no scale() around its art").toBeDefined();
-	expect(Number(scale)).toBeLessThanOrEqual(0.8);
+test("the maskable icon's art stays inside the 80% safe circle: everything outside it is the background colour", () => {
+	// The brand's maskable art is scaled to 72% on the charcoal background; launchers crop to a circle of 80%.
+	const png = decodePng(iconBytes("/icons/budget-bob-icon-maskable-512.png"));
+	const bg = hexToRgb(color.bg);
+	const centre = png.width / 2;
+	const safeRadius = 0.4 * png.width;
+	let outside = 0;
+	let artInside = 0;
+	for (let y = 0; y < png.height; y++) {
+		for (let x = 0; x < png.width; x++) {
+			const [r, g, b] = pixelAt(png, x, y);
+			const isBackground = Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) <= 12;
+			if (Math.hypot(x + 0.5 - centre, y + 0.5 - centre) > safeRadius) {
+				outside++;
+				expect(isBackground, `pixel ${String(x)},${String(y)} is art outside the safe zone`).toBe(true);
+			} else if (!isBackground) {
+				artInside++;
+			}
+		}
+	}
+	expect(outside).toBeGreaterThan(0);
+	expect(artInside, "the maskable icon has no art at all").toBeGreaterThan(1000);
+});
+
+test("every icon's corners are the background colour (a full-bleed square, no rounded corners of its own)", () => {
+	const bg = hexToRgb(color.bg);
+	for (const name of ["512", "192", "180", "maskable-512", "1024"]) {
+		const png = decodePng(iconBytes(`/icons/budget-bob-icon-${name}.png`));
+		for (const [x, y] of [
+			[0, 0],
+			[png.width - 1, 0],
+			[0, png.height - 1],
+			[png.width - 1, png.height - 1],
+		] as const) {
+			const [r, g, b] = pixelAt(png, x, y);
+			expect(
+				Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]),
+				`${name} corner ${String(x)},${String(y)}`,
+			).toBeLessThanOrEqual(12);
+		}
+	}
+});
+
+test("index.html's favicons exist: a 32 and a 48 PNG, and favicon.ico", () => {
+	for (const size of [32, 48]) {
+		expect(html).toContain(
+			`href="/icons/favicon-${String(size)}.png" sizes="${String(size)}x${String(size)}"`,
+		);
+		expect(pngSize(`/icons/favicon-${String(size)}.png`)).toBe(`${String(size)}x${String(size)}`);
+	}
+	expect(html).toContain('<link rel="icon" href="/favicon.ico"');
+	expect(existsSync(new URL("../public/favicon.ico", import.meta.url))).toBe(true);
+	expect(html).not.toContain("image/svg+xml");
+});
+
+test("the docs site's favicons and mark are byte-for-byte the app's", () => {
+	const pairs = [
+		["icons/favicon-32.png", "favicon-32.png"],
+		["icons/favicon-48.png", "favicon-48.png"],
+		["icons/budget-bob-icon-192.png", "budget-bob-icon-192.png"],
+		["favicon.ico", "favicon.ico"],
+	] as const;
+	for (const [app, docs] of pairs) {
+		const fromApp = readFileSync(new URL(`../public/${app}`, import.meta.url));
+		const fromDocs = readFileSync(new URL(`../../../docs/public/${docs}`, import.meta.url));
+		expect(fromDocs.equals(fromApp), docs).toBe(true);
+	}
 });

@@ -17,7 +17,10 @@ doesn't re-solve labels, focus, states and target size. ADR 0005 left Preact com
   visible reason linked through `aria-describedby`, and blocks its own action (click, Enter and Space do
   nothing). A greyed-out `disabled` button can't be focused, gives no reason and fails contrast.
 - **Fields:** a visible label above the field, never a placeholder; hints via `aria-describedby`; errors in
-  words with an icon and `aria-invalid`, inside a live region that exists before the error appears.
+  words with an icon and `aria-invalid`, inside a live region that exists before the error appears. The order
+  is label, field, hint, error (amended 2026-12: the hint first sat between the label and the field; moving it
+  under the field follows the approved prototype and changes nothing a screen reader hears, because the
+  description is wired by id, not by position).
 - **Icons** are inline SVG in `currentColor` with `aria-hidden`; the words beside them carry the meaning.
 - **Tests:** Vitest **browser mode** (Playwright's Chromium) for behaviour and keyboard, in the same
   `npm test` and runner as the unit tests (`apps/web/vitest.components.config.ts`). Every component state is
