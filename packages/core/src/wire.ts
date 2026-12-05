@@ -37,6 +37,7 @@ import type {
 import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
+import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
@@ -236,8 +237,7 @@ export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
 	freshness,
 });
 
-/** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
-export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
+const dashboardFields = {
 	...partnerFields,
 	freshness: z.union([
 		z.strictObject(memberFreshnessFacts) satisfies z.ZodType<MemberFreshnessFacts>,
@@ -247,6 +247,31 @@ export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object({
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
 	settingsProblems: opt(z.array(text)),
+};
+
+/** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */
+export const dashboardSnapshotSchema: z.ZodType<DashboardSnapshot> = z.object(dashboardFields);
+
+const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
+	entryId: id,
+	source: z.enum(["typed", "bank"]),
+	confirmed: z.boolean(),
+	previousAmountCents: opt(centsSchema),
+	ownerId: opt(id),
+	createdBy: opt(id),
+	privateBy: opt(id),
+	neededNote: opt(z.boolean()),
+	postedOn: opt(isoDateSchema),
+});
+
+/** What the Lynx Ledger reads: the dashboard's snapshot and the per-entry facts. Not strict: the Worker may say more. */
+export const ledgerSnapshotSchema: z.ZodType<LedgerSnapshot> = z.object({
+	...dashboardFields,
+	entryFacts: z
+		.array(ledgerEntryFacts)
+		.refine((facts) => new Set(facts.map((f) => f.entryId)).size === facts.length, {
+			error: "Each entry may have one set of facts.",
+		}),
 });
 
 // ---------------------------------------------------------------------------------------------------------------

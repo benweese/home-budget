@@ -23,6 +23,8 @@ export const MOCK_SCENARIOS = [
 	"noruns",
 	"cleanrun",
 	"failedpull",
+	"red",
+	"clear",
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -33,6 +35,12 @@ export interface MockOptions {
 	readonly as?: Role;
 	/** The server's "now" (an instant). */
 	readonly now?: Date;
+	/**
+	 * The real moment, so the ordinary state follows today (the public demo, see `follow-today.ts` in the mocks): the household
+	 * moves by whole weeks to the latest Thursday on or before it. Never read from the address; the build passes it, and a
+	 * scenario or `now` switch turns it off.
+	 */
+	readonly followToday?: Date;
 	/** True: nobody has an avatar picked, so every badge shows initials (`?avatars=none`). */
 	readonly noAvatars?: boolean;
 	/** Where Settings' SimpleFIN connection starts (`?simplefin=connected|nokey|badkey|unreadable`); none = not connected, key ready. */

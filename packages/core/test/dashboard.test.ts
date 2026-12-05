@@ -1136,6 +1136,11 @@ describe("the envelopes and the Add a charge form", () => {
 		expect(home(s).envelopes.more).toEqual([]);
 	});
 
+	it("carries the Open total of the cards: the over-spent envelope holds back nothing", () => {
+		expect(home(s).envelopes).toMatchObject({ openCents: 9_000, openText: "$90.00" });
+		expect(home({ ...s, viewerId: "morticia" }).envelopes.openCents).toBe(9_000);
+	});
+
 	it("gives the form its limits, options and owner (the person adding it)", () => {
 		const form = home(s).addCharge;
 		expect(form).toMatchObject({

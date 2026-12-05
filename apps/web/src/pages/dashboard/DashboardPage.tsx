@@ -131,9 +131,7 @@ function Envelopes({ home }: { home: DashboardHome }) {
 	const labelledBy = useLabelledBy(titleId);
 	return (
 		<section class="card dash-envelopes" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>Envelopes this week</h2>
-			{home.freshness.asOfText !== undefined && <p class="spend-asof">{home.freshness.asOfText}</p>}
-			<EnvelopeCards home={home} />
+			<EnvelopeCards home={home} titleId={titleId} />
 		</section>
 	);
 }

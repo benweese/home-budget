@@ -1,6 +1,11 @@
 /** The history import over the fictional download: the plan, the one-time check (PASS and FAIL), the review list and the reconcile compare. */
-import { parseIsoDate } from "@home-budget/core";
+import { HOUSEHOLD, parseIsoDate } from "@home-budget/core";
 import {
+	BANK_FILE_TAB,
+	bankFileEntries,
+	bankWordsOf,
+	cellKey,
+	isCommentThread,
 	buildImportPlan,
 	checkText,
 	compareText,
@@ -550,5 +555,492 @@ describe("the reconcile compare", () => {
 				reconcileCompare({ plan: plan(), household, bankLines: bank.items }).lines.map((l) => l.words),
 			),
 		).toBe(JSON.stringify(result.lines.map((l) => l.words)));
+	});
+});
+
+const trimmedPlan = (): ImportPlan =>
+	buildImportPlan({
+		workbook: fakeSheetDownload(),
+		household,
+		existing: { people: [], envelopes: [] },
+		startMonth: "2026-11",
+		bankLines: parseBankLines(fakeBankLinesCsv()).items,
+	});
+
+describe("trimmed to recent months, with the bank file filling the rest", () => {
+	const trimmed = (extraCsv = ""): ImportPlan =>
+		buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+			bankLines: parseBankLines(fakeBankLinesCsv() + extraCsv).items,
+		});
+	const p = trimmed();
+
+	it("leaves the older month tab out, counted, and loads the months from the start on", () => {
+		expect(p.monthTabs.map((t) => t.tab)).toEqual(["November 2026", "December 2026"]);
+		expect(p.history.startMonth).toBe("2026-11");
+		expect(p.history.leftOutTabs).toEqual(["October 2026"]);
+		const oct = p.tabs.find((t) => t.tab === "October 2026");
+		expect(oct).toMatchObject({ loaded: 0, rejected: 0 });
+		expect(oct?.skipped).toBe(oct?.inFile);
+		expect(
+			p.skipped.some((s) => s.tab === "October 2026" && s.reason.includes("before the start month")),
+		).toBe(true);
+		// Nothing from October's tab, and nothing about it fails the check.
+		expect(p.entries.filter((e) => e.tab === "October 2026")).toEqual([]);
+		expect(oneTimeCheck(p).pass).toBe(true);
+	});
+
+	it("opens on the balance carried over at the top of the start month's tab", () => {
+		const nov = p.monthTabs[0];
+		expect(p.history.opening).toEqual({
+			date: "2026-10-31",
+			cents: nov?.openingCents,
+			source: "the balance carried over at the top of November 2026",
+		});
+	});
+
+	it("falls back to the month before's closing balance when the start tab has no carried balance", () => {
+		const wb = fakeSheetDownload();
+		const sheets = wb.sheets.map((s) => {
+			if (s.name !== "November 2026") return s;
+			const cells = new Map(s.cells);
+			for (const k of cells.keys()) {
+				// The carried-over balance sits in the first amount row of the first day column (row 2, column A).
+				if (k === cellKey(2, 1)) cells.delete(k);
+			}
+			return { ...s, cells };
+		});
+		const q = buildImportPlan({
+			workbook: { ...wb, sheets },
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+		});
+		const oct = plan().monthTabs.find((t) => t.tab === "October 2026");
+		expect(q.history.opening?.cents).toBe(oct?.eodCents.at(-1));
+		expect(q.history.opening?.source).toBe("the end-of-day balance on the last day of October 2026");
+		expect(q.monthTabs[0]?.openingCents).toBe(oct?.eodCents.at(-1));
+		expect(oneTimeCheck(q).pass).toBe(true);
+	});
+
+	it("says so when the start tab's carried balance isn't the month before's close, and follows the tab", () => {
+		const wb = fakeSheetDownload();
+		const sheets = wb.sheets.map((s) => {
+			if (s.name !== "November 2026") return s;
+			const cells = new Map(s.cells);
+			const key = cellKey(2, 1);
+			const carried = cells.get(key);
+			if (carried !== undefined && carried.kind === "number")
+				cells.set(key, { ...carried, value: Number(carried.value) + 1 });
+			return { ...s, cells };
+		});
+		const q = buildImportPlan({
+			workbook: { ...wb, sheets },
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+		});
+		expect(
+			q.notices.some((n) => n.includes("November 2026 opens with") && n.includes("October 2026 closes with")),
+		).toBe(true);
+	});
+
+	it("adds an entry for every bank line before the start month, as posted history from the bank", () => {
+		const history = p.entries.filter((e) => e.tab === BANK_FILE_TAB);
+		const before = bank.items.filter((b) => (b.posted ?? "9") < "2026-11-01");
+		expect(history).toHaveLength(before.length);
+		expect(p.history.bankFile).toMatchObject({
+			lines: bank.items.length,
+			addedBefore: before.length,
+			addedSince: 0,
+			alreadyInSheet: bank.items.length - before.length,
+		});
+		for (const e of history) {
+			expect(e.date < "2026-11-01").toBe(true);
+			expect(e).toMatchObject({ status: "posted", source: "bank", confirmed: true });
+		}
+		expect(history.reduce((sum, e) => sum + e.cents, 0)).toBe(
+			before.reduce((sum, b) => sum + b.amountCents, 0),
+		);
+		// Seqs carry on from the Sheet's own entries, so the database rows line up with the plan.
+		expect(p.entries.map((e) => e.seq)).toEqual(p.entries.map((_, i) => i));
+		// A line the aliases know gets its merchant and owner like a Sheet cell would.
+		const grocer = history.find((e) => e.note === "Graveside Grocer");
+		expect(grocer?.owner).not.toBe("");
+		expect(grocer?.merchant).toBe("Graveside Grocer");
+	});
+
+	it("counts every bank line, and keeps the history out of the Sheet's balances and the compare", () => {
+		const tab = p.tabs.find((t) => t.tab === BANK_FILE_TAB);
+		expect(tab).toMatchObject({ inFile: bank.items.length, rejected: 0 });
+		expect((tab?.loaded ?? 0) + (tab?.skipped ?? 0)).toBe(bank.items.length);
+		const check = oneTimeCheck(p, plannedCounts(p));
+		expect(check.pass).toBe(true);
+		expect(check.balances.flatMap((b) => b.differences)).toEqual([]);
+		const compare = reconcileCompare({ plan: p, household, bankLines: bank.items });
+		// Only lines from the start month on are compared: the older ones are history, not differences.
+		expect(compare.bankLines.inFile).toBe(bank.items.filter((b) => (b.posted ?? "9") >= "2026-11-01").length);
+		expect(compare.counts.added).toBe(0);
+		expect(compare.reconciled).toBe(true);
+	});
+
+	it("adds a line since the start month that the Sheet has no entry for, without touching the balances", () => {
+		const q = trimmed(
+			"2026-11-18,Purchase authorized on 11/18 Cryptic Cafe Gloomsville NJ Card 1031,-12.00,posted\n",
+		);
+		expect(q.history.bankFile?.addedSince).toBe(1);
+		const added = q.entries.filter((e) => e.tab === BANK_FILE_TAB && e.date >= "2026-11-01");
+		expect(added).toHaveLength(1);
+		expect(added[0]?.cents).toBe(-1200);
+		expect(oneTimeCheck(q, plannedCounts(q)).pass).toBe(true);
+	});
+
+	it("takes the last two months up to the download's day when no start month is given", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			recentMonths: 2,
+		});
+		expect(q.history.startMonth).toBe("2026-11");
+		const all = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			recentMonths: 6,
+		});
+		expect(all.history.startMonth).toBe("2026-07");
+		expect(all.history.leftOutTabs).toEqual([]);
+		expect(all.monthTabs).toHaveLength(3);
+	});
+
+	it("loads every tab, as before, when there is no start month and no bank file", () => {
+		const q = plan();
+		expect(q.history).toEqual({ leftOutTabs: [] });
+		expect(q.tabs.some((t) => t.tab === BANK_FILE_TAB)).toBe(false);
+		expect(q.monthTabs).toHaveLength(3);
+	});
+
+	it("ignores a start month it can't read, loading everything, and says so", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "Nov 2026",
+		});
+		expect(q.monthTabs).toHaveLength(3);
+		expect(q.notices.some((n) => n.includes('"Nov 2026" isn\'t written YYYY-MM'))).toBe(true);
+	});
+
+	it("doesn't count months the expected range has before the start month as missing", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+			expectedMonths: { from: "2025-09", to: "2026-12" },
+		});
+		expect(q.missingMonths).toEqual([]);
+	});
+
+	it("reads the bank's own CSV headings, with a check number column and a status", () => {
+		const csv = [
+			'"DATE","DESCRIPTION","AMOUNT","CHECK #","STATUS"',
+			'"2026-10-02","Purchase authorized on 10/02 Hemlock & Co Gloomsville NJ Card 1031","-42.00","","Posted"',
+			'"2026-10-03","Check","-100.00","1042","Posted"',
+			'"2026-12-03","Purchase authorized on 12/03 Ravens Roost Gloomsville NJ Card 1313","-26.50","","Pending"',
+		].join("\n");
+		const read = parseBankLines(csv);
+		expect(read.problems).toEqual([]);
+		expect(read.items.map((b) => [b.amountCents, b.pending])).toEqual([
+			[-4200, false],
+			[-10000, false],
+			[-2650, true],
+		]);
+	});
+
+	it("says in the report what was left out and what the bank file added", () => {
+		const text = importSummary(p).join("\n");
+		expect(text).toContain("Loaded from 2026-11 on: 1 older month tab left out (October 2026).");
+		expect(text).toContain("Opening balance on 2026-10-31:");
+		expect(text).toContain(
+			"Bank file: 27 lines, 2026-10-02 to 2026-12-03. 13 already have a Sheet entry; 14 added as history",
+		);
+	});
+});
+
+describe("the bank file without accounts or money movements", () => {
+	it("says transfers load as ordinary merchants when it adds history and the plan has neither", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household: { ...household, moneyMovements: [] },
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+			bankLines: bank.items,
+		});
+		expect(q.movements).toEqual([]);
+		expect(q.notices.some((n) => n.includes("no money movement rows") && n.includes("transfer lines"))).toBe(
+			true,
+		);
+		const fine = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: { people: [], envelopes: [] },
+			startMonth: "2026-11",
+			bankLines: bank.items,
+		});
+		expect(fine.notices.some((n) => n.includes("transfer lines"))).toBe(false);
+	});
+});
+
+describe("the bank file's history, edge by edge", () => {
+	const empty = { people: [], envelopes: [] };
+	const withoutCarry = (tabName: string): Workbook => {
+		const wb = fakeSheetDownload();
+		return {
+			...wb,
+			sheets: wb.sheets.map((s) => {
+				if (s.name !== tabName) return s;
+				const cells = new Map(s.cells);
+				cells.delete(cellKey(2, 1));
+				return { ...s, cells };
+			}),
+		};
+	};
+
+	it("opens on the tab just before the start month, not an earlier one", () => {
+		const q = buildImportPlan({
+			workbook: withoutCarry("December 2026"),
+			household,
+			existing: empty,
+			startMonth: "2026-12",
+		});
+		const nov = plan().monthTabs.find((t) => t.tab === "November 2026");
+		expect(q.history.leftOutTabs).toEqual(["October 2026", "November 2026"]);
+		expect(q.history.opening).toEqual({
+			date: "2026-11-30",
+			cents: nov?.eodCents.at(-1),
+			source: "the end-of-day balance on the last day of November 2026",
+		});
+	});
+
+	it("has no opening balance to report when the month before isn't in the file either", () => {
+		const q = buildImportPlan({
+			workbook: withoutCarry("October 2026"),
+			household,
+			existing: empty,
+			startMonth: "2026-10",
+		});
+		expect(q.history.opening).toBeUndefined();
+		expect(importSummary(q).join("\n")).toContain("Opening balance: the file has none for the start month");
+	});
+
+	it("treats no months, or zero, as every month", () => {
+		const q = buildImportPlan({ workbook: fakeSheetDownload(), household, existing: empty, recentMonths: 0 });
+		expect(q.history.startMonth).toBeUndefined();
+		expect(q.monthTabs).toHaveLength(3);
+	});
+
+	it("counts a line posted on the first day of the start month as since, not history, and compares it", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: empty,
+			startMonth: "2026-12",
+			bankLines: parseBankLines(
+				`${fakeBankLinesCsv()}2026-12-01,Purchase authorized on 12/01 Cryptic Cafe Gloomsville NJ Card 1031,-5.00,posted\n`,
+			).items,
+		});
+		const added = q.entries.filter((e) => e.tab === BANK_FILE_TAB && e.cents === -500);
+		expect(added.map((e) => e.date)).toEqual(["2026-12-01"]);
+		expect(q.history.bankFile?.addedSince).toBe(1);
+		const compare = reconcileCompare({
+			plan: q,
+			household,
+			bankLines: parseBankLines(
+				`${fakeBankLinesCsv()}2026-12-01,Purchase authorized on 12/01 Cryptic Cafe Gloomsville NJ Card 1031,-5.00,posted\n`,
+			).items,
+		});
+		expect(compare.counts.added).toBe(1);
+	});
+
+	it("gives a history entry its envelope from the alias, only for money out", () => {
+		const q = trimmedPlan();
+		const history = q.entries.filter((e) => e.tab === BANK_FILE_TAB);
+		const grocer = history.filter((e) => e.merchant === "Graveside Grocer");
+		expect(grocer.length).toBeGreaterThan(0);
+		for (const e of grocer) {
+			expect(e.parts).toEqual([
+				{
+					envelopeId: q.aliasRows.find((a) => a.merchant === "Graveside Grocer")?.envelopeId,
+					cents: -e.cents,
+				},
+			]);
+		}
+		for (const e of history.filter((x) => x.cents > 0)) expect(e.parts).toEqual([]);
+	});
+
+	it("reads a payment to a household card as the household's, and a card line as the card's owner", () => {
+		const q = trimmedPlan();
+		const sheet = q.entries.filter((e) => e.tab !== BANK_FILE_TAB);
+		const input = {
+			entries: sheet,
+			movements: q.movements,
+			accounts: q.accounts,
+			household,
+			words: bankWordsOf(household),
+			bankLines: bank.items,
+			today: q.asOf,
+			cards: q.cards,
+			virtualCardOwner: HOUSEHOLD,
+			startDay: parseIsoDate("2026-11-01"),
+			firstSeq: sheet.length,
+		};
+		const hemlock = (aliasRows: typeof q.aliasRows): string[] =>
+			bankFileEntries({ ...input, aliasRows })
+				.entries.filter((e) => e.merchant === "Hemlock & Co.")
+				.map((e) => e.owner);
+		const plain = hemlock(
+			q.aliasRows.map((a) => (a.merchant === "Hemlock & Co." ? { ...a, cardPayment: false } : a)),
+		);
+		const paid = hemlock(
+			q.aliasRows.map((a) => (a.merchant === "Hemlock & Co." ? { ...a, cardPayment: true } : a)),
+		);
+		expect(plain.length).toBeGreaterThan(0);
+		expect(new Set(plain).size).toBe(1);
+		expect(new Set(paid)).toEqual(new Set([HOUSEHOLD]));
+		expect(plain[0]).not.toBe(HOUSEHOLD);
+	});
+
+	it("starts at the download's own month when asked for one recent month", () => {
+		const q = buildImportPlan({ workbook: fakeSheetDownload(), household, existing: empty, recentMonths: 1 });
+		expect(q.history.startMonth).toBe("2026-12");
+		expect(q.history.leftOutTabs).toEqual(["October 2026", "November 2026"]);
+	});
+
+	it("names missing accounts, alone, when only they are missing", () => {
+		const wb = fakeSheetDownload();
+		const q = buildImportPlan({
+			workbook: { ...wb, sheets: wb.sheets.filter((s) => s.name !== "Accounts") },
+			household,
+			existing: empty,
+			startMonth: "2026-11",
+			bankLines: bank.items,
+		});
+		const note = q.notices.find((n) => n.includes("transfer lines")) ?? "";
+		expect(note).toContain("no accounts");
+		expect(note).not.toContain("money movement");
+	});
+
+	it("starts in the year before when the download's month is January", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: empty,
+			asOf: parseIsoDate("2027-01-05"),
+			recentMonths: 2,
+		});
+		expect(q.history.startMonth).toBe("2026-12");
+		expect(q.history.leftOutTabs).toEqual(["October 2026", "November 2026"]);
+	});
+
+	it("says no opening balance when the start month has no tab, even if a later one does", () => {
+		const wb = fakeSheetDownload();
+		const q = buildImportPlan({
+			workbook: { ...wb, sheets: wb.sheets.filter((s) => s.name !== "November 2026") },
+			household,
+			existing: empty,
+			startMonth: "2026-11",
+		});
+		expect(q.monthTabs.map((t) => t.tab)).toEqual(["December 2026"]);
+		expect(q.history.opening).toBeUndefined();
+	});
+
+	it("adds nothing from the bank file when every tab is loaded (it only feeds the compare)", () => {
+		const q = buildImportPlan({
+			workbook: fakeSheetDownload(),
+			household,
+			existing: empty,
+			bankLines: parseBankLines(
+				`${fakeBankLinesCsv()}2026-11-18,Purchase authorized on 11/18 Cryptic Cafe Gloomsville NJ Card 1031,-12.00,posted\n`,
+			).items,
+		});
+		expect(q.entries.some((e) => e.tab === BANK_FILE_TAB)).toBe(false);
+		expect(q.history.bankFile).toBeUndefined();
+	});
+
+	it("reviews each unknown merchant once: the bank file's own entries are left out of the entry side", () => {
+		const q = trimmedPlan();
+		const withBankEntries = reviewList(q, household, bank.items);
+		const withoutThem = reviewList(
+			{ ...q, entries: q.entries.filter((e) => e.tab !== BANK_FILE_TAB) },
+			household,
+			bank.items,
+		);
+		expect(withBankEntries).toEqual(withoutThem);
+	});
+});
+
+describe("a comment thread in a cell's note slot", () => {
+	const thread = [
+		"[Threaded comment]",
+		"",
+		"Your version of Excel allows you to read this threaded comment; however, any edits to it will get removed if the file is opened in a newer version of Excel.",
+		"",
+		"Comment:",
+		"    @gomez@example.com can you check this one?",
+		"Reply:",
+		"    done",
+	].join("\n");
+	const withThread = (note: string): Workbook => {
+		const wb = fakeSheetDownload();
+		return {
+			...wb,
+			sheets: wb.sheets.map((s) => {
+				if (s.name !== "November 2026") return s;
+				const cells = new Map(s.cells);
+				const key = cellKey(2, 6); // F2, "Cryptic Cafe"
+				const cell = cells.get(key);
+				if (cell !== undefined) cells.set(key, { ...cell, note });
+				return { ...s, cells };
+			}),
+		};
+	};
+	const build = (note: string): ImportPlan =>
+		buildImportPlan({ workbook: withThread(note), household, existing: { people: [], envelopes: [] } });
+
+	it("is never the entry's note, and the plan holds none of its words", () => {
+		const q = build(thread);
+		const e = q.entries.find((x) => x.tab === "November 2026" && x.address === "F2");
+		expect(e?.note).toBe("");
+		expect(e?.cents).toBe(-1995);
+		expect(JSON.stringify(q.entries)).not.toContain("example.com");
+		expect(q.threadCells).toEqual([{ tab: "November 2026", address: "F2" }]);
+	});
+
+	it("is named on the review list by its address, never by its text", () => {
+		const q = build(thread);
+		const text = reviewText(reviewList(q, household, bank.items), { limit: 0 }).join("\n");
+		expect(text).toContain("November 2026: 1 cell holds a comment thread (F2)");
+		expect(text).not.toContain("example.com");
+	});
+
+	it("leaves a real note alone, even one that mentions a thread", () => {
+		const q = build("Cryptic Cafe, see the thread");
+		expect(q.entries.find((x) => x.address === "F2" && x.tab === "November 2026")?.note).toBe(
+			"Cryptic Cafe, see the thread",
+		);
+		expect(q.threadCells).toEqual([]);
+	});
+
+	it("reads Excel's placeholder wherever the line sits", () => {
+		expect(isCommentThread("[Threaded comment]\n\nComment: hi")).toBe(true);
+		expect(isCommentThread("  [threaded comment] x")).toBe(true);
+		expect(isCommentThread("Your version of Excel allows you to read this threaded comment; ...")).toBe(true);
+		expect(isCommentThread("a note")).toBe(false);
+		expect(isCommentThread(undefined)).toBe(false);
 	});
 });

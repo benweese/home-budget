@@ -30,12 +30,18 @@ async function bundleText(mode: string): Promise<string> {
 /** What only the local login contains. */
 const LOGIN_MARKERS = ["dev-gomez", "dev-morticia", "local-login", "unsigned", "stub"];
 
-const savedEnv = { source: process.env.VITE_DATA_SOURCE, login: process.env.VITE_LOCAL_LOGIN };
+const savedEnv = {
+	source: process.env.VITE_DATA_SOURCE,
+	login: process.env.VITE_LOCAL_LOGIN,
+	follow: process.env.VITE_FOLLOW_TODAY,
+};
 afterEach(() => {
 	if (savedEnv.source === undefined) delete process.env.VITE_DATA_SOURCE;
 	else process.env.VITE_DATA_SOURCE = savedEnv.source;
 	if (savedEnv.login === undefined) delete process.env.VITE_LOCAL_LOGIN;
 	else process.env.VITE_LOCAL_LOGIN = savedEnv.login;
+	if (savedEnv.follow === undefined) delete process.env.VITE_FOLLOW_TODAY;
+	else process.env.VITE_FOLLOW_TODAY = savedEnv.follow;
 });
 
 describe("the local login is in the local build and in no other", () => {
@@ -77,16 +83,43 @@ describe("the local login is in the local build and in no other", () => {
  * behind it. So it must hold the made-up household and nothing that points at a real person or a login. The deployed
  * site is checked the same way from outside (`npm run security:check:public`, scripts/public-demo-check-lib.ts).
  */
-describe("the default build is safe to show to anyone", () => {
+describe.each(["production", "publicdemo"])("the %s build is safe to show to anyone", (mode) => {
 	it("has no email address, no Cloudflare Access address, cookie or token header, and the demo's own words", async () => {
 		delete process.env.VITE_DATA_SOURCE;
 		delete process.env.VITE_LOCAL_LOGIN;
-		const text = await bundleText("production");
+		const text = await bundleText(mode);
 		expect(text.match(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}\.[A-Za-z]{2,24}/)?.at(0)).toBeUndefined();
 		for (const word of ["cloudflareaccess", "CF_Authorization", "Cf-Access-Jwt-Assertion", "cdn-cgi/access"])
 			expect(text.toLowerCase().includes(word.toLowerCase()), word).toBe(false);
 		expect(text.includes("Demo data"), "Demo data").toBe(true);
 		// It never reads household data from a server: the one address it asks about is the health line in the footer.
 		expect(text.replaceAll("/api/health", "").includes("/api/"), "/api/").toBe(false);
+		for (const marker of LOGIN_MARKERS) expect(text.includes(marker), marker).toBe(false);
+	}, 120_000);
+});
+
+/**
+ * The demo household follows today's date in the `--mode publicdemo` build alone. Every other build keeps the fixtures' own
+ * Thursday, so the tests, the accessibility check and the browser tests never read a different week on a different day.
+ * (`followToday:new Date` is where the build hands the real moment to the mock; a build that turns the switch off drops it.)
+ */
+describe("only the public demo build follows today", () => {
+	const HANDS_OVER = "followToday:new Date";
+
+	it("the public demo build hands the real moment to the mock", async () => {
+		delete process.env.VITE_DATA_SOURCE;
+		delete process.env.VITE_FOLLOW_TODAY;
+		expect((await bundleText("publicdemo")).includes(HANDS_OVER)).toBe(true);
+	}, 120_000);
+
+	it("the default build doesn't, even with the switch set in the shell", async () => {
+		delete process.env.VITE_DATA_SOURCE;
+		process.env.VITE_FOLLOW_TODAY = "1";
+		expect((await bundleText("production")).includes(HANDS_OVER)).toBe(false);
+	}, 120_000);
+
+	it("the local build doesn't either", async () => {
+		process.env.VITE_FOLLOW_TODAY = "1";
+		expect((await bundleText("localdev")).includes(HANDS_OVER)).toBe(false);
 	}, 120_000);
 });

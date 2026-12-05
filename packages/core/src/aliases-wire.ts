@@ -1,5 +1,5 @@
 /**
- * The Aliases page on the wire (MR-107): the snapshot the page reads, the write requests (save a row, remove a row) and what
+ * The Aliases page on the wire (MR-118): the snapshot the page reads, the write requests (save a row, remove a row) and what
  * they answer. A refused save carries the same per-field words as `aliasFormCheck`, because the Worker runs that check again
  * on its own rows; a refusal is an answer, not an error.
  */

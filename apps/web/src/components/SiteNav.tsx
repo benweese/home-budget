@@ -1,37 +1,59 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { NavLink } from "../route-match.ts";
+import { useMatchMedia, WIDE_SCREEN } from "../use-match-media.ts";
 import { AppLink } from "./AppLink.tsx";
+import { Icon } from "./Icon.tsx";
 
 /**
- * "Switch page": the links to the app's main pages, from the routes registry. On a phone they are a compact row of
- * plain links under the app name; from 56rem up they sit in a menu (a native `<details>`: Enter / Space opens it,
- * Escape or leaving it closes it). Both are the same real links, and CSS shows one of them (the other is
- * `display: none`, so a screen reader never meets the pair). The row is for phones, so it leaves out a page that needs a
- * wide screen (Reconcile); the menu, which only shows on a wide screen, lists it.
+ * "Switch page": the page menu, one native `<details>` at every width. Its button is a bordered "Menu" (three lines
+ * and the word); the pages are a list of real links inside `<nav aria-label="Switch page">`, from the routes registry,
+ * the page you are on bold and underlined with `aria-current="page"`. Enter / Space open it; Escape closes it and puts
+ * focus back on the button; focus leaving it, a press anywhere else, or picking a page closes it. There is one list
+ * and one button, so a screen reader never meets a pair.
+ *
+ * A page that needs a wide screen (`desktopOnly`, Reconcile) is left out of the list below 56rem, as the phone's row
+ * always did: it would only lead to the "This screen is desktop only" card. (The list is real conditional rendering,
+ * through `useMatchMedia`.) Someone who opens that address on a phone still gets the card, with links to the pages
+ * that fit.
  */
-export function SiteNav({ links }: { links: readonly NavLink[] }) {
+export function SiteNav({
+	links,
+	label = "Switch page",
+	startOpen = false,
+}: {
+	links: readonly NavLink[];
+	/** The landmark's name: "Switch page" in the app. The gallery shows more than one menu and names the extras. */
+	label?: string;
+	/** Only for the gallery: draws the menu open. */
+	startOpen?: boolean;
+}) {
 	const menu = useRef<HTMLDetailsElement>(null);
-	if (links.length === 0) return null;
+	const wide = useMatchMedia(WIDE_SCREEN);
 	const close = (): void => {
 		if (menu.current !== null) menu.current.open = false;
 	};
-	// Two lists of the same links: each needs its own elements.
-	const items = (forPhone: boolean) =>
-		links
-			.filter((link) => !(forPhone && link.desktopOnly))
-			.map((link) => (
-				<li key={link.path}>
-					<AppLink href={link.path} current={link.current} class="site-nav-link" onNavigated={close}>
-						{link.label}
-					</AppLink>
-				</li>
-			));
+	useEffect(() => {
+		// A press on the page outside the menu closes it (the focus rule below only sees focus move).
+		// pointerdown, not click: iOS Safari fires no click for a tap on plain text.
+		const onPress = (event: Event): void => {
+			const menuEl = menu.current;
+			if (menuEl?.open !== true) return;
+			if (event.target instanceof Node && menuEl.contains(event.target)) return;
+			menuEl.open = false;
+		};
+		document.addEventListener("pointerdown", onPress);
+		return () => {
+			document.removeEventListener("pointerdown", onPress);
+		};
+	}, []);
+	const shown = links.filter((link) => wide || !link.desktopOnly);
+	if (shown.length === 0) return null;
 	return (
-		<nav class="site-nav" aria-label="Switch page">
-			<ul class="site-nav-row">{items(true)}</ul>
+		<nav class="site-nav" aria-label={label}>
 			<details
 				ref={menu}
 				class="site-nav-menu"
+				open={startOpen}
 				onKeyDown={(event) => {
 					if (event.key !== "Escape" || !menu.current?.open) return;
 					close();
@@ -43,8 +65,19 @@ export function SiteNav({ links }: { links: readonly NavLink[] }) {
 					if (to instanceof Node && !menu.current?.contains(to)) close();
 				}}
 			>
-				<summary class="site-nav-summary">Switch page</summary>
-				<ul class="site-nav-list">{items(false)}</ul>
+				<summary class="site-nav-summary">
+					<Icon name="menu" />
+					<span>Menu</span>
+				</summary>
+				<ul class="site-nav-list">
+					{shown.map((link) => (
+						<li key={link.path}>
+							<AppLink href={link.path} current={link.current} class="site-nav-link" onNavigated={close}>
+								{link.label}
+							</AppLink>
+						</li>
+					))}
+				</ul>
 			</details>
 		</nav>
 	);

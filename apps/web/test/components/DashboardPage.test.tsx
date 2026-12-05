@@ -76,8 +76,28 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 	await expect.element(page.getByText("$8,400.00")).toBeVisible();
 	await expect.element(page.getByText(/^As of today, 7:00 AM$/)).toBeVisible();
 	await expect.element(heading("Envelopes this week")).toBeVisible();
+	// On a phone the envelopes start collapsed, with core's Open total as text; the toggle opens them.
+	const toggle = page.getByRole("button", { name: "Envelopes this week" });
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+	const { openText } = (await homeOf()).envelopes;
+	await expect.element(page.getByText(`Open ${openText} held back`, { exact: false })).toBeVisible();
+	await expect.element(page.getByText("More envelopes (2)")).not.toBeVisible();
+	await toggle.click();
+	await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
 	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
 	await expect.element(heading("Add a charge")).toBeVisible();
+});
+
+test("desktop width: the dashboard shows the envelope cards at once, with no toggle and no Open line", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
+	await expect.element(page.getByText("$48.50 left")).toBeVisible();
+	expect(root.querySelector(".spend-env-toggle")).toBeNull();
+	expect(root.querySelector(".spend-env-open")).toBeNull();
+	expect(
+		[...root.querySelectorAll("h2")].filter((h) => h.textContent === "Envelopes this week"),
+	).toHaveLength(1);
 });
 
 test("headings go h1, then h2s in the layout's order; no level is skipped (phone: no Owed to family)", async () => {
@@ -891,7 +911,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		"Open Can I spend this?",
 		"Reconcile",
 		"Show the numbers",
-		"More envelopes (2)",
+		"Envelopes this week",
 		"Amount",
 		"What is it?",
 		"Which day?",
@@ -920,6 +940,7 @@ test("nothing scrolls sideways at a phone width, even with Show the numbers open
 	await page.viewport(390, 844);
 	const { root } = await open({ as: "admin", scenario: "bad" });
 	await page.getByText("Show the numbers").click();
+	await page.getByRole("button", { name: "Envelopes this week" }).click();
 	await page.getByText("More envelopes (2)").click();
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 	expect(root.getBoundingClientRect().width).toBeLessThanOrEqual(390);

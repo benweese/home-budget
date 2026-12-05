@@ -5,7 +5,7 @@ only** (`/aliases`) and fits a phone. It is in the admin's "Switch page" menu on
 sees "This page is for the admin" and none of the data.
 
 It reads one thing, the Aliases snapshot (`GET /api/aliases/snapshot`), and core's view models word it
-([MR-107](./money-rules)). The page decides nothing: the words, the checks and what a Match catches all come from core.
+([MR-118](./money-rules)). The page decides nothing: the words, the checks and what a Match catches all come from core.
 
 ## In plain words
 

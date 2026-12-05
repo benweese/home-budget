@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dateInZone, daysBetween, isIsoDate, parseIsoDate, weekday } from "../src/index.ts";
+import {
+	addDays,
+	compareDates,
+	dateInZone,
+	daysBetween,
+	isIsoDate,
+	parseIsoDate,
+	weekday,
+} from "../src/index.ts";
 
 const d = parseIsoDate;
 
@@ -52,6 +60,33 @@ describe("addDays / daysBetween", () => {
 
 	it("rejects fractional days", () => {
 		expect(() => addDays(d("2026-01-01"), 0.5)).toThrow(RangeError);
+	});
+});
+
+describe("compareDates", () => {
+	it("is negative for an earlier day, 0 for the same day and positive for a later one", () => {
+		expect(compareDates(d("2026-12-03"), d("2026-12-04"))).toBeLessThan(0);
+		expect(compareDates(d("2026-12-03"), d("2026-12-03"))).toBe(0);
+		expect(compareDates(d("2026-12-04"), d("2026-12-03"))).toBeGreaterThan(0);
+	});
+
+	it("orders across months, years and a leap day like daysBetween does", () => {
+		const days = [
+			"1000-01-01",
+			"1999-12-31",
+			"2027-02-28",
+			"2028-02-28",
+			"2028-02-29",
+			"2028-03-01",
+			"2028-12-31",
+			"2029-01-01",
+			"9999-12-31",
+		].map(d);
+		for (const a of days) {
+			for (const b of days) {
+				expect(Math.sign(compareDates(a, b))).toBe(Math.sign(daysBetween(b, a)) || 0);
+			}
+		}
 	});
 });
 

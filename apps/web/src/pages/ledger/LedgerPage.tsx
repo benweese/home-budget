@@ -1,0 +1,133 @@
+import { ADMIN_FALLBACK_NAME } from "@home-budget/core";
+import { useEffect, useState } from "preact/hooks";
+import { LoadStatus } from "../../components/LoadStatus.tsx";
+import type { DataSource } from "../../data/data-source.ts";
+import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
+import { LedgerReady, type LedgerActions, type LedgerUi } from "./LedgerView.tsx";
+
+/** The controller's signals as the plain values the view takes (read here, so a change of any of them draws the page again). */
+function uiOf(ctrl: LedgerController): LedgerUi {
+	return {
+		addOpen: ctrl.addOpen.value,
+		moved: ctrl.moved.value,
+		announcement: ctrl.announcement.value,
+		pickError: ctrl.pickError.value,
+		add: {
+			direction: ctrl.direction.value,
+			amount: ctrl.amount.value,
+			note: ctrl.note.value,
+			day: ctrl.day.value,
+			envelopeId: ctrl.envelopeId.value,
+			isPrivate: ctrl.isPrivate.value,
+			errors: ctrl.errors.value,
+			summary: ctrl.summary.value,
+			invalid: ctrl.invalid.value,
+			openSeq: ctrl.openSeq.value,
+			adding: ctrl.adding.value,
+			notice: ctrl.notice.value,
+			noticeSeq: ctrl.noticeSeq.value,
+			undoing: ctrl.undoing.value,
+		},
+		edit: {
+			amount: ctrl.eAmount.value,
+			note: ctrl.eNote.value,
+			day: ctrl.eDay.value,
+			envelopeId: ctrl.eEnvelope.value,
+			status: ctrl.eStatus.value,
+			isPrivate: ctrl.ePrivate.value,
+			errors: ctrl.eErrors.value,
+			summary: ctrl.eSummary.value,
+			invalid: ctrl.eInvalid.value,
+			openSeq: ctrl.eOpenSeq.value,
+			saving: ctrl.saving.value,
+			confirmRemove: ctrl.confirmRemove.value,
+			removing: ctrl.removing.value,
+			notice: ctrl.eNotice.value,
+			noticeSeq: ctrl.eNoticeSeq.value,
+			undoing: ctrl.eUndoing.value,
+		},
+		editOpenId: ctrl.editId.value,
+		editFocus: ctrl.eFocus.value,
+	};
+}
+
+const actionsOf = (ctrl: LedgerController): LedgerActions => ({
+	go: ctrl.go,
+	jumpDanger: ctrl.jumpDanger,
+	pick: ctrl.pick,
+	typePick: ctrl.typePick,
+	toggleAdd: ctrl.toggleAdd,
+	openAdd: ctrl.openAdd,
+	closeAdd: ctrl.closeAdd,
+	setDirection: ctrl.setDirection,
+	setAmount: ctrl.setAmount,
+	setNote: ctrl.setNote,
+	setDay: ctrl.setDay,
+	setEnvelope: ctrl.setEnvelope,
+	setPrivate: ctrl.setPrivate,
+	add: () => {
+		void ctrl.add();
+	},
+	undo: (entryId) => {
+		void ctrl.undo(entryId);
+	},
+	openEntry: ctrl.openEntry,
+	edit: {
+		setAmount: ctrl.setEditAmount,
+		setNote: ctrl.setEditNote,
+		setDay: ctrl.setEditDay,
+		setEnvelope: ctrl.setEditEnvelope,
+		setStatus: ctrl.setEditStatus,
+		setPrivate: ctrl.setEditPrivate,
+		save: () => {
+			void ctrl.saveEdit();
+		},
+		askRemove: ctrl.askRemove,
+		keepIt: ctrl.keepIt,
+		removeIt: () => {
+			void ctrl.removeIt();
+		},
+		close: ctrl.closeEdit,
+		undo: (undoId) => {
+			void ctrl.undoEdit(undoId);
+		},
+		dismiss: ctrl.dismissNotice,
+	},
+});
+
+/**
+ * The Lynx Ledger: the day-by-day view of the household's money, with "Add a transaction" and an edit form for each transaction. It reads and writes only through
+ * the `source` it is given (the mock for now; the API source says the ledger isn't connected yet, and the page shows that
+ * with Try again).
+ */
+export function LedgerPage({ source }: { source: DataSource }) {
+	const [ctrl] = useState(() => createLedgerController(source));
+	useEffect(() => {
+		void ctrl.start();
+	}, [ctrl]);
+	const state = ctrl.load.value;
+	const ui = uiOf(ctrl);
+	return (
+		<div class="ledger">
+			<h1 class="page-title">The Lynx Ledger</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message={state.kind === "error" ? state.message : ""}
+				onRetry={() => {
+					void ctrl.start();
+				}}
+			/>
+			{state.kind === "ready" && (
+				<LedgerReady
+					view={state.view}
+					form={state.form}
+					editForm={state.edit}
+					adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
+					ui={ui}
+					actions={actionsOf(ctrl)}
+				/>
+			)}
+		</div>
+	);
+}

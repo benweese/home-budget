@@ -100,7 +100,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
-	// The Aliases page (MR-107): its data, saving a row and removing (archiving) one. Written for real.
+	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },

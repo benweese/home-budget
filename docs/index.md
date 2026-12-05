@@ -15,6 +15,7 @@ these pages record the rules and why the app is built the way it is.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.
+- [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.

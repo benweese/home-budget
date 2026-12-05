@@ -222,7 +222,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   (`?login=morticia` for Partner's view, `/spend`; `&now=2026-12-03T15:00:00Z` pins the clock to the seed's Thursday;
   the seed has no Venmo payment, so Needs a note is empty until you add one).
 
-## Aliases page (`api/aliases-data.ts`, `api/alias-writes.ts`, `api/routes/admin.ts`; `docs/aliases-page.md`, MR-107)
+## Aliases page (`api/aliases-data.ts`, `api/alias-writes.ts`, `api/routes/admin.ts`; `docs/aliases-page.md`, MR-118)
 
 - **Routes (Admin only, 403 before the body is read):** `GET /api/aliases/snapshot` → core's `AliasesSnapshot` (parsed through `aliasesSnapshotSchema` on the way out),
   `POST /api/aliases` (body `AliasSaveBody`; `id` = change that row) → `saved` | `refused` | `gone`, `POST /api/aliases/:id/remove` (body `{ requestId }`) → `removed` | `gone`. The old `GET /api/aliases` list stays.

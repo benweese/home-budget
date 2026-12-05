@@ -9,7 +9,7 @@ import type {
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
-import { CheckField } from "../../components/CheckField.tsx";
+import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
@@ -306,7 +306,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 						error={ui.errors.owner}
 					/>
 				</div>
-				<CheckField
+				<CheckboxField
 					label={W.cardLabel}
 					checked={ui.form.cardPayment}
 					onChange={(checked) => {
@@ -388,7 +388,7 @@ export function TryCard({ ui }: { ui: AliasesUi }) {
 				}}
 			>
 				<TextField label={W.tryLabel} value={ui.tryText} onInput={ui.onTryText} autoComplete="off" verbatim />
-				<CheckField label={W.tryMoneyIn} checked={ui.tryMoneyIn} onChange={ui.onTryMoneyIn} />
+				<CheckboxField label={W.tryMoneyIn} checked={ui.tryMoneyIn} onChange={ui.onTryMoneyIn} />
 				<div class="ali-actions">
 					<Button submit>{W.tryButton}</Button>
 				</div>

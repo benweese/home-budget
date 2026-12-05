@@ -1,11 +1,11 @@
 import { signal } from "@preact/signals";
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
-import { DemoLoginBar } from "./components/DemoLogin.tsx";
-import { SignedIn } from "./components/SignedIn.tsx";
-import { SiteNav } from "./components/SiteNav.tsx";
+import { SiteHeader } from "./components/SiteHeader.tsx";
+import { demoEpoch } from "./demo-switch.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
@@ -24,40 +24,48 @@ const SESSION_RETRY_MS = 2000;
  * Who is using the app (their name and role, for the header and the menu). A read that fails is tried once more
  * after a couple of seconds, and again whenever the person goes to another page, until it works; until then the role is
  * unknown and the menu offers nothing admin-only. `failed` is true while the last try failed.
+ * Everything read is stamped with the demo's person-switch count (`epoch`): after a switch the old person and role are
+ * not used (not even for a moment, or if the new read fails) and the retry starts fresh.
  */
-function useSession(path: string): {
+function useSession(
+	path: string,
+	epoch: number,
+): {
 	person: AvatarPerson | undefined;
 	role: Role | undefined;
 	failed: boolean;
 } {
-	const [person, setPerson] = useState<AvatarPerson | undefined>(undefined);
-	const [role, setRole] = useState<Role | undefined>(undefined);
-	const [failed, setFailed] = useState(false);
-	const [retry, setRetry] = useState(0);
+	const [session, setSession] = useState<
+		{ epoch: number; person: AvatarPerson | undefined; role: Role } | undefined
+	>(undefined);
+	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
+	const [retried, setRetried] = useState<number | undefined>(undefined);
+	const current = session?.epoch === epoch ? session : undefined;
+	const known = current !== undefined;
+	const retriedNow = retried === epoch;
 	useEffect(() => {
-		if (role !== undefined) return undefined;
+		if (known) return undefined;
 		let live = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		void readSession().then((session) => {
+		void readSession().then((read) => {
 			if (!live) return;
-			if (session === undefined) {
-				setFailed(true);
-				if (retry === 0)
+			if (read === undefined) {
+				setFailedAt(epoch);
+				if (!retriedNow)
 					timer = setTimeout(() => {
-						setRetry(1);
+						setRetried(epoch);
 					}, SESSION_RETRY_MS);
 				return;
 			}
-			setFailed(false);
-			setPerson(personOfSession(session));
-			setRole(session.role);
+			setFailedAt(undefined);
+			setSession({ epoch, person: personOfSession(read), role: read.role });
 		});
 		return () => {
 			live = false;
 			clearTimeout(timer);
 		};
-	}, [path, retry, role]);
-	return { person, role, failed };
+	}, [path, retriedNow, known, epoch]);
+	return { person: current?.person, role: current?.role, failed: failedAt === epoch };
 }
 
 /** The app shell: skip link, header, the page for the current path, and the footer. */
@@ -65,7 +73,8 @@ export function App() {
 	const route = matchRoute(routes, currentPath.value);
 	const title = route === undefined ? "Page not found" : route.title;
 
-	const { person, role, failed } = useSession(currentPath.value);
+	const epoch = demoEpoch.value;
+	const { person, role, failed } = useSession(currentPath.value, epoch);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -81,19 +90,12 @@ export function App() {
 			<a class="skip-link" href="#main">
 				Skip to main content
 			</a>
-			<header class="site-header">
-				<p class="app-name">{APP_NAME}</p>
-				<SiteNav links={navLinks(routes, currentPath.value, role)} />
-				{person !== undefined && (
-					<div class="site-person">
-						<SignedIn person={person} />
-					</div>
-				)}
-				{person === undefined && failed && (
-					<p class="site-person-note">Couldn't load your name. Some links may be missing.</p>
-				)}
-				{MOCK_MODE && <DemoLoginBar />}
-			</header>
+			<SiteHeader
+				links={navLinks(routes, currentPath.value, role)}
+				person={person}
+				failed={failed}
+				demo={MOCK_MODE}
+			/>
 			<main id="main" tabIndex={-1} class="layout">
 				{route === undefined ? (
 					<div class="route-note">
@@ -106,7 +108,8 @@ export function App() {
 						</AppLink>
 					</div>
 				) : (
-					route.render()
+					// The demo's person switch starts the page over (a new household, as a reload would).
+					<Fragment key={epoch}>{route.render()}</Fragment>
 				)}
 			</main>
 			<footer class="site-footer">

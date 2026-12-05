@@ -14,6 +14,7 @@
 import { addDays, dateInZone, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import {
 	envelopeNameFor,
+	envelopeReserve,
 	envelopeSummary,
 	isOpenOn,
 	moveProblems,
@@ -306,6 +307,14 @@ export interface PartnerHome {
 		readonly cards: readonly EnvelopeCard[];
 		/** Open custom envelopes, behind an expand control. */
 		readonly more: readonly EnvelopeCard[];
+		/**
+		 * The "Open" total (MR-054): what the forecast still holds back for the envelopes the cards show, this period's
+		 * reserves added up. Every card counts, the other person's private one included (its amount is on its card;
+		 * only its name is hidden), and nothing the cards don't show.
+		 */
+		readonly openCents: number;
+		/** `openCents` as money, "$258.50". */
+		readonly openText: string;
 	};
 	/** "No envelope" first, then every open envelope in the cards' order, except another person's private one. */
 	readonly envelopeOptions: readonly EnvelopeOption[];
@@ -344,6 +353,20 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 	};
 }
 
+/**
+ * The Open total: the forecast's reserve (`envelopeReserve`) for each envelope that has a card, in this period. It is
+ * this period's own, so last week's leftover (which the forecast keeps holding until Wednesday) is not in it, and an
+ * over-spent envelope adds $0, never less.
+ */
+function openTotal(ctx: Context): number {
+	let total = 0;
+	for (const envelope of ctx.open) {
+		const summary = summaryFor(ctx, envelope, ctx.today);
+		if (summary !== undefined) total += envelopeReserve(envelope, summary, ctx.today);
+	}
+	return total;
+}
+
 /** Everything Partner's home screen shows, at `now`. */
 export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 	const ctx = contextOf(snapshot, now);
@@ -355,6 +378,7 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			: `As of ${formatDay(freshness.asOf)}`
 		: undefined;
 	const cards = ctx.open.flatMap((e) => cardOf(ctx, e, asOfText) ?? []);
+	const openCents = openTotal(ctx);
 	const usable = new Set(ctx.open.filter((e) => !isForeignPrivate(ctx, e)).map((e) => e.id));
 	return {
 		today,
@@ -375,6 +399,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		envelopes: {
 			cards: cards.filter((c) => c.cadence === "weekly"),
 			more: cards.filter((c) => c.cadence === "custom"),
+			openCents,
+			openText: formatMoney(openCents),
 		},
 		envelopeOptions: [
 			{ value: "", label: "No envelope" },
@@ -521,27 +547,60 @@ interface Clean {
 	readonly summary?: EnvelopeSummary;
 }
 
-function clean(ctx: Context, request: SpendRequest): Clean | { readonly problems: string[] } {
-	const problems: string[] = [];
+/** The form fields a problem can sit on (the Ledger's add form puts each problem on its own field). */
+export type AddField = "amount" | "note" | "day" | "envelope";
+
+/** A problem with what was typed, in plain words, and the field it belongs to. */
+export interface AddProblem {
+	readonly field: AddField;
+	readonly message: string;
+}
+
+/** What {@link addDraft} checks: a request whose amount may still be missing (the caller already said why). */
+export interface AddDraftRequest {
+	/** Whole cents, positive; none = the caller found no usable amount and has already reported it. */
+	readonly amountCents: number | undefined;
+	readonly note: string;
+	readonly date: string;
+	readonly envelopeId?: string;
+	/** An amount equal to this one (an edit that leaves the amount alone) is not held to the size limit again. */
+	readonly capExemptCents?: number;
+}
+
+/** The note an entry must have (the check and the add form say the same words). */
+export const NOTE_REQUIRED = "Add a short note first, so you know what it was.";
+
+function clean(ctx: Context, request: AddDraftRequest): Clean | { readonly problems: AddProblem[] } {
+	const problems: AddProblem[] = [];
+	const found = (field: AddField, message: string): void => {
+		problems.push({ field, message });
+	};
 	const { amountCents } = request;
-	if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
-		problems.push("Enter an amount greater than zero, like 12.50.");
-	} else if (ctx.snapshot.sanityCapCents !== undefined && amountCents >= ctx.snapshot.sanityCapCents) {
-		problems.push(
+	if (amountCents === undefined) {
+		// The caller reported the amount; the rest is still checked.
+	} else if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+		found("amount", "Enter an amount greater than zero, like 12.50.");
+	} else if (
+		ctx.snapshot.sanityCapCents !== undefined &&
+		amountCents >= ctx.snapshot.sanityCapCents &&
+		amountCents !== request.capExemptCents
+	) {
+		found(
+			"amount",
 			`That's ${formatMoney(amountCents)}, more than the ${formatMoney(ctx.snapshot.sanityCapCents)} limit for the app. Ask ${ctx.admin.name} to add it.`,
 		);
 	}
 	const note = request.note.replace(/\s+/g, " ").trim();
 	if (note.length > NOTE_MAX_LENGTH) {
-		problems.push(`Keep the note under ${String(NOTE_MAX_LENGTH)} characters.`);
+		found("note", `Keep the note under ${String(NOTE_MAX_LENGTH)} characters.`);
 	}
 	let date: IsoDate | undefined;
 	if (!isIsoDate(request.date)) {
-		problems.push("Pick a valid day.");
+		found("day", "Pick a valid day.");
 	} else if (daysBetween(request.date, addDays(ctx.today, -PICK_DAY_BACK_DAYS)) > 0) {
-		problems.push("That day is too far back to add here.");
+		found("day", "That day is too far back to add here.");
 	} else if (daysBetween(addDays(ctx.today, PICK_DAY_AHEAD_DAYS), request.date) > 0) {
-		problems.push("That day is too far ahead.");
+		found("day", "That day is too far ahead.");
 	} else {
 		date = request.date;
 	}
@@ -549,7 +608,7 @@ function clean(ctx: Context, request: SpendRequest): Clean | { readonly problems
 	let summary: EnvelopeSummary | undefined;
 	if (request.envelopeId !== undefined && request.envelopeId !== "") {
 		envelope = findUsable(ctx, request.envelopeId);
-		if (envelope === undefined) problems.push("Pick one of the envelopes, or No envelope.");
+		if (envelope === undefined) found("envelope", "Pick one of the envelopes, or No envelope.");
 		else if (date !== undefined) {
 			// A weekly envelope's week holds any day; a custom one only covers its own dates.
 			summary = summaryFor(ctx, envelope, date);
@@ -559,11 +618,11 @@ function clean(ctx: Context, request: SpendRequest): Clean | { readonly problems
 				(cadence.kind === "custom" &&
 					(daysBetween(cadence.start, date) < 0 || daysBetween(date, cadence.end) < 0))
 			) {
-				problems.push(`${nameOf(ctx, envelope)} doesn't cover ${formatDay(date)}.`);
+				found("envelope", `${nameOf(ctx, envelope)} doesn't cover ${formatDay(date)}.`);
 			}
 		}
 	}
-	if (problems.length > 0 || date === undefined) return { problems };
+	if (problems.length > 0 || date === undefined || amountCents === undefined) return { problems };
 	return {
 		amountCents,
 		note,
@@ -579,27 +638,38 @@ interface TagInfo {
 	readonly warnings: string[];
 }
 
-/** What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. */
-function readTags(ctx: Context, c: Clean): TagInfo {
+/**
+ * What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. Income has no
+ * envelope, so its envelope tags (and their splits) are ignored and only the owner tag is read.
+ */
+function readTags(ctx: Context, c: Clean, income = false): TagInfo {
 	const tags = readNoteTags(c.note, c.amountCents, ctx.snapshot.tagVocabulary);
-	const problems = [...tags.splitProblems, ...tags.ownerProblems].map((p) => `The note's tags: ${p}.`);
+	const problems = [...(income ? [] : tags.splitProblems), ...tags.ownerProblems].map(
+		(p) => `The note's tags: ${p}.`,
+	);
 	const picked: EnvelopePart[] =
 		c.envelope === undefined ? [] : [{ envelopeId: c.envelope.id, cents: c.amountCents }];
-	const typed = tags.envelopeParts;
+	const typed = income ? undefined : tags.envelopeParts;
 	if (c.envelope !== undefined && typed !== undefined) {
 		const same = typed.length === 1 && typed.at(0)?.envelopeId === c.envelope.id;
 		if (!same) problems.push("The note's #tag and the envelope you picked don't match. Use just one.");
 	}
 	return {
-		parts: c.envelope === undefined ? (typed ?? []) : picked,
+		parts: income ? [] : c.envelope === undefined ? (typed ?? []) : picked,
 		ownerId: tags.owner ?? ctx.viewer.id,
 		problems,
 		warnings: tags.lookAlikes.map((l) => `${l.text} looks like ${l.suggestion}. Did you mean that?`),
 	};
 }
 
-function planOf(ctx: Context, c: Clean, tags: TagInfo, pull?: { move: EnvelopeMove; from: string }): AddPlan {
-	const amountCents = -c.amountCents;
+function planOf(
+	ctx: Context,
+	c: Clean,
+	tags: TagInfo,
+	pull?: { move: EnvelopeMove; from: string },
+	income = false,
+): AddPlan {
+	const amountCents = income ? c.amountCents : -c.amountCents;
 	const envelopeName = c.envelope === undefined ? undefined : nameOf(ctx, c.envelope);
 	return {
 		entry: {
@@ -614,7 +684,7 @@ function planOf(ctx: Context, c: Clean, tags: TagInfo, pull?: { move: EnvelopeMo
 		},
 		...(pull === undefined ? {} : { move: pull.move }),
 		summary:
-			`Add ${formatMoney(c.amountCents)}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
+			`Add ${formatMoney(c.amountCents)}${income ? " of income" : ""}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
 			(envelopeName === undefined ? "" : ` to ${envelopeName}`) +
 			(pull === undefined || envelopeName === undefined
 				? "."
@@ -644,7 +714,7 @@ function prepare(
 ): { readonly ctx: Context; readonly c: Clean } | PartnerCheckProblem {
 	const ctx = contextOf(snapshot, now);
 	const c = clean(ctx, request);
-	return "problems" in c ? { ok: false, problems: c.problems } : { ctx, c };
+	return "problems" in c ? { ok: false, problems: c.problems.map((p) => p.message) } : { ctx, c };
 }
 
 /**
@@ -765,10 +835,7 @@ function paydayWords(ctx: Context): string {
 
 function answerOf(e: Evaluated): PartnerCheckAnswer {
 	const { ctx, c, tags, answer: a } = e;
-	const addProblems = [
-		...(c.note === "" ? ["Add a short note first, so you know what it was."] : []),
-		...tags.problems,
-	];
+	const addProblems = [...(c.note === "" ? [NOTE_REQUIRED] : []), ...tags.problems];
 	const base: Omit<PartnerCheckAnswer, "answer" | "headline" | "icon" | "reason"> = {
 		ok: true,
 		stale: false,
@@ -988,6 +1055,34 @@ export function partnerAdd(
 	const from = nameById(ctx, source.envelopeId);
 	const move = pullMove(ctx, source.envelopeId, check.envelopeId, check.shortfall);
 	return written(ctx, planOf(ctx, c, e.tags, { move, from }));
+}
+
+/**
+ * The checks and the write plan for adding one transaction, charge (money out) or income (money in), with each problem
+ * on the field it belongs to (the Ledger's add form). These are the checks of {@link partnerAdd} (an amount over zero and
+ * under the cap, a note, a day in range, an envelope that covers it, tags that agree) with no spend check and no pull; the
+ * charge's plan is the one `partnerAdd` writes. Income has no envelope, so its entry has no parts whatever the note's tags
+ * say. The entry's owner is the person adding it unless the note has an owner tag. A missing amount (`undefined`) is the
+ * caller's to report: everything else is still checked, and there is no plan.
+ */
+export function addDraft(
+	snapshot: PartnerSnapshot,
+	request: AddDraftRequest,
+	now: Date,
+	income: boolean,
+):
+	| { readonly ok: false; readonly problems: readonly AddProblem[] }
+	| { readonly ok: true; readonly plan: AddPlan } {
+	const ctx = contextOf(snapshot, now);
+	const c = clean(ctx, request);
+	const problems: AddProblem[] = "problems" in c ? [...c.problems] : [];
+	// With a bad field the tags can't be read against its envelope; the note's own checks still can.
+	const note = request.note.replace(/\s+/g, " ").trim();
+	const tags = "problems" in c ? undefined : readTags(ctx, c, income);
+	if (note === "") problems.push({ field: "note", message: NOTE_REQUIRED });
+	for (const message of tags?.problems ?? []) problems.push({ field: "note", message });
+	if ("problems" in c || problems.length > 0 || tags === undefined) return { ok: false, problems };
+	return { ok: true, plan: planOf(ctx, c, tags, undefined, income) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

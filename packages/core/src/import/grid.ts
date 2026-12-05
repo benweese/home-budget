@@ -11,7 +11,16 @@
  */
 
 import { parseIsoDate, type IsoDate } from "../dates.ts";
-import { addressOf, cellAt, exactCents, isBlank, sheetExtent, type Cell, type Sheet } from "./workbook.ts";
+import {
+	addressOf,
+	cellAt,
+	exactCents,
+	isBlank,
+	isCommentThread,
+	sheetExtent,
+	type Cell,
+	type Sheet,
+} from "./workbook.ts";
 
 const MONTHS = [
 	"january",
@@ -111,7 +120,10 @@ export interface GridCell {
 	readonly fill: FillKind;
 	readonly underline: boolean;
 	readonly italic: boolean;
+	/** The cell's own note; empty when the cell holds a comment thread instead (never read, see `isCommentThread`). */
 	readonly note: string;
+	/** True when the cell's note slot held a comment thread: it was left out of `note`. */
+	readonly thread?: boolean;
 	/** The amount in cents when the cell holds a non-zero number. */
 	readonly cents?: number;
 	/** Why the number can't be an amount (a fraction of a cent, too big), in words. */
@@ -248,7 +260,8 @@ export function readMonthTab(sheet: Sheet): MonthTab | MonthTabProblem {
 			fill: classifyFill(cell.fill),
 			underline: cell.underline === true,
 			italic: cell.italic === true,
-			note: (cell.note ?? "").trim(),
+			note: isCommentThread(cell.note) ? "" : (cell.note ?? "").trim(),
+			...(isCommentThread(cell.note) ? { thread: true } : {}),
 			...(amount === 0 ? {} : { cents: amount }),
 			...(exact === undefined
 				? {

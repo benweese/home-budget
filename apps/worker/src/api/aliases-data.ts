@@ -1,5 +1,5 @@
 /**
- * What the Aliases page reads (MR-107), built from the household's rows: the active aliases, the choices an alias may
+ * What the Aliases page reads (MR-118), built from the household's rows: the active aliases, the choices an alias may
  * point at, the money movements, the household's bank words and the recent lines to compare. One loader serves the
  * page's read and the write's re-check, so a save is checked against exactly the data the page was shown.
  *

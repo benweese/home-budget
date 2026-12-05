@@ -1,5 +1,5 @@
 /**
- * The Aliases page (MR-107): the admin's list of "bank words -> canonical merchant, usual envelope, usual owner".
+ * The Aliases page (MR-118): the admin's list of "bank words -> canonical merchant, usual envelope, usual owner".
  * Pure: a plain-JSON {@link AliasesSnapshot} comes in, the page's words and checks go out, and a good form comes back
  * as the request to send. Nothing here reads or writes a database; the Worker runs the same checks again on its own
  * rows before it writes.

@@ -201,6 +201,7 @@ The local database is a SQLite file made by Wrangler. Nothing here touches Cloud
 | `npm run db:reset:local -w @home-budget/worker`     | Wipes the local database, applies the migrations and loads the Addams household.                        |
 | `npm run db:seed:demo:local -w @home-budget/worker` | Adds the Reconcile demo rows (below). Run it after a reset.                                             |
 | `npm run app:build:local`                           | Builds the app for the local Worker (API data, stub login).                                             |
+| `npm run app:build:public-demo`                     | Builds the files-only public demo (mock data that follows today's date; ADR 0021).                      |
 | `npm run dev:worker`                                | Starts the Worker and the built app at `http://localhost:8787`.                                         |
 | `npm run dev:token -- gomez`                        | Prints a stub token for the Admin (`morticia` for the Member). Add `--curl /api/me` for a ready `curl`. |
 

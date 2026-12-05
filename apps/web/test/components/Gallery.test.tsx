@@ -99,6 +99,115 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-aliases")).toBe(28);
 	expect(count("g-dash")).toBe(13);
+	expect(count("g-ledger")).toBe(30);
+});
+
+test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-ledger']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
+	expect(titles.slice(0, 7)).toEqual([
+		"Under the cushion on one day: a yellow Danger zone button",
+		"Below zero: a red Danger zone button",
+		"All clear: no Danger zone, a calm Danger zone line",
+		"A locked day (the day before today, Posted and confirmed by the bank)",
+		"The ledger with numbers that may be out of date",
+		"Nothing on the calendar",
+		"The other person's view (a Private note of the viewer's own, the admin's withheld)",
+	]);
+	expect(titles.slice(-2)).toEqual(["Loading", "An error"]);
+	// The red state says "below zero" in words, the yellow one does not.
+	expect(states[0]?.textContent).toContain("1 day under the $500.00 cushion");
+	expect(states[0]?.textContent).not.toContain("below zero");
+	expect(states[1]?.textContent).toContain("at least one below zero");
+	expect(states[2]?.textContent).toContain("No day in the next 90 days goes under the $500.00 cushion.");
+	expect(states[3]?.textContent).toContain("locked");
+	expect(states[4]?.textContent).toContain("Numbers may be out of date.");
+	// The form states: forms open, with their words.
+	const forms = states.slice(7, 13).map((s) => s.querySelector(".ledger-add")?.textContent ?? "");
+	expect(forms.filter((f) => f !== "").length).toBe(6);
+	expect(forms[1]).toContain("Nothing was added. Fix the 3 marked fields and try again.");
+	expect(forms[2]).toContain("posted and locked");
+	expect(forms[3]).toContain("Income has no envelope.");
+	expect(forms[5]).toContain("Undo");
+	// The edit states: fourteen forms and lines, each from core's words.
+	const edits = states.slice(13, 27).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
+	expect(edits.filter((f) => f !== "").length).toBe(14);
+	expect(edits[0]).toContain("Edit transaction: Sample market");
+	expect(edits[1]).toContain("The bank sets this amount.");
+	expect(edits[1]).toContain("Pending and Posted transactions can't be removed.");
+	expect(edits[3]).toContain("The note stays open because it needed one");
+	expect(edits[6]).toContain("Only Wednesday can undo it.");
+	expect(edits[7]).toContain("Income has no envelope.");
+	expect(edits[8]).toContain("it is deleted for good");
+	expect(edits[9]).toContain("Nothing was saved. Fix the 3 marked fields and try again.");
+	expect(edits[10]).toContain("posted and locked, so nothing can be moved onto it");
+	expect(edits[12]).toContain("Undo");
+	expect(edits[13]).toContain("deleted for good");
+});
+
+test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states.length).toBe(11);
+	const toggles = states.map(
+		(s) => s.querySelector(".spend-env-toggle")?.getAttribute("aria-expanded") ?? "none",
+	);
+	// collapsed, open, wide, over (collapsed, open), no amount, stale (collapsed, open), private x2, none.
+	expect(toggles).toEqual([
+		"false",
+		"true",
+		"none",
+		"false",
+		"true",
+		"true",
+		"false",
+		"true",
+		"true",
+		"true",
+		"none",
+	]);
+	// The collapsed ones say the Open total as text; the others do not.
+	const open = states.map((s) => s.querySelector(".spend-env-open")?.textContent.replace(/\s+/g, " ").trim());
+	expect(open).toEqual([
+		"Open $496.10 held back for this week's envelopes",
+		undefined,
+		undefined,
+		"Open $395.00 held back for this week's envelopes",
+		undefined,
+		undefined,
+		"Open $496.10 held back for this week's envelopes",
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+	]);
+	expect(section?.querySelectorAll(".spend-envelope--over").length).toBe(2);
+	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
+});
+
+test("the header's Menu and demo login have their states: closed, open with the current page marked, a login with an avatar, a long name", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-header']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
+		"Menu, closed",
+		"Menu, open: the current page marked",
+		"Demo login as a person with an avatar (press it to flip)",
+		"Demo login with a name too long for one line",
+	]);
+	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([false, true, undefined, undefined]);
+	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
+	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
+	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
+	expect(new Set(names).size).toBe(names.length);
+	expect(states.at(2)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(3)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
@@ -125,8 +234,9 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	expect(text).toContain("The list may be out of date");
 });
 
-test("showing the gallery moves no focus, though several states have a status box", async () => {
+test("showing the Aliases states moves no focus into them, though several have a status box", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
-	expect(root.contains(document.activeElement)).toBe(false);
+	const section = root.querySelector("section[aria-labelledby='g-aliases']");
+	expect(section?.contains(document.activeElement)).toBe(false);
 });

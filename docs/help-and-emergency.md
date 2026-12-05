@@ -1,7 +1,7 @@
 # Help and Emergency
 
 Two plain-language pages for the people who use the app, linked from the end of Partner's page and from the admin's
-dashboard. They are not in the "Switch page" menu: they are footer links, so they stay out of the way until someone needs
+dashboard. They are not in the Menu: they are footer links, so they stay out of the way until someone needs
 them.
 
 ## In plain words

@@ -32,8 +32,10 @@ export function parseIsoDate(value: string): IsoDate {
 	return value;
 }
 
+// Read the year, month and day by position: re-parsing a whole date string for each comparison was most of the time
+// a page with years of history spent in the forecast. An IsoDate is always a valid `YYYY-MM-DD`, so this is exact.
 function toUtcMs(date: IsoDate): number {
-	return Date.parse(`${date}T00:00:00Z`);
+	return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
 }
 
 function fromUtcMs(ms: number): IsoDate {
@@ -51,6 +53,14 @@ export function addDays(date: IsoDate, days: number): IsoDate {
 /** Whole days from `from` to `to`: positive when `to` is later. */
 export function daysBetween(from: IsoDate, to: IsoDate): number {
 	return Math.round((toUtcMs(to) - toUtcMs(from)) / MS_PER_DAY);
+}
+
+/**
+ * Orders two dates: negative when `a` is earlier, 0 when they are the same day, positive when `a` is later. The
+ * same sign as `daysBetween(b, a)`, without the day math: a valid `YYYY-MM-DD` (years 1000–9999) sorts as text.
+ */
+export function compareDates(a: IsoDate, b: IsoDate): number {
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** The day of the week of `date`, Sunday = 0. */

@@ -23,7 +23,7 @@ export const statusText: Record<ApiStatus, string> = {
 };
 
 /** What the demo says when no server answers: that is how the public demo is built (the files only), not a fault. */
-export const DEMO_NO_SERVER_TEXT = "Demo: nothing you do here is saved.";
+export const DEMO_NO_SERVER_TEXT = "Demo data: nothing you do here is saved.";
 
 /**
  * The footer's line. On the demo (mock) build a missing server is normal: the public demo is served as files only, with no

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { contrastRatio, MIN_TEXT, MIN_UI } from "../src/contrast.ts";
+import { contrastRatio, MIN_DANGER_BUTTON, MIN_TEXT, MIN_UI } from "../src/contrast.ts";
 import { pairs } from "../src/pairs.ts";
 import { AVATAR_TONES, color, colorMoreContrast } from "../src/tokens.ts";
 
@@ -58,6 +58,33 @@ describe("avatar badge colours", () => {
 			expect(pairs.some((p) => p.fg === tone && p.bg === "bg")).toBe(true);
 			expect(pairs.some((p) => p.fg === tone && p.bg === "surfaceRaised")).toBe(true);
 			expect(pairs.some((p) => p.fg === "onBrand" && p.bg === tone && p.min === MIN_TEXT)).toBe(true);
+		}
+	});
+});
+
+describe("the Lynx Ledger's Danger zone button", () => {
+	test("dark text on the yellow and on the red fill is 6:1 or better, in both palettes", () => {
+		expect(MIN_DANGER_BUTTON).toBe(6);
+		for (const palette of [color, colorMoreContrast]) {
+			for (const fill of ["tight", "bad"] as const) {
+				expect(contrastRatio(palette.onBrand, palette[fill])).toBeGreaterThanOrEqual(MIN_DANGER_BUTTON);
+			}
+		}
+	});
+
+	test("both pairs are in the pair list at 6:1, so the contrast test above keeps them there", () => {
+		for (const fill of ["tight", "bad"] as const) {
+			expect(pairs.some((p) => p.fg === "onBrand" && p.bg === fill && p.min === MIN_DANGER_BUTTON)).toBe(
+				true,
+			);
+		}
+	});
+
+	test("the money colours (red out, green in) are text pairs on both surfaces", () => {
+		for (const bg of ["bg", "surfaceRaised"] as const) {
+			for (const fg of ["good", "bad"] as const) {
+				expect(pairs.some((p) => p.fg === fg && p.bg === bg && p.min >= MIN_TEXT)).toBe(true);
+			}
 		}
 	});
 });

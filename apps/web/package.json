@@ -6,21 +6,22 @@
 		"dev": "vite build --watch",
 		"build": "vite build",
 		"typecheck": "tsc --noEmit -p .",
-		"build:local": "vite build --mode localdev"
+		"build:local": "vite build --mode localdev",
+		"build:public-demo": "vite build --mode publicdemo"
 	},
 	"dependencies": {
 		"@home-budget/core": "*",
 		"@home-budget/mocks": "*",
 		"@home-budget/ui-tokens": "*",
 		"@preact/signals": "2.11.4",
-		"hono": "4.13.22",
+		"hono": "4.13.23",
 		"preact": "11.2.0",
-		"zod": "4.6.6"
+		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@home-budget/worker": "*",
 		"@preact/preset-vite": "2.10.6",
-		"@vitest/browser-playwright": "5.1.1",
-		"vite": "8.3.8"
+		"@vitest/browser-playwright": "5.1.2",
+		"vite": "8.4.1"
 	}
 }

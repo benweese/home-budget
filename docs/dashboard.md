@@ -2,7 +2,7 @@
 
 The page that answers "are we okay for the next three months?" at a glance. It is built for the admin, and the
 member can open it too (what changes for them is in [What a Member sees](#what-a-member-sees)). It lives at
-`/dashboard` and is in the **Switch page** menu. The admin also gets an "Open the dashboard" link on Partner's page.
+`/dashboard` and is in the **Menu** (the button at the top of every page). The admin also gets an "Open the dashboard" link on Partner's page.
 
 Everything on it is worked out by the app's money rules (see [Money rules](./money-rules)) from the same snapshot the
 other pages read. The page decides nothing: it only shows the answer, in words and an icon, never in colour alone.
@@ -79,7 +79,7 @@ amount) isn't in Settings, the tile says so.
 - **Savings** is the savings account's balance and when the bank last updated it. "Not set up yet" until the account is
   connected.
 - **Owed to family** is a number typed into Settings by hand. Desktop width only.
-- **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week.
+- **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week. On a phone the cards start closed: a button named "Envelopes this week" shows "Open $X", the total the envelopes still hold back, and opens them. On a wide screen (60rem and up) there is no button and the cards are always shown.
 
 ## The balance chart
 

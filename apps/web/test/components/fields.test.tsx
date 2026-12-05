@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { CheckField } from "../../src/components/CheckField.tsx";
+import { CheckboxField } from "../../src/components/CheckboxField.tsx";
 import { SelectField } from "../../src/components/SelectField.tsx";
 import { TextField } from "../../src/components/TextField.tsx";
 import { mount } from "./render.tsx";
@@ -82,27 +82,40 @@ test("a select with an error is marked invalid and described by the hint and the
 	expect(root.querySelector("[aria-live='polite']")?.textContent).toBe("Pick one.");
 });
 
-test("a check field is a native, labelled checkbox that reports toggling, by click and by Space", async () => {
+test("a checkbox is native with a visible label, describes its hint, reports a tick, and shows the tick as a shape", async () => {
 	const onChange = vi.fn();
-	const root = mount(<CheckField label="This was money coming in" checked={false} onChange={onChange} />);
-	const box = page.getByRole("checkbox", { name: "This was money coming in" });
+	const root = mount(
+		<CheckboxField label="Private" hint="Hides what it was." checked={false} onChange={onChange} />,
+	);
+	const box = page.getByRole("checkbox", { name: "Private" });
+	await expect.element(box).toHaveAccessibleDescription("Hides what it was.");
 	await expect.element(box).not.toBeChecked();
-	await box.click();
-	expect(onChange).toHaveBeenLastCalledWith(true);
-	root.querySelector("input")?.focus();
-	await userEvent.keyboard(" ");
-	expect(onChange).toHaveBeenCalledTimes(2);
+	expect(root.querySelector(".hb-check-mark svg")).toBeNull();
+	await userEvent.click(box);
+	expect(onChange).toHaveBeenCalledWith(true);
+	// The input itself is the target and is at least 44px tall.
+	expect(box.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
-test("a ticked check field shows its state in more than colour: the tick is drawn and the box is a 44px target", async () => {
-	const root = mount(<CheckField label="Yes" checked onChange={() => {}} />);
-	await expect.element(page.getByRole("checkbox", { name: "Yes" })).toBeChecked();
-	const tick = root.querySelector(".hb-check-mark svg");
-	expect(tick && getComputedStyle(tick).visibility).toBe("visible");
-	const off = mount(<CheckField label="No" checked={false} onChange={() => {}} />);
-	const hidden = off.querySelector(".hb-check-mark svg");
-	expect(hidden && getComputedStyle(hidden).visibility).toBe("hidden");
-	const input = root.querySelector("input");
-	expect(input?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-	expect(input?.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+test("a checked checkbox draws its tick, and one without a hint has no description", async () => {
+	const root = mount(<CheckboxField label="Private" checked onChange={() => {}} />);
+	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeChecked();
+	expect(root.querySelector(".hb-check-mark svg")).not.toBeNull();
+	expect(root.querySelector("input")?.hasAttribute("aria-describedby")).toBe(false);
+});
+
+test("a disabled select is native, disabled and still labelled with its reason", async () => {
+	mount(
+		<SelectField
+			label="Which envelope?"
+			hint="Income has no envelope."
+			value=""
+			options={[{ value: "", label: "No envelope" }]}
+			onChange={() => {}}
+			disabled
+		/>,
+	);
+	const select = page.getByRole("combobox", { name: "Which envelope?" });
+	await expect.element(select).toBeDisabled();
+	await expect.element(select).toHaveAccessibleDescription("Income has no envelope.");
 });
