@@ -1,4 +1,4 @@
-# 0020. The public demo is files only: no Worker code, no database, no login
+# 0021. The public demo is files only: no Worker code, no database, no login
 
 - **Status:** Accepted
 - **Date:** 2026-12-04

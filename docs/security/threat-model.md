@@ -48,7 +48,7 @@ today and what's still missing. Later work fills in the detail and adds threats 
 
 - **Risk:** the demo is opened to strangers and gives away a real login, an email address, household data or a secret, or
   lets a stranger store or spend something.
-- **Current control:** the public demo is the built files and nothing else (ADR 0020): its config has no Worker code, database,
+- **Current control:** the public demo is the built files and nothing else (ADR 0021): its config has no Worker code, database,
   bucket, Cron Trigger, variable or secret, and the files are the made-up Addams household running in the visitor's own tab. There is
   nothing behind them to read or write, so a stranger can't store anything, reach SimpleFIN, or make the server do work. The
   generator's output is a fixture, and tests fail if a binding, variable or `main` appears in it. A bundle test fails if the

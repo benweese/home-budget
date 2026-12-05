@@ -25,4 +25,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0017](./0017-history-import)                             | History import: local one-time tool, replace by archiving                      | Accepted |
 | [0018](./0018-roles-stub-sign-in-and-the-clock)           | Two roles, a route access table, token sign-in with a local stub, gated clock  | Accepted |
 | [0019](./0019-nightly-encrypted-backup)                   | Nightly backup: read through the binding, encrypt in the Worker, keep by count | Accepted |
-| [0020](./0020-public-demo-is-files-only)                  | Public demo: the built files only, no Worker code, database or login           | Accepted |
+| [0021](./0021-public-demo-is-files-only)                  | Public demo: the built files only, no Worker code, database or login           | Accepted |
