@@ -51,10 +51,33 @@ describe("fundTally and the settlement line (MR-135)", () => {
 		expect(fundSentence({ putIn: 100, spent: 250, returned: 0 })).toBe(
 			"$1.00 in, $2.50 spent, $0.00 given back: $1.50 over.",
 		);
+		// Exactly nothing left is "left", not "over".
+		expect(fundSentence({ putIn: 250, spent: 250, returned: 0 })).toBe(
+			"$2.50 in, $2.50 spent, $0.00 given back: $0.00 left.",
+		);
+		expect(fundSentence({ putIn: 251, spent: 250, returned: 0 }).endsWith("$0.01 left.")).toBe(true);
 	});
 });
 
 describe("fundMoneyCheck (MR-135)", () => {
+	it("a check back of the last cent the fund holds is allowed, and one more is not", () => {
+		const one: FundMoneyFacts = { ...facts, tallyCents: 1 };
+		expect(fundMoneyCheck("return", one, { ...input, amountText: "0.01" })).toMatchObject({
+			ok: true,
+			request: { kind: "return", cents: 1 },
+		});
+		expect(fundMoneyCheck("return", one, { ...input, amountText: "0.02" })).toMatchObject({
+			ok: false,
+			errors: { amount: "The fund holds only $0.01. Give back that much or less." },
+		});
+		expect(
+			fundMoneyCheck("return", { ...one, tallyCents: 0 }, { ...input, amountText: "0.01" }),
+		).toMatchObject({
+			ok: false,
+			errors: { amount: "The fund holds nothing to give back." },
+		});
+	});
+
 	it("a good deposit is the request to send", () => {
 		expect(fundMoneyCheck("deposit", facts, input)).toEqual({
 			ok: true,

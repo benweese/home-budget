@@ -649,6 +649,20 @@ describe("a fund's tally (MR-135)", () => {
 		});
 	});
 
+	it("counts money dated today, and a single cent put in", () => {
+		expect(tally([money("2026-12-10", 1, 1)])).toMatchObject({
+			budget: 1,
+			left: 1,
+			fund: { putIn: 1, spent: 0, returned: 0 },
+		});
+		expect(tally([money("2026-12-10", 25_000, 25_000), money("2026-12-10", -100, 100)])).toMatchObject({
+			left: 24_900,
+			fund: { putIn: 25_000, spent: 100, returned: 0 },
+		});
+		// Tomorrow's is not counted yet.
+		expect(tally([money("2026-12-11", 25_000, 25_000)])).toMatchObject({ budget: 0, left: 0 });
+	});
+
 	it("an empty fund holds nothing and is not over", () => {
 		expect(tally([])).toMatchObject({
 			budget: 0,

@@ -636,6 +636,7 @@ describe("a fund on the page (MR-135)", () => {
 			canReturn: false,
 		});
 		expect(envelopeRow(fundRecord({ leftCents: -1 }), TODAY)).toMatchObject({ canReturn: false });
+		expect(envelopeRow(fundRecord({ leftCents: 1 }), TODAY)).toMatchObject({ canReturn: true });
 		expect(envelopeRow(fundRecord({ leftCents: null }), TODAY)).toMatchObject({ canReturn: false });
 	});
 
