@@ -518,3 +518,21 @@ test("the page makes no animation and no inline style", async () => {
 	await ready();
 	expect(root.querySelectorAll("[style]")).toHaveLength(0);
 });
+
+test("headings only go down one level at a time, in the list, with the form open, and when empty", async () => {
+	for (const options of [{}, { envelopes: "empty" } as const]) {
+		const { root } = await open(options);
+		await ready();
+		await addButton().click();
+		await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+		const levels = [...root.querySelectorAll("h1, h2, h3, h4")].map((h) => Number(h.tagName.slice(1)));
+		expect(levels.at(0)).toBe(1);
+		levels.forEach((level, index) => {
+			if (index > 0)
+				expect(level - (levels.at(index - 1) ?? 0), `heading ${String(index)}`).toBeLessThanOrEqual(1);
+		});
+		// The weekly envelopes sit under their own h2, so their titles are h3s.
+		expect(root.querySelectorAll(".env-weekly-card h3")).toHaveLength(3);
+		root.remove();
+	}
+});

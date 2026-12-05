@@ -156,10 +156,12 @@ function RowActions({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
 	);
 }
 
-function Row({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
+/** A row's title is one level under the heading above its list: the weekly card's list is under an h2, the others under an h3. */
+function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level: 3 | 4 }) {
+	const Title = level === 3 ? "h3" : "h4";
 	return (
 		<li class="env-row">
-			<h4 class="env-row-title">{row.title}</h4>
+			<Title class="env-row-title">{row.title}</Title>
 			{row.chips.length > 0 && (
 				<p class="env-chips">
 					{row.chips.map((chip) => (
@@ -184,11 +186,11 @@ function Row({ row, ui }: { row: EnvelopeRowView; ui: EnvelopesUi }) {
 	);
 }
 
-function RowList({ rows, ui }: { rows: readonly EnvelopeRowView[]; ui: EnvelopesUi }) {
+function RowList({ rows, ui, level }: { rows: readonly EnvelopeRowView[]; ui: EnvelopesUi; level: 3 | 4 }) {
 	return (
 		<ul class="env-list">
 			{rows.map((row) => (
-				<Row key={row.id} row={row} ui={ui} />
+				<Row key={row.id} row={row} ui={ui} level={level} />
 			))}
 		</ul>
 	);
@@ -365,12 +367,12 @@ function ListCard({ view, ui }: { view: EnvelopesPageView; ui: EnvelopesUi }) {
 					{view.open.length === 0 ? (
 						<p class="env-muted">{W.noneOpen}</p>
 					) : (
-						<RowList rows={view.open} ui={ui} />
+						<RowList rows={view.open} ui={ui} level={4} />
 					)}
 					{view.closed.length > 0 && (
 						<>
 							<h3>{W.closedHeading}</h3>
-							<RowList rows={view.closed} ui={ui} />
+							<RowList rows={view.closed} ui={ui} level={4} />
 						</>
 					)}
 				</>
@@ -387,7 +389,7 @@ function WeeklyCard({ view, ui }: { view: EnvelopesPageView; ui: EnvelopesUi }) 
 		<section class="card env-weekly-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.weeklyHeading}</h2>
 			<p class="env-muted">{W.openWeekly}</p>
-			<RowList rows={view.weekly} ui={ui} />
+			<RowList rows={view.weekly} ui={ui} level={3} />
 		</section>
 	);
 }

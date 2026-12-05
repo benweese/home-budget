@@ -668,7 +668,7 @@ interactions.push(
 		name: "envelopes: a blank form saved (every mistake on its field)",
 		path: ENVELOPES,
 		run: onEnvelopes(press("Add an envelope"), press("Save envelope"), (p) =>
-			p.getByText("Nothing was saved").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
