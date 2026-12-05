@@ -509,17 +509,21 @@ export {
 	type TryLineInput,
 	type TryLineResult,
 } from "./aliases-page.ts";
+export { postedBalanceToday, type AnchorEntry } from "./balance-anchor.ts";
 export {
 	clampToRange,
 	columnDatesOf,
 	columnIndex,
 	columnKeyOf,
+	columnRules,
+	isFolded,
 	LEDGER_AHEAD_DAYS,
 	LEDGER_BACK_DAYS,
 	LEDGER_COLUMNS,
 	ledgerRange,
 	ledgerWindow,
 	stepColumns,
+	type ColumnRules,
 	type LedgerRange,
 	type LedgerWindow,
 } from "./ledger-days.ts";

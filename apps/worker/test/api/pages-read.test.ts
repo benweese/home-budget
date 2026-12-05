@@ -272,6 +272,51 @@ describe("what the snapshots say about the bank pulls and the accounts", () => {
 		}
 	});
 
+	test("a checking balance from an earlier day is brought forward by what was posted by hand since, and a fresh one is left alone", async () => {
+		const saved = await env.DB.prepare(
+			`SELECT balance_cents AS c, balance_as_of AS a FROM accounts WHERE role = 'checking'`,
+		).first<{ c: number; a: string }>();
+		expect(saved).not.toBeNull();
+		const opening = async (): Promise<number> =>
+			partnerSnapshotSchema.parse((await read("/api/snapshot/partner", "gomez")).json).ledger.openingCents;
+		expect(await opening()).toBe(saved?.c);
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+			 VALUES ('entry-anchor-hand', '2026-12-02', -4000, 'posted', 'typed', 0, 'Posted by hand', 'gomez', 'gomez', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z'),
+			        ('entry-anchor-bank', '2026-12-02', -5000, 'posted', 'bank', 1, 'The bank has it', 'gomez', 'gomez', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z'),
+			        ('entry-anchor-old', '2026-11-30', -6000, 'posted', 'typed', 0, 'Before the as-of day', 'gomez', 'gomez', '2026-11-30T12:00:00Z', '2026-11-30T12:00:00Z')`,
+		);
+		try {
+			// The bank said so at noon (household clock) on Tue Dec 1: the Dec 2 line posted by hand is not in it yet; the
+			// bank's own line and the one before the day are.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-01T17:00:00Z' WHERE role = 'checking'`);
+			const handPosted = await env.DB.prepare(
+				`SELECT COALESCE(SUM(amount_cents), 0) AS c FROM entries
+				 WHERE status = 'posted' AND source = 'typed' AND confirmed = 0 AND archived_at IS NULL
+				   AND date > '2026-12-01' AND date <= '2026-12-03'`,
+			).first<{ c: number }>();
+			expect(handPosted?.c).toBeLessThanOrEqual(-4000);
+			expect(await opening()).toBe((saved?.c ?? 0) + (handPosted?.c ?? 0));
+			// The household's clock decides the day: 03:00Z on Dec 2 is still Tue Dec 1 in New York, so Dec 2 is after it.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-02T03:00:00Z' WHERE role = 'checking'`);
+			expect(await opening()).toBe((saved?.c ?? 0) + (handPosted?.c ?? 0));
+			// The moment is on Dec 2 there: the Dec 2 line is in the balance, so only later lines (none here) would be added.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-02T15:00:00Z' WHERE role = 'checking'`);
+			const afterDec2 = await env.DB.prepare(
+				`SELECT COALESCE(SUM(amount_cents), 0) AS c FROM entries
+				 WHERE status = 'posted' AND source = 'typed' AND confirmed = 0 AND archived_at IS NULL
+				   AND date > '2026-12-02' AND date <= '2026-12-03'`,
+			).first<{ c: number }>();
+			expect(await opening()).toBe((saved?.c ?? 0) + (afterDec2?.c ?? 0));
+			// As of today, nothing is brought forward.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-03T14:00:00Z' WHERE role = 'checking'`);
+			expect(await opening()).toBe(saved?.c);
+		} finally {
+			await sql(`UPDATE entries SET archived_at = '2026-12-03T00:00:00Z' WHERE id LIKE 'entry-anchor-%'`);
+			await sql(`UPDATE accounts SET balance_as_of = '${String(saved?.a)}' WHERE role = 'checking'`);
+		}
+	});
+
 	test("a move into or out of a private envelope shows the other person an opaque id", async () => {
 		await sql(
 			`INSERT INTO envelope_moves (id, period_start, from_envelope_id, to_envelope_id, cents, by_person_id, made_on, created_at)
