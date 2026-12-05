@@ -293,6 +293,8 @@ function EditorCard({ view, ui }: { view: SettingsPageView; ui: ValuesUi }) {
 	const labelledBy = useLabelledBy(titleId);
 	const featuredId = useId();
 	const featuredLabelled = useLabelledBy(featuredId);
+	const groupsId = useId();
+	const groupsLabelled = useLabelledBy(groupsId);
 	return (
 		<section class="card sv-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.heading}</h2>
@@ -318,8 +320,8 @@ function EditorCard({ view, ui }: { view: SettingsPageView; ui: ValuesUi }) {
 				<h3 id={featuredId}>{W.featuredHeading}</h3>
 				<RowList rows={view.featured} view={view} ui={ui} />
 			</section>
-			<section class="sv-section" aria-label={W.groupsHeading}>
-				<h3>{W.groupsHeading}</h3>
+			<section class="sv-section" aria-labelledby={groupsLabelled}>
+				<h3 id={groupsId}>{W.groupsHeading}</h3>
 				{view.groups.map((group) => (
 					<Group key={group.id} group={group} view={view} ui={ui} />
 				))}
