@@ -91,7 +91,24 @@ export interface HealthFacts {
 	};
 }
 
-const ageHours = (now: Date, iso: string): number => (now.getTime() - new Date(iso).getTime()) / HOUR_MS;
+/**
+ * Hours since a stored moment. A moment that can't be read counts as infinitely old, so it raises the alarm instead of
+ * slipping through every "older than" test (a comparison with NaN is always false).
+ */
+const ageHours = (now: Date, iso: string): number => {
+	const then = Date.parse(iso);
+	return Number.isNaN(then) ? Infinity : (now.getTime() - then) / HOUR_MS;
+};
+
+/** The moment as stored, or none when it can't be read (core's freshness rules would let a NaN pass). */
+const readable = (iso: string | null | undefined): string | undefined =>
+	iso === null || iso === undefined || Number.isNaN(Date.parse(iso)) ? undefined : iso;
+
+/**
+ * True when `later` is strictly after `earlier`, or when either can't be read. Parsed, not compared as text: the database
+ * keeps a moment with or without fractional seconds, and as text "…:00Z" sorts after "…:00.500Z".
+ */
+const isAfter = (later: string, earlier: string): boolean => !(Date.parse(earlier) >= Date.parse(later));
 
 /** What is wrong, most serious first. Pure: no clock, no database. */
 export function healthProblems(facts: HealthFacts): HealthProblem[] {
@@ -109,7 +126,7 @@ export function healthProblems(facts: HealthFacts): HealthProblem[] {
 			pull !== undefined &&
 			pull.lastErrorAt !== null &&
 			(pull.lastGoodPullAt === null ||
-				(pull.lastErrorAt > pull.lastGoodPullAt &&
+				(isAfter(pull.lastErrorAt, pull.lastGoodPullAt) &&
 					ageHours(now, pull.lastGoodPullAt) > PULL_FAILED_AFTER_HOURS))
 		) {
 			problems.push({ code: "pull-failed", message: "The newest bank pull failed." });
@@ -119,7 +136,8 @@ export function healthProblems(facts: HealthFacts): HealthProblem[] {
 				mode,
 				// The re-login problem is already listed; keep this to freshness.
 				needsRelogin: false,
-				lastGoodLiveRunAt: pull?.lastGoodLiveRunAt ?? undefined,
+				// A moment that can't be read is the same as none: stale.
+				lastGoodLiveRunAt: readable(pull?.lastGoodLiveRunAt),
 				checkingBankUpdatedOn: facts.checkingBankUpdatedOn,
 				now,
 				today: facts.today,
@@ -149,7 +167,7 @@ export function healthProblems(facts: HealthFacts): HealthProblem[] {
 
 	if (
 		backup.lastFailedAt !== undefined &&
-		(backup.lastGoodAt === undefined || backup.lastFailedAt > backup.lastGoodAt)
+		(backup.lastGoodAt === undefined || isAfter(backup.lastFailedAt, backup.lastGoodAt))
 	) {
 		problems.push({
 			code: "backup-failed",

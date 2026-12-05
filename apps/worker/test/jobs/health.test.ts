@@ -168,6 +168,32 @@ describe("healthProblems", () => {
 		).toEqual([]);
 	});
 
+	test("moments are compared as moments, not as text: with and without fractional seconds", () => {
+		const base = { firstJobLineAt: hoursAgo(500) };
+		const good = "2027-03-10T09:00:00Z";
+		// As text "…09:00:00.500Z" sorts BEFORE "…09:00:00Z", but it is half a second later: the failure is newer.
+		expect(
+			codes(facts({ backup: { ...base, lastGoodAt: good, lastFailedAt: "2027-03-10T09:00:00.500Z" } })),
+		).toEqual(["backup-failed"]);
+		expect(
+			codes(facts({ backup: { ...base, lastGoodAt: "2027-03-10T09:00:00.500Z", lastFailedAt: good } })),
+		).toEqual([]);
+	});
+
+	test("a moment that can't be read is a problem, never a pass", () => {
+		const base = { firstJobLineAt: hoursAgo(500) };
+		expect(codes(facts({ backup: { ...base, lastGoodAt: "garbage", lastFailedAt: undefined } }))).toEqual([
+			"backup-late",
+		]);
+		expect(codes(facts({ backup: { ...base, lastGoodAt: hoursAgo(1), lastFailedAt: "garbage" } }))).toEqual([
+			"backup-failed",
+		]);
+		expect(codes(facts({ pull: pullRow({ lastGoodLiveRunAt: "garbage" }) }))).toEqual(["pull-stale"]);
+		expect(codes(facts({ mode: "dry-run", pull: pullRow({ lastGoodPullAt: "garbage" }) }))).toEqual([
+			"pull-late",
+		]);
+	});
+
 	test("a failed pull is only raised once no pull has worked for over 6 hours (the next slot may fix it)", () => {
 		const failed = (goodHoursAgo: number) =>
 			facts({
