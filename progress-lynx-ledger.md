@@ -21,3 +21,8 @@ Update: the owner asked about posted-by-hand balances; today never holds posted 
 Not built: the Worker ledger endpoint (D1 and server-side Private redaction; the API source says the ledger isn't connected yet), the bank-balance match for the day lock, the 40px avatar token, week-range text in the collapsed Open line, hiding the menu entry in the API build, WebKit and iPhone e2e, and the by-hand device passes. Details and reasons are on the handoff page.
 
 Screenshot and video scripts were run from the scratchpad, not committed. The screenshots come from a throwaway build merging 97, 92 and 94, never pushed.
+
+
+## Final state (2026-12-05)
+
+Merged: home-budget 91, 94, 92, 96, 97, 98, 101; home-budget-e2e 21, 22. Open and green: home-budget 112 (the Ledger demo follows today's date; two early monthly bills in the Ledger fixture became plain entries so the shift can move them) and home-budget-e2e 23 (removes the Ledger gates: all 90 Ledger tests pass on desktop and phone against main). Still not built: the Worker ledger endpoint (must map `postedOn` to the entry facts), the day-lock bank match, the 40px avatar token, WebKit e2e and the by-hand device passes. Known flaky tests in `menu-session.test.tsx` (timing; two different tests failed once each in CI, one on main and one on PR 96).
