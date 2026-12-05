@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ReconcileSnapshot } from "@home-budget/core";
+import { pullNowDoneWords } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
@@ -757,4 +758,126 @@ test("with text at 200% nothing scrolls sideways and the history table scrolls i
 	} finally {
 		document.documentElement.style.removeProperty("font-size");
 	}
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pull now
+
+const pullButton = () => page.getByRole("button", { name: /^Pull now/ });
+
+test("Pull now: in live the button says so, a press says it pulled and saved, and the page is read again", async () => {
+	const { root, source } = await open();
+	await ready();
+	const reads = vi.spyOn(source, "reconcileSnapshot");
+	const pull = vi.spyOn(source, "pullNow");
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
+	expect(pull).toHaveBeenCalledTimes(1);
+	expect(reads).toHaveBeenCalledTimes(1);
+	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("Pull now: in dry-run the button and the answer both say dry run, so it is never mistaken for a live pull", async () => {
+	const { root } = await open({}, (source) => ({
+		...changed((s) => ({ ...s, mode: "dry-run" }))(source),
+		pullNow: () =>
+			Promise.resolve({
+				kind: "done" as const,
+				mode: "dry-run" as const,
+				message: pullNowDoneWords("dry-run", "Checked 3 bank lines."),
+			}),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Pull now (dry run)" }).click();
+	await expect.element(page.getByText(/^Dry run done: nothing was added/)).toBeVisible();
+	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+});
+
+test("Pull now: with pulls off the button says why it can't work, and a press does nothing", async () => {
+	const { root, source } = await open(
+		{},
+		changed((s) => ({ ...s, mode: "off" })),
+	);
+	await ready();
+	const pull = vi.spyOn(source, "pullNow");
+	const button = pullButton();
+	await expect.element(button).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText("Pulls are off in Settings.")).toBeVisible();
+	await button.click({ force: true });
+	expect(pull).not.toHaveBeenCalled();
+	expect(statusBox(root).textContent).toBe("");
+});
+
+test("Pull now: in flight the status says Pulling the bank…, the buttons are busy, and a second press is ignored", async () => {
+	let release: () => void = () => undefined;
+	const { root, source } = await open({}, (inner) => ({
+		...inner,
+		pullNow: () =>
+			new Promise((resolve) => {
+				release = () => {
+					resolve(inner.pullNow());
+				};
+			}),
+	}));
+	await ready();
+	const pull = vi.spyOn(source, "pullNow");
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText("Pulling the bank…")).toBeVisible();
+	await expect.element(pullButton()).toHaveAttribute("aria-disabled", "true");
+	expect(items(root).at(0)?.querySelectorAll("button[aria-disabled=true]")).toHaveLength(3);
+	await pullButton().click({ force: true });
+	expect(pull).toHaveBeenCalledTimes(1);
+	release();
+	await expect.element(page.getByText(/^Pulled and saved\./)).toBeVisible();
+	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("Pull now: a refusal is a caution in words, and a failed pull says nothing changed", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		pullNow: () =>
+			Promise.resolve({
+				kind: "refused" as const,
+				reason: "busy" as const,
+				message: "A pull started less than a minute ago, so this one didn't start.",
+			}),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText(/^A pull started less than a minute ago/)).toBeVisible();
+	expect(statusBox(root).querySelector(".hb-banner--caution")).not.toBeNull();
+});
+
+test("Pull now: a failed pull says in words that nothing changed, in a red box", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		pullNow: () =>
+			Promise.resolve({ kind: "failed" as const, message: "The bank didn't answer, so nothing changed." }),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText("The bank didn't answer, so nothing changed.")).toBeVisible();
+	expect(root.querySelector(".hb-banner--bad")).not.toBeNull();
+});
+
+test("Pull now: when the server can't be reached nothing changed, and the button works again", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		pullNow: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
+	}));
+	await ready();
+	await page.getByRole("button", { name: "Pull now", exact: true }).click();
+	await expect.element(page.getByText("Nothing changed")).toBeVisible();
+	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
+	expect(statusBox(root)).toBeTruthy();
+	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("Pull now: a Member's source refuses with 403, and the Member never sees the button", async () => {
+	await page.viewport(1280, 900);
+	const member = createMockDataSource({ as: "member" });
+	await expect(member.pullNow()).rejects.toMatchObject({ status: 403 });
+	const root = mount(<ReconcilePage role="member" source={member} />);
+	expect(root.textContent).not.toContain("Pull now");
 });

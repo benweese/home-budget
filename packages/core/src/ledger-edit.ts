@@ -205,7 +205,7 @@ export function ledgerEditForm(
 	const withheld = isWithheldFrom(facts, viewerId);
 	const locked = isLocked(entryOf(entry, facts));
 	const mode: LedgerEditMode = withheld ? "withheld" : locked ? "locked" : "open";
-	const view = entryView(ctx, entry, facts, columnKeyOf(entry.date, ctx.range.rules));
+	const view = entryView(ctx, entry, facts, columnKeyOf(entry.date));
 	const add = ledgerAddForm(snapshot, now);
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 	const hints = add.directions.find((d) => d.value === direction);
