@@ -246,6 +246,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		null,
 		null,
 		null,
+		null,
 	]);
 });
 

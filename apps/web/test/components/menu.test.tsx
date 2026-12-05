@@ -207,7 +207,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"Account",
 	]);
 	// One list: no second row of the same links.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(6);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(7);
 	expect(root.querySelector(".site-nav-row")).toBeNull();
 	await page.viewport(1280, 900);
 	await expect
