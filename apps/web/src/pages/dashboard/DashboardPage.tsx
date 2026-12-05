@@ -50,6 +50,19 @@ function JobHealth({ home }: { home: DashboardHome }) {
 	);
 }
 
+/**
+ * One outlined card for the two status lines under the verdict: the bank pull (with the Reconcile button) and, when
+ * there are any, the payments that need a note. Every fact and state is still there; only the box is shared.
+ */
+function StatusCard({ home }: { home: DashboardHome }) {
+	return (
+		<div class="card dash-status">
+			<JobHealth home={home} />
+			<NeedsNoteLine home={home} />
+		</div>
+	);
+}
+
 /** "2 Venmo payments need a note": nothing at all when there are none. */
 function NeedsNoteLine({ home }: { home: DashboardHome }) {
 	if (home.needsNote.count === 0) return null;
@@ -61,11 +74,16 @@ function NeedsNoteLine({ home }: { home: DashboardHome }) {
 	);
 }
 
-/** The four tiles as a list of label, value, small line. The words carry the lock; the icon only repeats it. */
+/**
+ * "At a glance": one outlined card holding the four raised tiles, each a label, a value and a small line. The words
+ * carry the lock; the icon only repeats it.
+ */
 function Tiles({ home }: { home: DashboardHome }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
 	return (
-		<div>
-			<h2 class="visually-hidden">At a glance</h2>
+		<section class="card dash-glance" aria-labelledby={labelledBy}>
+			<h2 id={titleId}>At a glance</h2>
 			{home.freshness.asOfText !== undefined && <p class="dash-asof">{home.freshness.asOfText}</p>}
 			<dl class="dash-tiles">
 				{home.tiles.map((tile) => (
@@ -79,7 +97,7 @@ function Tiles({ home }: { home: DashboardHome }) {
 					</div>
 				))}
 			</dl>
-		</div>
+		</section>
 	);
 }
 
@@ -155,9 +173,10 @@ function Widget({
 			case "verdict":
 				return <Verdict home={home} />;
 			case "job-health":
-				return <JobHealth home={home} />;
+				return <StatusCard home={home} />;
 			case "needs-note":
-				return <NeedsNoteLine home={home} />;
+				// Shown inside the bank-status card (StatusCard), so it has no box of its own.
+				return null;
 			case "tiles":
 				return <Tiles home={home} />;
 			case "savings":
