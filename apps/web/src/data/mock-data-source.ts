@@ -9,12 +9,16 @@ import {
 	checkUndo,
 	dashboardAddCharge,
 	dateInZone,
+	HOUSEHOLD,
+	ledgerAddCheck,
 	parseIsoDate,
 	partnerAdd,
 	partnerMove,
 	partnerSaveNote,
+	redactLedgerFor,
 	parseReconcileItemId,
 	planReconcileAction,
+	UNDO_MESSAGES,
 	UNDONE_MESSAGES,
 	undoFactsOf,
 	type AddChargeResult,
@@ -23,6 +27,8 @@ import {
 	type DashboardSnapshot,
 	type EnvelopeMove,
 	type ForecastEntry,
+	type LedgerEntryFacts,
+	type LedgerSnapshot,
 	type MoveResult,
 	type ReconcileAction,
 	type ReconcileActionPlan,
@@ -36,13 +42,18 @@ import {
 import type { ReconcileActionResult } from "@home-budget/core/wire";
 import {
 	badSnapshot,
+	clearLedgerSnapshot,
 	demoNow,
+	emptyLedgerSnapshot,
 	emptySnapshot,
+	ledgerSnapshot as addamsLedgerSnapshot,
 	lockSnapshot,
+	overLedgerSnapshot,
 	overSnapshot,
 	partnerSnapshot,
 	people,
 	recentSnapshot,
+	redLedgerSnapshot,
 	reconcileRecurring,
 	reconcileSnapshot,
 	followDays,
@@ -61,9 +72,12 @@ import {
 } from "@home-budget/mocks";
 import {
 	DataSourceError,
+	LEDGER_UNDONE_MESSAGE,
 	type AddChargeRequest,
 	type AddEntryRequest,
 	type AddEntryResult,
+	type AddTransactionRequest,
+	type AddTransactionResult,
 	type DataSource,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
@@ -120,6 +134,8 @@ const SUGGESTED: Readonly<Record<MockScenario, SpendRequest>> = {
 	noruns: SHOES,
 	cleanrun: SHOES,
 	failedpull: SHOES,
+	red: SHOES,
+	clear: SHOES,
 };
 
 /** Which Reconcile page state each scenario shows; every other one shows the page with items waiting. */
@@ -155,7 +171,20 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const base = scenario === "unlocked" ? unlockedNow : demoNow;
 	const clock = options.now ?? (days === 0 ? base : new Date(shiftEpoch(base.getTime(), days)));
 
-	const written: { id: string; entry: ForecastEntry; plan: AddPlan; fact: AddedFact }[] = [];
+	const written: {
+		id: string;
+		entry: ForecastEntry;
+		plan: AddPlan;
+		fact: AddedFact;
+		/** What the Lynx Ledger knows of it: who it belongs to and made it, and whether it is Private. */
+		facts: LedgerEntryFacts;
+	}[] = [];
+	/** Ids are never reused, even after the Lynx Ledger deletes a row for good. */
+	let made = 0;
+	/** The rows the Lynx Ledger's Undo deleted for good (kept only so a second press can be told it is already gone). */
+	const deleted = new Map<string, { entry: ForecastEntry; fact: AddedFact }>();
+	const seenTransactions = new Map<string, AddTransactionResult>();
+	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
 	const notes = new Map<string, string>();
 	const seen = new Map<string, AddEntryResult>();
@@ -245,14 +274,23 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const readDashboard = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
 
 	/** Keeps what a write plan says to add, so the next read of either page shows it. */
-	const record = (plan: AddPlan): string => {
+	const record = (plan: AddPlan, privateBy?: string): string => {
 		const { entry, move } = plan;
-		const id = `new-${String(written.length + 1)}`;
+		made += 1;
+		const id = `new-${String(made)}`;
 		// Each add is a second after the one before it, so "newest first" has an order even on a clock that stands still.
-		const at = new Date(clock.getTime() + written.length * 1_000).toISOString();
+		const at = new Date(clock.getTime() + made * 1_000).toISOString();
 		written.push({
 			id,
 			plan,
+			facts: {
+				entryId: id,
+				source: "typed",
+				confirmed: false,
+				...(entry.ownerId === HOUSEHOLD ? {} : { ownerId: entry.ownerId }),
+				createdBy: entry.createdBy,
+				...(privateBy === undefined ? {} : { privateBy }),
+			},
 			fact: { entryId: id, addedBy: personId, addedAt: at, updatedAt: at, confirmed: false },
 			entry: {
 				id,
@@ -265,6 +303,50 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		});
 		if (move !== undefined) writtenMoves.push(move);
 		return id;
+	};
+
+	/** The Addams ledger in this scenario, for the person using the source (their Private rows readable, the other's withheld). */
+	const ledgerStart = (): LedgerSnapshot => {
+		const start = addamsLedgerSnapshot(personId);
+		switch (scenario) {
+			case "stale":
+				return { ...start, freshness: staleSnapshot(start).freshness };
+			case "empty":
+				return emptyLedgerSnapshot(start);
+			case "over":
+				return overLedgerSnapshot(start);
+			case "red":
+			case "bad":
+				return redLedgerSnapshot(start);
+			case "clear":
+				return clearLedgerSnapshot(start);
+			default:
+				return start;
+		}
+	};
+
+	/**
+	 * What the Lynx Ledger reads: the ledger household with everything written through any page on top (a transaction added
+	 * on the dashboard shows here, and the other way round), without the rows Undo took back. Another person's Private
+	 * descriptions are withheld last, as the Worker will do.
+	 */
+	const readLedger = (): LedgerSnapshot => {
+		const start = ledgerStart();
+		const gone = (id: string): boolean => archived.has(id);
+		const mine = written.filter((w) => !gone(w.id));
+		return redactLedgerFor(
+			{
+				...start,
+				added: [...(start.added ?? []), ...mine.map((w) => w.fact)],
+				ledger: {
+					...start.ledger,
+					entries: [...start.ledger.entries, ...mine.map((w) => w.entry)],
+					moves: [...start.ledger.moves, ...writtenMoves],
+				},
+				entryFacts: [...start.entryFacts, ...mine.map((w) => w.facts)],
+			},
+			personId,
+		);
 	};
 
 	// error: every read and write rejects. loading: every read and write hangs.
@@ -291,6 +373,70 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
+		ledgerSnapshot: () => (broken ? unreachable() : Promise.resolve(readLedger())),
+		addTransaction: (request: AddTransactionRequest): Promise<AddTransactionResult> => {
+			if (broken) return unreachable();
+			const { requestId, ...asked } = request;
+			const first = seenTransactions.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const result = ledgerAddCheck(readLedger(), asked, clock);
+			if (!result.ok) return Promise.resolve(result);
+			const done: AddTransactionResult = {
+				...result,
+				entryId: record(result.plan, result.plan.entry.privateBy),
+			};
+			seenTransactions.set(requestId, done);
+			return Promise.resolve(done);
+		},
+		undoTransaction: (entryId: string, requestId: string): Promise<UndoResult> => {
+			if (broken) return unreachable();
+			// The id of an add can't be reused for an Undo (the server refuses it in words, as an error).
+			if (seen.has(requestId) || seenCharges.has(requestId) || seenTransactions.has(requestId)) {
+				return Promise.reject(
+					new DataSourceError(
+						"That request id was already used to add this entry. Make a new request to undo it.",
+						{ status: 409 },
+					),
+				);
+			}
+			const key = `${entryId}:${requestId}`;
+			const replay = seenTransactionUndos.get(key);
+			if (replay !== undefined) return Promise.resolve(replay);
+			const snapshot = readLedger();
+			const viewer = { id: personId, role: role === "admin" ? ("admin" as const) : ("member" as const) };
+			const row = written.find((w) => w.id === entryId);
+			const removed = deleted.get(entryId);
+			const verdict =
+				removed === undefined
+					? checkUndo(snapshot, entryId)
+					: canUndo(
+							{
+								id: entryId,
+								source: "typed",
+								status: removed.entry.status,
+								confirmed: removed.fact.confirmed,
+								createdBy: removed.fact.addedBy,
+								createdAt: removed.fact.addedAt,
+								updatedAt: removed.fact.updatedAt,
+								archived: true,
+							},
+							viewer,
+						);
+			let result: UndoResult;
+			if (verdict.ok && row !== undefined) {
+				// Deleted for good: the row leaves the store (the mock keeps no copy but the one that answers "already undone").
+				written.splice(written.indexOf(row), 1);
+				deleted.set(entryId, { entry: row.entry, fact: row.fact });
+				result = { kind: "undone", entryId, movedBack: false, message: LEDGER_UNDONE_MESSAGE };
+			} else if (verdict.ok) {
+				// The rule says yes only for a row somebody added through the app, and those are all in `written`.
+				result = { kind: "refused", reason: "not-found", message: UNDO_MESSAGES["not-found"] };
+			} else {
+				result = { kind: "refused", reason: verdict.reason, message: verdict.message };
+			}
+			seenTransactionUndos.set(key, result);
+			return Promise.resolve(result);
+		},
 		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
 			if (broken) return unreachable();
 			const { requestId, ...spend } = request;

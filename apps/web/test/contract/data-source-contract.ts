@@ -8,9 +8,18 @@
  * it asserts what a write does, what a read shows afterwards, who sees what, and how failures read.
  */
 
-import { dashboardHome, dateInZone, partnerCheck, partnerHome, recentlyAdded } from "@home-budget/core";
+import {
+	dashboardHome,
+	dateInZone,
+	ledgerView,
+	partnerCheck,
+	partnerHome,
+	recentlyAdded,
+	type LedgerAddRequest,
+} from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
+	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
 	reconcileSnapshotSchema,
 } from "@home-budget/core/wire";
@@ -50,6 +59,11 @@ export interface ContractWorld {
 	}>;
 	/** Puts one "Drop this?" item (a pending bank item that vanished from the bank) into the store the admin reads, and gives its entry id. */
 	readonly ensureDropAsk: () => Promise<string>;
+	/**
+	 * True when the source serves the Lynx Ledger (the mock does; the API source says "The ledger isn't connected to the
+	 * server yet" until the Worker has a ledger endpoint). The ledger tests only run when it is.
+	 */
+	readonly ledger?: boolean;
 }
 
 let counter = 0;
@@ -211,6 +225,164 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				});
 				expect(result.kind).toBe("problem");
 				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(0);
+			});
+		});
+
+		describe.runIf(world.ledger === true)("The Lynx Ledger", () => {
+			const charge = (note: string, over: Partial<LedgerAddRequest> = {}): LedgerAddRequest => ({
+				direction: "out",
+				amountText: "6.40",
+				note,
+				date: "2026-12-04",
+				private: false,
+				...over,
+			});
+
+			it("reads a snapshot that the wire schema accepts, for the person asking, and the view model shows it", async () => {
+				for (const who of ["gomez", "morticia"] as const) {
+					const source = await world.open(who);
+					const snapshot = await source.ledgerSnapshot();
+					expect(ledgerSnapshotSchema.safeParse(snapshot).success).toBe(true);
+					expect(snapshot.viewerId).toBe(who);
+					const view = ledgerView(snapshot, source.now());
+					expect(view.viewer.id).toBe(who);
+					expect(view.columns).toHaveLength(5);
+				}
+			});
+
+			it("a charge is written as the person adding it, shows on the ledger and on the other pages, and a repeat writes once", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger charge ");
+				const request = { ...charge(note), requestId: requestId() };
+				const first = await source.addTransaction(request);
+				expect(first.ok).toBe(true);
+				if (!first.ok) return;
+				expect(first.entryId).not.toBe("");
+				expect(first.plan.entry).toMatchObject({
+					direction: "out",
+					amountCents: -640,
+					createdBy: "gomez",
+					ownerId: "gomez",
+					private: false,
+				});
+				expect(noteCount(await source.ledgerSnapshot(), note)).toBe(1);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(1);
+				expect(noteCount(await source.partnerSnapshot(), note)).toBe(1);
+				expect(await source.addTransaction(request)).toEqual(first);
+				expect(noteCount(await source.ledgerSnapshot(), note)).toBe(1);
+			});
+
+			it("income is money in, has no envelope, and a Member can add it too", async () => {
+				const source = await world.open("morticia");
+				const note = unique("ledger income ");
+				const result = await source.addTransaction({
+					...charge(note, { direction: "in", amountText: "125.00" }),
+					requestId: requestId(),
+				});
+				expect(result.ok).toBe(true);
+				if (!result.ok) return;
+				expect(result.plan.entry).toMatchObject({
+					direction: "in",
+					amountCents: 12_500,
+					createdBy: "morticia",
+				});
+				expect(result.plan.entry.parts).toEqual([]);
+				const written = (await source.ledgerSnapshot()).ledger.entries.find((e) => e.id === result.entryId);
+				expect(written).toMatchObject({ amountCents: 12_500, note });
+				expect(written?.parts).toEqual([]);
+			});
+
+			it("a day in the past is Charged, a day ahead is Planned", async () => {
+				const source = await world.open("gomez");
+				const past = await source.addTransaction({
+					...charge(unique("ledger past "), { date: "2026-12-02" }),
+					requestId: requestId(),
+				});
+				const ahead = await source.addTransaction({
+					...charge(unique("ledger ahead "), { date: "2026-12-07" }),
+					requestId: requestId(),
+				});
+				expect(past.ok && past.plan.entry.status).toBe("charged");
+				expect(ahead.ok && ahead.plan.entry.status).toBe("planned");
+			});
+
+			it("a Private transaction keeps its description for the person who ticked it", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger gift ");
+				const result = await source.addTransaction({
+					...charge(note, { private: true }),
+					requestId: requestId(),
+				});
+				expect(result.ok && result.plan.entry).toMatchObject({ private: true, privateBy: "gomez" });
+				const snapshot = await source.ledgerSnapshot();
+				expect(noteCount(snapshot, note)).toBe(1);
+				const id = result.ok ? result.entryId : "";
+				expect(snapshot.entryFacts.find((f) => f.entryId === id)?.privateBy).toBe("gomez");
+			});
+
+			it("a request that isn't good writes nothing and says which field, in words", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger bad ");
+				const before = (await source.ledgerSnapshot()).ledger.entries.length;
+				const result = await source.addTransaction({
+					...charge(note, { amountText: "abc" }),
+					requestId: requestId(),
+				});
+				expect(result.ok).toBe(false);
+				if (result.ok) return;
+				expect(result.firstField).toBe("amount");
+				expect(result.problems.at(0)?.message).not.toBe("");
+				expect(result.summary).toMatch(/^Nothing was added\./);
+				expect((await source.ledgerSnapshot()).ledger.entries).toHaveLength(before);
+			});
+
+			it("income can't name an envelope", async () => {
+				const source = await world.open("gomez");
+				const result = await source.addTransaction({
+					...charge(unique("ledger income env "), { direction: "in", envelopeId: "groceries" }),
+					requestId: requestId(),
+				});
+				expect(result.ok).toBe(false);
+				if (!result.ok) expect(result.firstField).toBe("envelope");
+			});
+
+			it("Undo deletes a transaction just added for good, from every page, and says so in an answer", async () => {
+				const source = await world.open("gomez");
+				const note = unique("ledger undo ");
+				const added = await source.addTransaction({ ...charge(note), requestId: requestId() });
+				if (!added.ok) throw new Error("the add should have worked");
+				const undone = await source.undoTransaction(added.entryId, requestId());
+				expect(undone).toMatchObject({ kind: "undone", entryId: added.entryId, movedBack: false });
+				expect(noteCount(await source.ledgerSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.dashboardSnapshot(), note)).toBe(0);
+				expect(noteCount(await source.partnerSnapshot(), note)).toBe(0);
+				// Another press says it is already gone; the same press again is the same answer.
+				const again = await source.undoTransaction(added.entryId, requestId());
+				expect(again).toMatchObject({ kind: "refused", reason: "already-undone" });
+			});
+
+			it("a retry of one Undo press answers the same and nothing more happens", async () => {
+				const source = await world.open("gomez");
+				const added = await source.addTransaction({
+					...charge(unique("ledger undo retry ")),
+					requestId: requestId(),
+				});
+				if (!added.ok) throw new Error("the add should have worked");
+				const press = requestId();
+				const first = await source.undoTransaction(added.entryId, press);
+				expect(await source.undoTransaction(added.entryId, press)).toEqual(first);
+			});
+
+			it("the request id of an add can't be used for its Undo", async () => {
+				const source = await world.open("gomez");
+				const id = requestId();
+				const added = await source.addTransaction({ ...charge(unique("ledger reuse ")), requestId: id });
+				if (!added.ok) throw new Error("the add should have worked");
+				const error: unknown = await source.undoTransaction(added.entryId, id).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
 			});
 		});
 
@@ -560,6 +732,17 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
 					undo: () => source.undo("entry-x", requestId()),
+					ledgerSnapshot: () => source.ledgerSnapshot(),
+					addTransaction: () =>
+						source.addTransaction({
+							direction: "out",
+							amountText: "1",
+							note: "x",
+							date: "2026-12-03",
+							private: false,
+							requestId: requestId(),
+						}),
+					undoTransaction: () => source.undoTransaction("entry-x", requestId()),
 					reconcileSnapshot: () => source.reconcileSnapshot(),
 					reconcileAction: () =>
 						source.reconcileAction({ itemId: "didnt-post:entry-x", action: "skip", requestId: requestId() }),

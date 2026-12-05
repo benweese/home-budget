@@ -597,6 +597,77 @@ interactions.push(
 	},
 );
 
+// The Lynx Ledger (/ledger): every state of the page, and the "Add a transaction" form open, with mistakes, as income, and
+// refused on a locked day. A phone shows one day and a wide screen five; both widths are checked.
+const LEDGER = "ledger?as=admin";
+const onLedger =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a transaction", exact: true }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const openAdd = (page) => page.getByRole("button", { name: "Add a transaction", exact: true }).click();
+interactions.push(
+	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
+	{
+		name: "ledger: Add with mistakes on every field",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Which day?").fill("2030-01-01"),
+			press("Add transaction"),
+			(p) => p.getByText(/^Nothing was added/).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Add income (the envelope is off)",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByRole("radio", { name: "Income (money in)" }).check(),
+			(p) => p.getByText("Income has no envelope.").waitFor(),
+		),
+	},
+	{
+		name: "ledger: Add a locked day is refused",
+		path: LEDGER,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Amount").fill("12.50"),
+			(p) => p.getByLabel("What is it?").fill("coffee"),
+			(p) => p.getByLabel("Which day?").fill("2026-12-01"),
+			press("Add transaction"),
+			(p) =>
+				p
+					.getByText(/is posted and locked/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: added, with Undo",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			openAdd,
+			(p) => p.getByLabel("Amount").fill("6.40"),
+			(p) => p.getByLabel("What is it?").fill("tea"),
+			press("Add transaction"),
+			(p) => p.getByRole("button", { name: "Undo adding tea" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{ name: "ledger: Danger zone jump", path: LEDGER, run: onLedger(press("Danger zone")) },
+	{
+		name: "ledger: error, Try again",
+		path: `${LEDGER}&mock=error`,
+		run: async (p) => {
+			await p.getByRole("button", { name: "Try again" }).click();
+			await p.getByRole("button", { name: "Try again" }).waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -643,6 +714,14 @@ const result = await runA11yChecks({
 		"emergency?as=admin",
 		"emergency?mock=error",
 		"emergency?mock=loading",
+		LEDGER,
+		`${LEDGER}&mock=red`,
+		`${LEDGER}&mock=clear`,
+		`${LEDGER}&mock=stale`,
+		`${LEDGER}&mock=empty`,
+		`${LEDGER}&mock=loading`,
+		`${LEDGER}&mock=error`,
+		"ledger",
 		"some/unknown/page",
 	],
 	forcedPages: [
@@ -662,6 +741,10 @@ const result = await runA11yChecks({
 		"help",
 		"help?mock=error",
 		"emergency",
+		LEDGER,
+		`${LEDGER}&mock=red`,
+		`${LEDGER}&mock=stale`,
+		"ledger",
 	],
 	interactions,
 	inlineLinks: "main p",

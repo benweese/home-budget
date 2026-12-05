@@ -214,7 +214,7 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the shell lists the registry's pages (Dashboard and Can I spend this?), not Reconcile or the gallery, in the one menu (Settings fits a phone)", async () => {
+test("the shell lists the registry's pages (Dashboard, Can I spend this? and The Lynx Ledger), not Reconcile or the gallery, in the one menu (Settings fits a phone)", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
@@ -224,14 +224,16 @@ test("the shell lists the registry's pages (Dashboard and Can I spend this?), no
 	expect(visibleLinks(root).map((a) => a.textContent)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
+		"The Lynx Ledger",
 		"Settings",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
+		"/ledger?as=admin",
 		"/settings?as=admin",
 	]);
-	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null]);
+	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
 });
 
 test("Switch page: a click changes the page without a reload, keeps the query, closes the menu, and focus lands on main", async () => {
@@ -381,17 +383,21 @@ test("after a switch the menu follows the new person: Reconcile appears for the 
 	await page.viewport(1280, 900);
 	const root = await shell("member", 1280, 900);
 	await menuButton().click();
-	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+	]);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await menuButton().click();
 	await expect
 		.poll(() => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "Reconcile", "Settings"]);
+		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Settings"]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect
 		.poll(() => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?"]);
+		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

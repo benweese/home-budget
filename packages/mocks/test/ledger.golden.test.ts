@@ -18,6 +18,7 @@ import {
 } from "@home-budget/core";
 import {
 	atCushionLedgerSnapshot,
+	clearLedgerSnapshot,
 	demoNow,
 	emptyLedgerSnapshot,
 	ledgerSnapshot,
@@ -315,6 +316,18 @@ describe("an empty ledger", () => {
 			true,
 		);
 		expect(v.columns.every((c) => !c.locked && c.add.available)).toBe(true);
+	});
+});
+
+describe("a ledger with $5,000 more in the bank (all clear)", () => {
+	const v = ledgerView(clearLedgerSnapshot(gomez), demoNow);
+
+	it("has entries and balances but no day under the cushion, so the button is hidden", () => {
+		expect(v.danger.hidden).toBe(true);
+		expect(v.danger.items).toEqual([]);
+		expect(v.header.checking.cents).toBe(ledgerView(gomez, demoNow).header.checking.cents + 500_000);
+		expect(v.columns.some((c) => c.entries.length > 0)).toBe(true);
+		expect(v.columns.every((c) => c.bar === "ok")).toBe(true);
 	});
 });
 

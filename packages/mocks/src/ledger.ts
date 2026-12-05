@@ -379,3 +379,11 @@ export function atCushionLedgerSnapshot(snapshot: LedgerSnapshot, day: IsoDate):
 		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents + snapshot.cushionCents - end },
 	};
 }
+
+/** $5,000 more in the bank: every balance clears the cushion, so no day is under it and the Danger zone button is hidden. */
+export function clearLedgerSnapshot(snapshot: LedgerSnapshot): LedgerSnapshot {
+	return {
+		...snapshot,
+		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents + 500_000 },
+	};
+}

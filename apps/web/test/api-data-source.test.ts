@@ -189,6 +189,35 @@ describe("Undo", () => {
 	});
 });
 
+describe("the Lynx Ledger (no endpoint on the Worker yet)", () => {
+	it("every ledger method rejects with a DataSourceError in plain words, and sends nothing", async () => {
+		const server = fakeServer(() => json({}));
+		const source = await server.open();
+		const asked = {
+			direction: "out" as const,
+			amountText: "1",
+			note: "x",
+			date: "2026-12-03",
+			private: false,
+			requestId: "press-ledger-0001",
+		};
+		const attempts = [
+			() => source.ledgerSnapshot(),
+			() => source.addTransaction(asked),
+			() => source.undoTransaction("entry-x", "press-ledger-0002"),
+		];
+		for (const attempt of attempts) {
+			const error: unknown = await attempt().then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(error instanceof Error && error.message).toBe("The ledger isn't connected to the server yet.");
+		}
+		expect(server.calls).toEqual([]);
+	});
+});
+
 describe("Move between envelopes", () => {
 	it("sends the move with the press's request id (or a fresh one), and reads the answer", async () => {
 		const move = moved;
