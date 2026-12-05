@@ -130,13 +130,13 @@ body {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
-/* Page title: 1.5rem, 2rem from 60rem (rem, so large text counts as a narrower screen). The 14vw cap keeps a
-   single long word whole at the largest text on a phone; it still follows the reader's text size up to about 225%. */
+/* Page title: 1.5rem, 2rem from 60rem (rem, so large text counts as a narrower screen). A long word wraps
+   (overflow-wrap), so the title keeps following the reader's text size. */
 .page-title {
 	grid-column: 1 / -1;
 	overflow-wrap: anywhere;
 	margin: 0;
-	font-size: min(var(--hb-text-xl), 14vw);
+	font-size: var(--hb-text-xl);
 }
 @media (min-width: 60rem) {
 	.page-title {

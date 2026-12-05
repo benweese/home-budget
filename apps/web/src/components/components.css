@@ -62,8 +62,12 @@
 	margin-bottom: var(--hb-space-1);
 }
 .hb-hint {
-	margin: var(--hb-space-1) 0 0;
+	margin: 0;
 	color: var(--hb-color-text-muted);
+}
+/* A field's own hint (not the other muted lines that share .hb-hint, like a warning or a message): small, under the input. */
+.hb-field > .hb-hint {
+	margin: var(--hb-space-1) 0 0;
 	font-size: var(--hb-text-sm);
 }
 .hb-input,

@@ -31,7 +31,7 @@ describe("cards", () => {
 describe("page titles", () => {
 	it("are 1.5rem, and 2rem from 60rem (rem, so large text counts as a narrower screen)", () => {
 		const [small = "", wide = ""] = rules(app, ".page-title").slice(-2);
-		expect(small).toContain("font-size: min(var(--hb-text-xl), 14vw)");
+		expect(small).toContain("font-size: var(--hb-text-xl)");
 		expect(wide).toContain("font-size: var(--hb-text-2xl)");
 		expect(app).toMatch(/@media \(min-width: 60rem\)\s*\{[^@]*\.page-title/);
 	});
@@ -46,14 +46,19 @@ describe("page titles", () => {
 describe("fields", () => {
 	it("keep one rhythm: no gap rows (an empty error line adds nothing), the hint and the error carry their own space", () => {
 		expect(body(kit, ".hb-field")).toContain("gap: 0");
-		expect(body(kit, ".hb-hint")).toContain("margin: var(--hb-space-1) 0 0");
+		expect(body(kit, ".hb-field > .hb-hint")).toContain("margin: var(--hb-space-1) 0 0");
 		expect(body(kit, ".hb-error:not(:empty)")).toContain("margin-top: var(--hb-space-1)");
 	});
 
 	it("the hint is small muted text", () => {
-		const hint = body(kit, ".hb-hint");
-		expect(hint).toContain("color: var(--hb-color-text-muted)");
-		expect(hint).toContain("font-size: var(--hb-text-sm)");
+		expect(body(kit, ".hb-hint")).toContain("color: var(--hb-color-text-muted)");
+		expect(body(kit, ".hb-field > .hb-hint")).toContain("font-size: var(--hb-text-sm)");
+	});
+
+	it("other muted lines that share .hb-hint (a warning, a message) keep their size and spacing", () => {
+		const shared = body(kit, ".hb-hint");
+		expect(shared).not.toContain("font-size");
+		expect(shared).toContain("margin: 0");
 	});
 
 	it("a date input is allowed to shrink to its box", () => {

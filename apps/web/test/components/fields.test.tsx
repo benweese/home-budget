@@ -115,7 +115,7 @@ test("the hint sits below the input, then the error: label, field, hint, error (
 	}
 });
 
-test("a date input fits its box: it never grows past the field, however wide the browser draws a date", () => {
+test("a date input fits its box: no native look, text at the start, never wider than the field", () => {
 	const root = mount(
 		<div style={{ width: "10rem" }}>
 			<DateField label="Day" value="2026-12-01" onInput={() => {}} />
@@ -123,10 +123,28 @@ test("a date input fits its box: it never grows past the field, however wide the
 	);
 	const input = root.querySelector("input");
 	const field = root.querySelector(".hb-field");
-	const box = input?.getBoundingClientRect();
-	const outer = field?.getBoundingClientRect();
-	expect(box && outer && box.width <= outer.width).toBe(true);
-	expect(getComputedStyle(input as Element).minWidth).toBe("0px");
+	if (!input || !field) throw new Error("the field is not there");
+	expect(input.getBoundingClientRect().width).toBeLessThanOrEqual(field.getBoundingClientRect().width);
+	const style = getComputedStyle(input);
+	expect(style.appearance).toBe("none");
+	expect(style.textAlign).toBe("start");
+	expect(style.minWidth).toBe("0px");
+});
+
+test("a muted line that is not a field's hint (a warning in an answer) keeps the body size", () => {
+	const root = mount(
+		<div>
+			<TextField label="Amount" hint="Like 12.50." value="" onInput={() => {}} />
+			<p class="hb-hint">A warning line.</p>
+		</div>,
+	);
+	const fieldHint = root.querySelector(".hb-field .hb-hint");
+	const loose = root.querySelector(":scope > div > .hb-hint");
+	if (!fieldHint || !loose) throw new Error("both hints should be there");
+	expect(parseFloat(getComputedStyle(fieldHint).fontSize)).toBeLessThan(
+		parseFloat(getComputedStyle(loose).fontSize),
+	);
+	expect(getComputedStyle(loose).marginTop).toBe("0px");
 });
 
 test("an empty error line adds no gap under the field, so fields keep one rhythm", () => {

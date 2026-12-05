@@ -81,7 +81,7 @@ export function MoveMoneyView(props: MoveMoneyViewProps) {
 	const pick = { value: "", label: "Pick one" };
 	return (
 		<form
-			class="card spend-form spend-move"
+			class="card card--form spend-form spend-move"
 			noValidate
 			aria-labelledby={labelledBy}
 			onSubmit={(event) => {
