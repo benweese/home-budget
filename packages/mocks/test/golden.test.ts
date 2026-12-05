@@ -11,6 +11,9 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	settingFormCheck,
+	settingFormStart,
+	settingsPage,
 	tryLine,
 	bankHolidayName,
 	buildForecast,
@@ -92,6 +95,7 @@ import {
 	demoNow,
 	reconcileSnapshot,
 	aliasesSnapshot,
+	settingsSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -1504,6 +1508,34 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			);
 		},
 	);
+});
+
+describe("the Settings editor (MR-119)", () => {
+	rule("MR-119", "the Addams settings list, check and confirm as the rule says", () => {
+		const snapshot = settingsSnapshot();
+		const page = settingsPage(snapshot);
+		const cushion = page.featured.find((r) => r.key === "cushion");
+		expect(cushion?.currentText).toBe("$500.00");
+		expect(cushion?.sinceText).toBe("Since Thu, Jan 1, 2026.");
+		expect(cushion?.history.map((h) => h.valueText)).toEqual(["$500.00", "$400.00"]);
+		expect(page.featured.find((r) => r.key === "admin_phone")?.currentText).toBe("A number ending in 99");
+
+		const start = settingFormStart(snapshot, "cushion");
+		if (start === undefined) throw new Error("no form");
+		const later = settingFormCheck(snapshot, { ...start, value: "600", effectiveFrom: "2026-12-20" });
+		expect(later.ok && later.summary).toBe(
+			"Cushion will be $600.00 from Sun, Dec 20, 2026. Until then it stays as it is.",
+		);
+		const past = settingFormCheck(snapshot, { ...start, value: "600", effectiveFrom: "2026-12-02" });
+		expect(!past.ok && past.kind === "refused" && past.errors.effectiveFrom).toContain(
+			"Pick today or a later day",
+		);
+
+		const mode = settingFormStart(snapshot, "reconcile_mode");
+		if (mode === undefined) throw new Error("no form");
+		const live = settingFormCheck(snapshot, { ...mode, value: "live" });
+		expect(live.ok && live.confirm?.title).toBe("Turn on live bank writes?");
+	});
 });
 
 describe("money rules guard", () => {
