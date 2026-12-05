@@ -26,11 +26,6 @@ export function DateField({ label, value, onInput, min, max, hint, error, inputR
 			<label class="hb-label" for={id}>
 				{label}
 			</label>
-			{hint && (
-				<p id={hintId} class="hb-hint">
-					{hint}
-				</p>
-			)}
 			<input
 				id={id}
 				{...(inputRef === undefined ? {} : { ref: inputRef })}
@@ -45,6 +40,11 @@ export function DateField({ label, value, onInput, min, max, hint, error, inputR
 				aria-invalid={error ? "true" : undefined}
 				aria-describedby={describedBy}
 			/>
+			{hint && (
+				<p id={hintId} class="hb-hint">
+					{hint}
+				</p>
+			)}
 			<p class="hb-error" aria-live="polite">
 				{error && (
 					<span id={errorId} class="hb-error-text">

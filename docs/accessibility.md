@@ -30,7 +30,7 @@ part of WCAG, so nothing here is described as "compliant".
 - Always dark, with low-glare whites; every text and UI colour pair meets AA contrast.
 - iOS settings honoured: Increase Contrast (muted text goes full white, borders get stronger), Smart Invert
   and forced colours.
-- Amounts and cards wrap at the largest text sizes; nothing truncates.
+- Amounts and cards wrap at the largest text sizes; nothing truncates. Cards have a 1px outline in the `border` colour (3:1 on the page and on the card, stronger under Increase Contrast, system colours in forced colours), so a card's edge is never a fill difference alone.
 - Icons are decoration (`aria-hidden`, drawn in the text's own colour, so forced colours give them the system text colour): the state is always in the words beside them. The careful and note icons have a shape of their own (a triangle with a bar, a ring with an "i" or "?"), so they stay readable where colour is replaced, and every icon sits just below the text's baseline, whether inline or in a row.
 - A chosen radio is a ring with a dot, in forced colours too (system colours only, never a solid fill).
 - People's avatars are decoration: the name is always written beside them, the picture is hidden from screen
@@ -43,7 +43,8 @@ part of WCAG, so nothing here is described as "compliant".
 - No animations or motion (loading is a plain "Loading…" line).
 - Targets at least 44×44 px, generous spacing.
 - No drag, no gestures, nothing that depends on sound.
-- Every input has a visible label; native HTML controls first (native selects).
+- Every input has a visible label; native HTML controls first (native selects). A hint sits under the field, in small muted text, and is read with the field (`aria-describedby`), then the error.
+- A choice between a few options is a group of native radios drawn as outlined pills of at least 44px; the chosen one has a brand outline and a ring with a dot (never colour alone).
 - Visible focus; full keyboard use (iPad keyboard and desktop).
 - VoiceOver and Voice Control work: role and label first, the accessible name matches the visible label.
 - Adding an entry can be undone (Undo covers entries only). Undo is a native button of at least 44px named for its row ("Undo socks, $15.00"); when an entry can't be undone the reason is written beside it, not hidden behind a greyed-out button. The words after an Undo go in a `role="status"` box that is on the page before the words and takes focus (the pressed button leaves with its row).

@@ -197,7 +197,7 @@ export function DashboardReady({
 					<p>The numbers below show the last ones we have.</p>
 				</Banner>
 			)}
-			<p class="spend-updated">{updatedLine(home.freshness.updated)}</p>
+			<p class="page-updated spend-updated">{updatedLine(home.freshness.updated)}</p>
 			<div class="dash-grid-widgets">
 				{home.layout.map((widget) => (
 					<Widget key={widget.id} widget={widget} home={home} ctrl={ctrl} />

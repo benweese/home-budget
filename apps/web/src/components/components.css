@@ -49,18 +49,22 @@
 	overflow-wrap: anywhere;
 }
 
-/* Fields */
+/* Fields: the label, then the input, then the hint under it (small, muted), then the error. No gap rows: an empty
+   error line (it stays in the page for screen readers) adds nothing, and each part carries its own small space, so
+   fields keep one rhythm whatever they show. The space between two fields is the form's own gap. */
 .hb-field {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-1);
+	gap: 0;
 }
 .hb-label {
 	font-weight: 700;
+	margin-bottom: var(--hb-space-1);
 }
 .hb-hint {
-	margin: 0;
+	margin: var(--hb-space-1) 0 0;
 	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
 }
 .hb-input,
 .hb-select {
@@ -83,6 +87,9 @@
 .hb-error {
 	margin: 0;
 	min-height: 0;
+}
+.hb-error:not(:empty) {
+	margin-top: var(--hb-space-1);
 }
 .hb-error-text {
 	display: inline-flex;
@@ -206,7 +213,8 @@
 	text-decoration: none;
 }
 
-/* Choice group (radio buttons side by side) */
+/* Choice group (radio buttons side by side): each choice is an outlined 44px pill. Chosen = a brand outline and a
+   brand ring with a dot. Both states have the same 2px outline, so choosing never moves the words. */
 .hb-choice-group {
 	margin: 0;
 	padding: 0;
@@ -221,7 +229,7 @@
 .hb-choice-row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--hb-space-3);
+	gap: var(--hb-space-2);
 }
 .hb-choice {
 	box-sizing: border-box;
@@ -234,17 +242,17 @@
 	align-items: center;
 	gap: var(--hb-space-2);
 	min-height: var(--hb-target-min);
-	padding: var(--hb-space-1) var(--hb-gutter, var(--hb-space-4));
-	border: 1px solid var(--hb-color-border);
+	padding: var(--hb-space-1) var(--hb-gutter, var(--hb-space-4)) var(--hb-space-1) var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
+	font-weight: 700;
 	cursor: pointer;
 }
 /* The real radio covers the whole choice (so the input itself is the 44px target) and is invisible; the circle
    next to the words shows the state. */
 .hb-choice input {
 	position: absolute;
-	/* Out over the label's border too (1px, or 2px when chosen), so the input is the whole 44px box. */
+	/* Out over the label's 2px outline too, so the input is the whole 44px box. */
 	inset: -2px;
 	width: calc(100% + 4px);
 	height: calc(100% + 4px);
@@ -261,8 +269,8 @@
 	border-radius: 50%;
 }
 .hb-choice:has(input:checked) {
-	border: 2px solid var(--hb-color-brand);
-	padding: calc(var(--hb-space-1) - 1px) calc(var(--hb-gutter, var(--hb-space-4)) - 1px);
+	border-color: var(--hb-color-brand);
+	background: var(--hb-color-surface-raised);
 }
 .hb-choice:has(input:checked) .hb-choice-mark {
 	border-color: var(--hb-color-brand);
@@ -285,9 +293,25 @@
 	}
 }
 
-/* Date field: a native picker; keep its box the same as the other inputs. */
+/* Date field: a native picker; keep its box the same as the other inputs. Safari draws a date input at its own width
+   and centres its text unless the native look is dropped: it must fit its box, with the text at the start. */
 .hb-date {
+	-webkit-appearance: none;
+	appearance: none;
+	display: block;
 	min-width: 0;
+	max-width: 100%;
+	text-align: start;
+	line-height: var(--hb-line-height, 1.5);
+}
+.hb-date::-webkit-date-and-time-value {
+	text-align: start;
+	min-width: 0;
+	margin: 0;
+}
+.hb-date::-webkit-calendar-picker-indicator {
+	margin: 0;
+	padding: 0 var(--hb-space-1);
 }
 
 /* Loading / error box: nothing shows (and no gap) while it's empty; its focus ring is the keyboard's only cue. */

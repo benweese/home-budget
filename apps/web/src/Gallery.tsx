@@ -548,6 +548,15 @@ export function Gallery() {
 					autoComplete="off"
 				/>
 				<TextField label="Store" value="" onInput={() => {}} error="Type a store name." autoComplete="off" />
+				<TextField
+					label="Amount"
+					hint="Dollars and cents, like 12.50."
+					value=""
+					onInput={() => {}}
+					error="Type an amount."
+					inputMode="decimal"
+					autoComplete="off"
+				/>
 				<ChoiceField
 					legend="When?"
 					value={when}

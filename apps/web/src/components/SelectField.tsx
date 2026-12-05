@@ -30,11 +30,6 @@ export function SelectField({ label, value, options, onChange, hint, error, sele
 			<label class="hb-label" for={id}>
 				{label}
 			</label>
-			{hint && (
-				<p id={hintId} class="hb-hint">
-					{hint}
-				</p>
-			)}
 			<select
 				id={id}
 				{...(selectRef === undefined ? {} : { ref: selectRef })}
@@ -52,6 +47,11 @@ export function SelectField({ label, value, options, onChange, hint, error, sele
 					</option>
 				))}
 			</select>
+			{hint && (
+				<p id={hintId} class="hb-hint">
+					{hint}
+				</p>
+			)}
 			<p class="hb-error" aria-live="polite">
 				{error && (
 					<span id={errorId} class="hb-error-text">

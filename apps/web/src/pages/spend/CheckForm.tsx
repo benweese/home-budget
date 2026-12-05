@@ -22,7 +22,7 @@ export function CheckForm({ ctrl, home }: { ctrl: SpendController; home: Partner
 	}, [invalid]);
 	return (
 		<form
-			class="card spend-form"
+			class="card card--form spend-form"
 			noValidate
 			onSubmit={(event) => {
 				event.preventDefault();

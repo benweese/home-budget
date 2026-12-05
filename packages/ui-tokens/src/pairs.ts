@@ -67,7 +67,7 @@ export const pairs: readonly Pair[] = [
 		{ fg: "onBrand" as const, bg: tone, min: MIN_TEXT, use: `avatar glyph or initials on ${tone}` },
 	]),
 	...surfaces.flatMap((bg) => [
-		{ fg: "border" as const, bg, min: MIN_UI, use: `control outline on ${bg}` },
+		{ fg: "border" as const, bg, min: MIN_UI, use: `control or card outline on ${bg}` },
 		{ fg: "focus" as const, bg, min: MIN_UI, use: `focus ring on ${bg}` },
 	]),
 ];
