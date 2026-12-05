@@ -1,3 +1,4 @@
+import { keepHealthFresh } from "./fresh-health.ts";
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
@@ -169,6 +170,8 @@ describe("stubs touch nothing else", () => {
 });
 
 describe("the scheduled handler", () => {
+	beforeAll(() => keepHealthFresh({ backup: true }));
+
 	test("is the default export's `scheduled`, and runs a tick at the trigger's scheduled time", async () => {
 		await app.scheduled({ scheduledTime: Date.parse("2027-01-08T14:00:00Z") }, localBindings());
 		const ids = (await lines()).map((r) => r.recordId);
