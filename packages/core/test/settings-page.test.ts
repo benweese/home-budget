@@ -72,6 +72,9 @@ const snap = (rows: readonly Raw[] = BASE, today = TODAY): SettingsSnapshot =>
 		rows: rows.map((r) => ({ ...r, effectiveFrom: d(r.effectiveFrom) })),
 	});
 
+const stampOf = (snapshot: SettingsSnapshot, key: string): string =>
+	snapshot.settings.find((r) => r.key === key)?.version ?? "";
+
 const startFor = (snapshot: SettingsSnapshot, key: string): SettingFormInput => {
 	const start = settingFormStart(snapshot, key);
 	if (start === undefined) throw new Error(`no form for ${key}`);
@@ -176,10 +179,20 @@ describe("the snapshot", () => {
 			{ effectiveFrom: d("2025-09-01"), value: "1", label: "Cushion" },
 		]);
 		expect(record.rows.map((r) => r.value)).toEqual(["1", "2"]);
-		expect(record.version).toBe("2@2026-02-01");
+		expect(record.version).toMatch(/^2@2026-02-01#[0-9a-f]{8}$/);
 		expect(settingVersion([])).toBe("0@none");
-		expect(settingVersion(["2026-01-01"])).toBe("1@2026-01-01");
-		expect(settingVersion(["2026-03-01", "2026-01-01"])).toBe("2@2026-03-01");
+		const one = { effectiveFrom: "2026-01-01", value: "5" };
+		const two = { effectiveFrom: "2026-03-01", value: "6" };
+		expect(settingVersion([one])).toMatch(/^1@2026-01-01#[0-9a-f]{8}$/);
+		expect(settingVersion([two, one])).toMatch(/^2@2026-03-01#[0-9a-f]{8}$/);
+		// The stamp is part of the wire contract: pinned, so a change to it is a decision.
+		expect(settingVersion([one])).toBe("1@2026-01-01#b2abf7dd");
+		expect(settingVersion([one, two])).toBe("2@2026-03-01#939fac86");
+		// Any order gives the same stamp, and a changed value, day or count gives another one.
+		expect(settingVersion([two, one])).toBe(settingVersion([one, two]));
+		expect(settingVersion([one])).not.toBe(settingVersion([{ ...one, value: "7" }]));
+		expect(settingVersion([one])).not.toBe(settingVersion([{ ...one, effectiveFrom: "2026-01-02" }]));
+		expect(settingVersion([one, two])).not.toBe(settingVersion([one]));
 	});
 
 	it("finds the value in force: the latest row on or before the day", () => {
@@ -207,7 +220,16 @@ describe("the page's words", () => {
 		const cushion = view.featured.find((r) => r.key === "cushion");
 		expect(cushion?.currentText).toBe("$550.00");
 		expect(cushion?.sinceText).toBe("Since Thu, Dec 3, 2026.");
-		expect(cushion?.scheduled).toEqual([{ fromText: "Sun, Dec 20, 2026", valueText: "$600.00" }]);
+		expect(cushion?.scheduled).toEqual([
+			{
+				fromText: "Sun, Dec 20, 2026",
+				valueText: "$600.00",
+				day: "2026-12-20",
+				off: false,
+				editLabel: "Edit cushion change on Sun, Dec 20, 2026",
+				removeLabel: "Remove cushion change on Sun, Dec 20, 2026",
+			},
+		]);
 		expect(cushion?.history.map((h) => [h.fromText, h.valueText])).toEqual([
 			["Thu, Dec 3, 2026", "$550.00"],
 			["Thu, Jan 1, 2026", "$500.00"],
@@ -371,6 +393,7 @@ describe("the value checks", () => {
 	it("a blank is refused for every type, in the words that fit", () => {
 		for (const s of SETTING_SPECS) expect(error(s.key, "   ")).not.toBe("");
 		expect(error("cushion", "")).toBe("Enter a value. A setting always needs one.");
+		expect(error("set_aside", "")).toBe("Enter a value. To have none, use Turn off.");
 		expect(error("reconcile_mode", "")).toBe("Pick one.");
 		expect(error("virtual_card_owner", "")).toBe("Pick one.");
 		expect(error("tag_aliases", "")).toBe("Type {} for no other spellings.");
@@ -485,7 +508,7 @@ describe("the form check", () => {
 			key: "cushion",
 			value: "500.00",
 			effectiveFrom: "2026-12-03",
-			expected: "2@2026-01-01",
+			expected: stampOf(snap(), "cushion"),
 		});
 		expect(startFor(snapshot, "admin_phone").value).toBe("");
 		expect(startFor(snapshot, "set_aside")).toEqual({
@@ -505,7 +528,7 @@ describe("the form check", () => {
 			key: "cushion",
 			value: "$600",
 			effectiveFrom: "2026-12-03",
-			expected: "2@2026-01-01",
+			expected: stampOf(snap(), "cushion"),
 		});
 		expect(ok.summary).toBe("Cushion is now $600.00.");
 		expect(ok.label).toBe("Cushion");

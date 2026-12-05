@@ -14,6 +14,11 @@
  *
  * **Sensitive keys** (the admin's phone number) are masked on the way in ({@link settingRecordOf}): the snapshot carries
  * "A number ending in 99", never the digits, and the form starts empty.
+ *
+ * **Three more actions.** A row that waits for a day AFTER today (and only that: a row in force or in the past is history) may be
+ * **edited** ({@link settingEditCheck}: its value changes, its key and day never do) or **removed** ({@link settingRemoveCheck}:
+ * archived, never deleted). An **optional** key (one the app can do without) can be **turned off** ({@link settingOffCheck}): a
+ * new row from a day whose value is blank, which every reader of an optional key reads as "none". A required key never offers it.
  */
 
 import { addDays, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
@@ -175,7 +180,7 @@ export const SETTING_SPECS: readonly SettingSpec[] = [
 		group: "money",
 		type: "cents",
 		required: false,
-		help: "A purchase at or above this amount can't be added from the Add it button: the person is told to ask the admin. A limit can be raised but not switched off, so pick one that is out of the way.",
+		help: "A purchase at or above this amount can't be added from the Add it button: the person is told to ask the admin. Turn it off to have no limit.",
 		fieldLabel: "Limit in dollars",
 		fieldHint: "More than zero. A purchase at or above it is refused.",
 		fallback: "Add it has no spending limit.",
@@ -397,10 +402,38 @@ export function maskSetting(value: string): string {
 	return digits.length < 2 ? "A number is saved" : `A number ending in ${digits.slice(-2)}`;
 }
 
-/** The stamp a save carries: "<number of rows>@<the newest row's day>" ("0@none" for a key with no row). */
-export function settingVersion(days: readonly string[]): string {
-	const newest = days.reduce<string | undefined>((a, d) => (a === undefined || d > a ? d : a), undefined);
-	return `${String(days.length)}@${newest ?? "none"}`;
+/** A short, stable fingerprint of a text (FNV-1a, 32 bits, as eight hex digits). Not a secret: it only notices that something changed. */
+function fingerprint(text: string): string {
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < text.length; i += 1) {
+		hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+	}
+	return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * The stamp a save carries: "<number of rows>@<the newest row's day>#<a fingerprint of every day and value>" ("0@none" for a key
+ * with no row). The fingerprint is what notices an EDIT of a waiting row (the count and the newest day don't move). A sensitive
+ * key's rows are passed already masked, so the fingerprint never holds more than the mask.
+ */
+export function settingVersion(
+	rows: readonly { readonly effectiveFrom: string; readonly value: string }[],
+): string {
+	if (rows.length === 0) return "0@none";
+	const ordered = [...rows].sort((a, b) =>
+		a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0,
+	);
+	const newest = ordered.at(-1)?.effectiveFrom ?? "none";
+	const stamp = ordered.map((r) => `${r.effectiveFrom}=${r.value}`).join("\n");
+	return `${String(rows.length)}@${newest}#${fingerprint(stamp)}`;
+}
+
+/**
+ * What a stored value is shown as: a sensitive key's value is masked, except a blank (a turned-off row) which stays blank so it
+ * still reads "Turned off". The one place the old list (`GET /api/settings`) and the editor mask from.
+ */
+export function maskedSettingValue(key: string, value: string): string {
+	return settingSpec(key)?.sensitive === true && value !== "" ? maskSetting(value) : value;
 }
 
 /** A key's record from its stored rows (any order). A sensitive key's values are masked here, so nothing past this holds them. */
@@ -408,19 +441,14 @@ export function settingRecordOf(
 	key: string,
 	rows: readonly { readonly effectiveFrom: IsoDate; readonly value: string; readonly label: string }[],
 ): SettingRecord {
-	const sensitive = settingSpec(key)?.sensitive === true;
-	const ordered = [...rows].sort((a, b) =>
-		a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0,
-	);
-	return {
-		key,
-		version: settingVersion(rows.map((r) => r.effectiveFrom)),
-		rows: ordered.map((r) => ({
+	const ordered = [...rows]
+		.sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : a.effectiveFrom > b.effectiveFrom ? 1 : 0))
+		.map((r) => ({
 			effectiveFrom: r.effectiveFrom,
-			value: sensitive ? maskSetting(r.value) : r.value,
+			value: maskedSettingValue(key, r.value),
 			label: r.label,
-		})),
-	};
+		}));
+	return { key, version: settingVersion(ordered), rows: ordered };
 }
 
 /**
@@ -501,12 +529,16 @@ function storedHours(value: string): number[] | undefined {
 
 const hourText = (hour: number): string => formatTime(hour, 0);
 
-/** The stored value in words. A sensitive key's stored value is already its mask. A value the app can't read is said so. */
+/** What a turned-off row reads as. */
+export const TURNED_OFF = "Turned off";
+
+/** The stored value in words. A sensitive key's stored value is already its mask. A blank is "Turned off". A value the app can't read is said so. */
 export function settingValueText(
 	s: SettingSpec,
 	stored: string,
 	people: readonly SettingChoice[] = [],
 ): string {
+	if (stored === "" && !s.required) return TURNED_OFF;
 	if (s.sensitive) return stored;
 	const unreadable = `Can't be read: "${stored.length > 40 ? `${stored.slice(0, 40)}...` : stored}"`;
 	switch (s.type) {
@@ -574,6 +606,18 @@ const dayText = (day: IsoDate): string => `${formatDay(day)}, ${day.slice(0, 4)}
 export interface SettingValueRow {
 	readonly fromText: string;
 	readonly valueText: string;
+	/** The day the row starts (what an edit or a remove names). */
+	readonly day: IsoDate;
+	/** The row is a "turned off" row (a blank). */
+	readonly off: boolean;
+}
+
+/** A row that waits for a later day: it can be edited or removed. */
+export interface SettingScheduledRow extends SettingValueRow {
+	/** "Edit cushion change on Sun, Dec 20, 2026". */
+	readonly editLabel: string;
+	/** "Remove cushion change on Sun, Dec 20, 2026". */
+	readonly removeLabel: string;
 }
 
 /** One key in words. */
@@ -589,12 +633,18 @@ export interface SettingRowView {
 	readonly currentText: string;
 	/** "Since Thu, Jan 1, 2026." or an empty string. */
 	readonly sinceText: string;
-	/** True when a value is in force today. */
+	/** True when a value is in force today (a turned-off key has none). */
 	readonly inForce: boolean;
+	/** The key was turned off: the row in force today is a blank one. */
+	readonly off: boolean;
+	/** An optional key that isn't already off (or about to be) can be turned off. */
+	readonly canTurnOff: boolean;
+	/** "Turn off spending limit for add it". */
+	readonly turnOffLabel: string;
 	/** What the app does while there is no value (an optional key), or an empty string. */
 	readonly fallbackText: string;
 	/** Rows that start after today, oldest first. */
-	readonly scheduled: readonly SettingValueRow[];
+	readonly scheduled: readonly SettingScheduledRow[];
 	/** Rows that have started, newest first (the first one is the value in force). */
 	readonly history: readonly SettingValueRow[];
 	readonly choices: readonly SettingChoice[];
@@ -635,13 +685,23 @@ function rowView(snapshot: SettingsSnapshot, s: SettingSpec): SettingRowView {
 	const started = rows.filter((r) => r.effectiveFrom <= today);
 	const later = rows.filter((r) => r.effectiveFrom > today);
 	const current = valueInForce(rows, today);
+	const off = current?.value === "" && !s.required;
+	const label = current?.label ?? rows.at(0)?.label ?? s.label;
 	const asRow = (r: SettingRowFact): SettingValueRow => ({
 		fromText: dayText(r.effectiveFrom),
 		valueText: settingValueText(s, r.value, snapshot.people),
+		day: r.effectiveFrom,
+		off: r.value === "" && !s.required,
 	});
+	const asScheduled = (r: SettingRowFact): SettingScheduledRow => ({
+		...asRow(r),
+		editLabel: `Edit ${label.toLowerCase()} change on ${dayText(r.effectiveFrom)}`,
+		removeLabel: `Remove ${label.toLowerCase()} change on ${dayText(r.effectiveFrom)}`,
+	});
+	const newest = rows.at(-1);
 	return {
 		key: s.key,
-		label: current?.label ?? rows.at(0)?.label ?? s.label,
+		label,
 		group: s.group,
 		featured: s.featured,
 		type: s.type,
@@ -649,9 +709,12 @@ function rowView(snapshot: SettingsSnapshot, s: SettingSpec): SettingRowView {
 		sensitive: s.sensitive,
 		currentText: current === undefined ? "Not set" : settingValueText(s, current.value, snapshot.people),
 		sinceText: current === undefined ? "" : `Since ${dayText(current.effectiveFrom)}.`,
-		inForce: current !== undefined,
-		fallbackText: current === undefined ? (s.fallback ?? "") : "",
-		scheduled: later.map(asRow),
+		inForce: current !== undefined && !off,
+		off,
+		canTurnOff: !s.required && newest !== undefined && newest.value !== "",
+		turnOffLabel: `Turn off ${label.toLowerCase()}`,
+		fallbackText: current === undefined || off ? (s.fallback ?? "") : "",
+		scheduled: later.map(asScheduled),
 		history: [...started].reverse().map(asRow),
 		choices: s.type === "person" ? snapshot.people : (s.choices ?? []),
 		changeLabel: `Change ${(current?.label ?? s.label).toLowerCase()}`,
@@ -802,7 +865,9 @@ export function settingValueCheck(
 				? "Type {} for no other spellings."
 				: s.type === "choice" || s.type === "person"
 					? "Pick one."
-					: "Enter a value. A setting always needs one.",
+					: s.required
+						? "Enter a value. A setting always needs one."
+						: "Enter a value. To have none, use Turn off.",
 		);
 	}
 	switch (s.type) {
@@ -993,6 +1058,201 @@ export function settingFormCheck(snapshot: SettingsSnapshot, input: SettingFormI
 		summary,
 		warnings: changeWarnings(s, value.stored, day, snapshot.today),
 		...(confirm === undefined ? {} : { confirm }),
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Turn off, edit and remove (rows that wait for a later day)
+// ---------------------------------------------------------------------------------------------------------------
+
+export const SETTING_GONE_WORDS =
+	"That change isn't there any more. The page has been read again: look at what is there now.";
+export const SETTING_STARTED_WORDS =
+	"That change has already started, so it can't be edited or removed. Change the setting from today instead.";
+
+/** What is typed to turn a key off: the day it stops, and the stamp the page was shown. */
+export interface SettingOffInput {
+	readonly key: string;
+	readonly effectiveFrom: string;
+	readonly expected: string;
+}
+
+/**
+ * Turning an OPTIONAL key off: a new row from a day whose value is blank, which the app reads as "none" (the Add it limit has no
+ * limit, the phone has no Text link, the job hours are the default). It is a save with a blank value, so it answers like one
+ * ({@link SettingFormCheck}, `request.value` blank, `stored` blank) and the same day rules apply. A required key can't be turned
+ * off, and a key that has no value from that day on has nothing to turn off. Every refusal is on the day field.
+ */
+export function settingOffCheck(snapshot: SettingsSnapshot, input: SettingOffInput): SettingFormCheck {
+	const s = settingSpec(input.key);
+	if (s === undefined) return { ok: false, kind: "unknown", message: SETTING_UNKNOWN_WORDS };
+	const record = snapshot.settings.find((r) => r.key === s.key);
+	const rows = record?.rows ?? [];
+	if (input.expected !== (record?.version ?? settingVersion([]))) {
+		return { ok: false, kind: "stale", message: SETTING_STALE_WORDS };
+	}
+	const label = rows.at(-1)?.label ?? s.label;
+	const refuse = (message: string): SettingFormCheck => ({
+		ok: false,
+		kind: "refused",
+		errors: { effectiveFrom: message },
+		first: "effectiveFrom",
+	});
+	if (s.required) return refuse(`${label} can't be turned off: the app needs a value for it.`);
+	const dayProblem = dayCheck(snapshot, s, rows, input.effectiveFrom);
+	if (dayProblem !== undefined || !isIsoDate(input.effectiveFrom)) {
+		return refuse(dayProblem ?? "Pick the day this stops.");
+	}
+	const day = input.effectiveFrom;
+	const then = valueInForce(rows, day);
+	if (then === undefined || then.value === "") {
+		return refuse(
+			then === undefined
+				? `${label} has no value from that day, so there is nothing to turn off.`
+				: `${label} is already turned off from that day.`,
+		);
+	}
+	return {
+		ok: true,
+		request: { key: s.key, value: "", effectiveFrom: day, expected: input.expected },
+		stored: "",
+		label,
+		summary:
+			day === snapshot.today
+				? `${label} is now turned off.`
+				: `${label} will be turned off from ${dayText(day)}. Until then it stays as it is.`,
+		warnings: s.fallback === undefined ? [] : [`While it is off: ${s.fallback}`],
+	};
+}
+
+/** The key's row that waits for a later day on `day`, or why there is none. */
+function waitingRow(
+	snapshot: SettingsSnapshot,
+	rows: readonly SettingRowFact[],
+	day: string,
+): { readonly row: SettingRowFact } | { readonly gone: string } {
+	const row = rows.find((r) => r.effectiveFrom === day);
+	if (row === undefined) return { gone: SETTING_GONE_WORDS };
+	if (row.effectiveFrom <= snapshot.today) return { gone: SETTING_STARTED_WORDS };
+	return { row };
+}
+
+/** What the form starts with to edit the row that waits for `day`: its value as it is typed (a sensitive key starts empty). */
+export function settingEditStart(
+	snapshot: SettingsSnapshot,
+	key: string,
+	day: string,
+): SettingFormInput | undefined {
+	const s = settingSpec(key);
+	const record = snapshot.settings.find((r) => r.key === key);
+	if (s === undefined || record === undefined) return undefined;
+	const found = waitingRow(snapshot, record.rows, day);
+	if ("gone" in found) return undefined;
+	return {
+		key,
+		value: settingInputText(s, found.row.value),
+		effectiveFrom: found.row.effectiveFrom,
+		expected: record.version,
+	};
+}
+
+/** The answers of an edit or a remove, besides a refusal: the row isn't there to change (gone, or already started). */
+export type SettingEditCheck =
+	SettingFormCheck | { readonly ok: false; readonly kind: "gone"; readonly message: string };
+
+/**
+ * Editing a row that waits for a later day (MR-119): its VALUE changes; its key and day never do (to move it, remove it and
+ * change the key from the new day). Only a row strictly after today can be edited: one in force or in the past is history. The
+ * value is checked as a save's is; the same value, a stale stamp, an unknown key and a row that isn't waiting are refused.
+ * A good edit answers like a save, with `request.effectiveFrom` the row's own day.
+ */
+export function settingEditCheck(snapshot: SettingsSnapshot, input: SettingFormInput): SettingEditCheck {
+	const s = settingSpec(input.key);
+	if (s === undefined) return { ok: false, kind: "unknown", message: SETTING_UNKNOWN_WORDS };
+	const record = snapshot.settings.find((r) => r.key === s.key);
+	const rows = record?.rows ?? [];
+	if (input.expected !== (record?.version ?? settingVersion([]))) {
+		return { ok: false, kind: "stale", message: SETTING_STALE_WORDS };
+	}
+	const found = waitingRow(snapshot, rows, input.effectiveFrom);
+	if ("gone" in found) return { ok: false, kind: "gone", message: found.gone };
+	const value = settingValueCheck(s, input.value, snapshot.people);
+	if (!value.ok) {
+		return { ok: false, kind: "refused", errors: { value: value.error }, first: "value" };
+	}
+	if (!s.sensitive && found.row.value === value.stored) {
+		return {
+			ok: false,
+			kind: "refused",
+			errors: { value: "That is the value this change already has. Change it, or cancel." },
+			first: "value",
+		};
+	}
+	const day = found.row.effectiveFrom;
+	// What was in force before this row: the question about going live is asked against that.
+	const before = rows.filter((r) => r.effectiveFrom !== day);
+	const confirm = confirmFor(s, value.stored, day, snapshot.today, before);
+	const shown = s.sensitive ? maskSetting(value.stored) : settingValueText(s, value.stored, snapshot.people);
+	const label = rows.at(-1)?.label ?? s.label;
+	return {
+		ok: true,
+		request: { key: s.key, value: input.value.trim(), effectiveFrom: day, expected: input.expected },
+		stored: value.stored,
+		label,
+		summary: `${label} will be ${shown} from ${dayText(day)}. Until then it stays as it is.`,
+		warnings: changeWarnings(s, value.stored, day, snapshot.today),
+		...(confirm === undefined ? {} : { confirm }),
+	};
+}
+
+/** What is sent to remove a waiting row: its day and the stamp the page was shown. */
+export interface SettingRemoveInput {
+	readonly key: string;
+	readonly effectiveFrom: string;
+	readonly expected: string;
+}
+
+export type SettingRemoveCheck =
+	| {
+			readonly ok: true;
+			readonly request: { readonly key: string; readonly effectiveFrom: IsoDate; readonly expected: string };
+			readonly label: string;
+			/** What removing it does, in a sentence (the question's words). */
+			readonly summary: string;
+			/** The row's value in words (masked for a sensitive key). */
+			readonly valueText: string;
+	  }
+	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
+	| { readonly ok: false; readonly kind: "unknown"; readonly message: string }
+	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
+
+/**
+ * Removing a row that waits for a later day (MR-119): the Worker archives it (never deletes it), so the key carries on as it was
+ * and the day is free again. Only a row strictly after today; one in force or in the past is history and stays. A key that is
+ * required keeps its value in force today whatever is removed, because only rows after today go.
+ */
+export function settingRemoveCheck(
+	snapshot: SettingsSnapshot,
+	input: SettingRemoveInput,
+): SettingRemoveCheck {
+	const s = settingSpec(input.key);
+	if (s === undefined) return { ok: false, kind: "unknown", message: SETTING_UNKNOWN_WORDS };
+	const record = snapshot.settings.find((r) => r.key === s.key);
+	const rows = record?.rows ?? [];
+	if (input.expected !== (record?.version ?? settingVersion([]))) {
+		return { ok: false, kind: "stale", message: SETTING_STALE_WORDS };
+	}
+	const found = waitingRow(snapshot, rows, input.effectiveFrom);
+	if ("gone" in found) return { ok: false, kind: "gone", message: found.gone };
+	const day = found.row.effectiveFrom;
+	const label = rows.at(-1)?.label ?? s.label;
+	const valueText = settingValueText(s, found.row.value, snapshot.people);
+	return {
+		ok: true,
+		request: { key: s.key, effectiveFrom: day, expected: input.expected },
+		label,
+		valueText,
+		summary: `Remove the change to ${valueText} on ${dayText(day)}? ${label} stays as it is now.`,
 	};
 }
 

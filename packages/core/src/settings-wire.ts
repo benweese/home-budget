@@ -69,6 +69,51 @@ export const settingSaveBodySchema: z.ZodType<SettingSaveBody> = z
 	})
 	.strict();
 
+/** The body of turning an optional key off from a day (the key is in the path). */
+export interface SettingOffBody {
+	readonly requestId: string;
+	readonly effectiveFrom: string;
+	readonly expected: string;
+}
+
+export const settingOffBodySchema: z.ZodType<SettingOffBody> = z
+	.object({
+		requestId: z.string().min(1).max(100),
+		effectiveFrom: z.string().max(20),
+		expected: z.string().min(1).max(40),
+	})
+	.strict();
+
+/** The body of editing a waiting row's value (the key and the row's day are in the path). */
+export interface SettingEditBody {
+	readonly requestId: string;
+	readonly value: string;
+	readonly expected: string;
+	readonly confirmed?: boolean;
+}
+
+export const settingEditBodySchema: z.ZodType<SettingEditBody> = z
+	.object({
+		requestId: z.string().min(1).max(100),
+		value: z.string().max(4000),
+		expected: z.string().min(1).max(40),
+		confirmed: z.exactOptional(z.boolean()),
+	})
+	.strict();
+
+/** The body of removing a waiting row (the key and the row's day are in the path). */
+export interface SettingRemoveBody {
+	readonly requestId: string;
+	readonly expected: string;
+}
+
+export const settingRemoveBodySchema: z.ZodType<SettingRemoveBody> = z
+	.object({
+		requestId: z.string().min(1).max(100),
+		expected: z.string().min(1).max(40),
+	})
+	.strict();
+
 const FIELDS = ["value", "effectiveFrom"] as const satisfies readonly SettingFormField[];
 
 export type SettingSaveResult =
@@ -96,5 +141,27 @@ export const settingSaveResultSchema: z.ZodType<SettingSaveResult> = z.union([
 	}),
 	z.object({ kind: z.literal("stale"), message: z.string() }),
 	z.object({ kind: z.literal("confirm"), confirm: confirmSchema }),
+	z.object({ kind: z.literal("unknown"), message: z.string() }),
+]);
+
+/** An edit's answer: a save's, or "gone" (the row isn't waiting for a later day: removed by someone, or it has started). */
+export type SettingEditResult = SettingSaveResult | { readonly kind: "gone"; readonly message: string };
+
+export const settingEditResultSchema: z.ZodType<SettingEditResult> = z.union([
+	settingSaveResultSchema,
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+]);
+
+/** A remove's answer. Nothing is deleted: the row is archived. */
+export type SettingRemoveResult =
+	| { readonly kind: "removed"; readonly key: string; readonly effectiveFrom: IsoDate }
+	| { readonly kind: "stale"; readonly message: string }
+	| { readonly kind: "gone"; readonly message: string }
+	| { readonly kind: "unknown"; readonly message: string };
+
+export const settingRemoveResultSchema: z.ZodType<SettingRemoveResult> = z.union([
+	z.object({ kind: z.literal("removed"), key: z.string(), effectiveFrom: day }),
+	z.object({ kind: z.literal("stale"), message: z.string() }),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
 	z.object({ kind: z.literal("unknown"), message: z.string() }),
 ]);

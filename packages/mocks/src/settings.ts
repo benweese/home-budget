@@ -13,8 +13,11 @@ import {
 } from "@home-budget/core";
 import { bankLineWords, demoToday, ownerSettings, people, settings } from "./addams.ts";
 
-/** The states the page shows: the usual rows, a household that has only the required ones, and one with changes waiting. */
-export type SettingsScenario = "list" | "bare" | "scheduled";
+/**
+ * The states the page shows: the usual rows, a household that has only the required ones, one with changes waiting, and one
+ * whose Add it limit has been turned off (a blank row in force).
+ */
+export type SettingsScenario = "list" | "bare" | "scheduled" | "off";
 
 /** One stored row, as the Worker holds it (a day, the stored text and the label it had). */
 export interface SettingRowRecord {
@@ -67,6 +70,7 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 		row("admin_phone", settings.adminPhone),
 		row("tag_aliases", JSON.stringify(settings.tagAliases)),
 	];
+	if (scenario === "off") rows.push(row("add_sanity_cap", "", parseIsoDate("2026-12-01")));
 	if (scenario === "scheduled") {
 		rows.push(
 			row("cushion", "60000", parseIsoDate("2026-12-20")),
