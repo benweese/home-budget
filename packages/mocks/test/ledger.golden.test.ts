@@ -157,22 +157,21 @@ describe("a Monday that holds a weekend (Nov 30)", () => {
 describe("Saturday as today", () => {
 	const v = ledgerView(gomez, saturday);
 
-	it("shows Monday's column, tagged Today, with the note", () => {
+	it("shows Saturday's own column, tagged Today, with the weekend's days kept apart", () => {
 		expect(v.today).toBe("2026-12-05");
-		expect(v.focusKey).toBe("2026-12-07");
+		expect(v.focusKey).toBe("2026-12-05");
 		expect(v.focusAt).toBe(2);
 		expect(v.columns.map((c) => c.key)).toEqual([
 			"2026-12-03",
 			"2026-12-04",
+			"2026-12-05",
+			"2026-12-06",
 			"2026-12-07",
-			"2026-12-08",
-			"2026-12-09",
 		]);
-		const monday = column(v, "2026-12-07");
-		expect(monday.tags.map((t) => t.text)).toEqual(["Today", "Weekend folded in"]);
-		expect(monday.todayNote).toBe(
-			"Today is Sat Dec 5. The bank is closed, so it shows in this column, Mon Dec 7.",
-		);
+		const saturday = column(v, "2026-12-05");
+		expect(saturday.tags.map((t) => t.text)).toEqual(["Today"]);
+		expect(saturday.dates).toEqual(["2026-12-05"]);
+		expect(saturday.foldNote).toBeUndefined();
 		expect(v.nav.today).toMatchObject({ available: false });
 		expect(v.nav.dayBefore.label).toBe("Yesterday");
 	});
@@ -339,10 +338,9 @@ describe("a ledger that goes below zero", () => {
 		expect(v.danger.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
 		expect(v.danger.items.map((i) => [i.text, i.tone])).toEqual([
 			["Fri Dec 11: $297.05 (under the cushion)", "under"],
-			[
-				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
-				"below",
-			],
+			["Sat Dec 12: $273.15 (under the cushion)", "under"],
+			["Sun Dec 13: $145.80 (under the cushion)", "under"],
+			["Mon Dec 14: -$335.05 (below zero)", "below"],
 			["Tue Dec 15: $403.75 (under the cushion)", "under"],
 			["Wed Dec 16: $385.80 (under the cushion)", "under"],
 			["Thu Dec 17: $368.75 (under the cushion)", "under"],
