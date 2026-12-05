@@ -24,11 +24,12 @@ import { RECENT_ADDS_DAYS } from "./recently-added.ts";
 
 /**
  * The days back from today a snapshot always keeps: the longest any page reads. The ledger's "Pick a day" range reaches
- * {@link PICK_DAY_BACK_DAYS} back and its envelope week starts up to a week and a day before that, Needs a note reads
- * {@link NEEDS_NOTE_LOOKBACK_DAYS}, Recently added {@link RECENT_ADDS_DAYS}; a week more covers a page left open past midnight.
+ * {@link PICK_DAY_BACK_DAYS} back and its envelope week starts up to a week and a day before that; Needs a note reads
+ * {@link NEEDS_NOTE_LOOKBACK_DAYS}; Recently added reads entries added in the last {@link RECENT_ADDS_DAYS}, and an added
+ * entry can be dated up to {@link PICK_DAY_BACK_DAYS} before that. A week more covers a page left open past midnight.
  */
 export const SNAPSHOT_BACK_DAYS =
-	Math.max(NEEDS_NOTE_LOOKBACK_DAYS, PICK_DAY_BACK_DAYS + 8, RECENT_ADDS_DAYS) + 7;
+	Math.max(NEEDS_NOTE_LOOKBACK_DAYS, PICK_DAY_BACK_DAYS + 8, RECENT_ADDS_DAYS + PICK_DAY_BACK_DAYS) + 7;
 
 const earliest = (a: IsoDate, b: IsoDate): IsoDate => (compareDates(a, b) <= 0 ? a : b);
 

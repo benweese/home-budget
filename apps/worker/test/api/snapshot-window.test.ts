@@ -79,6 +79,7 @@ describe("the page snapshots carry only the entries the pages can read", () => {
 		expect(count).toBe(600);
 	});
 
+	// Runs after the test above, which adds the old history to this file's database.
 	test("the entries route still reads the old history (only the snapshots are trimmed)", async () => {
 		const api = client("gomez");
 		const res = await api.api.entries.$get({ query: { from: "2025-03-01", to: "2025-03-31" } });

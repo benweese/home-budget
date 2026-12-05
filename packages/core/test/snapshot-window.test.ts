@@ -4,6 +4,7 @@ import {
 	dashboardHome,
 	daysBetween,
 	entriesForSnapshot,
+	ledgerRange,
 	ledgerView,
 	NEEDS_NOTE_LOOKBACK_DAYS,
 	partnerHome,
@@ -36,7 +37,7 @@ describe("the window", () => {
 	it("is longer than every page's lookback (and the month's 1st plus a shift week for the pot)", () => {
 		expect(SNAPSHOT_BACK_DAYS).toBeGreaterThan(NEEDS_NOTE_LOOKBACK_DAYS);
 		expect(SNAPSHOT_BACK_DAYS).toBeGreaterThan(PICK_DAY_BACK_DAYS + 8);
-		expect(SNAPSHOT_BACK_DAYS).toBeGreaterThan(RECENT_ADDS_DAYS);
+		expect(SNAPSHOT_BACK_DAYS).toBeGreaterThan(RECENT_ADDS_DAYS + PICK_DAY_BACK_DAYS);
 		expect(SNAPSHOT_BACK_DAYS).toBeGreaterThanOrEqual(30 + 7);
 	});
 
@@ -187,8 +188,27 @@ describe("a trimmed snapshot reads exactly like the full one", () => {
 			expect(partnerHome(small, now)).toEqual(partnerHome(full, now));
 			expect(dashboardHome(small, now)).toEqual(dashboardHome(full, now));
 			expect(ledgerView(small, now)).toEqual(ledgerView(full, now));
+			// The oldest and newest days the ledger can open on, where the window's margin matters most.
+			const range = ledgerRange(day);
+			for (const focus of [range.min, range.max]) {
+				expect(ledgerView(small, now, focus)).toEqual(ledgerView(full, now, focus));
+			}
 		});
 	}
+
+	it("also matches with a fund that started a few weeks ago", () => {
+		const recent = [...envelopes.slice(0, 2), fund("2026-11-10")];
+		const all = history();
+		const withFund = (entries: readonly ForecastEntry[]): LedgerSnapshot => {
+			const s = snapshotOn(entries);
+			return { ...s, ledger: { ...s.ledger, envelopes: recent } };
+		};
+		const trimmed = entriesForSnapshot(all, today, recent);
+		expect(trimmed.length).toBeLessThan(all.length);
+		const now = nows[0] ?? new Date("2026-12-03T15:00:00Z");
+		expect(dashboardHome(withFund(trimmed), now)).toEqual(dashboardHome(withFund(all), now));
+		expect(ledgerView(withFund(trimmed), now)).toEqual(ledgerView(withFund(all), now));
+	});
 
 	it("actually trims: far fewer entries, and the ones left include every unposted old one", () => {
 		const all = history();
