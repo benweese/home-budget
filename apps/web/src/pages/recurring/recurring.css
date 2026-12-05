@@ -1,0 +1,267 @@
+/* The Recurring items page (admin). One column in reading order on a phone; the form and "when it falls" sit side by side from 64rem.
+   Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.rec {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.rec > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.rec-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 64rem;
+}
+.rec-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.rec-intro,
+.rec-muted {
+	color: var(--hb-color-text-muted);
+}
+.rec-muted {
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.rec-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.rec-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rec-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* Cards */
+.rec-list-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.rec-list-card > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.rec-count {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	font-weight: 700;
+}
+.rec-problem-count {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+}
+.rec-toolbar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-items: start;
+}
+.rec-toolbar .hb-field {
+	min-width: 0;
+}
+.rec-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+@media (min-width: 40rem) {
+	.rec-toolbar {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+}
+
+/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
+.rec-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.rec-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	min-width: 0;
+}
+.rec-row > * {
+	margin: 0;
+	min-width: 0;
+}
+.rec-row-title {
+	overflow-wrap: anywhere;
+}
+/* A row that has ended reads quieter, and says so in words too (never by colour alone). */
+.rec-row-ended .rec-row-title {
+	color: var(--hb-color-text-muted);
+}
+.rec-plan {
+	margin: 0;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	overflow-wrap: anywhere;
+}
+.rec-plan-title {
+	font-weight: 700;
+}
+.rec-facts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1) var(--hb-space-4);
+	margin: 0;
+}
+.rec-facts > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.rec-facts dt {
+	color: var(--hb-color-text-muted);
+}
+.rec-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.rec-facts {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.rec-problems {
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.rec-problems-title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+	margin: 0;
+	font-weight: 700;
+}
+.rec-problems ul {
+	margin: var(--hb-space-1) 0 0;
+	padding-inline-start: var(--hb-space-4);
+}
+.rec-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.rec-confirm > * {
+	margin: 0;
+}
+.rec-empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.rec-empty > * {
+	margin: 0;
+}
+
+/* The form, and the preview of the next days */
+.rec-editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
+	min-width: 0;
+}
+@media (min-width: 64rem) {
+	.rec-editor {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+}
+.rec-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+}
+.rec-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.rec-form > div[data-rec-focus],
+.rec-form .hb-field {
+	width: 100%;
+}
+.rec-preview {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.rec-preview > * {
+	margin: 0;
+	min-width: 0;
+}
+.rec-preview-summary {
+	font-weight: 700;
+}
+.rec-preview-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.rec-preview-line {
+	display: grid;
+	gap: var(--hb-space-1);
+	padding-block-end: var(--hb-space-2);
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.rec-preview-line > * {
+	margin: 0;
+}
+.rec-amount {
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.rec-preview-day {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+}

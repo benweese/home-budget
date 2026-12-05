@@ -26,6 +26,7 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { recurringStates } from "./gallery-recurring.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
@@ -1157,6 +1158,22 @@ export function Gallery() {
 					Try a bank line, loading and an error.
 				</p>
 				{aliasesStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-recurring">
+				<h2 id="g-recurring">Recurring items page states</h2>
+				<p>
+					The list (with ended items shown, none yet, rows that need fixing, a filter, none shown), the add
+					and edit form (nothing typed, every field wrong, a new amount that ends the old row and starts a new
+					one, a name-only change, an item that has not begun, entries already placed), a save on its way,
+					after saving, a refusal, the End box, Remove asking first, after removing, an item that changed
+					first or is already gone, a call that failed, a list that may be out of date, loading and an error.
+				</p>
+				{recurringStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>

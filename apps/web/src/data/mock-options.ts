@@ -4,7 +4,7 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario } from "@home-budget/mocks";
+import type { AliasesScenario, RecurringScenario } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -47,7 +47,17 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	readonly recurring?: RecurringScenario;
 }
+
+/** The tables the mock Recurring items page can start with (`?recurring=...`). */
+export const MOCK_RECURRING_STARTS = [
+	"list",
+	"empty",
+	"problems",
+	"history",
+] as const satisfies readonly RecurringScenario[];
 
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
@@ -68,6 +78,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -77,5 +88,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(recurring === undefined ? {} : { recurring }),
 	};
 }

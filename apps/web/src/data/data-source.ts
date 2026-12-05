@@ -10,6 +10,8 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	IsoDate,
+	RecurringSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -35,6 +37,10 @@ import type {
 	AliasSaveBody,
 	AliasSaveResult,
 	PartnerAddAnswer,
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
 	ReconcileActionResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
@@ -257,6 +263,23 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
+	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
+	 * word it.
+	 */
+	recurringSnapshot(): Promise<RecurringSnapshot>;
+	/**
+	 * Saves one recurring item (admin only): a new item, or the one named by `id`. The server checks again on its own rows: a form that
+	 * isn't good comes back `refused` with core's per-field words, an item that changed since the page read it `stale`, one that is
+	 * no longer there `gone` (all answers, not errors). A new amount, schedule or paycheck flag on a running item ends the old row
+	 * the day before and starts a new one (`saved` with `change: "changed"`). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
+	/** Ends one item on a day (admin only): the row stays, nothing after the day falls. `basis` is what the page last saw of it. */
+	endRecurring(id: string, requestId: string, basis: string, on: IsoDate): Promise<RecurringEndResult>;
+	/** Removes one item (admin only). It is archived, never deleted. `basis` is what the page last saw of it. */
+	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
