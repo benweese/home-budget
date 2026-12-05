@@ -342,6 +342,9 @@ describe("isUsedUp and reopenCheck (MR-133)", () => {
 			ok: false,
 			message: NOTHING_LEFT_TO_REOPEN,
 		});
+		// One cent left is enough to reopen; none is not.
+		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: 1 }))).toEqual({ ok: true });
+		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: 0 })).ok).toBe(false);
 		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: -1 }))).toEqual({
 			ok: false,
 			message: NOTHING_LEFT_TO_REOPEN,
