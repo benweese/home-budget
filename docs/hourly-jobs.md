@@ -20,7 +20,7 @@ generated config for both the demo and production, so a deploy starts it; it is 
 | `job-health` | once a day (default 06)                                    | Check the job-health line            |
 | `backup`     | once a day (default 04)                                    | Write the nightly backup (real)      |
 
-The defaults put the backup after the first pull (so it holds the newest data) and the health check after both.
+The defaults put the backup after the first pull (so it holds the newest data) and the health check after both. The admin changes the hours (and the reconcile mode) in the [Settings editor](./settings-page); a change is a new row from today or a later day, so a day already run keeps the hours it ran with.
 
 ## The bank pull
 

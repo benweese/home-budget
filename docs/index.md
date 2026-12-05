@@ -18,6 +18,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
+- [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank, and writes the checked data as a file you load into the real app. The load itself isn't run by any tool here.
 - [Data model and roles](./data-model): the tables, what an Admin and a Member may read and do, how sign-in works and the `now` override.
