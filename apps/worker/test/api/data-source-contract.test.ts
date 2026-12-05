@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
-import { ALIAS_GONE_WORDS, aliasesSnapshotSchema, dashboardSnapshotSchema } from "@home-budget/core/wire";
+import { cardBasis, CARD_GONE_WORDS, parseIsoDate, recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
+import {
+	ALIAS_GONE_WORDS,
+	aliasesSnapshotSchema,
+	cardsSnapshotSchema,
+	dashboardSnapshotSchema,
+} from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
@@ -610,6 +615,139 @@ describe("the API source: the Aliases page", () => {
 				match: "Graveside Fuel",
 				requestId: "contract-gone-0002",
 			}),
+		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Cards page's four calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-cards.test.ts`), so the two answer alike.
+describe("the API source: the Cards page", () => {
+	const NEW = { last4: "8642", owner: "gomez", notes: "" } as const;
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+	const rowOf = async (source: DataSource, id: string) => {
+		const found = (await source.cardsSnapshot()).cards.find((c) => c.id === id);
+		if (found === undefined) throw new Error(`no row ${id}`);
+		return found;
+	};
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.cardsSnapshot();
+		expect(cardsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.cards.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		const body = { requestId: "contract-card-member-0003", basis: "x" };
+		for (const call of [
+			() => member.cardsSnapshot(),
+			() => member.saveCard({ ...NEW, requestId: "contract-card-member-0001" }),
+			() => member.endCard("card-001", { ...body, on: null }),
+			() => member.removeCard("card-001", body),
+		]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("saves a new row (the same request id is the same answer and writes once), then changes it", async () => {
+		const source = await open("gomez");
+		const first = await source.saveCard({ ...NEW, requestId: "contract-card-save-0001" });
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await source.saveCard({ ...NEW, requestId: "contract-card-save-0001" })).toEqual(first);
+		expect((await source.cardsSnapshot()).cards.filter((c) => c.last4 === "8642")).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const row = await rowOf(source, id);
+		const edited = await source.saveCard({
+			...NEW,
+			id,
+			basis: cardBasis(row),
+			notes: "Spare",
+			requestId: "contract-card-save-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id, change: "edited" });
+		expect((await rowOf(source, id)).notes).toBe("Spare");
+		const stale = await source.saveCard({
+			...NEW,
+			id,
+			basis: cardBasis(row),
+			notes: "Late",
+			requestId: "contract-card-save-0003",
+		});
+		expect(stale.kind).toBe("stale");
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for a row that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.cardsSnapshot();
+		const refusal = await source.saveCard({ ...NEW, last4: "12", requestId: "contract-card-refuse-0001" });
+		expect(refusal).toMatchObject({ kind: "refused", first: "last4" });
+		expect(await source.cardsSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveCard({ ...NEW, id: "card-404", basis: "x", requestId: "contract-card-gone-0001" }),
+		).toEqual({ kind: "gone", message: CARD_GONE_WORDS });
+	});
+
+	it("ends a row on a day and clears it again, refuses a day before the first, and answers the same for the same request id", async () => {
+		const source = await open("gomez");
+		const made = await source.saveCard({
+			...NEW,
+			last4: "8643",
+			from: parseIsoDate("2026-11-01"),
+			requestId: "contract-card-end-0001",
+		});
+		const id = made.kind === "saved" ? made.id : "";
+		const row = await rowOf(source, id);
+		const before = await source.endCard(id, {
+			requestId: "contract-card-end-0002",
+			basis: cardBasis(row),
+			on: parseIsoDate("2026-10-01"),
+		});
+		expect(before).toMatchObject({ kind: "refused" });
+		const body = {
+			requestId: "contract-card-end-0003",
+			basis: cardBasis(row),
+			on: parseIsoDate("2026-12-31"),
+		} as const;
+		const ended = await source.endCard(id, body);
+		expect(ended).toEqual({ kind: "ended", on: parseIsoDate("2026-12-31"), same: false });
+		expect(await source.endCard(id, body)).toEqual(ended);
+		const endedRow = await rowOf(source, id);
+		expect(endedRow.to).toBe("2026-12-31");
+		const cleared = await source.endCard(id, {
+			requestId: "contract-card-end-0004",
+			basis: cardBasis(endedRow),
+			on: null,
+		});
+		expect(cleared).toEqual({ kind: "ended", on: null, same: false });
+		expect((await rowOf(source, id)).to).toBeUndefined();
+	});
+
+	it("removes (archives) a row once; another request finds it gone, and an end or edit of it is gone too", async () => {
+		const source = await open("gomez");
+		const made = await source.saveCard({ ...NEW, last4: "8644", requestId: "contract-card-remove-0001" });
+		const id = made.kind === "saved" ? made.id : "";
+		const basis = cardBasis(await rowOf(source, id));
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0002", basis })).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0002", basis })).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0003", basis })).toEqual({
+			kind: "gone",
+			message: CARD_GONE_WORDS,
+		});
+		expect((await source.cardsSnapshot()).cards.map((c) => c.id)).not.toContain(id);
+		expect(
+			await source.endCard(id, { requestId: "contract-card-remove-0004", basis, on: null }),
+		).toMatchObject({ kind: "gone" });
+		expect(
+			await source.saveCard({ ...NEW, id, basis, requestId: "contract-card-remove-0005" }),
 		).toMatchObject({ kind: "gone" });
 	});
 });

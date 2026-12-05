@@ -18,6 +18,10 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cardEndResultSchema,
+	cardRemoveResultSchema,
+	cardSaveResultSchema,
+	cardsSnapshotSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
@@ -39,12 +43,19 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	CardEndBody,
+	CardEndResult,
+	CardRemoveBody,
+	CardRemoveResult,
+	CardSaveBody,
+	CardSaveResult,
 	ReconcileActionResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	AliasesSnapshot,
+	CardsSnapshot,
 	DashboardSnapshot,
 	LedgerSnapshot,
 	MoveResult,
@@ -168,6 +179,20 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
+		notes: body.notes,
+	};
+}
+
+/** The card save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function cardSaveJson(body: CardSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		last4: body.last4,
+		owner: body.owner,
+		...(body.from === undefined ? {} : { from: body.from }),
+		...(body.to === undefined ? {} : { to: body.to }),
 		notes: body.notes,
 	};
 }
@@ -445,6 +470,36 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Cards routes the same way: by path through the one request function, ids encoded by hand.
+		cardsSnapshot: (): Promise<CardsSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/cards/snapshot`), cardsSnapshotSchema)),
+
+		saveCard: (body: CardSaveBody): Promise<CardSaveResult> =>
+			call(async () => parsed(await sendJson(`${base}/api/cards`, cardSaveJson(body)), cardSaveResultSchema)),
+
+		endCard: (id: string, body: CardEndBody): Promise<CardEndResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/cards/${encodeURIComponent(id)}/end`, {
+						requestId: body.requestId,
+						basis: body.basis,
+						on: body.on,
+					}),
+					cardEndResultSchema,
+				),
+			),
+
+		removeCard: (id: string, body: CardRemoveBody): Promise<CardRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/cards/${encodeURIComponent(id)}/remove`, {
+						requestId: body.requestId,
+						basis: body.basis,
+					}),
+					cardRemoveResultSchema,
 				),
 			),
 

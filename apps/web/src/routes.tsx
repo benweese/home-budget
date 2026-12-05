@@ -15,6 +15,7 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
+import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
@@ -203,6 +204,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	);
 }
 
+/**
+ * Cards: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note and
+ * the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
+ */
+export function CardsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <CardsPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Cards</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
@@ -256,6 +281,13 @@ export const routes: readonly Route[] = [
 		nav: "Aliases",
 		audience: "admin",
 		render: () => <AliasesRoute />,
+	},
+	{
+		path: PATHS.cards,
+		title: "Cards",
+		nav: "Cards",
+		audience: "admin",
+		render: () => <CardsRoute />,
 	},
 	{
 		path: PATHS.settings,

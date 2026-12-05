@@ -72,7 +72,15 @@ afterEach(() => {
 const menuTexts = (root: HTMLElement) =>
 	[...root.querySelectorAll('nav[aria-label="Switch page"] .site-nav-list a')].map((a) => a.textContent);
 
-const ADMIN_MENU = ["Dashboard", "Can I spend this?", "The Lynx Ledger", "Reconcile", "Aliases", "Settings"];
+const ADMIN_MENU = [
+	"Dashboard",
+	"Can I spend this?",
+	"The Lynx Ledger",
+	"Reconcile",
+	"Aliases",
+	"Cards",
+	"Settings",
+];
 
 async function openShell(path: string): Promise<HTMLElement> {
 	history.replaceState(null, "", path);

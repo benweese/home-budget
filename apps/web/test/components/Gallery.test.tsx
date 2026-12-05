@@ -88,7 +88,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 	expect(states[0]?.textContent).toContain("over");
 });
 
-test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, dashboard)", async () => {
+test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, Cards, dashboard)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const count = (heading: string) =>
@@ -98,6 +98,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-aliases")).toBe(28);
+	expect(count("g-cards")).toBe(35);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -238,5 +239,39 @@ test("showing the Aliases states moves no focus into them, though several have a
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-aliases']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Cards states show every answer of the look-up and every End box, each in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-cards']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"Card ending 4242 belongs to Alex.",
+		"has belonged to Sam since Oct 1, 2026.",
+		"counts as the household's and reconcile flags it: whose card is this? Add a row for it.",
+		"has a problem, so reconcile ignores it and the household gets the line. Fix the row.",
+		'The alias "Hobby Depot" gives it to Alex.',
+		"A payment to a household credit card, so it is the household's.",
+		"A money movement (mortgage payback), so no card rule applies.",
+		"There is no card number on the line",
+		"Pick a real day, or leave the day empty for today.",
+		"Paste a bank line to see whose it is.",
+		"Needs fixing",
+		"No cards yet",
+		"It can't end before it starts (Oct 1, 2026).",
+		"No last day",
+		"Remove Card ending 9090?",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	expect(text).toContain("The list may be out of date");
+});
+
+test("showing the Cards states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-cards']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });

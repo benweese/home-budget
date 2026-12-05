@@ -11,6 +11,7 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	CardsSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -35,6 +36,12 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	CardEndBody,
+	CardEndResult,
+	CardRemoveBody,
+	CardRemoveResult,
+	CardSaveBody,
+	CardSaveResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
 	SimplefinConnectResult,
@@ -258,6 +265,30 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Cards page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
+	 * card rows, the people a card may belong to, and what reconcile reads a bank line with (aliases, money movements, the
+	 * bank's words, the virtual-card owner) so the look-up can read a pasted line. Plain JSON; core's `cardsPage` and
+	 * `cardLookup` word it. A pasted bank line is never sent anywhere: the look-up runs on this snapshot.
+	 */
+	cardsSnapshot(): Promise<CardsSnapshot>;
+	/**
+	 * Saves one card row (admin only): a new row, or the row named by `id` (with the `basis` the person saw). The server checks
+	 * again on its own rows: a form that isn't good comes back `refused` with core's per-field words, a row that changed
+	 * since it was read as `stale`, one that is no longer there as `gone` (all answers, not errors). Hand in the press's
+	 * `requestId` so a retry writes once.
+	 */
+	saveCard(body: CardSaveBody): Promise<CardSaveResult>;
+	/**
+	 * Ends one card row on a day, or clears its last day with `on: null` (admin only). The row stays, so the past keeps its
+	 * owner. A refusal, a changed row and a missing one are answers. Hand in the press's `requestId`.
+	 */
+	endCard(id: string, body: CardEndBody): Promise<CardEndResult>;
+	/**
+	 * Removes one card row (admin only). It is archived, never deleted: it stops mapping its card and leaves the list. A changed
+	 * row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
+	 */
+	removeCard(id: string, body: CardRemoveBody): Promise<CardRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

@@ -4,7 +4,7 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario } from "@home-budget/mocks";
+import type { AliasesScenario, CardsScenario } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -47,6 +47,8 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
+	readonly cards?: CardsScenario;
 }
 
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
@@ -55,6 +57,9 @@ export const MOCK_ALIASES_STARTS = [
 	"empty",
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
+
+/** The tables the mock Cards page can start with (`?cards=...`). */
+export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
 
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
@@ -68,6 +73,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -77,5 +83,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cards === undefined ? {} : { cards }),
 	};
 }
