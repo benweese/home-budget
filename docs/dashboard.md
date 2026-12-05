@@ -2,7 +2,7 @@
 
 The page that answers "are we okay for the next three months?" at a glance. It is built for the admin, and the
 member can open it too (what changes for them is in [What a Member sees](#what-a-member-sees)). It lives at
-`/dashboard` and is in the **Switch page** menu. The admin also gets an "Open the dashboard" link on Partner's page.
+`/dashboard` and is in the **Menu** (the button at the top of every page). The admin also gets an "Open the dashboard" link on Partner's page.
 
 Everything on it is worked out by the app's money rules (see [Money rules](./money-rules)) from the same snapshot the
 other pages read. The page decides nothing: it only shows the answer, in words and an icon, never in colour alone.

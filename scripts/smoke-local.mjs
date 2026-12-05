@@ -176,7 +176,15 @@ async function main() {
 		const pause = (ms) => page.waitForTimeout(ms);
 		await page.goto(url("spend", "morticia"));
 		await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 15_000 });
-		if ((await page.getByText("Demo data.").count()) > 0) {
+		// The demo build has the "Logged in as" button in the header (it loads after the page, so give it a moment).
+		const demoLogin = await page
+			.getByRole("button", { name: /^Logged in as / })
+			.waitFor({ timeout: 3000 })
+			.then(
+				() => true,
+				() => false,
+			);
+		if (demoLogin) {
 			throw new Error(
 				"The app being served is the demo build (mock data, no server). Build the local-API app with `npm run app:build:local` (a plain `npm run app:build` makes the demo build), then run again.",
 			);
