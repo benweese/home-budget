@@ -200,10 +200,8 @@ export async function readApply(
 ): Promise<ApplyReading> {
 	const household = await loadHousehold(db);
 	const all = await loadApplyCandidates(db, household, clock, viewer);
-	const known =
-		args.shownAt === undefined
-			? all
-			: all.filter((c) => Date.parse(c.stored.createdAt) <= (args.shownAt ?? 0));
+	const { shownAt } = args;
+	const known = shownAt === undefined ? all : all.filter((c) => Date.parse(c.stored.createdAt) <= shownAt);
 	const plan = aliasApplyPlan({
 		snapshot,
 		...(args.before === undefined ? {} : { before: args.before }),

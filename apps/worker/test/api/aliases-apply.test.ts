@@ -368,6 +368,32 @@ describe("POST /api/aliases with an apply", () => {
 		expect(await entryAudit("st-b")).toBe(0);
 	});
 
+	test("the edges: an entry changed at the very moment of the question is untouched, one a moment later is skipped; today counts, tomorrow doesn't; a money movement stays", async () => {
+		const asOf = "2026-12-03T14:59:00.000Z";
+		await bankEntry("ed-same", "EDGE SHOP SAME", { date: "2026-11-21", updatedAt: asOf });
+		await bankEntry("ed-later", "EDGE SHOP LATER", {
+			date: "2026-11-21",
+			updatedAt: "2026-12-03T14:59:00.001Z",
+		});
+		await bankEntry("ed-today", "EDGE SHOP TODAY", { date: "2026-12-03" });
+		await bankEntry("ed-tomorrow", "EDGE SHOP TOMORROW", { date: "2026-12-04", status: "planned" });
+		await bankEntry("ed-move", "EDGE SHOP MOVE", { date: "2026-11-21" });
+		await sql("UPDATE entries SET movement_kind = 'mortgage payback' WHERE id = 'ed-move'");
+		const body = { match: "Edge Shop", merchant: "Edge Shop", cardPayment: false, notes: "" };
+		const asked = await previewOf(body);
+		if (asked.kind !== "preview") throw new Error("no preview");
+		// Same, later and today; not tomorrow and not the movement.
+		expect(asked.count).toBe(3);
+		const result = await saveOf({ ...body, apply: { asOf, count: 3 } });
+		if (result.kind !== "saved") throw new Error("not saved");
+		expect(result.applied).toMatchObject({ applied: 2, skipped: 1, rest: 0 });
+		expect((await entryRow("ed-same"))?.merchant).toBe("Edge Shop");
+		expect((await entryRow("ed-today"))?.merchant).toBe("Edge Shop");
+		expect((await entryRow("ed-later"))?.merchant).toBeNull();
+		expect((await entryRow("ed-tomorrow"))?.merchant).toBeNull();
+		expect((await entryRow("ed-move"))?.merchant).toBeNull();
+	});
+
 	test("a moment that isn't a time is a 400, and nothing is written", async () => {
 		const audit = await count("SELECT id FROM audit_log");
 		const res = await save("gomez", {

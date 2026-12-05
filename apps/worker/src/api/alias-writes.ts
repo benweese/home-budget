@@ -13,7 +13,7 @@ import { aliasApplyResultWords, type AliasRecord } from "@home-budget/core";
 import type { AliasApplied } from "@home-budget/core/wire";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
@@ -24,6 +24,8 @@ import { auditWhen } from "./item-writes.ts";
 export const aliasIdFor = (requestId: string): string => `alias-req-${requestId}`;
 
 /** What the alias's audit line keeps about an apply, so a repeat of the answer can be worked out from the log. */
+const applyNoteSchema = z.object({ apply: z.object({ expected: z.number(), rest: z.number() }) });
+
 const applyNote = (apply: AliasApplyWrite | undefined): { apply?: { expected: number; rest: number } } =>
 	apply === undefined ? {} : { apply: { expected: apply.expected, rest: apply.rest } };
 
@@ -241,20 +243,10 @@ export async function appliedFor(
 			),
 		)
 		.get();
-	let expected: number | undefined;
-	let rest = 0;
-	try {
-		const parsed: unknown = line?.after == null ? undefined : JSON.parse(line.after);
-		const apply =
-			typeof parsed === "object" && parsed !== null && "apply" in parsed ? parsed.apply : undefined;
-		if (typeof apply === "object" && apply !== null) {
-			if ("expected" in apply && typeof apply.expected === "number") expected = apply.expected;
-			if ("rest" in apply && typeof apply.rest === "number") rest = apply.rest;
-		}
-	} catch {
-		expected = undefined;
-	}
-	if (expected === undefined) return undefined;
+	// The line was written by `applyNote`; one without an apply (a plain save) says nothing was asked.
+	const noted = applyNoteSchema.safeParse(line?.after == null ? undefined : JSON.parse(line.after));
+	if (!noted.success) return undefined;
+	const { expected, rest } = noted.data.apply;
 	const done = await db
 		.select({ n: sql<number>`count(*)` })
 		.from(t.auditLog)
