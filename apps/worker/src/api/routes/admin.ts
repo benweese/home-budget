@@ -93,6 +93,7 @@ import {
 	validate,
 } from "../schemas.ts";
 import { entryViews, settingsOn } from "../views.ts";
+import { pullNow } from "../../pull/now.ts";
 import { claimSetupToken } from "../../simplefin/claim.ts";
 import { loadSettingsKey, openText, sealText } from "../../simplefin/sealed.ts";
 import { loadSealed, saveSealed, SIMPLEFIN_KEY, wipeSealed } from "../../simplefin/store.ts";
@@ -688,6 +689,15 @@ export const adminRoutes = new Hono<AppEnv>()
 				personId: r.personId,
 			})),
 		});
+	})
+
+	// "Pull now": the same pull and reconcile as the schedule, on demand, in the mode Settings say. One at a time (see
+	// `pull/now.ts`); every outcome is a 200 with plain words, so the page can show it.
+	.post("/reconcile/pull", requireAdmin("reconcile"), validate("query", emptyQuery), async (c) => {
+		const answer = await pullNow(c.get("db"), c.get("viewer").id, c.get("clock").now, {
+			settingsKey: c.env.SETTINGS_KEY,
+		});
+		return c.json(answer);
 	})
 
 	// SimpleFIN: whether a connection is stored and the encryption key is usable. Never the access URL (nor the sealed

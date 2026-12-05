@@ -46,7 +46,11 @@ function fakeServer(
 		calls.push(call);
 		return answer(call);
 	};
-	return { calls, open: () => createApiDataSource({ base: "http://localhost", fetch: send }) };
+	return {
+		calls,
+		open: (extra: { readonly token?: string } = {}) =>
+			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
+	};
 }
 
 const REQUEST = { amountCents: 1_250, note: "coffee", date: "2026-12-03", requestId: "press-add-0001" };
@@ -62,6 +66,18 @@ const moved = await mock.moveBetweenEnvelopes({
 	cents: 100,
 });
 if (moved.kind !== "write") throw new Error("the mock should move");
+
+describe("Log out", () => {
+	it("carries Access's logout address in the session on the real app", async () => {
+		const source = await fakeServer(() => json({})).open();
+		expect((await source.session()).signOutUrl).toBe("/cdn-cgi/access/logout");
+	});
+
+	it("leaves it out when a local stub login is in use (no Access to log out of)", async () => {
+		const source = await fakeServer(() => json({})).open({ token: "a.b.c" });
+		expect((await source.session()).signOutUrl).toBeUndefined();
+	});
+});
 
 describe("Add it", () => {
 	it("passes the entry's id from the answer on, and sends the request as one add", async () => {
@@ -455,6 +471,33 @@ describe("the Reconcile page", () => {
 		const refused = { kind: "refused", message: "That one changed. Reload the page." };
 		const other = await admin(() => json(refused)).open();
 		expect(await other.reconcileAction(request)).toEqual(refused);
+	});
+
+	it("Pull now posts to its route and reads done, refused and failed, in the server's words", async () => {
+		const answers = [
+			{
+				kind: "done",
+				mode: "dry-run",
+				message: "Dry run done: nothing was written to the record. Checked 3 lines.",
+			},
+			{ kind: "refused", reason: "busy", message: "A pull started less than a minute ago." },
+			{ kind: "failed", message: "The bank didn't answer, so nothing changed." },
+		];
+		for (const answer of answers) {
+			const server = admin(() => json(answer));
+			const source = await server.open();
+			expect(await source.pullNow()).toEqual(answer);
+			expect(server.calls).toEqual([{ method: "POST", path: "/api/reconcile/pull", body: undefined }]);
+		}
+	});
+
+	it("Pull now refuses a Member (403) and an answer that isn't one of its answers", async () => {
+		const member = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can do that." } }, 403),
+		).open();
+		await expect(member.pullNow()).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const odd = await admin(() => json({ kind: "done", mode: "sometimes", message: "x" })).open();
+		await expect(odd.pullNow()).rejects.toBeInstanceOf(DataSourceError);
 	});
 
 	it("each button is sent as its own action word, and each reply is read as that button's answer", async () => {

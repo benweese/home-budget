@@ -136,15 +136,19 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 	expect(text).not.toContain("Pending and Posted transactions can't be removed");
 });
 
-test("a locked charge that didn't need a note: only Private is open", async () => {
+test("a locked charge that didn't need a note and has no envelope: Private and the envelope are open", async () => {
 	const { root, text } = state("locked-no-note");
 	// The bank posted it a day after the day it sits on: said in the form's facts, beside Day.
 	const facts = root.querySelector(".ledger-facts")?.textContent ?? "";
 	expect(facts).toContain("Bank posted it");
 	expect(facts).toContain("Thu Dec 3");
 	expect(text).toContain("Locked.");
-	expect(text).toContain("so the amount, day, envelope, status and note can't change");
+	expect(text).toContain("so the amount, day, status and note can't change");
+	expect(text).toContain("The envelope stays open");
 	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
+	// The envelope is the one field left, named and with its reason beside it.
+	await expect.element(page.getByLabelText("Which envelope?")).toBeEnabled();
+	expect(text).toContain("The bank confirmed it, but you can still say which envelope it was for.");
 	await expect.element(page.getByRole("checkbox", { name: "Private" })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
 });

@@ -90,6 +90,21 @@ describe("pullReconcile: lines the record has no entry for", () => {
 		expect(add?.parts).toEqual([{ envelopeId: "env-groceries", cents: 4_250 }]);
 	});
 
+	it("marks a line that matched no alias and no movement as one that needed a name, and no other", () => {
+		const r = run(
+			[
+				bank("b1", -4_250, "MOON MART #12", "2026-12-04"),
+				bank("b2", -1_300, "ZZZ UNKNOWN SHOP 77", "2026-12-04"),
+			],
+			[],
+		);
+		const named = r.adds.find((a) => a.bank.id === "b1");
+		const unknown = r.adds.find((a) => a.bank.id === "b2");
+		expect(named?.neededNote).toBeUndefined();
+		expect(unknown?.neededNote).toBe(true);
+		expect(unknown?.parts).toEqual([]);
+	});
+
 	it("adds a pending line on today as Pending, unconfirmed, with no posted day", () => {
 		const r = run([bank("b1", -900, "Cobweb Cafe")], []);
 		expect(r.adds[0]?.entry).toMatchObject({ date: "2026-12-08", status: "pending", confirmed: false });

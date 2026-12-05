@@ -50,6 +50,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/aliases",
 		"/recurring",
 		"/settings",
+		"/account",
 	]);
 	for (const route of listed) {
 		expect(matchRoute(routes, route.path)).toBe(route);
@@ -112,10 +113,12 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"Aliases",
 		"Recurring",
 		"Settings",
+		"Account",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -130,6 +133,7 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"/aliases?as=admin",
 		"/recurring?as=admin",
 		"/settings?as=admin",
+		"/account?as=admin",
 	]);
 });
 
@@ -160,6 +164,7 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		null,
 		null,
+		null,
 	]);
 });
 
@@ -167,7 +172,12 @@ test("desktop, member: no Reconcile, Aliases, Recurring or Settings in the menu,
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=member");
 	await page.getByText("Menu", { exact: true }).click();
-	expect(texts(visibleNavLinks(root))).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger"]);
+	expect(texts(visibleNavLinks(root))).toEqual([
+		"Dashboard",
+		"Can I spend this?",
+		"The Lynx Ledger",
+		"Account",
+	]);
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Reconcile");
 	expect(root.querySelector('nav a[href^="/reconcile"]')).toBeNull();
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Settings");
@@ -188,9 +198,10 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"Aliases",
 		"Recurring",
 		"Settings",
+		"Account",
 	]);
 	// One list: no second row of the same links.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(6);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(7);
 	expect(root.querySelector(".site-nav-row")).toBeNull();
 	await page.viewport(1280, 900);
 	await expect
@@ -203,6 +214,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 			"Aliases",
 			"Recurring",
 			"Settings",
+			"Account",
 		]);
 });
 
@@ -217,6 +229,7 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"Aliases",
 		"Recurring",
 		"Settings",
+		"Account",
 	]);
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
