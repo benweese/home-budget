@@ -1,5 +1,5 @@
 /**
- * What the Settings editor reads (MR-119), built from the Settings table: one loader serves the page's read and the write's
+ * What the Settings editor reads (MR-121), built from the Settings table: one loader serves the page's read and the write's
  * re-check, so a save is checked against exactly the rows the page was shown a moment before. The sealed SimpleFIN row is
  * never selected (`ne(key, SIMPLEFIN_KEY)`, and core drops it again), and the columns are `settingColumns`, which leave the
  * sealed value out. The admin's phone number is masked by core on the way into the snapshot: the digits stay in the

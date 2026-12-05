@@ -215,6 +215,7 @@ export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
 		...(e.createdBy === undefined ? {} : { createdBy: e.createdBy }),
 		...(e.privateBy === undefined ? {} : { privateBy: e.privateBy }),
 		...(e.neededNote === true ? { neededNote: true } : {}),
+		...(e.movementKind === undefined ? {} : { movement: true }),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 	}));
 	return { ...dashboardSnapshotOf(input), entryFacts: facts };

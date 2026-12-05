@@ -1,5 +1,5 @@
 /**
- * The Settings editor on the wire (MR-119): the snapshot the page reads, the save request and what it answers. A refused save
+ * The Settings editor on the wire (MR-121): the snapshot the page reads, the save request and what it answers. A refused save
  * carries the same per-field words as `settingFormCheck`, because the Worker runs that check again on its own rows; a refusal,
  * a stale save and a question to confirm are answers, not errors.
  */

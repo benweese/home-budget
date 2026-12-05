@@ -6,7 +6,7 @@ and lives inside the **Settings** page (`/settings`), above the SimpleFIN connec
 "This page is for the admin" and none of the data.
 
 It reads one thing, the Settings snapshot (`GET /api/settings/snapshot`), and core's view models word it
-([MR-119](./money-rules)). The page decides nothing: the words, the checks and the confirm question all come from core.
+([MR-121](./money-rules)). The page decides nothing: the words, the checks and the confirm question all come from core.
 
 ## In plain words
 

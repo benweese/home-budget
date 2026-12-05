@@ -1,5 +1,5 @@
 /**
- * The Settings editor's three other writes (MR-119): turn an optional key off, edit a change that waits for a later day, and
+ * The Settings editor's three other writes (MR-121): turn an optional key off, edit a change that waits for a later day, and
  * remove one. Each is one function over core's check run on the Worker's OWN rows (never the page's say-so), so a refusal, a
  * stale save, a row that isn't waiting any more, and a question to confirm are 200 answers that write nothing. The caller
  * has already checked the person is the Admin (before the body was read).

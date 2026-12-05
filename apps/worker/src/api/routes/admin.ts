@@ -134,7 +134,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		return c.json({ today, settings });
 	})
 
-	// The Settings editor's data (MR-119): every key the app reads with its rows (the admin's phone number masked, the sealed
+	// The Settings editor's data (MR-121): every key the app reads with its rows (the admin's phone number masked, the sealed
 	// SimpleFIN row never selected). Checked on the way out against the wire schema the page parses.
 	.get("/settings/snapshot", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
 		const { snapshot } = await loadSettingsSnapshot(c.get("db"), c.get("clock"));

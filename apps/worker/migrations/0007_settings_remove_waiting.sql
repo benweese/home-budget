@@ -1,4 +1,4 @@
--- The Settings editor's Remove (MR-119): a change that was saved for a LATER day and then turned out wrong may be taken back.
+-- The Settings editor's Remove (MR-121): a change that was saved for a LATER day and then turned out wrong may be taken back.
 -- The row goes, but never silently: its full content is kept in the append-only audit log first (an `archive` line whose
 -- `before` is the row), and the database refuses the DELETE unless that line is the newest line in the log and names this row.
 -- Same trigger name as before, so the guard tests still find it; every other way to delete a setting still aborts.

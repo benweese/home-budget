@@ -1,5 +1,5 @@
 /**
- * The write behind the Settings editor (MR-119): one new row for a key from a day, with one audit line. Core decides
+ * The write behind the Settings editor (MR-121): one new row for a key from a day, with one audit line. Core decides
  * (`settingFormCheck`); this file persists exactly that in one `db.batch`.
  *
  * - **A new row, never an edit:** a plain INSERT (the Worker never replaces a row: a test reads this folder for it). The primary
@@ -119,7 +119,7 @@ export async function persistSetting(db: Db, write: SettingWrite): Promise<boole
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Edit and remove: a change that waits for a LATER day (MR-119)
+// Edit and remove: a change that waits for a LATER day (MR-121)
 // ---------------------------------------------------------------------------------------------------------------
 
 /**

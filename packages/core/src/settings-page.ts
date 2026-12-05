@@ -1,5 +1,5 @@
 /**
- * The Settings editor (MR-119): the admin's page for the household's Settings. Pure: a plain-JSON {@link SettingsSnapshot} comes
+ * The Settings editor (MR-121): the admin's page for the household's Settings. Pure: a plain-JSON {@link SettingsSnapshot} comes
  * in, the page's words and checks go out, and a good form comes back as the request to send. Nothing here reads or writes a
  * database; the Worker runs the same check again on its own rows before it writes.
  *
@@ -1161,7 +1161,7 @@ export type SettingEditCheck =
 	SettingFormCheck | { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
 /**
- * Editing a row that waits for a later day (MR-119): its VALUE changes; its key and day never do (to move it, remove it and
+ * Editing a row that waits for a later day (MR-121): its VALUE changes; its key and day never do (to move it, remove it and
  * change the key from the new day). Only a row strictly after today can be edited: one in force or in the past is history. The
  * value is checked as a save's is; the same value, a stale stamp, an unknown key and a row that isn't waiting are refused.
  * A good edit answers like a save, with `request.effectiveFrom` the row's own day.
@@ -1227,7 +1227,7 @@ export type SettingRemoveCheck =
 	| { readonly ok: false; readonly kind: "gone"; readonly message: string };
 
 /**
- * Removing a row that waits for a later day (MR-119): the Worker archives it (never deletes it), so the key carries on as it was
+ * Removing a row that waits for a later day (MR-121): the Worker archives it (never deletes it), so the key carries on as it was
  * and the day is free again. Only a row strictly after today; one in force or in the past is history and stays. A key that is
  * required keeps its value in force today whatever is removed, because only rows after today go.
  */

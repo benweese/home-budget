@@ -103,7 +103,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
-	// The Settings editor (MR-119): its data, and a change (a new row from today or a later day). Written for real.
+	// The Settings editor (MR-121): its data, and a change (a new row from today or a later day). Written for real.
 	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },
 	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings" },
 	// Turn an optional key off from a day, edit a change that waits for a later day, remove one (its row is kept in the audit log).
