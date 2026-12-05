@@ -1532,8 +1532,12 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 			"Family reunion",
 			"Gomez's train set",
 		]);
+		// Halloween closed on Nov 2 and its closing week is over (MR-136): it is archived, so the page leaves it out.
 		expect(page.closed.map((r) => [r.title, r.status])).toEqual([
-			["Halloween 2026", "Closed on Nov 2, 2026."],
+			[
+				"Science fair",
+				"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
+			],
 		]);
 		expect(page.weekly.map((r) => r.title)).toEqual(["Groceries", "Shopping", "Eating out"]);
 		const reunion = page.open.find((r) => r.title === "Family reunion");
@@ -1622,13 +1626,13 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 
 	rule("MR-133", "an envelope is closed by hand, and reopened only while something is left", () => {
 		const page = envelopesPage(envelopesSnapshot("gomez"));
-		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "halloween");
-		if (halloween === undefined) throw new Error("no halloween envelope");
-		// Halloween closed with its whole total unspent: $666.00 went back to cash flow, and it can be reopened.
-		expect(reopenCheck(halloween)).toEqual({ ok: true });
+		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "science");
+		if (halloween === undefined) throw new Error("no science fair envelope");
+		// The science fair closed with its whole total unspent: $120.00 went back to cash flow, and it can be reopened.
+		expect(reopenCheck(halloween, demoToday)).toEqual({ ok: true });
 		expect(page.closed.at(0)).toMatchObject({ canReopen: true, canClose: false });
 		// Nothing left: it can't reopen until the total is raised.
-		expect(reopenCheck({ ...halloween, spentCents: 66_600, leftCents: 0 })).toEqual({
+		expect(reopenCheck({ ...halloween, spentCents: 12_000, leftCents: 0 }, demoToday)).toEqual({
 			ok: false,
 			message: "It has nothing left. Raise the total first, then reopen it.",
 		});

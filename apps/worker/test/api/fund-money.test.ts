@@ -356,7 +356,7 @@ describe("an envelope archived by its closing week (MR-136)", () => {
 		);
 		expect(snap.ledger.envelopes.map((e) => e.id)).toContain("oldone");
 		const home = partnerHome(snap, new Date(NOW));
-		expect(home.envelopeOptions.map((o) => o.id)).not.toContain("oldone");
+		expect(home.envelopeOptions.map((o) => o.value)).not.toContain("oldone");
 		expect(home.envelopes.cards.concat(home.envelopes.more).map((c) => c.name)).not.toContain("oldone party");
 		const dashRes = await call("/api/dashboard", { as: "gomez" });
 		expect(dashRes.status).toBe(200);

@@ -186,6 +186,17 @@ const history: Row[] = [
 		envelope: "groceries",
 		was: -6_200,
 	}),
+	// Uncle Fester's $250.00, typed in on the first day of the history and tagged to his fund (MR-135). The balances are worked
+	// back from today's, so a deposit on the first day moves no day's balance.
+	{
+		date: "2026-11-05",
+		cents: 25_000,
+		note: "Fund deposit #fester",
+		status: "posted",
+		owner: HOUSEHOLD,
+		by: "gomez",
+		envelope: "fester",
+	},
 	// Set to Posted by hand and not confirmed yet. It sits on the first day of the history on purpose: a hand-set Posted isn't
 	// the bank's own, so every earlier day's balance parts from the bank's and can't lock (nothing comes before this day).
 	{
