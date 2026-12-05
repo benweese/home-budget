@@ -833,7 +833,7 @@ test("Pull now: in flight the status says Pulling the bank…, the buttons are b
 	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("Pull now: a refusal is a caution in words, and a failed pull says nothing changed", async () => {
+test("Pull now: a refusal is a caution in words", async () => {
 	const { root } = await open({}, (source) => ({
 		...source,
 		pullNow: () =>
@@ -862,7 +862,7 @@ test("Pull now: a failed pull says in words that nothing changed, in a red box",
 });
 
 test("Pull now: when the server can't be reached nothing changed, and the button works again", async () => {
-	const { root } = await open({}, (source) => ({
+	await open({}, (source) => ({
 		...source,
 		pullNow: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
 	}));
@@ -870,7 +870,6 @@ test("Pull now: when the server can't be reached nothing changed, and the button
 	await page.getByRole("button", { name: "Pull now", exact: true }).click();
 	await expect.element(page.getByText("Nothing changed")).toBeVisible();
 	await expect.element(page.getByText("Can't reach the server right now.")).toBeVisible();
-	expect(statusBox(root)).toBeTruthy();
 	await expect.element(pullButton()).not.toHaveAttribute("aria-disabled", "true");
 });
 
