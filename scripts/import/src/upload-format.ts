@@ -51,6 +51,7 @@ export const UPLOAD_TABLES: readonly UploadTable[] = [
 export const NOT_UPLOADED: readonly string[] = [
 	"audit_log",
 	"job_health",
+	"ledger_work",
 	"pull_log",
 	"reconcile_runs",
 	"roll_state",
