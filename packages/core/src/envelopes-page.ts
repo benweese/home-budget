@@ -1,5 +1,5 @@
 /**
- * The Envelopes page (MR-130 to MR-133): where Ben and Partner create, edit, close and reopen custom and fund envelopes. Pure: a
+ * The Envelopes page (MR-130 to MR-133): where the admin and the member create, edit, close and reopen custom and fund envelopes. Pure: a
  * plain-JSON {@link EnvelopesSnapshot} comes in, the page's words and checks go out, and a good form comes back as the request to
  * send. Nothing here reads or writes a database; the Worker runs the same checks again on its own rows before it writes.
  *
