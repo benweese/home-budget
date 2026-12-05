@@ -4,6 +4,13 @@ import { useEffect, useState } from "preact/hooks";
 export const WIDE_SCREEN = "(min-width: 56rem)";
 
 /**
+ * The width the shared envelope cards switch at: 60rem. Below it (a phone) the cards collapse behind a toggle; from it
+ * there is no toggle and the cards are always shown. Not the 56rem of the layout, on purpose: the Ledger's five day
+ * columns begin at 60rem too.
+ */
+export const ENVELOPES_WIDE = "(min-width: 60rem)";
+
+/**
  * Whether a media query matches now and as it changes. Read on the first render, so there is no flash; where the
  * browser has no `matchMedia` (a test of plain markup) it answers true, the wide layout, which has everything.
  */

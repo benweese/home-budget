@@ -26,7 +26,7 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
-import { StateScope } from "./components/StateScope.tsx";
+import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
 import {
@@ -40,6 +40,8 @@ import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
 import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
+import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
 import { ReconcileView, type ReconcileUi } from "./pages/reconcile/ReconcilePage.tsx";
 import { SettingsView, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
@@ -455,6 +457,71 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 	add: () => {},
 	undo: () => {},
 };
+
+/** Each state of the shared envelope widget: made-up facts, a phone or a wide screen (whatever the real one is), open or not. */
+const ENVELOPE_STATES: readonly {
+	readonly which: GalleryEnvelopes;
+	readonly title: string;
+	readonly narrow: boolean;
+	readonly startOpen: boolean;
+}[] = [
+	{ which: "week", title: "Phone, collapsed: the toggle and the Open total", narrow: true, startOpen: false },
+	{
+		which: "week",
+		title: "Phone, open: the cards (Partner's page starts here)",
+		narrow: true,
+		startOpen: true,
+	},
+	{ which: "week", title: "From 60rem: no toggle, the cards always shown", narrow: false, startOpen: false },
+	{ which: "over", title: "Phone, collapsed, an envelope over its week", narrow: true, startOpen: false },
+	{ which: "over", title: "Phone, open, an envelope over its week", narrow: true, startOpen: true },
+	{
+		which: "no-amount",
+		title: "Phone, open, a weekly envelope with no amount",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "stale",
+		title: "Phone, collapsed, numbers that may be out of date",
+		narrow: true,
+		startOpen: false,
+	},
+	{
+		which: "stale",
+		title: "Phone, open, numbers that may be out of date (dimmed)",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "private-owner",
+		title: "Phone, open, a private envelope seen by its owner",
+		narrow: true,
+		startOpen: true,
+	},
+	{
+		which: "private-other",
+		title: "Phone, open, a private envelope seen by the other person",
+		narrow: true,
+		startOpen: true,
+	},
+	{ which: "empty", title: "No envelopes set up", narrow: true, startOpen: false },
+];
+
+/** One envelope widget in a named card, as a page makes it. */
+function EnvelopeState({ which, narrow, startOpen }: Omit<(typeof ENVELOPE_STATES)[number], "title">) {
+	const titleId = useId();
+	return (
+		<section class="card spend-envelopes-card" aria-labelledby={useLabelledBy(titleId)}>
+			<EnvelopeCardsView
+				home={galleryEnvelopes(which)}
+				titleId={titleId}
+				narrow={narrow}
+				{...(startOpen ? { startOpen } : {})}
+			/>
+		</section>
+	);
+}
 
 /**
  * One state of a view that the gallery shows several times: a visible caption, which also names the view's landmarks
@@ -1123,6 +1190,21 @@ export function Gallery() {
 						onRetry={() => {}}
 					/>
 				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-envelopes">
+				<h2 id="g-envelopes">Envelope cards states</h2>
+				<p>
+					The envelope cards the dashboard and Partner's page share, each state drawn with the phone layout or
+					the wide one whatever this screen is: a toggle button with the Open total when collapsed, the cards
+					when open, and from 60rem no toggle at all. Also an envelope over its week, one with no amount,
+					numbers that may be out of date, a private envelope seen by each person, and none set up.
+				</p>
+				{ENVELOPE_STATES.map(({ title, ...state }) => (
+					<State key={title} title={title}>
+						<EnvelopeState {...state} />
+					</State>
+				))}
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-desktop">

@@ -15,7 +15,7 @@ through. Expect the answers' wording, the button names and the messages to chang
 2. **An amber notice, only when the numbers may be old:** "Numbers may be out of date" and "The cards below show the last
    numbers we have." See [When the numbers are old](#when-the-numbers-are-old).
 3. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
-4. **Next payday** and **Envelopes this week**, a card for each envelope with what is left.
+4. **Next payday** and **Envelopes this week**, a card for each envelope with what is left. On a phone the cards start open, and the "Envelopes this week" button closes them to a single "Open $X" line; on a wide screen there is no button.
 5. **The question form,** then the answer, then the "Added" message and **Recently added**.
 6. **Move money** and **Needs a note** beside it (below it on a phone).
 7. **Help and Emergency** links at the very end. They are there even when the page can't load.
