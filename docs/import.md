@@ -34,7 +34,7 @@ from the bank file:
   starts in November), plus every later tab (the planned months). Month tabs before the start month are left out,
   counted as such in the report, and need not be readable.
 - **Opening balance.** The start month's tab already carries the balance from the month before; the report says it
-  ("Opening balance on <the day before>: …"). When that tab has no carried balance the month before's last end-of-day
+  ("Opening balance on the day before it: …"). When that tab has no carried balance the month before's last end-of-day
   balance is used, and when the two disagree the report says so. The one-time check still compares every day of the
   loaded months with the file's balances.
 - **The bank file** (`BANK_LINES_FILE`) runs through the app's own reconcile matching against the Sheet's entries from
