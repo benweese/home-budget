@@ -8,15 +8,20 @@
 
 import { batch, signal } from "@preact/signals";
 import {
+	settingEditCheck,
+	settingEditStart,
 	settingFormCheck,
 	settingFormStart,
+	settingOffCheck,
+	settingRemoveCheck,
 	settingsPage,
 	type SettingConfirm,
-	type SettingFormCheck,
+	type SettingEditCheck,
 	type SettingFormField,
 	type SettingsPageView,
 	type SettingsSnapshot,
 } from "@home-budget/core";
+import type { SettingEditResult } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { VALUES_WORDS as W } from "./values-words.ts";
@@ -26,10 +31,25 @@ export type ValuesLoad =
 	| { readonly kind: "error"; readonly message: string }
 	| { readonly kind: "ready"; readonly snapshot: SettingsSnapshot };
 
-/** A change is open for one key; `expected` is the stamp of its rows the page showed when it opened. */
+/** What an open form does: a new change, turning an optional key off, or editing a change that waits for a later day. */
+export type ValuesMode = "change" | "off" | "edit";
+
+/** A form is open for one key; `expected` is the stamp of its rows the page showed when it opened. */
 export interface ValuesEditing {
 	readonly key: string;
 	readonly expected: string;
+	readonly mode: ValuesMode;
+	/** The day of the row being edited (an edit never moves it); none for the other modes. */
+	readonly day: string | undefined;
+}
+
+/** A waiting change the admin is being asked to remove: the question in core's words, and the stamp the page showed. */
+export interface ValuesRemoving {
+	readonly key: string;
+	readonly day: string;
+	readonly expected: string;
+	readonly label: string;
+	readonly question: string;
 }
 
 /** What is typed: the value and the day it starts. */
@@ -47,7 +67,10 @@ export interface ValuesNotice {
 	readonly lines: readonly string[];
 }
 
-/** Where focus goes next: `status`, `change:<key>`, `field:value`, `field:effectiveFrom`, `keep`. */
+/**
+ * Where focus goes next: `status`, `change:<key>`, `off:<key>`, `edit:<key>@<day>`, `remove:<key>@<day>`, `field:value`,
+ * `field:effectiveFrom`, `keep`.
+ */
 export interface ValuesFocus {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -67,6 +90,8 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 	const saving = signal(false);
 	/** The question before going live, while it is showing. */
 	const confirming = signal<SettingConfirm | undefined>(undefined);
+	/** The question before removing a waiting change, while it is showing. */
+	const removing = signal<ValuesRemoving | undefined>(undefined);
 	const notice = signal<ValuesNotice | undefined>(undefined);
 	const focusTarget = signal<ValuesFocus>({ id: "status", seq: 0 });
 	/** After a write whose rows couldn't be read again: what shows may be out of date. */
@@ -93,25 +118,31 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		return built;
 	};
 
-	const inputOf = () => {
+	/** What the open form would do, checked by core for its mode. An edit keeps its row's own day. */
+	const checkOf = (snapshot: SettingsSnapshot): SettingEditCheck | undefined => {
 		const open = editing.value;
-		return open === undefined
-			? undefined
-			: {
-					key: open.key,
-					value: form.value.value,
-					effectiveFrom: form.value.effectiveFrom,
-					expected: open.expected,
-				};
+		if (open === undefined) return undefined;
+		const { value, effectiveFrom } = form.value;
+		if (open.mode === "off") {
+			return settingOffCheck(snapshot, { key: open.key, effectiveFrom, expected: open.expected });
+		}
+		if (open.mode === "edit") {
+			return settingEditCheck(snapshot, {
+				key: open.key,
+				value,
+				effectiveFrom: open.day ?? "",
+				expected: open.expected,
+			});
+		}
+		return settingFormCheck(snapshot, { key: open.key, value, effectiveFrom, expected: open.expected });
 	};
 
 	/** What saving would do, read again on every keystroke (pure and cheap); none until the form is good. */
-	const preview = (): Extract<SettingFormCheck, { ok: true }> | undefined => {
+	const preview = (): Extract<SettingEditCheck, { ok: true }> | undefined => {
 		const snapshot = snapshotOf();
-		const input = inputOf();
-		if (snapshot === undefined || input === undefined) return undefined;
-		const check = settingFormCheck(snapshot, input);
-		return check.ok ? check : undefined;
+		if (snapshot === undefined) return undefined;
+		const check = checkOf(snapshot);
+		return check?.ok === true ? check : undefined;
 	};
 
 	const start = async (): Promise<void> => {
@@ -148,6 +179,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 			form.value = BLANK;
 			errors.value = {};
 			confirming.value = undefined;
+			removing.value = undefined;
 		});
 	};
 
@@ -160,13 +192,76 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		const begun = settingFormStart(snapshot, key);
 		if (begun === undefined) return;
 		batch(() => {
-			editing.value = { key, expected: begun.expected };
+			editing.value = { key, expected: begun.expected, mode: "change", day: undefined };
 			form.value = { value: begun.value, effectiveFrom: begun.effectiveFrom };
 			errors.value = {};
 			confirming.value = undefined;
+			removing.value = undefined;
 			notice.value = undefined;
 		});
 		moveFocus("field:value");
+	};
+
+	/** Turn an optional key off: a form with only the day it stops. A required key has no such button, and nothing opens for it. */
+	const openOff = (key: string): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight()) return;
+		const view = page();
+		const row = [...(view?.featured ?? []), ...(view?.groups.flatMap((g) => g.rows) ?? [])].find(
+			(r) => r.key === key,
+		);
+		const begun = settingFormStart(snapshot, key);
+		if (row?.canTurnOff !== true || begun === undefined) return;
+		batch(() => {
+			editing.value = { key, expected: begun.expected, mode: "off", day: undefined };
+			form.value = { value: "", effectiveFrom: begun.effectiveFrom };
+			errors.value = {};
+			confirming.value = undefined;
+			removing.value = undefined;
+			notice.value = undefined;
+		});
+		moveFocus("field:effectiveFrom");
+	};
+
+	/** Edit a change that waits for a later day: its value, with its day fixed. A row that isn't waiting opens nothing, and says so. */
+	const openEdit = (key: string, day: string): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight()) return;
+		const begun = settingEditStart(snapshot, key, day);
+		if (begun === undefined) {
+			void closeWith("gone", W.goneTitle, W.goneBody);
+			return;
+		}
+		batch(() => {
+			editing.value = { key, expected: begun.expected, mode: "edit", day };
+			form.value = { value: begun.value, effectiveFrom: day };
+			errors.value = {};
+			confirming.value = undefined;
+			removing.value = undefined;
+			notice.value = undefined;
+		});
+		moveFocus("field:value");
+	};
+
+	/** Remove a change that waits for a later day: ask first, in core's words. */
+	const openRemove = (key: string, day: string): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight()) return;
+		const expected = snapshot.settings.find((r) => r.key === key)?.version ?? "";
+		const check = settingRemoveCheck(snapshot, { key, effectiveFrom: day, expected });
+		if (!check.ok) {
+			void closeWith(check.kind, titleFor(check.kind), check.message);
+			return;
+		}
+		batch(() => {
+			editing.value = undefined;
+			form.value = BLANK;
+			errors.value = {};
+			confirming.value = undefined;
+			notice.value = undefined;
+			removing.value = { key, day, expected, label: check.label, question: check.summary };
+		});
+		moveFocus("keep");
 	};
 
 	/** Cancel: the form closes and focus goes back to the button that opened it. */
@@ -174,7 +269,21 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		const open = editing.value;
 		if (open === undefined || inFlight()) return;
 		closeForm();
-		moveFocus(`change:${open.key}`);
+		moveFocus(
+			open.mode === "off"
+				? `off:${open.key}`
+				: open.mode === "edit"
+					? `edit:${open.key}@${open.day ?? ""}`
+					: `change:${open.key}`,
+		);
+	};
+
+	/** "No, keep it": the question goes and focus is back on the Remove button. */
+	const removeNo = (): void => {
+		const ask = removing.value;
+		if (ask === undefined || inFlight()) return;
+		removing.value = undefined;
+		moveFocus(`remove:${ask.key}@${ask.day}`);
 	};
 
 	const setField = (field: SettingFormField, value: string): void => {
@@ -199,20 +308,69 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 	};
 
 	/** Reads the rows again and closes the form, with words about why (a stale save, a key that isn't offered). */
-	const closeWith = async (kind: "stale" | "unknown", title: string, line: string): Promise<void> => {
+	const closeWith = async (
+		kind: "stale" | "unknown" | "gone",
+		title: string,
+		line: string,
+	): Promise<void> => {
 		await refresh();
 		batch(() => {
 			closeForm();
-			notice.value = { kind, title, lines: [line] };
+			// A change that is gone is shown like a stale one: the page was out of date, and it has been read again.
+			notice.value = { kind: kind === "gone" ? "stale" : kind, title, lines: [line] };
 		});
 		moveFocus("status");
 	};
 
+	const titleFor = (kind: "stale" | "unknown" | "gone"): string =>
+		kind === "stale" ? W.staleNoticeTitle : kind === "gone" ? W.goneTitle : W.unknownTitle;
+
+	/** Sends what the open form says, by its mode. */
+	const send = (
+		open: ValuesEditing,
+		request: {
+			readonly key: string;
+			readonly value: string;
+			readonly effectiveFrom: string;
+			readonly expected: string;
+		},
+		requestId: string,
+		confirmed: boolean,
+	): Promise<SettingEditResult> => {
+		if (open.mode === "off") {
+			return source.turnOffSetting(request.key, {
+				requestId,
+				effectiveFrom: request.effectiveFrom,
+				expected: request.expected,
+			});
+		}
+		const confirmedPart = confirmed ? { confirmed: true } : {};
+		if (open.mode === "edit") {
+			return source.editSetting(request.key, request.effectiveFrom, {
+				requestId,
+				value: request.value,
+				expected: request.expected,
+				...confirmedPart,
+			});
+		}
+		return source.saveSetting(request.key, {
+			requestId,
+			value: request.value,
+			effectiveFrom: request.effectiveFrom,
+			expected: request.expected,
+			...confirmedPart,
+		});
+	};
+
+	const savedTitleFor = (mode: ValuesMode, label: string): string =>
+		mode === "off" ? W.turnedOffTitle(label) : mode === "edit" ? W.editedTitle(label) : W.savedTitle(label);
+
 	const save = async (confirmed = false): Promise<void> => {
 		const snapshot = snapshotOf();
-		const input = inputOf();
-		if (snapshot === undefined || input === undefined || saving.value) return;
-		const check = settingFormCheck(snapshot, input);
+		const open = editing.value;
+		if (snapshot === undefined || open === undefined || saving.value) return;
+		const check = checkOf(snapshot);
+		if (check === undefined) return;
 		if (!check.ok) {
 			if (check.kind === "refused") {
 				batch(() => {
@@ -222,11 +380,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 				});
 				moveFocus(`field:${check.first}`);
 			} else {
-				await closeWith(
-					check.kind,
-					check.kind === "stale" ? W.staleNoticeTitle : W.unknownTitle,
-					check.message,
-				);
+				await closeWith(check.kind, titleFor(check.kind), check.message);
 			}
 			return;
 		}
@@ -239,10 +393,11 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 			moveFocus("keep");
 			return;
 		}
-		const key = `save|${JSON.stringify(check.request)}`;
+		const key = `${open.mode}|${JSON.stringify(check.request)}`;
 		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
-		for (const known of [...requestIds.keys()])
-			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
+		for (const known of [...requestIds.keys()]) {
+			if (!known.startsWith("remove|") && known !== key) requestIds.delete(known);
+		}
 		const requestId = requestIdFor(key);
 		batch(() => {
 			errors.value = {};
@@ -251,13 +406,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 			notice.value = { kind: "working", title: W.workingSave, lines: [] };
 		});
 		try {
-			const result = await source.saveSetting(check.request.key, {
-				requestId,
-				value: check.request.value,
-				effectiveFrom: check.request.effectiveFrom,
-				expected: check.request.expected,
-				...(check.confirm === undefined ? {} : { confirmed: true }),
-			});
+			const result = await send(open, check.request, requestId, check.confirm !== undefined);
 			// The press was answered (saved, refused, stale ...): the next press is a new one.
 			requestIds.delete(key);
 			if (result.kind === "saved") {
@@ -266,7 +415,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 					closeForm();
 					notice.value = {
 						kind: "saved",
-						title: W.savedTitle(check.label),
+						title: savedTitleFor(open.mode, check.label),
 						lines: [check.summary, ...check.warnings],
 					};
 				});
@@ -285,15 +434,43 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 				});
 				moveFocus("keep");
 			} else {
-				await closeWith(
-					result.kind,
-					result.kind === "stale" ? W.staleNoticeTitle : W.unknownTitle,
-					result.message,
-				);
+				await closeWith(result.kind, titleFor(result.kind), result.message);
 			}
 		} catch (error) {
 			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
 			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** "Yes, remove it": sends the removal the question showed. */
+	const removeYes = async (): Promise<void> => {
+		const ask = removing.value;
+		if (ask === undefined || saving.value) return;
+		const key = `remove|${ask.key}|${ask.day}|${ask.expected}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			saving.value = true;
+			notice.value = { kind: "working", title: W.workingRemove, lines: [] };
+		});
+		try {
+			const result = await source.removeSetting(ask.key, ask.day, { requestId, expected: ask.expected });
+			requestIds.delete(key);
+			if (result.kind === "removed") {
+				await refresh();
+				batch(() => {
+					closeForm();
+					notice.value = { kind: "saved", title: W.removedTitle(ask.label), lines: [W.removedLine] };
+				});
+				moveFocus("status");
+			} else {
+				await closeWith(result.kind, titleFor(result.kind), result.message);
+			}
+		} catch (error) {
 			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
 			moveFocus("status");
@@ -318,6 +495,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		errors,
 		saving,
 		confirming,
+		removing,
 		notice,
 		focusTarget,
 		stale,
@@ -326,6 +504,11 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		start,
 		refresh,
 		openChange,
+		openOff,
+		openEdit,
+		openRemove,
+		removeYes,
+		removeNo,
 		cancel,
 		setField,
 		save,

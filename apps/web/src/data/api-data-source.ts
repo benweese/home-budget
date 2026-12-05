@@ -32,6 +32,8 @@ import {
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
 	simplefinDisconnectResultSchema,
+	settingEditResultSchema,
+	settingRemoveResultSchema,
 	settingSaveResultSchema,
 	settingsSnapshotSchema,
 	simplefinStatusSchema,
@@ -42,6 +44,11 @@ import type {
 	AliasSaveBody,
 	AliasSaveResult,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
 	SettingSaveBody,
 	SettingSaveResult,
 } from "@home-budget/core/wire";
@@ -472,6 +479,46 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						"PUT",
 					),
 					settingSaveResultSchema,
+				),
+			),
+
+		turnOffSetting: (key: string, body: SettingOffBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/settings/${encodeURIComponent(key)}/off`, {
+						requestId: body.requestId,
+						effectiveFrom: body.effectiveFrom,
+						expected: body.expected,
+					}),
+					settingSaveResultSchema,
+				),
+			),
+
+		editSetting: (key: string, day: string, body: SettingEditBody): Promise<SettingEditResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingEditResultSchema,
+				),
+			),
+
+		removeSetting: (key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}/remove`,
+						{ requestId: body.requestId, expected: body.expected },
+					),
+					settingRemoveResultSchema,
 				),
 			),
 

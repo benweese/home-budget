@@ -23,6 +23,7 @@ import {
 	type ValuesFocus,
 	type ValuesForm,
 	type ValuesNotice,
+	type ValuesRemoving,
 } from "./values-controller.ts";
 import { VALUES_WORDS as W } from "./values-words.ts";
 
@@ -40,7 +41,14 @@ export interface ValuesUi {
 	readonly notice: ValuesNotice | undefined;
 	/** The rows couldn't be read again after a write: what shows may be out of date. */
 	readonly stale: boolean;
+	/** The question before removing a waiting change, while it is showing. */
+	readonly removing: ValuesRemoving | undefined;
 	readonly onChange: (key: string) => void;
+	readonly onTurnOff: (key: string) => void;
+	readonly onEdit: (key: string, day: string) => void;
+	readonly onRemove: (key: string, day: string) => void;
+	readonly onRemoveYes: () => void;
+	readonly onRemoveNo: () => void;
 	readonly onField: (field: SettingFormField, value: string) => void;
 	readonly onSave: () => void;
 	readonly onCancel: () => void;
@@ -140,9 +148,35 @@ function Confirm({ confirm, ui }: { confirm: SettingConfirm; ui: ValuesUi }) {
 	);
 }
 
+function RemoveQuestion({ ask, ui }: { ask: ValuesRemoving; ui: ValuesUi }) {
+	return (
+		<div class="sv-confirm" role="group" aria-label={W.removeGroup}>
+			<p class="sv-confirm-title">{W.removeGroup}</p>
+			<p>{ask.question}</p>
+			<div class="sv-actions">
+				<Button onPress={ui.onRemoveYes} variant="primary" busy={ui.saving}>
+					{W.yesRemove}
+				</Button>
+				<span data-sv-focus="keep">
+					<Button onPress={ui.onRemoveNo} variant="secondary" busy={ui.saving}>
+						{W.noRemove}
+					</Button>
+				</span>
+			</div>
+		</div>
+	);
+}
+
 function ChangeForm({ row, view, ui }: { row: SettingRowView; view: SettingsPageView; ui: ValuesUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	const mode = ui.editing?.mode ?? "change";
+	const name = row.label.toLowerCase();
+	const heading =
+		mode === "off" ? W.offHeading(name) : mode === "edit" ? W.editHeading(name) : W.formHeading(name);
+	const saveWords = mode === "off" ? W.saveOff : mode === "edit" ? W.saveEdit : W.save;
+	const day = ui.editing?.day;
+	const fixedDay = day === undefined ? undefined : row.scheduled.find((s) => s.day === day)?.fromText;
 	return (
 		<form
 			class="sv-form"
@@ -153,26 +187,32 @@ function ChangeForm({ row, view, ui }: { row: SettingRowView; view: SettingsPage
 				ui.onSave();
 			}}
 		>
-			<h4 id={titleId}>{W.formHeading(row.label.toLowerCase())}</h4>
-			<div data-sv-focus="field:value">
-				<ValueField row={row} ui={ui} />
-			</div>
-			<div data-sv-focus="field:effectiveFrom">
-				<DateField
-					label={W.startsLabel}
-					hint={W.startsHint}
-					value={ui.form.effectiveFrom}
-					min={view.today}
-					max={view.lastDay}
-					onInput={(value) => {
-						ui.onField("effectiveFrom", value);
-					}}
-					error={ui.errors.effectiveFrom}
-				/>
-			</div>
+			<h4 id={titleId}>{heading}</h4>
+			{mode !== "off" && (
+				<div data-sv-focus="field:value">
+					<ValueField row={row} ui={ui} />
+				</div>
+			)}
+			{mode === "edit" ? (
+				<p class="sv-muted sv-fixed-day">{W.fixedDay(fixedDay ?? day ?? "")}</p>
+			) : (
+				<div data-sv-focus="field:effectiveFrom">
+					<DateField
+						label={mode === "off" ? W.stopsLabel : W.startsLabel}
+						hint={mode === "off" ? W.stopsHint : W.startsHint}
+						value={ui.form.effectiveFrom}
+						min={view.today}
+						max={view.lastDay}
+						onInput={(value) => {
+							ui.onField("effectiveFrom", value);
+						}}
+						error={ui.errors.effectiveFrom}
+					/>
+				</div>
+			)}
 			{ui.preview !== undefined && ui.confirming === undefined && (
 				<div class="sv-preview">
-					<p class="sv-preview-title">{W.previewTitle}</p>
+					<p class="sv-preview-title">{mode === "off" ? W.previewOffTitle : W.previewTitle}</p>
 					<p>{ui.preview.summary}</p>
 					{ui.preview.warnings.map((warning) => (
 						<p key={warning}>{warning}</p>
@@ -181,8 +221,8 @@ function ChangeForm({ row, view, ui }: { row: SettingRowView; view: SettingsPage
 			)}
 			{ui.confirming !== undefined && <Confirm confirm={ui.confirming} ui={ui} />}
 			<div class="sv-actions">
-				<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : W.save}>
-					{ui.saving ? W.saving : W.save}
+				<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : saveWords}>
+					{ui.saving ? W.saving : saveWords}
 				</Button>
 				<Button onPress={ui.onCancel} variant="secondary" busy={ui.saving}>
 					{W.cancel}
@@ -217,7 +257,35 @@ function Row({ row, view, ui }: { row: SettingRowView; view: SettingsPageView; u
 						<dd>
 							<ul class="sv-plain">
 								{row.scheduled.map((s) => (
-									<li key={s.fromText}>{W.scheduledLine(s.fromText, s.valueText)}</li>
+									<li key={s.day} class="sv-waiting">
+										<span>{W.scheduledLine(s.fromText, s.valueText)}</span>
+										{!open && ui.removing?.key !== row.key && (
+											<span class="sv-actions sv-waiting-actions">
+												<span data-sv-focus={`edit:${row.key}@${s.day}`}>
+													<Button
+														onPress={() => {
+															ui.onEdit(row.key, s.day);
+														}}
+														variant="secondary"
+														label={s.editLabel}
+													>
+														{W.edit}
+													</Button>
+												</span>
+												<span data-sv-focus={`remove:${row.key}@${s.day}`}>
+													<Button
+														onPress={() => {
+															ui.onRemove(row.key, s.day);
+														}}
+														variant="secondary"
+														label={s.removeLabel}
+													>
+														{W.remove}
+													</Button>
+												</span>
+											</span>
+										)}
+									</li>
 								))}
 							</ul>
 						</dd>
@@ -237,19 +305,35 @@ function Row({ row, view, ui }: { row: SettingRowView; view: SettingsPageView; u
 					</ul>
 				)}
 			</details>
+			{ui.removing?.key === row.key && <RemoveQuestion ask={ui.removing} ui={ui} />}
 			{open ? (
 				<ChangeForm row={row} view={view} ui={ui} />
 			) : (
-				<div class="sv-actions" data-sv-focus={`change:${row.key}`}>
-					<Button
-						onPress={() => {
-							ui.onChange(row.key);
-						}}
-						variant="secondary"
-						label={W.changeLabel(row.label.toLowerCase())}
-					>
-						{W.change}
-					</Button>
+				<div class="sv-actions">
+					<span data-sv-focus={`change:${row.key}`}>
+						<Button
+							onPress={() => {
+								ui.onChange(row.key);
+							}}
+							variant="secondary"
+							label={W.changeLabel(row.label.toLowerCase())}
+						>
+							{W.change}
+						</Button>
+					</span>
+					{row.canTurnOff && (
+						<span data-sv-focus={`off:${row.key}`}>
+							<Button
+								onPress={() => {
+									ui.onTurnOff(row.key);
+								}}
+								variant="secondary"
+								label={row.turnOffLabel}
+							>
+								{W.turnOff}
+							</Button>
+						</span>
+					)}
 				</div>
 			)}
 		</li>
@@ -276,7 +360,7 @@ function RowList({
 
 function Group({ group, view, ui }: { group: SettingGroupView; view: SettingsPageView; ui: ValuesUi }) {
 	// A group that holds the open form stays open, so the form can't be hidden under a closed fold.
-	const holdsForm = group.rows.some((r) => r.key === ui.editing?.key);
+	const holdsForm = group.rows.some((r) => r.key === ui.editing?.key || r.key === ui.removing?.key);
 	return (
 		<details class="sv-group" open={holdsForm ? true : undefined}>
 			<summary>
@@ -381,9 +465,17 @@ export function ValuesBody({ ctrl }: { ctrl: ValuesController }) {
 				preview: preview === undefined ? undefined : { summary: preview.summary, warnings: preview.warnings },
 				saving: ctrl.saving.value,
 				confirming: ctrl.confirming.value,
+				removing: ctrl.removing.value,
 				notice: ctrl.notice.value,
 				stale: ctrl.stale.value,
 				onChange: ctrl.openChange,
+				onTurnOff: ctrl.openOff,
+				onEdit: ctrl.openEdit,
+				onRemove: ctrl.openRemove,
+				onRemoveYes: () => {
+					void ctrl.removeYes();
+				},
+				onRemoveNo: ctrl.removeNo,
 				onField: ctrl.setField,
 				onSave: () => {
 					void ctrl.save();

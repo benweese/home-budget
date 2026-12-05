@@ -5,8 +5,12 @@
 import type { ComponentChildren } from "preact";
 import {
 	parseIsoDate,
+	settingEditCheck,
+	settingEditStart,
 	settingFormCheck,
 	settingFormStart,
+	settingOffCheck,
+	settingRemoveCheck,
 	settingsPage,
 	settingsSnapshotOf,
 	type SettingsSnapshot,
@@ -75,9 +79,15 @@ const UI: ValuesUi = {
 	preview: undefined,
 	saving: false,
 	confirming: undefined,
+	removing: undefined,
 	notice: undefined,
 	stale: false,
 	onChange: () => {},
+	onTurnOff: () => {},
+	onEdit: () => {},
+	onRemove: () => {},
+	onRemoveYes: () => {},
+	onRemoveNo: () => {},
 	onField: () => {},
 	onSave: () => {},
 	onCancel: () => {},
@@ -114,7 +124,7 @@ function editor(
 	const input = { ...start, value, ...(day === undefined ? {} : { effectiveFrom: day }) };
 	const check = settingFormCheck(snapshot, input);
 	return view(snapshot, {
-		editing: { key, expected: start.expected },
+		editing: { key, expected: start.expected, mode: "change", day: undefined },
 		form: { value: input.value, effectiveFrom: input.effectiveFrom },
 		preview: check.ok ? { summary: check.summary, warnings: check.warnings } : undefined,
 		...extra,
@@ -138,6 +148,62 @@ function refused(snapshot: SettingsSnapshot, key: string, value: string, day?: s
 		day,
 	);
 }
+
+/** The key's rows as they stand, so a state can ask core for the stamp. */
+const stampOf = (snapshot: SettingsSnapshot, key: string): string =>
+	snapshot.settings.find((r) => r.key === key)?.version ?? "";
+
+/** The turn-off form for `key` on `day` (today when none), as core words it. */
+function offForm(
+	snapshot: SettingsSnapshot,
+	key: string,
+	extra: Partial<ValuesUi> = {},
+	day = "2026-12-03",
+): ComponentChildren {
+	const expected = stampOf(snapshot, key);
+	const check = settingOffCheck(snapshot, { key, effectiveFrom: day, expected });
+	return view(snapshot, {
+		editing: { key, expected, mode: "off", day: undefined },
+		form: { value: "", effectiveFrom: day },
+		preview: check.ok ? { summary: check.summary, warnings: check.warnings } : undefined,
+		errors: !check.ok && check.kind === "refused" ? check.errors : {},
+		...extra,
+	});
+}
+
+/** The form for editing the change waiting on `day`, with `value` typed. */
+function editForm(
+	snapshot: SettingsSnapshot,
+	key: string,
+	day: string,
+	value?: string,
+	extra: Partial<ValuesUi> = {},
+): ComponentChildren {
+	const start = settingEditStart(snapshot, key, day);
+	if (start === undefined) throw new Error(`no waiting change for ${key} on ${day}`);
+	const typed = value ?? start.value;
+	const check = settingEditCheck(snapshot, { ...start, value: typed });
+	return view(snapshot, {
+		editing: { key, expected: start.expected, mode: "edit", day },
+		form: { value: typed, effectiveFrom: day },
+		preview: check.ok ? { summary: check.summary, warnings: check.warnings } : undefined,
+		errors: !check.ok && check.kind === "refused" ? check.errors : {},
+		...extra,
+	});
+}
+
+/** The question before removing the change waiting on `day`. */
+function removeAsk(snapshot: SettingsSnapshot, key: string, day: string, extra: Partial<ValuesUi> = {}) {
+	const expected = stampOf(snapshot, key);
+	const check = settingRemoveCheck(snapshot, { key, effectiveFrom: day, expected });
+	if (!check.ok) throw new Error(`cannot remove ${key} on ${day}`);
+	return view(snapshot, {
+		removing: { key, day, expected, label: check.label, question: check.summary },
+		...extra,
+	});
+}
+
+const OFF = snapshotOf([...usualRows(), row("add_sanity_cap", "", "2026-12-01")]);
 
 const LIVE = (() => {
 	const start = settingFormStart(LIST, "reconcile_mode");
@@ -164,6 +230,47 @@ export const valuesStates = (): readonly (readonly [string, ComponentChildren])[
 	["The admin's phone form, empty (the saved number isn't shown)", editor(LIST, "admin_phone", "")],
 	["The admin's phone form, not a number", refused(LIST, "admin_phone", "12")],
 	["The escrow form", editor(LIST, "escrow", "1,600")],
+	["The spending limit, turned off", view(OFF)],
+	["Turn off the spending limit, from today", offForm(LIST, "add_sanity_cap")],
+	["Turn off the spending limit, from a later day", offForm(LIST, "add_sanity_cap", {}, "2026-12-20")],
+	["Turn off the spending limit, a day that has gone by", offForm(LIST, "add_sanity_cap", {}, "2026-12-01")],
+	["Turn off the pull hours, from today", offForm(LIST, "job_pull_hours", {})],
+	["Edit the waiting cushion change", editForm(SCHEDULED, "cushion", "2026-12-20")],
+	["Edit the waiting cushion change, a good new amount", editForm(SCHEDULED, "cushion", "2026-12-20", "650")],
+	[
+		"Edit the waiting cushion change, an amount that isn't one",
+		editForm(SCHEDULED, "cushion", "2026-12-20", "abc"),
+	],
+	["Remove the waiting cushion change", removeAsk(SCHEDULED, "cushion", "2026-12-20")],
+	[
+		"A removal on its way",
+		removeAsk(SCHEDULED, "cushion", "2026-12-20", {
+			saving: true,
+			notice: { kind: "working", title: W.workingRemove, lines: [] },
+		}),
+	],
+	[
+		"After removing a change",
+		view(LIST, {
+			notice: { kind: "saved", title: W.removedTitle("Cushion"), lines: [W.removedLine] },
+		}),
+	],
+	[
+		"After turning a setting off",
+		view(OFF, {
+			notice: {
+				kind: "saved",
+				title: W.turnedOffTitle("Spending limit for Add it"),
+				lines: ["Spending limit for Add it is now turned off."],
+			},
+		}),
+	],
+	[
+		"That change has gone or started",
+		view(LIST, {
+			notice: { kind: "stale", title: W.goneTitle, lines: [W.goneBody] },
+		}),
+	],
 	[
 		"A save on its way",
 		editor(LIST, "cushion", "600", {

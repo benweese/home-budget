@@ -47,7 +47,7 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
-	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled`); none = the usual rows. */
+	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 }
 
@@ -56,6 +56,7 @@ export const MOCK_SETTINGS_STARTS = [
 	"list",
 	"bare",
 	"scheduled",
+	"off",
 ] as const satisfies readonly SettingsScenario[];
 
 /** The tables the mock Aliases page can start with (`?aliases=...`). */

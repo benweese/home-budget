@@ -169,3 +169,17 @@
 .sv-confirm > * {
 	margin: 0;
 }
+
+/* A change that waits for a later day: its words, then Edit and Remove under them (they wrap, never overflow). */
+.sv-waiting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.sv-waiting-actions > span {
+	display: inline-flex;
+}
+.sv-fixed-day {
+	margin: 0;
+}

@@ -38,6 +38,11 @@ import type {
 	AliasSaveResult,
 	PartnerAddAnswer,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
 	SettingSaveBody,
 	SettingSaveResult,
 	SimplefinConnectResult,
@@ -273,6 +278,21 @@ export interface DataSource {
 	 * doesn't change all come back as answers, not errors. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	saveSetting(key: string, body: SettingSaveBody): Promise<SettingSaveResult>;
+	/**
+	 * Turns an OPTIONAL key off from a day (admin only): a new row whose value is blank, which the app reads as "none". A required
+	 * key, a key with no value from that day and a day that has gone by come back as `refused`. Same answers as {@link saveSetting}.
+	 */
+	turnOffSetting(key: string, body: SettingOffBody): Promise<SettingSaveResult>;
+	/**
+	 * Changes the value of a change that waits for a day AFTER today (admin only); its key and day never change. A row that
+	 * isn't waiting (started, or gone) comes back as `gone`. Same answers as {@link saveSetting} otherwise.
+	 */
+	editSetting(key: string, day: string, body: SettingEditBody): Promise<SettingEditResult>;
+	/**
+	 * Takes back a change that waits for a day AFTER today (admin only). The row is kept in the server's audit log, never just
+	 * lost, and the key carries on as it was. A row that isn't waiting comes back as `gone`.
+	 */
+	removeSetting(key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

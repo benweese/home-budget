@@ -30,9 +30,22 @@ export const VALUES_WORDS = {
 	noHistory: "Nothing has been saved for this setting yet.",
 	change: "Change",
 	changeLabel: (name: string): string => `Change ${name}`,
+	turnOff: "Turn off",
+	edit: "Edit",
+	remove: "Remove",
+	turnedOffLine: "Turned off",
 
 	// The form
 	formHeading: (name: string): string => `Change ${name}`,
+	editHeading: (name: string): string => `Edit the change to ${name}`,
+	offHeading: (name: string): string => `Turn off ${name}`,
+	stopsLabel: "Stops on",
+	stopsHint: "Today, or a later day within a year. It stays as it is until then.",
+	fixedDay: (day: string): string =>
+		`Starts on ${day}. The day can't change here: remove this change and make a new one.`,
+	saveEdit: "Save edit",
+	saveOff: "Turn off",
+	previewOffTitle: "If you turn it off",
 	startsLabel: "Starts on",
 	startsHint: "Today, or a later day within a year. A day that has passed can't be changed.",
 	pickOne: "Pick one",
@@ -43,6 +56,16 @@ export const VALUES_WORDS = {
 	previewTitle: "If you save",
 	currentHidden: "The saved number isn't shown here. Type the new one.",
 
+	// Removing a change that waits
+	removeGroup: "Remove this change?",
+	yesRemove: "Yes, remove it",
+	noRemove: "No, keep it",
+	workingRemove: "Removing…",
+	removedTitle: (name: string): string => `${name}: change removed`,
+	removedLine: "It is kept in the activity log. The setting carries on as it was.",
+	goneTitle: "That change has gone or has started",
+	goneBody: "The page has been read again. Look at what is there now.",
+
 	// Live mode
 	liveGroup: "Turn on live bank writes?",
 	yesLive: "Yes, turn on live",
@@ -51,6 +74,8 @@ export const VALUES_WORDS = {
 	// What a press says
 	workingSave: "Saving…",
 	savedTitle: (name: string): string => `${name} saved`,
+	turnedOffTitle: (name: string): string => `${name} turned off`,
+	editedTitle: (name: string): string => `${name} change edited`,
 	refusedTitle: "Nothing was saved",
 	refusedBody: "Fix the words under the field and try again.",
 	staleNoticeTitle: "Someone changed this setting",
