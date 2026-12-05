@@ -87,6 +87,35 @@ const ITEMS: readonly RecurringRecord[] = [
 	},
 ];
 const LIST: RecurringSnapshot = { today: TODAY, items: ITEMS };
+/** A rule that changed once: the old row ended the day before the new one began (so the old row can't lose its last day). */
+const RULE_CHANGED: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		{
+			id: "r-7",
+			name: "Sample water bill",
+			amountCents: -4_000,
+			kind: "variable bill",
+			schedule: {
+				unit: "month",
+				every: 1,
+				day: 10,
+				start: day("2026-01-10"),
+				end: day("2026-11-30"),
+				shift: "after",
+			},
+			entriesAhead: 0,
+		},
+		{
+			id: "r-8",
+			name: "Sample water bill",
+			amountCents: -4_500,
+			kind: "variable bill",
+			schedule: { unit: "month", every: 1, day: 10, start: day("2026-12-01"), shift: "after" },
+			entriesAhead: 0,
+		},
+	],
+};
 const EMPTY: RecurringSnapshot = { today: TODAY, items: [] };
 const PROBLEMS: RecurringSnapshot = {
 	today: TODAY,
@@ -126,6 +155,7 @@ const UI: RecurringUi = {
 	saving: false,
 	ending: undefined,
 	endCheck: undefined,
+	clearCheck: undefined,
 	endingNow: undefined,
 	confirmingRemove: undefined,
 	removing: undefined,
@@ -141,6 +171,7 @@ const UI: RecurringUi = {
 	onEnd: () => {},
 	onEndDay: () => {},
 	onConfirmEnd: () => {},
+	onClearEnd: () => {},
 	onCancelEnd: () => {},
 	onAskRemove: () => {},
 	onCancelRemove: () => {},
@@ -184,8 +215,8 @@ function editor(
 	});
 }
 
-const record = (id: string): RecurringRecord => {
-	const found = ITEMS.find((i) => i.id === id);
+const record = (id: string, snapshot: RecurringSnapshot = LIST): RecurringRecord => {
+	const found = snapshot.items.find((i) => i.id === id);
 	if (found === undefined) throw new Error(`No sample item ${id}`);
 	return found;
 };
@@ -199,13 +230,18 @@ const newForm = (over: Partial<RecurringFormInput>): RecurringFormInput => ({
 	...over,
 });
 
-const endBox = (id: string, on: string): Partial<RecurringUi> => ({
+const endBox = (id: string, on: string, snapshot: RecurringSnapshot = LIST): Partial<RecurringUi> => ({
 	ending: { id, on },
-	endCheck: recurringEndCheck(LIST, {
+	endCheck: recurringEndCheck(snapshot, {
 		id,
-		basis: recurringBasis(record(id)),
+		basis: recurringBasis(record(id, snapshot)),
 		on: parseIsoDate(on),
 	}),
+	// Only an item that has a last day offers "No end".
+	clearCheck:
+		record(id, snapshot).schedule.end === undefined
+			? undefined
+			: recurringEndCheck(snapshot, { id, basis: recurringBasis(record(id, snapshot)), on: null }),
 });
 
 /** The add form with every field wrong, and the mistakes core finds in it, written on the fields. */
@@ -269,6 +305,27 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 			endingNow: "r-2",
 			notice: { kind: "working", title: W.endWorking, lines: [] },
 		}),
+	],
+	[
+		"The End box, an item with a last day (No end offered)",
+		view(LIST, { showEnded: true, ...endBox("r-5", "2026-10-31") }),
+	],
+	[
+		"The End box, No end refused (a new rule took over)",
+		view(RULE_CHANGED, { showEnded: true, ...endBox("r-7", "2026-11-30", RULE_CHANGED) }),
+	],
+	[
+		"The End box, working on No end",
+		view(LIST, {
+			showEnded: true,
+			...endBox("r-5", "2026-10-31"),
+			endingNow: "r-5",
+			notice: { kind: "working", title: W.endWorking, lines: [] },
+		}),
+	],
+	[
+		"After No end",
+		view(LIST, { notice: { kind: "saved", title: W.cleared("Sample streaming"), lines: [] } }),
 	],
 	["Remove asking first", view(LIST, { confirmingRemove: "r-3" })],
 	["Remove asking first, entries already placed", view(LIST, { confirmingRemove: "r-4" })],

@@ -895,6 +895,28 @@ describe("the Recurring items page", () => {
 		]);
 	});
 
+	it("No end posts a null day (never a missing one), and reads the answer's null day", async () => {
+		const server = admin(() => json({ kind: "ended", on: null, same: false }));
+		const source = await server.open();
+		expect(await source.endRecurring("recurring-1", "press-rec-0009", "basis-text", null)).toEqual({
+			kind: "ended",
+			on: null,
+			same: false,
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/recurring/recurring-1/end",
+				body: { requestId: "press-rec-0009", basis: "basis-text", on: null },
+			},
+		]);
+		const refused = await admin(() => json({ kind: "refused", message: "Because." })).open();
+		expect(await refused.endRecurring("recurring-1", "press-rec-0010", "b", null)).toEqual({
+			kind: "refused",
+			message: "Because.",
+		});
+	});
+
 	it("a removal posts the request id and what the page saw to the item's own route, and reads removed", async () => {
 		const server = admin(() => json({ kind: "removed" }));
 		const source = await server.open();
@@ -918,6 +940,7 @@ describe("the Recurring items page", () => {
 			() => source.recurringSnapshot(),
 			() => source.saveRecurring(body),
 			() => source.endRecurring("recurring-1", "press-rec-0005", "b", day("2026-12-31")),
+			() => source.endRecurring("recurring-1", "press-rec-0011", "b", null),
 			() => source.removeRecurring("recurring-1", "press-rec-0006", "b"),
 		]) {
 			await expect(call()).rejects.toMatchObject({
@@ -943,6 +966,7 @@ describe("the Recurring items page", () => {
 			() => down.recurringSnapshot(),
 			() => down.saveRecurring(body),
 			() => down.endRecurring("recurring-1", "press-rec-0007", "b", day("2026-12-31")),
+			() => down.endRecurring("recurring-1", "press-rec-0012", "b", null),
 			() => down.removeRecurring("recurring-1", "press-rec-0008", "b"),
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });

@@ -14,6 +14,7 @@ function allWords(): [string, string][] {
 		["endLabelFor", W.endLabelFor("Gallery")],
 		["endItLabel", W.endItLabel("Gallery")],
 		["endingLabel", W.endingLabel("Gallery")],
+		["noEndLabel", W.noEndLabel("Gallery")],
 		["removeLabel", W.removeLabel("Gallery")],
 		["removeQuestion", W.removeQuestion("Gallery")],
 		["removeGroup", W.removeGroup("Gallery")],
@@ -21,6 +22,8 @@ function allWords(): [string, string][] {
 		["removed", W.removed("Gallery")],
 		["ended", W.ended("Gallery", "Dec 31, 2026")],
 		["endedSame", W.endedSame("Gallery", "Dec 31, 2026")],
+		["cleared", W.cleared("Gallery")],
+		["clearedSame", W.clearedSame("Gallery")],
 		["savedCreated", W.savedCreated("Dec 31, 2026")],
 		["savedChanged", W.savedChanged("Dec 30, 2026")],
 	);
@@ -46,6 +49,7 @@ describe("the page's words", () => {
 			"add",
 			"edit",
 			"end",
+			"noEnd",
 			"remove",
 			"save",
 			"cancel",
@@ -61,6 +65,7 @@ describe("the page's words", () => {
 		expect(RECURRING_WORDS.endLabelFor("Gallery").startsWith(RECURRING_WORDS.end)).toBe(true);
 		expect(RECURRING_WORDS.endItLabel("Gallery").startsWith(RECURRING_WORDS.endIt)).toBe(true);
 		expect(RECURRING_WORDS.endingLabel("Gallery").startsWith("Ending")).toBe(true);
+		expect(RECURRING_WORDS.noEndLabel("Gallery").startsWith(RECURRING_WORDS.noEnd)).toBe(true);
 		expect(RECURRING_WORDS.endWorking.startsWith("Ending")).toBe(true);
 		expect(RECURRING_WORDS.removeLabel("Gallery").startsWith(RECURRING_WORDS.remove)).toBe(true);
 	});

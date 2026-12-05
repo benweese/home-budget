@@ -73,6 +73,7 @@ describe("reading", () => {
 			() => member.recurringSnapshot(),
 			() => member.saveRecurring(NEW),
 			() => member.endRecurring("recurring-002", "request-0002", "basis", day("2026-12-31")),
+			() => member.endRecurring("recurring-002", "request-0003", "basis", null),
 			() => member.removeRecurring("recurring-002", "request-0003", "basis"),
 		]) {
 			await expect(call()).rejects.toMatchObject({ name: "DataSourceError", status: 403 });
@@ -215,6 +216,49 @@ describe("ending and removing", () => {
 		expect(
 			await source.endRecurring("recurring-404", "request-0014", basis, day("2026-12-31")),
 		).toMatchObject({
+			kind: "gone",
+		});
+	});
+
+	it("No end clears the last day, answers the same for the same request id, and a row that is already open is no change", async () => {
+		const source = admin();
+		const find = async (id: string) => (await source.recurringSnapshot()).items.find((i) => i.id === id);
+		const first = await find("recurring-007");
+		if (first === undefined) throw new Error("no row");
+		await source.endRecurring("recurring-007", "request-0020", recurringBasis(first), day("2026-12-31"));
+		const ended = await find("recurring-007");
+		if (ended === undefined) throw new Error("no row");
+		expect(ended.schedule.end).toBe("2026-12-31");
+		const basis = recurringBasis(ended);
+		const result = await source.endRecurring("recurring-007", "request-0021", basis, null);
+		expect(recurringEndResultSchema.safeParse(result).success).toBe(true);
+		expect(result).toEqual({ kind: "ended", on: null, same: false });
+		expect(await source.endRecurring("recurring-007", "request-0021", basis, null)).toEqual(result);
+		const cleared = await find("recurring-007");
+		expect(cleared).toEqual(first);
+		expect("end" in (cleared?.schedule ?? { end: 1 })).toBe(false);
+		const open = await source.endRecurring(
+			"recurring-007",
+			"request-0022",
+			recurringBasis(cleared ?? first),
+			null,
+		);
+		expect(open).toEqual({ kind: "ended", on: null, same: true });
+	});
+
+	it("No end is refused for a row a new rule took over from, stale for an old basis and gone for a missing row", async () => {
+		const source = admin("history");
+		const old = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-004");
+		if (old === undefined) throw new Error("no row");
+		const refused = await source.endRecurring("recurring-004", "request-0023", recurringBasis(old), null);
+		expect(refused).toMatchObject({ kind: "refused" });
+		expect((await source.recurringSnapshot()).items.find((i) => i.id === "recurring-004")?.schedule.end).toBe(
+			"2026-10-31",
+		);
+		expect(await source.endRecurring("recurring-004", "request-0024", "old basis", null)).toMatchObject({
+			kind: "stale",
+		});
+		expect(await source.endRecurring("recurring-404", "request-0025", "x", null)).toMatchObject({
 			kind: "gone",
 		});
 	});

@@ -277,8 +277,11 @@ export interface DataSource {
 	 * the day before and starts a new one (`saved` with `change: "changed"`). Hand in the `requestId` of the press so a retry writes once.
 	 */
 	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
-	/** Ends one item on a day (admin only): the row stays, nothing after the day falls. `basis` is what the page last saw of it. */
-	endRecurring(id: string, requestId: string, basis: string, on: IsoDate): Promise<RecurringEndResult>;
+	/**
+	 * Ends one item on a day (admin only): the row stays, nothing after the day falls. `on: null` clears the last day instead
+	 * (the item has no end). `basis` is what the page last saw of it.
+	 */
+	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
 	/** Removes one item (admin only). It is archived, never deleted. `basis` is what the page last saw of it. */
 	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */

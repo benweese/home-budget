@@ -548,6 +548,102 @@ test("an End whose connection fails says nothing changed and keeps the box open"
 	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
 });
 
+/** Ends Crypt insurance on Dec 31 through the page, then opens its End box again (it now has a last day to clear). */
+async function endCryptThenReopen(): Promise<void> {
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
+	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
+	await expect.element(page.getByText(W.ended("Crypt insurance", "Dec 31, 2026"))).toBeVisible();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+}
+const noEnd = () => page.getByRole("button", { name: W.noEndLabel("Crypt insurance"), exact: true });
+
+test("No end is not offered for an item that has no last day", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
+	expect(root.textContent).not.toContain(W.noEndHint);
+	await expect.element(noEnd()).not.toBeInTheDocument();
+});
+
+test("No end takes the last day away: the box closes, the status says so and takes focus, and the row runs on", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "endRecurring");
+	await ready();
+	await endCryptThenReopen();
+	await expect.element(noEnd()).toBeVisible();
+	expect(noEnd().element().getAttribute("aria-disabled")).toBeNull();
+	await expect.element(page.getByText(W.noEndHint)).toBeVisible();
+	expect(noEnd().element().getAttribute("aria-describedby")).toContain(
+		root.querySelector(".rci-confirm p.rci-muted")?.id ?? "none",
+	);
+	await noEnd().click();
+	await expect.element(page.getByText(W.cleared("Crypt insurance"))).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(send).toHaveBeenLastCalledWith("recurring-005", expect.any(String), expect.any(String), null);
+	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).toBeNull();
+	expect(rowFor(root, "Crypt insurance").textContent).not.toContain("Runs through");
+});
+
+test("No end for a row a new rule took over from says why beside the button, and a press sends nothing", async () => {
+	const { root, source } = await open({ recurring: "history" });
+	const send = vi.spyOn(source, "endRecurring");
+	await ready();
+	await page.getByRole("checkbox", { name: W.showEnded }).click();
+	const old = rows(root).find((r) => r.textContent.includes("Ended Oct 31, 2026"));
+	const endButton = old?.querySelector<HTMLElement>("button[aria-label^='End ']");
+	if (endButton === undefined || endButton === null) throw new Error("no End button on the ended row");
+	await userEvent.click(endButton);
+	const button = page.getByRole("button", { name: /^No end for / });
+	await expect.element(button).toBeVisible();
+	expect(button.element().getAttribute("aria-disabled")).toBe("true");
+	const reasonId = button.element().getAttribute("aria-describedby")?.split(" ") ?? [];
+	const reasons = reasonId.map((id) => document.getElementById(id)?.textContent ?? "");
+	expect(reasons.join(" ")).toContain("Without a last day it would run at the same time as another item");
+	// An aria-disabled button stays pressable by the browser; the page just ignores the press.
+	const pressed = button.element();
+	if (!(pressed instanceof HTMLButtonElement)) throw new Error("not a button");
+	pressed.click();
+	expect(send).not.toHaveBeenCalled();
+	expect(root.querySelector("[role=group][aria-label^='End ']")).not.toBeNull();
+});
+
+test("a No end whose connection fails says nothing changed and keeps the box open", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		endRecurring: (id, requestId, basis, on) =>
+			on === null ? Promise.reject(new Error("offline")) : s.endRecurring(id, requestId, basis, on),
+	}));
+	await ready();
+	await endCryptThenReopen();
+	await noEnd().click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
+});
+
+test("a No end that the server refuses, finds stale or gone says so in the status", async () => {
+	for (const [kind, title] of [
+		["refused", W.endRefusedTitle],
+		["stale", W.staleNoticeTitle],
+		["gone", W.goneTitle],
+	] as const) {
+		const { root } = await open({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) =>
+				on === null
+					? Promise.resolve({ kind, message: "Server words." })
+					: s.endRecurring(id, requestId, basis, on),
+		}));
+		await ready();
+		await endCryptThenReopen();
+		await noEnd().click();
+		await expect.element(page.getByText(title)).toBeVisible();
+		expect(statusBox(root).textContent).toContain("Server words.");
+		root.remove();
+	}
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Remove
 
@@ -676,6 +772,13 @@ const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
 		async () => {
 			await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
 			await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2025-06-30");
+		},
+	],
+	[
+		"the End box with No end",
+		{},
+		async () => {
+			await endCryptThenReopen();
 		},
 	],
 	[

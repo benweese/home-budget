@@ -57,6 +57,8 @@ export interface RecurringUi {
 	/** The End box, open on one item. */
 	readonly ending: Ending | undefined;
 	readonly endCheck: RecurringEndCheck | undefined;
+	/** The "No end" button's check: undefined when the item has no last day to clear (the button isn't offered). */
+	readonly clearCheck: RecurringEndCheck | undefined;
 	/** The item whose End is on its way. */
 	readonly endingNow: string | undefined;
 	/** The row asking "Remove?" before it goes through. */
@@ -76,6 +78,7 @@ export interface RecurringUi {
 	readonly onEnd: (id: string) => void;
 	readonly onEndDay: (value: string) => void;
 	readonly onConfirmEnd: () => void;
+	readonly onClearEnd: () => void;
 	readonly onCancelEnd: () => void;
 	readonly onAskRemove: (id: string) => void;
 	readonly onCancelRemove: (id: string) => void;
@@ -147,6 +150,8 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	const box = ui.ending;
 	const check = ui.endCheck;
 	const working = ui.endingNow === row.id;
+	const clear = ui.clearCheck;
+	const hintId = useId();
 	return (
 		<div class="rci-confirm" role="group" aria-label={W.endGroup(row.name)}>
 			<div data-rci-focus={`endday:${row.id}`}>
@@ -164,6 +169,11 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 						{warning}
 					</p>
 				))}
+			{clear !== undefined && (
+				<p id={hintId} class="rci-muted">
+					{W.noEndHint}
+				</p>
+			)}
 			<div class="rci-actions">
 				<Button
 					onPress={ui.onConfirmEnd}
@@ -173,6 +183,18 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 				>
 					{working ? W.endWorking : W.endIt}
 				</Button>
+				{clear !== undefined && (
+					<Button
+						onPress={ui.onClearEnd}
+						variant="secondary"
+						busy={working}
+						label={W.noEndLabel(row.name)}
+						describedBy={hintId}
+						{...(!clear.ok && clear.kind === "refused" ? { unavailableReason: clear.message } : {})}
+					>
+						{W.noEnd}
+					</Button>
+				)}
 				<Button onPress={ui.onCancelEnd} variant="secondary" busy={working}>
 					{W.endCancel}
 				</Button>
@@ -622,6 +644,7 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 				saving: ctrl.saving.value,
 				ending: ctrl.ending.value,
 				endCheck: ctrl.endCheck(),
+				clearCheck: ctrl.clearCheck(),
 				endingNow: ctrl.endingNow.value,
 				confirmingRemove: ctrl.confirmingRemove.value,
 				removing: ctrl.removing.value,
@@ -640,6 +663,9 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 				onEndDay: ctrl.setEndDay,
 				onConfirmEnd: () => {
 					void ctrl.confirmEnd();
+				},
+				onClearEnd: () => {
+					void ctrl.clearEnd();
 				},
 				onCancelEnd: ctrl.cancelEnd,
 				onAskRemove: ctrl.askRemove,

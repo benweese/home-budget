@@ -86,6 +86,8 @@ export const RECURRING_WORDS = {
 	endDayLabel: "Last day",
 	endDayHint: "Nothing after this day falls. Earlier days keep the rule.",
 	endIt: "End it",
+	noEnd: "No end",
+	noEndHint: "Takes the last day away, so the item keeps falling.",
 	endWorking: "Ending…",
 	endCancel: "Cancel",
 
@@ -103,6 +105,7 @@ export const RECURRING_WORDS = {
 	endLabelFor: (name: string): string => `End ${name}`,
 	endItLabel: (name: string): string => `End it for ${name}`,
 	endingLabel: (name: string): string => `Ending ${name}`,
+	noEndLabel: (name: string): string => `No end for ${name}`,
 	removeLabel: (name: string): string => `Remove ${name}`,
 	removeQuestion: (name: string): string =>
 		`Remove "${name}"? It leaves the list and the forecast. The row is kept in the history, not deleted.`,
@@ -111,6 +114,8 @@ export const RECURRING_WORDS = {
 	removed: (name: string): string => `Removed ${name}.`,
 	ended: (name: string, day: string): string => `${name} now ends ${day}.`,
 	endedSame: (name: string, day: string): string => `${name} already ends ${day}. Nothing changed.`,
+	cleared: (name: string): string => `${name} no longer has a last day.`,
+	clearedSame: (name: string): string => `${name} already has no last day. Nothing changed.`,
 	savedSame: "Nothing was different, so nothing changed.",
 	savedCreated: (start: string): string => `The new item starts ${start}.`,
 	savedEdited: "The item was changed where it is. Its history stays as it was.",

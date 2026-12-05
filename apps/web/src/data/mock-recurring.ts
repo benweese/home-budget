@@ -14,6 +14,7 @@ import {
 	type IsoDate,
 	type RecurringRecord,
 	type RecurringSnapshot,
+	type Schedule,
 } from "@home-budget/core";
 import type {
 	RecurringEndResult,
@@ -24,10 +25,19 @@ import type {
 import { recurringSnapshot, type RecurringScenario } from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
+/** The schedule with a last day, or (`null`) with none. */
+function withEnd(schedule: Schedule, on: IsoDate | null): Schedule {
+	if (on !== null) return { ...schedule, end: on };
+	const { start, every, shift } = schedule;
+	return schedule.unit === "week"
+		? { unit: "week", every, weekday: schedule.weekday, start, shift }
+		: { unit: schedule.unit, every, day: schedule.day, start, shift };
+}
+
 export interface MockRecurring {
 	recurringSnapshot(): Promise<RecurringSnapshot>;
 	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
-	endRecurring(id: string, requestId: string, basis: string, on: IsoDate): Promise<RecurringEndResult>;
+	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
 	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
 	/** The items that were removed (archived), oldest first, for tests to look at. */
 	archivedRecurring(): readonly RecurringRecord[];
@@ -119,7 +129,7 @@ export function createMockRecurring(
 			}
 			const result: RecurringEndResult = { kind: "ended", on, same: checked.same };
 			if (!checked.same) {
-				rows = rows.map((r) => (r.id === id ? { ...r, schedule: { ...r.schedule, end: on } } : r));
+				rows = rows.map((r) => (r.id === id ? { ...r, schedule: withEnd(r.schedule, on) } : r));
 				seenEnds.set(requestId, result);
 			}
 			return Promise.resolve(result);

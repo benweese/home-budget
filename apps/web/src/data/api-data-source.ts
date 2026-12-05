@@ -491,7 +491,12 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/recurring`, recurringSaveJson(body)), recurringSaveResultSchema),
 			),
 
-		endRecurring: (id: string, requestId: string, basis: string, on: IsoDate): Promise<RecurringEndResult> =>
+		endRecurring: (
+			id: string,
+			requestId: string,
+			basis: string,
+			on: IsoDate | null,
+		): Promise<RecurringEndResult> =>
 			call(async () =>
 				parsed(
 					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/end`, { requestId, basis, on }),

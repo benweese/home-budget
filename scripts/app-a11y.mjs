@@ -718,6 +718,32 @@ interactions.push(
 		),
 	},
 	{
+		name: "recurring: the End box offers No end for an item with a last day",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			(p) => p.getByRole("button", { name: /^No end for Crypt insurance$/ }).waitFor(),
+		),
+	},
+	{
+		name: "recurring: No end clears the last day",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			press(/^No end for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance no longer has a last day.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "recurring: Remove asks first",
 		path: RECURRING,
 		forced: true,

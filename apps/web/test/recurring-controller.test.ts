@@ -543,6 +543,166 @@ describe("End", () => {
 	});
 });
 
+describe("End: No end", () => {
+	/** Ends Crypt insurance on a day, so it has one to clear. */
+	async function endedOnDec31(
+		options: MockOptions = {},
+		wrap: (source: DataSource) => DataSource = (s) => s,
+	) {
+		const made = await ready(options, wrap);
+		made.ctrl.openEnd("recurring-005");
+		made.ctrl.setEndDay("2026-12-31");
+		await made.ctrl.confirmEnd();
+		return made;
+	}
+	const endOf = (ctrl: Ctrl, id: string) => snapshotOf(ctrl).items.find((i) => i.id === id)?.schedule.end;
+
+	it("is only offered for an item that has a last day, and only while the End box is open", async () => {
+		const { ctrl } = await endedOnDec31();
+		expect(ctrl.clearCheck()).toBeUndefined();
+		ctrl.openEnd("recurring-007");
+		expect(endOf(ctrl, "recurring-007")).toBeUndefined();
+		expect(ctrl.clearCheck()).toBeUndefined();
+		ctrl.openEnd("recurring-005");
+		expect(ctrl.clearCheck()).toMatchObject({ ok: true, same: false });
+		ctrl.cancelEnd();
+		expect(ctrl.clearCheck()).toBeUndefined();
+	});
+
+	it("clears the last day, closes the box, reads the list again, says so and puts focus on the status", async () => {
+		const { ctrl } = await endedOnDec31();
+		ctrl.openEnd("recurring-005");
+		await ctrl.clearEnd();
+		expect(endOf(ctrl, "recurring-005")).toBeUndefined();
+		expect(ctrl.ending.value).toBeUndefined();
+		expect(ctrl.endingNow.value).toBeUndefined();
+		expect(ctrl.notice.value).toEqual({ kind: "saved", title: W.cleared("Crypt insurance"), lines: [] });
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("is refused in words, sends nothing and leaves the box open, when a new rule took over from the row", async () => {
+		const sent: string[] = [];
+		const { ctrl } = await ready({ recurring: "history" }, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) => {
+				sent.push(requestId);
+				return s.endRecurring(id, requestId, basis, on);
+			},
+		}));
+		ctrl.openEnd("recurring-004");
+		const check = ctrl.clearCheck();
+		expect(check).toMatchObject({ ok: false, kind: "refused" });
+		await ctrl.clearEnd();
+		expect(sent).toEqual([]);
+		expect(ctrl.ending.value).toEqual({ id: "recurring-004", on: "2026-10-31" });
+		expect(ctrl.focusTarget.value.id).toBe("endday:recurring-004");
+		expect(endOf(ctrl, "recurring-004")).toBe("2026-10-31");
+	});
+
+	it("a lost connection keeps the box open and the retry reuses the request id; stale and gone are notices", async () => {
+		let drop = true;
+		const sent: (string | null)[] = [];
+		const { ctrl } = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) => {
+				if (on === null) {
+					sent.push(requestId);
+					if (drop) {
+						drop = false;
+						return Promise.reject(new Error("offline"));
+					}
+				}
+				return s.endRecurring(id, requestId, basis, on);
+			},
+		}));
+		ctrl.openEnd("recurring-005");
+		await ctrl.clearEnd();
+		expect(ctrl.notice.value).toMatchObject({ kind: "problem", lines: [W.unreachable] });
+		expect(ctrl.ending.value).toEqual({ id: "recurring-005", on: "2026-12-31" });
+		expect(ctrl.endingNow.value).toBeUndefined();
+		await ctrl.clearEnd();
+		expect(sent[1]).toBe(sent[0]);
+		expect(ctrl.notice.value?.kind).toBe("saved");
+		expect(endOf(ctrl, "recurring-005")).toBeUndefined();
+	});
+
+	it("an item that changed first, or went away, is a notice and keeps what is there", async () => {
+		const stale = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) =>
+				on === null
+					? Promise.resolve({ kind: "stale", message: "Changed first." })
+					: s.endRecurring(id, requestId, basis, on),
+		}));
+		stale.ctrl.openEnd("recurring-005");
+		await stale.ctrl.clearEnd();
+		expect(stale.ctrl.notice.value).toMatchObject({ kind: "stale", lines: ["Changed first."] });
+		expect(endOf(stale.ctrl, "recurring-005")).toBe("2026-12-31");
+		const gone = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) =>
+				on === null
+					? Promise.resolve({ kind: "gone", message: "Already gone." })
+					: s.endRecurring(id, requestId, basis, on),
+		}));
+		gone.ctrl.openEnd("recurring-005");
+		await gone.ctrl.clearEnd();
+		expect(gone.ctrl.notice.value).toMatchObject({ kind: "gone", lines: ["Already gone."] });
+		const refused = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) =>
+				on === null
+					? Promise.resolve({ kind: "refused", message: "Server words." })
+					: s.endRecurring(id, requestId, basis, on),
+		}));
+		refused.ctrl.openEnd("recurring-005");
+		await refused.ctrl.clearEnd();
+		expect(refused.ctrl.notice.value).toMatchObject({
+			kind: "refused",
+			title: W.endRefusedTitle,
+			lines: ["Server words."],
+		});
+	});
+
+	it("says the item already has no last day when the server says the same", async () => {
+		const { ctrl } = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: (id, requestId, basis, on) =>
+				on === null
+					? Promise.resolve({ kind: "ended", on, same: true })
+					: s.endRecurring(id, requestId, basis, on),
+		}));
+		ctrl.openEnd("recurring-005");
+		await ctrl.clearEnd();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.clearedSame("Crypt insurance") });
+	});
+
+	it("a second press while it is on its way does nothing", async () => {
+		let release: () => void = () => {};
+		const calls: string[] = [];
+		const { ctrl } = await endedOnDec31({}, (s) => ({
+			...s,
+			endRecurring: async (id, requestId, basis, on) => {
+				if (on === null) {
+					calls.push(requestId);
+					await new Promise<void>((resolve) => {
+						release = resolve;
+					});
+				}
+				return s.endRecurring(id, requestId, basis, on);
+			},
+		}));
+		ctrl.openEnd("recurring-005");
+		const first = ctrl.clearEnd();
+		expect(ctrl.endingNow.value).toBe("recurring-005");
+		expect(ctrl.notice.value).toMatchObject({ kind: "working", title: W.endWorking });
+		await ctrl.clearEnd();
+		release();
+		await first;
+		expect(calls).toHaveLength(1);
+	});
+});
+
 describe("Remove", () => {
 	it("asks first, puts focus on No, keep it, and Cancel goes back to Remove", async () => {
 		const { ctrl } = await ready();

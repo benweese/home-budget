@@ -12,6 +12,7 @@ import {
 	dayWithYear,
 	isIsoDate,
 	parseIsoDate,
+	type IsoDate,
 	planWords,
 	recurringBasis,
 	recurringBlankForm,
@@ -212,6 +213,19 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			return { ok: false, kind: "refused", message: "Pick a real day." };
 		}
 		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: parseIsoDate(text) });
+	};
+
+	/**
+	 * The "No end" button's check: only an item that has a last day can lose it (undefined otherwise, so the button isn't offered).
+	 * Refused in words when the item would then run at the same time as another with its name.
+	 */
+	const clearCheck = (): RecurringEndCheck | undefined => {
+		const snapshot = snapshotOf();
+		const box = ending.value;
+		if (snapshot === undefined || box === undefined) return undefined;
+		const item = snapshot.items.find((i) => i.id === box.id);
+		if (item?.schedule.end === undefined) return undefined;
+		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: null });
 	};
 
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
@@ -423,10 +437,10 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		moveFocus(`end:${box.id}`);
 	};
 
-	const confirmEnd = async (): Promise<void> => {
+	/** Sends an end (a day) or a clear (`null`) for the item the End box is open on, once its check has passed. */
+	const sendEnd = async (checked: RecurringEndCheck | undefined, on: IsoDate | null): Promise<void> => {
 		const snapshot = snapshotOf();
 		const box = ending.value;
-		const checked = endCheck();
 		if (
 			snapshot === undefined ||
 			box === undefined ||
@@ -438,13 +452,12 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const item = snapshot.items.find((i) => i.id === box.id);
 		if (item === undefined) return;
 		if (!checked.ok && checked.kind === "refused") {
-			// The words are already on screen beside the day: put focus there.
+			// The words are already on screen beside the day (or the button): put focus there.
 			moveFocus(`endday:${box.id}`);
 			return;
 		}
-		const on = parseIsoDate(box.on.trim());
 		const basis = recurringBasis(item);
-		const key = `end|${box.id}|${on}`;
+		const key = `end|${box.id}|${on ?? "none"}`;
 		forgetOthers("end|", key);
 		const requestId = requestIdFor(key);
 		batch(() => {
@@ -458,11 +471,17 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			batch(() => {
 				ending.value = undefined;
 				if (result.kind === "ended") {
+					const said = result.on === null ? undefined : dayWithYear(result.on);
 					notice.value = {
 						kind: "saved",
-						title: result.same
-							? W.endedSame(item.name, dayWithYear(on))
-							: W.ended(item.name, dayWithYear(on)),
+						title:
+							said === undefined
+								? result.same
+									? W.clearedSame(item.name)
+									: W.cleared(item.name)
+								: result.same
+									? W.endedSame(item.name, said)
+									: W.ended(item.name, said),
 						lines: checked.ok ? checked.warnings : [],
 					};
 				} else if (result.kind === "stale") {
@@ -481,6 +500,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		} finally {
 			endingNow.value = undefined;
 		}
+	};
+
+	const confirmEnd = async (): Promise<void> => {
+		const box = ending.value;
+		if (box === undefined) return;
+		const text = box.on.trim();
+		await sendEnd(endCheck(), isIsoDate(text) ? parseIsoDate(text) : null);
+	};
+
+	/** "No end": clears the item's last day. */
+	const clearEnd = async (): Promise<void> => {
+		await sendEnd(clearCheck(), null);
 	};
 
 	/** The first press asks; "Yes, remove it" goes through. */
@@ -559,6 +590,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		plan,
 		preview,
 		endCheck,
+		clearCheck,
 		startedEdit,
 		start,
 		refresh,
@@ -573,6 +605,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		setEndDay,
 		cancelEnd,
 		confirmEnd,
+		clearEnd,
 		askRemove,
 		cancelRemove,
 		remove,
