@@ -256,11 +256,13 @@
 	margin: 0;
 }
 .rci-amount {
-	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+	/* At the largest text a money amount may drop under the day, but is never cut off or pushed past the edge. */
+	overflow-wrap: anywhere;
 }
 .rci-preview-day {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	gap: var(--hb-space-1);
 	font-weight: 700;
