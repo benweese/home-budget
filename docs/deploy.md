@@ -228,11 +228,14 @@ way; `--mode production` is untouched.
 Use `<demo host>` for the hostname you want (`CUSTOM_DOMAIN` is optional: without it the demo stays on its `workers.dev`
 address). Run these on your own computer, from the repository root.
 
-1. Build the demo files. Plain build, **never** `VITE_DATA_SOURCE=api` (that build looks for a server that isn't there):
+1. Build the demo files with the public demo build, **never** `VITE_DATA_SOURCE=api` (that build looks for a server that isn't there):
 
    ```sh
-   npm run app:build
+   npm run app:build:public-demo
    ```
+
+   It is the plain demo build plus one thing: the household follows today's date (see "How the demo keeps up with the calendar").
+   The plain `npm run app:build` also works and shows the same household frozen on Thursday 3 December 2026.
 
 2. Write the config. It needs no database id, team name or audience tag; if they are set in your shell they are ignored:
 
@@ -287,6 +290,29 @@ address). Run these on your own computer, from the repository root.
 
 To go back to the Access-protected demo, run "Deploy the demo" again from step 2 (the database and bucket were deleted in
 step 6, so they need creating again).
+
+### How the demo keeps up with the calendar
+
+The made-up household is written for one Thursday (3 December 2026). The public demo build (`npm run app:build:public-demo`)
+moves all of it forward by **whole weeks** when a visitor opens the page, so "today" is the latest Thursday on or before the
+real day (the household's New York day, not the visitor's). Nothing is rebuilt or redeployed: the files are the same every
+day and the browser does the arithmetic, so the demo reads as this week without anyone touching it.
+
+- Whole weeks keep every weekday and every every-N-weeks rhythm (paydays, the set-aside, the manicure) as written, measured
+  from "today": the next payday is always the day after the demo Thursday, so the demo always has a payday coming and a good
+  verdict. Against the calendar the fortnight can start a week later, so a payday that lands on a bank holiday does so only in
+  some weeks; when it does, it sits on the business day before it, as the forecast would put it (a payday on Friday 25 December
+  is paid on Thursday 24 December).
+- Monthly and yearly rules (the gallery on the 15th, the electric on the 20th, the insurance on the last day) and settings that
+  take effect from a day (the set-aside change on 1 January 2027) stay on the calendar, and the app works them out for the
+  new day itself. The amount of the set-aside therefore changes on 1 January 2027 whatever week the demo is on, for the planned one as for the ones the forecast adds.
+- The bank was "read this morning" and the savings balance "as of today" on every visit.
+- Scenario switches (`?mock=stale`, `?mock=unlocked` ...) and a clock in the address (`?now=...`) are exactly what they say:
+  they keep the fixtures' own dates.
+- The default build (`npm run app:build`), the tests, the accessibility check and the browser tests never follow today, so
+  they read the same dates on every day they run. A test says so: only `--mode publicdemo` hands the real moment to the demo.
+- Each week's numbers differ a little (the month's rules fall on different days), and a visit that spans midnight keeps the day
+  it opened on until the page is reloaded. Money in the demo is made up either way.
 
 ### What the public demo does not do
 
