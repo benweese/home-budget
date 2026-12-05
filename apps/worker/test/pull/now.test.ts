@@ -64,6 +64,7 @@ const entryCount = async () => (await db().select().from(t.entries)).length;
 describe("Pull now", () => {
 	test("with no SimpleFIN connection it says so, asks the bank nothing, and records no run", async () => {
 		const runs = (await db().select().from(t.reconcileRuns)).length;
+		const lines = (await claims()).length;
 		const result = await press("2026-12-03T15:00:00Z", bank(answer()));
 		expect(result).toEqual({
 			kind: "refused",
@@ -72,6 +73,8 @@ describe("Pull now", () => {
 		});
 		expect(asked).toBe(0);
 		expect((await db().select().from(t.reconcileRuns)).length).toBe(runs);
+		// It claimed nothing, so a press right after connecting isn't told to wait.
+		expect((await claims()).length).toBe(lines);
 	});
 
 	test("in dry-run (the seed's mode) it records the run and writes nothing else, and says it was a dry run", async () => {
@@ -135,7 +138,7 @@ describe("Pull now", () => {
 		expect((await press("2026-12-03T16:33:00Z", bank(answer()))).kind).toBe("done");
 	});
 
-	test("the cooldown is exact: a claim 119.9 seconds old blocks, one two minutes old doesn't, and the claim names who pressed", async () => {
+	test("the cooldown is exact: a claim 119.9 seconds old blocks, and one exactly two minutes old no longer does (the edge is open), and the claim names who pressed", async () => {
 		await pullNow(db(), "gomez", at("2026-12-03T18:00:00.000Z"), {
 			settingsKey: TEST_KEY,
 			send: bank(answer()),

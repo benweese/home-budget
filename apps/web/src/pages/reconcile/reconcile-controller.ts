@@ -198,7 +198,7 @@ export function createReconcileController(source: DataSource, makeRequestId: () 
 
 	/**
 	 * "Pull now": the server runs the bank pull in the mode Settings say. One press at a time (a second is ignored while one is
-	 * on its way, and the server refuses a second within a minute). Whatever the answer, the page is read again so the run shows.
+	 * on its way, and the server refuses a second within two minutes). Whatever the answer, the page is read again so the run shows.
 	 */
 	const pullNow = async (): Promise<void> => {
 		if (load.value.kind !== "ready" || pulling.value || pressed.value !== undefined) return;
