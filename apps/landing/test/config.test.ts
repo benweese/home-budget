@@ -152,3 +152,17 @@ describe("the build", () => {
 		await expect(built("deploy", undefined)).rejects.toThrow(/VITE_DEMO_URL/);
 	}, 60_000);
 });
+
+describe("the deploy shortcut", () => {
+	it("runs the worker workspace's Wrangler against the landing config", () => {
+		// Wrangler is installed in apps/worker only, so `npx wrangler` from apps/landing finds nothing.
+		const pkg: unknown = JSON.parse(readFileSync(join(root, "..", "..", "package.json"), "utf8"));
+		const scripts = typeof pkg === "object" && pkg !== null && "scripts" in pkg ? pkg.scripts : undefined;
+		const deploy =
+			typeof scripts === "object" && scripts !== null && "landing:deploy" in scripts
+				? scripts["landing:deploy"]
+				: "";
+		expect(deploy).toContain("-w @home-budget/worker");
+		expect(deploy).toContain("-c ../landing/wrangler.jsonc");
+	});
+});
