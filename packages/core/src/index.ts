@@ -570,6 +570,7 @@ export {
 	type TryLineInput,
 	type TryLineResult,
 } from "./aliases-page.ts";
+export { postedBalanceToday, type AnchorEntry } from "./balance-anchor.ts";
 export {
 	clampToRange,
 	columnDatesOf,
