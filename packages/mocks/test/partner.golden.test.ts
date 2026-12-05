@@ -177,7 +177,7 @@ describe("the spend check, one worked example per answer", () => {
 			stale: false,
 			offerLogAnyway: false,
 		});
-		expect(a.reason).toBe("Lowest it gets is $5,173.40 on Thu, Dec 3, checked through Tue, Dec 15.");
+		expect(a.reason).toBe("Lowest it gets is $5,407.50 on Thu, Dec 3, checked through Tue, Dec 15.");
 		expect(a.add).toEqual({
 			entry: {
 				date: "2026-12-03",
@@ -225,14 +225,14 @@ describe("the spend check, one worked example per answer", () => {
 		expect(a.offerLogAnyway).toBe(false);
 	});
 
-	it("no: $4,800 today dips under the cushion inside the lock window", () => {
-		const a = check(snap, request({ amountCents: 480_000, note: "sofa" }));
+	it("no: $5,000 today dips under the cushion inside the lock window", () => {
+		const a = check(snap, request({ amountCents: 500_000, note: "sofa" }));
 		expect(a).toMatchObject({ answer: "no", headline: "No", icon: "cross", offerLogAnyway: true });
 		expect(a.reason).toBe(
 			"Not right now. It would leave the account too low while the mortgage money is locked. Next payday is Fri, Dec 4.",
 		);
 		// Log it anyway writes the same entry.
-		expect(a.add?.entry.amountCents).toBe(-480_000);
+		expect(a.add?.entry.amountCents).toBe(-500_000);
 		expect(a.textAdmin).toBeUndefined();
 	});
 
@@ -240,7 +240,7 @@ describe("the spend check, one worked example per answer", () => {
 		const a = check(snap, request({ amountCents: 750_000, date: "2026-12-05" }));
 		expect(a.answer).toBe("no");
 		expect(a.reason).toBe(
-			"Not right now. The mortgage pot can't cover it on Tue, Dec 8. Next payday is Fri, Dec 4.",
+			"Not right now. The mortgage pot can't cover it on Fri, Dec 11. Next payday is Fri, Dec 4.",
 		);
 	});
 
@@ -281,7 +281,7 @@ describe("the spend check, one worked example per answer", () => {
 		const a = check(snap, request({ amountCents: 15_000, note: "feast", envelopeId: "groceries" }));
 		expect(a.declined?.answer).toBe("yes");
 		expect(a.declined?.reason).toBe(
-			"Lowest it gets is $5,191.00 on Thu, Dec 3, checked through Tue, Dec 15. It's $22.40 more than Groceries has left this week; the budget can cover the extra.",
+			"Lowest it gets is $5,425.10 on Thu, Dec 3, checked through Tue, Dec 15. It's $22.40 more than Groceries has left this week; the budget can cover the extra.",
 		);
 		expect(a.declined?.add.move).toBeUndefined();
 		expect(a.declined?.add.entry.parts).toEqual([{ envelopeId: "groceries", cents: 15_000 }]);
@@ -308,7 +308,7 @@ describe("the spend check, one worked example per answer", () => {
 		expect(a.answer).toBe("yes");
 		expect(a.envelope).toMatchObject({ status: "log", when: "past", periodStart: "2026-11-24" });
 		expect(a.reason).toBe(
-			"Lowest it gets is $5,183.40 on Thu, Dec 3, checked through Tue, Dec 15. It goes in Groceries for the week of Tue, Nov 24.",
+			"Lowest it gets is $5,417.50 on Thu, Dec 3, checked through Tue, Dec 15. It goes in Groceries for the week of Tue, Nov 24.",
 		);
 		expect(a.add?.entry.status).toBe("charged");
 	});
@@ -478,8 +478,8 @@ describe("Add it", () => {
 		expect(r.kind === "changed" && r.check.answer).toBe("no");
 	});
 
-	it("lowers the balance by $4,800 in the lock scenario", () => {
-		expect(snap.ledger.openingCents - lockSnapshot(snap).ledger.openingCents).toBe(480_000);
+	it("lowers the balance by $5,000 in the lock scenario", () => {
+		expect(snap.ledger.openingCents - lockSnapshot(snap).ledger.openingCents).toBe(500_000);
 	});
 
 	it("takes a one-cent pull as too little, not as invalid", () => {
@@ -498,8 +498,8 @@ describe("Add it", () => {
 	});
 
 	it("logs it anyway after a No", () => {
-		const r = partnerAdd(snap, request({ amountCents: 480_000, note: "sofa" }), demoNow);
-		expect(r.kind === "write" && r.plan.entry.amountCents).toBe(-480_000);
+		const r = partnerAdd(snap, request({ amountCents: 500_000, note: "sofa" }), demoNow);
+		expect(r.kind === "write" && r.plan.entry.amountCents).toBe(-500_000);
 	});
 
 	it("needs a note, and a pull needs an envelope", () => {

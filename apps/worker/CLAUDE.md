@@ -85,7 +85,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
   (the `/api` chain: `no-store`, now override, `/health`, auth, clock, then routes) · `api/routes/read.ts` (everyone
   signed in) · `api/routes/admin.ts` (Admin-only routes; the writes that aren't built are 501 stubs) ·
   `access.ts` (`API_ROUTES`, the table of every route and who may call it) · `auth.ts` · `clock.ts` · `errors.ts` ·
-  `schemas.ts` (Zod query/param schemas, `validate`) · `load.ts` (one `db.batch` read of the household) · `model.ts`
+  `schemas.ts` (Zod query/param schemas, `validate`) · `load.ts` (one `db.batch` read of the household; a rolled entry's roll-state origin becomes its `spentOn`, the day an unposted charge counts for its envelope, MR-050) · `model.ts`
   (core inputs from rows) · `views.ts`, `dashboard.ts`, `reconcile-data.ts`, `job-health.ts`, `needs-note.ts`
   (response shapes). All money math is in `packages/core`; the Worker loads rows, calls core, shapes JSON.
 - **Types for the front end:** `import type { AppType } from "@home-budget/worker"` and `hc<AppType>(base)`.

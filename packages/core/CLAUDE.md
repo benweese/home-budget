@@ -74,7 +74,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
-  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
+  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Each entry counts on its `spendDay`: its own date, except a Charged or Pending line that rolled forward counts on `spentOn`, the day it started rolling from (the Worker fills it from the roll state's origin; absent = its own date), so a Friday charge rolled to Monday stays in its week; Planned and Posted lines never move (MR-050). `reserveHoldDay` is where the forecast puts a period's reserve: a weekly one on the week's Friday (none once it has passed), a custom one on its start day or today (MR-054); `envelopeReserve` itself, and so the Open total, doesn't depend on it. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` (ordered by spend day) and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
   and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):
@@ -87,7 +87,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Forecast** (MR-100): `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
   balance plus entries (Posted by today are already in it; unposted ones dated before today count today, `pastDue`),
   recurring occurrences no entry stands for (entries name `{ itemId, scheduled }`), the set-aside item at the `set_aside`
-  setting in force, and `envelopeReserve` on each period's first day (today when it has passed). Days carry flags, their
+  setting in force, and `envelopeReserve` on each weekly period's Friday (`reserveHoldDay`: nothing once it has passed; a custom envelope's on its start day, today when it has passed). Days carry flags, their
   lines and `balances` / `mortgage` in the shapes `checkCashFlow` reads. `scariestDay`, `nextPayday`, `daysUnder`;
   `latestSpendDate(today)` is the last purchase date whose horizon the forecast reaches.
 - **Partner's page** (`partner.ts`, with `freshness.ts`, `payment-notes.ts`, `format.ts`): `partnerHome(snapshot, now)`

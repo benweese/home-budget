@@ -26,6 +26,7 @@ import {
 	envelopeReserve,
 	entriesByDate,
 	envelopeSummaryIn,
+	reserveHoldDay,
 	type Envelope,
 	type EnvelopeEntry,
 	type EnvelopeMove,
@@ -272,9 +273,10 @@ export function buildForecast(input: ForecastInput): Forecast {
 			if (envelope.closedOn !== undefined && compareDates(summary.period.start, envelope.closedOn) >= 0) {
 				continue;
 			}
+			const day = reserveHoldDay(envelope, summary.period, today);
+			if (day === undefined) continue;
 			const reserve = envelopeReserve(envelope, summary, today);
 			if (reserve <= 0) continue;
-			const day = compareDates(summary.period.start, today) < 0 ? today : summary.period.start;
 			put(index(day), {
 				kind: "reserve",
 				envelopeId: envelope.id,

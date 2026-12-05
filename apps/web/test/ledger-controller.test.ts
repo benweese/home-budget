@@ -162,7 +162,8 @@ describe("changing the day", () => {
 
 describe("the Danger zone button", () => {
 	it("jumps to the first day under the cushion, then the next, then wraps, saying 1 of N each time", async () => {
-		const { ctrl } = await ready();
+		// The red scenario has many days under the cushion; the ordinary Thursday has one.
+		const { ctrl } = await ready({ scenario: "red" });
 		const items = view(ctrl).danger.items;
 		expect(items.length).toBeGreaterThan(1);
 		ctrl.jumpDanger();
@@ -188,7 +189,7 @@ describe("the Danger zone button", () => {
 	});
 
 	it("keeps going from the last stop, not from where the person has since moved to", async () => {
-		const { ctrl } = await ready();
+		const { ctrl } = await ready({ scenario: "red" });
 		const items = view(ctrl).danger.items;
 		ctrl.jumpDanger();
 		ctrl.go(d("2026-12-21"));

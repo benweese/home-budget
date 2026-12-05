@@ -94,6 +94,7 @@ const forecastEntry: z.ZodType<ForecastEntry> = z.object({
 	note: text,
 	recurring: opt(z.object({ itemId: id, scheduled: isoDateSchema })),
 	mortgage: opt(z.enum(["set-aside", "borrow", "payback"])),
+	spentOn: opt(isoDateSchema),
 });
 
 const weekday = z.union([
