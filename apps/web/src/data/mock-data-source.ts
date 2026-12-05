@@ -65,6 +65,7 @@ import {
 	reconcileRecurring,
 	reconcileSnapshot,
 	followDays,
+	shiftLedgerSnapshot,
 	shiftDashboardFacts,
 	shiftDay,
 	shiftEpoch,
@@ -366,7 +367,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 
 	/** The Addams ledger in this scenario, for the person using the source (their Private rows readable, the other's withheld). */
 	const ledgerStart = (): LedgerSnapshot => {
-		const start = addamsLedgerSnapshot(personId);
+		const start = shiftLedgerSnapshot(addamsLedgerSnapshot(personId), days);
 		switch (scenario) {
 			case "stale":
 				return { ...start, freshness: staleSnapshot(start).freshness };
