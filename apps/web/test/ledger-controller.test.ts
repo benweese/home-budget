@@ -110,7 +110,7 @@ describe("changing the day", () => {
 		const next = view(ctrl).nav.nextWeek.focusDate;
 		if (next === undefined) throw new Error("no next week");
 		ctrl.go(next);
-		expect(view(ctrl).focusKey).toBe("2026-12-08");
+		expect(view(ctrl).focusKey).toBe("2026-12-10");
 		const today = view(ctrl).nav.today.focusDate;
 		if (today === undefined) throw new Error("no today");
 		ctrl.go(today);
@@ -118,10 +118,10 @@ describe("changing the day", () => {
 		expect(view(ctrl).nav.today.available).toBe(false);
 	});
 
-	it("a weekend day still ahead shows its own column", async () => {
+	it("a weekend day shows the Monday column that holds it", async () => {
 		const { ctrl } = await ready();
 		ctrl.go(d("2026-12-05"));
-		expect(view(ctrl).focusKey).toBe("2026-12-05");
+		expect(view(ctrl).focusKey).toBe("2026-12-07");
 	});
 
 	it("Pick a day goes to a day inside the ledger", async () => {

@@ -27,7 +27,7 @@ import type { StoredEntry } from "../db/map.ts";
 import { householdSettings, type HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
-import { checkingOpeningCents, lockedDays, mortgagePaydays } from "./model.ts";
+import { lockedDays, mortgagePaydays } from "./model.ts";
 import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ export function entryViews(
 					entries.map((e) => e.date),
 					household.entries,
 					clock.today,
-					checkingOpeningCents(household, clock.today, clock.timeZone),
+					checking.balanceCents,
 				);
 	return entries.map((entry) => ({
 		id: entry.id,
