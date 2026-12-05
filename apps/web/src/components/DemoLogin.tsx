@@ -16,7 +16,8 @@ export interface DemoPerson extends AvatarPerson {
  * avatar after the name (decoration, hidden from screen readers: the name is always written first). Pressing it flips
  * to the other person, and back, so both people's views can be seen. A hint for screen readers, linked with
  * `aria-describedby`, says who a press switches to; focus stays on the button; once the other person is in, a status
- * line says so. It is the stand-in for the real login, which only the demo (mock) build has.
+ * line says so. A short visible note before the button says the data is made up ("Demo data.": the public demo and its deployed-site
+ * check depend on those words). It is the stand-in for the real login, which only the demo (mock) build has.
  */
 export function DemoLogin({
 	people,
@@ -44,6 +45,7 @@ export function DemoLogin({
 	if (me === undefined) return null;
 	return (
 		<div class="demo-login">
+			<p class="demo-login-note">Demo data.</p>
 			{other === undefined ? (
 				<p class="demo-login-single">
 					<AvatarName person={me} after>{`Logged in as ${me.name}`}</AvatarName>

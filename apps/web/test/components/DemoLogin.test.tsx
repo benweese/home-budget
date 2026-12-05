@@ -37,6 +37,14 @@ test("ONE button, 'Logged in as <name>' for whoever the demo is, never the other
 	expect(member.querySelector("button")?.textContent).toBe("Logged in as Morticia");
 });
 
+test("a visible 'Demo data.' note sits by the button, whoever the demo is and with one person or two", async () => {
+	const two = mount(<DemoLogin people={people} current="admin" onChoose={() => undefined} />);
+	await expect.element(page.getByText("Demo data.")).toBeVisible();
+	expect(two.querySelector(".demo-login-note")?.textContent).toBe("Demo data.");
+	const one = mount(<DemoLogin people={[gomezPerson]} current="admin" onChoose={() => undefined} />);
+	expect(one.querySelector(".demo-login-note")?.textContent).toBe("Demo data.");
+});
+
 test("the avatar comes AFTER the name, is decoration, and adds nothing to the button's name", async () => {
 	const root = mount(<DemoLogin people={people} current="admin" onChoose={() => undefined} />);
 	const button = root.querySelector("button");
