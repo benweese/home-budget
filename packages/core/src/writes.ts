@@ -119,7 +119,7 @@ export function reconcilePlan<T extends ReconcileEntry>(
 	ctx: MatchContext,
 	paycheckWords: readonly string[],
 ): ReconcilePlan<T> {
-	const days = placementDates(bankItems, match, paycheckWords, ctx.words);
+	const days = placementDates(bankItems, match, paycheckWords);
 	const inWindow = (day: IsoDate | undefined): day is IsoDate =>
 		day !== undefined && daysBetween(window.from, day) >= 0;
 
