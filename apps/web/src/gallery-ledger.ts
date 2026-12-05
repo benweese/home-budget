@@ -106,6 +106,9 @@ const ROWS: readonly Row[] = [
 		cents: -1_875,
 		note: "Sample bulbs",
 		status: "posted",
+		// A bank row reconcile hasn't confirmed yet. (A hand-set Posted would keep Tue Dec 1 open: it isn't in the
+		// bank's balance. The "hand-set" sample shows that case: `snapshotFor` makes this row typed.)
+		bank: true,
 		owner: "sample-1",
 		by: "sample-1",
 	},
@@ -230,13 +233,22 @@ const BASE = ((): LedgerSnapshot => {
 	};
 })();
 
-export type GalleryLedger = "default" | "red" | "clear" | "locked-day" | "stale" | "empty" | "member";
+/** The same ledger with "Sample bulbs" set to Posted by hand (typed, not the bank's): the days before it can't lock. */
+const HAND_SET: LedgerSnapshot = {
+	...BASE,
+	entryFacts: BASE.entryFacts.map((f) => (f.entryId === "gl-06" ? { ...f, source: "typed" } : f)),
+};
+
+export type GalleryLedger =
+	"default" | "hand-set" | "red" | "clear" | "locked-day" | "stale" | "empty" | "member";
 
 function snapshotFor(which: GalleryLedger): LedgerSnapshot {
 	switch (which) {
 		case "default":
 		case "locked-day":
 			return BASE;
+		case "hand-set":
+			return HAND_SET;
 		case "red":
 			return { ...BASE, ledger: { ...BASE.ledger, openingCents: -80_000 } };
 		case "clear":
@@ -397,7 +409,8 @@ export interface GalleryEditPage {
 /** The edit form as a person left it, with the words core gives for each state (never worded here). */
 export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 	const id = EDIT_ENTRY[which];
-	const form = ledgerEditForm(BASE, id, GALLERY_NOW);
+	const snapshot = which === "posted-by-hand" ? HAND_SET : BASE;
+	const form = ledgerEditForm(snapshot, id, GALLERY_NOW);
 	if (form === undefined) throw new Error(`the gallery has no entry ${id}`);
 	const ui: EditTransactionUi = {
 		amount: form.values.amountText,
@@ -425,7 +438,7 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 			private: ui.isPrivate,
 			...over,
 		};
-		const result = ledgerEditCheck(BASE, request, GALLERY_NOW);
+		const result = ledgerEditCheck(snapshot, request, GALLERY_NOW);
 		if (result.ok || result.kind !== "fields") return ui;
 		return {
 			...ui,
