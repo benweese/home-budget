@@ -28,7 +28,7 @@ export function AddCharge({ ctrl, form }: { ctrl: DashboardController; form: Das
 	}, [seq]);
 	const notice = ctrl.notice.value;
 	return (
-		<section class="card dash-add" aria-labelledby="dash-add-title">
+		<section class="card card--form dash-add" aria-labelledby="dash-add-title">
 			<h2 id="dash-add-title">Add a charge</h2>
 			<form
 				class="dash-add-form"
