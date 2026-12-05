@@ -754,7 +754,7 @@ describe("a comment thread on a cell", () => {
 				.prepare("SELECT note FROM entries")
 				.all()
 				.map((r) => String(Object.values(r)[0]));
-			expect(notes.some((n) => n.includes("example.com") || n.includes("Threaded"))).toBe(false);
+			expect(notes.some((n) => n.includes("@pat") || n.includes("Threaded"))).toBe(false);
 		} finally {
 			db.close();
 		}
