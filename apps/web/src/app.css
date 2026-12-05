@@ -71,14 +71,8 @@ body {
 /* The demo's login: one button. Full width on a phone's second row; its own width from 40rem. */
 .demo-login {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: 0 var(--hb-space-3);
 	min-width: 0;
-}
-.demo-login-note {
-	margin: 0;
-	color: var(--hb-color-text-muted);
 }
 .demo-login .hb-button-wrap,
 .demo-login .hb-button {
