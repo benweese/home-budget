@@ -49,6 +49,9 @@ export interface PullDeps {
 
 const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
 
+/** What a pull says when SimpleFIN isn't connected: nothing was asked of the bank and no run is recorded. */
+export const NOT_CONNECTED_LINE = "SimpleFIN isn't connected yet: no pull.";
+
 const SAVE_FAILED = "The pull couldn't be saved, so nothing changed.";
 const RECONCILE_FAILED = "The pull couldn't be worked out from the bank's answer, so nothing changed.";
 
@@ -113,7 +116,7 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 
 	const access = await loadAccess(db, deps.settingsKey);
 	if (!access.ok) {
-		if (access.reason === "not-connected") return "SimpleFIN isn't connected yet: no pull.";
+		if (access.reason === "not-connected") return NOT_CONNECTED_LINE;
 		return fail("error", access.reason, ACCESS_WORDS[access.reason]);
 	}
 	const bank = await fetchBank(access.access, { from, to: today }, timeZone, {

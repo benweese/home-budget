@@ -60,7 +60,8 @@
 
 .rec-mode {
 	display: flex;
-	align-items: baseline;
+	flex-wrap: wrap;
+	align-items: center;
 	gap: var(--hb-space-2);
 	margin: 0;
 	font-weight: 700;

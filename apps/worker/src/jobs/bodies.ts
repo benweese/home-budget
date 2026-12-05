@@ -7,6 +7,7 @@ import type { DueJob, JobKind } from "@home-budget/core";
 import { BackupError } from "../backup/crypto.ts";
 import { describeOutcome, runBackup, type BackupEnv } from "../backup/run.ts";
 import type { Db } from "../db/index.ts";
+import { manualPullRecently } from "../pull/guard.ts";
 import { runPull } from "../pull/run.ts";
 import type { Fetch } from "../simplefin/client.ts";
 import { HealthError, runHealthCheck } from "./health.ts";
@@ -77,6 +78,9 @@ export function liveBodies(
 		if (job.job === "pull") {
 			// A pull that fails is saved by `runPull` (the run, the log, the health row) and thrown as a `PullError`: the
 			// dispatcher keeps its code in the record. No line is logged here: the codes and sentences hold no bank text.
+			// A press of "Pull now" a moment ago may still be running: two live pulls at once could add a bank line twice.
+			if (await manualPullRecently(db, now))
+				return "Someone pulled the bank by hand a moment ago, so this pull stood aside.";
 			return runPull(db, job.mode, now, {
 				settingsKey: env.SETTINGS_KEY,
 				...(send === undefined ? {} : { send }),
