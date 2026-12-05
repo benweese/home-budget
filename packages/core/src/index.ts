@@ -249,6 +249,7 @@ export {
 	postedThrough,
 	reconcileCounts,
 	reconcileMatch,
+	entriesInReach,
 	reconcileWindowStart,
 	RECONCILE_LOOKBACK_DAYS,
 	RECONCILE_TOLERANCE_DAYS,
