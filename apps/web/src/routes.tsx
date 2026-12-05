@@ -7,7 +7,8 @@ import { useCallback, useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
-import { getDataSource } from "./data/index.ts";
+import { getDataSource, MOCK_MODE } from "./data/index.ts";
+import { personOfSession } from "./data/signed-in.ts";
 import type { DataSource, Role } from "./data/data-source.ts";
 import { Gallery } from "./Gallery.tsx";
 import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
@@ -17,6 +18,7 @@ import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
+import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
 import { PATHS } from "./paths.ts";
@@ -203,6 +205,33 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 	);
 }
 
+/**
+ * Account: who is signed in, their role, and Log out. Everyone has it (no role check: it shows only the viewer's own
+ * facts). It reads the session itself, since the name and the sign-out address come from it. A session with no name for
+ * the person gets the same "Couldn't load" note with Try again as any page.
+ */
+export function AccountRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadFacts = useCallback(async () => {
+		const session = await (await load()).session();
+		const person = personOfSession(session);
+		if (person === undefined) throw new Error("The session has no name for this person.");
+		return { person, role: session.role, signOutUrl: session.signOutUrl, demo: MOCK_MODE };
+	}, [load]);
+	const [state, retry] = useLoaded(loadFacts);
+	if (state.kind === "ready") return <AccountPage facts={state.value} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Your account</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load your account"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
 /** Help: fixed words, and the admin's name from the data (the words still show when it can't be read). */
 export function HelpRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(() => loadHelp(load), [load]);
@@ -263,6 +292,12 @@ export const routes: readonly Route[] = [
 		nav: "Settings",
 		audience: "admin",
 		render: () => <SettingsRoute />,
+	},
+	{
+		path: PATHS.account,
+		title: "Your account",
+		nav: "Account",
+		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.help,

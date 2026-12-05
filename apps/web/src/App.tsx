@@ -33,10 +33,12 @@ function useSession(
 ): {
 	person: AvatarPerson | undefined;
 	role: Role | undefined;
+	signOutUrl: string | undefined;
 	failed: boolean;
 } {
 	const [session, setSession] = useState<
-		{ epoch: number; person: AvatarPerson | undefined; role: Role } | undefined
+		| { epoch: number; person: AvatarPerson | undefined; role: Role; signOutUrl: string | undefined }
+		| undefined
 	>(undefined);
 	const [failedAt, setFailedAt] = useState<number | undefined>(undefined);
 	const [retried, setRetried] = useState<number | undefined>(undefined);
@@ -58,14 +60,19 @@ function useSession(
 				return;
 			}
 			setFailedAt(undefined);
-			setSession({ epoch, person: personOfSession(read), role: read.role });
+			setSession({ epoch, person: personOfSession(read), role: read.role, signOutUrl: read.signOutUrl });
 		});
 		return () => {
 			live = false;
 			clearTimeout(timer);
 		};
 	}, [path, retriedNow, known, epoch]);
-	return { person: current?.person, role: current?.role, failed: failedAt === epoch };
+	return {
+		person: current?.person,
+		role: current?.role,
+		signOutUrl: current?.signOutUrl,
+		failed: failedAt === epoch,
+	};
 }
 
 /** The app shell: skip link, header, the page for the current path, and the footer. */
@@ -74,7 +81,7 @@ export function App() {
 	const title = route === undefined ? "Page not found" : route.title;
 
 	const epoch = demoEpoch.value;
-	const { person, role, failed } = useSession(currentPath.value, epoch);
+	const { person, role, signOutUrl, failed } = useSession(currentPath.value, epoch);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -95,6 +102,7 @@ export function App() {
 				person={person}
 				failed={failed}
 				demo={MOCK_MODE}
+				logOutHref={signOutUrl}
 			/>
 			<main id="main" tabIndex={-1} class="layout">
 				{route === undefined ? (
