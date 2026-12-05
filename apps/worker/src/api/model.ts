@@ -63,7 +63,10 @@ export function checkingBalanceCents(household: Household): number {
 export function checkingOpeningCents(household: Household, today: IsoDate, timeZone: string): number {
 	const balance = checkingBalanceCents(household);
 	const asOf = household.accounts.find((a) => a.role === "checking")?.asOf;
-	const asOfDay = asOf === null || asOf === undefined ? undefined : dateInZone(new Date(asOf), timeZone);
+	const asOfAt = asOf === null || asOf === undefined ? undefined : new Date(asOf);
+	// A missing or unreadable moment reads as a fresh balance, never as an error that takes every page down.
+	const asOfDay =
+		asOfAt === undefined || Number.isNaN(asOfAt.getTime()) ? undefined : dateInZone(asOfAt, timeZone);
 	return postedBalanceToday(balance, asOfDay, today, household.entries);
 }
 

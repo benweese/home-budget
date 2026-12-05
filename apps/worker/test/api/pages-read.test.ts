@@ -297,6 +297,17 @@ describe("what the snapshots say about the bank pulls and the accounts", () => {
 			).first<{ c: number }>();
 			expect(handPosted?.c).toBeLessThanOrEqual(-4000);
 			expect(await opening()).toBe((saved?.c ?? 0) + (handPosted?.c ?? 0));
+			// The household's clock decides the day: 03:00Z on Dec 2 is still Tue Dec 1 in New York, so Dec 2 is after it.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-02T03:00:00Z' WHERE role = 'checking'`);
+			expect(await opening()).toBe((saved?.c ?? 0) + (handPosted?.c ?? 0));
+			// The moment is on Dec 2 there: the Dec 2 line is in the balance, so only later lines (none here) would be added.
+			await sql(`UPDATE accounts SET balance_as_of = '2026-12-02T15:00:00Z' WHERE role = 'checking'`);
+			const afterDec2 = await env.DB.prepare(
+				`SELECT COALESCE(SUM(amount_cents), 0) AS c FROM entries
+				 WHERE status = 'posted' AND source = 'typed' AND confirmed = 0 AND archived_at IS NULL
+				   AND date > '2026-12-02' AND date <= '2026-12-03'`,
+			).first<{ c: number }>();
+			expect(await opening()).toBe((saved?.c ?? 0) + (afterDec2?.c ?? 0));
 			// As of today, nothing is brought forward.
 			await sql(`UPDATE accounts SET balance_as_of = '2026-12-03T14:00:00Z' WHERE role = 'checking'`);
 			expect(await opening()).toBe(saved?.c);
