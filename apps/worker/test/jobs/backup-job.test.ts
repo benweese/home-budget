@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import app from "../../src/index.ts";
@@ -9,9 +9,11 @@ import { decryptBackup } from "../../src/backup/crypto.ts";
 import { readManifest } from "../../src/backup/format.ts";
 import { liveBodies } from "../../src/jobs/bodies.ts";
 import { JOB_RECORD_TABLE, runDueJobs } from "../../src/jobs/dispatch.ts";
+import { keepHealthFresh } from "./fresh-health.ts";
 import { TEST_BACKUP_KEY, localBindings, seedApi } from "../api/helpers.ts";
 
 seedApi();
+beforeAll(() => keepHealthFresh());
 
 const db = () => createDb(env.DB);
 const lines = () =>
@@ -147,7 +149,8 @@ describe("a backup that can't be written", () => {
 		).rejects.toThrow();
 		await tick("2027-02-21T16:00:00Z", { ...localBindings(), BACKUP_KEY: TEST_BACKUP_KEY }); // 11:00 local
 		expect(await objects()).not.toContain("backups/daily/2027-02-21.hbb");
-		await tick("2027-02-22T14:00:00Z");
+		// The health check (06:00 local) sees the failed night and says so: that is its job.
+		await expect(tick("2027-02-22T14:00:00Z")).rejects.toThrow("job-health (HealthError: backup-failed)");
 		expect(await objects()).toContain("backups/daily/2027-02-22.hbb");
 	});
 
