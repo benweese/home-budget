@@ -1,0 +1,589 @@
+import { describe, expect, it } from "vitest";
+import {
+	amountText,
+	blankEnvelopeForm,
+	ENVELOPE_MAX_CENTS,
+	ENVELOPE_MAX_NAME,
+	ENVELOPE_MAX_TAG,
+	envelopeDay,
+	envelopeFormCheck,
+	envelopeRow,
+	envelopesPage,
+	envelopesSnapshotOf,
+	formFromRecord,
+	isUsedUp,
+	NOTHING_LEFT_TO_REOPEN,
+	parseIsoDate,
+	reopenCheck,
+	shouldAutoClose,
+	suggestEnvelopeTag,
+	WEEKLY_LOCKED,
+	type EnvelopeFacts,
+	type EnvelopeFormInput,
+	type EnvelopeRecord,
+	type EnvelopesSnapshot,
+	type TakenTag,
+	type Envelope,
+	type EnvelopeSummary,
+} from "../src/index.ts";
+
+const d = parseIsoDate;
+const TODAY = d("2026-12-03");
+
+const facts = (over: Partial<EnvelopeFacts> & Pick<EnvelopeFacts, "id">): EnvelopeFacts => ({
+	name: over.id,
+	tag: over.id,
+	kind: "budget",
+	cadence: "custom",
+	start: d("2026-12-01"),
+	end: d("2026-12-31"),
+	amountCents: 50_000,
+	spentCents: 10_000,
+	leftCents: 40_000,
+	private: false,
+	createdBy: "gomez",
+	builtIn: false,
+	version: 0,
+	...over,
+});
+
+const people = [
+	{ id: "gomez", name: "Gomez" },
+	{ id: "morticia", name: "Morticia" },
+];
+
+const everything: readonly EnvelopeFacts[] = [
+	{
+		id: "groceries",
+		name: "groceries",
+		tag: "groceries",
+		kind: "budget",
+		private: false,
+		createdBy: "gomez",
+		version: 0,
+		cadence: "weekly",
+		builtIn: true,
+		amountCents: 22_500,
+		leftCents: 12_000,
+		spentCents: 10_500,
+	},
+	facts({
+		id: "reunion",
+		name: "Family reunion",
+		tag: "reunion",
+		start: d("2026-12-10"),
+		end: d("2026-12-20"),
+	}),
+	facts({ id: "fester", name: "Uncle Fester's gift", tag: "fester", kind: "fund", createdBy: "morticia" }),
+	facts({
+		id: "trains",
+		name: "Gomez's train set",
+		tag: "trains",
+		private: true,
+		amountCents: 40_000,
+		spentCents: 12_900,
+		leftCents: 27_100,
+	}),
+	facts({
+		id: "halloween",
+		name: "Halloween 2026",
+		tag: "halloween",
+		closedOn: d("2026-11-02"),
+		leftCents: 5_000,
+	}),
+];
+
+const privacyFor = (viewer: string) => {
+	const hidden = everything.filter((f) => f.private && f.createdBy !== viewer).map((f) => f.id);
+	return {
+		hides: (id: string) => hidden.includes(id),
+		id: (id: string) => (hidden.includes(id) ? `private-${String(hidden.indexOf(id) + 1)}` : id),
+	};
+};
+
+const snapshotFor = (viewer: string): EnvelopesSnapshot =>
+	envelopesSnapshotOf(
+		{ today: TODAY, viewerId: viewer, people, facts: everything, taken: [{ tag: "none", word: true }] },
+		privacyFor(viewer),
+	);
+
+const record = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord => ({
+	id: "reunion",
+	hidden: false,
+	name: "Family reunion",
+	tag: "reunion",
+	kind: "budget",
+	builtIn: false,
+	cadence: "custom",
+	start: d("2026-12-10"),
+	end: d("2026-12-20"),
+	amountCents: 50_000,
+	spentCents: 10_000,
+	leftCents: 40_000,
+	closedOn: null,
+	private: false,
+	mine: true,
+	madeBy: "Gomez",
+	version: 3,
+	...over,
+});
+
+describe("envelopesSnapshotOf (MR-132)", () => {
+	it("gives the creator the private envelope by name", () => {
+		const own = snapshotFor("gomez").envelopes.find((e) => e.id === "trains");
+		expect(own).toMatchObject({
+			hidden: false,
+			name: "Gomez's train set",
+			tag: "trains",
+			kind: "budget",
+			mine: true,
+		});
+	});
+
+	it("gives everyone else an opaque row: amount, spent and left, and no name, tag, kind or dates", () => {
+		const seen = snapshotFor("morticia").envelopes.find((e) => e.hidden);
+		expect(seen).toEqual({
+			id: "private-1",
+			hidden: true,
+			name: null,
+			tag: null,
+			kind: null,
+			builtIn: false,
+			cadence: "custom",
+			start: null,
+			end: null,
+			amountCents: 40_000,
+			spentCents: 12_900,
+			leftCents: 27_100,
+			closedOn: null,
+			private: true,
+			mine: false,
+			madeBy: "Gomez",
+			version: 0,
+		});
+		expect(JSON.stringify(snapshotFor("morticia"))).not.toMatch(/train/i);
+	});
+
+	it("names the maker, and 'Someone' for a person it doesn't know", () => {
+		const snap = envelopesSnapshotOf(
+			{ today: TODAY, viewerId: "gomez", people: [], facts: [facts({ id: "a", createdBy: "x" })], taken: [] },
+			privacyFor("gomez"),
+		);
+		expect(snap.envelopes.at(0)?.madeBy).toBe("Someone");
+	});
+});
+
+describe("envelopesPage (MR-130)", () => {
+	it("splits open, closed and weekly, open by first day and closed latest first", () => {
+		const page = envelopesPage(snapshotFor("gomez"));
+		expect(page.open.map((r) => r.id)).toEqual(["fester", "trains", "reunion"]);
+		expect(page.closed.map((r) => r.id)).toEqual(["halloween"]);
+		expect(page.weekly.map((r) => r.id)).toEqual(["groceries"]);
+		expect(page.countText).toBe("3 open envelopes, 1 closed.");
+		expect(page.empty).toBe(false);
+	});
+
+	it("orders closed envelopes latest first, and ties by id", () => {
+		const snap: EnvelopesSnapshot = {
+			today: TODAY,
+			taken: [],
+			envelopes: ["b", "a", "c"].map((id, i) =>
+				record({ id, closedOn: d(i === 2 ? "2026-10-01" : "2026-11-01") }),
+			),
+		};
+		expect(envelopesPage(snap).closed.map((r) => r.id)).toEqual(["a", "b", "c"]);
+	});
+
+	it("says one open envelope in the singular, and the empty state", () => {
+		const one: EnvelopesSnapshot = { today: TODAY, taken: [], envelopes: [record()] };
+		expect(envelopesPage(one).countText).toBe("1 open envelope, 0 closed.");
+		const none: EnvelopesSnapshot = { today: TODAY, taken: [], envelopes: [] };
+		expect(envelopesPage(none)).toMatchObject({ empty: true, countText: "No custom or fund envelopes yet." });
+	});
+
+	it("a row has its dates, total, spent, left, tag and maker, and may be edited and closed", () => {
+		const row = envelopeRow(record(), TODAY);
+		expect(row).toEqual({
+			id: "reunion",
+			title: "Family reunion",
+			hidden: false,
+			chips: [],
+			status: "Starts on Dec 10, 2026.",
+			facts: [
+				{ term: "Dates", text: "Dec 10, 2026 to Dec 20, 2026" },
+				{ term: "Total", text: "$500.00" },
+				{ term: "Spent", text: "$100.00" },
+				{ term: "Left", text: "$400.00 left" },
+				{ term: "Tag", text: "#reunion" },
+				{ term: "Made by", text: "Gomez" },
+			],
+			canEdit: true,
+			canClose: true,
+			canReopen: false,
+			reason: "",
+		});
+	});
+
+	it("chips: Fund, Private, Closed and Weekly", () => {
+		expect(envelopeRow(record({ kind: "fund", private: true }), TODAY).chips).toEqual(["Fund", "Private"]);
+		expect(envelopeRow(record({ closedOn: d("2026-12-01") }), TODAY).chips).toEqual(["Closed"]);
+		expect(envelopeRow(record({ builtIn: true, cadence: "weekly" }), TODAY).chips).toEqual(["Weekly"]);
+	});
+
+	it("the status says where it stands", () => {
+		const status = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).status;
+		expect(status({ start: d("2026-12-01"), end: d("2026-12-31") })).toBe("Open.");
+		expect(status({ start: d("2026-12-03"), end: d("2026-12-03") })).toBe("Open.");
+		expect(status({ start: d("2026-12-04") })).toBe("Starts on Dec 4, 2026.");
+		expect(status({ start: d("2026-11-01"), end: d("2026-12-02") })).toBe(
+			"Past its last day. Close it to free what is left.",
+		);
+		expect(status({ start: d("2026-11-01"), end: d("2026-12-31"), leftCents: 0 })).toBe(
+			"Used up. It closes by itself.",
+		);
+		expect(status({ closedOn: d("2026-11-02") })).toBe("Closed on Nov 2, 2026.");
+		expect(status({ builtIn: true, cadence: "weekly", start: null, end: null })).toBe("Open every week.");
+	});
+
+	it("over is said as over, and no amount as no amount", () => {
+		const left = (over: Partial<EnvelopeRecord>) =>
+			envelopeRow(record(over), TODAY).facts.find((f) => f.term === "Left")?.text;
+		expect(left({ leftCents: -1_250 })).toBe("$12.50 over");
+		expect(left({ leftCents: 0 })).toBe("$0.00 left");
+		expect(left({ leftCents: null, amountCents: null })).toBe("No amount set");
+		expect(
+			envelopeRow(record({ amountCents: null }), TODAY).facts.find((f) => f.term === "Total")?.text,
+		).toBe("No amount set");
+	});
+
+	it("another person's private envelope: its amount, spent and left, who made it, and no buttons", () => {
+		const row = envelopesPage(snapshotFor("morticia")).open.find((r) => r.hidden);
+		expect(row).toEqual({
+			id: "private-1",
+			title: "Gomez made a private envelope",
+			hidden: true,
+			chips: ["Private"],
+			status: "Open.",
+			facts: [
+				{ term: "Total", text: "$400.00" },
+				{ term: "Spent", text: "$129.00" },
+				{ term: "Left", text: "$271.00 left" },
+			],
+			canEdit: false,
+			canClose: false,
+			canReopen: false,
+			reason: "Only Gomez can change a private envelope.",
+		});
+		const hiddenNoAmount = envelopeRow(record({ hidden: true, name: null, amountCents: null }), TODAY);
+		expect(hiddenNoAmount.facts.at(0)?.text).toBe("No amount set");
+	});
+
+	it("a weekly envelope shows its amount this week, is locked, and says why", () => {
+		const row = envelopesPage(snapshotFor("gomez")).weekly.at(0);
+		expect(row).toMatchObject({
+			canEdit: false,
+			canClose: false,
+			canReopen: false,
+			reason: WEEKLY_LOCKED,
+			chips: ["Weekly"],
+		});
+		expect(row?.facts.map((f) => f.term)).toEqual(["This week's amount", "Spent", "Left", "Tag", "Made by"]);
+	});
+
+	it("a closed envelope can be reopened while something is left, and says why not when nothing is", () => {
+		const closed = envelopeRow(record({ closedOn: d("2026-11-02") }), TODAY);
+		expect(closed).toMatchObject({ canReopen: true, canClose: false, canEdit: true, reason: "" });
+		const spent = envelopeRow(record({ closedOn: d("2026-11-02"), leftCents: 0 }), TODAY);
+		expect(spent).toMatchObject({ canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
+	});
+});
+
+describe("isUsedUp and reopenCheck (MR-133)", () => {
+	it("is used up exactly when core's shouldAutoClose says so", () => {
+		const envelope = (closedOn?: string, builtIn = false, weekly = false): Envelope => ({
+			id: "x",
+			name: "x",
+			tag: "x",
+			kind: "budget",
+			cadence: weekly
+				? { kind: "weekly", amounts: [] }
+				: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 100 },
+			private: false,
+			createdBy: "gomez",
+			builtIn,
+			...(closedOn === undefined ? {} : { closedOn: d(closedOn) }),
+		});
+		const summary = (left: number | undefined): EnvelopeSummary => ({
+			envelopeId: "x",
+			period: { start: d("2026-12-01"), end: d("2026-12-31") },
+			budget: 100,
+			spent: 0,
+			moved: 0,
+			left,
+			over: left !== undefined && left < 0,
+		});
+		const cases: [Envelope, number | undefined, Partial<EnvelopeRecord>][] = [
+			[envelope(), 1, { leftCents: 1 }],
+			[envelope(), 0, { leftCents: 0 }],
+			[envelope(), -5, { leftCents: -5 }],
+			[envelope(), undefined, { leftCents: null }],
+			[envelope("2026-12-02"), 0, { leftCents: 0, closedOn: d("2026-12-02") }],
+			[envelope(undefined, true, true), 0, { leftCents: 0, builtIn: true, cadence: "weekly" }],
+		];
+		for (const [env, left, over] of cases) {
+			expect(isUsedUp(record(over)), JSON.stringify(over)).toBe(shouldAutoClose(env, summary(left)));
+		}
+	});
+
+	it("reopen needs a closed, changeable envelope with something left", () => {
+		expect(reopenCheck(record({ closedOn: d("2026-11-02") }))).toEqual({ ok: true });
+		expect(reopenCheck(record()).ok).toBe(false);
+		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: null }))).toEqual({
+			ok: false,
+			message: NOTHING_LEFT_TO_REOPEN,
+		});
+		expect(reopenCheck(record({ closedOn: d("2026-11-02"), leftCents: -1 }))).toEqual({
+			ok: false,
+			message: NOTHING_LEFT_TO_REOPEN,
+		});
+		expect(reopenCheck(record({ closedOn: d("2026-11-02"), builtIn: true }))).toEqual({
+			ok: false,
+			message: WEEKLY_LOCKED,
+		});
+		expect(reopenCheck(record({ hidden: true, closedOn: d("2026-11-02") }))).toEqual({
+			ok: false,
+			message: "Only Gomez can change a private envelope.",
+		});
+	});
+});
+
+describe("envelopeFormCheck (MR-131)", () => {
+	const good: EnvelopeFormInput = {
+		name: "Family reunion",
+		tag: "reunion",
+		kind: "budget",
+		start: "2026-12-10",
+		end: "2026-12-20",
+		amountText: "$500",
+		private: false,
+	};
+	const facts = { today: TODAY, taken: [] as readonly TakenTag[] };
+	const bad = (
+		input: Partial<EnvelopeFormInput>,
+		over: Partial<typeof facts> & { current?: EnvelopeRecord } = {},
+	) => {
+		const check = envelopeFormCheck({ ...facts, ...over }, { ...good, ...input });
+		if (check.ok) throw new Error("expected a refusal");
+		return check;
+	};
+
+	it("a good form is the request to send, with the tag and name tidied", () => {
+		expect(envelopeFormCheck(facts, { ...good, name: "  Family reunion ", tag: " #reunion " })).toEqual({
+			ok: true,
+			request: {
+				name: "Family reunion",
+				tag: "reunion",
+				kind: "budget",
+				start: "2026-12-10",
+				end: "2026-12-20",
+				cents: 50_000,
+				private: false,
+			},
+			warnings: [],
+		});
+	});
+
+	it("a fund and a private envelope are fine", () => {
+		const check = envelopeFormCheck(facts, { ...good, kind: "fund", private: true });
+		expect(check).toMatchObject({ ok: true, request: { kind: "fund", private: true } });
+	});
+
+	it("a name is needed and has a longest length", () => {
+		expect(bad({ name: "  " }).errors.name).toBe("Enter a name.");
+		expect(envelopeFormCheck(facts, { ...good, name: "n".repeat(ENVELOPE_MAX_NAME) }).ok).toBe(true);
+		expect(bad({ name: "n".repeat(ENVELOPE_MAX_NAME + 1) }).errors.name).toBe(
+			"Keep the name to 60 characters or fewer.",
+		);
+	});
+
+	it("a tag is needed, letters only, short, and not taken", () => {
+		expect(bad({ tag: "" }).errors.tag).toMatch(/^Enter a tag/);
+		expect(bad({ tag: "#" }).errors.tag).toMatch(/^Enter a tag/);
+		for (const tag of ["2027", "gift2", "two words", "-x", "a.b", "é"]) {
+			expect(bad({ tag }).errors.tag, tag).toBe(
+				"Use letters only (a dash or underscore is fine), starting with a letter.",
+			);
+		}
+		expect(envelopeFormCheck(facts, { ...good, tag: "a-b_c" }).ok).toBe(true);
+		expect(envelopeFormCheck(facts, { ...good, tag: "t".repeat(ENVELOPE_MAX_TAG) }).ok).toBe(true);
+		expect(bad({ tag: "t".repeat(ENVELOPE_MAX_TAG + 1) }).errors.tag).toBe(
+			"Keep the tag to 24 characters or fewer.",
+		);
+	});
+
+	it("names the envelope that has the tag, or says nothing of one it may not name", () => {
+		const taken: readonly TakenTag[] = [
+			{ tag: "Fest-er", by: "Uncle Fester's gift" },
+			{ tag: "hidden" },
+			{ tag: "none", word: true },
+		];
+		expect(bad({ tag: "FESTER" }, { taken }).errors.tag).toBe(
+			`"Uncle Fester's gift" already uses that tag. Pick another.`,
+		);
+		expect(bad({ tag: "hid_den" }, { taken }).errors.tag).toBe("That tag is already taken. Pick another.");
+		expect(bad({ tag: "none" }, { taken }).errors.tag).toBe(
+			"A note already gives that word a meaning. Pick another.",
+		);
+		expect(envelopeFormCheck({ ...facts, taken }, good).ok).toBe(true);
+	});
+
+	it("the kind is budget or fund", () => {
+		expect(bad({ kind: "" }).errors.kind).toBe("Pick budget or fund.");
+		expect(bad({ kind: "gift" }).errors.kind).toBe("Pick budget or fund.");
+	});
+
+	it("the days are real, and the last day is not before the first", () => {
+		expect(bad({ start: "" }).errors.start).toBe("Pick the first day.");
+		expect(bad({ start: "2026-02-30" }).errors.start).toBe("Pick a real day.");
+		expect(bad({ end: "" }).errors.end).toBe("Pick the last day.");
+		expect(bad({ end: "soon" }).errors.end).toBe("Pick a real day.");
+		expect(bad({ end: "2026-12-09" }).errors.end).toBe("The last day can't be before the first day.");
+		expect(envelopeFormCheck(facts, { ...good, end: "2026-12-10" }).ok).toBe(true);
+		// A bad first day doesn't also blame the last day.
+		expect(bad({ start: "", end: "2026-12-09" }).errors.end).toBeUndefined();
+	});
+
+	it("the total is whole cents, more than $0 and not over the cap", () => {
+		expect(bad({ amountText: "" }).errors.amount).toBe("Enter an amount in dollars and cents, like 12.50.");
+		expect(bad({ amountText: "ten" }).errors.amount).toBe(
+			"Enter an amount in dollars and cents, like 12.50.",
+		);
+		expect(bad({ amountText: "0" }).errors.amount).toBe("Enter a total more than $0.");
+		expect(bad({ amountText: "0.00" }).errors.amount).toBe("Enter a total more than $0.");
+		expect(bad({ amountText: String(ENVELOPE_MAX_CENTS / 100 + 0.01) }).errors.amount).toBe(
+			"Keep the total to $1,000,000.00 or less.",
+		);
+		expect(envelopeFormCheck(facts, { ...good, amountText: "0.01" })).toMatchObject({
+			request: { cents: 1 },
+		});
+		expect(envelopeFormCheck(facts, { ...good, amountText: "1,000,000" })).toMatchObject({
+			request: { cents: ENVELOPE_MAX_CENTS },
+		});
+		expect(envelopeFormCheck(facts, { ...good, amountText: "12.5" })).toMatchObject({
+			request: { cents: 1_250 },
+		});
+	});
+
+	it("every mistake sits on its field and the first is in the form's order", () => {
+		const all = bad({ name: "", tag: "", kind: "x", start: "", end: "", amountText: "" });
+		expect(Object.keys(all.errors).sort()).toEqual(["amount", "end", "kind", "name", "start", "tag"]);
+		expect(all.first).toBe("name");
+		expect(bad({ tag: "", amountText: "" }).first).toBe("tag");
+		expect(bad({ kind: "x", amountText: "" }).first).toBe("kind");
+		expect(bad({ end: "", amountText: "" }).first).toBe("end");
+		expect(bad({ start: "", end: "" }).first).toBe("start");
+		expect(bad({ amountText: "" }).first).toBe("amount");
+	});
+
+	describe("editing", () => {
+		const current = record();
+		const edit = { ...good, id: "reunion" };
+
+		it("keeps the id, and the tag may not change", () => {
+			const check = envelopeFormCheck({ ...facts, current }, edit);
+			expect(check).toMatchObject({ ok: true, request: { id: "reunion", tag: "reunion" } });
+			const changed = bad({ ...edit, tag: "other" }, { current });
+			expect(changed.errors.tag).toBe(
+				"The tag can't change once the envelope is made. Notes already use it.",
+			);
+		});
+
+		it("a taken tag doesn't matter to an edit (the tag stays)", () => {
+			const taken: readonly TakenTag[] = [{ tag: "reunion", by: "Family reunion" }];
+			expect(envelopeFormCheck({ ...facts, taken, current }, edit).ok).toBe(true);
+		});
+
+		it("only the maker changes whether it is private", () => {
+			const theirs = record({ mine: false, madeBy: "Morticia" });
+			expect(bad({ ...edit, private: true }, { current: theirs }).errors.private).toBe(
+				"Only Morticia can change whether this envelope is private.",
+			);
+			expect(envelopeFormCheck({ ...facts, current: theirs }, edit).ok).toBe(true);
+			expect(envelopeFormCheck({ ...facts, current }, { ...edit, private: true }).ok).toBe(true);
+			const wasPrivate = record({ private: true, mine: false, madeBy: "Morticia" });
+			expect(bad({ ...edit, private: false }, { current: wasPrivate }).errors.private).toBeDefined();
+			expect(bad({ ...edit, private: false }, { current: wasPrivate }).first).toBe("private");
+		});
+
+		it("warns, without blocking, when the new total is under what is spent", () => {
+			const spent = record({ spentCents: 10_000 });
+			expect(envelopeFormCheck({ ...facts, current: spent }, { ...edit, amountText: "99.99" })).toMatchObject(
+				{
+					ok: true,
+					warnings: [
+						"$100.00 is already spent, which is more than this total. It will show as over and close by itself.",
+					],
+				},
+			);
+			expect(envelopeFormCheck({ ...facts, current: spent }, { ...edit, amountText: "100" })).toMatchObject({
+				ok: true,
+				warnings: [],
+			});
+		});
+	});
+});
+
+describe("small helpers", () => {
+	it("amountText never goes through a float", () => {
+		expect(amountText(0)).toBe("0.00");
+		expect(amountText(5)).toBe("0.05");
+		expect(amountText(12_500)).toBe("125.00");
+		expect(amountText(ENVELOPE_MAX_CENTS)).toBe("1000000.00");
+	});
+
+	it("envelopeDay writes the year", () => {
+		expect(envelopeDay(d("2027-01-05"))).toBe("Jan 5, 2027");
+		expect(envelopeDay(d("2026-12-31"))).toBe("Dec 31, 2026");
+	});
+
+	it("suggests a tag from the letters of a name, at most as long as a tag may be", () => {
+		expect(suggestEnvelopeTag("Family reunion")).toBe("familyreunion");
+		expect(suggestEnvelopeTag("Christmas 2027!")).toBe("christmas");
+		expect(suggestEnvelopeTag("1234")).toBe("");
+		expect(suggestEnvelopeTag("x".repeat(40))).toHaveLength(ENVELOPE_MAX_TAG);
+	});
+
+	it("a blank form starts today with budget; an envelope's form holds its values", () => {
+		expect(blankEnvelopeForm(TODAY)).toEqual({
+			name: "",
+			tag: "",
+			kind: "budget",
+			start: "2026-12-03",
+			end: "",
+			amountText: "",
+			private: false,
+		});
+		expect(formFromRecord(record({ kind: "fund", private: true }))).toEqual({
+			id: "reunion",
+			name: "Family reunion",
+			tag: "reunion",
+			kind: "fund",
+			start: "2026-12-10",
+			end: "2026-12-20",
+			amountText: "500.00",
+			private: true,
+		});
+		expect(
+			formFromRecord(
+				record({ name: null, tag: null, kind: null, start: null, end: null, amountCents: null }),
+			),
+		).toMatchObject({
+			name: "",
+			tag: "",
+			kind: "budget",
+			start: "",
+			end: "",
+			amountText: "",
+		});
+	});
+});

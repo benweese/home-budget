@@ -1,0 +1,144 @@
+/**
+ * The Envelopes page on the wire (MR-130 to MR-133): the snapshot the page reads, the write requests (save, close, reopen) and
+ * what they answer. A refused save carries the same per-field words as `envelopeFormCheck`, because the Worker runs that check
+ * again on its own rows; a refusal, a stale save and "not yours" are answers, not errors.
+ */
+
+import { z } from "zod";
+import type {
+	EditorKind,
+	EnvelopeFormField,
+	EnvelopeRecord,
+	EnvelopeSaveRequest,
+	EnvelopesSnapshot,
+	TakenTag,
+} from "./envelopes-page.ts";
+import { ENVELOPE_MAX_CENTS, ENVELOPE_MAX_NAME, ENVELOPE_MAX_TAG } from "./envelopes-page.ts";
+import { isIsoDate, type IsoDate } from "./dates.ts";
+
+// See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
+z.config({ jitless: true });
+
+const opt = z.exactOptional;
+// Not imported from wire.ts, which re-exports this file: the import cycle would read it before it exists.
+const isoDateSchema: z.ZodType<IsoDate> = z.string().refine(isIsoDate, { error: "Not a YYYY-MM-DD day." });
+const kindSchema: z.ZodType<EditorKind> = z.enum(["budget", "fund"]);
+const nullable = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
+
+const recordSchema: z.ZodType<EnvelopeRecord> = z.object({
+	id: z.string(),
+	hidden: z.boolean(),
+	name: nullable(z.string()),
+	tag: nullable(z.string()),
+	kind: nullable(kindSchema),
+	builtIn: z.boolean(),
+	cadence: z.enum(["weekly", "custom"]),
+	start: nullable(isoDateSchema),
+	end: nullable(isoDateSchema),
+	amountCents: nullable(z.number().int()),
+	spentCents: z.number().int(),
+	leftCents: nullable(z.number().int()),
+	closedOn: nullable(isoDateSchema),
+	private: z.boolean(),
+	mine: z.boolean(),
+	madeBy: z.string(),
+	version: z.number().int().min(0),
+});
+
+const takenSchema: z.ZodType<TakenTag> = z.object({
+	tag: z.string(),
+	by: opt(z.string()),
+	word: opt(z.literal(true)),
+});
+
+export const envelopesSnapshotSchema: z.ZodType<EnvelopesSnapshot> = z.object({
+	today: isoDateSchema,
+	envelopes: z.array(recordSchema),
+	taken: z.array(takenSchema),
+});
+
+/** A save: the envelope's fields and the press's id, so a retry writes once. An edit also says which version it was read at. */
+export interface EnvelopeSaveBody extends EnvelopeSaveRequest {
+	readonly requestId: string;
+	/** The envelope's `version` when the form was opened; required with `id`, never sent for a new envelope. */
+	readonly version?: number;
+}
+
+export const envelopeSaveBodySchema: z.ZodType<EnvelopeSaveBody> = z
+	.object({
+		// A new envelope's id is made from this one (the Worker adds a prefix), and an id is at most 64 characters long.
+		requestId: z.string().min(1).max(54),
+		id: opt(z.string().min(1).max(100)),
+		version: opt(z.number().int().min(0)),
+		name: z.string().max(ENVELOPE_MAX_NAME * 2),
+		tag: z.string().max(ENVELOPE_MAX_TAG * 2),
+		kind: kindSchema,
+		start: isoDateSchema,
+		end: isoDateSchema,
+		cents: z.number().int().min(1).max(ENVELOPE_MAX_CENTS),
+		private: z.boolean(),
+	})
+	.strict()
+	.refine((body) => (body.id === undefined) === (body.version === undefined), {
+		error: "An edit names the envelope and the version it was read at; a new envelope names neither.",
+	});
+
+/** Closing or reopening: the press's id and the version the page was showing. */
+export interface EnvelopeChangeBody {
+	readonly requestId: string;
+	readonly version: number;
+}
+
+export const envelopeChangeBodySchema: z.ZodType<EnvelopeChangeBody> = z
+	.object({ requestId: z.string().min(1).max(100), version: z.number().int().min(0) })
+	.strict();
+
+const FIELDS = [
+	"name",
+	"tag",
+	"kind",
+	"start",
+	"end",
+	"amount",
+	"private",
+] as const satisfies readonly EnvelopeFormField[];
+
+export type EnvelopeSaveResult =
+	| { readonly kind: "saved"; readonly id: string }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<EnvelopeFormField, string>>>;
+			readonly first: EnvelopeFormField;
+	  }
+	/** The envelope isn't there any more. */
+	| { readonly kind: "gone"; readonly message: string }
+	/** It changed after the person opened the form. */
+	| { readonly kind: "stale"; readonly message: string }
+	/** Not for this person to change (a weekly envelope, or another person's private one). */
+	| { readonly kind: "blocked"; readonly message: string };
+
+export const envelopeSaveResultSchema: z.ZodType<EnvelopeSaveResult> = z.union([
+	z.object({ kind: z.literal("saved"), id: z.string() }),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(z.enum(FIELDS), z.string()),
+		first: z.enum(FIELDS),
+	}),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+	z.object({ kind: z.literal("stale"), message: z.string() }),
+	z.object({ kind: z.literal("blocked"), message: z.string() }),
+]);
+
+export type EnvelopeChangeResult =
+	| { readonly kind: "closed" | "reopened" }
+	| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string };
+
+export const envelopeChangeResultSchema: z.ZodType<EnvelopeChangeResult> = z.union([
+	z.object({ kind: z.enum(["closed", "reopened"]) }),
+	z.object({ kind: z.enum(["gone", "stale", "blocked"]), message: z.string() }),
+]);
+
+/** The words shared by the Worker and the mock. */
+export const ENVELOPE_GONE_WORDS = "That envelope is already gone. The list has been read again.";
+export const ENVELOPE_STALE_WORDS =
+	"That envelope changed since you opened it. The list has been read again.";
