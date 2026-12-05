@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Restyle and branding handoff</title>
+<style>
+:root{color-scheme:dark;--bg:#16181d;--s:#1e2128;--t:#efece6;--m:#9aa3ad;--b:#8b9cf4;--bd:#6b7280}
+body{margin:0;background:var(--bg);color:var(--t);font:100%/1.55 system-ui,sans-serif;padding:1rem min(1.25rem,5vw);max-width:62rem;margin-inline:auto}
+a{color:var(--b)}h1{font-size:1.75rem}h2{margin-top:2.25rem}code{background:var(--s);padding:.1rem .35rem;border-radius:.3rem}
+.card{background:var(--s);border:1px solid var(--bd);border-radius:.75rem;padding:1rem;margin:.75rem 0}
+.pair{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+.pair figure{margin:0}.pair img{width:100%;height:auto;border:1px solid var(--bd);border-radius:.5rem;background:#000}
+figcaption{color:var(--m);font-size:.9rem}table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:.4rem .6rem;border-top:1px solid #2c3039;vertical-align:top}
+.mermaid{background:var(--s);border-radius:.75rem;padding:.75rem}
+</style></head><body>
+<h1>Restyle and branding: handoff</h1>
+<p class="muted">Draft PRs only, nothing merged. All data is the fictional Addams household.</p>
+
+<h2>What got done</h2>
+<ul>
+<li>The Lynx Ledger prototype already used the app's tokens and font. What looked better was the <b>components and layout</b>: outlined cards, field rhythm, stacked envelope cards on a phone, tidy dashboard grouping. Those now match.</li>
+<li>The app and the public demo are dark only. There was never a light or match-device option in the app; nothing to remove. The landing prototype's Theme select was the only one, and the landing thread has been told to drop it.</li>
+<li>Branding: app renamed to Budget Bob (per the brand file), brand icons, favicon, manifest, header logo, and ready-to-upload logos for the Cloudflare Access login page.</li>
+</ul>
+
+<h2>PRs, in merge order</h2>
+<table><thead><tr><th>#</th><th>PR</th><th>What</th><th>Stack</th></tr></thead><tbody>
+<tr><td>1</td><td><a href="https://github.com/benweese/home-budget-e2e/pull/25">e2e #25</a></td><td>Name check accepts the old or the new app name</td><td>Merge before home-budget #113</td></tr>
+<tr><td>2</td><td><a href="https://github.com/benweese/home-budget/pull/110">home-budget #110</a></td><td>Shared look: outlined cards, field rhythm (hint under the input), page title sizes, radio pills</td><td>Base is main</td></tr>
+<tr><td>3</td><td><a href="https://github.com/benweese/home-budget/pull/115">#115</a></td><td>Dashboard restyle (adds the <code>surfaceInner</code> token)</td><td>Stacked on #110</td></tr>
+<tr><td>4</td><td><a href="https://github.com/benweese/home-budget/pull/116">#116</a></td><td>Can I spend this? layout, envelope cards stack on a phone, Recently added</td><td>Stacked on #110</td></tr>
+<tr><td>5</td><td><a href="https://github.com/benweese/home-budget/pull/113">#113</a></td><td>Budget Bob name, icons, header logo, Cloudflare Access logos</td><td>Base is main</td></tr>
+<tr><td>6</td><td>Private docs PR (link in the project thread)</td><td>Brand notes: where the files live (Markdown only)</td><td>Independent</td></tr>
+</tbody></table>
+<p>Stack depth is 2. After #110 merges, merge main into #115 and #116. Dry run: #115 and #116 (and #113) conflict only in the notes file <code>apps/web/CLAUDE.md</code>; code merges clean.</p>
+
+<div class="mermaid">
+flowchart LR
+ main((main)) --> P110["#110 shared look"]
+ P110 --> P115["#115 dashboard"]
+ P110 --> P116["#116 spend page"]
+ main --> P113["#113 brand"]
+ E25["e2e #25"] -.merge first.-> P113
+</div>
+
+<h2>Before and after</h2>
+<h3>Dashboard</h3>
+<div class="pair">
+<figure><img src="handoff-restyle/before-phone-dashboard.png" alt="Dashboard on a phone, before"><figcaption>Phone, before</figcaption></figure>
+<figure><img src="handoff-restyle/after2-phone-dashboard.png" alt="Dashboard on a phone, after"><figcaption>Phone, after (#115)</figcaption></figure>
+<figure><img src="handoff-restyle/before-desktop-dashboard.png" alt="Dashboard on desktop, before"><figcaption>Desktop, before</figcaption></figure>
+<figure><img src="handoff-restyle/after2-desktop-dashboard.png" alt="Dashboard on desktop, after"><figcaption>Desktop, after (#115)</figcaption></figure>
+</div>
+<h3>Can I spend this?</h3>
+<div class="pair">
+<figure><img src="handoff-restyle/before-phone-spend-ask.png" alt="Spend page phone, before"><figcaption>Phone, before</figcaption></figure>
+<figure><img src="handoff-restyle/after3-phone-spend-ask.png" alt="Spend page phone, after"><figcaption>Phone, after (#116)</figcaption></figure>
+<figure><img src="handoff-restyle/before-desktop-spend-ask.png" alt="Spend page desktop, before"><figcaption>Desktop, before</figcaption></figure>
+<figure><img src="handoff-restyle/after3-desktop-spend-ask.png" alt="Spend page desktop, after"><figcaption>Desktop, after (#116)</figcaption></figure>
+<figure><img src="handoff-restyle/c-phone-bad.png" alt="A No answer on a phone"><figcaption>A "No" answer, phone</figcaption></figure>
+<figure><img src="handoff-restyle/c-desktop-yes.png" alt="A Yes answer on desktop"><figcaption>A "Yes" answer, desktop</figcaption></figure>
+</div>
+<h3>Branding</h3>
+<div class="pair">
+<figure><img src="handoff-restyle/before-brand-header-phone.png" alt="Header before"><figcaption>Header, before</figcaption></figure>
+<figure><img src="handoff-restyle/after-brand-header-phone.png" alt="Header after, phone"><figcaption>Header, after, phone</figcaption></figure>
+<figure><img src="handoff-restyle/after-brand-header-desktop.png" alt="Header after, desktop"><figcaption>Header, after, desktop</figcaption></figure>
+<figure><img src="handoff-restyle/logo-access-logo-wide.png" alt="Wide Access logo"><figcaption>access-logo-wide.png (640x160)</figcaption></figure>
+<figure><img src="handoff-restyle/logo-access-logo-512.png" alt="Access logo 512"><figcaption>access-logo-512.png</figcaption></figure>
+<figure><img src="handoff-restyle/logo-access-logo-256.png" alt="Access logo 256"><figcaption>access-logo-256.png</figcaption></figure>
+</div>
+
+<h2>Try it yourself</h2>
+<div class="card"><pre><code>git fetch
+git checkout restyle/spend      # or restyle/dashboard, brand/bob-logo-icons
+npm ci &amp;&amp; npm run app:build &amp;&amp; npm run dev:worker   # or: npm run dev:web
+# open /dashboard?as=admin  and  /spend?as=member&amp;mock=tight</code></pre>
+<p>Click through the Menu, the Check form, an answer, Move money, and the envelopes toggle on a 390px window.</p></div>
+
+<h2>Assumptions</h2>
+<ul>
+<li>Brand file wins on the name: "Budget Bob". Revert is one constant in <code>apps/web/src/app-name.ts</code>.</li>
+<li>Hint text sits under the input (prototype) instead of above it; the ADR was amended.</li>
+<li>New token <code>surfaceInner</code> (#262a33) added in #115; the landing page added none.</li>
+<li>Choice controls keep a ring with a dot when chosen (as docs/accessibility.md says), not a solid fill.</li>
+<li>Dashboard desktop follows the prototype (Envelopes full row, Add a charge under it) instead of the old half-and-half.</li>
+</ul>
+
+<h2>Skipped or still open</h2>
+<ul>
+<li>No short screen recordings this run (the stills cover each state). Skipped to keep the run moving.</li>
+<li>Not checked on a real iPhone (Safari date input, Dynamic Type): deferred until go-live, as before.</li>
+<li>Cloudflare's docs state no logo size or format, so none is assumed; files are PNG 512, 256 and 640x160. The App Launcher tile needs an HTTPS link, so use it once the demo is public.</li>
+<li>Open question: bundle the Atkinson font into the app? It is named in the tokens but only the system fallback may load. Should the 378 KB 1024px icon stay in <code>public/</code>?</li>
+<li>The envelope heading's "Tue Dec 1 to Mon Dec 7" range from the prototype was not added (needs new data).</li>
+<li>The landing page lives in PR #114 (apps/landing); its CSS copies the Ledger look and will want the same tweaks later.</li>
+</ul>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+mermaid.initialize({startOnLoad:true,theme:"dark"});
+</script>
+</body></html>
