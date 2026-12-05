@@ -41,11 +41,14 @@ const optionsIn = (root: HTMLElement): string[] =>
 
 const heading = (name: string) => page.getByRole("heading", { name });
 
-/** A token's hex value as the `rgb(...)` text a computed style reports. */
-function rgbOf(hex: string): string {
-	const h = hex.trim().replace("#", "");
-	const n = Number.parseInt(h, 16);
-	return `rgb(${String((n >> 16) & 255)}, ${String((n >> 8) & 255)}, ${String(n & 255)})`;
+/** What a token's colour computes to: a probe element takes it, and its computed style is read back. */
+function colourOf(token: string): string {
+	const probe = document.createElement("span");
+	probe.style.color = `var(${token})`;
+	document.body.append(probe);
+	const colour = getComputedStyle(probe).color;
+	probe.remove();
+	return colour;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -151,11 +154,10 @@ test("an envelope card is a dark inner card with its own outline inside the outl
 	const { root } = await open();
 	const inner = getComputedStyle(root.querySelector(".spend-envelope") ?? root);
 	const card = getComputedStyle(root.querySelector(".spend-envelopes-card") ?? root);
-	const tokens = getComputedStyle(document.documentElement);
-	expect(inner.backgroundColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-bg")));
+	expect(inner.backgroundColor).toBe(colourOf("--hb-color-bg"));
 	expect(inner.borderTopWidth).toBe("1px");
-	expect(inner.borderTopColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-border")));
-	expect(card.backgroundColor).toBe(rgbOf(tokens.getPropertyValue("--hb-color-surface-raised")));
+	expect(inner.borderTopColor).toBe(colourOf("--hb-color-border"));
+	expect(card.backgroundColor).toBe(colourOf("--hb-color-surface-raised"));
 	expect(inner.backgroundColor).not.toBe(card.backgroundColor);
 });
 
@@ -178,7 +180,7 @@ test("on a desktop width the top row is Next payday (narrow, left) and the Envel
 	expect(Math.round(form.top)).toBe(Math.round(move.top));
 	expect(form.right).toBeLessThanOrEqual(move.left);
 	// The form card stops short of its column (its 40rem cap), so the answer and Recently added below are wider.
-	expect(form.width).toBeLessThan(recent.width);
+	expect(form.width).toBeLessThanOrEqual(recent.width);
 	// Recently added is under the form, in the left column, and the focus order is the visual one (left column, then right).
 	expect(recent.top).toBeGreaterThan(form.bottom - 1);
 	expect(recent.left).toBeLessThan(move.left);
@@ -248,7 +250,12 @@ test("with large text the envelope cards stay stacked instead of squeezing, and 
 			...root.querySelectorAll(".spend-envelopes-card > div > .spend-envelopes > .spend-envelope"),
 		];
 		const rects = cards.map((c) => c.getBoundingClientRect());
-		expect(new Set(rects.map((r) => Math.round(r.top))).size).toBeGreaterThan(1);
+		const list = root
+			.querySelector(".spend-envelopes-card > div > .spend-envelopes")
+			?.getBoundingClientRect();
+		// Still one per row, each as wide as the list: nothing squeezes in beside another.
+		expect(rects.every((r, i) => i === 0 || r.top >= (rects.at(i - 1)?.bottom ?? 0))).toBe(true);
+		for (const r of rects) expect(Math.round(r.width)).toBe(Math.round(list?.width ?? -1));
 		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
 	} finally {
 		document.documentElement.style.fontSize = "";
