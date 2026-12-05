@@ -3,11 +3,11 @@
 A one-time tool that reads a download of the old spreadsheet and fills the **local** database with its history, then
 proves nothing was lost on the way and shows what the app's reconcile would have done with the same bank lines.
 
-::: danger Never run on a real download
-This tool has only ever been run on the fictional download that the fixture command builds (the Addams
-household). It has **not** been run on a real spreadsheet. The layout rules below came from reading the
-spreadsheet's structure, not from running against its data, so expect surprises on the first real run: that is what
-the review list, the check and the dry-run flag are for. Read the output before you trust any of it.
+::: warning First real run
+This tool was written and tested on the fictional download that the fixture command builds (the Addams household).
+Its first run on a real spreadsheet was on 5 December 2026, and the check passed. The layout rules below still came from
+reading the spreadsheet's structure, so the review list, the check and the dry-run flag are what to trust, not this
+page: read the output before you trust any of it.
 :::
 
 ## What it does, and what it never does
@@ -19,7 +19,7 @@ the review list, the check and the dry-run flag are for. Read the output before 
 - **Keeps real files out of git.** The download, the household file and every report must live outside every
   repository (the script refuses a path inside one), and `.gitignore` also covers the usual names.
 - **Never writes to the spreadsheet, the bank or the live app.** The compare is a dry run. The local database is the
-  only target there is. How the local data would reach the live app is a later step: this import is not a go-live path.
+  only target there is. The import itself is not a go-live path: the checked local data reaches the real app only through the separate export below, which writes a file and prints commands for you to run.
 - **Never deletes.** A re-run archives the previous import's rows and writes new ones (ADR 0017), and refuses to do
   even that when it would set aside work done in the app since (see "Running it again").
 
@@ -193,6 +193,189 @@ built from, and the checks above) after it holds the database's write lock: if t
 is saved. If another program holds the database (`wrangler dev` does while it runs), the run waits a few seconds,
 then says to stop it and try again, without changing anything.
 
+## Loading it into the real app
+
+The import only ever writes the local database. Once its check says `PASS`, a second command turns that local data into
+one SQL file that **you** load into the real app's database, with your own `wrangler` commands. The tool never runs
+`wrangler`, never opens a connection and never reads a Cloudflare credential (a shell that has any set is refused, like
+for the import).
+
+::: warning Not yet run against a real Cloudflare account
+The export and its checks are tested on the fictional household and on a freshly migrated copy in memory. Wrangler's
+`--json` output shape, whether `d1 execute --file` stops cleanly when a statement fails, and Time Travel on this
+database are **unconfirmed** here (each is marked below). Tell Claude what the screen says at the first real step that
+differs.
+:::
+
+### What the export does
+
+- **Checks again, first.** It re-runs the one-time check on the rows as the local database holds them _now_ (it does not
+  trust an old report). Anything but `PASS` (or a database with no import in it) stops it, with the check's own words.
+- **Refuses what isn't the import's.** An active row whose id isn't `imp-…` in entries, recurring, aliases, cards,
+  accounts, envelope moves or money movements that isn't from the **latest** run (the demo seed, an older run that was
+  switched back on, or something made in the local app), a person with a demo login (`dev-…`), a local database that is behind this repository's migrations, or a table the export hasn't decided
+  about. Entries that were edited in the local app after the import are only _told_, not refused: the check already
+  proved the facts that matter, and the edit is your own.
+- **Loads the dump into a fresh copy first.** In memory, on a database that has only had the Worker's migrations
+  applied, foreign keys on, with the same guard triggers and checks the real database has. A row that wouldn't load, a
+  row that points at nothing, or a count that doesn't match stops it before anything is written.
+- **Writes three files** into a new `upload-<time>` folder inside your report folder (so outside every repository,
+  mode 0700, files 0600): `household-data.sql`, `manifest.json` and `counts.sql`. It never overwrites a folder.
+
+What goes up: people, settings, recurring items, envelopes, weekly amounts, envelope moves, entries and their parts,
+aliases, money movements, cards and accounts, in that order (parents before children), as one `INSERT` per line, data
+only (no schema, no migrations ledger, no transaction statements). Only **active** rows go
+of the tables an import re-run archives rows in (entries, recurring, aliases, cards, accounts, envelope moves, money
+movements, and the parts of active entries): an earlier run's rows are history, not data. People, settings, envelopes and
+weekly amounts have no run id and go as they are, so a leftover row there goes up too: the export can't tell it from yours.
+
+What stays out, on purpose:
+
+- **Every person's `access_subject`** goes up empty (so does any local login you attached for trying the app). You link
+  people in the real app yourself, after the load (below). The demo's `dev-…` logins are refused outright.
+- **The sealed SimpleFIN value** (it is sealed with the local key and means nothing there). Connect the bank under
+  Settings in the real app.
+- **The logs and job state** (`audit_log`, `pull_log`, `reconcile_runs`, `job_health`) and the **roll state**: they are
+  this computer's own history. The real app writes its own.
+
+Text with a semicolon, `--`, `/*` or a control character is written as hex (`CAST(X'…' AS TEXT)`), so a tool that splits
+a file on `;` or strips comments can't misread a bank memo.
+
+### Before the first load
+
+1. The real app exists and is deployed in **production** mode (`npm run config:generate -w @home-budget/worker -- --mode production`
+   writes `apps/worker/wrangler.generated.jsonc`; `deploy.md`). ✅ `grep '"name"' apps/worker/wrangler.generated.jsonc`
+   says `home-budget`, not `home-budget-demo`. Loading into the demo's database by mistake is the one wrong turn here.
+2. The check passes: `npm run import:run` ends `PASS`. Stop `wrangler dev` first (it holds the local database).
+3. The local database has every migration the repository has: `npm run db:migrate:local -w @home-budget/worker` says
+   nothing to apply. (The export refuses a local database that is behind.)
+
+### First load
+
+1. **Export.** From the repository root:
+
+   ```sh
+   npm run import:export
+   ```
+
+   ✅ It says the check passes and the dump loads into a freshly migrated copy, lists the rows per table, names the
+   folder, and prints eight numbered steps with your paths filled in. Run those, in order. They are explained here; the
+   printed ones are the ones to copy.
+
+2. **Migrate the real database first.** The dump writes every column the latest migrations add (the real database was
+   missing migration 0005, `entries.posted_on`, when this was written), and the "before" check in the next step fails
+   when the migrations differ:
+
+   ```sh
+   cd apps/worker
+   npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc
+   ```
+
+   ✅ It lists what it will apply and asks to confirm: **y**. Each ends with ✅. (`--remote` matters: without it you
+   change a throwaway local copy.)
+
+3. **Ask it what it holds, and check it is empty.** `counts.sql` only reads:
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --yes --json \
+     --file <folder>/counts.sql > <folder>/remote-before.json
+   cd ../.. && npm run import:verify-upload -- <folder>/manifest.json <folder>/remote-before.json --before
+   ```
+
+   ✅ `PASS: the real database is migrated and empty.` and the dump file's checksum is the one the export wrote. This
+   is also the safety net against the wrong database: the demo's database holds people and entries, so it is never
+   "empty". ❌ A
+   `DIFFERENT` line means the real database already holds rows: stop, and read "Repeat load" below. **Unconfirmed:**
+   that wrangler prints only JSON to the file with `--json` (the check skips lines before the first `[` or `{`, and
+   tells you plainly when it can't read the file). If it can't, or says it found no answers, run the questions in
+   `counts.sql` one at a time with `--command "<one statement>"` (and `--json`), or without `--json` and compare by eye
+   with `manifest.json`, and tell Claude what it printed. **Unconfirmed:** that a `--file` run with `--json` returns
+   every SELECT's rows.
+
+4. **Note the way back.** Time Travel keeps the database's history (30 days on the paid plan, 7 on free; see the
+   operations runbook). Write down the bookmark _before_ the load:
+
+   ```sh
+   cd apps/worker && npx wrangler d1 time-travel info DB -c wrangler.generated.jsonc
+   ```
+
+   ✅ It prints `The current bookmark is '…'`. Keep that line somewhere outside the repository.
+
+5. **Load it.** This is the command that changes the real database:
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --file <folder>/household-data.sql
+   ```
+
+   ✅ It asks you to confirm (**y**) and ends with a summary of the statements run. ❌ If it stops partway, **do not
+   run it again**: whether D1 undoes a half-run file is **unconfirmed**. Restore the bookmark from step 4 (below), then
+   start again from step 3.
+
+6. **Ask again and compare.**
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --yes --json \
+     --file <folder>/counts.sql > <folder>/remote-after.json
+   cd ../.. && npm run import:verify-upload -- <folder>/manifest.json <folder>/remote-after.json
+   ```
+
+   ✅ Every table says `ok`, the two money totals match, the migrations match, and the last line says `PASS`. The totals
+   (all entry amounts, all envelope parts) catch what a count can't, such as one changed amount. ❌ Any `DIFFERENT` or
+   `FAIL`: don't use the real app with this data. Restore the bookmark and tell Claude the line.
+
+7. **Link each person.** The dump leaves `access_subject` empty, so nobody can sign in yet. For each person, once, the
+   same way as the demo (step 12 in `deploy.md`; `<id>` is the person's id from `SELECT id, role FROM people`):
+
+   ```sh
+   npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc \
+     --command "UPDATE people SET access_subject = '<sub>' WHERE id = '<id>'"
+   ```
+
+   ✅ `1 row changed` each. Then sign in: ✅ the dashboard shows the household's own numbers. The Settings tab's
+   `reconcile_mode` is `dry-run` (the import never switches anything on): leave it there until you have compared a run
+   with the bank. Connect the bank under Settings.
+
+8. **Delete the files.** The folder holds your household's data in the clear:
+
+   ```sh
+   rm -r <folder>
+   ```
+
+   ✅ The folder is gone. (Keep nothing of it in a repository, a chat or a ticket.) The report folder's other files
+   are the import's own reports; they hold data too.
+
+### Repeat load, and the final load on switch day
+
+The real database refuses deletes (every table has a trigger for it) and the dump never drops anything, so **an
+occupied database can't be loaded again as it is**. To load a newer export (the Sheet changed, or the import was run
+again), put the database back to the moment before the first load, then do the first-load steps again from step 3:
+
+```sh
+cd apps/worker
+npx wrangler d1 time-travel restore DB --bookmark=<the bookmark from step 4> -c wrangler.generated.jsonc
+```
+
+✅ It says it will overwrite all data in the database and asks to confirm; afterwards it prints the bookmark that
+undoes the restore. (Wrangler documents this command; **not tried** on this database.) The bookmark is from _after_
+the migrations were applied, so the tables are still there.
+
+::: danger A restore throws away everything made in the real app since the bookmark
+Only repeat the load before anybody uses the real app. After that the real app is the source of truth and the import
+is over: don't restore over it. The final load on switch day is the same procedure as the first one, with a fresh
+bookmark, on a database nobody has used yet. If the real app has been used, ask first.
+:::
+
+### What the export checks, and what it can't
+
+- **Can:** that the data is the import that passed its check; that it loads, in order, into a database that has only had
+  the migrations; that the file you load is the file it wrote (size and sha256, rechecked by `import:verify-upload`);
+  that the real database ends with the same row counts, the same two money totals and the same migrations.
+- **Can't:** read anything on the real database itself except what you paste back in `remote-*.json`; know whether you
+  ran the load against the right database (check the name in step 1 of "Before the first load"); see rows the app made
+  on the real database before the load (the "before" check says so when there are any: counts differ).
+- Left to a person: the people's logins, the bank connection, the backup and Access setup (`deploy.md`, the
+  operations runbook).
+
 ## How it reads the download
 
 - **Month tabs** (named like "December 2026") are a grid with one column per day of the month, the day numbers in row
@@ -232,7 +415,7 @@ then says to stop it and try again, without changing anything.
   history on one side and a match on the other, never both.
 - **The bank's STATUS words:** `posted` and `pending` (any case) are read; any other word rejects that row, listed by
   row number, so nothing is dropped silently.
-- **Never run on a real download** (see the top of this page).
+- **Run on a real download once** (see the top of this page): what it found there is in the report, not in this page.
 - A yellow cell becomes "amount changed" without the earlier amount: the download keeps the new amount only.
 - Fill colours: plain colours, theme colours (looked up in the file's theme, with their tint) and indexed colours
   (the standard palette, or the file's own) are worked out to a colour, then read as plain, dark (cleared) or yellow

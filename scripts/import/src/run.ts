@@ -87,18 +87,18 @@ export const RECENT_MONTHS = 2;
 /** How many items to show per list on the screen; the report file has them all. */
 export const SCREEN_LIMIT = 25;
 
-const stampOf = (now: Date): string =>
+export const stampOf = (now: Date): string =>
 	now
 		.toISOString()
 		.replace(/[:.]/g, "-")
 		.replace(/-\d{3}Z$/, "Z");
 
-function writePrivate(file: string, lines: readonly string[]): void {
+export function writePrivate(file: string, lines: readonly string[]): void {
 	writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
 	chmodSync(file, 0o600);
 }
 
-interface Loaded {
+export interface Loaded {
 	readonly config: ImportConfig;
 	readonly reportDir: string;
 	readonly household: HouseholdFacts;
@@ -111,7 +111,7 @@ function fail(lines: readonly string[]): Outcome {
 }
 
 /** Reads the env file and the files it names, after the guards. Throws a plain sentence when something is wrong. */
-function load(ctx: Context, needBankLines: boolean): Loaded {
+export function load(ctx: Context, needBankLines: boolean): Loaded {
 	assertLocalOnly(ctx.argv, ctx.shellEnv);
 	const envFile = ctx.envFile ?? DEFAULT_ENV_FILE;
 	if (!existsSync(envFile)) {
@@ -159,7 +159,7 @@ function load(ctx: Context, needBankLines: boolean): Loaded {
 	return { config, reportDir, household, bankLines, notes };
 }
 
-function openLocal(ctx: Context, config: ImportConfig): DatabaseSync {
+export function openLocal(ctx: Context, config: ImportConfig): DatabaseSync {
 	const db = openDb(findLocalDb(ctx.repoRoot, config.dbFile), ctx.busyTimeoutMs);
 	const missing = missingTables(db);
 	if (missing.length > 0) {
@@ -172,11 +172,11 @@ function openLocal(ctx: Context, config: ImportConfig): DatabaseSync {
 }
 
 /** Reads the download (outside any database transaction: it is only a file). */
-function readDownload(loaded: Loaded): Workbook {
+export function readDownload(loaded: Loaded): Workbook {
 	return readWorkbook(readFileSync(loaded.config.importFile));
 }
 
-function planFrom(loaded: Loaded, workbook: Workbook, existing: ExistingFacts): ImportPlan {
+export function planFrom(loaded: Loaded, workbook: Workbook, existing: ExistingFacts): ImportPlan {
 	const asOf = loaded.config.asOf;
 	if (asOf !== undefined && !isIsoDate(asOf))
 		throw new Error("IMPORT_AS_OF in the env file must be a day written YYYY-MM-DD.");
