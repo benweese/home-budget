@@ -270,10 +270,11 @@ describe("the Worker's source", () => {
 	/**
 	 * The audit's finding, kept as a test: the only mentions of `console` in the Worker's code are the call in
 	 * `errors.ts`, which writes "Unhandled <error name>", and the backup job's one line in `bodies.ts`, which writes a
-	 * `BackupError`'s message (a fixed sentence per problem, never a key, row or table value). Any other use of the
+	 * `BackupError`'s message (a fixed sentence per problem, never a key, row or table value), and the health check's one
+	 * line there, which writes a `HealthError`'s message (our own sentences about what is late or failed, never a value). Any other use of the
 	 * identifier (a call, an alias, a destructure) must be added here on purpose, with a reason.
 	 */
-	test("uses the console identifier twice: the error's kind, and the backup's fixed sentence", () => {
+	test("uses the console identifier three times: the error's kind, the backup's fixed sentence and the health check's own sentences", () => {
 		const hits = Object.entries(sources).flatMap(([file, text]) =>
 			typeof text === "string"
 				? text
@@ -284,6 +285,7 @@ describe("the Worker's source", () => {
 		);
 		expect(hits).toEqual([
 			"api/errors.ts: console.error(`Unhandled ${error.name}`);",
+			"jobs/bodies.ts: if (error instanceof HealthError) console.error(`Job health: ${error.message}`);",
 			"jobs/bodies.ts: if (error instanceof BackupError) console.error(error.message);",
 		]);
 	});

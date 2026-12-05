@@ -251,8 +251,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 
 - One hourly Cron Trigger (UTC) calls the default export's `scheduled`; `runDueJobs(db, now)` reads `time_zone`,
   `reconcile_mode` and the optional `job_pull_hours` / `job_health_hour` / `backup_hour` Settings, asks core's `dueJobs`,
-  and runs what is due. The bodies (`bodies.ts`): the backup (below) and the bank pull (next section) are real; the health check is a stub that
-  only says what it would do. `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
+  and runs what is due. The bodies (`bodies.ts`): the backup (below), the bank pull (next section) and the health check (`jobs/health.ts`) are real. `runDueJobs(db, now, run, real)` runs stubs unless `real` names the job.
 - The record is the audit log (no new table): a `system` line per run, `table_name` `scheduled_job`, `record_id`
   `<job>@<slot>`; the newest per job (up to the current local slot, so future slots are ignored) is "last run". A slot is
   claimed with a conditional insert before it runs. A throwing body leaves `failed@<job>@<slot>` and the tick goes on. The
@@ -264,7 +263,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - The Cron Trigger (`0 * * * *`) is in the generated config for both modes and not in `wrangler.jsonc` (the drift test
   compares only the fixed parts); `wrangler dev --test-scheduled` fires it by hand.
 - `export default Object.assign(app, { scheduled })`: tests still call `app.request`; keep `AppType` on the plain app.
-- `scheduled` runs `liveBodies(env, db)` (the real backup and pull) and, once the tick is done, throws one error naming any failed jobs
+- `scheduled` runs `liveBodies(env, db)` (the real backup, pull and health check) and, once the tick is done, throws one error naming any failed jobs
   and their codes, so Workers Issues sees a failed invocation. `POST /api/dev/run-jobs` stays all stubs (never the bucket).
 
 ## The bank pull (`src/pull/`, `src/simplefin/client.ts`, `access.ts`; core `pull.ts`; `docs/hourly-jobs.md`, `docs/deploy.md` "Turn on the bank pull")
@@ -287,6 +286,13 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - **Ids:** the run is `run-<moment>`, a log line `pull-<moment>-<account row id>`, an added entry `bank-<moment>-<n>`; two pulls can't share a moment (the slot claim).
 - **Tests:** `test/pull/run.test.ts` (whole pull against the seeded D1 with a fake `fetch`: dry-run, live, repeat, roll state, every failure, the dispatcher, the mode switch), `test/pull/accounts.test.ts`,
   `test/simplefin/client.test.ts` (amounts, answers, windows, merge, status codes, size limit).
+
+## Job health (`src/jobs/health.ts`, `docs/hourly-jobs.md`)
+
+- Daily `job-health` body: reads `job_health`, checking's last good bank day, the mode and the audit log's `backup@…` (only action `run` counts, a stub's `would-run` is not a backup) and `failed@backup@…` lines.
+  `healthProblems` is pure (`HealthFacts` in, codes out); `runHealthCheck` loads the facts and throws a `HealthError` (code = the most serious problem) naming every problem in our own plain words. `bodies.ts` logs the sentences
+  (no ids, values or bank text) and rethrows, so it is a failed run and a failed invocation: that is the alert. It uses `api/job-health.ts`'s `jobStatus` for live freshness.
+- Tests that tick at later moments than the seed's December call `keepHealthFresh()` (`test/jobs/fresh-health.ts`), else the check rightly fails them.
 
 ## Nightly backup (`src/backup/`, `docs/ops-runbook.md`, ADR 0019)
 

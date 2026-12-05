@@ -7,7 +7,7 @@ with tests.
 ::: warning Built and tested, never seen firing on a real account
 The dispatcher and its record are built and tested. The **backup** body is real (it writes an encrypted copy of the
 database to R2: see the [runbook](./ops-runbook)). So is the **bank pull** (below): it has only talked to a fake bank in
-tests, never to a real SimpleFIN. The health check is still a stub that only writes down what it would do. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
+tests, never to a real SimpleFIN. So is the **job-health check** (below): it reads only and fails loudly. The Cron Trigger, one hourly cron `0 * * * *` (UTC), is in the
 generated config for both the demo and production, so a deploy starts it; it is not in the local `wrangler.jsonc`
 (`wrangler dev --test-scheduled` fires it by hand). It has not been seen firing on a real account.
 :::
@@ -85,7 +85,7 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
 - `packages/core/src/job-dispatch.ts`: `dueJobs`, the schedule checks and the Settings readers. Pure, with golden
   tests across New York, Los Angeles, Sydney, Kolkata and Lord Howe clock changes.
 - `apps/worker/src/jobs/`: `scheduled` (the Cron entry point, on the Worker's default export), `runDueJobs` (reads
-  Settings, runs what is due, records it) and `bodies.ts` (the stubs, and `liveBodies`: the real backup).
+  Settings, runs what is due, records it) and `bodies.ts` (the stubs, and `liveBodies`: the real backup, pull and health check).
 - `apps/worker/src/backup/`: the backup itself (names and retention, encryption, the dump, the job).
 - **The record is the audit log**, no new table: one system line per run, table `scheduled_job`, record id
   `<job>@<slot>`, details in the line. The newest line per job is what it last ran for. A slot is claimed with a
@@ -96,6 +96,27 @@ hours old. Older missed slots are never replayed: a pull is repeatable, so the n
   `stub: false`.
 - **A failure is also reported.** After the whole tick has run, `scheduled` throws one error naming the failed jobs and
   their codes (never a value), so the invocation counts as failed in Cloudflare's error monitoring and an alert can fire.
+
+## The job-health check
+
+Once a day (default 06:00) the `job-health` job looks at the bank data and the backup. It only reads. All is well: one line
+("Job health is fine: …"). Anything wrong: it logs one plain sentence per problem and throws, so the run is a
+`failed@job-health@<slot>` line in the audit log, the invocation fails (that is the alert: Workers Issues), and the hourly
+trigger's error names it. The audit line and that error carry the most serious problem's code; the log line holds every sentence. The codes, most serious first:
+
+| Code                       | Means                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `needs-relogin`            | The bank connection needs a new login in SimpleFIN Bridge.                                                                                       |
+| `pull-failed`              | The newest pull failed and none has worked since.                                                                                                |
+| `pull-stale` / `pull-late` | Live mode: no good live pull in over 36 / 26 hours, or checking's own bank day is too old. Dry-run: no good pull in over 26 hours (`pull-late`). |
+| `backup-failed`            | The newest failed backup try is newer than the last backup that worked.                                                                          |
+| `backup-late`              | The last backup that worked is over 26 hours old.                                                                                                |
+| `backup-missing`           | No backup has ever worked and the hourly jobs have run for over 26 hours.                                                                        |
+
+Mode `off` skips the bank checks, never the backup check. A stub's claim line (`would-run`) is not a backup: only a real
+run counts. A bad or missing `reconcile_mode` reads as `off` here (its `config-error` line is where that shows). A household that never connected SimpleFIN raises nothing in dry-run; in live mode a missing good pull is
+`pull-stale`. The rules are `src/jobs/health.ts` (`healthProblems`, pure); the freshness rules are the same ones the
+dashboard's bank-data line uses (`api/job-health.ts`).
 
 ## Trying it locally
 
@@ -120,7 +141,9 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
   one, up to six hours later.
 - **A pull is one batch of statements** (entries, audit lines, log lines). D1 counts those toward a Worker's limit on database queries;
   a first live pull that adds hundreds of entries is the heaviest case. Unconfirmed on the free plan: watch the first one.
-- The health body is a stub. Nothing alerts when the backup silently doesn't run (the trigger removed, the Worker
-  deleted): the job-health check that would notice is not built.
+- **The health check only alerts while the Worker runs.** If the trigger is removed or the Worker is deleted, nothing runs
+  to notice: the check can't see its own absence. Cloudflare's own Workers alerting on the trigger is the outside net.
+- **No email or text.** The alert is a failed invocation (Workers Issues, and `failed@job-health@<slot>` in the audit log).
+  Something that messages the owner directly is not built.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
 - The Settings page doesn't list the three new keys until it reads them; until then they are set as plain Settings rows.
