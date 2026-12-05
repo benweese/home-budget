@@ -26,6 +26,15 @@ export interface Cell {
 	readonly fontColor?: string;
 }
 
+/**
+ * True when a cell's note is really a comment thread. A spreadsheet writes a thread into the note slot as a
+ * placeholder line ("[Threaded comment]", "Your version of Excel allows you to read this threaded comment…") followed
+ * by every comment and reply. A thread holds other people's words (names, mentions with email addresses), so it is
+ * never an entry's note.
+ */
+export const isCommentThread = (note: string | undefined): boolean =>
+	note !== undefined && /^\s*\[threaded comment\]|read this threaded comment/i.test(note);
+
 /** A tab. Cells are sparse and keyed by {@link cellKey}; rows and columns count from 1. */
 export interface Sheet {
 	readonly name: string;

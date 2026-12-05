@@ -13,6 +13,7 @@
 import type { IsoDate } from "../dates.ts";
 import { formatMoney } from "../format.ts";
 import { monthDay, type MonthTab } from "./grid.ts";
+import { isBankFileEntry } from "./history.ts";
 import { unreadFillsSentence, type ImportPlan, type PlanEntry, type TabCount } from "./plan.ts";
 
 export interface DayDifference {
@@ -320,7 +321,7 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 	for (const m of plan.missingMonths) problems.push(`No tab for ${m}, ${plan.monthRangeNote}.`);
 	if (plan.monthTabs.length === 0)
 		problems.push("The file has no month tab that could be read, so no balance was checked.");
-	else if (plan.entries.length === 0) problems.push("No entries were loaded from the month tabs.");
+	else if (plan.entries.every(isBankFileEntry)) problems.push("No entries were loaded from the month tabs.");
 	for (const b of balances) {
 		if (b.notCompared !== undefined)
 			problems.push(
@@ -356,15 +357,19 @@ export function oneTimeCheck(plan: ImportPlan, database?: DatabaseCounts): Check
 		);
 	const databaseBalances = database
 		? plan.monthTabs.flatMap((t) => {
-				const rows: DayRow[] = database.entryRows.map((r) => {
+				// The balances belong to the Sheet's month tabs: entries the bank file added are not part of them.
+				const rows: DayRow[] = database.entryRows.flatMap((r) => {
 					const e = plan.entries.at(r.seq);
-					return {
-						date: r.date,
-						address: e?.address ?? `entry ${String(r.seq)}`,
-						cents: r.cents,
-						note: e?.note ?? "",
-						how: "in the database",
-					};
+					if (e !== undefined && isBankFileEntry(e)) return [];
+					return [
+						{
+							date: r.date,
+							address: e?.address ?? `entry ${String(r.seq)}`,
+							cents: r.cents,
+							note: e?.note ?? "",
+							how: "in the database",
+						},
+					];
 				});
 				const b = balanceCheck(t, plan, rows);
 				return b.compared > 0 ? [b] : [];
