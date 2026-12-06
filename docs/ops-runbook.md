@@ -296,19 +296,20 @@ of logs and chats. There is no household chat through it: the plan has no messag
 
    ✅ It prints "Sent." and the channel shows "Test message from Budget Bob". Then `unset DISCORD_WEBHOOK_URL`.
 
-4. Give it to the Worker, in `apps/worker`. The command asks you to paste the value and shows nothing as you do (use
-   `--name home-budget-demo` or the production name if that's how the other secrets were set):
+4. Give it to the Worker, in `apps/worker`. The command asks you to paste the value and shows nothing as you do. **The
+   real app's config is `wrangler.prod.generated.jsonc`; `wrangler.generated.jsonc` is the demo's.** Put the secret on the
+   real app (the demo is public files only and has no code to post anything, so it needs none):
 
    ```sh
-   npx wrangler secret put DISCORD_WEBHOOK_URL -c wrangler.generated.jsonc
+   npx wrangler secret put DISCORD_WEBHOOK_URL -c wrangler.prod.generated.jsonc
    ```
 
-5. Check. `npx wrangler secret list -c wrangler.generated.jsonc` names `DISCORD_WEBHOOK_URL`. ✅ At the next hourly tick that
+5. Check. `npx wrangler secret list -c wrangler.prod.generated.jsonc` names `DISCORD_WEBHOOK_URL`. ✅ At the next hourly tick that
    runs a job (the job-health check at 06:00 household time is the first fixed one), the channel gets its message.
 
 **If it stops.** A deleted webhook, a wrong token or a Discord outage makes the post fail quietly: the job itself is not
 affected, and nothing retries. If the channel goes silent while the dashboard's job-health line is fine, make a new webhook
-and repeat steps 3 to 4. To turn it off: `npx wrangler secret delete DISCORD_WEBHOOK_URL -c wrangler.generated.jsonc`, and
+and repeat steps 3 to 4. To turn it off: `npx wrangler secret delete DISCORD_WEBHOOK_URL -c wrangler.prod.generated.jsonc`, and
 delete the webhook in Discord. The secret is not in the nightly backup and is not needed to restore one.
 
 **Running it locally.** Put a throwaway webhook of your own in `apps/worker/.dev.vars` (git-ignored) as
