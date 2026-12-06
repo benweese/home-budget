@@ -57,6 +57,18 @@ describe("money text", () => {
 	});
 });
 
+describe("a line of nothing", () => {
+	it("is left out of the list: a zero amount is no charge", () => {
+		const zero = entry("2026-12-02", 0, {
+			note: "Zero line",
+			parts: [{ envelopeId: "groceries", cents: 500 }],
+		});
+		const view = charges(ledgerOf({ entries: [zero], envelopes: [groceries] }), "groceries");
+		expect(view.lines).toEqual([]);
+		expect(view.notCounted).toEqual([]);
+	});
+});
+
 describe("a weekly envelope's week", () => {
 	const lines = [
 		out("2026-12-01", 8_740, "groceries", "Graveside Grocer", { status: "posted" }),
@@ -386,6 +398,7 @@ describe("privacy", () => {
 		expect(view.makerName).toBe("Morticia");
 		expect(view.lines).toEqual([]);
 		expect(view.notCounted).toEqual([]);
+		expect(view.emptyText).toBe("");
 		expect(view.leftText).toBe("$480.00 left");
 		expect(JSON.stringify(view)).not.toContain("Surprise");
 	});
