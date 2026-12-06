@@ -1,4 +1,4 @@
-import { type BalanceChart as ChartData, type ChartStat } from "@home-budget/core";
+import type { BalanceChart as ChartData, ChartStat } from "@home-budget/core";
 import type { RefObject } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {

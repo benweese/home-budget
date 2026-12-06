@@ -486,6 +486,40 @@ test("showing the Money movements states moves no focus into them, though severa
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
+test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-money']");
+	const kinds = (selector: string) =>
+		[...(section?.querySelectorAll(selector) ?? [])].map((el) => visibleText(el));
+	expect(kinds(".hb-money--out").every((t) => t.includes("\u2212$"))).toBe(true);
+	expect(kinds(".hb-money--in").every((t) => !/[+\u2212-]/.test(t))).toBe(true);
+	expect(kinds(".hb-money--zero")).toEqual(["$0.00", "$0.00", "$0.00"]);
+	// Three surfaces (page, card, tile in a card), each with the five rows.
+	expect(section?.querySelectorAll(".gallery-money-rows")).toHaveLength(3);
+	expect(section?.querySelector(".gallery-money-inner")).not.toBeNull();
+});
+
+test("the dashboard states name the lender from Settings, or say family when there is none", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-dash']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const owed = (i: number) => states[i]?.querySelector(".dash-owed h2")?.textContent;
+	expect(owed(0)).toBe("Owed to Uncle Fester");
+	expect(owed(12)).toBe("Owed to family");
+	const owedMoney = states[12]?.querySelector(".dash-owed .hb-money--out");
+	expect(owedMoney && visibleText(owedMoney)).toBe("\u2212$13,000.00");
+	// More paid back than was owed: the lender owes the household, green with no sign (never a debt); paid off is neutral.
+	expect(owed(14)).toBe("Uncle Fester owes the household");
+	const credit = states[14]?.querySelector(".dash-owed .hb-money--in");
+	expect(credit && visibleText(credit)).toBe("$250.00");
+	expect(owed(15)).toBe("Family owes the household");
+	expect(owed(16)).toBe("Owed to Uncle Fester");
+	const paidOff = states[16]?.querySelector(".dash-owed .hb-money--zero");
+	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
+});
+
 /** The section ids drawn on a gallery (full, or one part). */
 const sectionIds = (root: HTMLElement) =>
 	[...root.querySelectorAll("main section.gallery-section, section.gallery-section")].map((el) =>
@@ -529,40 +563,6 @@ test("a part keeps every landmark name and id unique, as the whole gallery does"
 		render(null, root);
 		root.remove();
 	}
-});
-
-test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
-	const section = root.querySelector("section[aria-labelledby='g-money']");
-	const kinds = (selector: string) =>
-		[...(section?.querySelectorAll(selector) ?? [])].map((el) => visibleText(el));
-	expect(kinds(".hb-money--out").every((t) => t.includes("\u2212$"))).toBe(true);
-	expect(kinds(".hb-money--in").every((t) => !/[+\u2212-]/.test(t))).toBe(true);
-	expect(kinds(".hb-money--zero")).toEqual(["$0.00", "$0.00", "$0.00"]);
-	// Three surfaces (page, card, tile in a card), each with the five rows.
-	expect(section?.querySelectorAll(".gallery-money-rows")).toHaveLength(3);
-	expect(section?.querySelector(".gallery-money-inner")).not.toBeNull();
-});
-
-test("the dashboard states name the lender from Settings, or say family when there is none", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
-	const section = root.querySelector("section[aria-labelledby='g-dash']");
-	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
-	const owed = (i: number) => states[i]?.querySelector(".dash-owed h2")?.textContent;
-	expect(owed(0)).toBe("Owed to Uncle Fester");
-	expect(owed(12)).toBe("Owed to family");
-	const owedMoney = states[12]?.querySelector(".dash-owed .hb-money--out");
-	expect(owedMoney && visibleText(owedMoney)).toBe("\u2212$13,000.00");
-	// More paid back than was owed: the lender owes the household, green with no sign (never a debt); paid off is neutral.
-	expect(owed(14)).toBe("Uncle Fester owes the household");
-	const credit = states[14]?.querySelector(".dash-owed .hb-money--in");
-	expect(credit && visibleText(credit)).toBe("$250.00");
-	expect(owed(15)).toBe("Family owes the household");
-	expect(owed(16)).toBe("Owed to Uncle Fester");
-	const paidOff = states[16]?.querySelector(".dash-owed .hb-money--zero");
-	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
 });
 
 test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
