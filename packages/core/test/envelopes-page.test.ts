@@ -407,9 +407,18 @@ describe("envelopeFormCheck (MR-131)", () => {
 		});
 	});
 
-	it("a fund and a private envelope are fine", () => {
-		const check = envelopeFormCheck(facts, { ...good, kind: "fund", private: true });
-		expect(check).toMatchObject({ ok: true, request: { kind: "fund", private: true } });
+	it("a fund and a private budget are fine, a private fund is not", () => {
+		expect(envelopeFormCheck(facts, { ...good, kind: "fund", private: false })).toMatchObject({
+			ok: true,
+			request: { kind: "fund", private: false },
+		});
+		expect(envelopeFormCheck(facts, { ...good, kind: "budget", private: true })).toMatchObject({
+			ok: true,
+			request: { kind: "budget", private: true },
+		});
+		expect(bad({ kind: "fund", private: true }).errors.private).toBe(
+			"A fund can't be private. Everyone sees it.",
+		);
 	});
 
 	it("a name is needed and has a longest length", () => {
