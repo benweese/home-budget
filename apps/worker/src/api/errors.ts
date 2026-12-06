@@ -6,8 +6,12 @@
 
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { AppEnv } from "./env.ts";
+import { createThrottle, sendNotice } from "../notify/discord.ts";
 import { API_ROUTES } from "./access.ts";
+import { realNow } from "./clock.ts";
 
 export type ErrorCode =
 	| "invalid_request"
@@ -57,8 +61,37 @@ export class ApiError extends Error {
 	}
 }
 
+/** One crash alert per ten minutes per isolate: a page that fails on every request tells the channel once, not hundreds of times. */
+const crashAlertDue = createThrottle(10 * 60_000);
+
+/**
+ * Tells the Discord channel (if the `DISCORD_WEBHOOK_URL` secret is set) that a request crashed: the error's kind, the
+ * method (only a known one) and the route pattern (`/api/entries/:id/note`, never the real path or query). Runs after the answer
+ * (`waitUntil`), and does nothing where there is no execution context.
+ */
+function alertCrash(c: Context<AppEnv>, error: Error): void {
+	try {
+		const hook = c.env.DISCORD_WEBHOOK_URL;
+		if (hook === undefined) return;
+		const kind = /^[A-Za-z0-9_]{1,40}$/.test(error.name) ? error.name : "Error";
+		// A method is any token the caller chose: only the ones the API knows are repeated.
+		const method = ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(c.req.method) ? c.req.method : "?";
+		const ctx = c.executionCtx; // throws where there is none (a unit test calling the app directly): nothing sent
+		// The slot is taken only now that a post can really be made.
+		if (!crashAlertDue(realNow().getTime())) return;
+		ctx.waitUntil(
+			sendNotice(hook, {
+				level: "error",
+				text: `A request crashed: ${method} ${routePath(c, -1)} (${kind}). Alerts like this are sent at most once every ten minutes.`,
+			}),
+		);
+	} catch {
+		// An alert must never turn a 500 answer into something worse (no env, no execution context).
+	}
+}
+
 /** The handler for anything a route throws. Unexpected errors say nothing about their cause. */
-export function onError(error: Error, c: Context): Response {
+export function onError(error: Error, c: Context<AppEnv>): Response {
 	if (error instanceof ApiError) {
 		return c.json(errorBody(error.code, error.message, error.issues), error.status);
 	}
@@ -67,6 +100,7 @@ export function onError(error: Error, c: Context): Response {
 	}
 	// Only the error's kind is logged: its message can hold row values.
 	console.error(`Unhandled ${error.name}`);
+	alertCrash(c, error);
 	return c.json(errorBody("internal", "Something went wrong on our side. Try again in a moment."), 500);
 }
 

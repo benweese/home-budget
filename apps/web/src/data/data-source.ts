@@ -12,6 +12,8 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	IsoDate,
+	RecurringSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
@@ -24,6 +26,7 @@ import type {
 	LedgerSnapshot,
 	MoveRequest,
 	MoveResult,
+	MovementsSnapshot,
 	PartnerAddRequest,
 	PartnerSnapshot,
 	ReconcileAction,
@@ -35,6 +38,8 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	AliasApplyPreviewBody,
+	AliasApplyPreviewResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -44,7 +49,14 @@ import type {
 	EnvelopeSaveResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	MovementRemoveResult,
+	MovementSaveBody,
+	MovementSaveResult,
 	PartnerAddAnswer,
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
 	PullNowResult,
 	ReconcileActionResult,
 	SettingEditBody,
@@ -287,10 +299,36 @@ export interface DataSource {
 	 */
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
 	/**
+	 * The question before a save (admin only): how many earlier entries the alias would change ("Also apply to N earlier
+	 * entries?"), a few of them in words and what was left alone. Writes nothing. Hand the answer's `asOf` and `count` back
+	 * as the save's `apply` to say Yes. A form that isn't good comes back `refused`, a row that is gone `gone`.
+	 */
+	previewAliasApply(body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult>;
+	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
+	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
+	 * word it.
+	 */
+	recurringSnapshot(): Promise<RecurringSnapshot>;
+	/**
+	 * Saves one recurring item (admin only): a new item, or the one named by `id`. The server checks again on its own rows: a form that
+	 * isn't good comes back `refused` with core's per-field words, an item that changed since the page read it `stale`, one that is
+	 * no longer there `gone` (all answers, not errors). A new amount, schedule or paycheck flag on a running item ends the old row
+	 * the day before and starts a new one (`saved` with `change: "changed"`). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
+	/**
+	 * Ends one item on a day (admin only): the row stays, nothing after the day falls. `on: null` clears the last day instead
+	 * (the item has no end). `basis` is what the page last saw of it.
+	 */
+	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
+	/** Removes one item (admin only). It is archived, never deleted. `basis` is what the page last saw of it. */
+	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
 	/**
 	 * Everything the Settings editor reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every
 	 * key the app reads with its rows, the value in force today, what is scheduled, the history. The admin's phone number
@@ -341,6 +379,23 @@ export interface DataSource {
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Everything the Money movements page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
+	 * active rows, everyone an allowance may be for, the aliases (to warn about shared words), the bank's words and some recent
+	 * lines. Plain JSON; core's `movementsPage`, `movementCatches` and `movementTryLine` word it.
+	 */
+	movementsSnapshot(): Promise<MovementsSnapshot>;
+	/**
+	 * Saves one money movement (admin only): a new row, or the row named by `id`. The server checks the fields again on its own
+	 * rows: a form that isn't good comes back as `refused` with the same per-field words as core's `movementFormCheck`, and a row
+	 * that is no longer there as `gone` (both are answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveMovement(body: MovementSaveBody): Promise<MovementSaveResult>;
+	/**
+	 * Removes one money movement (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is
+	 * no longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

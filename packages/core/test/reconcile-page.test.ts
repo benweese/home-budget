@@ -236,7 +236,7 @@ describe("the last run", () => {
 		expect(words(1_250)).toBe("The bank is $12.50 higher than the record.");
 		expect(words(-5)).toBe("The bank is $0.05 lower than the record.");
 		expect(words(0)).toBe("The bank's balance and the record match.");
-		expect(words(null)).toBe("The balance check couldn't run.");
+		expect(words(null)).toBe("The balance check isn't turned on yet.");
 	});
 
 	it("shows the time on the household's clock, yesterday and older days by name", () => {

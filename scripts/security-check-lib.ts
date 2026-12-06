@@ -402,7 +402,9 @@ function nowCheck(answer: Answer): CheckResult {
 function corsCheck(answers: readonly Answer[], origined: readonly Answer[], why: string): CheckResult {
 	const name =
 		"Access-Control-Allow-Origin is never *, null or the caller's origin (Allow-Credentials not checked)";
-	for (const answer of answers) {
+	// Access's own login redirect carries no data and is not the Worker's setting: Access may add a header of its
+	// own to it (it has been seen echoing the caller's origin). Only the Worker's answers are judged.
+	for (const answer of answers.filter((a) => a.kind !== "access")) {
 		const value = answer.headers?.get("access-control-allow-origin") ?? null;
 		if (value === "*" || value === "null" || value === OTHER_ORIGIN) {
 			return {

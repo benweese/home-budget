@@ -98,8 +98,10 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(5);
-	expect(count("g-aliases")).toBe(28);
+	expect(count("g-aliases")).toBe(35);
+	expect(count("g-recurring")).toBe(32);
 	expect(count("g-envelopes-page")).toBe(35);
+	expect(count("g-movements")).toBe(27);
 	expect(count("g-values")).toBe(36);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
@@ -259,6 +261,21 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// The question and what follows it.
+	for (const words of [
+		"Also apply to 3 earlier entries?",
+		"Also apply to 200 earlier entries?",
+		"Also apply to 60 earlier entries?",
+		"Yes, apply to 3",
+		"No, save only the alias",
+		"Back to the form",
+		"Not now",
+		"Saving and applying…",
+		"2 applied, 1 changed meanwhile and was skipped.",
+		"Apply the rest (60 more)",
+	]) {
+		expect(text, words).toContain(words);
+	}
 	expect(text).toContain("It stops matching bank lines.");
 	expect(text).toContain("The list may be out of date");
 });
@@ -325,5 +342,37 @@ test("showing the Settings editor states moves no focus into them, though severa
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-values']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Money movements states show every kind of catch and every answer of Try a bank line, each in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-movements']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"Becomes Savings out.",
+		"Another money movement wins: Mortgage payback",
+		"These words fit, but this row has no kind for money going out.",
+		"already uses these words and gives Acorn Bakery.",
+		"Mortgage payback, from the words",
+		"fits too, and the money movement wins.",
+		"so an alias names it: Maple Market.",
+		"No money movement fits money coming in.",
+		"Paste a bank line to see what the money movements make of it.",
+		"Needs fixing",
+		"No money movements yet",
+		"Only an allowance is for a person.",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	expect(text).toContain("It stops matching lines.");
+	expect(text).toContain("the list may be out of date");
+});
+
+test("showing the Money movements states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });

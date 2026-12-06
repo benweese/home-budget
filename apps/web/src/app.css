@@ -243,6 +243,10 @@ body {
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
 }
+/* A section's title may hold a long word ("movements"): at the largest text it breaks rather than scrolls the page sideways. */
+.gallery-section > h2 {
+	overflow-wrap: anywhere;
+}
 /* An open menu's list is drawn over what follows it: leave it room in the gallery. */
 .gallery-menu-room {
 	min-height: 12rem;

@@ -58,6 +58,8 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/envelopes",
 		"/reconcile",
 		"/aliases",
+		"/recurring",
+		"/money-movements",
 		"/account",
 		"/settings",
 	]);
@@ -95,6 +97,8 @@ test("only the admin is offered Reconcile, Aliases and Settings, and Reconcile i
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
+		["/recurring", "admin"],
+		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
@@ -131,8 +135,19 @@ test("desktop, admin: the menu bar lists Dashboard, Can I spend this?, The Lynx 
 		"Envelopes",
 		"Reconcile",
 		"Aliases",
+		"Recurring",
+		"Money movements",
 	]);
-	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null, null, null]);
+	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
+		null,
+		"page",
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
 		"/spend?as=admin",
@@ -140,6 +155,8 @@ test("desktop, admin: the menu bar lists Dashboard, Can I spend this?, The Lynx 
 		"/envelopes?as=admin",
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
+		"/recurring?as=admin",
+		"/money-movements?as=admin",
 	]);
 });
 
@@ -178,6 +195,8 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		"page",
 		null,
+		null,
+		null,
 	]);
 });
 
@@ -212,15 +231,26 @@ test("phone, admin: the hamburger leaves out Reconcile (a desktop page) but has 
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Recurring",
+		"Money movements",
 	]);
 	// One list: no second row of the same links, and the menu bar is not in the page at all.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(5);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(7);
 	expect(root.querySelector(".site-menubar")).toBeNull();
 	await page.viewport(1280, 900);
 	// Widened, the same navigation becomes the menu bar, with Reconcile.
 	await expect
 		.poll(() => visibleNavLinks(root).map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Reconcile", "Aliases"]);
+		.toEqual([
+			"Dashboard",
+			"Can I spend this?",
+			"The Lynx Ledger",
+			"Envelopes",
+			"Reconcile",
+			"Aliases",
+			"Recurring",
+			"Money movements",
+		]);
 	expect(root.querySelector('nav[aria-label="Switch page"] details')).toBeNull();
 });
 
@@ -234,6 +264,8 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Recurring",
+		"Money movements",
 	]);
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
@@ -260,7 +292,7 @@ test("keyboard, desktop: Tab walks the menu bar's links, Enter on Reconcile open
 	if (!(first instanceof HTMLElement)) throw new Error("no menu bar");
 	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
-	for (let i = 0; i < 5; i++) {
+	for (let i = 0; i < 7; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -271,8 +303,10 @@ test("keyboard, desktop: Tab walks the menu bar's links, Enter on Reconcile open
 		"Envelopes",
 		"Reconcile",
 		"Aliases",
+		"Recurring",
+		"Money movements",
 	]);
-	await userEvent.tab({ shift: true });
+	for (let i = 0; i < 3; i++) await userEvent.tab({ shift: true });
 	expect(document.activeElement?.textContent).toBe("Reconcile");
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => location.pathname).toBe("/reconcile");

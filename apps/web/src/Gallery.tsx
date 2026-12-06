@@ -27,9 +27,11 @@ import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { recurringStates } from "./gallery-recurring.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
+import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
@@ -1265,6 +1267,22 @@ export function Gallery() {
 				))}
 			</section>
 
+			<section class="gallery-section" aria-labelledby="g-recurring">
+				<h2 id="g-recurring">Recurring items page states</h2>
+				<p>
+					The list (with ended items shown, none yet, rows that need fixing, a filter, none shown), the add
+					and edit form (nothing typed, every field wrong, a new amount that ends the old row and starts a new
+					one, a name-only change, an item that has not begun, entries already placed), a save on its way,
+					after saving, a refusal, the End box, Remove asking first, after removing, an item that changed
+					first or is already gone, a call that failed, a list that may be out of date, loading and an error.
+				</p>
+				{recurringStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
 			<section class="gallery-section" aria-labelledby="g-values">
 				<h2 id="g-values">Settings editor states</h2>
 				<p>
@@ -1292,6 +1310,22 @@ export function Gallery() {
 					asking first, a call that failed, a list that may be out of date, loading and an error.
 				</p>
 				{envelopeEditorStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-movements">
+				<h2 id="g-movements">Money movements page states</h2>
+				<p>
+					The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
+					(nothing typed, every field wrong, an allowance for a person, what its words would catch, an alias
+					using the same words, another money movement winning, the words fitting the other way), a save on
+					its way, after saving, a refusal, Remove asking first, after removing, a row already gone, a call
+					that failed, a list that may be out of date, every answer of Try a bank line, loading and an error.
+				</p>
+				{movementsStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>

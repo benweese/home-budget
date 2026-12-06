@@ -10,3 +10,5 @@ export * from "./settings.ts";
 export * from "./envelopes.ts";
 export * from "./ledger.ts";
 export * from "./follow-today.ts";
+export * from "./recurring.ts";
+export * from "./movements.ts";

@@ -8,16 +8,30 @@ import {
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
+	aliasApplyPreviewBodySchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	recurringEndBodySchema,
+	recurringEndResultSchema,
+	recurringRemoveBodySchema,
+	recurringRemoveResultSchema,
+	recurringSaveBodySchema,
+	recurringSaveResultSchema,
+	recurringSnapshotSchema,
 	envelopeChangeBodySchema,
 	envelopeChangeResultSchema,
 	envelopeSaveBodySchema,
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
+	movementRemoveBodySchema,
+	movementRemoveResultSchema,
+	movementSaveBodySchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -45,7 +59,9 @@ import {
 } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
+	recurringSnapshot,
 	envelopesSnapshot,
+	movementsSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -401,6 +417,56 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
 	});
 
+	it("takes an apply on a save, and refuses a bad one", () => {
+		const body = { requestId: "r1", match: "Cobweb", merchant: "Cobweb Box", cardPayment: false, notes: "" };
+		const apply = { asOf: "2026-12-03T15:00:00.000Z", count: 3 };
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 0 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 201 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 200 } }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 1.5 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, asOf: "" } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, extra: 1 } }).success).toBe(false);
+		const applied = {
+			applied: 2,
+			skipped: 1,
+			rest: 0,
+			words: "2 applied, 1 changed meanwhile and was skipped.",
+		};
+		expect(aliasSaveResultSchema.safeParse({ kind: "saved", id: "alias-9", applied }).success).toBe(true);
+		expect(
+			aliasSaveResultSchema.safeParse({ kind: "saved", id: "alias-9", applied: { ...applied, rest: -1 } })
+				.success,
+		).toBe(false);
+	});
+
+	it("takes a preview of the question and reads its three answers", () => {
+		const body = { match: "Cobweb", merchant: "Cobweb Box", cardPayment: false, notes: "" };
+		expect(aliasApplyPreviewBodySchema.safeParse(body).success).toBe(true);
+		expect(aliasApplyPreviewBodySchema.safeParse({ ...body, id: "alias-1", again: true }).success).toBe(true);
+		expect(aliasApplyPreviewBodySchema.safeParse({ ...body, requestId: "r1" }).success).toBe(false);
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 1,
+			total: 1,
+			rest: 0,
+			question: "Also apply to 1 earlier entry?",
+			sample: ["Tue, Dec 1: x"],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		expect(aliasApplyPreviewResultSchema.safeParse(preview).success).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ ...preview, count: -1 }).success).toBe(false);
+		expect(
+			aliasApplyPreviewResultSchema.safeParse({ kind: "refused", errors: { match: "No." }, first: "match" })
+				.success,
+		).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "other" }).success).toBe(false);
+	});
+
 	it("takes a remove with only the press's id", () => {
 		expect(aliasRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(true);
 		expect(aliasRemoveBodySchema.safeParse({}).success).toBe(false);
@@ -419,6 +485,124 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Recurring items page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "problems", "history"] as const) {
+			const snapshot = recurringSnapshot(scenario);
+			expect(recurringSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot with a kind that doesn't exist (there is no envelope kind), or a day that isn't one", () => {
+		const bad = plainObject(overTheWire(recurringSnapshot()));
+		const first = plainObject(Array.isArray(bad["items"]) ? bad["items"].at(0) : undefined);
+		expect(
+			recurringSnapshotSchema.safeParse({ ...bad, items: [{ ...first, kind: "envelope" }] }).success,
+		).toBe(false);
+		expect(recurringSnapshotSchema.safeParse({ ...bad, today: "2026-02-30" }).success).toBe(false);
+		expect(
+			recurringSnapshotSchema.safeParse({ ...bad, items: [{ ...first, entriesAhead: -1 }] }).success,
+		).toBe(false);
+	});
+
+	const week = { unit: "week", every: 2, weekday: 5, start: "2026-12-14", shift: "before" };
+	const save = {
+		requestId: "r1",
+		name: "Crypt insurance",
+		amountCents: -9_800,
+		kind: "fixed",
+		schedule: week,
+	};
+
+	it("takes a save with or without a row, and nothing extra", () => {
+		expect(recurringSaveBodySchema.safeParse(save).success).toBe(true);
+		expect(
+			recurringSaveBodySchema.safeParse({ ...save, id: "recurring-004", basis: "[1]", paycheck: "paycheck" })
+				.success,
+		).toBe(true);
+		expect(recurringSaveBodySchema.safeParse({ ...save, extra: 1 }).success).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, requestId: "" }).success).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, kind: "envelope" }).success).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, amountCents: -1.5 }).success).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, amountCents: 100_000_001 }).success).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, schedule: { ...week, weekday: 7 } }).success).toBe(
+			false,
+		);
+		expect(
+			recurringSaveBodySchema.safeParse({ ...save, schedule: { ...week, start: "2026-13-01" } }).success,
+		).toBe(false);
+		expect(recurringSaveBodySchema.safeParse({ ...save, schedule: { ...week, extra: 1 } }).success).toBe(
+			false,
+		);
+		expect(
+			recurringSaveBodySchema.safeParse({
+				...save,
+				schedule: { unit: "month", every: 1, day: "last", start: "2026-12-14", shift: "none" },
+			}).success,
+		).toBe(true);
+		// A new row's id is made from the request id, and an id is at most 64 characters.
+		expect(recurringSaveBodySchema.safeParse({ ...save, requestId: "r".repeat(50) }).success).toBe(true);
+		expect(recurringSaveBodySchema.safeParse({ ...save, requestId: "r".repeat(51) }).success).toBe(false);
+	});
+
+	it("takes an end and a remove with the press's id and what the page saw", () => {
+		expect(
+			recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: "2026-12-31" }).success,
+		).toBe(true);
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: "soon" }).success).toBe(
+			false,
+		);
+		// No last day is `null`, never a missing field or an empty string.
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: null }).success).toBe(true);
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", basis: "[1]", on: "" }).success).toBe(false);
+		expect(recurringEndBodySchema.safeParse({ requestId: "r2", on: "2026-12-31" }).success).toBe(false);
+		expect(recurringRemoveBodySchema.safeParse({ requestId: "r2", basis: "[1]" }).success).toBe(true);
+		expect(recurringRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(false);
+		expect(recurringRemoveBodySchema.safeParse({ requestId: "r2", basis: "[1]", id: "a" }).success).toBe(
+			false,
+		);
+	});
+
+	it("reads each answer, and refuses a refusal naming a field that isn't on the form", () => {
+		expect(recurringSaveResultSchema.safeParse({ kind: "saved", id: "a", change: "created" }).success).toBe(
+			true,
+		);
+		expect(
+			recurringSaveResultSchema.safeParse({
+				kind: "saved",
+				id: "a",
+				change: "changed",
+				endedOn: "2026-12-13",
+			}).success,
+		).toBe(true);
+		expect(recurringSaveResultSchema.safeParse({ kind: "saved", id: "a", change: "merged" }).success).toBe(
+			false,
+		);
+		expect(
+			recurringSaveResultSchema.safeParse({
+				kind: "refused",
+				errors: { effective: "No." },
+				first: "effective",
+			}).success,
+		).toBe(true);
+		expect(
+			recurringSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "name" })
+				.success,
+		).toBe(false);
+		expect(recurringSaveResultSchema.safeParse({ kind: "stale", message: "Old." }).success).toBe(true);
+		expect(recurringSaveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: "2026-12-31", same: false }).success).toBe(
+			true,
+		);
+		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: null, same: false }).success).toBe(true);
+		expect(recurringEndResultSchema.safeParse({ kind: "refused", message: "No." }).success).toBe(true);
+		expect(recurringEndResultSchema.safeParse({ kind: "ended", on: "2026-12-31" }).success).toBe(false);
+		expect(recurringRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
+		expect(recurringRemoveResultSchema.safeParse({ kind: "stale", message: "Old." }).success).toBe(true);
+		expect(recurringRemoveResultSchema.safeParse({ kind: "unknown" }).success).toBe(false);
 	});
 });
 
@@ -598,5 +782,66 @@ describe("the Settings editor on the wire", () => {
 		expect(settingRemoveResultSchema.safeParse({ kind: "refused", errors: {}, first: "value" }).success).toBe(
 			false,
 		);
+	});
+});
+
+describe("the Money movements page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "empty", "problems"] as const) {
+			const snapshot = movementsSnapshot(scenario);
+			expect(movementsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot row with a kind that doesn't exist", () => {
+		const bad = plainObject(overTheWire(movementsSnapshot()));
+		expect(
+			movementsSnapshotSchema.safeParse({
+				...bad,
+				movements: [{ id: "m", match: "x", moneyIn: "free money" }],
+			}).success,
+		).toBe(false);
+	});
+
+	it("takes a save with or without a row id, and nothing extra", () => {
+		const body = { requestId: "r1", match: "to trust", moneyOut: "hobby transfer" };
+		expect(movementSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(
+			movementSaveBodySchema.safeParse({
+				...body,
+				id: "movement-1",
+				moneyIn: "trust return",
+				personId: "gomez",
+			}).success,
+		).toBe(true);
+		expect(movementSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, moneyOut: "free money" }).success).toBe(false);
+		expect(movementSaveBodySchema.safeParse({ ...body, match: "x".repeat(161) }).success).toBe(false);
+		// A new row's id is made from the request id, and an id is at most 64 characters: 54 plus the Worker's prefix.
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(54) }).success).toBe(true);
+		expect(movementSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes a remove with only the press's id", () => {
+		expect(movementRemoveBodySchema.safeParse({ requestId: "r2" }).success).toBe(true);
+		expect(movementRemoveBodySchema.safeParse({}).success).toBe(false);
+		expect(movementRemoveBodySchema.safeParse({ requestId: "r2", id: "a" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses a refusal naming a field that isn't on the form", () => {
+		expect(movementSaveResultSchema.safeParse({ kind: "saved", id: "movement-9" }).success).toBe(true);
+		expect(
+			movementSaveResultSchema.safeParse({ kind: "refused", errors: { person: "No." }, first: "person" })
+				.success,
+		).toBe(true);
+		expect(movementSaveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(
+			movementSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "No." }, first: "match" })
+				.success,
+		).toBe(false);
+		expect(movementRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
+		expect(movementRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(movementRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
 	});
 });

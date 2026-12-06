@@ -16,7 +16,9 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
+import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
@@ -207,6 +209,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 }
 
 /**
+ * Recurring items: same shape as Aliases. The admin gets the editor; anyone else gets a plain "This page is for the admin" note and
+ * the page's data is never read.
+ */
+export function RecurringRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <RecurringPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Recurring items</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Envelopes: both people use it, so it only needs the role to pick its back link. It fits a phone (stacked cards), so no
  * desktop-only wrapper.
  */
@@ -220,6 +246,32 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Envelopes</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
+ * Money movements: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note
+ * and the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
+ */
+export function MoneyMovementsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") {
+		return <MoneyMovementsPage role={state.value.role} source={state.value.source} />;
+	}
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Money movements</h1>
 			<LoadStatus
 				state={state.kind}
 				title="Couldn't load the page"
@@ -320,6 +372,20 @@ export const routes: readonly Route[] = [
 		nav: "Aliases",
 		audience: "admin",
 		render: () => <AliasesRoute />,
+	},
+	{
+		path: PATHS.recurring,
+		title: "Recurring items",
+		nav: "Recurring",
+		audience: "admin",
+		render: () => <RecurringRoute />,
+	},
+	{
+		path: PATHS.moneyMovements,
+		title: "Money movements",
+		nav: "Money movements",
+		audience: "admin",
+		render: () => <MoneyMovementsRoute />,
 	},
 	{
 		path: PATHS.account,

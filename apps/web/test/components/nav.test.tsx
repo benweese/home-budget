@@ -277,6 +277,8 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Recurring",
+		"Money movements",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
@@ -284,10 +286,14 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
 		"/aliases?as=admin",
+		"/recurring?as=admin",
+		"/money-movements?as=admin",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
+		null,
 		null,
 		null,
 		null,
@@ -559,7 +565,16 @@ test("after a switch the menu follows the new person: Reconcile and Aliases appe
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
 	await expect
 		.poll(bar)
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Reconcile", "Aliases"]);
+		.toEqual([
+			"Dashboard",
+			"Can I spend this?",
+			"The Lynx Ledger",
+			"Envelopes",
+			"Reconcile",
+			"Aliases",
+			"Recurring",
+			"Money movements",
+		]);
 	await expect.poll(account).toEqual(["Account", "Settings"]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect.poll(bar).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);

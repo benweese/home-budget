@@ -15,6 +15,7 @@
 
 import {
 	addChargeResultSchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
@@ -24,12 +25,19 @@ import {
 	fundMoneyResultSchema,
 	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
+	movementRemoveResultSchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
 	ledgerEditAnswerSchema,
 	ledgerRemoveAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
+	recurringEndResultSchema,
+	recurringRemoveResultSchema,
+	recurringSaveResultSchema,
+	recurringSnapshotSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -46,6 +54,8 @@ import {
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import type {
+	AliasApplyPreviewBody,
+	AliasApplyPreviewResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -55,7 +65,14 @@ import type {
 	EnvelopeSaveResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	MovementRemoveResult,
+	MovementSaveBody,
+	MovementSaveResult,
 	ReconcileActionResult,
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
 	SettingEditBody,
 	SettingEditResult,
 	SettingOffBody,
@@ -66,10 +83,13 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	MovementsSnapshot,
 	AddChargeResult,
 	AliasesSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
+	IsoDate,
+	RecurringSnapshot,
 	LedgerSnapshot,
 	MovableWidgetId,
 	MoveResult,
@@ -195,6 +215,43 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
 		notes: body.notes,
+		...(body.apply === undefined ? {} : { apply: { asOf: body.apply.asOf, count: body.apply.count } }),
+	};
+}
+
+/** The question's body with exactly the fields the Worker's strict schema takes. */
+function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> {
+	return {
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		merchant: body.merchant,
+		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
+		...(body.owner === undefined ? {} : { owner: body.owner }),
+		cardPayment: body.cardPayment,
+		notes: body.notes,
+		...(body.again === undefined ? {} : { again: body.again }),
+	};
+}
+
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function recurringSaveJson(body: RecurringSaveBody): Record<string, unknown> {
+	const s = body.schedule;
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		name: body.name,
+		amountCents: body.amountCents,
+		kind: body.kind,
+		...(body.paycheck === undefined ? {} : { paycheck: body.paycheck }),
+		schedule: {
+			unit: s.unit,
+			every: s.every,
+			...(s.unit === "week" ? { weekday: s.weekday } : { day: s.day }),
+			start: s.start,
+			...(s.end === undefined ? {} : { end: s.end }),
+			shift: s.shift,
+		},
 	};
 }
 
@@ -211,6 +268,17 @@ function envelopeSaveJson(body: EnvelopeSaveBody): Record<string, unknown> {
 		end: body.end,
 		cents: body.cents,
 		private: body.private,
+	};
+}
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function movementSaveJson(body: MovementSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		...(body.moneyIn === undefined ? {} : { moneyIn: body.moneyIn }),
+		...(body.moneyOut === undefined ? {} : { moneyOut: body.moneyOut }),
+		...(body.personId === undefined ? {} : { personId: body.personId }),
 	};
 }
 /** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
@@ -490,11 +558,51 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(await sendJson(`${base}/api/aliases`, aliasSaveJson(body)), aliasSaveResultSchema),
 			),
 
+		previewAliasApply: (body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/apply-preview`, aliasPreviewJson(body)),
+					aliasApplyPreviewResultSchema,
+				),
+			),
+
 		removeAlias: (id: string, requestId: string): Promise<AliasRemoveResult> =>
 			call(async () =>
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Recurring items routes, the same way (the id is URL-encoded by hand).
+		recurringSnapshot: (): Promise<RecurringSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/recurring/snapshot`), recurringSnapshotSchema),
+			),
+
+		saveRecurring: (body: RecurringSaveBody): Promise<RecurringSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/recurring`, recurringSaveJson(body)), recurringSaveResultSchema),
+			),
+
+		endRecurring: (
+			id: string,
+			requestId: string,
+			basis: string,
+			on: IsoDate | null,
+		): Promise<RecurringEndResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/end`, { requestId, basis, on }),
+					recurringEndResultSchema,
+				),
+			),
+
+		removeRecurring: (id: string, requestId: string, basis: string): Promise<RecurringRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/remove`, { requestId, basis }),
+					recurringRemoveResultSchema,
 				),
 			),
 
@@ -605,6 +713,27 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		// The Money movements routes, the same way (the id is URL-encoded by hand).
+		movementsSnapshot: (): Promise<MovementsSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/money-movements/snapshot`), movementsSnapshotSchema),
+			),
+
+		saveMovement: (body: MovementSaveBody): Promise<MovementSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements`, movementSaveJson(body)),
+					movementSaveResultSchema,
+				),
+			),
+
+		removeMovement: (id: string, requestId: string): Promise<MovementRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements/${encodeURIComponent(id)}/remove`, { requestId }),
+					movementRemoveResultSchema,
 				),
 			),
 		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>

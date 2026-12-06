@@ -8,6 +8,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	planWords,
+	recurringBasis,
+	recurringFormCheck,
+	recurringFormFor,
+	recurringPage,
+	recurringPreview,
+	aliasApplyPlan,
 	entryMovement,
 	movementName,
 	type MovementRow,
@@ -25,6 +32,10 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	movementCatches,
+	movementFormCheck,
+	movementTryLine,
+	movementsPage,
 	settingEditCheck,
 	settingEditStart,
 	settingFormCheck,
@@ -109,13 +120,18 @@ import {
 	aliases,
 	badSnapshot,
 	bankLineWords,
+	movementsSnapshot,
 	cards,
 	checkingBankItems,
 	checkingTransferLines,
 	dashboardSnapshot,
 	demoNow,
 	reconcileSnapshot,
+	aliasApplyEntries,
+	aliasRecords,
 	aliasesSnapshot,
+	recurringSnapshot,
+	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
 	demoToday,
 	entries,
@@ -1026,7 +1042,12 @@ describe("the Reconcile page (MR-106)", () => {
 		expect(items.history.rows.map((r) => [r.whenText, r.modeLabel, r.outcomeText, r.balanceText])).toEqual([
 			["today, 3:00 AM", "Live run", "Worked.", "The bank's balance and the record match."],
 			["yesterday, 3:00 PM", "Dry run", "Worked.", "The bank's balance and the record match."],
-			["yesterday, 9:00 AM", "Live run", "The latest bank pull failed.", "The balance check couldn't run."],
+			[
+				"yesterday, 9:00 AM",
+				"Live run",
+				"The latest bank pull failed.",
+				"The balance check isn't turned on yet.",
+			],
 			["yesterday, 3:00 AM", "Live run", "Worked.", "The bank is $12.50 lower than the record."],
 			["Tue, Dec 1, 9:00 AM", "Dry run", "Worked.", "The bank's balance and the record match."],
 		]);
@@ -1146,6 +1167,240 @@ describe("the Aliases page (MR-118)", () => {
 			kind: "movement",
 			movement: "mortgage payback",
 		});
+	});
+});
+
+describe("the Recurring items page (MR-124)", () => {
+	rule(
+		"MR-124",
+		"the Addams items list, flag problems, preview a rule and end the old row when a rule changes",
+		() => {
+			const snapshot = recurringSnapshot();
+			const page = recurringPage(snapshot);
+			expect(page.countText).toBe("7 items.");
+			expect(page.problemText).toBe("");
+			expect(page.notes).toEqual([]);
+			expect(page.rows.map((r) => [r.name, r.amountText, r.scheduleText])).toEqual([
+				["Crypt insurance", "-$98.00", "On the last day of every month"],
+				["Electric (Fester's light bulbs)", "-$213.50", "On the 20th of every month"],
+				["Gomez's dividends", "+$3,100.00", "Every 2 weeks on Friday"],
+				["Mortgage set-aside", "-$725.00", "Every 2 weeks on Friday"],
+				["Morticia's gallery", "+$1,450.00", "On the 15th of every month"],
+				["Pugsley's allowance", "-$10.00", "Every Sunday"],
+				["Thing's manicure", "-$35.00", "Every 3 weeks on Saturday"],
+			]);
+			// Rows that need fixing say so in words.
+			const bad = recurringPage(recurringSnapshot("problems"));
+			expect(bad.problemText).toBe("3 need fixing.");
+			expect(bad.rows.flatMap((r) => r.problems)).toEqual([
+				"A bill takes money out. Choose Money out.",
+				"The amount is $0.00, so this item does nothing. Enter an amount.",
+				"The end day is before the start day.",
+			]);
+			// A new amount for the insurance, from Mon Dec 14: the old row ends Sun Dec 13 and a new one starts.
+			const insurance = snapshot.items.find((i) => i.name === "Crypt insurance");
+			if (insurance === undefined) throw new Error("no Crypt insurance");
+			const form = { ...recurringFormFor(insurance, demoToday), amount: "105.00", effective: "2026-12-14" };
+			const check = recurringFormCheck(snapshot, form);
+			expect(check.ok && check.plan.kind).toBe("change");
+			expect(check.ok && planWords(check.plan)).toBe(
+				"The old rule ends Dec 13, 2026, and a new one starts Dec 14, 2026. Earlier days keep the old rule.",
+			);
+			expect(check.ok && check.request.basis).toBe(recurringBasis(insurance));
+			// A name-only fix stays one row.
+			const rename = recurringFormCheck(snapshot, {
+				...recurringFormFor(insurance, demoToday),
+				name: "Crypt cover",
+			});
+			expect(rename.ok && rename.plan.kind).toBe("edit");
+			// What the typed rule does: the last day of the month, moved to the business day before when the bank is closed.
+			const preview = recurringPreview(snapshot, { ...form, shift: "before" });
+			expect(preview.lines.map((l) => l.dayText)).toEqual([
+				"Thu, Dec 31",
+				"Fri, Jan 29",
+				"Fri, Feb 26",
+				"Wed, Mar 31",
+				"Fri, Apr 30",
+			]);
+			expect(preview.lines.at(1)?.movedText).toBe(
+				"Scheduled for Sun, Jan 31; the bank is closed, so it moves.",
+			);
+			// The electric bill's rule changed once: the old row is ended and hidden until asked for.
+			const history = recurringSnapshot("history");
+			expect(recurringPage(history).endedText).toBe("1 ended item is hidden.");
+			expect(recurringPage(history, { showEnded: true }).rows.at(-1)?.statusText).toBe("Ended Oct 31, 2026");
+		},
+	);
+});
+
+describe("Also apply to earlier entries (MR-123)", () => {
+	const snapshot = aliasesSnapshot();
+	const today = ALIAS_APPLY_TODAY;
+	const graveside = aliasRecords().find((a) => a.id === "alias-1");
+	if (graveside === undefined) throw new Error("no Graveside alias");
+
+	rule(
+		"MR-123",
+		"a new alias names the entries it fits; hand-set, locked and longer-alias entries stay, and the cap holds",
+		() => {
+			const entries = aliasApplyEntries();
+			// A new "Cobweb" alias: the three Cobweb entries, newest first.
+			const cobweb = aliasApplyPlan({
+				snapshot,
+				after: { id: "draft", match: "Cobweb", merchant: "Cobweb Subscription Box", notes: "" },
+				today,
+				envelopes,
+				entries,
+			});
+			expect(cobweb.question).toBe("Also apply to 3 earlier entries?");
+			expect(cobweb.changes.map((c) => [c.entryId, c.date, c.merchant])).toEqual([
+				["bank-0008", "2026-12-01", "Cobweb Subscription Box"],
+				["bank-0007", "2026-11-15", "Cobweb Subscription Box"],
+				["bank-0006", "2026-10-15", "Cobweb Subscription Box"],
+			]);
+			expect(cobweb.heldWords).toEqual([]);
+
+			// "Graveside" moved to Shopping with Gomez as owner: one entry changes; the rest are left alone, and counted.
+			const edited = aliasApplyPlan({
+				snapshot,
+				before: graveside,
+				after: { ...graveside, envelopeId: "shopping", owner: "gomez" },
+				today,
+				envelopes,
+				entries,
+			});
+			expect(edited.changes.map((c) => [c.entryId, c.envelopeId, c.owner])).toEqual([
+				["bank-0001", "shopping", "gomez"],
+			]);
+			expect(edited.heldWords).toEqual([
+				"2 entries keep what a person set by hand.",
+				"1 locked entry keeps what the bank confirmed.",
+				"1 entry is kept by a longer alias.",
+			]);
+			// Entries dated after today are never earlier entries.
+			expect(entries.some((e) => e.date > today)).toBe(true);
+			expect(edited.changes.some((c) => c.date > today)).toBe(false);
+
+			// The cap: the newest are applied now, the rest wait for "Apply the rest".
+			const capped = aliasApplyPlan({
+				snapshot,
+				after: { id: "draft", match: "Cobweb", merchant: "Cobweb Subscription Box", notes: "" },
+				today,
+				envelopes,
+				entries,
+				cap: 2,
+			});
+			expect(capped.changes.map((c) => c.entryId)).toEqual(["bank-0008", "bank-0007"]);
+			expect([capped.total, capped.rest]).toEqual([3, 1]);
+			// An edit that changes nothing an entry keeps asks nothing, unless asked again.
+			const notesOnly = {
+				snapshot,
+				before: graveside,
+				after: { ...graveside, notes: "New" },
+				today,
+				envelopes,
+				entries,
+			};
+			expect(aliasApplyPlan(notesOnly).count).toBe(0);
+			expect(aliasApplyPlan({ ...notesOnly, again: true }).count).toBe(0);
+		},
+	);
+});
+
+describe("the Money movements page (MR-122)", () => {
+	rule("MR-122", "the Addams table lists, checks, catches and tries lines as the rule says", () => {
+		const snapshot = movementsSnapshot();
+		const page = movementsPage(snapshot);
+		expect(page.rows.map((r) => [r.match, r.moneyInLabel, r.moneyOutLabel, r.personLabel])).toEqual([
+			["borrow mortgage", "Mortgage borrow", "Not used", ""],
+			["Coffin Cash", "Not used", "Allowance", "Pugsley"],
+			["Fester loan", "Family loan in", "Family loan payback", ""],
+			["from trust", "Trust return", "Not used", ""],
+			["overdraft protection", "Savings in", "Savings out", ""],
+			["to mortgage", "Not used", "Mortgage payback", ""],
+			["to trust", "Not used", "Hobby transfer", ""],
+		]);
+		expect(page.countText).toBe("7 money movements.");
+		expect(page.problemText).toBe("");
+		// Rows that need fixing say so: the same words twice, an allowance with no person, and words an alias also uses.
+		const bad = movementsPage(movementsSnapshot("problems"));
+		expect(bad.problemText).toBe("3 need fixing.");
+		expect(bad.rows.flatMap((r) => r.problems)).toEqual([
+			'An alias ("Graveside", Graveside Grocer) uses the same words, so this money movement wins for every line that fits both',
+			"an allowance needs the person it's for",
+			'same words as "to trust"',
+		]);
+		// An allowance is money out only and names a person; a Match can't repeat another row's words.
+		const allowance = {
+			id: "",
+			match: "weekly pocket",
+			moneyIn: "",
+			moneyOut: "allowance",
+			personId: "wednesday",
+		};
+		expect(movementFormCheck(snapshot, allowance)).toMatchObject({
+			ok: true,
+			request: { match: "weekly pocket", moneyOut: "allowance", personId: "wednesday" },
+		});
+		expect(movementFormCheck(snapshot, { ...allowance, moneyIn: "allowance", personId: "" })).toMatchObject({
+			ok: false,
+			first: "moneyIn",
+		});
+		const repeated = movementFormCheck(snapshot, { ...allowance, match: "TO  mortgage" });
+		expect(repeated.ok).toBe(false);
+		expect(!repeated.ok && repeated.errors.match).toBe(
+			'"to mortgage" already has these words (money out: Mortgage payback). Change that one instead.',
+		);
+		// "Graveside" is an alias's words too: saving it as a movement warns, and the grocer line would stop being an alias's.
+		const graveside = {
+			id: "",
+			match: "Graveside Grocer",
+			moneyIn: "",
+			moneyOut: "savings out",
+			personId: "",
+		};
+		const check = movementFormCheck(snapshot, graveside);
+		expect(check.ok && check.warnings).toEqual([
+			"1 recent line is named by an alias today. Saving makes it a money movement.",
+		]);
+		const report = movementCatches(snapshot, graveside);
+		expect(report.lines.map((l) => [l.outcomeText, l.todayText])).toEqual([
+			["Becomes Savings out.", "Graveside Grocer"],
+		]);
+		// The longer words keep a line; a line is read the way the money goes.
+		expect(
+			movementCatches(snapshot, { ...graveside, match: "mortgage", moneyOut: "savings out" }).lines.map(
+				(l) => l.outcomeText,
+			),
+		).toEqual(['Another money movement wins: Mortgage payback (from "to mortgage").']);
+		expect(movementTryLine(snapshot, { text: "Online transfer from trust", moneyIn: true })).toMatchObject({
+			kind: "movement",
+			movement: "trust return",
+		});
+		expect(movementTryLine(snapshot, { text: "Online transfer from trust", moneyIn: false })).toMatchObject({
+			kind: "none",
+		});
+		// A note's #tag counts as the word it spells (MR-134): "cousin" or "#cousin" catches the #cousin note going out, the
+		// same tag coming in is no kind of this row, and "#cousins" is another word.
+		for (const match of ["cousin", "#cousin"]) {
+			const cousin = movementCatches(snapshot, {
+				id: "",
+				match,
+				moneyIn: "",
+				moneyOut: "family loan payback",
+				personId: "",
+			});
+			expect(cousin.lines.map((l) => [l.text, l.outcome, l.outcomeText])).toEqual([
+				["Venmo birthday gift", "wins", "Becomes Family loan payback."],
+				["Venmo gift returned", "wrongWay", "These words fit, but this row has no kind for money coming in."],
+			]);
+		}
+		expect(
+			movementTryLine(
+				{ ...snapshot, movements: [{ id: "m-9", match: "#cousin", moneyOut: "family loan payback" }] },
+				{ text: "Venmo birthday gift #cousin", moneyIn: false },
+			),
+		).toMatchObject({ kind: "movement", movement: "family loan payback" });
 	});
 });
 

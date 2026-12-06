@@ -10,8 +10,10 @@ import "./pages/reconcile/reconcile.css";
 import "./pages/settings/settings.css";
 import "./pages/account/account.css";
 import "./pages/aliases/aliases.css";
+import "./pages/recurring/recurring.css";
 import "./pages/settings/values.css";
 import "./pages/envelopes/envelopes.css";
+import "./pages/money-movements/money-movements.css";
 import { render } from "preact";
 import { App } from "./App.tsx";
 
