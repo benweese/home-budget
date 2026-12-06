@@ -256,8 +256,9 @@ test("menu entries are 44px tall targets with their written names", async () => 
 test("keyboard, desktop: Tab walks the menu bar's links, Enter on Reconcile opens it", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
-	const bar = [...root.querySelectorAll('nav[aria-label="Switch page"] a')] as HTMLElement[];
-	bar[0]?.focus();
+	const first = root.querySelector('nav[aria-label="Switch page"] a');
+	if (!(first instanceof HTMLElement)) throw new Error("no menu bar");
+	first.focus();
 	const walked: (string | null | undefined)[] = [document.activeElement?.textContent];
 	for (let i = 0; i < 5; i++) {
 		await userEvent.tab();
@@ -271,7 +272,7 @@ test("keyboard, desktop: Tab walks the menu bar's links, Enter on Reconcile open
 		"Reconcile",
 		"Aliases",
 	]);
-	for (let i = 0; i < 1; i++) await userEvent.tab({ shift: true });
+	await userEvent.tab({ shift: true });
 	expect(document.activeElement?.textContent).toBe("Reconcile");
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => location.pathname).toBe("/reconcile");

@@ -70,11 +70,13 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
-/** Every link of the page menu (a menu bar at this width) and then of the avatar menu, in page order. */
-const menuTexts = (root: HTMLElement) =>
-	[...root.querySelectorAll('nav[aria-label="Switch page"] a, nav[aria-label="Account menu"] a')].map(
-		(a) => a.textContent,
-	);
+/** Every link of the page navigation (a menu bar at this width) and then of the avatar menu, whatever their order in the page. */
+const linkTexts = (root: HTMLElement, nav: string) =>
+	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) => a.textContent);
+const menuTexts = (root: HTMLElement) => [
+	...linkTexts(root, "Switch page"),
+	...linkTexts(root, "Account menu"),
+];
 
 const ADMIN_MENU = [
 	"Dashboard",

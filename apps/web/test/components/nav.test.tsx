@@ -11,7 +11,7 @@ import { navigate } from "../../src/router.ts";
 import { DashboardRoute, ReconcileRoute } from "../../src/routes.tsx";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { DataSource } from "../../src/data/data-source.ts";
-import { mount } from "./render.tsx";
+import { mount, unmountAll } from "./render.tsx";
 
 afterEach(async () => {
 	history.replaceState(null, "", "/");
@@ -309,7 +309,7 @@ async function shell(who: "admin" | "member", width: number, height = 800): Prom
 const intersects = (a: DOMRect, b: DOMRect): boolean =>
 	a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-test("wide screens (56rem to 90rem): the name and the login and avatar on row one, the menu bar on its own row under them", async () => {
+test("wide screens (56rem and up): the name and the login and avatar on row one, the menu bar on its own row under them", async () => {
 	const root = await shell("admin", 1000, 900);
 	const name = rect(root.querySelector(".app-name"));
 	const bar = rect(root.querySelector(".site-menubar"));
@@ -322,17 +322,88 @@ test("wide screens (56rem to 90rem): the name and the login and avatar on row on
 	expect(intersects(login, avatar)).toBe(false);
 });
 
-test("very wide screens (90rem and up): the name, the menu bar, then the login and the avatar, all on one row", async () => {
-	const root = await shell("admin", 1440, 900);
+test("very wide screens keep the same two rows: the menu bar under the name, the login and the avatar", async () => {
+	const root = await shell("admin", 1600, 900);
 	const name = rect(root.querySelector(".app-name"));
 	const bar = rect(root.querySelector(".site-menubar"));
-	const login = rect(root.querySelector(".site-person button"));
 	const avatar = rect(root.querySelector(".site-account-summary"));
-	expect(name.right).toBeLessThanOrEqual(bar.left);
-	expect(bar.right).toBeLessThan(login.left);
-	expect(login.right).toBeLessThan(avatar.left);
-	expect(Math.abs(name.top + name.height / 2 - (avatar.top + avatar.height / 2))).toBeLessThan(avatar.height);
-	expect(document.documentElement.clientWidth - avatar.right).toBeLessThanOrEqual(40);
+	expect(bar.top).toBeGreaterThanOrEqual(Math.max(name.bottom, avatar.bottom) - 1);
+});
+
+test("the page order follows the picture: the hamburger comes before the login and the avatar, the menu bar after them", async () => {
+	const orderAt = async (width: number): Promise<string[]> => {
+		const root = await shell("admin", width, 900);
+		await expect.poll(() => root.querySelector(".site-account") !== null).toBe(true);
+		return [...root.querySelectorAll(".site-header > *")].map((el) => el.className.split(" ")[0] ?? "");
+	};
+	expect(await orderAt(390)).toEqual(["site-brand", "site-nav", "site-person", "site-account"]);
+	unmountAll();
+	expect(await orderAt(1280)).toEqual(["site-brand", "site-person", "site-account", "site-nav"]);
+});
+
+test("on a phone the avatar button's name is still its written name, though only the avatar is drawn", async () => {
+	await shell("member", 390, 844);
+	await expect.poll(() => document.querySelector(".site-account-summary") !== null).toBe(true);
+	const summary = document.querySelector(".site-account-summary");
+	// The name is clipped, not display: none, so it is part of the name a screen reader reads.
+	const hidden = summary?.querySelector(".site-account-name");
+	expect(hidden?.textContent).toBe("Morticia");
+	expect(getComputedStyle(hidden ?? document.body).display).not.toBe("none");
+	expect(rect(hidden ?? null).width).toBeLessThanOrEqual(1);
+	expect(summary?.textContent).toBe("Morticia, account menu");
+});
+
+test("the avatar menu closes on Escape, tabbing out and a press outside, and only one menu is open at a time", async () => {
+	const root = await shell("admin", 390, 844);
+	const hamburger = root.querySelector(".site-nav details");
+	const account = root.querySelector(".site-account details");
+	if (!(hamburger instanceof HTMLDetailsElement) || !(account instanceof HTMLDetailsElement))
+		throw new Error("menus missing");
+	await expect.poll(() => root.querySelector(".site-account details") !== null).toBe(true);
+	await menuButton().click();
+	expect(hamburger.open).toBe(true);
+	// Opening the avatar menu is a press outside the hamburger: it closes.
+	const accountButton = account.querySelector("summary");
+	if (!(accountButton instanceof HTMLElement)) throw new Error("no avatar button");
+	accountButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	accountButton.click();
+	expect(account.open).toBe(true);
+	expect(hamburger.open).toBe(false);
+	// A press on the page outside the avatar menu closes it; one inside does not.
+	account
+		.querySelector(".site-account-list")
+		?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(account.open).toBe(true);
+	root.querySelector("main")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(account.open).toBe(false);
+	// Tabbing out of it closes it.
+	const summary = account.querySelector("summary");
+	if (!(summary instanceof HTMLElement)) throw new Error("no summary");
+	summary.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(account.open).toBe(true);
+	await userEvent.tab();
+	await userEvent.tab();
+	await userEvent.tab();
+	expect(account.open).toBe(false);
+});
+
+test("at 320px with large text the open avatar panel stays inside the screen", async () => {
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const root = await shell("admin", 320, 800);
+		await expect.poll(() => root.querySelector(".site-account details") !== null).toBe(true);
+		const button = root.querySelector(".site-account summary");
+		if (!(button instanceof HTMLElement)) throw new Error("no avatar button");
+		button.click();
+		const panel = rect(root.querySelector(".site-account-panel"));
+		expect(panel.width).toBeGreaterThan(0);
+		expect(panel.left).toBeGreaterThanOrEqual(0);
+		expect(panel.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
 });
 
 test("40rem to 56rem (a tablet): the name, the Menu button, then the login and the avatar, on one row", async () => {
@@ -359,7 +430,6 @@ test("phones: row one is the name, the Menu button and the avatar button; row tw
 	expect(avatar.right).toBeGreaterThan(header.right - 40);
 	// The avatar alone (a 44px square target); the name is only in the button's accessible name.
 	expect(avatar.width).toBeGreaterThanOrEqual(44);
-	expect(root.querySelector(".site-account-name")?.checkVisibility()).toBe(false);
 	expect(login.top).toBeGreaterThanOrEqual(Math.max(name.bottom, menu.bottom, avatar.bottom) - 1);
 	// Full width: from the header's left padding to its right padding.
 	expect(login.width).toBeGreaterThan(header.width - 48);

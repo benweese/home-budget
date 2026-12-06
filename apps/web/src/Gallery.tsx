@@ -409,6 +409,10 @@ const MENU_LINKS = [
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
 ] as const;
 
+/** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
+const MENU_PERSON: AvatarPerson = AVATAR_PEOPLE[0] ?? LONG_NAME;
+const MENU_MEMBER: AvatarPerson = INITIALS_PEOPLE[0] ?? LONG_NAME;
+
 /** The avatar menu's pages, made up like the page menu's: Account (the page you are on) and, for the admin, Settings. */
 const ACCOUNT_LINKS = [
 	{ path: "/account", label: "Account", current: true, desktopOnly: false },
@@ -793,7 +797,7 @@ export function Gallery() {
 				</State>
 				<State title="Avatar menu, closed">
 					<AccountMenu
-						person={AVATAR_PEOPLE[0] ?? LONG_NAME}
+						person={MENU_PERSON}
 						links={ACCOUNT_LINKS}
 						logOutHref={EXAMPLE_LOG_OUT}
 						label="Account menu, closed example"
@@ -802,7 +806,7 @@ export function Gallery() {
 				<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
 					<div class="gallery-menu-room">
 						<AccountMenu
-							person={AVATAR_PEOPLE[0] ?? LONG_NAME}
+							person={MENU_PERSON}
 							links={ACCOUNT_LINKS}
 							logOutHref={EXAMPLE_LOG_OUT}
 							label="Account menu, open example"
@@ -813,7 +817,7 @@ export function Gallery() {
 				<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
 					<div class="gallery-menu-room">
 						<AccountMenu
-							person={INITIALS_PEOPLE[0] ?? LONG_NAME}
+							person={MENU_MEMBER}
 							links={ACCOUNT_LINKS.slice(0, 1)}
 							label="Account menu, member example"
 							startOpen

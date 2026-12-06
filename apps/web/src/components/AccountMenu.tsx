@@ -46,7 +46,7 @@ export function AccountMenu({
 					) : (
 						<>
 							<Avatar person={person} />
-							{/* Written always; drawn beside the avatar from 40rem, hidden (but still the name) on a phone. */}
+							{/* Written always; drawn beside the avatar from 40rem, clipped (but still the name) on a phone. */}
 							<span class="site-account-name">{person.name}</span>
 							<span class="visually-hidden">, account menu</span>
 						</>

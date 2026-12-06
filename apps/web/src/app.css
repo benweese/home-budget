@@ -34,9 +34,9 @@ body {
 }
 /* The header is a grid. Under 40rem: the app name, the Menu button and the avatar button on the first row, the demo's
    login button full width on the second. From 40rem: the name, the Menu button, then the login and the avatar pushed to
-   the right edge. From 56rem the page links are a menu bar (SiteNav): on a row of their own under the name and the
-   avatar until 90rem, beside the name from there. Tracks use minmax(0, …) so nothing overlaps at 320px or at large
-   text; the name wraps before it can push the buttons out. */
+   the right edge. From 56rem the page links are a menu bar (SiteNav) on a row of their own under the name, the login
+   and the avatar (and after them in the page, so Tab goes the way the eye does). Tracks use minmax(0, …) so nothing
+   overlaps at 320px or at large text; the name wraps before it can push the buttons out. */
 .site-header {
 	border-bottom: 1px solid var(--hb-color-divider);
 	display: grid;
@@ -72,7 +72,7 @@ body {
 }
 /* A very narrow screen, or large text on a phone (rem, so it counts the text size too): the name and the avatar on row
    one, the Menu button on row two (its list drops under it, left-aligned), the login on row three. */
-@media (max-width: 23rem) {
+@media (max-width: 21rem) {
 	.site-header {
 		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas:
@@ -116,12 +116,6 @@ body {
 	}
 	.site-header .site-nav {
 		justify-self: stretch;
-	}
-}
-@media (min-width: 90rem) {
-	.site-header {
-		grid-template-columns: auto minmax(0, 1fr) auto auto;
-		grid-template-areas: "title menu person account";
 	}
 }
 /* The demo's login: one button. Full width on a phone's second row; its own width from 40rem. */
@@ -400,7 +394,8 @@ ul.gallery-row {
 @media (forced-colors: active) {
 	.site-menubar-link[aria-current="page"] {
 		color: LinkText;
-		border: 2px solid LinkText;
+		outline: 2px solid LinkText;
+		outline-offset: -2px;
 	}
 }
 
@@ -434,20 +429,36 @@ ul.gallery-row {
 .site-account-menu[open] > .site-account-summary {
 	border-color: var(--hb-color-brand);
 }
-/* On a phone the name and the chevron are not drawn (the name is still in the button's name, for a screen reader). */
-.site-account-name,
+/* On a phone the name is not drawn but stays in the button's name (the clip pattern, never display: none, which would
+   drop it from the name); the chevron is not drawn either. */
+.site-account-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
 .site-account-chevron {
 	display: none;
 }
 @media (min-width: 40rem) {
-	.site-account-name,
-	.site-account-chevron {
-		display: inline-flex;
-	}
 	.site-account-name {
+		position: static;
+		width: auto;
+		height: auto;
+		margin: 0;
+		overflow: visible;
+		clip-path: none;
+		white-space: normal;
 		min-width: 0;
 		max-width: 12rem;
 		overflow-wrap: anywhere;
+	}
+	.site-account-chevron {
+		display: inline-flex;
 	}
 }
 .site-account-panel {

@@ -54,17 +54,15 @@ describe("the header grid and the Menu", () => {
 		expect(body(wide, ".site-header .site-person")).toContain("justify-self: end");
 	});
 
-	it("puts the menu bar on its own row from 56rem and beside the name from 90rem", () => {
+	it("puts the menu bar on its own row under the rest from 56rem", () => {
 		const bar = css.slice(css.indexOf("@media (min-width: 56rem)", css.indexOf(".site-header")));
 		expect(body(bar, ".site-header")).toContain('"title person account"');
 		expect(body(bar, ".site-header")).toContain('"menu menu menu"');
 		expect(body(bar, ".site-header .site-nav")).toContain("justify-self: stretch");
-		const wider = css.slice(css.indexOf("@media (min-width: 90rem)", css.indexOf(".site-header")));
-		expect(body(wider, ".site-header")).toContain('"title menu person account"');
 	});
 
 	it("drops the Menu to its own row on a very narrow screen or at large text (in rem), its list left-aligned", () => {
-		const narrow = css.slice(css.indexOf("@media (max-width: 23rem)", css.indexOf(".site-header")));
+		const narrow = css.slice(css.indexOf("@media (max-width: 21rem)", css.indexOf(".site-header")));
 		expect(body(narrow, ".site-header")).toContain('"title account"');
 		expect(body(narrow, ".site-header")).toContain('"menu menu"');
 		expect(body(narrow, ".site-header .site-nav")).toContain("justify-self: start");
@@ -94,10 +92,12 @@ describe("the header grid and the Menu", () => {
 		expect(panel).toContain("calc(100vw - 2rem)");
 	});
 
-	it("draws the avatar button's name and chevron only from 40rem (the name is still in its accessible name)", () => {
-		expect(body(css, ".site-account-name")).toContain("display: none");
+	it("draws the avatar button's name only from 40rem, clipped (never display: none) so it stays in the accessible name", () => {
+		expect(body(css, ".site-account-name")).not.toContain("display: none");
+		expect(body(css, ".site-account-name")).toContain("clip-path: inset(50%)");
 		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-account-name")));
-		expect(body(wide, ".site-account-name")).toContain("display: inline-flex");
+		expect(body(wide, ".site-account-name")).toContain("clip-path: none");
+		expect(body(wide, ".site-account-chevron")).toContain("display: inline-flex");
 		expect(body(css, ".site-account-summary")).toContain("min-height: var(--hb-target-min)");
 		expect(body(css, ".site-account-summary")).toContain("min-width: var(--hb-target-min)");
 	});
