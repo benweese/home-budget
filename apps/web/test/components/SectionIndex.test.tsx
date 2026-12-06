@@ -4,6 +4,7 @@ import { SectionIndex } from "../../src/components/SectionIndex.tsx";
 import { mount } from "./render.tsx";
 
 const ITEMS = [
+	{ id: "s-short", label: "Go" },
 	{ id: "s-one", label: "One" },
 	{ id: "s-two", label: "Two" },
 	{ id: "s-three", label: "Three" },
@@ -31,7 +32,7 @@ test("pressing a link hands its section to the page and does not follow the hash
 	await page.getByRole("link", { name: "Two" }).click();
 	expect(picked).toHaveBeenCalledExactlyOnceWith("s-two");
 	expect(location.hash).toBe(before);
-	expect(root.querySelectorAll("li")).toHaveLength(3);
+	expect(root.querySelectorAll("li")).toHaveLength(4);
 });
 
 test("a phone shows the links in a wrapping row, a wide screen as a column; each link is a 44px target", async () => {
@@ -42,9 +43,12 @@ test("a phone shows the links in a wrapping row, a wide screen as a column; each
 		await page.viewport(width, 800);
 		const root = mount(<SectionIndex heading="Jump to" items={ITEMS} onPick={() => {}} />);
 		const boxes = [...root.querySelectorAll("a")].map((a) => a.getBoundingClientRect());
-		for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
-		const first = boxes[0];
-		const second = boxes[1];
+		for (const box of boxes) {
+			expect(box.height).toBeGreaterThanOrEqual(44);
+			expect(box.width).toBeGreaterThanOrEqual(44);
+		}
+		const first = boxes[1];
+		const second = boxes[2];
 		if (first === undefined || second === undefined) throw new Error("no links");
 		if (column) expect(second.top).toBeGreaterThanOrEqual(first.bottom - 1);
 		else expect(Math.abs(second.top - first.top)).toBeLessThan(2);

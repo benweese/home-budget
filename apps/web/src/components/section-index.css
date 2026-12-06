@@ -20,6 +20,8 @@
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--hb-target-min);
+	/* A short word ("Bank") is still a 44px-wide target. */
+	min-width: var(--hb-target-min);
 	box-sizing: border-box;
 	color: var(--hb-color-brand);
 	overflow-wrap: anywhere;
