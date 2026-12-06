@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { demoNow } from "@home-budget/mocks";
 import {
 	parseIsoDate,
@@ -202,16 +202,16 @@ describe("picking", () => {
 		expect(ctrl.choiceError.value).toMatch(/^Nothing would change\./);
 	});
 
-	it("more than 200 picked is refused in words before anything is sent", async () => {
+	it("more than 100 picked is refused in words before anything is sent", async () => {
 		const { ctrl, everything } = await setup();
 		await ctrl.open();
 		const { row } = fixableLine(everything);
 		await searchDay(ctrl, row);
-		const tooMany = Array.from({ length: 201 }, (_, i) => `led-${String(i)}`);
+		const tooMany = Array.from({ length: 101 }, (_, i) => `led-${String(i)}`);
 		ctrl.picked.value = new Set(tooMany);
 		ctrl.chooseEnvelope("");
 		ctrl.review();
-		expect(ctrl.choiceError.value).toBe("Pick at most 200 lines at a time.");
+		expect(ctrl.choiceError.value).toBe("Pick at most 100 lines at a time.");
 		expect(ctrl.confirm.value).toBeUndefined();
 	});
 });
@@ -418,5 +418,207 @@ describe("the one press", () => {
 		expect(ctrl.outcome.value).toBeUndefined();
 		expect(ctrl.undoable.value).toBeUndefined();
 		expect(ctrl.focus.value.id).toBe("results");
+	});
+});
+
+describe("Try again, the Ledger behind the panel, and the Undo that stays", () => {
+	/** A controller over the mock whose search can be switched off, that tells what was searched and what changed. */
+	async function watched() {
+		const made = await setup();
+		const asked: LedgerSearchQuery[] = [];
+		const state = { down: false };
+		let changed = 0;
+		const ctrl = createFindFixController(
+			{
+				...made.mock,
+				searchLedger: (q) => {
+					asked.push(q);
+					return state.down ? Promise.reject(new Error("offline")) : made.mock.searchLedger(q);
+				},
+			},
+			NO_LIMIT,
+			ids(),
+			() => {
+				changed += 1;
+			},
+		);
+		const { row, target } = fixableLine(made.everything);
+		return { ...made, ctrl, asked, state, row, target, changed: () => changed };
+	}
+	const press = async (w: Awaited<ReturnType<typeof watched>>) => {
+		w.ctrl.pick(w.row.id, true);
+		w.ctrl.chooseEnvelope(w.target);
+		w.ctrl.review();
+		await w.ctrl.apply();
+	};
+
+	it("Try again after a failed filtered search runs that search, not the opening one, and puts focus on the results", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		w.ctrl.setField("q", "zzzzzz-nothing-here");
+		w.state.down = true;
+		await w.ctrl.search();
+		expect(w.ctrl.state.value.kind).toBe("error");
+		w.state.down = false;
+		await w.ctrl.retry();
+		expect(w.asked.at(-1)).toMatchObject({ q: "zzzzzz-nothing-here" });
+		expect(w.ctrl.state.value.kind).toBe("ready");
+		expect(w.ctrl.total.value).toBe(0);
+		expect(w.ctrl.focus.value.id).toBe("results");
+	});
+
+	it("Try again after a failed first load still reads the opening list", async () => {
+		const w = await watched();
+		w.state.down = true;
+		await w.ctrl.open();
+		w.state.down = false;
+		await w.ctrl.retry();
+		expect(w.ctrl.rows.value.length).toBe(50);
+	});
+
+	it("the stale note's Try again reads the same search again, as far as it was loaded, and clears the note", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		await searchDay(w.ctrl, w.row);
+		w.ctrl.pick(w.row.id, true);
+		w.ctrl.chooseEnvelope(w.target);
+		w.ctrl.review();
+		w.state.down = true;
+		await w.ctrl.apply();
+		expect(w.ctrl.stale.value).toBe(true);
+		w.state.down = false;
+		const again = w.ctrl.retry();
+		// The list stays on screen while it is read again.
+		expect(w.ctrl.state.value.kind).toBe("ready");
+		await again;
+		expect(w.ctrl.stale.value).toBe(false);
+		expect(w.asked.at(-1)).toMatchObject({ from: w.row.date, to: w.row.date });
+		expect(w.ctrl.rows.value.every((r) => r.date === w.row.date)).toBe(true);
+		expect(w.ctrl.rows.value.find((r) => r.id === w.row.id)?.envelopeId).toBe(w.target);
+		// Only the list was read again: the result of the press is still there.
+		expect(w.ctrl.outcome.value?.kind).toBe("applied");
+	});
+
+	it("tells the Ledger behind the panel after a fix and after an Undo that changed lines, and not otherwise", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		await searchDay(w.ctrl, w.row);
+		expect(w.changed()).toBe(0);
+		await press(w);
+		expect(w.changed()).toBe(1);
+		await w.ctrl.undo();
+		expect(w.changed()).toBe(2);
+		// A press that fixed nothing (the line changed meanwhile) changes nothing behind the panel.
+		w.ctrl.pick(w.row.id, true);
+		w.ctrl.chooseEnvelope(w.target);
+		w.ctrl.review();
+		await w.mock.setPrivate({ entryId: w.row.id, private: false, note: "Edited meanwhile", requestId: "m1" });
+		await w.ctrl.apply();
+		expect(w.ctrl.outcome.value).toMatchObject({ kind: "applied" });
+		expect(w.changed()).toBe(2);
+	});
+
+	it("an Undo that put nothing back does not tell the Ledger", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		await searchDay(w.ctrl, w.row);
+		await press(w);
+		expect(w.changed()).toBe(1);
+		// The line is written to by hand after the press, so the batch's Undo has nothing it may put back.
+		await w.mock.setPrivate({ entryId: w.row.id, private: false, note: "Edited after", requestId: "m2" });
+		await w.ctrl.undo();
+		expect(w.ctrl.outcome.value).toMatchObject({ kind: "undone" });
+		expect(w.changed()).toBe(1);
+	});
+
+	it("a refused press does not tell the Ledger", async () => {
+		const refused: BulkFixAnswer = { ok: false, message: "That envelope isn't available. Search again." };
+		const made = await setup();
+		let changed = 0;
+		const ctrl = createFindFixController(
+			{ ...made.mock, bulkFixEnvelopes: () => Promise.resolve(refused) },
+			NO_LIMIT,
+			ids(),
+			() => {
+				changed += 1;
+			},
+		);
+		await ctrl.open();
+		const { row, target } = fixableLine(made.everything);
+		await searchDay(ctrl, row);
+		ctrl.pick(row.id, true);
+		ctrl.chooseEnvelope(target);
+		ctrl.review();
+		await ctrl.apply();
+		expect(ctrl.outcome.value?.kind).toBe("problem");
+		expect(changed).toBe(0);
+	});
+
+	it("a refresh that a newer search replaced is not a failure, even when its own read fails", async () => {
+		const made = await setup();
+		let held: { reject: (e: Error) => void } | undefined;
+		let hold = false;
+		const ctrl = createFindFixController(
+			{
+				...made.mock,
+				searchLedger: (q) => {
+					if (!hold) return made.mock.searchLedger(q);
+					hold = false;
+					return new Promise((_, reject) => {
+						held = { reject };
+					});
+				},
+			},
+			NO_LIMIT,
+			ids(),
+		);
+		await ctrl.open();
+		const { row, target } = fixableLine(made.everything);
+		await searchDay(ctrl, row);
+		ctrl.pick(row.id, true);
+		ctrl.chooseEnvelope(target);
+		ctrl.review();
+		hold = true;
+		const pressing = ctrl.apply();
+		await vi.waitFor(() => {
+			expect(held).toBeDefined();
+		});
+		// The person searches again while the list is being read again.
+		ctrl.setField("q", "zzzzzz-nothing-here");
+		await ctrl.search();
+		held?.reject(new Error("offline"));
+		await pressing;
+		expect(ctrl.stale.value).toBe(false);
+		expect(ctrl.state.value.kind).toBe("ready");
+		expect(ctrl.total.value).toBe(0);
+	});
+
+	it("the batch's Undo stays through a new search and a new question, until Done", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		await searchDay(w.ctrl, w.row);
+		await press(w);
+		const batch = w.ctrl.undoable.value;
+		expect(batch).toBeDefined();
+		w.ctrl.setField("q", "zzzzzz-nothing-here");
+		await w.ctrl.search();
+		expect(w.ctrl.undoable.value).toBe(batch);
+		expect(w.ctrl.outcome.value?.kind).toBe("applied");
+		await w.ctrl.undo();
+		expect(w.ctrl.outcome.value?.kind).toBe("undone");
+		expect(w.ctrl.undoable.value).toBeUndefined();
+	});
+
+	it("opening a question after a press keeps the result and its Undo too", async () => {
+		const w = await watched();
+		await w.ctrl.open();
+		await searchDay(w.ctrl, w.row);
+		await press(w);
+		w.ctrl.pick(w.row.id, true);
+		w.ctrl.chooseEnvelope(w.row.envelopeId);
+		w.ctrl.review();
+		expect(w.ctrl.confirm.value).toBeDefined();
+		expect(w.ctrl.outcome.value?.kind).toBe("applied");
+		expect(w.ctrl.undoable.value).toBeDefined();
 	});
 });

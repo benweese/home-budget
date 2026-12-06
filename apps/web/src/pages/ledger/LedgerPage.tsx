@@ -72,7 +72,17 @@ const actionsOf = (
 ): LedgerActions => ({
 	find: {
 		toggle: toggleFind,
-		panel: (close) => <FindFixPanel source={source} today={today} onClose={close} />,
+		panel: (close) => (
+			<FindFixPanel
+				source={source}
+				today={today}
+				onClose={close}
+				// Lines were fixed or put back: the days behind the panel read them again (the panel stays as it is).
+				onChanged={() => {
+					void ctrl.refresh();
+				}}
+			/>
+		),
 	},
 	go: ctrl.go,
 	jumpDanger: ctrl.jumpDanger,

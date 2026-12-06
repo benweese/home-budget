@@ -147,7 +147,7 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
   minus and in red ("−$18.00"), money in with no sign and in green; the sign and the words carry it. A line that can't be fixed
   here (not locked yet, money in, split, a money movement, a recurring item's line) has no box and says why in words. Another
   person's Private line is never listed.
-- **Pick many.** **Select all N shown**, a live count ("3 lines picked", read out as you tick), and at most 200 a press.
+- **Pick many.** **Select all N shown**, a live count ("3 lines picked", read out as you tick), and at most 100 a press.
 - **Choose an envelope.** The picker lists "Pick an envelope", then No envelope and the envelopes that covered the day of
   **every** picked line, then (with how many lines each takes) the ones that covered only some; the lines they don't cover are
   skipped, and the question says so.
@@ -158,8 +158,14 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
   skipped." The result names each skipped line and why, takes focus, and the list is read again. Each changed line writes one
   audit line (the envelope's tag before and after, never an amount or a note).
 - **Undo this batch.** Puts every line of the press back, for 30 minutes and only for a line nobody has changed since; lines
-  changed since stay as they are and are counted. After a press with nothing fixed there is nothing to undo.
-- **Limits.** Lines to come ("Not locked yet") stay out until the last day is moved later; there is nothing locked to fix on them.
+  changed since stay as they are and are counted. After a press with nothing fixed there is nothing to undo. The result and its
+  Undo stay while you search again or ask a new question, until you press Done or make another press. The days behind the panel
+  read the change too, so closing the panel shows them as they are now.
+- **If something fails.** **Try again** after a failed search sends the search that failed (the days and words you had), not the
+  opening list; on "The list may be out of date" it reads the same list again. A press or an Undo that was cut off and is sent
+  again counts what it already did as done, and writes nothing twice.
+- **Limits.** One press takes at most 100 lines: each line is its own guarded write, and a Worker request may make only so many
+  database calls, so a press (about one call per line) and its Undo (about four per line) stay inside that. Lines to come ("Not locked yet") stay out until the last day is moved later; there is nothing locked to fix on them.
   A search needs the server (the panel says so, with Try again). There is no migration: it reads and writes the same tables.
 
 ## Put a day's lines in order

@@ -311,7 +311,6 @@ function FindRow({
 	checked: boolean;
 	onPick: (on: boolean) => void;
 }) {
-	const reasonId = useId();
 	const body = (
 		<>
 			<span class="find-line">
@@ -327,10 +326,8 @@ function FindRow({
 	if (!row.fix.ok) {
 		return (
 			<li class="find-row find-row--fixed-no" data-entry-id={row.id}>
-				<div class="find-row-body" aria-describedby={reasonId}>
-					{body}
-				</div>
-				<p id={reasonId} class="find-reason">
+				<div class="find-row-body">{body}</div>
+				<p class="find-reason">
 					<Icon name="info" /> {FIND_WORDS.cannotFix} {row.fix.reason}
 				</p>
 			</li>
@@ -447,64 +444,53 @@ function Confirm({ ui, actions }: { ui: FindUi; actions: FindActions }) {
 	);
 }
 
-/** The result of the last press: a status box that is in the page before it has words, and takes focus after a press. */
+/**
+ * The result of the last press. Only its words are in the live region (a status box that is in the page before it has words, and
+ * takes focus after a press); the buttons (Undo this batch, Done) sit beside it, so a screen reader reads the result, not the buttons.
+ */
 function Result({ ui, actions }: { ui: FindUi; actions: FindActions }) {
 	const outcome = ui.outcome;
 	return (
-		<div class="find-result" role="status" tabIndex={-1} data-find-focus="status">
-			{ui.applying && <p>{FIND_WORDS.applying}</p>}
-			{ui.undoing && <p>{FIND_WORDS.undoing}</p>}
-			{outcome?.kind === "applied" && (
-				<>
-					<Banner
-						tone={outcome.answer.skipped.length > 0 ? "caution" : "good"}
-						title={outcome.answer.summary}
-					>
-						{outcome.answer.skipped.length > 0 && (
-							<>
-								<p class="find-result-sub">{FIND_WORDS.skippedTitle}</p>
-								<ul class="find-skipped">
-									{outcome.answer.skipped.map((line) => (
-										<li key={line.id}>
-											{line.name}: {line.message}
-										</li>
-									))}
-								</ul>
-							</>
-						)}
-					</Banner>
-					<div class="find-buttons">
-						{ui.canUndo && (
-							<Button variant="secondary" busy={ui.undoing} onPress={actions.undo}>
-								{FIND_WORDS.undo}
-							</Button>
-						)}
-						<Button variant="secondary" onPress={actions.dismiss}>
-							{FIND_WORDS.dismiss}
+		<div class="find-outcome">
+			<div class="find-result" role="status" tabIndex={-1} data-find-focus="status">
+				{ui.applying && <p>{FIND_WORDS.applying}</p>}
+				{ui.undoing && <p>{FIND_WORDS.undoing}</p>}
+				{outcome?.kind === "applied" && (
+					<>
+						<Banner
+							tone={outcome.answer.skipped.length > 0 ? "caution" : "good"}
+							title={outcome.answer.summary}
+						>
+							{outcome.answer.skipped.length > 0 && (
+								<>
+									<p class="find-result-sub">{FIND_WORDS.skippedTitle}</p>
+									<ul class="find-skipped">
+										{outcome.answer.skipped.map((line) => (
+											<li key={line.id}>
+												{line.name}: {line.message}
+											</li>
+										))}
+									</ul>
+								</>
+							)}
+						</Banner>
+						{ui.canUndo && <p class="hb-hint">{FIND_WORDS.undoHint}</p>}
+					</>
+				)}
+				{outcome?.kind === "undone" && <Banner tone="info" title={outcome.message} />}
+				{outcome?.kind === "problem" && <Banner tone="bad" title={outcome.message} />}
+			</div>
+			{outcome !== undefined && (
+				<div class="find-buttons">
+					{outcome.kind === "applied" && ui.canUndo && (
+						<Button variant="secondary" busy={ui.undoing} onPress={actions.undo}>
+							{FIND_WORDS.undo}
 						</Button>
-					</div>
-					{ui.canUndo && <p class="hb-hint">{FIND_WORDS.undoHint}</p>}
-				</>
-			)}
-			{outcome?.kind === "undone" && (
-				<>
-					<Banner tone="info" title={outcome.message} />
-					<div class="find-buttons">
-						<Button variant="secondary" onPress={actions.dismiss}>
-							{FIND_WORDS.dismiss}
-						</Button>
-					</div>
-				</>
-			)}
-			{outcome?.kind === "problem" && (
-				<>
-					<Banner tone="bad" title={outcome.message} />
-					<div class="find-buttons">
-						<Button variant="secondary" onPress={actions.dismiss}>
-							{FIND_WORDS.dismiss}
-						</Button>
-					</div>
-				</>
+					)}
+					<Button variant="secondary" onPress={actions.dismiss}>
+						{FIND_WORDS.dismiss}
+					</Button>
+				</div>
 			)}
 		</div>
 	);

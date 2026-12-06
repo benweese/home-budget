@@ -60,10 +60,15 @@ export type FormErrors = Readonly<Partial<Record<SearchFormField, string>>>;
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
+/** How a read ended: it answered, it failed, or a newer read took over before it finished (which is not a failure). */
+type ReadEnd = "ok" | "failed" | "superseded";
+
 export function createFindFixController(
 	source: DataSource,
 	today: IsoDate,
 	makeRequestId: () => string = newRequestId,
+	/** Called after a press or an Undo that changed lines, so the Ledger behind the panel reads its days again. */
+	onChanged: () => void = () => undefined,
 ) {
 	// The panel opens on today and earlier: planned lines to come cannot be fixed, so they would only fill the first page.
 	const START: SearchFormText = { ...EMPTY_SEARCH_FORM, to: today };
@@ -78,6 +83,8 @@ export function createFindFixController(
 	const choices = signal<readonly SearchEnvelopeChoice[]>([]);
 	/** What was searched (the form as it was sent): "Show more" and the refresh after a press ask the same again. */
 	const lastQuery = signal<LedgerSearchQuery | undefined>(undefined);
+	/** The search a replacing read last sent (the opening one, or the form's), good or failed: "Try again" runs this one. */
+	let attempted: LedgerSearchQuery | undefined;
 	const loadingMore = signal(false);
 	const moreError = signal<string | undefined>(undefined);
 	/** The list was read before a write whose own re-read failed: what shows may be out of date. */
@@ -110,11 +117,11 @@ export function createFindFixController(
 	const offered = (): BulkEnvelopeChoices => bulkEnvelopeChoices(pickedRows(), choices.value);
 
 	/** Reads one page; `into` says whether it replaces the list or goes after it. */
-	async function read(query: LedgerSearchQuery, into: "replace" | "append"): Promise<boolean> {
+	async function read(query: LedgerSearchQuery, into: "replace" | "append"): Promise<ReadEnd> {
 		const mine = (generation += 1);
 		try {
 			const answer = await source.searchLedger(query);
-			if (mine !== generation) return false;
+			if (mine !== generation) return "superseded";
 			batch(() => {
 				const known = new Set(into === "append" ? rows.value.map((r) => r.id) : []);
 				rows.value =
@@ -129,22 +136,23 @@ export function createFindFixController(
 				const there = new Set(rows.value.map((r) => r.id));
 				picked.value = new Set([...picked.value].filter((id) => there.has(id)));
 			});
-			return true;
+			return "ok";
 		} catch (error) {
-			if (mine !== generation) return false;
+			if (mine !== generation) return "superseded";
 			if (into === "replace") {
 				state.value = { kind: "error", message: messageOf(error, "Can't reach the server right now.") };
 			} else {
 				moreError.value = FIND_WORDS.moreFailed;
 			}
-			return false;
+			return "failed";
 		}
 	}
 
 	/** Opens the panel: the newest lines up to today first, with nothing asked and nothing announced. */
 	async function open(): Promise<void> {
 		state.value = { kind: "loading" };
-		await read({ ...searchQueryOf(START), offset: 0, limit: SEARCH_PAGE_DEFAULT }, "replace");
+		attempted = { ...searchQueryOf(START), offset: 0, limit: SEARCH_PAGE_DEFAULT };
+		await read(attempted, "replace");
 	}
 
 	/** Search from the form: a mistake goes on its field; a good search replaces the list and moves focus to its heading. */
@@ -164,13 +172,12 @@ export function createFindFixController(
 			state.value = { kind: "loading" };
 			picked.value = new Set();
 			confirm.value = undefined;
-			outcome.value = undefined;
-			undoable.value = undefined;
 			choiceError.value = undefined;
 			moreError.value = undefined;
 		});
+		attempted = checked.query;
 		const done = await read(checked.query, "replace");
-		if (done) focusOn("results");
+		if (done === "ok") focusOn("results");
 	}
 
 	async function more(): Promise<void> {
@@ -186,15 +193,37 @@ export function createFindFixController(
 	}
 
 	/** Reads the list again after a write, as far as it was loaded, so what shows is what is stored. */
-	async function refresh(): Promise<void> {
+	async function refresh(): Promise<ReadEnd | undefined> {
 		const query = lastQuery.value;
-		if (query === undefined) return;
+		if (query === undefined) return undefined;
 		const limit = Math.min(SEARCH_PAGE_MAX, Math.max(SEARCH_PAGE_DEFAULT, rows.value.length));
-		const ok = await read({ ...query, offset: 0, limit }, "replace");
-		if (!ok) {
+		const end = await read({ ...query, offset: 0, limit }, "replace");
+		// A newer search took over: its answer is the fresher one, so this read failing (or not) says nothing.
+		if (end === "failed") {
 			stale.value = true;
 			state.value = { kind: "ready" };
 		}
+		return end;
+	}
+
+	/**
+	 * "Try again". With the list showing a note that it may be out of date, it reads that list again (as far as it was loaded);
+	 * after a search that failed it sends the same search again (the opening one, or the form's), never the opening list in place
+	 * of what was asked.
+	 */
+	async function retry(): Promise<void> {
+		if (stale.value) {
+			await refresh();
+			return;
+		}
+		const query = attempted;
+		if (query === undefined) {
+			await open();
+			return;
+		}
+		state.value = { kind: "loading" };
+		const done = await read(query, "replace");
+		if (done === "ok") focusOn("results");
 	}
 
 	function setField<K extends keyof SearchFormText>(field: K, value: SearchFormText[K]): void {
@@ -260,7 +289,6 @@ export function createFindFixController(
 		batch(() => {
 			choiceError.value = undefined;
 			confirm.value = preview;
-			outcome.value = undefined;
 		});
 		focusOn("confirm");
 	}
@@ -276,7 +304,9 @@ export function createFindFixController(
 		const sent = pickedRows();
 		batch(() => {
 			applying.value = true;
+			// A new press takes the place of the last result, and of the last batch's Undo with it.
 			outcome.value = undefined;
+			undoable.value = undefined;
 		});
 		try {
 			const answer = await source.bulkFixEnvelopes({
@@ -298,6 +328,7 @@ export function createFindFixController(
 			});
 			pressId = makeRequestId();
 			undoPress = makeRequestId();
+			if (answer.ok && answer.fixed > 0) onChanged();
 			if (answer.ok) await refresh();
 		} catch (error) {
 			// The same press is kept, so a retry writes once.
@@ -319,6 +350,7 @@ export function createFindFixController(
 				undoable.value = undefined;
 			});
 			undoPress = makeRequestId();
+			if (answer.kind === "undone" && answer.undone > 0) onChanged();
 			await refresh();
 		} catch (error) {
 			outcome.value = { kind: "problem", message: messageOf(error, FIND_WORDS.undoUnreachable) };
@@ -373,7 +405,7 @@ export function createFindFixController(
 		apply,
 		undo,
 		dismiss,
-		retry: open,
+		retry,
 	};
 }
 

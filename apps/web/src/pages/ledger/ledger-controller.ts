@@ -1108,6 +1108,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	return {
 		load,
 		start,
+		refresh,
 		reordering,
 		reorderFocus,
 		reorderStep,

@@ -66,12 +66,22 @@ export function FindFixPanel({
 	source,
 	today,
 	onClose,
+	onChanged,
 }: {
 	source: DataSource;
 	today: IsoDate;
 	onClose: () => void;
+	/** Lines were fixed or put back: the page behind the panel reads them again. */
+	onChanged: () => void;
 }) {
-	const [ctrl] = useState(() => createFindFixController(source, today));
+	// The controller is made once; it calls the latest `onChanged` the page gave this render.
+	const changed = useRef(onChanged);
+	changed.current = onChanged;
+	const [ctrl] = useState(() =>
+		createFindFixController(source, today, undefined, () => {
+			changed.current();
+		}),
+	);
 	const box = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		void ctrl.open();

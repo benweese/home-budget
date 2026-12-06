@@ -30,6 +30,8 @@ test("results with nothing picked: a heading with the count, one native checkbox
 	expect(root.querySelector(".find-row--fixed-no")?.textContent).toContain(
 		"Can't be fixed here: Money in has no envelope.",
 	);
+	// The reason is visible text beside the line, so the line needs no description pointing at it.
+	expect(root.querySelector(".find-row--fixed-no [aria-describedby]")).toBeNull();
 	await expect.element(page.getByRole("checkbox", { name: "Select all 5 shown" })).not.toBeChecked();
 	await expect.element(page.getByText("1 line shown can't be fixed here, so it has no box.")).toBeVisible();
 	expect(root.querySelector(".find-count")?.textContent).toBe("0 lines picked");
@@ -224,6 +226,10 @@ test("fixed: the summary is a status, with Undo this batch and Done", async () =
 	const box = root.querySelector(".find-result");
 	expect(box?.getAttribute("role")).toBe("status");
 	expect(box?.textContent).toContain("3 fixed.");
+	// Only the words are announced: the buttons sit beside the status, not in it.
+	expect(box?.querySelector("button")).toBeNull();
+	expect(box?.textContent).not.toMatch(/Undo this batch|Done/);
+	expect(root.querySelectorAll(".find-outcome .hb-button").length).toBe(2);
 	await userEvent.click(page.getByRole("button", { name: "Undo this batch" }));
 	expect(undo).toHaveBeenCalledOnce();
 	await userEvent.click(page.getByRole("button", { name: "Done" }));
@@ -250,7 +256,7 @@ test("the buttons after a result sit outside the coloured banner (their light te
 		canUndo: true,
 	});
 	expect(root.querySelector(".hb-banner--caution .hb-button")).toBeNull();
-	expect(root.querySelectorAll(".find-result .find-buttons .hb-button").length).toBe(2);
+	expect(root.querySelectorAll(".find-outcome .find-buttons .hb-button").length).toBe(2);
 	const stale = show({ ...FIND_BASE, stale: true });
 	expect(stale.querySelector(".hb-banner--caution .hb-button")).toBeNull();
 });
@@ -395,6 +401,62 @@ test("search a day, pick, choose an envelope, review, fix, then Undo the batch",
 		await source.searchLedger({ q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 200 })
 	).rows.find((r) => r.id === target.id);
 	expect(back?.envelopeId).toBe(target.envelopeId);
+});
+
+test("the Ledger behind the panel reads its days again after a fix and after an Undo", async () => {
+	const source = createMockDataSource({ as: "admin" });
+	let reads = 0;
+	const counted = {
+		...source,
+		ledgerSnapshot: () => {
+			reads += 1;
+			return source.ledgerSnapshot();
+		},
+	};
+	const root = mount(<LedgerPage source={counted} />);
+	await expect.element(page.getByRole("button", { name: "Add a transaction", exact: true })).toBeVisible();
+	const all = await source.searchLedger({
+		q: "",
+		tag: "",
+		envelope: "",
+		direction: "any",
+		offset: 0,
+		limit: 200,
+	});
+	const target = all.rows.find((r) => r.fix.ok);
+	if (target === undefined || !target.fix.ok) throw new Error("the mock ledger has a line that can be fixed");
+	const other = target.fix.envelopeIds.find((id) => id !== target.envelopeId);
+	if (other === undefined) throw new Error("the line has another envelope to go to");
+	await userEvent.click(page.getByRole("button", { name: "Find and fix", exact: true }));
+	await vi.waitFor(() => {
+		expect(root.querySelector(".find-list")).not.toBeNull();
+	});
+	await userEvent.fill(page.getByLabelText("From day"), target.date);
+	await userEvent.fill(page.getByLabelText("To day"), target.date);
+	await userEvent.click(page.getByRole("button", { name: "Search", exact: true }));
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(root.querySelector("[data-find-focus='results']"));
+	});
+	// Searching alone does not touch the Ledger.
+	const afterSearch = reads;
+	await userEvent.click(page.getByRole("checkbox", { name: /^Select all/ }));
+	await userEvent.selectOptions(page.getByLabelText("Envelope for the lines picked"), other);
+	await userEvent.click(page.getByRole("button", { name: "Review the change" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, fix them" }));
+	await vi.waitFor(() => {
+		expect(reads).toBeGreaterThan(afterSearch);
+	});
+	const afterFix = reads;
+	// The panel stays open, with its result and focus where they were.
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(root.querySelector("[data-find-focus='status']"));
+	});
+	await userEvent.click(page.getByRole("button", { name: "Undo this batch" }));
+	await expect.element(page.getByText(/^Undone\./)).toBeVisible();
+	await vi.waitFor(() => {
+		expect(reads).toBeGreaterThan(afterFix);
+	});
+	expect(root.querySelector(".find")).not.toBeNull();
 });
 
 test("a page with nothing that can be fixed says so and offers no Select all", async () => {
