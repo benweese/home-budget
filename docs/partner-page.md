@@ -130,8 +130,8 @@ bank's own day for checking is older than the previous business day), the page s
 - **Move money** doesn't work.
 - **Add it** still saves what you buy.
 
-The scheduled bank pull that keeps the numbers fresh is not built yet (only seeded rows exist today), so the page only
-reads how old the last pull on record is. Wait for the numbers to catch up, or ask the admin. [Help](./help-and-emergency) says the same in the app's own words.
+The scheduled bank pull ([Hourly jobs](./hourly-jobs)) keeps the numbers fresh, and the page reads how old the last pull on
+record is. Wait for the numbers to catch up, or ask the admin. [Help](./help-and-emergency) says the same in the app's own words.
 
 ## What the admin sees differently
 

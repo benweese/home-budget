@@ -33,6 +33,7 @@ import { HOUSEHOLD } from "./owners.ts";
 import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
 import { needsPaymentNote } from "./payment-notes.ts";
 import { clampToRange, columnDatesOf, columnRules, ledgerRange, type LedgerRange } from "./ledger-days.ts";
+import { orderWithin } from "./ledger-order.ts";
 import {
 	factsOf,
 	isWithheldFrom,
@@ -328,6 +329,18 @@ export interface LedgerDay {
 		readonly outText: string;
 	};
 	readonly entries: readonly LedgerEntryView[];
+	/**
+	 * The day's own order (MR-155). `ids` are the lines that have a row, in the order they are drawn (the order a reorder
+	 * request names as what it was shown); `movable` are the ones a person can pick up (not another person's Private line); `available` is
+	 * true when there are two or more of those to put in order; `custom` is true when the household has put the day in an order
+	 * ("Back to the usual order" is offered then).
+	 */
+	readonly order: {
+		readonly ids: readonly string[];
+		readonly movable: readonly string[];
+		readonly available: boolean;
+		readonly custom: boolean;
+	};
 	/** "Nothing on this day." when there are no entries; "" otherwise. */
 	readonly emptyText: string;
 	readonly add: {
@@ -393,7 +406,8 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 	);
 	const hasReserve = lines.some(({ line }) => line.kind === "reserve");
 
-	const views = [
+	// The usual order: the day, money in first, then as stored. The household's own order (MR-155) goes over it.
+	const usual = [
 		...realEntries.map((e) => entryView(ctx, e, factsFor(e), key)),
 		...virtual.map(({ date, line }) => recurringView(line, date, key)),
 	]
@@ -405,6 +419,10 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 				a.order - b.order,
 		)
 		.map((x) => x.view);
+	const placeOf = new Map(realEntries.map((e) => [e.id, factsFor(e).sortOrder]));
+	const views = orderWithin(usual, (view) => placeOf.get(view.id));
+	const real = views.filter((v) => !v.virtual);
+	const movable = real.filter((v) => !v.withheld).map((v) => v.id);
 
 	const inCents = views.reduce((sum, v) => sum + Math.max(v.amountCents, 0), 0);
 	const outCents = views.reduce((sum, v) => sum + Math.max(-v.amountCents, 0), 0);
@@ -485,6 +503,12 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
 		totals: { inCents, inText: signedMoney(inCents).text, outCents, outText: signedMoney(-outCents).text },
 		entries: views,
+		order: {
+			ids: real.map((v) => v.id),
+			movable,
+			available: movable.length >= 2,
+			custom: real.some((v) => placeOf.get(v.id) !== undefined),
+		},
 		emptyText: views.length === 0 ? EMPTY_DAY_WORDS : "",
 		add: {
 			available: !locked,

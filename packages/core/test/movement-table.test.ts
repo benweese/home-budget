@@ -23,6 +23,7 @@ import {
 	type BankLineWords,
 	type MovementKind,
 	type MovementRow,
+	type ReconcileEntry,
 	type RecordEntry,
 } from "../src/index.ts";
 
@@ -334,6 +335,73 @@ describe("editing the table changes what reconcile does with the same bank line"
 		expect(kinds(edited)[1]).toEqual(["b-venmo", "savings out", "savings out"]);
 		const archived = table.filter((row) => row.match !== "Coffin Cash");
 		expect(kinds(archived)[0]).toEqual(["b-coffin", undefined, "Coffin Cash shop"]);
+	});
+});
+
+describe("a second pull does not add what the first pull wrote (a Match with a tag)", () => {
+	const d = parseIsoDate;
+	const today = d("2026-12-03");
+	const pull = (
+		bankItems: readonly BankItem[],
+		entries: readonly ReconcileEntry[],
+		movements: readonly MovementRow[],
+	) =>
+		pullReconcile({
+			bankItems,
+			entries,
+			aliases,
+			movements,
+			words,
+			accounts: [],
+			cards: [],
+			mortgageWords: ["mortgage"],
+			paycheckWords: ["payroll"],
+			virtualCardOwner: "gomez",
+			today,
+			windowFrom: d("2026-11-26"),
+			rollState: new Map(),
+			rollCapDays: 7,
+		});
+	const line = (id: string, description: string): BankItem => ({
+		id,
+		amountCents: -2_000,
+		description,
+		pending: false,
+		posted: d("2026-12-02"),
+	});
+
+	it.each([
+		["only a tag", "#cousin", "Memo #cousin", "Family loan payback"],
+		["words and a tag", "Cobweb #cousin", "Cobweb #cousin", "Cobweb #cousin"],
+	])(
+		"%s: the note written pairs with its bank line on the next run, so nothing is added twice",
+		(_name, match, bankText, note) => {
+			const rows: readonly MovementRow[] = [{ match, moneyOut: "family loan payback" }];
+			const bank = [line("b1", bankText)];
+			const first = pull(bank, [], rows);
+			expect(first.adds).toHaveLength(1);
+			const added = first.adds[0];
+			if (added === undefined) throw new Error("no add");
+			expect(added.note).toBe(note);
+			expect(added.movementKind).toBe("family loan payback");
+			const stored: ReconcileEntry = { id: "e1", note: added.note, ...added.entry };
+			// The second pull: the same line, the entry now in the record. Nothing new, the entry is its pair.
+			const second = pull(bank, [stored], rows);
+			expect(second.adds).toEqual([]);
+			expect(second.counts).toMatchObject({ missing: 0 });
+			// Another line with the same words is a different charge: it is added, not swallowed.
+			const third = pull([...bank, line("b2", bankText)], [stored], rows);
+			expect(third.adds.map((a) => a.bank.id)).toEqual(["b2"]);
+		},
+	);
+
+	it("a note of only tags is the kind's name, and a Match with words as well keeps its own words", () => {
+		const context = { aliases, movements: table, words, accounts: [], mortgageWords: ["mortgage"] };
+		expect(reconcileNote(line("t1", "Memo #cousin"), context)).toBe("Family loan payback");
+		const mixed: readonly MovementRow[] = [{ match: "Cobweb #cousin", moneyOut: "family loan payback" }];
+		expect(reconcileNote(line("t2", "Cobweb #cousin"), { ...context, movements: mixed })).toBe(
+			"Cobweb #cousin",
+		);
 	});
 });
 

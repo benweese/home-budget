@@ -6,7 +6,7 @@
  * until the admin answers.
  *
  * Pure: plain facts about the entries come in (the Worker builds them from its rows), a plan comes out. The matching is the same
-, read on each entry's note (the app never stores the bank's raw text), so the
+ * as the alias table's, read on each entry's note (the app never stores the bank's raw text), so the
  * plan agrees with what "What this would catch" showed.
  *
  * What an alias sets on an entry, and when it leaves a field alone:
@@ -274,8 +274,8 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 			continue;
 		}
 		if (read.alias !== draft) {
-			// The edit made the words stop fitting, or another alias is longer. Only the second is news.
-			if (fits(draft, text, entry.amountCents)) held.longer += 1;
+			// The words fit this alias (checked above), yet another alias wins the line: a longer one.
+			held.longer += 1;
 			continue;
 		}
 		if (
