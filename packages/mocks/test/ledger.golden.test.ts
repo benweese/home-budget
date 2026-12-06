@@ -232,9 +232,9 @@ describe("an all-posted-and-confirmed day (Dec 1)", () => {
 describe("an over-spent envelope", () => {
 	const v = ledgerView(overLedgerSnapshot(gomez), demoNow);
 
-	it("reads $12.40 over with the others unchanged, and holds nothing back", () => {
+	it("reads $12.40 left below zero with the others unchanged, and holds nothing back", () => {
 		expect(v.envelopes.cards.map((c) => [c.name, c.status, c.big])).toEqual([
-			["Groceries", "over", "−$12.40 over"],
+			["Groceries", "over", "−$12.40 left"],
 			["Shopping", "left", "$15.90 left"],
 			["Eating out", "left", "$29.00 left"],
 		]);

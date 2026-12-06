@@ -338,6 +338,7 @@ describe("aliasCatches", () => {
 			{
 				text: debit("COBWEB BOX"),
 				amountText: "−$18.00",
+				amountCents: -1_800,
 				outcome: "wins",
 				outcomeText: "Becomes Cobweb Subscription Box.",
 				changes: true,

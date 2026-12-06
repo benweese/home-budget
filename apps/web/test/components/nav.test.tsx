@@ -11,7 +11,7 @@ import { navigate } from "../../src/router.ts";
 import { DashboardRoute, ReconcileRoute } from "../../src/routes.tsx";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { DataSource } from "../../src/data/data-source.ts";
-import { mount } from "./render.tsx";
+import { mount, unmountAll } from "./render.tsx";
 
 afterEach(async () => {
 	history.replaceState(null, "", "/");
@@ -36,7 +36,7 @@ const rect = (el: Element | null) => el?.getBoundingClientRect() ?? new DOMRect(
 
 for (const [name, width, height] of [
 	["phone", 390, 844],
-	["desktop", 1280, 900],
+	["tablet under 56rem", 800, 900],
 ] as const) {
 	test(`${name} width: one bordered Menu button (three lines and the word), the list closed, no row of links`, async () => {
 		await page.viewport(width, height);
@@ -79,7 +79,57 @@ for (const [name, width, height] of [
 	});
 }
 
-test("the list's edge: right-aligned under the button on a phone, left-aligned from 40rem", async () => {
+test("in the header on a phone the open Menu list is a sheet under the whole header, between its gutters, wherever the button sits", async () => {
+	for (const size of ["", "310%"]) {
+		document.documentElement.style.fontSize = size;
+		try {
+			const root = await shell("admin", 390, 844);
+			await menuButton().click();
+			const header = rect(root.querySelector(".site-header"));
+			const list = rect(root.querySelector(".site-nav-list"));
+			expect(list.left).toBeGreaterThanOrEqual(0);
+			expect(list.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+			expect(list.top).toBeGreaterThanOrEqual(header.bottom - 1);
+			expect(list.width).toBeGreaterThan(header.width - 48);
+		} finally {
+			document.documentElement.style.fontSize = "";
+			unmountAll();
+		}
+	}
+});
+
+test("from 56rem the navigation is a menu bar: the links are showing, no Menu button, the page you are on bold and underlined", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(<SiteNav links={links} />);
+	await expect.element(page.getByRole("navigation", { name: "Switch page" })).toBeVisible();
+	expect(root.querySelector("details")).toBeNull();
+	expect(root.querySelector("summary")).toBeNull();
+	expect(visibleLinks(root).map((a) => a.textContent)).toEqual(["Dashboard", "Can I spend this?"]);
+	expect(root.querySelectorAll("nav[aria-label^='Switch page'] a")).toHaveLength(2);
+	const [here, other] = visibleLinks(root);
+	expect(here?.getAttribute("aria-current")).toBe("page");
+	expect(other?.getAttribute("aria-current")).toBeNull();
+	// Not colour alone: weight and a thick underline.
+	expect(getComputedStyle(here ?? root).fontWeight).toBe("700");
+	expect(getComputedStyle(here ?? root).textDecorationLine).toBe("underline");
+	expect(getComputedStyle(other ?? root).fontWeight).toBe("400");
+	for (const a of visibleLinks(root)) expect(rect(a).height).toBeGreaterThanOrEqual(44);
+	// Side by side, in order.
+	expect(rect(here ?? root).right).toBeLessThanOrEqual(rect(other ?? root).left);
+	// Narrowed below 56rem it becomes the hamburger again, live.
+	await page.viewport(800, 900);
+	await expect.poll(() => root.querySelector("details") !== null).toBe(true);
+	expect(root.querySelector(".site-menubar")).toBeNull();
+});
+
+test("the gallery can draw the hamburger at any width (forceMenu)", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(<SiteNav links={links} forceMenu />);
+	expect(root.querySelector("details")).not.toBeNull();
+	expect(root.querySelector(".site-menubar")).toBeNull();
+});
+
+test("the list on its own (outside the header): right-aligned under the button on a phone, left-aligned from 40rem", async () => {
 	await page.viewport(390, 844);
 	const root = mount(
 		<div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -90,7 +140,7 @@ test("the list's edge: right-aligned under the button on a phone, left-aligned f
 	const summary = rect(root.querySelector("summary"));
 	const list = rect(root.querySelector(".site-nav-list"));
 	expect(Math.abs(list.right - summary.right)).toBeLessThanOrEqual(1);
-	await page.viewport(1280, 900);
+	await page.viewport(900, 900);
 	await expect
 		.poll(() =>
 			Math.abs(rect(root.querySelector(".site-nav-list")).left - rect(root.querySelector("summary")).left),
@@ -214,7 +264,7 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Lynx Ledger and Envelopes), not Reconcile or the gallery, in the one menu (Aliases, Cards, Recurring, Money movements and Settings fit a phone)", async () => {
+test("the phone's hamburger lists the registry's pages and a Manage section, not Reconcile, the gallery, Account or Settings", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
@@ -230,8 +280,6 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"Cards",
 		"Recurring",
 		"Money movements",
-		"Settings",
-		"Account",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
@@ -242,14 +290,10 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"/cards?as=admin",
 		"/recurring?as=admin",
 		"/money-movements?as=admin",
-		"/settings?as=admin",
-		"/account?as=admin",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
-		null,
-		null,
 		null,
 		null,
 		null,
@@ -293,32 +337,135 @@ async function shell(who: "admin" | "member", width: number, height = 800): Prom
 const intersects = (a: DOMRect, b: DOMRect): boolean =>
 	a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
-test("wide screens: the name, then the Menu button, then the login button at the right edge, all on one row", async () => {
-	const root = await shell("admin", 1280, 900);
+test("wide screens (56rem and up): the name and the login and avatar on row one, the menu bar on its own row under them", async () => {
+	const root = await shell("admin", 1000, 900);
+	const name = rect(root.querySelector(".app-name"));
+	const bar = rect(root.querySelector(".site-menubar"));
+	const login = rect(root.querySelector(".site-person button"));
+	const avatar = rect(root.querySelector(".site-account-summary"));
+	expect(bar.top).toBeGreaterThanOrEqual(Math.max(name.bottom, login.bottom, avatar.bottom) - 1);
+	expect(login.right).toBeLessThan(avatar.left);
+	// The avatar button is at the right edge (the header's own padding is all that is left).
+	expect(document.documentElement.clientWidth - avatar.right).toBeLessThanOrEqual(40);
+	expect(intersects(login, avatar)).toBe(false);
+});
+
+test("very wide screens keep the same two rows: the menu bar under the name, the login and the avatar", async () => {
+	const root = await shell("admin", 1600, 900);
+	const name = rect(root.querySelector(".app-name"));
+	const bar = rect(root.querySelector(".site-menubar"));
+	const avatar = rect(root.querySelector(".site-account-summary"));
+	expect(bar.top).toBeGreaterThanOrEqual(Math.max(name.bottom, avatar.bottom) - 1);
+});
+
+test("the page order follows the picture: the hamburger comes before the login and the avatar, the menu bar after them", async () => {
+	const orderAt = async (width: number): Promise<string[]> => {
+		const root = await shell("admin", width, 900);
+		await expect.poll(() => root.querySelector(".site-account") !== null).toBe(true);
+		return [...root.querySelectorAll(".site-header > *")].map((el) => el.className.split(" ")[0] ?? "");
+	};
+	expect(await orderAt(390)).toEqual(["site-brand", "site-nav", "site-person", "site-account"]);
+	unmountAll();
+	expect(await orderAt(1280)).toEqual(["site-brand", "site-person", "site-account", "site-nav"]);
+});
+
+test("on a phone the avatar button's name is still its written name, though only the avatar is drawn", async () => {
+	await shell("member", 390, 844);
+	await expect.poll(() => document.querySelector(".site-account-summary") !== null).toBe(true);
+	const summary = document.querySelector(".site-account-summary");
+	// The drawn name is not there on a phone (and is hidden from a screen reader anyway); the button's name is the
+	// screen-reader-only text, which is not display: none.
+	const drawn = summary?.querySelector(".site-account-name");
+	expect(drawn?.getAttribute("aria-hidden")).toBe("true");
+	expect(getComputedStyle(drawn ?? document.body).display).toBe("none");
+	const named = summary?.querySelector(".visually-hidden");
+	expect(getComputedStyle(named ?? document.body).display).not.toBe("none");
+	expect(summary?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
+});
+
+test("the avatar menu closes on Escape, tabbing out and a press outside, and only one menu is open at a time", async () => {
+	const root = await shell("admin", 390, 844);
+	const hamburger = root.querySelector(".site-nav details");
+	const account = root.querySelector(".site-account details");
+	if (!(hamburger instanceof HTMLDetailsElement) || !(account instanceof HTMLDetailsElement))
+		throw new Error("menus missing");
+	await expect.poll(() => root.querySelector(".site-account details") !== null).toBe(true);
+	await menuButton().click();
+	expect(hamburger.open).toBe(true);
+	// Opening the avatar menu is a press outside the hamburger: it closes.
+	const accountButton = account.querySelector("summary");
+	if (!(accountButton instanceof HTMLElement)) throw new Error("no avatar button");
+	accountButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	accountButton.click();
+	expect(account.open).toBe(true);
+	expect(hamburger.open).toBe(false);
+	// A press on the page outside the avatar menu closes it; one inside does not.
+	account
+		.querySelector(".site-account-list")
+		?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(account.open).toBe(true);
+	root.querySelector("main")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+	expect(account.open).toBe(false);
+	// Tabbing out of it closes it.
+	const summary = account.querySelector("summary");
+	if (!(summary instanceof HTMLElement)) throw new Error("no summary");
+	summary.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(account.open).toBe(true);
+	await userEvent.tab();
+	await userEvent.tab();
+	await userEvent.tab();
+	expect(account.open).toBe(false);
+});
+
+test("at 320px with large text the open avatar panel stays inside the screen", async () => {
+	document.documentElement.style.fontSize = "200%";
+	try {
+		const root = await shell("admin", 320, 800);
+		await expect.poll(() => root.querySelector(".site-account details") !== null).toBe(true);
+		const button = root.querySelector(".site-account summary");
+		if (!(button instanceof HTMLElement)) throw new Error("no avatar button");
+		button.click();
+		const panel = rect(root.querySelector(".site-account-panel"));
+		expect(panel.width).toBeGreaterThan(0);
+		expect(panel.left).toBeGreaterThanOrEqual(0);
+		expect(panel.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	} finally {
+		document.documentElement.style.fontSize = "";
+	}
+});
+
+test("40rem to 56rem (a tablet): the name, the Menu button, then the login and the avatar, on one row", async () => {
+	const root = await shell("admin", 800, 900);
 	const name = rect(root.querySelector(".app-name"));
 	const menu = rect(root.querySelector(".site-nav summary"));
 	const login = rect(root.querySelector(".site-person button"));
+	const avatar = rect(root.querySelector(".site-account-summary"));
 	expect(name.right).toBeLessThanOrEqual(menu.left);
 	expect(menu.right).toBeLessThan(login.left);
-	expect(Math.abs(name.top + name.height / 2 - (login.top + login.height / 2))).toBeLessThan(login.height);
-	// Pushed to the right edge (the header's own padding is all that is left).
-	expect(document.documentElement.clientWidth - login.right).toBeLessThanOrEqual(40);
-	expect(login.left).toBeGreaterThan(document.documentElement.clientWidth / 2);
+	expect(login.right).toBeLessThan(avatar.left);
+	expect(Math.abs(name.top + name.height / 2 - (avatar.top + avatar.height / 2))).toBeLessThan(avatar.height);
 });
 
-test("phones: row one is the name and the Menu button, row two is the full-width login button", async () => {
+test("phones: row one is the name, the Menu button and the avatar button; row two is the full-width login button", async () => {
 	const root = await shell("admin", 390, 844);
 	const header = rect(root.querySelector(".site-header"));
 	const name = rect(root.querySelector(".app-name"));
 	const menu = rect(root.querySelector(".site-nav summary"));
+	const avatar = rect(root.querySelector(".site-account-summary"));
 	const login = rect(root.querySelector(".site-person button"));
 	expect(Math.abs(name.top + name.height / 2 - (menu.top + menu.height / 2))).toBeLessThan(menu.height / 2);
-	expect(menu.right).toBeGreaterThan(header.right - 40);
-	expect(login.top).toBeGreaterThanOrEqual(Math.max(name.bottom, menu.bottom) - 1);
+	expect(menu.right).toBeLessThanOrEqual(avatar.left);
+	expect(avatar.right).toBeGreaterThan(header.right - 40);
+	// The avatar alone (a 44px square target); the name is only in the button's accessible name.
+	expect(avatar.width).toBeGreaterThanOrEqual(44);
+	expect(login.top).toBeGreaterThanOrEqual(Math.max(name.bottom, menu.bottom, avatar.bottom) - 1);
 	// Full width: from the header's left padding to its right padding.
 	expect(login.width).toBeGreaterThan(header.width - 48);
 	expect(intersects(menu, login)).toBe(false);
 	expect(intersects(name, menu)).toBe(false);
+	expect(intersects(menu, avatar)).toBe(false);
 });
 
 for (const [label, width] of [
@@ -333,6 +480,7 @@ for (const [label, width] of [
 			root.querySelector(".site-brand-mark"),
 			root.querySelector(".app-name"),
 			root.querySelector(".site-nav summary"),
+			root.querySelector(".site-account-summary"),
 			root.querySelector(".site-person button"),
 		].map(rect);
 		for (const [i, a] of parts.entries())
@@ -351,10 +499,13 @@ test("at 320px with large text the header still fits: nothing overlaps and nothi
 		const mark = rect(root.querySelector(".site-brand-mark"));
 		const name = rect(root.querySelector(".app-name"));
 		const menu = rect(root.querySelector(".site-nav summary"));
+		const avatar = rect(root.querySelector(".site-account-summary"));
 		const login = rect(root.querySelector(".site-person button"));
 		expect(intersects(mark, name)).toBe(false);
 		expect(intersects(mark, menu)).toBe(false);
 		expect(intersects(name, menu)).toBe(false);
+		expect(intersects(menu, avatar)).toBe(false);
+		expect(intersects(name, avatar)).toBe(false);
 		expect(intersects(menu, login)).toBe(false);
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 	} finally {
@@ -406,22 +557,17 @@ test("the demo login in the shell flips to the other person without a reload, an
 	window.removeEventListener("beforeunload", marker);
 });
 
-test("after a switch the menu follows the new person: Reconcile appears for the admin, and goes for the member", async () => {
-	await page.viewport(1280, 900);
+test("after a switch the menu follows the new person: Reconcile and the Manage pages appear for the admin, and go for the member; so does Settings under the avatar", async () => {
 	const root = await shell("member", 1280, 900);
-	await menuButton().click();
-	expect(visibleLinks(root).map((a) => a.textContent)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Account",
-	]);
+	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
+	const account = () =>
+		[...root.querySelectorAll("nav[aria-label='Account menu'] a")].map((a) => a.textContent);
+	await expect.poll(account).toEqual(["Account"]);
+	expect(bar()).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
 	await page.getByRole("button", { name: "Logged in as Morticia" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Gomez" })).toBeVisible();
-	await menuButton().click();
 	await expect
-		.poll(() => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent))
+		.poll(bar)
 		.toEqual([
 			"Dashboard",
 			"Can I spend this?",
@@ -432,13 +578,11 @@ test("after a switch the menu follows the new person: Reconcile appears for the 
 			"Cards",
 			"Recurring",
 			"Money movements",
-			"Settings",
-			"Account",
 		]);
+	await expect.poll(account).toEqual(["Account", "Settings"]);
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
-	await expect
-		.poll(() => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent))
-		.toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes", "Account"]);
+	await expect.poll(bar).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
+	await expect.poll(account).toEqual(["Account"]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

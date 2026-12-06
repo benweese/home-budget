@@ -253,10 +253,21 @@ describe("envelopesPage (MR-130)", () => {
 		expect(status({ builtIn: true, cadence: "weekly", start: null, end: null })).toBe("Open every week.");
 	});
 
-	it("over is said as over, and no amount as no amount", () => {
+	it("over is a minus on the left figure, said as over in the status, and no amount as no amount", () => {
 		const left = (over: Partial<EnvelopeRecord>) =>
 			envelopeRow(record(over), TODAY).facts.find((f) => f.term === "Left")?.text;
-		expect(left({ leftCents: -1_250 })).toBe("−$12.50 over");
+		// "left" with the minus, never "−$12.50 over": that would be a double negative.
+		expect(left({ leftCents: -1_250 })).toBe("−$12.50 left");
+		expect(envelopeRow(record({ leftCents: -1_250 }), TODAY).status).toBe(
+			"Used up. It closes by itself. It is over its amount.",
+		);
+		expect(envelopeRow(record({ leftCents: 0 }), TODAY).status).toBe("Used up. It closes by itself.");
+		expect(envelopeRow(record({ leftCents: null, amountCents: null }), TODAY).status).toBe(
+			"Starts on Dec 10, 2026.",
+		);
+		expect(envelopeRow(record({ builtIn: true, leftCents: -1 }), TODAY).status).toBe(
+			"Open every week. It is over its amount.",
+		);
 		expect(left({ leftCents: 0 })).toBe("$0.00 left");
 		expect(left({ leftCents: null, amountCents: null })).toBe("No amount set");
 		expect(
@@ -407,9 +418,18 @@ describe("envelopeFormCheck (MR-131)", () => {
 		});
 	});
 
-	it("a fund and a private envelope are fine", () => {
-		const check = envelopeFormCheck(facts, { ...good, kind: "fund", private: true });
-		expect(check).toMatchObject({ ok: true, request: { kind: "fund", private: true } });
+	it("a fund and a private budget are fine, a private fund is not", () => {
+		expect(envelopeFormCheck(facts, { ...good, kind: "fund", private: false })).toMatchObject({
+			ok: true,
+			request: { kind: "fund", private: false },
+		});
+		expect(envelopeFormCheck(facts, { ...good, kind: "budget", private: true })).toMatchObject({
+			ok: true,
+			request: { kind: "budget", private: true },
+		});
+		expect(bad({ kind: "fund", private: true }).errors.private).toBe(
+			"A fund can't be private. Everyone sees it.",
+		);
 	});
 
 	it("a name is needed and has a longest length", () => {

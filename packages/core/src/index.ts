@@ -24,7 +24,14 @@ export {
 	type Weekday,
 	type ZonedMoment,
 } from "./dates.ts";
-export { AVATAR_KEYS, avatarOf, isAvatarKey, type AvatarKey } from "./avatars.ts";
+export {
+	AVATAR_INITIALS,
+	AVATAR_KEYS,
+	AVATAR_NAMES,
+	avatarOf,
+	isAvatarKey,
+	type AvatarKey,
+} from "./avatars.ts";
 export {
 	actionLabel,
 	actionOffered,
@@ -104,6 +111,29 @@ export {
 	type RecentlyAdded,
 	type RecentRow,
 } from "./recently-added.ts";
+export {
+	ACCOUNT_AUDIT_NOTES,
+	ACCOUNT_CARDS_MAX,
+	ACCOUNT_NAME_MAX,
+	AVATAR_WORDS,
+	CARD_WORDS,
+	NAME_WORDS,
+	PHONE_DIGITS_MAX,
+	PHONE_DIGITS_MIN,
+	PHONE_WORDS,
+	accountAvatarCheck,
+	accountCardCheck,
+	accountDraft,
+	accountNameCheck,
+	accountPhoneCheck,
+	avatarChoices,
+	phoneEndOf,
+	type AccountCard,
+	type AccountCheck,
+	type AccountField,
+	type AccountProfile,
+	type AvatarChoice,
+} from "./account-form.ts";
 export {
 	accountPage,
 	type AccountPageFacts,
@@ -415,6 +445,7 @@ export {
 	type VerdictIcon,
 	type VerdictTone,
 } from "./dashboard.ts";
+export { familyLoanMove, familyLoanOwed, type FamilyLoanEntry, type FamilyLoanMove } from "./family-loan.ts";
 export {
 	ARRANGE_WORDS,
 	arrangeLayout,
@@ -881,6 +912,7 @@ export {
 	settingFormStart,
 	settingInputText,
 	settingOffCheck,
+	MAX_SETTING_TEXT,
 	settingRecordOf,
 	settingRemoveCheck,
 	settingSpec,

@@ -34,7 +34,7 @@ import { SETTING_KEYS, settingCentsHistory, type HouseholdSettings } from "../db
 import { addedFactsOf } from "./added.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
-import { forecastInput } from "./model.ts";
+import { familyLoanMovesOf, forecastInput } from "./model.ts";
 import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
 import type { JobHealthRecord } from "./reconcile-data.ts";
 
@@ -200,6 +200,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 	const problems = input.viewer.role === "admin" ? settingsProblemsOf(input) : [];
 	const savings = household.accounts.find((a) => a.role === "savings");
 	const savedAt = epoch(savings?.asOf);
+	const familyLoanMoves = familyLoanMovesOf(household);
 	return {
 		...partnerSnapshotOf(input),
 		freshness: jobHealthFacts(input),
@@ -211,6 +212,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 		...(input.settings.familyLenderName === undefined
 			? {}
 			: { familyLenderName: input.settings.familyLenderName }),
+		...(familyLoanMoves.length === 0 ? {} : { familyLoanMoves }),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 		...(order.length === 0 ? {} : { dashboardOrder: order }),
 	};

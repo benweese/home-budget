@@ -985,6 +985,7 @@ describe("recurringPreview", () => {
 			"Fri, Apr 30",
 		]);
 		expect(preview.lines.at(0)?.amountText).toBe("−$725.00");
+		expect(preview.lines.at(0)?.amountCents).toBe(-72_500);
 		expect(preview.lines.at(0)?.movedText).toBe("");
 		expect(preview.lines.at(1)?.movedText).toBe(
 			"Scheduled for Sun, Jan 31; the bank is closed, so it moves.",
@@ -994,6 +995,7 @@ describe("recurringPreview", () => {
 		);
 		const noAmount = recurringPreview(snapshot(), { ...input, amount: "" });
 		expect(noAmount.lines.at(0)?.amountText).toBe("");
+		expect(noAmount.lines.at(0)).not.toHaveProperty("amountCents");
 		expect(noAmount.lines).toHaveLength(5);
 	});
 

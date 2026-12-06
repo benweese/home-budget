@@ -85,6 +85,9 @@ describe("partsText", () => {
 		expect(partsText(["Open ", { cents: 25_850 }, " held back"])).toBe("Open $258.50 held back");
 		expect(partsText([{ cents: -7_500 }, " over"])).toBe("\u2212$75.00 over");
 		expect(partsText([{ cents: 0 }])).toBe("$0.00");
+		expect(partsText([{ cents: 72_500 }, " of ", { cents: 150_000, plain: true }])).toBe(
+			"$725.00 of $1,500.00",
+		);
 		expect(partsText([])).toBe("");
 	});
 });

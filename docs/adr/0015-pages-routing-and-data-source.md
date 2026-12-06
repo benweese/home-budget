@@ -110,3 +110,29 @@ Updated: the Switch page navigation described above is now one hamburger `<detai
 a row of plain links on a phone and a menu from 56rem. A `desktopOnly` page is still offered only from 56rem; below
 that the Menu leaves it out. Everything else in the Decision stands (the registry is the one source, the links are real
 `<a href>`s, Escape and leaving it close the menu).
+
+## Addendum: the menu bar and the avatar menu
+
+Updated: from 56rem the Switch page navigation is a menu bar (the pages side by side, always showing, plain links);
+below 56rem it is the hamburger `<details>` described above. Account, Settings and Log out moved out of the page list
+into an avatar menu at the right edge of the header (a route says so with `accountMenu: true`; `navLinks` and
+`accountLinks` split the registry). The avatar menu is a native `<details>` too, named "&lt;name&gt;, account menu", and
+shows nothing until the session is read. The registry is still the one source and the links are still real `<a href>`s.
+
+## Addendum: the Manage group
+
+The page list had grown to ten admin-visible entries, so the admin's editors (Aliases, Cards, Recurring, Money movements)
+are grouped. A route says so with `group: "Manage"` (the group's pages keep their `audience`, so a member is never
+offered the group), and `navLinks` carries the group name on each link. Top level for everyone: Dashboard, Can I spend
+this?, The Lynx Ledger, Envelopes (the page also has the admin's envelope editor on it); Reconcile is admin-only at the
+top level (the route shows "This page is for the admin" to anyone else, and every `/api/reconcile` call refuses a member).
+On the menu bar Manage is one native `<details>` disclosure button (a press opens it; no hover) with its pages in a list
+under it; in the phone's hamburger it is a written "Manage" heading over its own list (one press to any page). No
+`role="menu"`: it is navigation, so plain links in a disclosure.
+
+Grounding (checked 2026-12-06; the W3C and NN/g sites were not reachable from the build box, so this rests on search
+results quoting them, not a full read): the WAI-ARIA Authoring Practices "disclosure navigation" example builds site
+navigation from buttons with `aria-expanded` that show and hide a list of links, and avoids the ARIA `menu` role (which
+needs composite focus handling that navigation does not); Nielsen Norman Group advises using dropdowns sparingly and
+grouping the options that do go into one; Apple's guidance for tab bars is to keep the few main sections visible, not
+hidden, and to keep their number low. Hence: five or six visible top-level entries, the rest in one labelled group.

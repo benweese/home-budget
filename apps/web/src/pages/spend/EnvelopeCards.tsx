@@ -18,6 +18,7 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 				{card.private && card.name !== "Private" && <span class="spend-tag">Private</span>}
 				<span class={`spend-envelope-big hb-amount${over ? " spend-over" : ""}`}>
 					{over && <Icon name="alert" />}
+					{over && <span class="visually-hidden">Over budget, </span>}
 					<MoneyParts parts={card.bigParts} />
 				</span>{" "}
 				<span class={`spend-envelope-small${unset ? "" : " hb-amount"}`}>{card.small}</span>

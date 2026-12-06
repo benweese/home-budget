@@ -221,6 +221,12 @@ test("the unlocked mortgage tile shows the pot against the escrow target, with n
 	const shown = [...root.querySelectorAll(".dash-tile")].find((t) => t.textContent.startsWith("Mortgage"));
 	expect(shown?.textContent).toBe(`Mortgage${tile?.value ?? ""}${tile?.sub ?? ""}`);
 	expect(tile?.value).toContain("$725.00 of $1,500.00");
+	// The pot is money (green); the escrow target it is measured against is a size, never coloured.
+	const [pot, target] = [...(shown?.querySelectorAll(".hb-money") ?? [])];
+	expect(pot?.classList.contains("hb-money--in")).toBe(true);
+	expect(target?.textContent).toBe("$1,500.00");
+	expect(target?.classList.contains("hb-money--plain")).toBe(true);
+	expect(target && getComputedStyle(target).color).toBe(shown && getComputedStyle(shown).color);
 	expect(shown?.querySelector("svg")).toBeNull();
 	expect(root.textContent).not.toContain("Locked until");
 });
@@ -431,10 +437,10 @@ test("Owed to family shows at desktop width only", async () => {
 	await page.viewport(1280, 900);
 	await open();
 	await expect.element(heading("Owed to Uncle Fester")).toBeVisible();
-	await expect.element(page.getByText("−$13,000.00")).toBeVisible();
+	await expect.element(page.getByText(/\$13,000\.00/)).toBeVisible();
 	await page.viewport(390, 844);
 	await expect.element(heading("Owed to Uncle Fester")).not.toBeInTheDocument();
-	await expect.element(page.getByText("−$13,000.00")).not.toBeVisible();
+	await expect.element(page.getByText(/\$13,000\.00/)).not.toBeVisible();
 });
 
 test("the widget order follows the view model's layout (desktop and phone)", async () => {

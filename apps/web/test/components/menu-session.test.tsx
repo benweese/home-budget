@@ -70,8 +70,13 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
-const menuTexts = (root: HTMLElement) =>
-	[...root.querySelectorAll('nav[aria-label="Switch page"] .site-nav-list a')].map((a) => a.textContent);
+/** Every link of the page navigation (a menu bar at this width) and then of the avatar menu, whatever their order in the page. */
+const linkTexts = (root: HTMLElement, nav: string) =>
+	[...root.querySelectorAll(`nav[aria-label="${nav}"] a`)].map((a) => a.textContent);
+const menuTexts = (root: HTMLElement) => [
+	...linkTexts(root, "Switch page"),
+	...linkTexts(root, "Account menu"),
+];
 
 const ADMIN_MENU = [
 	"Dashboard",
@@ -83,8 +88,8 @@ const ADMIN_MENU = [
 	"Cards",
 	"Recurring",
 	"Money movements",
-	"Settings",
 	"Account",
+	"Settings",
 ];
 
 async function openShell(path: string): Promise<HTMLElement> {
@@ -98,7 +103,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
+	await expect.poll(() => menuTexts(root).length).toBe(5);
 	expect(menuTexts(root)).toEqual([
 		"Dashboard",
 		"Can I spend this?",

@@ -288,11 +288,15 @@ export function reopenCheck(
 
 function leftFact(e: EnvelopeRecord): EnvelopeFact {
 	if (e.leftCents === null) return { term: "Left", text: "No amount set" };
-	return factOf("Left", [{ cents: e.leftCents }, e.leftCents < 0 ? " over" : " left"]);
+	// Always "left": a figure below zero wears the minus, and "−$12.50 over" would read as a double negative.
+	return factOf("Left", [{ cents: e.leftCents }, " left"]);
 }
 
 const totalFact = (term: string, e: EnvelopeRecord): EnvelopeFact =>
 	e.amountCents === null ? { term, text: "No amount set" } : hasFact(term, e.amountCents);
+
+/** Said in words beside a negative "left" figure, so nothing rests on the sign or the colour alone. */
+const OVER_WORDS = " It is over its amount.";
 
 function statusOf(e: EnvelopeRecord, today: IsoDate): string {
 	if (e.closedOn !== null) {
@@ -301,13 +305,15 @@ function statusOf(e: EnvelopeRecord, today: IsoDate): string {
 			? base
 			: `${base} It can be reopened through ${envelopeDay(reopenableThrough(e.closedOn))}; after that it is archived.`;
 	}
-	if (e.builtIn) return "Open every week.";
-	if (isUsedUp(e)) return "Used up. It closes by itself.";
-	if (e.start !== null && compareDates(e.start, today) > 0) return `Starts on ${envelopeDay(e.start)}.`;
+	const over = e.leftCents !== null && e.leftCents < 0 ? OVER_WORDS : "";
+	if (e.builtIn) return `Open every week.${over}`;
+	if (isUsedUp(e)) return `Used up. It closes by itself.${over}`;
+	if (e.start !== null && compareDates(e.start, today) > 0)
+		return `Starts on ${envelopeDay(e.start)}.${over}`;
 	if (e.end !== null && compareDates(e.end, today) < 0) {
-		return "Past its last day. Close it to free what is left.";
+		return `Past its last day. Close it to free what is left.${over}`;
 	}
-	return "Open.";
+	return `Open.${over}`;
 }
 
 /** One envelope as a row. */
@@ -559,6 +565,8 @@ export function envelopeFormCheck(facts: EnvelopeFormFacts, input: EnvelopeFormI
 
 	if (current !== undefined && input.private !== current.private && !current.mine) {
 		errors.private = `Only ${current.madeBy} can change whether this envelope is private.`;
+	} else if (input.kind === "fund" && input.private) {
+		errors.private = "A fund can't be private. Everyone sees it.";
 	}
 
 	const first = FIELD_ORDER.find((field) => Object.keys(errors).includes(field));

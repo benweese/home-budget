@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { bankLineWords, demoToday, ownerSettings, settings as mockSettings } from "@home-budget/mocks";
-import { parseIsoDate } from "@home-budget/core";
+import { MAX_SETTING_TEXT, parseIsoDate } from "@home-budget/core";
 import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
@@ -170,6 +170,18 @@ describe("householdSettings, read from the seeded database", () => {
 		expect(off).not.toHaveProperty("setAsideCents");
 		expect(off.tagAliases).toEqual({});
 		expect(off.settingsProblems).toEqual([]);
+	});
+
+	test("the lender's name is trimmed, and one over the editor's cap is left out and said so (it can't break the snapshot)", async () => {
+		const all = await db.select().from(t.settings);
+		const named = (value: string) =>
+			householdSettings([...all, row("family_lender_name", "2026-12-03", value)], demoToday);
+		const atCap = "A".repeat(MAX_SETTING_TEXT);
+		expect(named(`  ${atCap}  `).familyLenderName).toBe(atCap);
+		expect(named(`  ${atCap}  `).settingsProblems).toEqual([]);
+		const over = named("A".repeat(MAX_SETTING_TEXT + 1));
+		expect(over).not.toHaveProperty("familyLenderName");
+		expect(over.settingsProblems).toEqual([expect.stringContaining("longer than 80 characters")]);
 	});
 
 	test("admin_phone is optional and only ever becomes the ready-made link, never a field of its own", async () => {

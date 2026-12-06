@@ -15,6 +15,8 @@ import {
 	recurringPage,
 	recurringPreview,
 	aliasApplyPlan,
+	familyLoanMove,
+	familyLoanOwed,
 	entryMovement,
 	movementName,
 	type MovementRow,
@@ -1664,7 +1666,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 		expect(v.envelopes.open).toEqual({ cents: 83_250, text: "Open $832.50" });
 		expect(v.envelopes.cards.map((c) => c.big)).toEqual(["$137.60 left", "$15.90 left", "$29.00 left"]);
 		const over = ledgerView(overLedgerSnapshot(gomez), demoNow);
-		expect(over.envelopes.cards.at(0)?.big).toBe("−$12.40 over");
+		expect(over.envelopes.cards.at(0)?.big).toBe("−$12.40 left");
 		expect(over.envelopes.open).toEqual({ cents: 69_490, text: "Open $694.90" });
 	});
 
@@ -2301,6 +2303,33 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 				(c) => c.name === "Uncle Fester's gift",
 			);
 			expect(card).toMatchObject({ big: "$250.00 left", small: "of $250.00" });
+		},
+	);
+
+	rule(
+		"MR-137",
+		"owed to family starts at the Settings amount; family loan entries after it add and take off",
+		() => {
+			const base = [{ from: d("2026-01-01"), cents: 1_300_000 }];
+			const movements: MovementRow[] = [
+				{ match: "Fester loan", moneyIn: "family loan in", moneyOut: "family loan payback" },
+			];
+			const entry = (date: string, amountCents: number, status: "posted" | "planned") => ({
+				date: d(date),
+				amountCents,
+				status,
+				note: "Fester loan",
+			});
+			const moves = [
+				entry("2026-12-02", -25_000, "posted"),
+				entry("2026-12-03", 10_000, "posted"),
+				entry("2026-12-02", -99_000, "planned"),
+				entry("2026-12-09", -77_000, "planned"),
+			].flatMap((e) => familyLoanMove(e, movements) ?? []);
+			expect(moves.map((m) => m.cents)).toEqual([-25_000, 10_000]);
+			expect(familyLoanOwed(base, moves, d("2026-12-03"))).toBe(1_285_000);
+			// No amount in Settings: the card isn't set up, whatever the entries say.
+			expect(familyLoanOwed([], moves, d("2026-12-03"))).toBeUndefined();
 		},
 	);
 

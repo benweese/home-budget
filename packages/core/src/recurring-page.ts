@@ -1171,6 +1171,8 @@ export interface PreviewLine {
 	readonly dayText: string;
 	/** "$3,100.00" (money out "−$725.00"), or an empty string while the amount isn't typed right. */
 	readonly amountText: string;
+	/** The typed amount in cents (none while it isn't typed right): the page draws it red or green (MR-160). */
+	readonly amountCents?: number;
 	/** "Scheduled for Sat, Dec 19; the bank is closed, so it moves." or an empty string. */
 	readonly movedText: string;
 }
@@ -1217,6 +1219,7 @@ export function recurringPreview(snapshot: RecurringSnapshot, input: RecurringFo
 	const lines = days.map((d): PreviewLine => ({
 		dayText: formatDay(d.actual),
 		amountText,
+		...(parsed.amountCents === undefined ? {} : { amountCents: parsed.amountCents }),
 		movedText:
 			d.scheduled === d.actual
 				? ""

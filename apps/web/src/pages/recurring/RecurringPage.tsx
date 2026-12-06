@@ -19,6 +19,7 @@ import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
@@ -113,7 +114,7 @@ function RowFacts({ row }: { row: RecurringRowView }) {
 			<div>
 				<dt>{W.amountTerm}</dt>
 				<dd>
-					{row.amountText} ({row.directionText})
+					<Money cents={row.amountCents} /> ({row.directionText})
 				</dd>
 			</div>
 			<div>
@@ -312,7 +313,11 @@ export function PreviewPanel({ report }: { report: PreviewReport }) {
 						<li key={line.dayText} class="rci-preview-line">
 							<p class="rci-preview-day">
 								<span>{line.dayText}</span>
-								{line.amountText !== "" && <span class="rci-amount">{line.amountText}</span>}
+								{line.amountCents !== undefined && (
+									<span class="rci-amount">
+										<Money cents={line.amountCents} />
+									</span>
+								)}
 							</p>
 							{line.movedText !== "" && <p class="rci-muted">{line.movedText}</p>}
 						</li>

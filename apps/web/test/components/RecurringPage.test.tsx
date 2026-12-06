@@ -6,7 +6,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { RecurringPage } from "../../src/pages/recurring/RecurringPage.tsx";
 import { RECURRING_WORDS as W } from "../../src/pages/recurring/recurring-words.ts";
-import { mount } from "./render.tsx";
+import { mount, visibleText } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -127,6 +127,11 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	expect(mortgage.textContent).toContain("Running");
 	expect(mortgage.textContent).toContain("2");
 	expect(root.querySelector(".rci-count")?.textContent).toContain("7");
+	// The amount follows the money rule: what goes out is red with the minus (and the words still say "Money out").
+	const amount = mortgage.querySelector(".rci-facts .hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount && visibleText(amount)).toMatch(/^\u2212\$/);
+	expect(mortgage.querySelector(".rci-facts dd")?.textContent).toContain("(Money out)");
 	// No item says ENVELOPE: that kind is never offered.
 	expect(root.textContent).not.toMatch(/envelope placeholder/i);
 });
@@ -275,6 +280,11 @@ test("a good form says what saving does, and shows when the rule falls (five day
 	await expect.poll(() => root.querySelectorAll(".rci-preview-line").length).toBe(5);
 	expect(root.querySelector(".rci-preview-summary")?.getAttribute("aria-live")).toBe("polite");
 	expect(root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 12");
+	// Each day's amount is drawn by the money rule: red with the minus for money out, green with none for money in.
+	const previewAmount = root.querySelector(".rci-preview-line .rci-amount .hb-money");
+	expect(
+		previewAmount?.classList.contains("hb-money--out") || previewAmount?.classList.contains("hb-money--in"),
+	).toBe(true);
 	// Typing again moves the days.
 	await choice(W.dayLabel).selectOptions("20");
 	await expect.poll(() => root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 20");

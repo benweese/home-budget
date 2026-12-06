@@ -113,7 +113,10 @@ export type GalleryDashboard =
 	| "member"
 	| "dry-run"
 	| "no-lender"
-	| "not-set-up";
+	| "not-set-up"
+	| "owed-credit"
+	| "owed-credit-no-lender"
+	| "owed-paid-off";
 
 function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 	const { ledger } = BASE;
@@ -190,6 +193,18 @@ function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 			return { ...WITHOUT_SAVINGS, savings: SAVINGS };
 		case "not-set-up":
 			return { ...WITHOUT_SAVINGS, familyLoanOwed: [], escrow: [] };
+		// More paid back than was owed ($13,250.00 against $13,000.00): not a debt, so green with no sign.
+		case "owed-credit":
+			return { ...BASE, familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_325_000 }] };
+		case "owed-credit-no-lender":
+			return {
+				...WITHOUT_SAVINGS,
+				savings: SAVINGS,
+				familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_325_000 }],
+			};
+		// Paid off to the cent: neutral.
+		case "owed-paid-off":
+			return { ...BASE, familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_300_000 }] };
 	}
 }
 

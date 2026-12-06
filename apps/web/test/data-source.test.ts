@@ -200,7 +200,7 @@ describe("each scenario puts the page in its state", () => {
 
 	it("over: Groceries is over its amount", async () => {
 		const home = partnerHome(await createMockDataSource({ scenario: "over" }).partnerSnapshot(), demoNow);
-		expect(home.envelopes.cards.at(0)).toMatchObject({ status: "over", big: "−$12.40 over" });
+		expect(home.envelopes.cards.at(0)).toMatchObject({ status: "over", big: "−$12.40 left" });
 	});
 
 	it("error: reads and writes fail with a DataSourceError", async () => {
@@ -447,7 +447,7 @@ describe("the admin's dashboard", () => {
 	});
 
 	it("over: Groceries shows over on the dashboard too", async () => {
-		expect((await homeOf({ scenario: "over" })).envelopes.cards.at(0)).toMatchObject({ big: "−$12.40 over" });
+		expect((await homeOf({ scenario: "over" })).envelopes.cards.at(0)).toMatchObject({ big: "−$12.40 left" });
 	});
 
 	it("error: reads and writes fail; loading: they never arrive", async () => {

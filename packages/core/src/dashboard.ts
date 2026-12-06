@@ -31,6 +31,7 @@ import {
 	type Forecast,
 	type SetAsideAmount,
 } from "./forecast.ts";
+import { familyLoanOwed, type FamilyLoanMove } from "./family-loan.ts";
 import { formatDay, formatMoney, formatMoment, partsText, signedMoney, type MoneyPart } from "./format.ts";
 import {
 	isMemberFreshness,
@@ -90,6 +91,8 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly familyLoanOwed: readonly SetAsideAmount[];
 	/** The optional `family_lender_name` setting: who the family loan is owed to. None = "family". Never in the code. */
 	readonly familyLenderName?: string;
+	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
+	readonly familyLoanMoves?: readonly FamilyLoanMove[];
 	/**
 	 * Settings problems the Worker found that core can't (a tag-spellings list it couldn't read), in plain words. The
 	 * Admin's line lists them; a Member's snapshot leaves them out.
@@ -331,7 +334,7 @@ function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 				valueParts:
 					m.targetCents === undefined
 						? [{ cents: m.potCents }, " · borrowable"]
-						: [{ cents: m.potCents }, " of ", { cents: m.targetCents }, " · borrowable"],
+						: [{ cents: m.potCents }, " of ", { cents: m.targetCents, plain: true }, " · borrowable"],
 				subParts: m.targetCents === undefined ? ["Set the escrow amount in Settings"] : [],
 				dimmed,
 			});
@@ -642,13 +645,20 @@ export interface SavingsWidget {
 
 export interface OwedToFamilyWidget {
 	readonly status: "ok" | "not set up";
-	/** The card's heading: "Owed to family", or "Owed to <name>" when the `family_lender_name` setting is filled in. */
+	/**
+	 * The card's heading. Owed (above zero) or even: "Owed to family", or "Owed to <name>" when the `family_lender_name`
+	 * setting is filled in. More paid back than was owed (below zero): "<name> owes the household" ("Family owes the
+	 * household" with no name), so a credit never reads as a debt (MR-137, MR-160).
+	 */
 	readonly title: string;
-	/** What is owed, as a positive number (the setting). */
+	/** What is owed, from the loan rule: above zero is a debt, below zero is a credit (more was paid back than was owed). */
 	readonly cents?: number;
-	/** What the household's side of it is: the amount owed, below zero (MR-160 draws it red with the minus). */
+	/**
+	 * What the household's side of it is: the amount owed below zero (red with the minus, MR-160), a credit above zero
+	 * (green, no sign), and exactly zero when it is paid off (neutral).
+	 */
 	readonly balanceCents?: number;
-	/** "Owed to family: −$13,000.00", or "Owed to family: not set up yet". */
+	/** "Owed to family: −$13,000.00", "Family owes the household: $250.00", or "Owed to family: not set up yet". */
 	readonly text: string;
 	/** Shown at desktop width only (also in the layout). */
 	readonly desktopOnly: true;
@@ -666,25 +676,32 @@ function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
 	};
 }
 
-/** The card's heading: the lender's name when Settings has one (it is never in the code), else "family". */
-export function owedTitle(lenderName: string | undefined): string {
+/**
+ * The card's heading: the lender's name when Settings has one (it is never in the code), else "family". When more has
+ * been paid back than was owed (`cents` below zero) the household is the one owed: "<name> owes the household".
+ */
+export function owedTitle(lenderName: string | undefined, cents = 0): string {
 	const name = lenderName?.trim() ?? "";
+	if (cents < 0) return `${name === "" ? "Family" : name} owes the household`;
 	return `Owed to ${name === "" ? "family" : name}`;
 }
 
 function owedOf(snapshot: DashboardSnapshot, today: IsoDate): OwedToFamilyWidget {
-	const cents = amountInForce(snapshot.familyLoanOwed, today);
-	const title = owedTitle(snapshot.familyLenderName);
-	return cents === undefined
-		? { status: "not set up", title, text: `${title}: not set up yet`, desktopOnly: true }
-		: {
-				status: "ok",
-				title,
-				cents,
-				balanceCents: -cents,
-				text: `${title}: ${signedMoney(-cents).text}`,
-				desktopOnly: true,
-			};
+	const cents = familyLoanOwed(snapshot.familyLoanOwed, snapshot.familyLoanMoves ?? [], today);
+	if (cents === undefined) {
+		const title = owedTitle(snapshot.familyLenderName);
+		return { status: "not set up", title, text: `${title}: not set up yet`, desktopOnly: true };
+	}
+	const title = owedTitle(snapshot.familyLenderName, cents);
+	const balanceCents = 0 - cents; // never -0
+	return {
+		status: "ok",
+		title,
+		cents,
+		balanceCents,
+		text: `${title}: ${signedMoney(balanceCents).text}`,
+		desktopOnly: true,
+	};
 }
 
 // ---------------------------------------------------------------------------------------------------------------

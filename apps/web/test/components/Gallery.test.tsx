@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
-import { mount } from "./render.tsx";
+import { mount, visibleText } from "./render.tsx";
 
 /** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
 function nameOf(el: Element, doc: Document): string {
@@ -59,6 +59,9 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"A dry-run setting with a failed pull",
 		"No lender's name in Settings: the card says Owed to family",
 		"Savings, Owed to family and the escrow target not set up",
+		"More paid back than was owed: the lender owes the household (green, no sign)",
+		"The same with no lender's name: Family owes the household",
+		"Paid off to the cent: Owed to the lender, $0.00, neutral",
 	]);
 	const verdicts = states.map((s) => s.querySelector(".hb-answer-heading")?.textContent.trim());
 	expect(verdicts).toEqual([
@@ -76,10 +79,13 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"You're okay",
 		"You're okay",
 		"You're okay",
+		"You're okay",
+		"You're okay",
+		"You're okay",
 	]);
 	// The below-zero labels: one for the long stretch, two for the two stretches, none where it never goes below zero.
 	const labels = states.map((s) => s.querySelectorAll(".dash-below-label").length);
-	expect(labels).toEqual([0, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+	expect(labels).toEqual([0, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	// Each neutral state says what is missing, and an overdrawn account with no paycheck keeps its real reason.
 	expect(states[4]?.textContent).toContain("No paycheck is set up yet");
 	expect(states[5]?.textContent).toContain("Below zero 90 days from today on");
@@ -99,14 +105,14 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
-	expect(count("g-account")).toBe(5);
+	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(35);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(32);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(27);
 	expect(count("g-values")).toBe(36);
-	expect(count("g-dash")).toBe(14);
+	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(30);
 });
 
@@ -198,33 +204,57 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the header's Menu and demo login have their states: closed, open with the current page marked, a login with an avatar, a long name", async () => {
+test("the header's page menu, avatar menu and demo login have their states", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
-		"Menu, closed",
+		"Menu, closed (the phone's hamburger)",
 		"Menu, open: the current page marked",
-		"Menu, open on the real app: Account, then Log out last (the demo has no Log out)",
+		"Menu bar (from 56rem)",
+		"Menu bar, the Manage group open",
+		"Avatar menu, closed",
+		"Avatar menu, open on the real app: Account, Settings, then Log out last",
+		"Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)",
+		"Avatar menu when the name can't be read: a plain Account button, with Log out",
 		"Demo login as a person with an avatar (press it to flip)",
 		"Demo login with a name too long for one line",
 	]);
 	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
 		false,
 		true,
+		false,
+		true,
+		false,
+		true,
+		true,
 		true,
 		undefined,
 		undefined,
 	]);
 	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
-	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
+	// The menu bar (wide screens) has the links showing and no Menu button: its one button is the Manage group.
+	expect([...(states.at(2)?.querySelectorAll("summary") ?? [])].map((b) => b.textContent)).toEqual([
+		"Manage",
+	]);
+	expect(states.at(2)?.querySelectorAll("nav > ul > li > a").length).toBeGreaterThan(1);
+	expect(
+		[...(states.at(3)?.querySelectorAll(".site-menubar-group-list a") ?? [])].map((a) => a.textContent),
+	).toEqual(["Aliases", "Cards"]);
+	// The extra menus have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);
-	// The real app's Menu: the pages, then Log out last, as a plain link.
-	expect([...(states.at(2)?.querySelectorAll("nav a") ?? [])].at(-1)?.textContent).toBe("Log out");
-	expect(states.at(3)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(4)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	// The real app's avatar menu: Account, Settings, then Log out last, as a plain link.
+	expect([...(states.at(5)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
+		"Account",
+		"Settings",
+		"Log out",
+	]);
+	expect(states.at(7)?.querySelector("summary")?.textContent).toBe("Account");
+	expect(states.at(8)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(9)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
@@ -402,7 +432,7 @@ test("the Money section shows out in red with a minus, in in green with none, an
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-money']");
 	const kinds = (selector: string) =>
-		[...(section?.querySelectorAll(selector) ?? [])].map((el) => el.textContent);
+		[...(section?.querySelectorAll(selector) ?? [])].map((el) => visibleText(el));
 	expect(kinds(".hb-money--out").every((t) => t.includes("\u2212$"))).toBe(true);
 	expect(kinds(".hb-money--in").every((t) => !/[+\u2212-]/.test(t))).toBe(true);
 	expect(kinds(".hb-money--zero")).toEqual(["$0.00", "$0.00", "$0.00"]);
@@ -419,5 +449,14 @@ test("the dashboard states name the lender from Settings, or say family when the
 	const owed = (i: number) => states[i]?.querySelector(".dash-owed h2")?.textContent;
 	expect(owed(0)).toBe("Owed to Uncle Fester");
 	expect(owed(12)).toBe("Owed to family");
-	expect(states[12]?.querySelector(".dash-owed .hb-money--out")?.textContent).toBe("\u2212$13,000.00");
+	const owedMoney = states[12]?.querySelector(".dash-owed .hb-money--out");
+	expect(owedMoney && visibleText(owedMoney)).toBe("\u2212$13,000.00");
+	// More paid back than was owed: the lender owes the household, green with no sign (never a debt); paid off is neutral.
+	expect(owed(14)).toBe("Uncle Fester owes the household");
+	const credit = states[14]?.querySelector(".dash-owed .hb-money--in");
+	expect(credit && visibleText(credit)).toBe("$250.00");
+	expect(owed(15)).toBe("Family owes the household");
+	expect(owed(16)).toBe("Owed to Uncle Fester");
+	const paidOff = states[16]?.querySelector(".dash-owed .hb-money--zero");
+	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
 });

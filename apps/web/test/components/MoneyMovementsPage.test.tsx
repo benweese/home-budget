@@ -7,7 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { MoneyMovementsPage } from "../../src/pages/money-movements/MoneyMovementsPage.tsx";
 import { MOVEMENTS_WORDS as W } from "../../src/pages/money-movements/money-movements-words.ts";
-import { mount } from "./render.tsx";
+import { mount, spokenText } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -447,6 +447,11 @@ test("the catches panel: its summary is the live part, and typing the Match upda
 	expect(root.querySelector(".mov-catch-outcome")?.textContent).toBe(
 		'Another money movement wins: Mortgage payback (from "to mortgage").',
 	);
+	// The bank line's amount is money out: red with the minus, said once as "Money out".
+	const amount = root.querySelector(".mov-catch .hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount?.textContent).toBe("Money out −$725.00");
+	expect(amount && spokenText(amount)).toBe("Money out $725.00");
 	await field(W.matchLabel).fill("Fester loan payback");
 	await select(W.moneyOutLabel).selectOptions("savings out");
 	await expect.poll(() => root.querySelector(".mov-catch-outcome")?.textContent).toBe("Becomes Savings out.");

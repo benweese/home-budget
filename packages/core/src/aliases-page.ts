@@ -406,6 +406,8 @@ export type CatchOutcome =
 export interface CatchLine {
 	readonly text: string;
 	readonly amountText: string;
+	/** The line's signed cents: the page draws the amount red or green from it (MR-160). */
+	readonly amountCents: number;
 	readonly outcome: CatchOutcome;
 	/** The outcome in words: "Becomes <merchant>." / "Another alias wins: <merchant>." ... */
 	readonly outcomeText: string;
@@ -493,6 +495,7 @@ export function aliasCatches(snapshot: AliasesSnapshot, input: AliasFormInput): 
 			out.push({
 				text: line.text,
 				amountText: signedMoney(line.amountCents).text,
+				amountCents: line.amountCents,
 				outcome,
 				outcomeText,
 				changes: isChange,

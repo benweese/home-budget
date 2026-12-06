@@ -82,7 +82,7 @@ amount) isn't in Settings, the tile says so.
 
 - **Savings** is the savings account's balance and when the bank last updated it. "Not set up yet" until the account is
   connected.
-- **Owed to family** is a number typed into Settings by hand, shown as money owed: red with a minus ("−$13,000.00", MR-160). The card says "Owed to <name>" when Settings has the optional `family_lender_name` (the Addams household's is "Uncle Fester"), and "Owed to family" when it does not. Desktop width only.
+- **Owed to family** starts from the number typed into Settings, then entries the Money movements table reads as a family loan in or payback add and take off (MR-137). The card says "Owed to <name>" when Settings has the optional `family_lender_name` (the Addams household's is "Uncle Fester") and "Owed to family" when it does not. While the household owes, it is red with a minus ("−$13,000.00", MR-160). When more has been paid back than was owed it is not a debt: it is green, with no sign, and reads "<name> owes the household" ("Family owes the household" with no name). At exactly zero it is neutral. Desktop width only.
 - **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week. On a phone the cards start closed: a button named "Envelopes this week" shows "Open $X", the total the envelopes still hold back, and opens them. On a wide screen (60rem and up) there is no button and the cards are always shown, in a row. Each card is a dark card with a thin outline; on a phone they stack one per row.
 
 ## The balance chart

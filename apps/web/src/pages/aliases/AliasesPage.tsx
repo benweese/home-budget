@@ -11,6 +11,7 @@ import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
@@ -236,7 +237,9 @@ export function CatchesPanel({ report }: { report: CatchReport }) {
 						<li key={`${String(index)}:${line.text}`} class="ali-catch">
 							<p class="ali-catch-text">
 								<span class="ali-bank-line">{line.text}</span>{" "}
-								<span class="ali-amount">{line.amountText}</span>
+								<span class="ali-amount">
+									<Money cents={line.amountCents} flow />
+								</span>
 							</p>
 							<p class="ali-catch-outcome">
 								<Icon name={OUTCOME_ICON[line.outcome]} />

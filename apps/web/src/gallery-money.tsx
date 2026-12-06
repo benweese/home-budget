@@ -32,7 +32,8 @@ export function MoneyGallery() {
 			<p>
 				Money out is red with a minus sign, money in is green with none, zero is plain. The sign carries the
 				meaning: colour is never the only cue. A screen reader hears "Money out" or "Money in" before a
-				transaction's amount.
+				transaction's amount, and "minus" for the sign of a balance (the drawn minus is hidden from it, since
+				a screen reader may not speak it).
 			</p>
 			<div class="gallery-money-surface">
 				<h3>On the page</h3>
@@ -50,7 +51,7 @@ export function MoneyGallery() {
 				<MoneyParts parts={["Lowest day ahead: ", { cents: -13_632 }, " on Mon, Dec 14"]} />
 			</p>
 			<p>
-				<MoneyParts parts={[{ cents: -7_500 }, " over"]} />
+				<MoneyParts parts={[{ cents: -7_500 }, " left"]} />
 			</p>
 		</>
 	);

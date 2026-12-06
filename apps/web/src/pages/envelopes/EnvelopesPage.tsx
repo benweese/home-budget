@@ -14,6 +14,7 @@ import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
@@ -213,7 +214,7 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 				{row.facts.map((fact) => (
 					<div key={fact.term}>
 						<dt>{fact.term}</dt>
-						<dd>{fact.text}</dd>
+						<dd>{fact.parts === undefined ? fact.text : <MoneyParts parts={fact.parts} />}</dd>
 					</div>
 				))}
 			</dl>
@@ -420,6 +421,8 @@ function EnvelopeForm({ ui, form }: { ui: EnvelopesUi; form: EnvelopeFormInput }
 			<div data-env-focus="field:private">
 				{current !== undefined && !current.mine ? (
 					<p class="env-muted">{W.privateLockedHint(current.madeBy)}</p>
+				) : form.kind === "fund" && !form.private ? (
+					<p class="env-muted">{W.fundSharedNote}</p>
 				) : (
 					<CheckboxField
 						label={W.privateLabel}

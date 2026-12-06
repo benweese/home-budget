@@ -20,8 +20,7 @@ spend check, Partner's and the Ledger's pickers, the alias envelope choice), its
 
 A **fund** is money someone else gave you for a purpose. It keeps a tally: **put in, less spent, less given back**. You type
 each deposit in by hand (**Add money**), spending is any charge tagged with the fund's word, and when some goes back to the giver
-you press **Give money back** (a "check back"). A reimbursement from savings changes nothing. Everyone sees a fund unless it is
-private. Once it is over, the row says "Check back $X." or "Ask for $X more." ([MR-135](./money-rules)).
+you press **Give money back** (a "check back"). A reimbursement from savings changes nothing. Everyone sees a fund: a fund can't be private. Once it is over, the row says "Check back $X." or "Ask for $X more." ([MR-135](./money-rules)).
 
 Both people can do all of it. There is no approval step: the audit history records who did what.
 
@@ -40,14 +39,14 @@ Both people can do all of it. There is no approval step: the audit history recor
    left goes back to your cash flow.
 4. **Reopen.** A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing left says to
    raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
-5. **A fund's money.** A fund row shows Expected (the total typed on the form), Put in, Spent, Given back and Left. **Add money**
+5. **A fund's money.** A fund row shows Expected (the total typed on the form), Put in, Spent, Given back and Left. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Add money**
    and **Give money back** open a small form (amount, day, note) under the row; a check back can't be more than the fund holds.
 6. **The weekly envelopes.** In their own card, with no buttons: they are never closed, renamed or archived here, and their
    amounts are set by the admin.
 
 ## Private envelopes
 
-The maker can hide an envelope's name. The other person sees "Gomez made a private envelope" with its **total, spent and left**
+The maker can hide a budget envelope's name (a fund can't be hidden: "A fund can't be private. Everyone sees it."). The other person sees "Gomez made a private envelope" with its **total, spent and left**
 and nothing else: no name, tag, kind or dates, and an opaque id. Only the maker renames it, changes it, closes it, reopens it or
 turns Private off; for anyone else the buttons aren't there and the row says why. The Worker does this through its one privacy
 check (`privacyFor`), never in the page. The tag of a hidden envelope stays taken: trying it says only "that tag is already taken".
@@ -86,7 +85,7 @@ changed first says so ("It changed first"), and the list is read again.
 
 - **Deposits aren't matched from the bank.** They are typed by hand, as decided. How a reimbursement pull from savings is matched
   to a fund purchase is not built: it is a money movement with no envelope, so it is internal and never changes the tally.
-- **A deposit can't be marked private by itself** (a private fund hides its deposits' notes, as any entry tagged to it).
+- **A deposit can't be marked private by itself.** A fund is never private, so its deposits' notes are shown to everyone.
 - **Archived is computed, not stored.** No job runs; the passing of the closing week is what archives an envelope.
 - **Auto-close is recorded when a charge is added from the pages or an envelope is written from this page.** A charge that
   arrives another way (the bank pull, the Ledger's add) shows the envelope as used up on the page straight away, but the closed day

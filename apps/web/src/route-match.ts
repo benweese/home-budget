@@ -16,6 +16,16 @@ export interface Route {
 	readonly audience?: Extract<Role, "admin">;
 	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
 	readonly desktopOnly?: true;
+	/**
+	 * True for a page that lives under the avatar (Account, Settings) instead of in the page menu. It still needs a
+	 * `nav` label (the words in the avatar menu) and still follows `audience`.
+	 */
+	readonly accountMenu?: true;
+	/**
+	 * The page menu's group this page sits under ("Manage": the admin's editors), instead of at the top level. The menu
+	 * draws the group as one dropdown on a wide screen and a labelled section on a phone. Group pages keep `audience`.
+	 */
+	readonly group?: string;
 	readonly render: () => ComponentChild;
 }
 
@@ -39,6 +49,8 @@ export interface NavLink {
 	readonly current: boolean;
 	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
+	/** The group the page sits under in the menu (from the route's `group`), if any. */
+	readonly group?: string;
 }
 
 /** Whether a person with this role (undefined while it isn't known) is offered the route in the navigation. */
@@ -46,15 +58,38 @@ export function offeredTo(route: Route, role: Role | undefined): boolean {
 	return route.audience === undefined || route.audience === role;
 }
 
-/**
- * The pages that have a `nav` label and are offered to this role, in the registry's order, marking the one at `path`.
- * A role that isn't known yet (still loading, or unreadable) gets what everyone gets: nothing admin-only.
- */
-export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+function linksOf(
+	routes: readonly Route[],
+	path: string,
+	role: Role | undefined,
+	account: boolean,
+): NavLink[] {
 	const here = normalizePath(path);
 	return routes.flatMap((r) =>
-		r.nav === undefined || !offeredTo(r, role)
+		r.nav === undefined || !offeredTo(r, role) || (r.accountMenu === true) !== account
 			? []
-			: [{ path: r.path, label: r.nav, current: r.path === here, desktopOnly: r.desktopOnly === true }],
+			: [
+					{
+						path: r.path,
+						label: r.nav,
+						current: r.path === here,
+						desktopOnly: r.desktopOnly === true,
+						...(r.group === undefined ? {} : { group: r.group }),
+					},
+				],
 	);
+}
+
+/**
+ * The pages of the page menu: those with a `nav` label that are offered to this role and don't live under the avatar,
+ * in the registry's order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets
+ * what everyone gets: nothing admin-only.
+ */
+export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+	return linksOf(routes, path, role, false);
+}
+
+/** The pages under the avatar (Account, Settings for the admin), same rules as {@link navLinks}. */
+export function accountLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+	return linksOf(routes, path, role, true);
 }

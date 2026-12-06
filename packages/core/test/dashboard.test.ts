@@ -537,7 +537,7 @@ describe("the tiles", () => {
 				id: "mortgage",
 				label: "Mortgage",
 				value: "$725.00 of $1,500.00 · borrowable",
-				valueParts: [{ cents: 72_500 }, " of ", { cents: 150_000 }, " · borrowable"],
+				valueParts: [{ cents: 72_500 }, " of ", { cents: 150_000, plain: true }, " · borrowable"],
 				sub: "",
 				subParts: [],
 				dimmed: false,
@@ -1116,6 +1116,19 @@ describe("Savings and Owed to family", () => {
 			text: "Owed to family: −$13,000.00",
 			desktopOnly: true,
 		});
+		// Entries a money movement reads as family loan in / payback move it from the day after the amount was typed.
+		const moved = home({
+			...base,
+			familyLoanMoves: [
+				{ date: d("2026-12-02"), cents: -25_000 },
+				{ date: d("2026-12-09"), cents: 10_000 },
+			],
+		});
+		expect(moved.owedToFamily).toMatchObject({
+			cents: 1_275_000,
+			balanceCents: -1_275_000,
+			text: "Owed to family: \u2212$12,750.00",
+		});
 		expect(home({ ...base, familyLoanOwed: [] }).owedToFamily).toEqual({
 			status: "not set up",
 			title: "Owed to family",
@@ -1146,6 +1159,49 @@ describe("Savings and Owed to family", () => {
 		expect(none.text).toBe("Owed to Uncle Fester: not set up yet");
 	});
 
+	it("reads a credit (more paid back than was owed) as the family owing the household: green, no sign, never a debt", () => {
+		const credit = (name: string | undefined, paidBack: number) =>
+			home({
+				...base,
+				familyLoanOwed: [{ from: d("2026-01-01"), cents: 1_300_000 }],
+				familyLoanMoves: [{ date: d("2026-12-02"), cents: -paidBack }],
+				...(name === undefined ? {} : { familyLenderName: name }),
+			}).owedToFamily;
+		// $13,000.00 owed, $13,250.00 paid back: the household is $250.00 ahead.
+		expect(credit("Uncle Fester", 1_325_000)).toEqual({
+			status: "ok",
+			title: "Uncle Fester owes the household",
+			cents: -25_000,
+			balanceCents: 25_000,
+			text: "Uncle Fester owes the household: $250.00",
+			desktopOnly: true,
+		});
+		expect(credit(undefined, 1_325_000)).toMatchObject({
+			title: "Family owes the household",
+			text: "Family owes the household: $250.00",
+		});
+		expect(credit("   ", 1_325_000).title).toBe("Family owes the household");
+		// One cent either side of paid off: a debt of one cent is red, a credit of one cent is green.
+		expect(credit("Uncle Fester", 1_299_999)).toMatchObject({
+			title: "Owed to Uncle Fester",
+			text: "Owed to Uncle Fester: \u2212$0.01",
+		});
+		expect(credit("Uncle Fester", 1_300_001)).toMatchObject({
+			title: "Uncle Fester owes the household",
+			text: "Uncle Fester owes the household: $0.01",
+		});
+		// Exactly paid off: neutral, still "Owed to", no sign.
+		expect(credit("Uncle Fester", 1_300_000)).toMatchObject({
+			title: "Owed to Uncle Fester",
+			cents: 0,
+			balanceCents: 0,
+			text: "Owed to Uncle Fester: $0.00",
+		});
+		expect(owedTitle("Aunt Hester", -1)).toBe("Aunt Hester owes the household");
+		expect(owedTitle("Aunt Hester", 0)).toBe("Owed to Aunt Hester");
+		expect(owedTitle(undefined, -1)).toBe("Family owes the household");
+	});
+
 	it("shows both to a Member as they are", () => {
 		const member = home({ ...base, viewerId: "morticia" });
 		expect(member.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
@@ -1167,7 +1223,7 @@ describe("the envelopes and the Add a charge form", () => {
 
 	it("has Partner's envelope cards, over ones included", () => {
 		expect(home(s).envelopes.cards.map((c) => [c.name, c.big, c.small])).toEqual([
-			["Groceries", "−$75.00 over", "of $225.00"],
+			["Groceries", "−$75.00 left", "of $225.00"],
 			["Shopping", "$90.00 left", "of $90.00"],
 		]);
 		expect(home(s).envelopes.more).toEqual([]);

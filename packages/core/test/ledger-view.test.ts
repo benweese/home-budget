@@ -1159,7 +1159,7 @@ describe("the Open total", () => {
 
 	it("counts an over-spent envelope as nothing held back", () => {
 		const v = ledgerView(ledgerOf({ envelopes: envs, entries: [spend(25_000)] }), now);
-		expect(v.envelopes.cards.at(0)).toMatchObject({ status: "over", overCents: 5_000, big: "−$50.00 over" });
+		expect(v.envelopes.cards.at(0)).toMatchObject({ status: "over", overCents: 5_000, big: "−$50.00 left" });
 		expect(v.envelopes.open.cents).toBe(40_000);
 	});
 

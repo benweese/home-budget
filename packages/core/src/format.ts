@@ -56,10 +56,11 @@ export function signedMoney(cents: number): SignedMoney {
 
 /**
  * A line that holds figures: words as they are, and `{ cents }` for an amount the page draws with the one money rule
- * (green or red, MR-160). A view model sends the parts beside the sentence made from them ({@link partsText}), so a
+ * (green or red, MR-160; `plain` keeps it uncoloured: a target or a size, such as the "of $X" a pot is measured against, is
+ * not money moving). A view model sends the parts beside the sentence made from them ({@link partsText}), so a
  * page can colour the figures and a test can still read the whole line.
  */
-export type MoneyPart = string | { readonly cents: number };
+export type MoneyPart = string | { readonly cents: number; readonly plain?: boolean };
 
 /** The parts as one line of plain text: each amount as {@link signedMoney} writes it. */
 export function partsText(parts: readonly MoneyPart[]): string {

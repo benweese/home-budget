@@ -6,7 +6,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
-import { mount } from "./render.tsx";
+import { mount, spokenText, visibleText } from "./render.tsx";
 
 const day = parseIsoDate;
 
@@ -117,6 +117,23 @@ test("list: heading, intro, count, Open and Closed groups, each row with its chi
 	expect(rowOf(root, "Science fair").querySelector(".env-chips")?.textContent).toContain("Closed");
 	expect(rowOf(root, "Family reunion").querySelector("dl")?.textContent).toContain("left");
 	expect(root.querySelector(".env-empty")).toBeNull();
+});
+
+test("a row's figures follow the money rule: what it has is green, what was spent is red with a minus", async () => {
+	const { root } = await open();
+	await ready();
+	const fact = (title: string, term: string): HTMLElement | undefined =>
+		[...rowOf(root, title).querySelectorAll<HTMLElement>("dl > div")]
+			.find((d) => d.querySelector("dt")?.textContent === term)
+			?.querySelector<HTMLElement>("dd") ?? undefined;
+	const total = fact("Family reunion", "Total")?.querySelector(".hb-money");
+	expect(total?.classList.contains("hb-money--in")).toBe(true);
+	const spent = fact("Family reunion", "Spent")?.querySelector(".hb-money");
+	expect(spent?.classList.contains("hb-money--out")).toBe(true);
+	expect(spent && visibleText(spent)).toMatch(/^\u2212\$/);
+	expect(spent && spokenText(spent)).toMatch(/^minus \$/);
+	const left = fact("Family reunion", "Left");
+	expect(left && visibleText(left)).toMatch(/ left$/);
 });
 
 test("each row's buttons name the envelope, so a list of buttons can be told apart", async () => {
@@ -240,18 +257,20 @@ test("a good form saves: the status box says so and takes focus, the form closes
 	expect(source.envelopeAudit()[0]).toMatch(/^gomez: create env-req-/);
 });
 
-test("a fund can be made, and a private one is marked Private on the list", async () => {
+test("a fund can be made, and it is never private: the box gives way to a note", async () => {
 	const { root } = await open();
 	await ready();
 	await openAdd();
 	await fillNew("Savings pot");
-	await page.getByRole("radio", { name: W.kindFund }).click();
 	await page.getByRole("checkbox", { name: W.privateLabel }).click();
+	await page.getByRole("radio", { name: W.kindFund }).click();
+	await expect.element(page.getByText(W.fundSharedNote)).toBeVisible();
+	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Added Savings pot.")).toBeVisible();
 	const chips = rowOf(root, "Savings pot").querySelector(".env-chips")?.textContent ?? "";
 	expect(chips).toContain("Fund");
-	expect(chips).toContain("Private");
+	expect(chips).not.toContain("Private");
 });
 
 test("Enter in a field saves, like the button", async () => {

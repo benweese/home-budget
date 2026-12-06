@@ -178,7 +178,7 @@ describe("over-spent (Groceries)", () => {
 	it("shows the envelope over, as Partner's page does, and still adds a charge", () => {
 		const s = as(gomez, overSnapshot);
 		const h = dashboardHome(s, demoNow);
-		expect(h.envelopes.cards.at(0)).toMatchObject({ name: "Groceries", status: "over", big: "−$12.40 over" });
+		expect(h.envelopes.cards.at(0)).toMatchObject({ name: "Groceries", status: "over", big: "−$12.40 left" });
 		const result = dashboardAddCharge(
 			s,
 			{ amountCents: 3_000, note: "snacks", date: "2026-12-03", envelopeId: "groceries" },

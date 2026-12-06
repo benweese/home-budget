@@ -32,16 +32,19 @@ body {
 	padding: var(--hb-gutter);
 	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
-/* The header is a grid. Under 40rem: the app name and the Menu button on the first row, the login button full width on
-   the second. From 40rem: the name, the Menu button, then the login pushed to the right edge. Tracks use minmax(0, …)
-   so nothing overlaps at 320px or at large text; the name wraps before it can push the Menu button out. */
+/* The header is a grid. Under 40rem: the app name, the Menu button and the avatar button on the first row, the demo's
+   login button full width on the second. From 40rem: the name, the Menu button, then the login and the avatar pushed to
+   the right edge. From 56rem the page links are a menu bar (SiteNav) on a row of their own under the name, the login
+   and the avatar (and after them in the page, so Tab goes the way the eye does). Tracks use minmax(0, …) so nothing
+   overlaps at 320px or at large text; the name wraps before it can push the buttons out. */
 .site-header {
+	position: relative;
 	border-bottom: 1px solid var(--hb-color-divider);
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	grid-template-areas:
-		"title menu"
-		"person person";
+		"title menu account"
+		"person person person";
 	align-items: center;
 	gap: var(--hb-space-2) var(--hb-space-4);
 }
@@ -68,19 +71,61 @@ body {
 	grid-area: menu;
 	justify-self: end;
 }
+/* A very narrow screen, or large text on a phone (rem, so it counts the text size too): the name and the avatar on row
+   one, the Menu button on row two (its list drops under it, left-aligned), the login on row three. */
+@media (max-width: 21rem) {
+	.site-header {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"title account"
+			"menu menu"
+			"person person";
+	}
+	.site-header .site-nav {
+		justify-self: start;
+	}
+}
 .site-header .site-person {
 	grid-area: person;
 }
+/* On a phone the hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
+   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off it). */
+@media (max-width: 39.99rem) {
+	.site-header .site-nav {
+		position: static;
+	}
+	.site-header .site-nav-list {
+		left: max(var(--hb-gutter), env(safe-area-inset-left));
+		right: max(var(--hb-gutter), env(safe-area-inset-right));
+		min-width: 0;
+		max-width: none;
+	}
+}
+.site-header .site-account {
+	grid-area: account;
+	justify-self: end;
+}
 @media (min-width: 40rem) {
 	.site-header {
-		grid-template-columns: auto auto minmax(0, 1fr) auto;
-		grid-template-areas: "title menu . person";
+		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+		grid-template-areas: "title menu . person account";
 	}
 	.site-header .site-nav {
 		justify-self: start;
 	}
 	.site-header .site-person {
 		justify-self: end;
+	}
+}
+@media (min-width: 56rem) {
+	.site-header {
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-areas:
+			"title person account"
+			"menu menu menu";
+	}
+	.site-header .site-nav {
+		justify-self: stretch;
 	}
 }
 /* The demo's login: one button. Full width on a phone's second row; its own width from 40rem. */
@@ -344,6 +389,183 @@ ul.gallery-row {
 	.site-nav-link[aria-current="page"] {
 		color: LinkText;
 	}
+}
+
+/* The menu bar (from 56rem): the pages side by side, always showing. The page you are on is bold and underlined, so it
+   is not colour alone (and aria-current says it too). Rows wrap before a link is cut off. */
+.site-menubar-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.site-menubar-link {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: var(--hb-target-min);
+	padding-inline: var(--hb-space-3);
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-brand);
+	text-decoration: none;
+}
+.site-menubar-link:hover {
+	background: var(--hb-color-surface-raised);
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+}
+.site-menubar-link[aria-current="page"] {
+	background: var(--hb-color-surface-raised);
+	color: var(--hb-color-text);
+	font-weight: 700;
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+	text-decoration-thickness: 2px;
+}
+@media (forced-colors: active) {
+	.site-menubar-link[aria-current="page"] {
+		color: LinkText;
+		outline: 2px solid LinkText;
+		outline-offset: -2px;
+	}
+}
+
+/* The menu bar's group ("Manage"): one native disclosure button that looks like the other bar entries plus a chevron;
+   its pages drop under it in a bordered list. Not a hover menu: it opens with Enter, Space or a press. */
+.site-menubar-list > li {
+	position: relative;
+}
+.site-menubar-group {
+	display: block;
+}
+.site-menubar-group-button {
+	gap: var(--hb-space-1);
+	cursor: pointer;
+	list-style: none;
+}
+.site-menubar-group-button::-webkit-details-marker {
+	display: none;
+}
+.site-menubar-group-chevron {
+	display: inline-flex;
+}
+.site-menubar-group[open] > .site-menubar-group-button {
+	background: var(--hb-color-surface-raised);
+	outline: 2px solid var(--hb-color-brand);
+	outline-offset: -2px;
+}
+.site-menubar-group-button[data-here="true"] {
+	font-weight: 700;
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+	text-decoration-thickness: 2px;
+}
+.site-nav .site-menubar-group-list {
+	position: absolute;
+	left: 0;
+	top: calc(100% + var(--hb-space-1));
+	z-index: 6;
+	min-width: min(14rem, calc(100vw - 2rem));
+	margin: 0;
+	padding: var(--hb-space-2);
+	list-style: none;
+	background: var(--hb-color-surface-raised);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+@media (forced-colors: active) {
+	.site-menubar-group-button[data-here="true"] {
+		outline: 2px solid LinkText;
+		outline-offset: -2px;
+	}
+}
+
+/* The phone's group: a written heading over its own list, set apart from the top-level pages by a rule. */
+.site-nav-section {
+	margin-top: var(--hb-space-2);
+	padding-top: var(--hb-space-2);
+	border-top: 2px solid var(--hb-color-border);
+}
+.site-nav-heading {
+	margin: 0;
+	padding: var(--hb-space-1) var(--hb-space-3);
+	color: var(--hb-color-text-muted, var(--hb-color-text));
+	font-size: var(--hb-text-small, 0.875rem);
+	font-weight: 700;
+}
+
+/* The avatar menu: your avatar button at the right edge (with your name beside it from 40rem); the panel drops under it,
+   right-aligned, with who is signed in, then Account, Settings (admin) and Log out. */
+.site-account {
+	min-width: 0;
+	position: relative;
+}
+.site-account-menu {
+	display: block;
+}
+.site-account-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	min-height: var(--hb-target-min);
+	min-width: var(--hb-target-min);
+	padding-inline: var(--hb-space-2);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	color: var(--hb-color-text);
+	font-weight: 700;
+	cursor: pointer;
+	list-style: none;
+}
+.site-account-summary::-webkit-details-marker {
+	display: none;
+}
+.site-account-menu[open] > .site-account-summary {
+	border-color: var(--hb-color-brand);
+}
+/* The drawn name and the chevron come from 40rem; on a phone only the avatar is drawn. The button's name does not depend
+   on them: it is the screen-reader-only text ("<name>, account menu"). */
+.site-account-name {
+	display: none;
+}
+.site-account-chevron {
+	display: none;
+}
+@media (min-width: 40rem) {
+	.site-account-name {
+		display: inline-flex;
+		min-width: 0;
+		max-width: 12rem;
+		overflow-wrap: anywhere;
+	}
+	.site-account-chevron {
+		display: inline-flex;
+	}
+}
+.site-account-panel {
+	position: absolute;
+	right: 0;
+	top: calc(100% + var(--hb-space-1));
+	z-index: 5;
+	min-width: min(14rem, calc(100vw - 2rem));
+	max-width: calc(100vw - 2rem);
+	padding: var(--hb-space-2);
+	background: var(--hb-color-surface-raised);
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.site-account-panel .signed-in {
+	padding-inline: var(--hb-space-3);
+	border-bottom: 1px solid var(--hb-color-divider);
+	margin-bottom: var(--hb-space-1);
+}
+.site-account-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
 }
 
 /* A page that needs a wide screen. Mobile first: below 56rem (the width the app switches layouts at, in rem so large

@@ -140,6 +140,21 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** Opens the page navigation where it is a hamburger (a phone); on a wide screen it is a menu bar and already open. */
+const openPageMenu = async (page) => {
+	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator(".site-nav-summary");
+	if ((await hamburger.count()) > 0) await hamburger.click();
+};
+/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and on the menu bar press its Manage button. */
+const openManage = async (page) => {
+	await openPageMenu(page);
+	const manage = page.locator(".site-menubar-group-button");
+	if ((await manage.count()) > 0) await manage.click();
+};
+/** An entry of the avatar menu (Account, Settings, Log out). */
+const accountLink = (page, name) =>
+	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
+const openAvatarMenu = (page) => page.locator(".site-account-summary").click();
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -446,11 +461,57 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: the Menu open (phone and desktop)",
+		name: "dashboard: the Menu open (a hamburger on a phone, a menu bar on desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
+		}),
+	},
+	{
+		name: "dashboard: the Menu's Manage group open lists the admin's editors (a labelled section on a phone)",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openManage(p);
+			for (const name of ["Aliases", "Cards", "Recurring", "Money movements"])
+				await menuLink(p, name).waitFor();
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open lists Account and Settings for the admin",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			await accountLink(p, "Settings").waitFor();
+			await p.getByText("Signed in as").first().waitFor();
+		}),
+	},
+	{
+		name: "spend: the avatar menu has Account and no Settings for a member",
+		path: "spend",
+		run: onSpend(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			if ((await accountLink(p, "Settings").count()) > 0) throw new Error("a member sees Settings");
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open at the largest text stays on screen",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			const edge = await p.evaluate(() => {
+				const panel = document.querySelector(".site-account-panel")?.getBoundingClientRect();
+				return panel === undefined ? undefined : { left: panel.left, right: panel.right, width: innerWidth };
+			});
+			if (edge === undefined) throw new Error("the open avatar menu has no panel");
+			if (edge.left < 0 || edge.right > edge.width + 0.5)
+				throw new Error(
+					`the open avatar menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+				);
 		}),
 	},
 	{
@@ -460,10 +521,11 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
-				const list = document.querySelector(".site-nav-list")?.getBoundingClientRect();
+				// A hamburger's list at the largest text (a menu bar, on a wide screen, wraps and has no list).
+				const list = document.querySelector(".site-nav-list, .site-menubar-list")?.getBoundingClientRect();
 				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
 			});
 			if (edge === undefined) throw new Error("the open Menu has no list");
@@ -541,11 +603,13 @@ interactions.push(
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
 			else {
 				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
 				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
+				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
+				await p.keyboard.press("Escape");
 			}
 		},
 	},
@@ -553,7 +617,7 @@ interactions.push(
 		name: "spend: the Menu has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
 		}),
@@ -582,6 +646,137 @@ interactions.push(
 		name: "dashboard: error, Try again",
 		path: `${DASH}&mock=error`,
 		run: (p) => p.getByRole("button", { name: "Try again" }).waitFor(),
+	},
+);
+
+// Account (a signed-in person's own name, picture, phone and cards): each section's mistakes, saves and two-step removals.
+// The digit runs are built from parts so no phone or card number sits in this file.
+const ACCOUNT = "account?as=member";
+const ACCOUNT_PHONE = ["555", "010", "4567"].join("");
+const ACCOUNT_CARD = ["77", "01"].join("");
+const onAccount =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 2, name: "Your name" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const largestText = (page) =>
+	page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+const fitsTheScreen = async (page) => {
+	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	if (wide > 1) throw new Error(`the page scrolls sideways by ${String(wide)}px at the largest text`);
+};
+const fillIn = (label, value) => (page) =>
+	page.getByRole("textbox", { name: label, exact: true }).fill(value);
+interactions.push(
+	{
+		name: "account: a blank name saved (the mistake on its field)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", ""), press("Save name"), (p) =>
+			p
+				.getByRole("textbox", { name: "Name", exact: true })
+				.and(p.locator('[aria-invalid="true"]'))
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a name saved (status takes focus)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", "Mortimer"), press("Save name"), (p) =>
+			p.getByText("Saved. You are now Mortimer.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a picture picked and saved",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			press("Save picture"),
+			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("New phone number", "12345"), press("Save phone"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone saved, Ends in shown",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("New phone number", ACCOUNT_PHONE), press("Save phone"), (p) =>
+			p.getByText(/^Ends in /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove my phone asks first",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card added, masked",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Last four digits of a card", ACCOUNT_CARD), press("Add card"), (p) =>
+			p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("Last four digits of a card", "12"), press("Add card"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove a card asks first, then Yes, remove it",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "No, keep it" }).waitFor({ timeout: 5_000 }),
+			press("Yes, remove it"),
+			(p) => p.getByText(`Removed the card ending ${ACCOUNT_CARD}.`).waitFor({ timeout: 5_000 }),
+		),
+	},
+	// The two-step questions at the largest text size (310%): the question, its two buttons and the status box must all fit
+	// the screen (no sideways scroll) and pass the same scan as the rest.
+	{
+		name: "account: Remove my phone asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			(p) => p.getByRole("button", { name: "Remove my phone" }).waitFor({ timeout: 5_000 }),
+			largestText,
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+	{
+		name: "account: Remove a card asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			(p) => p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+			largestText,
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
 	},
 );
 
@@ -693,7 +888,7 @@ interactions.push(
 		name: "aliases: the Menu lists Aliases for the admin",
 		path: ALIASES,
 		run: onAliases(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
 		}),
 	},
@@ -801,7 +996,7 @@ interactions.push(
 		name: "cards: the Menu lists Cards for the admin",
 		path: CARDS,
 		run: onCards(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Cards" }).first().waitFor();
 		}),
 	},
@@ -930,7 +1125,7 @@ interactions.push(
 		name: "recurring: the Menu lists Recurring for the admin",
 		path: RECURRING,
 		run: onRecurring(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
 		}),
 	},
@@ -1066,7 +1261,7 @@ interactions.push(
 		name: "envelopes: the Menu lists Envelopes for both",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
 		}),
 	},
@@ -1262,7 +1457,7 @@ interactions.push(
 		name: "money movements: the Menu lists Money movements for the admin",
 		path: MOVEMENTS,
 		run: onMovements(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
 		}),
 	},

@@ -5,6 +5,7 @@
  */
 
 import {
+	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
 	smsLinkFor,
@@ -190,7 +191,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
 	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
-	const lender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
+	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
+	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
+	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
+	const lenderTooLong = typedLender !== undefined && typedLender.length > MAX_SETTING_TEXT;
+	const lender = lenderTooLong ? undefined : typedLender;
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
@@ -211,6 +216,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		settingsProblems: [
 			...(phone !== undefined && adminSmsLink === undefined
 				? ["The admin's phone number in Settings isn't a phone number, so there is no Text link."]
+				: []),
+			...(lenderTooLong
+				? [
+						`The name of who the family loan is owed to in Settings is longer than ${String(MAX_SETTING_TEXT)} characters, so the dashboard card says "Owed to family".`,
+					]
 				: []),
 			...aliases.problems,
 		],

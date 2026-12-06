@@ -251,7 +251,7 @@ export interface EnvelopeCard {
 	readonly overCents?: number;
 	/** The amount it started with plus what was moved in or out. */
 	readonly ofCents?: number;
-	/** "$127.60 left", "−$20.00 over" or "Not set up" (MR-160: over wears the minus). */
+	/** "$127.60 left", "−$20.00 left" (over: the minus says so, the page adds the word) or "Not set up" (MR-160). */
 	readonly big: string;
 	/** `big` in parts, so a page draws the amount red or green: `[{ cents }, " left"]`. */
 	readonly bigParts: readonly MoneyPart[];
@@ -272,7 +272,7 @@ export interface MoveOption {
 	readonly value: string;
 	/** "Private" is never offered (another person's private envelope is left out), so this is always a real name. */
 	readonly label: string;
-	/** "$127.60 left", "$20.00 over" or "Not set up": the card's words, so From can say what it has. */
+	/** "$127.60 left", "−$20.00 left" or "Not set up": the card's words, so From can say what it has. */
 	readonly leftText: string;
 	/** What's left (≥ 0); none when no amount is set. */
 	readonly leftCents?: number;
@@ -336,8 +336,8 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 	if (summary === undefined) return undefined;
 	const { left, budget } = summary;
 	const over = left !== undefined && left < 0;
-	const bigParts: readonly MoneyPart[] =
-		left === undefined ? ["Not set up"] : over ? [{ cents: left }, " over"] : [{ cents: left }, " left"];
+	// Always "left": below zero the figure wears the minus, and "−$20.00 over" would read as a double negative.
+	const bigParts: readonly MoneyPart[] = left === undefined ? ["Not set up"] : [{ cents: left }, " left"];
 	return {
 		id: envelope.id,
 		name: nameOf(ctx, envelope),

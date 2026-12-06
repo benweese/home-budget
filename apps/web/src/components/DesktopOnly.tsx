@@ -46,7 +46,8 @@ export function DesktopOnly({
 					</h2>
 					<p>
 						{title} needs a wider screen than this one. Open it on a computer, turn a tablet sideways, or zoom
-						out or make the text smaller.{links.length > 0 && " You can use these pages here:"}
+						out or make the text smaller.
+						{links.length > 0 ? " You can use these pages here:" : " Use the Menu for pages that fit."}
 					</p>
 					{links.length > 0 && (
 						<ul class="desktop-only-links">

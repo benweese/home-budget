@@ -454,7 +454,7 @@ test("a locked entry opens read-only; Private is saved on its own, with Undo", a
 		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
 	});
 	// Tue Dec 1's grocer is the bank's, Posted and confirmed.
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*−\$87\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
 	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
 	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
