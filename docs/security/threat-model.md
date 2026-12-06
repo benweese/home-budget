@@ -196,6 +196,9 @@ today and what's still missing. Later work fills in the detail and adds threats 
   The repository is public and holds only the fictional Addams household: gitleaks and GitHub push protection watch
   for secrets, and the repo's own rules ban real amounts, names and account numbers everywhere, including logs and
   test data. The import tool's own files (the household's real history) stay on the owner's computer.
+  A person's own phone number (Account page) is stored on their `people` row but never sent back: every answer carries
+  only its last four digits, the audit line says only "changed phone", and a card is shown only as "Card ending" plus
+  its last four. The phone is in the encrypted backup with the rest of `people`.
 - **Gap:** a stolen valid token can still read everything its person may read until it expires, and nothing limits how
   fast it reads (no rate limits yet). A database export (`wrangler d1 export`) or a Cloudflare dashboard download is
   made by someone with the Cloudflare account, and the repo can't see where that file goes: keep one only on the
@@ -203,6 +206,21 @@ today and what's still missing. Later work fills in the detail and adds threats 
   backup is encrypted and kept in its own bucket (see "Lost or damaged data"); a restored or downloaded copy is as
   sensitive as the database itself. **Unconfirmed:** that
   Cloudflare's own audit logs would show an export; check this in the dashboard when production is set up.
+
+## A card's last four digits on the Account page
+
+- **Risk:** a person adds a card (last four digits) from their Account page. The answer "That card is already on an account"
+  is a yes or no about those four digits, so a signed-in person can try all 10,000 possibilities and learn which ones are
+  registered. A member could also register a last four before the person who really has that card does, so the bank
+  lines on it would count as theirs.
+- **Current control:** the answer never says whose card it is or shows another person's digits, and the page lists only
+  the person's own cards. Every add and remove is one audit line with fixed words (no digits). The check and the insert are
+  one statement, so two presses at once cannot both claim one last four, and each person keeps at most eight cards. Every
+  write needs a signed-in household member.
+- **Gap (accepted):** both the yes or no answer and the pre-claim are accepted for a household of a few trusted people: a
+  last four is only four digits of a card number, with no way to spend anything. Whoever holds a card they shouldn't is
+  freed by the admin, directly in the database for now (the admin's Cards page is not built yet); the person then adds
+  their own. A rate limit on these writes would narrow the guessing and is not built (see the other rate-limit gaps).
 
 ## Parent-domain cookie tossing
 

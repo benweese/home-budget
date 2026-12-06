@@ -50,6 +50,6 @@ mean two people looking at "the same day" and seeing different lists when they t
 - The place is a plain integer per line, so a day with more than 200 lines refuses to be reordered (in words) rather than
   growing the request without bound. No real day comes close.
 - The migration is hand-written (a nullable column with a CHECK, `ALTER TABLE`), its journal time sits after the other open
-  migrations', and its snapshot chains to 0009; whichever migration PR merges later must re-point `prevId`.
+  migrations', and its snapshot chains to 0010 (0011 is in another PR, so the number is left free); whichever migration PR merges later must re-point `prevId`.
 - Unverified: Shift with the up or down arrow under every screen reader's browse mode. The Move up and Move down buttons are
   the alternative that always works.

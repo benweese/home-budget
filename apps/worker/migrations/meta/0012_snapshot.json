@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "fd420d24-06b5-485c-8d56-44aeb5978e25",
-  "prevId": "ea3a8757-43ce-4bae-b6e5-a292333ef99c",
+  "prevId": "11f12ce5-5162-483e-a7c7-17c9f2c5602e",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -714,6 +714,10 @@
           "name": "entries_posted_on",
           "value": "(\"entries\".\"posted_on\" IS NULL OR (\"entries\".\"posted_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(\"entries\".\"posted_on\") IS \"entries\".\"posted_on\"))"
         },
+        "entries_fund_return": {
+          "name": "entries_fund_return",
+          "value": "\"entries\".\"fund_return\" IS NULL OR (\"entries\".\"fund_return\" = 1 AND \"entries\".\"amount_cents\" < 0)"
+        },
         "entries_cents": {
           "name": "entries_cents",
           "value": "(\"entries\".\"amount_cents\" IS NULL OR (typeof(\"entries\".\"amount_cents\") = 'integer' AND \"entries\".\"amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"entries\".\"previous_amount_cents\" IS NULL OR (typeof(\"entries\".\"previous_amount_cents\") = 'integer' AND \"entries\".\"previous_amount_cents\" BETWEEN -9007199254740991 AND 9007199254740991)) AND (\"entries\".\"expected_final_cents\" IS NULL OR (typeof(\"entries\".\"expected_final_cents\") = 'integer' AND \"entries\".\"expected_final_cents\" BETWEEN -9007199254740991 AND 9007199254740991))"
@@ -749,10 +753,6 @@
         "entries_timestamps": {
           "name": "entries_timestamps",
           "value": "(\"entries\".\"created_at\" IS NULL OR (substr(\"entries\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"created_at\", 1, 10)) IS substr(\"entries\".\"created_at\", 1, 10)\n\t\tAND substr(\"entries\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"created_at\", 12, 8)) IS substr(\"entries\".\"created_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"created_at\") = 20 AND substr(\"entries\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"created_at\", 20, 1) = '.' AND substr(\"entries\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"created_at\", 21, length(\"entries\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"updated_at\" IS NULL OR (substr(\"entries\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"updated_at\", 1, 10)) IS substr(\"entries\".\"updated_at\", 1, 10)\n\t\tAND substr(\"entries\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"updated_at\", 12, 8)) IS substr(\"entries\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"updated_at\") = 20 AND substr(\"entries\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"updated_at\", 20, 1) = '.' AND substr(\"entries\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"updated_at\", 21, length(\"entries\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"archived_at\" IS NULL OR (substr(\"entries\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"archived_at\", 1, 10)) IS substr(\"entries\".\"archived_at\", 1, 10)\n\t\tAND substr(\"entries\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"archived_at\", 12, 8)) IS substr(\"entries\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"archived_at\") = 20 AND substr(\"entries\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"archived_at\", 20, 1) = '.' AND substr(\"entries\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"archived_at\", 21, length(\"entries\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
-        },
-        "entries_fund_return": {
-          "name": "entries_fund_return",
-          "value": "\"entries\".\"fund_return\" IS NULL OR (\"entries\".\"fund_return\" = 1 AND \"entries\".\"amount_cents\" < 0)"
         },
         "entries_sort_order": {
           "name": "entries_sort_order",
@@ -1540,6 +1540,13 @@
         },
         "dashboard_order": {
           "name": "dashboard_order",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

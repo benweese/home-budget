@@ -1,4 +1,5 @@
 import { accountPage } from "@home-budget/core";
+import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
@@ -15,11 +16,18 @@ export interface AccountPageFacts {
 }
 
 /**
- * The account page: who is signed in, what the role can open, and Log out. Read-only. The words come from core's
+ * The account page: who is signed in, what the role can open, your own details (the `children`) and Log out. The words come from core's
  * `accountPage`; this only lays them out. Log out is a real link (it leaves the app for Access's logout address), not a
  * button that scripts a move. The pure view, so `/gallery` and the tests show every state.
  */
-export function AccountPage({ facts }: { facts: AccountPageFacts }) {
+export function AccountPage({
+	facts,
+	children,
+}: {
+	facts: AccountPageFacts;
+	/** The person's own details (name, picture, phone, cards), shown between who is signed in and Switch person. */
+	children?: ComponentChildren;
+}) {
 	const view = accountPage({
 		name: facts.person.name,
 		role: facts.role,
@@ -45,6 +53,7 @@ export function AccountPage({ facts }: { facts: AccountPageFacts }) {
 				</dl>
 				<p class="acct-note">{view.roleNote}</p>
 			</section>
+			{children}
 			<section class="card acct-card" aria-labelledby={outLabelled}>
 				<h2 id={outId}>Switch person</h2>
 				<p class="acct-note">{view.switchHint}</p>

@@ -169,6 +169,8 @@ describe("routes any signed-in person may call", () => {
 			"PATCH /api/entries/:id/note",
 			"PATCH /api/ledger/transactions/:id",
 			"PATCH /api/ledger/transactions/:id/private",
+			"POST /api/account/cards",
+			"POST /api/account/cards/remove",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
 			"POST /api/envelope-editor",
@@ -181,6 +183,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",
 			"POST /api/ledger/undo/:id",
+			"PUT /api/account",
 			"PUT /api/dashboard/layout",
 		]);
 		for (const route of pageWrites) {

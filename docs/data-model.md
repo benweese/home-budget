@@ -26,14 +26,42 @@ Seventeen tables, grouped by what they are for.
 
 ### People and Settings
 
-| Table      | What it holds                                                                                                                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the sign-in name, and the order of their dashboard cards (blank = the app's own). |
-| `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                                                                                          |
+| Table      | What it holds                                                                                                                                                                                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `people`   | Each person: name, **role** (Admin or Member; none for a child, who has no login), the tag typed in notes, a built-in avatar key, the person's own **phone** (optional; see below), the sign-in name, and the order of their dashboard cards (blank = the app's own). |
+| `settings` | Household facts, one row per key per start day. A change is a **new row** that takes over from a later day, never an edit.                                                                                                                                            |
 
 Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
 it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0007 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
+
+### A person's own details (Account page)
+
+Each signed-in person changes only their own row from the Account page: **name**, **avatar** (a built-in key or none, which shows
+initials), **phone** and **cards**. The person always comes from the session, never from the request.
+
+- `people.phone` (migration 0010) holds the digits the person typed, with an optional leading `+`. It is never sent back:
+  every answer carries only its last four digits (`phoneEnd`), shown as "Ends in 4567". It is a different thing from the Settings
+  row `admin_phone`, which feeds the Text link. The phone is in the encrypted nightly backup with the rest of `people`.
+- Their cards are their own `cards` rows. A new card has no from or to dates; Remove archives it (`archived_at`), never deletes.
+  The Worker refuses a last four that is on any non-archived card of anyone, so two rows can never claim one bank line.
+  The refusal says only "That card is already on an account".
+- The audit line for each change is fixed words (`changed name`, `added a card` and so on): it never holds the name, number or card.
+- A name is trimmed, with any run of spaces inside it made one space, 1 to 40 characters, plain text only (no control,
+  invisible or direction-changing characters, no line or paragraph separators), and not another active person's name.
+  Capitals, spacing and look-alike forms (full-width letters, for example) don't count when names are compared.
+- Adding a card checks and inserts in one statement: the last four is on no other non-archived card, the person has fewer
+  than eight cards still in use, and the press's request id made no card before. Two presses at once cannot both get in.
+
+**Known limits.**
+
+- A card's last four digits belong to whoever registered them first. "That card is already on an account" is an honest
+  answer, but it tells a signed-in person that those four digits are in use, so someone could try the 10,000 possibilities
+  one by one (each try is a signed-in write, and the answer never says whose). A member could also register a last four
+  before the person who really has that card does. Both are accepted for a household of a few trusted people
+  (see the [threat model](./security/threat-model)). Whoever holds a card they shouldn't is freed by the admin: the admin,
+  directly in the database for now (set `archived_at` on that row), because the admin's Cards page is not built yet.
+  The person then adds their own.
 
 One Settings row, `simplefin_access`, is not a household fact: its `value` is empty and its `sealed_value` column holds the
 SimpleFIN connection, **encrypted** (migration 0004; no new table). It is never listed or returned: the Admin's Settings
