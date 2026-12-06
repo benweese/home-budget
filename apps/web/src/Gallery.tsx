@@ -30,6 +30,7 @@ import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
+import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
@@ -1372,11 +1373,14 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				<section class="gallery-section" aria-labelledby="g-values">
 					<h2 id="g-values">Settings editor states</h2>
 					<p>
-						Every key with its value in force, history and what waits for a day; the change form (a good
-						change from today and from a later day, every kind of mistake in words, a fixed list, the hours,
-						the admin's number that is never shown whole); going live asking first; a save on its way, after
-						saving, a refusal, someone changing it first, a key that isn't offered, a call that failed, rows
-						that may be out of date, required settings with no value, loading and an error.
+						Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the
+						risky changes) with the index to jump between them, its value in force, history and what waits for
+						a day; Find a setting (a match, no match, a missing setting that stays); the connection in Bank
+						and Disconnect with the risky changes; the change form (a good change from today and from a later
+						day, every kind of mistake in words, two mistakes at once with the error summary, a fixed list,
+						the hours, the admin's number that is never shown whole); going live asking first; a save on its
+						way, after saving, a refusal, someone changing it first, a key that isn't offered, a call that
+						failed, rows that may be out of date, required settings with no value, loading and an error.
 					</p>
 					{valuesStates().map(([title, node]) => (
 						<State key={title} title={title}>
@@ -1398,6 +1402,25 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 						asking first, a call that failed, a list that may be out of date, loading and an error.
 					</p>
 					{envelopeEditorStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-envelope-charges") && (
+				<section class="gallery-section" aria-labelledby="g-envelope-charges">
+					<h2 id="g-envelope-charges">Envelope charges states</h2>
+					<p>
+						The page an envelope card opens: its week (or its own dates) with the totals, the lines counted in
+						them with their day, owner, status and amount (money out red with a minus sign, money in green
+						with none), the lines that are listed apart because they are not counted (a refund on a weekly
+						envelope, a line dated later), a rolled charge in the week it was spent, another person's private
+						line, a custom envelope, a fund, another person's private envelope (totals only), over budget,
+						nothing counted, not found, loading and an error.
+					</p>
+					{envelopeChargesStates().map(({ title, node }) => (
 						<State key={title} title={title}>
 							{node}
 						</State>

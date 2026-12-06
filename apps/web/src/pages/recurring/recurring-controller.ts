@@ -21,6 +21,8 @@ import {
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	RECURRING_FIELD_ORDER,
+	recurringSummary,
 	type PreviewReport,
 	type RecurringEndCheck,
 	type RecurringFormCheck,
@@ -29,9 +31,12 @@ import {
 	type RecurringPage,
 	type RecurringRecord,
 	type RecurringSnapshot,
+	type RecurringSummary,
 } from "@home-budget/core";
+import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { recurringList, type RecurringList } from "./recurring-list.ts";
 import { RECURRING_WORDS as W } from "./recurring-words.ts";
 
 export type LoadState =
@@ -55,7 +60,15 @@ export interface Notice {
 	readonly lines: readonly string[];
 }
 
-/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. */
+/** Which rows the list shows: all, only the ones that need fixing, or only the ended ones (the "Show" choice). */
+export type Show = "all" | "fixing" | "ended";
+
+/**
+ * Where focus goes next. `status`, `form` (a form just opened: the first field in the page, the panel's heading beside the list),
+ * `summary` (the error summary), `add`, `find` (the Find field), `show` (the checked "Show" choice), `field:<field>`, `edit:<id>`,
+ * `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. A row's own target can be gone (Find or Show has hidden the row): the page
+ * then falls back to `find`, then to the list's heading.
+ */
 export interface FocusTarget {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -68,6 +81,18 @@ export interface Ending {
 	readonly on: string;
 }
 
+/**
+ * The form fields that are drawn: the weekday only while it repeats by week (the day of the month otherwise), and the day a new
+ * rule starts only when the item has begun (its first day otherwise). An error on any other field has no field to show it on.
+ */
+export function drawnFields(unit: string, startedEdit: boolean): readonly RecurringFormField[] {
+	return RECURRING_FIELD_ORDER.filter(
+		(field) =>
+			(field === "weekday" ? unit === "week" : field === "day" ? unit !== "week" : true) &&
+			(field === "effective" ? startedEdit : field === "start" ? !startedEdit : true),
+	);
+}
+
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
@@ -77,6 +102,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	/** The kind the list is narrowed to ("" = every kind). */
 	const kindFilter = signal("");
 	const showEnded = signal(false);
+	const show = signal<Show>("all");
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<RecurringFormValues>(blankValues(parseIsoDate("2000-01-01")));
 	const errors = signal<FormErrors>({});
@@ -132,6 +158,26 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const built = recurringPage(snapshot, { filter: text, kind, showEnded: ended });
 		pageMemo = { snapshot, filter: text, kind, showEnded: ended, page: built };
 		return built;
+	};
+
+	/** The items filed by type, with each group's share of a month; kept for as long as the table is the same one. */
+	let summaryMemo: { readonly snapshot: RecurringSnapshot; readonly summary: RecurringSummary } | undefined;
+	const summary = (): RecurringSummary | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		if (summaryMemo?.snapshot === snapshot) return summaryMemo.summary;
+		const built = recurringSummary(snapshot);
+		summaryMemo = { snapshot, summary: built };
+		return built;
+	};
+
+	/** The rows to draw (core's page narrowed by "Show"), filed in groups; none until the table has loaded. */
+	const list = (): RecurringList | undefined => {
+		const snapshot = snapshotOf();
+		const built = page();
+		const grouped = summary();
+		if (snapshot === undefined || built === undefined || grouped === undefined) return undefined;
+		return recurringList(built, grouped, show.value, snapshot.items.length);
 	};
 
 	/** The form as core's input: the item being changed carries its id and what the page read of it. */
@@ -237,15 +283,21 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: null });
 	};
 
+	/** A table that was read: shown, and "Show" goes back to "All" when the table is empty (no choice has anything to narrow). */
+	const apply = (snapshot: RecurringSnapshot): void => {
+		batch(() => {
+			load.value = { kind: "ready", snapshot };
+			staleList.value = false;
+			if (snapshot.items.length === 0) show.value = "all";
+		});
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
 		try {
 			const snapshot = await source.recurringSnapshot();
-			batch(() => {
-				load.value = { kind: "ready", snapshot };
-				staleList.value = false;
-			});
+			apply(snapshot);
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
 		}
@@ -254,11 +306,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	/** Reads again without hiding the page. A failure keeps what is on screen and says so by returning false. */
 	const refresh = async (): Promise<boolean> => {
 		try {
-			const snapshot = await source.recurringSnapshot();
-			batch(() => {
-				load.value = { kind: "ready", snapshot };
-				staleList.value = false;
-			});
+			apply(await source.recurringSnapshot());
 			return true;
 		} catch {
 			staleList.value = true;
@@ -274,8 +322,64 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		kindFilter.value = value;
 	};
 
+	/** Ended items are shown, or hidden again (then the "Ended" choice has nothing to show, so it goes back to "All"). */
 	const setShowEnded = (value: boolean): void => {
-		showEnded.value = value;
+		batch(() => {
+			showEnded.value = value;
+			if (!value && show.value === "ended") show.value = "all";
+		});
+	};
+
+	/** The "Show" choice. "Ended" needs the ended items to be in the list, so it turns "Show ended items" on. */
+	const setShow = (value: Show): void => {
+		batch(() => {
+			show.value = value;
+			if (value === "ended") showEnded.value = true;
+		});
+	};
+
+	// The three buttons in the list's own states are gone once pressed (the rows come back, or the problem line has done its job),
+	// so each sends focus to the control that now holds the answer.
+
+	/** "Show the ones that need fixing": narrow to them, and focus the Show choice (now "Needs fixing"). */
+	const showProblems = (): void => {
+		show.value = "fixing";
+		moveFocus("show");
+	};
+
+	/** "Clear the search" (nothing matched): empty the search and show every row again; focus goes to the Find field. */
+	const clearSearch = (): void => {
+		batch(() => {
+			filter.value = "";
+			kindFilter.value = "";
+			show.value = "all";
+		});
+		moveFocus("find");
+	};
+
+	/** "Show all" (nothing needs fixing, or nothing has ended): back to every row (the search stays); focus goes to the Show choice. */
+	const showAll = (): void => {
+		show.value = "all";
+		moveFocus("show");
+	};
+
+	/** A link in the error summary: focus goes to that field. */
+	const goToField = (field: RecurringFormField): void => {
+		moveFocus(`field:${field}`);
+	};
+
+	/**
+	 * Focus after a form was refused: with two or more mistakes on drawn fields the summary at the top of the form, with one the
+	 * field itself. A mistake on a field the form doesn't draw (the weekday while it repeats by month) has no link and no field, so
+	 * it counts for neither.
+	 */
+	const focusMistakes = (mistakes: FormErrors): void => {
+		const drawn = drawnFields(form.value.unit, startedEdit());
+		const first = RECURRING_FIELD_ORDER.find(
+			(field) => mistakes[field] !== undefined && drawn.includes(field),
+		);
+		const count = drawn.filter((field) => mistakes[field] !== undefined).length;
+		moveFocus(first === undefined ? "form" : count >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
 	};
 
 	const closeForm = (): void => {
@@ -298,7 +402,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			errors.value = {};
 			notice.value = undefined;
 		});
-		moveFocus("field:name");
+		moveFocus("form");
 	};
 
 	const openEdit = (id: string): void => {
@@ -313,7 +417,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 			confirmingRemove.value = undefined;
 			ending.value = undefined;
 		});
-		moveFocus("field:name");
+		moveFocus("form");
 	};
 
 	/** Cancel: the form closes and focus goes back to the button that opened it. */
@@ -363,7 +467,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 				errors.value = checked.errors;
 				notice.value = undefined;
 			});
-			moveFocus(`field:${checked.first}`);
+			focusMistakes(checked.errors);
 			return;
 		}
 		const key = `save|${JSON.stringify(checked.request)}`;
@@ -390,6 +494,8 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 								: [W.savedSame];
 				batch(() => {
 					closeForm();
+					// A new item has to be seen: under "Needs fixing" or "Ended" it would be saved and out of sight.
+					if (mode.kind === "new") show.value = "all";
 					notice.value = {
 						kind: "saved",
 						title: W.saved(checked.request.name),
@@ -402,7 +508,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 					errors.value = result.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(`field:${result.first}`);
+				focusMistakes(result.errors);
 			} else {
 				batch(() => {
 					closeForm();
@@ -587,6 +693,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		filter,
 		kindFilter,
 		showEnded,
+		show,
 		editing,
 		form,
 		errors,
@@ -599,6 +706,8 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		focusTarget,
 		staleList,
 		page,
+		summary,
+		list,
 		check,
 		warnings,
 		plan,
@@ -611,6 +720,11 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		setFilter,
 		setKindFilter,
 		setShowEnded,
+		setShow,
+		showProblems,
+		clearSearch,
+		showAll,
+		goToField,
 		openAdd,
 		openEdit,
 		cancel,

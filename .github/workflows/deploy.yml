@@ -1,9 +1,17 @@
 # Deploys to Cloudflare from GitHub, so a release can go out from a phone. It runs the same commands as docs/deploy.md:
 # the real app (build for the API, apply the database migrations, deploy the Worker), then the demo's files.
 #
-# Triggers: a published release (release-please publishes one when its release PR is merged) and a manual run
-# ("Run workflow" in the GitHub mobile app). Never a pull request, never pull_request_target, so nothing a fork
-# or a branch contains can reach the credentials.
+# Trigger: a manual run only ("Run workflow" in the GitHub mobile app), from main. Never a pull request, never
+# pull_request_target, never a release or a tag, so nothing a fork or a branch contains can reach the credentials.
+#
+# A release only ever happens as part of a deploy. Once a person has approved the run (the "production" environment's
+# reviewer rule), the first steps merge the open release-please PR (squash; the ruleset on main refuses unless its
+# required checks are green), let release-please tag the version and publish the GitHub Release, and the rest of the run
+# deploys that tag. Every deploy is a new version: with no release PR to merge (and no hand-merged one still untagged)
+# the run stops with "nothing new to release". The one exception is "Redeploy an existing release" (a tag such as v1.2.3):
+# it deploys that tag as it is and releases nothing, for a retry after a failed run or a rollback. The release PR is merged
+# and the release made with the built-in GITHUB_TOKEN on purpose: events it makes start no other workflow, so nothing races
+# this run. (The release-please workflow only opens and updates the PR; it never publishes a release itself.)
 #
 # The credentials live only in the "production" environment (Settings -> Environments), never as repository
 # secrets, so only a run that passes that environment's rules can read them. Set the environment up once with
@@ -20,15 +28,16 @@
 #   CUSTOM_DOMAIN          optional: the real app's hostname, only if the config should carry it (needs a zone permission)
 #   DEMO_CUSTOM_DOMAIN     optional: the same for the demo
 #   PRODUCTION_URL         optional: https://<the real app's host>, for the smoke check at the end
-# Environment variable (not secret): DEPLOY_DEMO=false stops a release from deploying the demo's files.
 # Docs: https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/
 name: deploy
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
+      redeploy_tag:
+        description: "Redeploy an existing release instead of making a new one (a tag like v1.2.3: a retry or a rollback). Leave empty for a new version"
+        type: string
+        default: ""
       deploy_demo:
         description: "Also deploy the demo's files (the files-only public-demo build, as docs/deploy.md describes)"
         type: boolean
@@ -52,26 +61,129 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: production
+    # The write permissions are for the two release steps only (merge the release PR, tag and publish the release). The
+    # token is job-wide: the two pinned official actions (checkout, setup-node) take it by default but never keep it
+    # (persist-credentials is off); install, build and deploy steps never see it.
     permissions:
-      contents: read
+      contents: write
+      pull-requests: write
+      issues: write
     env:
       DRY_RUN: ${{ inputs.dry_run == true }}
-      # A release deploys the demo's files too, unless the environment's variable DEPLOY_DEMO is set to "false"
-      # (the off switch); a manual run follows its checkbox.
-      DEPLOY_DEMO: ${{ github.event_name == 'release' && vars.DEPLOY_DEMO != 'false' || inputs.deploy_demo == true }}
+      # A new version is made unless this run redeploys an old tag or is a dry run (a dry run builds main and changes nothing).
+      RELEASE: ${{ inputs.redeploy_tag == '' && inputs.dry_run != true }}
+      # The demo's files go out with every deploy unless the box is unticked.
+      DEPLOY_DEMO: ${{ inputs.deploy_demo == true }}
     steps:
-      # Only code that is on main (a manual run) or a release tag. Fail loudly, not a green skipped job; the
-      # environment's own branch and tag rules refuse the rest before this even starts.
+      # Only code that is on main. Fail loudly, not a green skipped job; the environment's own branch rule refuses
+      # the rest before this even starts.
       - name: Check the ref
         env:
           REF: ${{ github.ref }}
         run: |
-          case "$REF" in
-            refs/heads/main | refs/tags/v*) ;;
-            *) echo "::error::Deploys run from main or a release tag only (this run is $REF)."; exit 1 ;;
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Deploys run from main only (this run is $REF)."
+            exit 1
+          fi
+      # A redeploy names a tag that is already a release: a plain version number, and it must exist.
+      - name: Check the tag to redeploy
+        if: inputs.redeploy_tag != ''
+        env:
+          TAG: ${{ inputs.redeploy_tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Whole-string match (a multi-line value can't slip through).
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag isn't a release tag like v1.2.3."
+            exit 1
+          fi
+          if ! gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.tag_name' > /dev/null; then
+            echo "::error::There is no published release $TAG."
+            exit 1
+          fi
+          # Only code that is on main: the tag's commit must be main itself or behind it.
+          status=$(gh api "repos/$GH_REPO/compare/$TAG...main" --jq '.status')
+          case "$status" in
+            ahead | identical) ;;
+            *) echo "::error::$TAG isn't on main's history ($status): refusing to deploy it."; exit 1 ;;
           esac
+          echo "Redeploying the existing release $TAG; nothing new is released."
+
+      # ---- The release (only after the approval above) -------------------------------------------------------
+      # release-please's PR is the only one this will merge: its label, its exact branch name (no component, per
+      # release-please-config.json), its "chore(main): release" title and this repository's own branch must all match, and
+      # it must sit directly on main's tip. The merge names the head commit it looked at, so a PR that changed meanwhile
+      # is refused.
+      - name: Merge the release PR
+        id: merge
+        if: env.RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          rows=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '
+            .[] | select((.head.repo.full_name == env.GH_REPO)
+              and .head.ref == "release-please--branches--main"
+              and (.title | startswith("chore(main): release "))
+              and any(.labels[]; .name == "autorelease: pending"))
+            | "\(.number) \(.head.sha) \(.title)"')
+          if [ -z "$rows" ]; then
+            echo "No open release PR (an earlier one merged by hand is tagged next)."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$(printf '%s\n' "$rows" | wc -l)" -ne 1 ]; then
+            echo "::error::More than one open release PR; close the extra ones first."
+            exit 1
+          fi
+          read -r number sha title <<< "$rows"
+          # release-please.yml refreshes the PR after every push to main; merging it before that would release commits
+          # its changelog doesn't list. Wait for the refresh, then run again.
+          parent=$(gh api "repos/$GH_REPO/commits/$sha" --jq '.parents[0].sha')
+          main_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
+          if [ "$parent" != "$main_sha" ]; then
+            echo "::error::Release PR #$number is behind main (release-please hasn't refreshed it yet). Nothing was released or deployed: wait for the release-please run to finish, then run again."
+            exit 1
+          fi
+          {
+            echo "### Releasing"
+            echo "PR #$number: $title"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # The ruleset on main refuses the merge until its required checks pass, so a red or still-running PR stops the run here.
+          if ! gh api -X PUT "repos/$GH_REPO/pulls/$number/merge" -f merge_method=squash -f sha="$sha" --jq '.message'; then
+            echo "::error::Release PR #$number could not be merged (checks not green yet, or it changed). Nothing was released or deployed: wait for its checks, then run again."
+            exit 1
+          fi
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+      # Tags the version and publishes the GitHub Release for the merged release PR (also one merged by hand earlier and
+      # never tagged). It makes no new release PR: the release-please workflow does that on its own.
+      - name: Tag and publish the release
+        id: release
+        if: env.RELEASE == 'true'
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+      # Every deploy is a new version: no release made means nothing to deploy.
+      - name: Check there is a new version
+        if: env.RELEASE == 'true' && steps.release.outputs.release_created != 'true'
+        env:
+          MERGED: ${{ steps.merge.outputs.merged }}
+        run: |
+          if [ "$MERGED" = "true" ]; then
+            echo "::error::The release PR was merged but release-please made no release. Nothing was deployed: see the step above, then run again (an already merged release PR is tagged on the next run)."
+          else
+            echo "::error::Nothing new to release: no release PR is open. Merge something to main first (release-please opens its PR after each merge). To put an existing version back, run again with 'Redeploy an existing release' set to its tag."
+          fi
+          exit 1
+
+      # The new release's tag, else the tag being redeployed, else (a dry run only) the commit this run started on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.release.outputs.tag_name || inputs.redeploy_tag || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

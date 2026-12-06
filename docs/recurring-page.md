@@ -18,23 +18,31 @@ says how many an item has before a change or a removal.
 
 ## What is on it
 
-1. **The list.** A count ("7 items.", or "Showing 2 of 7." when a filter is on) and, when some rows need fixing, "2 need
-   fixing." The count and that line always cover the whole table, so a filter never hides a problem. Each row (a card, so a phone
-   needs no sideways scrolling) shows the **Amount** (money out is negative, money in has a plus), the **Kind**, the
-   **Paycheck** flag, how it **Repeats** and what happens when the bank is closed, its **Status** (running, yet to start or
-   ended), and **Coming up** (the next three days). Running items come first, then ones yet to start, then ended ones, by name.
-   **Find an item** narrows the list as you type, and **Show only** narrows it to one kind (Fixed bill, Variable bill, Flex spending,
-   Subscription, Transfer, Income or Other). Above them, when some subscriptions are running, one line says what they cost: "2
-   subscriptions cost about $24.24 a month ($290.88 a year)." It always covers the whole table. **Show ended items** only appears when there are some; an ended item with a
-   problem is always shown.
+1. **The list.** A count ("7 items.", or "Showing 2 of 7." when Show is narrowed: always against the open items, the same base as the whole list; "Showing 1 of 2 ended items." under Ended) and, when some rows need fixing, "2 need
+   fixing." (with a button that shows just those). The counts always cover the whole table, so a filter never hides a problem.
+   Above the list one toolbar: **Find an item (by name)**, **Show** (All, Needs fixing, and Ended when something has ended) and the
+   one **Add an item** button; under it **Show only** narrows to one kind (Fixed bill, Variable bill, Flex spending, Subscription,
+   Transfer, Income or Other). When some subscriptions are running one line says what they cost ("2 subscriptions cost about
+   $24.24 a month ($290.88 a year)."); it always covers the whole table. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
+   The items are **grouped by type** ([MR-171](./money-rules)): **Money out**, **Money in**, **Transfers** and, apart, **Ended**.
+   Each group has a heading, how many items it holds and what they come to in a month ("About $1,290.00 a month out."; a weekly
+   item counts 52 weeks over 12 months, every 2 weeks 26, a monthly one 12; an item that starts later is named and not counted, and an item with no more times to come counts 0; a transfers group that goes both ways says what goes out and what comes in, each its own way).
+   Inside a group the soonest **next day** comes first, written "Dec 20, in 2 weeks". From 56rem each group is a table (Name,
+   Amount, Repeats, Next, Status and the buttons; the Name is the row's header); below it each item is a two-line row: the name,
+   then the amount and the next day, with the status in words (Running, Starts Dec 21, Ended Nov 30) and Paycheck / Needs fixing
+   as chips. Money out is negative, money in has a plus. A search finds nothing: "No match" (saying whether the words, the kind or both caused it) with **Clear the search**; no items at
+   all: what the page is for and one **Add an item** button.
 2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
-   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time and falling on the same day. The same name on different days is fine: a car payment on each of two paydays is two items, "Car payment" on the 1st and on the 15th, and neither is flagged.
+   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time and falling on the same day (that problem also offers **Edit this one** and **End this one** right under it; each button also says the amount and the schedule, so twins can be told apart). The same name on different days is fine: a car payment on each of two paydays is two items, and neither is flagged.
    The table also notes when no paycheck or no mortgage paycheck is open, because the dashboard's verdict and the day lock start
    from them.
-3. **The form.** **Add an item** and each row's **Edit** open it. Fields: **Name**, which way the money goes, **Amount**,
+3. **The form.** **Add an item** and each row's **Edit** open it: beside the list in a panel from 56rem (focus goes to its
+   heading, and Cancel returns to that row's Edit), in the page below the toolbar on a phone. An edit starts with a "Saved now"
+   fold that lists what the row says now. With two or more mistakes "There is a problem" at the top of the form links to each
+   field and takes focus; with one, focus goes to that field. Fields: **Name**, which way the money goes, **Amount**,
    **Kind**, **Paycheck**, **Repeats every** (weeks, months or years) with **How many**, the day of the week or month, **When
    the bank is closed**, **Starts** (or **New rule starts** for an item that is already running) and **Last day (optional)**.
-   Each mistake is written on its own field and focus goes to the first one. The server checks the form again, and a refusal from
+   Each mistake is also written on its own field. The server checks the form again, and a refusal from
    it is written on the fields it names. There is **no Envelope kind**: an envelope's reserve is computed, so nothing is stored
    for it.
 4. **What saving does.** Once the form is good, one sentence says what pressing Save will do: "A new item that starts Dec 3,
@@ -92,6 +100,10 @@ core's checks again on its own rows, so the words are the page's words. A refusa
 **Known limit:** the "same name at the same time" check runs on the rows read a moment before the write, with no database rule
 behind it. Two admin tabs saving at the same moment can add the same name twice (the list then marks both as needing a fix).
 With one admin this is not worth a rule yet.
+
+**Known limit:** the page has no "this month" strip (paid so far, still to come, left after bills). The snapshot holds no ledger,
+so it can't say what has been paid, and a plan's total would read as money left. The monthly totals per group are the plan's, from
+the schedules.
 
 | Call                             | What it does                                                                                                         |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
