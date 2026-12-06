@@ -1525,7 +1525,7 @@ const ledgerEdits = () => [
 		forced: true,
 		run: onLedger(
 			pressEntry("Graveside Grocer", "back"),
-			seeText(/You can unlock it with the button below\./),
+			seeText(/Unlock it with the button below only to change its amount or day/),
 			press("Unlock this line"),
 			(p) => p.getByRole("group", { name: "Unlock this line?" }).waitFor({ timeout: 5_000 }),
 		),
