@@ -118,6 +118,7 @@ export const ALIASES_WORDS = {
 	pickedCount: (count: number): string =>
 		count === 1 ? "1 alias picked." : `${String(count)} aliases picked.`,
 	mergeOpen: (count: number): string => `Merge ${String(count)} aliases`,
+	mergePickedGroup: "The aliases picked for this merge",
 	mergeNeedTwo: "Pick at least two aliases to merge.",
 	pickLabel: (match: string): string => `Pick ${match}`,
 	pickColumn: "Pick for the merge",
@@ -137,7 +138,6 @@ export const ALIASES_WORDS = {
 	mergeSaving: "Merging…",
 	mergeSavingLabel: "Merging aliases",
 	mergeBackToPicking: "Back to the list",
-	mergeNoPlan: "Fix the fields marked above to see what would happen.",
 	workingMerge: "Merging…",
 	mergeRefusedTitle: "Nothing was merged",
 	noMergeAlone: "No, only merge the aliases",

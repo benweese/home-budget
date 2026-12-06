@@ -208,6 +208,25 @@ describe("POST /api/aliases/merge", () => {
 		expect(stranger.status).toBe(403);
 	});
 
+	test("forty rows are merged in one write; forty-one are refused in words and nothing is written", async () => {
+		const names = Array.from(
+			{ length: 41 },
+			(_, i) => `Borough${String.fromCharCode(97 + (i % 26))}${String(Math.floor(i / 26))} Market`,
+		);
+		const bulk = names.map((_, i) => `bk-${String(i)}`);
+		for (const [i, name] of names.entries()) await alias(bulk.at(i) ?? "", name, `Borough ${String(i)}`);
+		const before = await count("SELECT id FROM audit_log");
+		const base = { merchant: "Borough Market", removeCovered: false };
+		const over = await mergeOf({ ...base, ids: bulk, keepId: "bk-0" });
+		expect(over).toMatchObject({ kind: "refused", first: "ids" });
+		expect(await count("SELECT id FROM audit_log")).toBe(before);
+		const forty = await mergeOf({ ...base, ids: bulk.slice(0, 40), keepId: "bk-0" });
+		expect(forty).toMatchObject({ kind: "merged", removed: 0, changed: 40 });
+		expect(await count("SELECT id FROM audit_log")).toBe(before + 40);
+		expect((await aliasRow("bk-39"))?.merchant).toBe("Borough Market");
+		expect((await aliasRow("bk-40"))?.merchant).toBe("Borough 40");
+	});
+
 	test("with removal off, every row stays and is renamed", async () => {
 		const ids = await setup("k");
 		const result = await mergeOf({
@@ -335,15 +354,21 @@ describe("the write itself is atomic and guarded", () => {
 		overridden: true,
 	};
 	const viewer = { id: "gomez", name: "Gomez", role: "admin" } as const;
-	const fields = (merchant: string) => ({
-		match: "Guard",
+	const fields = (merchant: string, match: string) => ({
+		match,
 		merchant,
 		envelopeId: null,
 		owner: null,
 		cardPayment: false,
 		notes: "",
 	});
-	const write = (request: string, keptId: string, otherId: string) => ({
+	const write = (
+		request: string,
+		keptId: string,
+		otherId: string,
+		keptMatch = "Guard",
+		otherMatch = "Guard Two",
+	) => ({
 		requestId: request,
 		request: "asked",
 		viewer,
@@ -351,8 +376,8 @@ describe("the write itself is atomic and guarded", () => {
 		answer: { kind: "merged", id: keptId, removed: 1, changed: 1 },
 		keptId,
 		rows: [
-			{ id: keptId, before: fields("Old"), after: fields("New"), removed: false },
-			{ id: otherId, before: fields("Old"), after: fields("New"), removed: true },
+			{ id: keptId, before: fields("Old", keptMatch), after: fields("New", keptMatch), removed: false },
+			{ id: otherId, before: fields("Old", otherMatch), after: fields("New", otherMatch), removed: true },
 		],
 	});
 
@@ -366,15 +391,41 @@ describe("the write itself is atomic and guarded", () => {
 		expect((await aliasRow("gd-1"))?.merchant).toBe("Old");
 	});
 
+	test("writes nothing when a picked row was changed after it was read, so that change is not written over", async () => {
+		await alias("st-1", "Stale One", "Old");
+		await alias("st-2", "Stale Two", "Old");
+		// Another tab edited the notes after the merge was worked out.
+		await sql(`UPDATE aliases SET notes = 'Edited meanwhile' WHERE id = 'st-2'`);
+		const lines = await count("SELECT id FROM audit_log");
+		expect(await persistAliasMerge(db(), write(requestId(), "st-1", "st-2", "Stale One", "Stale Two"))).toBe(
+			false,
+		);
+		expect(await count("SELECT id FROM audit_log")).toBe(lines);
+		expect((await aliasRow("st-1"))?.merchant).toBe("Old");
+		expect((await aliasRow("st-2"))?.archived_at).toBeNull();
+		// The kept row too, and a changed Match or Card payment flag counts as a change.
+		await alias("st-3", "Stale Three", "Old");
+		await alias("st-4", "Stale Four", "Old");
+		await sql(`UPDATE aliases SET card_payment = 1 WHERE id = 'st-3'`);
+		expect(
+			await persistAliasMerge(db(), write(requestId(), "st-3", "st-4", "Stale Three", "Stale Four")),
+		).toBe(false);
+		expect((await aliasRow("st-4"))?.archived_at).toBeNull();
+	});
+
 	test("writes nothing when the request id was used already", async () => {
 		await alias("gu-1", "Guard Uno", "Old");
 		await alias("gu-2", "Guard Dos", "Old");
 		const request = requestId();
-		expect(await persistAliasMerge(db(), write(request, "gu-1", "gu-2"))).toBe(true);
+		expect(await persistAliasMerge(db(), write(request, "gu-1", "gu-2", "Guard Uno", "Guard Dos"))).toBe(
+			true,
+		);
 		await alias("gu-3", "Guard Tres", "Old");
 		await alias("gu-4", "Guard Cuatro", "Old");
 		const lines = await count("SELECT id FROM audit_log");
-		expect(await persistAliasMerge(db(), write(request, "gu-3", "gu-4"))).toBe(false);
+		expect(await persistAliasMerge(db(), write(request, "gu-3", "gu-4", "Guard Tres", "Guard Cuatro"))).toBe(
+			false,
+		);
 		expect(await count("SELECT id FROM audit_log")).toBe(lines);
 		expect((await aliasRow("gu-3"))?.merchant).toBe("Old");
 		expect((await aliasRow("gu-4"))?.archived_at).toBeNull();

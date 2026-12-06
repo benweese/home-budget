@@ -134,7 +134,7 @@ answers the same; other changes under it are refused. A row archived meanwhile m
 | `POST /api/aliases/merge-preview` | The question before a merge: the earlier entries it would change, a sample in words, what is left alone. |
 | `POST /api/aliases/merge`         | Merge the picked rows. Answers `merged`, `refused` or `gone`. With `apply` it also applies the new name. |
 
-**Known limits:** no Undo for a merge yet (a removed row can be added again by hand; the audit line keeps its old words); at most 40 rows a merge;
+**Known limits:** only the removed row's own words and the recent lines are checked, not every line that could ever come (a future line that holds its words together with another company's longer alias could read differently; turn off "remove" to keep every row); a row changed in another tab after the merge was worked out stops the whole merge (nothing is written and the page says it is gone and reads the list again); no Undo for a merge yet (a removed row can be added again by hand; the audit line keeps its old words); at most 40 rows a merge;
 the merge panel isn't offered while a form or a question is open.
 
 ## Where the recent lines come from

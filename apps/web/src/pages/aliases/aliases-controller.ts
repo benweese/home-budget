@@ -261,6 +261,20 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			batch(() => {
 				load.value = { kind: "ready", snapshot };
 				staleList.value = false;
+				// A picked row that is gone (removed meanwhile) is not picked any more, so the count and the Merge button stay true.
+				const left = new Set(snapshot.aliases.filter((a) => picked.value.has(a.id)).map((a) => a.id));
+				if (left.size !== picked.value.size) {
+					picked.value = left;
+					const open = merging.value;
+					if (open !== undefined) {
+						merging.value =
+							left.size < 2
+								? undefined
+								: left.has(open.keepId)
+									? open
+									: { ...open, keepId: aliasMergeDefaults(snapshot, [...left]).keepId };
+					}
+				}
 			});
 			return true;
 		} catch {

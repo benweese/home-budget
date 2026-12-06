@@ -646,8 +646,22 @@ function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				<h3 id={titleId} tabIndex={-1} data-ali-focus="merge-heading">
 					{W.mergeHeading(ui.picked.size)}
 				</h3>
-				<div class="ali-merge-picked" tabIndex={-1} data-ali-focus="merge-field:ids" id={idOf("ids")}>
-					{ui.mergeErrors.ids !== undefined && <p class="hb-error">{ui.mergeErrors.ids}</p>}
+				<div
+					class="ali-merge-picked"
+					tabIndex={-1}
+					data-ali-focus="merge-field:ids"
+					id={idOf("ids")}
+					role="group"
+					aria-label={W.mergePickedGroup}
+				>
+					{ui.mergeErrors.ids !== undefined && (
+						<p class="hb-error" role="alert">
+							<span class="hb-error-text">
+								<Icon name="alert" />
+								{ui.mergeErrors.ids}
+							</span>
+						</p>
+					)}
 				</div>
 				<ErrorSummary
 					items={mistakes}

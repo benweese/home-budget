@@ -4,7 +4,7 @@
  * nothing. Like `alias-writes.ts`: core decides (`aliasMergeCheck`), this file persists exactly that.
  *
  * The kept row's audit line carries the request id, what was asked and the answer (so a repeat of the same press gets the first
- * answer back and writes nothing) and is written only while every picked row is still active and no line has this request id yet.
+ * answer back and writes nothing) and is written only while every picked row is still active and unchanged since it was read, and no line has this request id yet.
  * Every other row's change follows only when that line was written, and its own line says which merge it belongs to
  * (`mergeRequestId`, never `requestId`, so the replay lookup finds the kept row's line alone). Each line keeps the row as it was, so
  * a merge can be read back from the log.
@@ -16,7 +16,6 @@ import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import { auditWhen } from "./item-writes.ts";
 import {
-	activeRow,
 	applyNote,
 	applyStatements,
 	lineWritten,
@@ -71,13 +70,28 @@ export function applyWriteOf(reading: ApplyReading, count: number, shownAt: numb
 	};
 }
 
-/** Writes a merge. Returns false when it wasn't written: a picked row isn't active any more, or this request id was already used. */
+/**
+ * Every picked row is active and every field of it is still what core checked (`IS` so a null matches a null): a change made
+ * meanwhile is not written over. The rows travel as ONE json parameter, so forty rows bind one value (D1 allows 100 per statement).
+ */
+const rowsAre = (rows: readonly MergeRowWrite[]) => {
+	const asked = JSON.stringify(
+		rows.map((row) => ({ ...row.before, id: row.id, cardPayment: row.before.cardPayment ? 1 : 0 })),
+	);
+	return sql`(SELECT COUNT(*) FROM aliases a, json_each(${asked}) j
+		WHERE a.id = json_extract(j.value, '$.id') AND a.archived_at IS NULL
+		AND a.match IS json_extract(j.value, '$.match') AND a.merchant IS json_extract(j.value, '$.merchant')
+		AND a.envelope_id IS json_extract(j.value, '$.envelopeId') AND a.owner IS json_extract(j.value, '$.owner')
+		AND a.card_payment IS json_extract(j.value, '$.cardPayment') AND a.notes IS json_extract(j.value, '$.notes')) = ${rows.length}`;
+};
+
+/** Writes a merge. Returns false when it wasn't written: a picked row isn't active any more or was changed since it was read, or this request id was already used. */
 export async function persistAliasMerge(db: Db, write: MergeAliasWrite): Promise<boolean> {
 	const { keptId, rows, requestId, request, viewer, clock, answer, apply } = write;
 	const at = clock.now.toISOString();
 	const kept = rows.find((row) => row.id === keptId);
 	if (kept === undefined) throw new Error("The kept row is not among the merged rows.");
-	const allActive = rows.map((row) => activeRow(row.id)).reduce((both, next) => sql`${both} AND ${next}`);
+	const allActive = rowsAre(rows);
 	const written = lineWritten(keptId, requestId, at);
 	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		auditWhen(

@@ -106,6 +106,22 @@ describe("picking the rows to merge", () => {
 	});
 });
 
+describe("a picked row that disappears", () => {
+	it("is unpicked by the next read, so the count is true; the kept row passes to another; fewer than two closes the panel", async () => {
+		const { ctrl, mock } = await ready();
+		pickCobwebs(ctrl);
+		ctrl.openMerge();
+		await mock.removeAlias(idOf(ctrl, "Cobweb"), "gone-1");
+		await ctrl.refresh();
+		expect(ctrl.picked.value.size).toBe(2);
+		expect(ctrl.merging.value?.keepId).toBe(idOf(ctrl, "Cobweb Subscription"));
+		await mock.removeAlias(idOf(ctrl, "Cobweb Subscription"), "gone-2");
+		await ctrl.refresh();
+		expect(ctrl.picked.value.size).toBe(1);
+		expect(ctrl.merging.value).toBeUndefined();
+	});
+});
+
 describe("the merge panel", () => {
 	it("opens with the answers most rows already give, focus on the form, and shows core's plan", async () => {
 		const { ctrl } = await ready();
