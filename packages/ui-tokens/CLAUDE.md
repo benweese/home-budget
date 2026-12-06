@@ -12,6 +12,7 @@ Design tokens (colours, type scale, spacing, radii, focus, target size) and base
 - Every colour pairing the UI uses is listed in `src/pairs.ts` with its minimum: text 4.5:1, UI 3:1. Add a
   pair whenever a new combination appears; the tests check it in both the default and Increase Contrast
   palettes.
+- Under Increase Contrast (`colorMoreContrast`) every text colour (text, muted, brand, good, tight, bad) is 7:1 or better on bg, surfaceRaised and surfaceInner, and `onBrand` on `brand` too (`MIN_ENHANCED`, `test/contrast.test.ts`). Keep that when adding a colour.
 - Status colours (good / tight / bad) are always paired with an icon and words, never colour alone.
 - `.hb-money--out` (bad) and `.hb-money--in` (good) colour a figure (MR-160). The minus sign carries the meaning, so forced colours set both to `inherit`; `test/contrast.test.ts` holds each at 4.5:1 or more on the page, the card and the inner card, in both palettes.
 - `avatar1` to `avatar6` are the people's badge colours (decoration; the glyph is `onBrand` on them, 4.5:1, and the

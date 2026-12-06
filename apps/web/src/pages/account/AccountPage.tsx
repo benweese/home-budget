@@ -16,7 +16,7 @@ export interface AccountPageFacts {
 }
 
 /**
- * The account page: who is signed in, what the role can open, your own details (the `children`) and Log out. The words come from core's
+ * The account page: your name and role, what the role can open, your own details (the `children`) and Log out. The words come from core's
  * `accountPage`; this only lays them out. Log out is a real link (it leaves the app for Access's logout address), not a
  * button that scripts a move. The pure view, so `/gallery` and the tests show every state.
  */
@@ -42,7 +42,10 @@ export function AccountPage({
 		<div class="acct">
 			<h1 class="page-title">{view.title}</h1>
 			<section class="card acct-card" aria-labelledby={whoLabelled}>
-				<h2 id={whoId}>Signed in as</h2>
+				{/* Not drawn (the header already shows who is signed in), but still a heading, so heading navigation and the landmark list keep this card, and a page that shows it more than once (the gallery) names each copy. */}
+				<h2 id={whoId} class="visually-hidden">
+					Name and role
+				</h2>
 				<dl class="acct-rows">
 					{view.rows.map((row) => (
 						<div class="acct-row" key={row.label}>

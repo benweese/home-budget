@@ -351,7 +351,7 @@ export function AccountRoute({ load = getDataSource }: { load?: () => Promise<Da
 		return { source, facts: { person, role: session.role, signOutUrl: session.signOutUrl, demo: MOCK_MODE } };
 	}, [load]);
 	const [state, retry] = useLoaded(loadFacts);
-	// What was saved here (name, picture): the "Signed in as" card shows it at once, and the shell reads the session again.
+	// What was saved here (name, picture): the name-and-role card shows it at once, and the shell reads the session again.
 	const [saved, setSaved] = useState<AvatarPerson | undefined>(undefined);
 	if (state.kind === "ready") {
 		const { source, facts } = state.value;

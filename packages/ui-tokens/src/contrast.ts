@@ -18,6 +18,8 @@ export function relativeLuminance(hex: string): number {
 /** Minimum ratios: text (WCAG 1.4.3 AA) and UI components / graphics (WCAG 1.4.11). */
 export const MIN_TEXT = 4.5;
 export const MIN_UI = 3;
+/** The enhanced level (WCAG 1.4.6) the Increase Contrast palette reaches for text. */
+export const MIN_ENHANCED = 7;
 /** The Lynx Ledger's Danger zone button (dark text on a yellow or red fill): stricter than AA, as the design asks. */
 export const MIN_DANGER_BUTTON = 6;
 
