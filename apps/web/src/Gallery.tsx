@@ -26,6 +26,7 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
+import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
@@ -1185,7 +1186,8 @@ export function Gallery() {
 				<h2 id="g-account">Account page states</h2>
 				<p>
 					Who is signed in and their role, with Log out and how to switch person on the real app (as the admin
-					and as a Member), the demo (no login, no Log out) and a setup with no login at all.
+					and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
+					person's own details: name, picture, phone and cards, with every mistake, question and answer.
 				</p>
 				<State title="The real app, the admin">
 					<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
@@ -1202,6 +1204,11 @@ export function Gallery() {
 				<State title="A long name">
 					<AccountPage facts={{ ...ACCOUNT_REAL, person: LONG_NAME }} />
 				</State>
+				{accountStates().map(([title, node]) => (
+					<State key={title} title={`Your details: ${title}`}>
+						{node}
+					</State>
+				))}
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-aliases">
