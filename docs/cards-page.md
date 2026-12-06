@@ -67,7 +67,10 @@ A save, an end or a removal is **admin only**: a Member is refused before the re
 runs core's checks again on its own rows (`cardSaveCheck`, `cardEndCheck`, `cardRemoveCheck`), so the words are the page's words:
 a refusal comes back as an answer with nothing written. A write goes through only while the row is still as the page read it (the
 `basis`), checked in core and again inside the SQL, so two admin tabs can't overwrite each other: the second one is told the row
-changed. A removal **archives** the row (`archived_at`); nothing in the Cards table is ever deleted or replaced. Each change writes
+changed. The same goes for days that overlap: a new row, an edit and an end day each check, inside the same statements that write
+them, that no other active row for the card shares a day (open ends count as every day), so two tabs can't leave two rows that
+reconcile ignores; the write that loses is told the row changed (`stale`) and the page reads again. This is a check in the
+statements, not a database rule. A removal **archives** the row (`archived_at`); nothing in the Cards table is ever deleted or replaced. Each change writes
 one audit line (who, before, after), and a repeat of the same request id gets the first answer and writes nothing more; the same id
 used for other changes, or by another person, is refused as a conflict.
 
