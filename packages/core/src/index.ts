@@ -426,6 +426,7 @@ export {
 	type ChartBand,
 	type ChartPayday,
 	type ChartPoint,
+	type ChartStat,
 	type DashboardHome,
 	type DashboardNumbers,
 	type DashboardSnapshot,
