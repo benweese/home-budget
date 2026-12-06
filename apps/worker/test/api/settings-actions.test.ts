@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
 	parseIsoDate,
 	SETTING_STALE_WORDS,
@@ -15,6 +15,7 @@ import {
 	type SettingRemoveResult,
 	type SettingSaveResult,
 } from "@home-budget/core/wire";
+import { editSetting, removeSetting } from "../../src/api/setting-actions.ts";
 import { persistSettingEdit, persistSettingRemove, rowsText } from "../../src/api/setting-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import { householdSettings, type SettingRow } from "../../src/db/settings.ts";
@@ -431,7 +432,7 @@ describe("removing a change that waits for a later day", () => {
 	});
 });
 
-describe("the database holds the line (migration 0007)", () => {
+describe("the database holds the line (migration 0009)", () => {
 	const del = (where: string) => env.DB.prepare(`DELETE FROM settings WHERE ${where}`).run();
 	const archiveLine = (recordId: string) =>
 		env.DB.prepare(
@@ -552,6 +553,66 @@ describe("the writes guard themselves (a race the check could not see)", () => {
 		expect(await persistSettingRemove(db, removal)).toBe(true);
 		expect(await persistSettingRemove(db, removal)).toBe(false);
 		expect((await settingRows("mortgage_words")).map((r) => r["effective_from"])).toEqual(["2026-01-01"]);
+	});
+
+	/** The database, except that `before` runs once just before the next batch is sent: another admin's write landing in the gap. */
+	const raced = (before: () => Promise<unknown>) => {
+		const db = createDb(env.DB);
+		const send = db.batch.bind(db);
+		vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+			await before();
+			return send(statements);
+		});
+		return {
+			db,
+			viewer: { id: "gomez", name: "Gomez", role: "admin" } as const,
+			clock: {
+				now: new Date(`${TODAY}T15:00:00Z`),
+				today: parseIsoDate(TODAY),
+				timeZone: "America/New_York",
+				overridden: true,
+			},
+		};
+	};
+
+	test("a Remove that loses a race (the key changed after the check) answers stale, not an error, and writes nothing", async () => {
+		expect((await save("escrow", "170000", "2026-12-26")).kind).toBe("saved");
+		const expected = await versionOf("escrow");
+		const before = await counts();
+		const answer = await removeSetting(
+			// Another admin adds a later change to the key between the check and the write.
+			raced(() =>
+				env.DB.prepare(
+					"INSERT INTO settings (key, effective_from, value, label, notes) VALUES ('escrow', '2026-12-28', '180000', 'Escrow', '')",
+				).run(),
+			),
+			"escrow",
+			parseIsoDate("2026-12-26"),
+			{ requestId: requestId(), expected },
+		);
+		expect(answer).toEqual({ kind: "stale", message: SETTING_STALE_WORDS });
+		// Only the racing row was added: the row asked about is still there, and no audit line was written for the Remove.
+		expect(await counts()).toEqual({ settings: before.settings + 1, audit: before.audit });
+		expect((await settingRows("escrow")).map((r) => r["effective_from"])).toContain("2026-12-26");
+	});
+
+	test("an Edit that loses the same race answers stale too", async () => {
+		expect((await save("cushion", "60000", "2026-12-27")).kind).toBe("saved");
+		const expected = await versionOf("cushion");
+		const before = await counts();
+		const answer = await editSetting(
+			raced(() =>
+				env.DB.prepare(
+					"UPDATE settings SET value = '65000' WHERE key = 'cushion' AND effective_from = '2026-12-27'",
+				).run(),
+			),
+			"cushion",
+			parseIsoDate("2026-12-27"),
+			{ requestId: requestId(), value: "70000", expected },
+		);
+		expect(answer).toEqual({ kind: "stale", message: SETTING_STALE_WORDS });
+		expect(await counts()).toEqual(before);
+		expect((await settingRows("cushion")).at(-1)?.["value"]).toBe("65000");
 	});
 
 	test("an old request id repeated after the row was edited again still gets its first answer, not a 409", async () => {

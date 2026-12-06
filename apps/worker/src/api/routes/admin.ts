@@ -347,7 +347,7 @@ export const adminRoutes = new Hono<AppEnv>()
 		},
 	)
 
-	// Take back a change that waits for a day after today: its row is written to the audit log, then removed (migration 0007).
+	// Take back a change that waits for a day after today: its row is written to the audit log, then removed (migration 0009).
 	.post(
 		"/settings/:key/:day/remove",
 		requireAdmin("settings"),
@@ -1061,8 +1061,13 @@ export const adminRoutes = new Hono<AppEnv>()
 		if (plan.kind === "create") {
 			const created: CardSaveResult = { kind: "saved", id: cardIdFor(requestId), change: "created" };
 			try {
-				await persistNewCard(db, { ...write, fields: plan.fields, answer: created });
-				return c.json(created);
+				const id = await persistNewCard(db, { ...write, fields: plan.fields, answer: created });
+				if (id !== undefined) return c.json(created);
+				// Not written: a copy of this very press wrote it first, else another tab's row now overlaps these days.
+				const raced = await again();
+				if (raced !== undefined) return raced;
+				const stale: CardSaveResult = { kind: "stale", message: CARD_STALE_WORDS };
+				return c.json(stale);
 			} catch (error) {
 				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
 				const raced = await again();

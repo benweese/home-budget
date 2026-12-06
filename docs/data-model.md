@@ -33,7 +33,7 @@ Seventeen tables, grouped by what they are for.
 
 Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
-it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0007 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
+it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0009 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
 
 One Settings row, `simplefin_access`, is not a household fact: its `value` is empty and its `sealed_value` column holds the
 SimpleFIN connection, **encrypted** (migration 0004; no new table). It is never listed or returned: the Admin's Settings
