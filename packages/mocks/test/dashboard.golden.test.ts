@@ -50,7 +50,7 @@ describe("a locked day (Thu Dec 3)", () => {
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
 			["checking", "$5,447.50", "In the bank: $6,124.00"],
 			["scariest", "$5,447.50", "Thu, Dec 3"],
-			["next-payday", "Fri, Dec 4", "+$3,100.00"],
+			["next-payday", "Fri, Dec 4", "$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],
 		]);
 		expect(tile(h, "mortgage")?.icon).toBe("lock");
@@ -93,7 +93,7 @@ describe("a locked day (Thu Dec 3)", () => {
 		});
 		expect(h.needsNote.text).toBe("2 Venmo payments need a note — Morticia can add them on their own page.");
 		expect(h.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
-		expect(h.owedToFamily.text).toBe("Owed to family: $13,000.00");
+		expect(h.owedToFamily.text).toBe("Owed to Uncle Fester: −$13,000.00");
 		expect(h.envelopes.cards.map((c) => c.big)).toEqual(["$127.60 left", "$58.00 left", "$48.50 left"]);
 	});
 });
@@ -109,7 +109,7 @@ describe("an unlocked day (Tue Dec 8)", () => {
 	});
 
 	it("looks ahead from Dec 8: the next payday is Morticia's on the 15th, the scariest day is Dec 13", () => {
-		expect(tile(h, "next-payday")).toMatchObject({ value: "Tue, Dec 15", sub: "+$1,450.00" });
+		expect(tile(h, "next-payday")).toMatchObject({ value: "Tue, Dec 15", sub: "$1,450.00" });
 		expect(tile(h, "scariest")).toMatchObject({ value: "$7,387.50", sub: "Sun, Dec 13" });
 	});
 
@@ -138,18 +138,18 @@ describe("the verdicts", () => {
 			tone: "tight",
 			headline: "It's tight",
 			icon: "alert",
-			reason: "Below zero 1 day from today on. Lowest is -$152.50 on Thu, Dec 3.",
+			reason: "Below zero 1 day from today on. Lowest is −$152.50 on Thu, Dec 3.",
 			belowZeroDays: 1,
 			underCushionDays: 1,
 		});
-		expect(tile(h, "scariest")?.value).toBe("-$152.50");
+		expect(tile(h, "scariest")?.value).toBe("−$152.50");
 		expect(h.chart.points.filter((p) => p.belowZero).map((p) => p.date)).toEqual(["2026-12-03"]);
 	});
 
 	it("bad: below zero until the 15th is paid", () => {
 		const h = dashboardHome(as(gomez, badSnapshot), demoNow);
 		expect(h.verdict).toMatchObject({ tone: "bad", headline: "Not okay", icon: "cross", belowZeroDays: 15 });
-		expect(h.verdict.reason).toBe("Below zero 15 days from today on. Lowest is -$3,552.50 on Thu, Dec 3.");
+		expect(h.verdict.reason).toBe("Below zero 15 days from today on. Lowest is −$3,552.50 on Thu, Dec 3.");
 		const last = h.chart.points.filter((p) => p.belowZero).at(-1);
 		expect(last?.date).toBe("2026-12-17");
 		// The y-domain reaches below the lowest day.
@@ -178,7 +178,7 @@ describe("over-spent (Groceries)", () => {
 	it("shows the envelope over, as Partner's page does, and still adds a charge", () => {
 		const s = as(gomez, overSnapshot);
 		const h = dashboardHome(s, demoNow);
-		expect(h.envelopes.cards.at(0)).toMatchObject({ name: "Groceries", status: "over", big: "$12.40 over" });
+		expect(h.envelopes.cards.at(0)).toMatchObject({ name: "Groceries", status: "over", big: "−$12.40 left" });
 		const result = dashboardAddCharge(
 			s,
 			{ amountCents: 3_000, note: "snacks", date: "2026-12-03", envelopeId: "groceries" },

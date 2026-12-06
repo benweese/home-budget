@@ -337,7 +337,8 @@ describe("aliasCatches", () => {
 		expect(report.lines).toEqual([
 			{
 				text: debit("COBWEB BOX"),
-				amountText: "-$18.00",
+				amountText: "−$18.00",
+				amountCents: -1_800,
 				outcome: "wins",
 				outcomeText: "Becomes Cobweb Subscription Box.",
 				changes: true,

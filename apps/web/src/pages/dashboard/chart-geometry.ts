@@ -8,7 +8,7 @@
  * the SVG attributes stay short and the tests can compare them.
  */
 
-import { formatMoney, type IsoDate } from "@home-budget/core";
+import { signedMoney, type IsoDate } from "@home-budget/core";
 
 /** The canvas the chart is drawn on: its size in px and the size of 1rem in px (what Dynamic Type changes). */
 export interface Frame {
@@ -52,9 +52,9 @@ export function frameFor(width: number, rem: number): Frame {
 	return { width: round2(width), height: round2(height), rem };
 }
 
-/** Whole cents → the label for a y tick: "$5,000", "-$500", "$0"; core's formatter, without ".00". */
+/** Whole cents → the label for a y tick: "$5,000", "−$500", "$0"; core's money rule, without ".00". */
 export function moneyTick(cents: number): string {
-	return formatMoney(cents).replace(/\.00$/, "");
+	return signedMoney(cents).text.replace(/\.00$/, "");
 }
 
 /** Round steps in cents, from a dollar up: 1, 2, 5 × 10^k dollars. */

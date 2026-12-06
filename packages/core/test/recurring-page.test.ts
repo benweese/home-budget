@@ -19,7 +19,6 @@ import {
 	recurringRemoveCheck,
 	recurringSaveCheck,
 	scheduleWords,
-	signedMoney,
 	type RecurringEndRequest,
 	type RecurringFormInput,
 	type RecurringRecord,
@@ -151,7 +150,7 @@ describe("recurringPage", () => {
 	it("words a row: amount, kind, paycheck, schedule, status, next times, set-aside and entries", () => {
 		const rows = recurringPage(snapshot()).rows;
 		const div = rows.find((r) => r.id === "r1");
-		expect(div?.amountText).toBe("+$3,100.00");
+		expect(div?.amountText).toBe("$3,100.00");
 		expect(div?.directionText).toBe("Money in");
 		expect(div?.kindLabel).toBe("Income");
 		expect(div?.paycheckLabel).toBe("Mortgage paycheck");
@@ -160,7 +159,7 @@ describe("recurringPage", () => {
 		expect(div?.statusText).toBe("Running");
 		expect(div?.nextText).toBe("Next: Fri, Dec 4; Fri, Dec 18; Thu, Dec 31.");
 		const aside = rows.find((r) => r.id === "r3");
-		expect(aside?.amountText).toBe("-$725.00");
+		expect(aside?.amountText).toBe("−$725.00");
 		expect(aside?.directionText).toBe("Money out");
 		expect(aside?.setAsideText).toContain("Settings");
 		expect(aside?.entriesText).toBe("2 entries dated today or later are tied to it.");
@@ -1191,7 +1190,8 @@ describe("recurringPreview", () => {
 			"Wed, Mar 31",
 			"Fri, Apr 30",
 		]);
-		expect(preview.lines.at(0)?.amountText).toBe("-$725.00");
+		expect(preview.lines.at(0)?.amountText).toBe("−$725.00");
+		expect(preview.lines.at(0)?.amountCents).toBe(-72_500);
 		expect(preview.lines.at(0)?.movedText).toBe("");
 		expect(preview.lines.at(1)?.movedText).toBe(
 			"Scheduled for Sun, Jan 31; the bank is closed, so it moves.",
@@ -1201,6 +1201,7 @@ describe("recurringPreview", () => {
 		);
 		const noAmount = recurringPreview(snapshot(), { ...input, amount: "" });
 		expect(noAmount.lines.at(0)?.amountText).toBe("");
+		expect(noAmount.lines.at(0)).not.toHaveProperty("amountCents");
 		expect(noAmount.lines).toHaveLength(5);
 	});
 
@@ -1212,7 +1213,7 @@ describe("recurringPreview", () => {
 			day: "5",
 			start: "2026-12-03",
 		});
-		expect(preview.lines.at(0)?.amountText).toBe("+$10.00");
+		expect(preview.lines.at(0)?.amountText).toBe("$10.00");
 	});
 
 	it("starts at the item's first day when it is ahead, and stops at its end day", () => {
@@ -1493,12 +1494,6 @@ describe("edges: days, dates and words", () => {
 		expect(scheduleWords({ ...base, start: d("2026-12-05") })).toBe("Every year on the 5th of December");
 		expect(scheduleWords({ ...base, start: d("2026-10-05") })).toBe("Every year on the 5th of October");
 		expect(scheduleWords({ ...base, start: d("2026-01-05") })).toBe("Every year on the 5th of January");
-	});
-
-	it("signs money: a plus for money in, none for out or for nothing", () => {
-		expect(signedMoney(1)).toBe("+$0.01");
-		expect(signedMoney(0)).toBe("$0.00");
-		expect(signedMoney(-1)).toBe("-$0.01");
 	});
 });
 

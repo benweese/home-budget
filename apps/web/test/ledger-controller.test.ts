@@ -288,7 +288,7 @@ describe("adding a transaction", () => {
 		await ctrl.add();
 		const notice = ctrl.notice.value;
 		if (notice?.kind !== "added") throw new Error("not added");
-		expect(notice.text).toMatch(/^Added\. Test coffee, -\$6\.40, Fri Dec 4\. It is Planned/);
+		expect(notice.text).toMatch(/^Added\. Test coffee, −\$6\.40, Fri Dec 4\. It is Planned/);
 		expect(notice.undoName).toBe("Test coffee");
 		expect(ctrl.noticeSeq.value).toBe(1);
 		expect(ctrl.adding.value).toBe(false);
@@ -309,10 +309,10 @@ describe("adding a transaction", () => {
 		fill(ctrl, "125.00", "Refund");
 		await ctrl.add();
 		const notice = ctrl.notice.value;
-		expect(notice?.kind === "added" && notice.text).toMatch(/^Added\. Refund, \+\$125\.00, /);
+		expect(notice?.kind === "added" && notice.text).toMatch(/^Added\. Refund, \$125\.00, /);
 		expect(dayOf(ctrl, "2026-12-04").entries.find((e) => e.name === "Refund")).toMatchObject({
 			direction: "in",
-			amountText: "+$125.00",
+			amountText: "$125.00",
 		});
 		// The form goes back to a charge for the next one.
 		expect(ctrl.direction.value).toBe("out");

@@ -35,15 +35,12 @@ import {
 	type EnvelopeSummary,
 } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
-import { formatDay, formatMoney } from "./format.ts";
+import { formatDay, formatMoney, MINUS } from "./format.ts";
 import type { ForecastEntry } from "./forecast.ts";
 import { factsOf, isWithheldFrom, PRIVATE_DESCRIPTION, type LedgerSnapshot } from "./ledger.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { snapshotCutoff } from "./snapshot-window.ts";
 import { envelopeWeek } from "./weeks.ts";
-
-/** The minus sign money out is written with (U+2212, the real one, not a hyphen). */
-export const MINUS = "−";
 
 /** "−$12.00" for money out (negative cents), "$12.00" for money in. */
 export function moneyWithSign(cents: number): string {

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
 import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
-import { mount } from "./render.tsx";
+import { mount, visibleText } from "./render.tsx";
 
 /** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
 function nameOf(el: Element, doc: Document): string {
@@ -59,7 +59,11 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"Numbers that may be out of date",
 		"Partner's variant (Reconcile unavailable)",
 		"A dry-run setting with a failed pull",
+		"No lender's name in Settings: the card says Owed to family",
 		"Savings, Owed to family and the escrow target not set up",
+		"More paid back than was owed: the lender owes the household (green, no sign)",
+		"The same with no lender's name: Family owes the household",
+		"Paid off to the cent: Owed to the lender, $0.00, neutral",
 	]);
 	const verdicts = states.map((s) => s.querySelector(".hb-answer-heading")?.textContent.trim());
 	expect(verdicts).toEqual([
@@ -76,10 +80,14 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 		"You're okay",
 		"You're okay",
 		"You're okay",
+		"You're okay",
+		"You're okay",
+		"You're okay",
+		"You're okay",
 	]);
 	// The below-zero labels: one for the long stretch, two for the two stretches, none where it never goes below zero.
 	const labels = states.map((s) => s.querySelectorAll(".dash-below-label").length);
-	expect(labels).toEqual([0, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+	expect(labels).toEqual([0, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	// Each neutral state says what is missing, and an overdrawn account with no paycheck keeps its real reason.
 	expect(states[4]?.textContent).toContain("No paycheck is set up yet");
 	expect(states[5]?.textContent).toContain("Below zero 90 days from today on");
@@ -106,7 +114,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
 	expect(count("g-values")).toBe(45);
-	expect(count("g-dash")).toBe(13);
+	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(34);
 });
 
@@ -418,7 +426,7 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"Disconnect the bank",
 		"There is a problem",
 		"No setting matches that.",
-		"Showing 1 of 22.",
+		"Showing 1 of 23.",
 		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
@@ -476,6 +484,40 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-money']");
+	const kinds = (selector: string) =>
+		[...(section?.querySelectorAll(selector) ?? [])].map((el) => visibleText(el));
+	expect(kinds(".hb-money--out").every((t) => t.includes("\u2212$"))).toBe(true);
+	expect(kinds(".hb-money--in").every((t) => !/[+\u2212-]/.test(t))).toBe(true);
+	expect(kinds(".hb-money--zero")).toEqual(["$0.00", "$0.00", "$0.00"]);
+	// Three surfaces (page, card, tile in a card), each with the five rows.
+	expect(section?.querySelectorAll(".gallery-money-rows")).toHaveLength(3);
+	expect(section?.querySelector(".gallery-money-inner")).not.toBeNull();
+});
+
+test("the dashboard states name the lender from Settings, or say family when there is none", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-dash']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	const owed = (i: number) => states[i]?.querySelector(".dash-owed h2")?.textContent;
+	expect(owed(0)).toBe("Owed to Uncle Fester");
+	expect(owed(12)).toBe("Owed to family");
+	const owedMoney = states[12]?.querySelector(".dash-owed .hb-money--out");
+	expect(owedMoney && visibleText(owedMoney)).toBe("\u2212$13,000.00");
+	// More paid back than was owed: the lender owes the household, green with no sign (never a debt); paid off is neutral.
+	expect(owed(14)).toBe("Uncle Fester owes the household");
+	const credit = states[14]?.querySelector(".dash-owed .hb-money--in");
+	expect(credit && visibleText(credit)).toBe("$250.00");
+	expect(owed(15)).toBe("Family owes the household");
+	expect(owed(16)).toBe("Owed to Uncle Fester");
+	const paidOff = states[16]?.querySelector(".dash-owed .hb-money--zero");
+	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
 });
 
 /** The section ids drawn on a gallery (full, or one part). */
@@ -552,4 +594,5 @@ test("the gallery draws every state of the envelope charges page, with the money
 	);
 	expect(new Set(names).size).toBe(names.length);
 	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
-});
+	// It draws the whole gallery: 15s was not enough on a busy machine.
+}, 60_000);

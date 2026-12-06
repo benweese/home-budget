@@ -7,6 +7,7 @@ import {
 } from "@home-budget/core";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Money } from "../../components/Money.tsx";
 import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
@@ -122,10 +123,9 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 		<>
 			<span class="ledger-entry-l1">
 				<span class="ledger-entry-name">{entry.name}</span>
-				<span class={`ledger-entry-money hb-amount ledger-entry-money--${entry.direction}`}>
+				<span class="ledger-entry-money">
 					<Marks entry={entry} />
-					<span class="visually-hidden">{entry.directionWords} </span>
-					{entry.amountText}
+					<Money cents={entry.amountCents} flow />
 				</span>
 			</span>
 			{entry.amountChanged !== undefined && <span class="ledger-entry-was">{entry.amountChanged.text}</span>}

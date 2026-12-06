@@ -257,7 +257,8 @@ describe("the snapshot's added facts", () => {
 		expect(mine).toMatchObject({
 			entryId: id,
 			label: "mine to take back",
-			amountText: "$15.00",
+			amountText: "−$15.00",
+			amountCents: -1500,
 			envelope: "Shopping",
 			addedBy: { id: "morticia", name: "Morticia", avatar: "badge-2" },
 			canUndo: true,

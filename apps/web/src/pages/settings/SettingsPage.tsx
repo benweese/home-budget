@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { SimplefinStatus } from "@home-budget/core/wire";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
@@ -8,7 +7,6 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createSettingsController,
 	type FocusTarget,
@@ -317,9 +315,6 @@ export function SettingsPage({ role, source }: { role: Role; source: DataSource 
 			<div class="route-note">
 				<h1 class="page-title">{W.forAdminTitle}</h1>
 				<p>{W.forAdminBody}</p>
-				<AppLink href={PATHS.spend} class="hb-footer-link">
-					Open Can I spend this?
-				</AppLink>
 			</div>
 		);
 	}
@@ -345,9 +340,6 @@ function AdminSettings({ source }: { source: DataSource }) {
 	return (
 		<div class="set">
 			<h1 class="page-title">{W.title}</h1>
-			<AppLink href={PATHS.dashboard} class="hb-footer-link">
-				Back to the dashboard
-			</AppLink>
 			<ValuesEditor
 				source={source}
 				bank={<ConnectionBody ctrl={ctrl} />}

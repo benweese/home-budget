@@ -7,10 +7,8 @@
 export const CARDS_WORDS = {
 	title: "Cards",
 	intro: "Which card ends in which four digits, whose it is, and from which day to which day.",
-	backToDashboard: "Back to the dashboard",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
-	openSpend: "Open Can I spend this?",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Cards page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",

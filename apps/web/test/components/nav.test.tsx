@@ -614,8 +614,8 @@ test("the demo login in the shell flips to the other person without a reload, an
 	expect(location.pathname).toBe("/spend");
 	expect(document.activeElement?.textContent).toBe("Logged in as Gomez");
 	await expect.poll(() => root.querySelector("[role='status']")?.textContent).toBe("Now logged in as Gomez.");
-	// The page started over as the admin: the admin's link to the dashboard is there.
-	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	// The page started over as the admin: there is no in-page link to the dashboard (the menu is the way).
+	expect(root.textContent).not.toContain("Open the dashboard");
 	await page.getByRole("button", { name: "Logged in as Gomez" }).click();
 	await expect.element(page.getByRole("button", { name: "Logged in as Morticia" })).toBeVisible();
 	expect(location.search).toBe("?as=member&mock=over");
@@ -738,9 +738,7 @@ test("/reconcile: the admin gets the page in the shell", async () => {
 	mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
-	await expect
-		.element(page.getByRole("link", { name: "Back to the dashboard" }))
-		.toHaveAttribute("href", "/dashboard");
+	expect(document.body.textContent).not.toContain("Back to the dashboard");
 });
 
 test("/reconcile: anyone else gets a plain 'This page is for the admin', none of the page's data", async () => {
@@ -788,9 +786,9 @@ test("/reconcile on a phone: the desktop-only card is there while the role is st
 	// The admin's pages are not offered until the role is known (they are the admin's).
 	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
 	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
-	// The admin's session arrives: still the card, now with its links, and the page itself is never built or read.
+	// The admin's session arrives: still the card (it never has links), and the page itself is never built or read.
 	answer(source);
-	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	await expect.poll(() => root.querySelector(".desktop-only-card")?.textContent).not.toContain("Try again");
 	await expect
 		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
 		.toBeVisible();
@@ -809,15 +807,18 @@ test("/reconcile on a phone when the role can't be read: the card says so and ha
 	expect(root.querySelector(".desktop-only-card button")).not.toBeNull();
 	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
 	await retry.click();
-	// The admin's card, with its links.
-	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	// The admin's card: no Try again any more, and no links.
+	await expect.poll(() => root.querySelector(".desktop-only-card button")).toBeNull();
+	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
 	expect(root.querySelector(".rec")).toBeNull();
 });
 
 test("/reconcile: the page is built when the screen is widened to 56rem, and not before", async () => {
 	await page.viewport(800, 900);
 	const root = mount(<ReconcileRoute load={() => Promise.resolve(createMockDataSource({ as: "admin" }))} />);
-	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
+	await expect
+		.element(page.getByRole("heading", { level: 2, name: "This screen is desktop only" }))
+		.toBeVisible();
 	expect(root.querySelector(".rec")).toBeNull();
 	await page.viewport(1000, 900);
 	await expect.element(page.getByRole("heading", { level: 2, name: "Last run" })).toBeVisible();
@@ -853,20 +854,15 @@ test("/reconcile on a wide screen while loading: the page's heading and Loadingâ
 	]);
 });
 
-test("the Reconcile page's links keep the query (the mock switches) and don't reload", async () => {
+test("the Reconcile page has no links of its own: not for a member, not for the admin (the menu is the way)", async () => {
 	history.replaceState(null, "", "/reconcile?as=admin&mock=stale");
-	const root = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
-	const back = page.getByRole("link", { name: "Back to the dashboard" });
-	await expect.element(back).toHaveAttribute("href", "/dashboard?as=admin&mock=stale");
-	await back.click();
-	expect(location.pathname).toBe("/dashboard");
-	expect(location.search).toBe("?as=admin&mock=stale");
-	root.remove();
+	const admin = mount(<ReconcilePage role="admin" source={createMockDataSource({ as: "admin" })} />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Reconcile" })).toBeVisible();
+	expect(admin.querySelectorAll("a")).toHaveLength(0);
 	history.replaceState(null, "", "/reconcile?mock=stale");
-	mount(<ReconcilePage role="member" source={createMockDataSource()} />);
-	await expect
-		.element(page.getByRole("link", { name: "Open Can I spend this?" }))
-		.toHaveAttribute("href", "/spend?mock=stale");
+	const member = mount(<ReconcilePage role="member" source={createMockDataSource()} />);
+	expect(member.querySelector("h1")?.textContent).toBe("This page is for the admin");
+	expect(member.querySelectorAll("a")).toHaveLength(0);
 });
 
 test("the Reconcile page component renders per role", () => {

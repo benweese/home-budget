@@ -1,4 +1,4 @@
-import { formatMoney, MINUS, type BalanceChart as ChartData, type ChartStat } from "@home-budget/core";
+import type { BalanceChart as ChartData, ChartStat } from "@home-budget/core";
 import type { RefObject } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
@@ -10,6 +10,7 @@ import {
 	round2,
 	type Frame,
 } from "./chart-geometry.ts";
+import { Money } from "../../components/Money.tsx";
 import { layoutOf } from "./chart-layout.ts";
 import { dayRows } from "./chart-rows.ts";
 
@@ -247,21 +248,6 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 	);
 }
 
-/**
- * A balance in the money colours: below zero red with a minus, above zero green with no sign, zero plain. The sign and the
- * words carry the meaning, never the colour alone; a screen reader hears "minus" (it doesn't reliably speak U+2212).
- */
-function StatMoney({ cents }: { cents: number }) {
-	const out = cents < 0;
-	return (
-		<span class={`hb-amount dash-money dash-money--${out ? "out" : cents > 0 ? "in" : "zero"}`}>
-			{out && <span aria-hidden="true">{MINUS}</span>}
-			{out && <span class="visually-hidden">minus </span>}
-			{formatMoney(Math.abs(cents))}
-		</span>
-	);
-}
-
 /** The chart's facts as a list of term and value (a native `dl`), so the numbers are read, not decoded from a paragraph. */
 function ChartStats({ stats }: { stats: readonly ChartStat[] }) {
 	return (
@@ -271,7 +257,7 @@ function ChartStats({ stats }: { stats: readonly ChartStat[] }) {
 					<dt>{stat.term}</dt>
 					{"cents" in stat ? (
 						<dd>
-							<StatMoney cents={stat.cents} />
+							<Money cents={stat.cents} />
 							<span class="visually-hidden">, </span>
 							<span class="dash-stat-day">{stat.day}</span>
 						</dd>
@@ -378,7 +364,9 @@ export function ChartNumbers({ chart }: { chart: ChartData }) {
 					{rows.map((row) => (
 						<tr key={row.date} class={row.belowZero ? "dash-row--below" : undefined}>
 							<th scope="row">{row.day}</th>
-							<td class="hb-amount">{row.balance}</td>
+							<td>
+								<Money cents={row.balanceCents} />
+							</td>
 							<td>{row.notes.join(", ")}</td>
 						</tr>
 					))}

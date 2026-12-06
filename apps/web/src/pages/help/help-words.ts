@@ -328,22 +328,15 @@ export function breaksWords(f: Facts) {
 }
 
 /**
- * Links between the pages and the footer links on Partner's page and the dashboard. When nobody knows yet who is
- * looking (the app can't say), Back goes to the start, which sends each person to their own page.
+ * Links between the two help pages and the footer links on Partner's page and the dashboard. There is no "Back" link: the
+ * page menu is the one way between pages.
  */
-export function linkWords(role: Facts["role"] | undefined) {
+export function linkWords() {
 	return {
 		footerLabel: "Help and emergency",
 		help: "Help",
 		emergency: "Emergency",
 		moreLabel: "More help",
-		back:
-			role === "admin"
-				? "Back to the dashboard"
-				: role === "member"
-					? `Back to ${SPEND_PAGE}`
-					: "Back to the start",
-		backHref: role === "admin" ? "/dashboard" : role === "member" ? "/spend" : "/",
 	};
 }
 

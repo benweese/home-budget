@@ -9,10 +9,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { HelpLinks } from "../../components/HelpLinks.tsx";
-import { LayoutLink } from "../../components/LayoutLink.tsx";
+import { Money } from "../../components/Money.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import { CheckForm } from "./CheckForm.tsx";
 import { EnvelopeCards } from "./EnvelopeCards.tsx";
 import { MoveMoney } from "./MoveMoney.tsx";
@@ -30,7 +29,7 @@ function UndoButton({ ctrl, row }: { ctrl: SpendController; row: RecentRow }) {
 			<Button
 				variant="secondary"
 				busy={busy}
-				label={`${busy ? "Undoing" : "Undo adding"} ${row.label}, ${row.amountText}`}
+				label={`${busy ? "Undoing" : "Undo adding"} ${row.label}, ${formatMoney(Math.abs(row.amountCents))}`}
 				onPress={() => {
 					void ctrl.undo(row.entryId, "notice");
 				}}
@@ -86,7 +85,9 @@ function Payday({ home }: { home: PartnerHome }) {
 			) : (
 				<p class="hb-amount">
 					{formatDay(home.nextPayday.date)},{" "}
-					<span class="spend-payday-amount">+{formatMoney(home.nextPayday.cents)}</span>
+					<span class="spend-payday-amount">
+						<Money cents={home.nextPayday.cents} />
+					</span>
 				</p>
 			)}
 		</section>
@@ -105,7 +106,6 @@ function Ready({
 	const checked = ctrl.checked.value;
 	return (
 		<>
-			{home.viewer.isAdmin && <LayoutLink href={PATHS.dashboard}>Open the dashboard</LayoutLink>}
 			{home.banner !== undefined && (
 				<Banner tone="caution" title={home.banner.text}>
 					<p>The cards below show the last numbers we have.</p>

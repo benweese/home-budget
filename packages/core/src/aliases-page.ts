@@ -19,7 +19,7 @@ import {
 	type MovementRow,
 } from "./matching.ts";
 import { canonicalKey, nameProblem, type NameProblem } from "./merchants.ts";
-import { formatMoney } from "./format.ts";
+import { signedMoney } from "./format.ts";
 
 /** Longest Match, canonical merchant and notes the page takes (the Worker enforces the same). */
 export const ALIAS_MAX_MATCH = 80;
@@ -406,6 +406,8 @@ export type CatchOutcome =
 export interface CatchLine {
 	readonly text: string;
 	readonly amountText: string;
+	/** The line's signed cents: the page draws the amount red or green from it (MR-160). */
+	readonly amountCents: number;
 	readonly outcome: CatchOutcome;
 	/** The outcome in words: "Becomes <merchant>." / "Another alias wins: <merchant>." ... */
 	readonly outcomeText: string;
@@ -492,7 +494,8 @@ export function aliasCatches(snapshot: AliasesSnapshot, input: AliasFormInput): 
 		if (out.length < CATCH_LIST_LIMIT) {
 			out.push({
 				text: line.text,
-				amountText: formatMoney(line.amountCents),
+				amountText: signedMoney(line.amountCents).text,
+				amountCents: line.amountCents,
 				outcome,
 				outcomeText,
 				changes: isChange,

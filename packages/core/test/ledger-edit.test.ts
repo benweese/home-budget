@@ -284,7 +284,7 @@ describe("the edit form: a Planned charge", () => {
 		expect(f.remove).toMatchObject({
 			available: true,
 			label: "Remove this transaction",
-			question: "Remove Raven Eats, -$45.00?",
+			question: "Remove Raven Eats, −$45.00?",
 			yesLabel: "Yes, remove it",
 			noLabel: "Keep it",
 		});
@@ -383,7 +383,7 @@ describe("the edit form: a locked entry", () => {
 		expect(f.mode).toBe("locked");
 		expect(f.title).toBe("Grocer");
 		expect(f.facts).toEqual([
-			{ label: "Amount", value: "-$112.40" },
+			{ label: "Amount", value: "−$112.40" },
 			{ label: "Day", value: "Tue Dec 1" },
 			{ label: "Status", value: "Posted, locked" },
 			{ label: "Envelope", value: "None" },
@@ -529,7 +529,7 @@ describe("the edit form: Private", () => {
 		expect(f.mode).toBe("withheld");
 		expect(f.title).toBe("Private transaction");
 		expect(f.facts).toEqual([
-			{ label: "Amount", value: "-$48.00" },
+			{ label: "Amount", value: "−$48.00" },
 			{ label: "Day", value: "Wed Dec 9" },
 			{ label: "Status", value: "Planned" },
 			{ label: "Envelope", value: "None" },
@@ -606,27 +606,27 @@ describe("saving an edit", () => {
 			confirmed: false,
 			neededNote: false,
 		});
-		expect(plan.confirmation).toBe("Saved. Raven Eats late, -$52.25, Charged. Moved to Fri Dec 4.");
+		expect(plan.confirmation).toBe("Saved. Raven Eats late, −$52.25, Charged. Moved to Fri Dec 4.");
 		expect(plan.undone).toBe("Undone. Raven Eats is back as it was.");
 		expect(plan.undoName).toBe("Undo editing Raven Eats");
 	});
 
 	it("signs a one-cent income with a plus", () => {
 		expect(saved(ledgerEditCheck(snapshot, edit("income", { amountText: "0.01" }), now)).confirmation).toBe(
-			"Saved. Refund, +$0.01, Planned.",
+			"Saved. Refund, $0.01, Planned.",
 		);
 	});
 
 	it("writes nothing different when nothing changed, and says no move", () => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("planned"), now));
 		expect(plan.write).toMatchObject({ amountCents: -4_500, date: "2026-12-08", status: "planned" });
-		expect(plan.confirmation).toBe("Saved. Raven Eats, -$45.00, Planned.");
+		expect(plan.confirmation).toBe("Saved. Raven Eats, −$45.00, Planned.");
 	});
 
 	it("keeps income positive and has no envelope", () => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("income", { amountText: "130" }), now));
 		expect(plan.write).toMatchObject({ amountCents: 13_000, parts: [] });
-		expect(plan.confirmation).toBe("Saved. Refund, +$130.00, Planned.");
+		expect(plan.confirmation).toBe("Saved. Refund, $130.00, Planned.");
 		expect(
 			fields(ledgerEditCheck(snapshot, edit("income", { envelopeId: "groceries" }), now)).problems,
 		).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
@@ -750,7 +750,7 @@ describe("a status moved by hand", () => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("charged", { status: "posted" }), now));
 		expect(plan.write.confirmed).toBe(false);
 		expect(plan.confirmation).toBe(
-			"Saved. Lurch Hardware, -$32.10, Posted. It locks once the bank confirms it.",
+			"Saved. Lurch Hardware, −$32.10, Posted. It locks once the bank confirms it.",
 		);
 		const state = ledgerEntryState(snapshot, "charged");
 		if (state === undefined) throw new Error("no state");

@@ -38,8 +38,9 @@ Partner's page is the first real screen. It needs a path per page, and it must r
 - **The shell's session read:** the header and the menu need the person and their role. If that read fails the page still
   opens, the menu offers nothing admin-only and a quiet line says the name couldn't be loaded; it is asked again once after
   a couple of seconds and on the next page change.
-- **Between the two layouts:** Partner's page has "Open the dashboard" for the admin only (a Member has no dashboard
-  link there), and the dashboard has "Open Can I spend this?" (`LayoutLink`). Addresses come from `paths.ts`.
+- **Between the two layouts:** the Menu is the one way. (Partner's page once had "Open the dashboard" and the dashboard
+  "Open Can I spend this?", as `LayoutLink`; every in-page link between pages, and every "Back to ..." link, has been
+  removed, and so has `LayoutLink`.) Addresses come from `paths.ts`.
 - **A page = a controller + components.** The controller (`createSpendController`) holds the page's signals and
   talks to the `DataSource`; every money rule is `@home-budget/core` (parse the amount, `partnerHome`,
   `partnerCheck`); components only show signals. Tests drive the controller in Node and the page in a browser.

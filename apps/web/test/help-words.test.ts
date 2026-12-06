@@ -46,7 +46,7 @@ function everyLine(admin: string): string[] {
 	return [
 		...facts.flatMap((f) => strings([answerMeanings(f), helpWords(f), emergencyWords(f), breaksWords(f)])),
 		...strings(buttonMeanings()),
-		...strings([linkWords("member"), linkWords("admin"), linkWords(undefined), loadWords(admin)]),
+		...strings([linkWords(), loadWords(admin)]),
 	];
 }
 
@@ -347,10 +347,8 @@ describe("the Help and Emergency words", () => {
 		expect(admin.join(" ")).toContain("dashboard");
 	});
 
-	it("the back link goes to the page that fits the role, and to the start when nobody knows who is looking", () => {
-		expect(linkWords("member")).toMatchObject({ back: "Back to Can I spend this?", backHref: "/spend" });
-		expect(linkWords("admin")).toMatchObject({ back: "Back to the dashboard", backHref: "/dashboard" });
-		expect(linkWords(undefined)).toMatchObject({ back: "Back to the start", backHref: "/" });
+	it("has no back link: the page menu is the way between pages", () => {
+		expect(Object.keys(linkWords()).sort()).toEqual(["emergency", "footerLabel", "help", "moreLabel"]);
 	});
 
 	it("the answer cards on Help are labelled as examples, and the section says so before the first one", () => {

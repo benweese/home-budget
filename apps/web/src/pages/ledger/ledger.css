@@ -457,9 +457,6 @@
 	border-color: var(--hb-color-brand);
 	color: var(--hb-color-on-brand);
 }
-.ledger-eod-amount.ledger-tone--ok {
-	color: var(--hb-color-text);
-}
 .ledger-eod-amount {
 	font-size: var(--hb-text-2xl);
 	font-weight: 700;
@@ -475,15 +472,9 @@
 .ledger-io {
 	color: var(--hb-color-text-muted);
 }
-/* Money in is green with a plus, money out red with a minus (the sign and the words say it as well). */
-.ledger-in,
-.ledger-entry-money--in {
-	color: var(--hb-color-good);
-	font-weight: 700;
-}
-.ledger-out,
-.ledger-entry-money--out {
-	color: var(--hb-color-bad);
+/* Money in is green with no sign, money out red with a minus (MR-160: the shared Money does the colour; the sign and the words say it as well). */
+.ledger-io .hb-money,
+.ledger-entry-money .hb-money {
 	font-weight: 700;
 }
 .ledger-entries {

@@ -27,7 +27,7 @@
 import { compareDates, type IsoDate } from "./dates.ts";
 import { isLocked, type EntryStatus } from "./entries.ts";
 import { isOpenOn, envelopePeriod, type Envelope, type EnvelopePart } from "./envelopes.ts";
-import { formatDay, formatMoney } from "./format.ts";
+import { formatDay, signedMoney } from "./format.ts";
 import { matchLine, type AliasRow } from "./matching.ts";
 import { type OwnerId } from "./owners.ts";
 import { noteTags, stripNoteTags } from "./tags.ts";
@@ -95,7 +95,7 @@ export interface AliasApplyChange {
 	readonly envelopeId?: string | null;
 	/** The owner to save, when it differs. */
 	readonly owner?: OwnerId;
-	/** The change in words: "Tue, Dec 1: Graveside Grocer #12, -$84.12. Merchant becomes ...". */
+	/** The change in words: "Tue, Dec 1: Graveside Grocer #12, −$84.12. Merchant becomes ...". */
 	readonly text: string;
 }
 
@@ -340,7 +340,7 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 			...(merchant === undefined ? {} : { merchant }),
 			...(envelopeId === undefined ? {} : { envelopeId }),
 			...(owner === undefined ? {} : { owner }),
-			text: `${formatDay(entry.date)}: ${name}, ${formatMoney(entry.amountCents)}. ${bits.join(" ")}`,
+			text: `${formatDay(entry.date)}: ${name}, ${signedMoney(entry.amountCents).text}. ${bits.join(" ")}`,
 		});
 	}
 

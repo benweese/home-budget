@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	dashboardAddCharge,
+	MAX_SETTING_TEXT,
 	partnerAdd,
 	partnerCheck,
 	partnerMove,
@@ -153,6 +154,11 @@ describe("the wire schemas accept exactly what core produces", () => {
 	it("the dashboard's snapshot survives JSON unchanged", () => {
 		const snapshot = dashboardSnapshot("gomez");
 		expect(dashboardSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		// The lender's name has the Settings editor's cap (the Worker leaves a longer one out, so this never fires live).
+		const named = (name: string) =>
+			dashboardSnapshotSchema.safeParse(overTheWire({ ...snapshot, familyLenderName: name })).success;
+		expect(named("A".repeat(MAX_SETTING_TEXT))).toBe(true);
+		expect(named("A".repeat(MAX_SETTING_TEXT + 1))).toBe(false);
 	});
 
 	it("every kind of answer round-trips: a write, a changed answer, a problem", () => {

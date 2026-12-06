@@ -67,6 +67,7 @@ export function settingRows(scenario: SettingsScenario = "list"): SettingRowReco
 		...requiredRows(),
 		row("set_aside", String(settings.setAsideCents)),
 		row("add_sanity_cap", "10000000"),
+		row("family_lender_name", settings.familyLenderName),
 		row("admin_phone", settings.adminPhone),
 		row("tag_aliases", JSON.stringify(settings.tagAliases)),
 	];

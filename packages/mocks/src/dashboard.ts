@@ -28,6 +28,7 @@ export function withDashboardFacts(snapshot: PartnerSnapshot): DashboardSnapshot
 			{ from: d("2026-01-01"), cents: settings.familyLoanOwedCents + 100_000 },
 			{ from: d("2026-12-01"), cents: settings.familyLoanOwedCents },
 		],
+		familyLenderName: settings.familyLenderName,
 	};
 }
 

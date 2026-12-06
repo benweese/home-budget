@@ -9,10 +9,8 @@ export const ALIASES_WORDS = {
 	intro: "Bank words that name a merchant, and the envelope and owner it usually goes to.",
 	howRead:
 		"Which alias wins: the longest Match that fits. A money movement always beats an alias. Two aliases of the same length for different merchants tie, and nothing is guessed. There is no order to arrange.",
-	backToDashboard: "Back to the dashboard",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
-	openSpend: "Open Can I spend this?",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Aliases page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",

@@ -43,6 +43,18 @@ html {
 	font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Money (MR-160): money OUT is red with a leading minus, money IN is green with no sign, zero is plain. The colours are the
+ * status tokens, each 4.5:1 or better on every surface an amount sits on (pairs.ts); the minus sign carries the meaning, so
+ * colour is never the only cue. In forced colours the system text colour replaces both and the sign still says which.
+ */
+.hb-money--out {
+	color: var(--hb-color-bad);
+}
+.hb-money--in {
+	color: var(--hb-color-good);
+}
+
 /* Visible focus on everything. */
 :focus-visible {
 	outline: var(--hb-focus-width) solid var(--hb-color-focus);
@@ -73,6 +85,10 @@ html {
 	}
 	:focus-visible {
 		outline-color: Highlight;
+	}
+	.hb-money--out,
+	.hb-money--in {
+		color: inherit;
 	}
 }
 

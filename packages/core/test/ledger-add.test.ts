@@ -92,7 +92,7 @@ describe("adding a charge", () => {
 		});
 		expect(plan.summary).toBe('Add $12.50 for "Coffee" on Thu, Dec 3.');
 		expect(plan.confirmation).toBe(
-			"Added. Coffee, -$12.50, Thu Dec 3. It is Charged (it has happened; the bank doesn't show it yet).",
+			"Added. Coffee, −$12.50, Thu Dec 3. It is Charged (it has happened; the bank doesn't show it yet).",
 		);
 	});
 
@@ -103,7 +103,7 @@ describe("adding a charge", () => {
 		const later = planned(ledgerAddCheck(snapshot, charge({ date: "2026-12-04" }), now));
 		expect(later.entry.status).toBe("planned");
 		expect(later.confirmation).toBe(
-			"Added. Coffee, -$12.50, Fri Dec 4. It is Planned (it is in the future).",
+			"Added. Coffee, −$12.50, Fri Dec 4. It is Planned (it is in the future).",
 		);
 	});
 
@@ -160,7 +160,7 @@ describe("adding income", () => {
 		expect(plan.entry.envelopeId).toBeUndefined();
 		expect(plan.summary).toBe('Add $1,200.00 of income for "Paycheck" on Thu, Dec 3.');
 		expect(plan.confirmation).toBe(
-			"Added. Paycheck, +$1,200.00, Thu Dec 3. It is Charged (it has happened; the bank doesn't show it yet).",
+			"Added. Paycheck, $1,200.00, Thu Dec 3. It is Charged (it has happened; the bank doesn't show it yet).",
 		);
 	});
 

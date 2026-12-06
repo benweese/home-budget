@@ -153,7 +153,7 @@ describe("one store for every page", () => {
 		const after = ledgerView(await source.ledgerSnapshot(), source.now(), parseIsoDate("2026-12-04"));
 		const column = after.columns.find((c) => c.key === "2026-12-04");
 		const entry = column?.entries.find((e) => e.name === "Ledger test");
-		expect(entry).toMatchObject({ amountText: "-$100.00", madeBy: { id: "gomez" }, status: "planned" });
+		expect(entry).toMatchObject({ amountText: "−$100.00", madeBy: { id: "gomez" }, status: "planned" });
 		expect(
 			(column?.end?.cents ?? 0) - (before.columns.find((c) => c.key === "2026-12-04")?.end?.cents ?? 0),
 		).toBe(-10_000);
@@ -286,7 +286,7 @@ describe("editing a household transaction", () => {
 		expect(facts).toMatchObject({ confirmed: false, source: "typed" });
 		const view = ledgerView(await source.ledgerSnapshot(), source.now());
 		const shown = view.columns.flatMap((c) => c.entries).find((e) => e.id === hardware.id);
-		expect(shown).toMatchObject({ amountText: "-$35.00", awaitingBank: true, lock: false });
+		expect(shown).toMatchObject({ amountText: "−$35.00", awaitingBank: true, lock: false });
 	});
 
 	it("moves the balances: the day it left and the day it landed on", async () => {
