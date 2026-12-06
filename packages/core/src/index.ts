@@ -967,8 +967,26 @@ export {
 	ledgerCanMove,
 	ledgerMoveCheck,
 	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_HINT_REORDERING,
 	LEDGER_MOVE_SHORTCUTS,
 	NOT_MOVED,
 	type LedgerMoveRequest,
 	type LedgerMoveResult,
 } from "./ledger-move.ts";
+export { LEDGER_ORDER_MAX_LINES, orderWithin } from "./ledger-order.ts";
+export {
+	ledgerCanReorder,
+	ledgerLinePlace,
+	ledgerOrderOnto,
+	ledgerOrderStep,
+	ledgerReorderCheck,
+	ledgerWithPlaces,
+	withSortOrder,
+	LEDGER_ORDER_WORDS,
+	LEDGER_REORDER_SHORTCUTS,
+	LEDGER_REORDERED,
+	type LedgerOrderMove,
+	type LedgerReorderPlan,
+	type LedgerReorderRequest,
+	type LedgerReorderResult,
+} from "./ledger-reorder.ts";

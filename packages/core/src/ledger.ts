@@ -54,6 +54,12 @@ export interface LedgerEntryFacts {
 	 * it changes no balance, lock or placement.
 	 */
 	readonly postedOn?: IsoDate;
+	/**
+	 * Where the household put this line among its day's lines (MR-155): 0, 1, 2 ... A day's lines that have one are shown first,
+	 * by this number; the lines without one follow in the usual order. Display only: it changes no balance, lock or total.
+	 * The same for everyone, so it is also kept on another person's Private line (whose description stays withheld).
+	 */
+	readonly sortOrder?: number;
 }
 
 /** Everything the Lynx Ledger reads, as plain JSON. */

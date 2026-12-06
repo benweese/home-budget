@@ -53,6 +53,8 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			ctrl.saving.value ||
 			ctrl.removing.value ||
 			ctrl.eUndoing.value !== undefined,
+		reordering: ctrl.reordering.value,
+		reorderFocus: ctrl.reorderFocus.value,
 		editOpenId: ctrl.editId.value,
 		editFocus: ctrl.eFocus.value,
 	};
@@ -85,6 +87,13 @@ const actionsOf = (ctrl: LedgerController): LedgerActions => ({
 			void ctrl.moveEntry(entryId, dayKey);
 		},
 		step: ctrl.moveStep,
+	},
+	reorder: {
+		drag: ctrl.drag,
+		toggle: ctrl.toggleReordering,
+		step: ctrl.reorderStep,
+		onto: ctrl.reorderOnto,
+		reset: ctrl.resetOrder,
 	},
 	edit: {
 		setAmount: ctrl.setEditAmount,

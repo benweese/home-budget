@@ -50,7 +50,8 @@ import {
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
-import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { EditTransaction } from "./pages/ledger/EditTransaction.tsx";
 import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
 import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
@@ -60,6 +61,7 @@ import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
+import { createDragState } from "./move/drag-move.ts";
 
 const ICONS: readonly (readonly [IconName, string])[] = [
 	["check", "Okay"],
@@ -495,6 +497,14 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["removed", "Edit transaction: removed for good, with Undo"],
 ];
 
+/** The Reorder lines button and bars (made-up data: nothing is saved). */
+const LEDGER_REORDER_STATES: readonly (readonly [GalleryLedger, "off" | "on" | "failed", string])[] = [
+	["default", "off", "Reorder lines: off (one button above the days)"],
+	["default", "on", "Reorder lines: on (a handle, the place and Move up and Move down on each line)"],
+	["reordered", "on", "Reorder lines: a day in its own order (Back to the usual order is open)"],
+	["default", "failed", "Reorder lines: a move that couldn't be saved (the status line says so)"],
+];
+
 const LEDGER_NO_ACTIONS: LedgerActions = {
 	go: () => {},
 	jumpDanger: () => {},
@@ -526,6 +536,17 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		close: () => {},
 		undo: () => {},
 		dismiss: () => {},
+	},
+};
+
+const LEDGER_REORDER_ACTIONS: LedgerActions = {
+	...LEDGER_NO_ACTIONS,
+	reorder: {
+		drag: createDragState(),
+		toggle: () => {},
+		step: () => {},
+		onto: () => {},
+		reset: () => {},
 	},
 };
 
@@ -1388,7 +1409,8 @@ export function Gallery() {
 					The ledger read from made-up facts through core's view model: the Danger zone button as yellow, red
 					and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
 					person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
-					the page loading and failed. The page shows one day on a phone and five on a wide screen.
+					the page loading and failed, and the "Reorder lines" button off and on (a day in its own order, a
+					move that couldn't be saved). The page shows one day on a phone and five on a wide screen.
 				</p>
 				{LEDGER_STATES.map(([which, title]) => {
 					const { view, form, adminName } = galleryLedger(which);
@@ -1438,6 +1460,49 @@ export function Gallery() {
 									ui={galleryLedgerUi(undefined, edit)}
 									actions={LEDGER_NO_ACTIONS}
 								/>
+							</div>
+						</State>
+					);
+				})}
+				{LEDGER_REORDER_STATES.map(([which, mode, title]) => {
+					const { view } = galleryLedger(which);
+					const reorder = mode === "off" ? undefined : LEDGER_REORDER_ACTIONS.reorder;
+					return (
+						<State key={title} title={title}>
+							<div class="ledger">
+								<ReorderSwitch on={mode !== "off"} onToggle={() => {}} />
+								{mode === "failed" && (
+									<EditTransaction
+										form={undefined}
+										ui={galleryLedgerUi(undefined, undefined, "failed").edit}
+										actions={LEDGER_NO_ACTIONS.edit}
+										titleId="g-reorder-failed-title"
+									/>
+								)}
+								<div class="ledger-days">
+									{view.columns
+										.filter((day) => day.order.movable.length >= 2)
+										.slice(0, 2)
+										.map((day) => (
+											<DayColumn
+												key={day.key}
+												day={day}
+												focused
+												onAdd={() => {}}
+												onOpenEntry={() => {}}
+												reorder={
+													reorder === undefined
+														? undefined
+														: {
+																drag: reorder.drag,
+																onStep: reorder.step,
+																onOnto: reorder.onto,
+																onReset: reorder.reset,
+															}
+												}
+											/>
+										))}
+								</div>
 							</div>
 						</State>
 					);
