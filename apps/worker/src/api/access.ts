@@ -128,6 +128,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
+	// The Recurring items page (MR-124): its data, saving an item (new, changed or a new rule), ending one and removing (archiving) one.
+	{ method: "GET", path: "/api/recurring/snapshot", access: "admin", action: "recurring" },
+	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring" },
+	{ method: "POST", path: "/api/recurring/:id/end", access: "admin", action: "recurring" },
+	{ method: "POST", path: "/api/recurring/:id/remove", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
 	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
@@ -148,7 +153,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
-	{ method: "POST", path: "/api/recurring", access: "admin", action: "recurring", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },

@@ -1,0 +1,652 @@
+/**
+ * Everything the Recurring items page does, as signals: loading the table, the filter, the add / change form, saving, the End box and
+ * the two-step Remove. It reads and writes only through a {@link DataSource} and hands every rule to `@home-budget/core`
+ * (`recurringPage` words the list, `recurringFormCheck` checks the form and says what saving does, `recurringPreview` shows when the
+ * typed rule falls, `recurringEndCheck` checks an end day). Nothing here adds up money or places a day. The components only show these
+ * signals, so this is also what the tests drive.
+ */
+
+import { batch, signal } from "@preact/signals";
+import {
+	compareDates,
+	dayWithYear,
+	isIsoDate,
+	parseIsoDate,
+	type IsoDate,
+	planWords,
+	recurringBasis,
+	recurringBlankForm,
+	recurringEndCheck,
+	recurringFormCheck,
+	recurringFormFor,
+	recurringPage,
+	recurringPreview,
+	type PreviewReport,
+	type RecurringEndCheck,
+	type RecurringFormCheck,
+	type RecurringFormField,
+	type RecurringFormInput,
+	type RecurringPage,
+	type RecurringRecord,
+	type RecurringSnapshot,
+} from "@home-budget/core";
+import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { newRequestId } from "../spend/spend-controller.ts";
+import { RECURRING_WORDS as W } from "./recurring-words.ts";
+
+export type LoadState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly snapshot: RecurringSnapshot };
+
+/** The form is open for a new item, or for the item `id` as the page read it (`basis`). */
+export type Editing =
+	{ readonly kind: "new" } | { readonly kind: "edit"; readonly id: string; readonly basis: string };
+
+/** What is typed and picked in the form: core's form input without the row's identity. */
+export type RecurringFormValues = Omit<RecurringFormInput, "id" | "basis">;
+
+export type FormErrors = Readonly<Partial<Record<RecurringFormField, string>>>;
+
+/** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
+export interface Notice {
+	readonly kind: "working" | "saved" | "removed" | "refused" | "stale" | "gone" | "problem";
+	readonly title: string;
+	readonly lines: readonly string[];
+}
+
+/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. */
+export interface FocusTarget {
+	readonly id: string;
+	/** Counts up each time, so the page moves focus again even to the same place. */
+	readonly seq: number;
+}
+
+/** The End box: the item and the day typed. */
+export interface Ending {
+	readonly id: string;
+	readonly on: string;
+}
+
+const messageOf = (error: unknown, fallback: string): string =>
+	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
+
+export function createRecurringController(source: DataSource, makeRequestId: () => string = newRequestId) {
+	const load = signal<LoadState>({ kind: "loading" });
+	const filter = signal("");
+	const showEnded = signal(false);
+	const editing = signal<Editing | undefined>(undefined);
+	const form = signal<RecurringFormValues>(blankValues(parseIsoDate("2000-01-01")));
+	const errors = signal<FormErrors>({});
+	const saving = signal(false);
+	/** The End box, open on one item. */
+	const ending = signal<Ending | undefined>(undefined);
+	/** The item whose End is on its way. */
+	const endingNow = signal<string | undefined>(undefined);
+	/** The row asking "Remove?" before it goes through. */
+	const confirmingRemove = signal<string | undefined>(undefined);
+	/** The row whose removal is on its way. */
+	const removing = signal<string | undefined>(undefined);
+	const notice = signal<Notice | undefined>(undefined);
+	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
+	/** After a write whose list couldn't be read again (or a refresh that failed): the rows shown may be out of date. */
+	const staleList = signal(false);
+	/** The request id of each write that hasn't been answered yet: a retry of the very same press reuses it, so it writes once. */
+	const requestIds = new Map<string, string>();
+
+	const moveFocus = (id: string): void => {
+		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
+	};
+
+	const snapshotOf = (): RecurringSnapshot | undefined => {
+		const state = load.value;
+		return state.kind === "ready" ? state.snapshot : undefined;
+	};
+
+	/** The list's words, kept for as long as the table and the filter are the same ones. */
+	let pageMemo:
+		| {
+				readonly snapshot: RecurringSnapshot;
+				readonly filter: string;
+				readonly showEnded: boolean;
+				readonly page: RecurringPage;
+		  }
+		| undefined;
+	const page = (): RecurringPage | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		const text = filter.value;
+		const ended = showEnded.value;
+		if (pageMemo?.snapshot === snapshot && pageMemo.filter === text && pageMemo.showEnded === ended) {
+			return pageMemo.page;
+		}
+		const built = recurringPage(snapshot, { filter: text, showEnded: ended });
+		pageMemo = { snapshot, filter: text, showEnded: ended, page: built };
+		return built;
+	};
+
+	/** The form as core's input: the item being changed carries its id and what the page read of it. */
+	const inputOf = (): RecurringFormInput => {
+		const mode = editing.value;
+		return { ...(mode?.kind === "edit" ? { id: mode.id, basis: mode.basis } : {}), ...form.value };
+	};
+
+	/** The item being changed, as the page read it. */
+	const editedItem = (): RecurringRecord | undefined => {
+		const mode = editing.value;
+		return mode?.kind === "edit" ? snapshotOf()?.items.find((i) => i.id === mode.id) : undefined;
+	};
+
+	/** True when the item being changed has begun: its rule changes through a new row, from a day the form asks for. */
+	const startedEdit = (): boolean => {
+		const item = editedItem();
+		const snapshot = snapshotOf();
+		return (
+			item !== undefined && snapshot !== undefined && compareDates(item.schedule.start, snapshot.today) <= 0
+		);
+	};
+
+	/** What saving would do and warn about, read again on every keystroke (pure and cheap). */
+	let checkMemo:
+		| {
+				readonly snapshot: RecurringSnapshot;
+				readonly mode: Editing;
+				readonly values: RecurringFormValues;
+				readonly check: RecurringFormCheck;
+		  }
+		| undefined;
+	const check = (): RecurringFormCheck | undefined => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode === undefined) return undefined;
+		const values = form.value;
+		if (checkMemo?.snapshot === snapshot && checkMemo.mode === mode && checkMemo.values === values) {
+			return checkMemo.check;
+		}
+		const built = recurringFormCheck(snapshot, inputOf());
+		checkMemo = { snapshot, mode, values, check: built };
+		return built;
+	};
+
+	/** The warnings a good form carries; a form with mistakes has none to show yet. */
+	const warnings = (): readonly string[] => {
+		const c = check();
+		return c?.ok === true ? c.warnings : [];
+	};
+
+	/** What saving does, in one sentence, once the form is good. */
+	const plan = (): string | undefined => {
+		const c = check();
+		return c?.ok === true ? planWords(c.plan) : undefined;
+	};
+
+	let previewMemo:
+		| {
+				readonly snapshot: RecurringSnapshot;
+				readonly mode: Editing;
+				readonly values: RecurringFormValues;
+				readonly preview: PreviewReport;
+		  }
+		| undefined;
+	const preview = (): PreviewReport | undefined => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode === undefined) return undefined;
+		const values = form.value;
+		if (previewMemo?.snapshot === snapshot && previewMemo.mode === mode && previewMemo.values === values) {
+			return previewMemo.preview;
+		}
+		const built = recurringPreview(snapshot, inputOf());
+		previewMemo = { snapshot, mode, values, preview: built };
+		return built;
+	};
+
+	/** The End box's check, read as the day is typed: refused in words, or the warnings it carries. */
+	const endCheck = (): RecurringEndCheck | undefined => {
+		const snapshot = snapshotOf();
+		const box = ending.value;
+		if (snapshot === undefined || box === undefined) return undefined;
+		const item = snapshot.items.find((i) => i.id === box.id);
+		const text = box.on.trim();
+		if (item === undefined) return undefined;
+		if (!isIsoDate(text)) {
+			return { ok: false, kind: "refused", message: "Pick a real day." };
+		}
+		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: parseIsoDate(text) });
+	};
+
+	/**
+	 * The "No end" button's check: only an item that has a last day can lose it (undefined otherwise, so the button isn't offered).
+	 * Refused in words when the item would then run at the same time as another with its name.
+	 */
+	const clearCheck = (): RecurringEndCheck | undefined => {
+		const snapshot = snapshotOf();
+		const box = ending.value;
+		if (snapshot === undefined || box === undefined) return undefined;
+		const item = snapshot.items.find((i) => i.id === box.id);
+		if (item?.schedule.end === undefined) return undefined;
+		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: null });
+	};
+
+	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
+	const start = async (): Promise<void> => {
+		load.value = { kind: "loading" };
+		try {
+			const snapshot = await source.recurringSnapshot();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+		} catch (error) {
+			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
+		}
+	};
+
+	/** Reads again without hiding the page. A failure keeps what is on screen and says so by returning false. */
+	const refresh = async (): Promise<boolean> => {
+		try {
+			const snapshot = await source.recurringSnapshot();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+			return true;
+		} catch {
+			staleList.value = true;
+			return false;
+		}
+	};
+
+	const setFilter = (value: string): void => {
+		filter.value = value;
+	};
+
+	const setShowEnded = (value: boolean): void => {
+		showEnded.value = value;
+	};
+
+	const closeForm = (): void => {
+		batch(() => {
+			editing.value = undefined;
+			errors.value = {};
+		});
+	};
+
+	/** While a save, an end or a removal is in flight the form and the rows stay as they are: the answer lands on what was sent. */
+	const inFlight = (): boolean =>
+		saving.value || removing.value !== undefined || endingNow.value !== undefined;
+
+	const openAdd = (): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "new" };
+			form.value = blankValues(snapshot.today);
+			errors.value = {};
+			notice.value = undefined;
+		});
+		moveFocus("field:name");
+	};
+
+	const openEdit = (id: string): void => {
+		const snapshot = snapshotOf();
+		const row = snapshot?.items.find((i) => i.id === id);
+		if (snapshot === undefined || row === undefined || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "edit", id, basis: recurringBasis(row) };
+			form.value = valuesOf(recurringFormFor(row, snapshot.today));
+			errors.value = {};
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			ending.value = undefined;
+		});
+		moveFocus("field:name");
+	};
+
+	/** Cancel: the form closes and focus goes back to the button that opened it. */
+	const cancel = (): void => {
+		const mode = editing.value;
+		if (mode === undefined || inFlight()) return;
+		closeForm();
+		moveFocus(mode.kind === "new" ? "add" : `edit:${mode.id}`);
+	};
+
+	const setField = <K extends keyof RecurringFormValues>(field: K, value: RecurringFormValues[K]): void => {
+		if (inFlight()) return;
+		batch(() => {
+			form.value = { ...form.value, [field]: value };
+			// A mistake is cleared as soon as the field is touched; the form is checked again at the next save.
+			const names: readonly RecurringFormField[] = fieldsFor(field);
+			if (names.some((n) => errors.value[n] !== undefined)) {
+				errors.value = Object.fromEntries(
+					Object.entries(errors.value).filter(([name]) => !names.some((n) => n === name)),
+				);
+			}
+		});
+	};
+
+	/** The request id for this exact write: the same press sent again reuses it; any change to what is sent makes a new one. */
+	const requestIdFor = (key: string): string => {
+		const known = requestIds.get(key);
+		if (known !== undefined) return known;
+		const made = makeRequestId();
+		requestIds.set(key, made);
+		return made;
+	};
+
+	/** Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go. */
+	const forgetOthers = (prefix: string, keep: string): void => {
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith(prefix) && known !== keep) requestIds.delete(known);
+	};
+
+	const save = async (): Promise<void> => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode === undefined || saving.value) return;
+		const checked = recurringFormCheck(snapshot, inputOf());
+		if (!checked.ok) {
+			batch(() => {
+				errors.value = checked.errors;
+				notice.value = undefined;
+			});
+			moveFocus(`field:${checked.first}`);
+			return;
+		}
+		const key = `save|${JSON.stringify(checked.request)}`;
+		forgetOthers("save|", key);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			errors.value = {};
+			saving.value = true;
+			notice.value = { kind: "working", title: W.workingSave, lines: [] };
+		});
+		try {
+			const result = await source.saveRecurring({ ...checked.request, requestId });
+			// The press was answered (saved, refused, stale or gone): the next press is a new one.
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "saved") {
+				const lines =
+					result.change === "created"
+						? [W.savedCreated(dayWithYear(checked.request.schedule.start))]
+						: result.change === "edited"
+							? [W.savedEdited]
+							: result.change === "changed" && result.endedOn !== undefined
+								? [W.savedChanged(dayWithYear(result.endedOn))]
+								: [W.savedSame];
+				batch(() => {
+					closeForm();
+					notice.value = {
+						kind: "saved",
+						title: W.saved(checked.request.name),
+						lines: [...lines, ...checked.warnings],
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					errors.value = result.errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
+				});
+				moveFocus(`field:${result.first}`);
+			} else {
+				batch(() => {
+					closeForm();
+					notice.value =
+						result.kind === "stale"
+							? { kind: "stale", title: W.staleNoticeTitle, lines: [result.message] }
+							: { kind: "gone", title: W.goneTitle, lines: [result.message] };
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
+			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	/** Opens the End box on an item, with the day it already ends on, or today. */
+	const openEnd = (id: string): void => {
+		const snapshot = snapshotOf();
+		const row = snapshot?.items.find((i) => i.id === id);
+		if (snapshot === undefined || row === undefined || inFlight()) return;
+		batch(() => {
+			ending.value = { id, on: row.schedule.end ?? snapshot.today };
+			confirmingRemove.value = undefined;
+			notice.value = undefined;
+		});
+		moveFocus(`endday:${id}`);
+	};
+
+	const setEndDay = (value: string): void => {
+		const box = ending.value;
+		if (box === undefined || endingNow.value !== undefined) return;
+		ending.value = { ...box, on: value };
+	};
+
+	const cancelEnd = (): void => {
+		const box = ending.value;
+		if (box === undefined || endingNow.value !== undefined) return;
+		ending.value = undefined;
+		moveFocus(`end:${box.id}`);
+	};
+
+	/** Sends an end (a day) or a clear (`null`) for the item the End box is open on, once its check has passed. */
+	const sendEnd = async (checked: RecurringEndCheck | undefined, on: IsoDate | null): Promise<void> => {
+		const snapshot = snapshotOf();
+		const box = ending.value;
+		if (
+			snapshot === undefined ||
+			box === undefined ||
+			checked === undefined ||
+			endingNow.value !== undefined
+		) {
+			return;
+		}
+		const item = snapshot.items.find((i) => i.id === box.id);
+		if (item === undefined) return;
+		if (!checked.ok && checked.kind === "refused") {
+			// The words are already on screen beside the day (or the button): put focus there.
+			moveFocus(`endday:${box.id}`);
+			return;
+		}
+		const basis = recurringBasis(item);
+		const key = `end|${box.id}|${on ?? "none"}`;
+		forgetOthers("end|", key);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			endingNow.value = box.id;
+			notice.value = { kind: "working", title: W.endWorking, lines: [] };
+		});
+		try {
+			const result = await source.endRecurring(box.id, requestId, basis, on);
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				ending.value = undefined;
+				if (result.kind === "ended") {
+					const said = result.on === null ? undefined : dayWithYear(result.on);
+					notice.value = {
+						kind: "saved",
+						title:
+							said === undefined
+								? result.same
+									? W.clearedSame(item.name)
+									: W.cleared(item.name)
+								: result.same
+									? W.endedSame(item.name, said)
+									: W.ended(item.name, said),
+						lines: checked.ok ? checked.warnings : [],
+					};
+				} else if (result.kind === "stale") {
+					notice.value = { kind: "stale", title: W.staleNoticeTitle, lines: [result.message] };
+				} else if (result.kind === "gone") {
+					notice.value = { kind: "gone", title: W.goneTitle, lines: [result.message] };
+				} else {
+					notice.value = { kind: "refused", title: W.endRefusedTitle, lines: [result.message] };
+				}
+			});
+			moveFocus("status");
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			endingNow.value = undefined;
+		}
+	};
+
+	const confirmEnd = async (): Promise<void> => {
+		const box = ending.value;
+		if (box === undefined) return;
+		const text = box.on.trim();
+		await sendEnd(endCheck(), isIsoDate(text) ? parseIsoDate(text) : null);
+	};
+
+	/** "No end": clears the item's last day. */
+	const clearEnd = async (): Promise<void> => {
+		await sendEnd(clearCheck(), null);
+	};
+
+	/** The first press asks; "Yes, remove it" goes through. */
+	const askRemove = (id: string): void => {
+		if (snapshotOf() === undefined || inFlight()) return;
+		batch(() => {
+			confirmingRemove.value = id;
+			ending.value = undefined;
+		});
+		moveFocus(`keep:${id}`);
+	};
+
+	const cancelRemove = (id: string): void => {
+		confirmingRemove.value = undefined;
+		// The question's buttons are gone: the Remove button that asked is the place to be.
+		moveFocus(`remove:${id}`);
+	};
+
+	const remove = async (id: string): Promise<void> => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || removing.value !== undefined) return;
+		const item = snapshot.items.find((i) => i.id === id);
+		if (item === undefined) return;
+		const key = `remove|${id}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			confirmingRemove.value = undefined;
+			removing.value = id;
+			notice.value = { kind: "working", title: W.removing, lines: [] };
+		});
+		try {
+			const result = await source.removeRecurring(id, requestId, recurringBasis(item));
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				const open = editing.value;
+				if (open?.kind === "edit" && open.id === id) closeForm();
+				notice.value =
+					result.kind === "removed"
+						? { kind: "removed", title: W.removed(item.name), lines: [W.removedBody] }
+						: result.kind === "stale"
+							? { kind: "stale", title: W.staleNoticeTitle, lines: [result.message] }
+							: { kind: "gone", title: W.goneTitle, lines: [result.message] };
+			});
+			moveFocus("status");
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			batch(() => {
+				notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			});
+			// Nothing changed and the row is still listed; the question's buttons are gone, so go back to Remove.
+			moveFocus(`remove:${id}`);
+		} finally {
+			removing.value = undefined;
+		}
+	};
+
+	return {
+		load,
+		filter,
+		showEnded,
+		editing,
+		form,
+		errors,
+		saving,
+		ending,
+		endingNow,
+		confirmingRemove,
+		removing,
+		notice,
+		focusTarget,
+		staleList,
+		page,
+		check,
+		warnings,
+		plan,
+		preview,
+		endCheck,
+		clearCheck,
+		startedEdit,
+		start,
+		refresh,
+		setFilter,
+		setShowEnded,
+		openAdd,
+		openEdit,
+		cancel,
+		setField,
+		save,
+		openEnd,
+		setEndDay,
+		cancelEnd,
+		confirmEnd,
+		clearEnd,
+		askRemove,
+		cancelRemove,
+		remove,
+	};
+}
+
+export type RecurringController = ReturnType<typeof createRecurringController>;
+
+/** The form's values: everything but the row's identity. */
+function valuesOf(input: RecurringFormInput): RecurringFormValues {
+	return {
+		name: input.name,
+		direction: input.direction,
+		amount: input.amount,
+		kind: input.kind,
+		paycheck: input.paycheck,
+		unit: input.unit,
+		every: input.every,
+		weekday: input.weekday,
+		day: input.day,
+		shift: input.shift,
+		start: input.start,
+		effective: input.effective,
+		end: input.end,
+	};
+}
+
+/** A blank form for a new item, as the values the page holds. */
+function blankValues(today: ReturnType<typeof parseIsoDate>): RecurringFormValues {
+	return valuesOf(recurringBlankForm(today));
+}
+
+/** The form fields a typed value can clear a mistake from (the amount and its direction share one error, for instance). */
+function fieldsFor(field: keyof RecurringFormValues): readonly RecurringFormField[] {
+	switch (field) {
+		case "direction":
+		case "amount":
+			return ["amount"];
+		case "unit":
+			return ["unit", "weekday", "day"];
+		default:
+			return [field];
+	}
+}

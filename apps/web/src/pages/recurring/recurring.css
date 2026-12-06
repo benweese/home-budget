@@ -1,0 +1,269 @@
+/* The Recurring items page (admin). One column in reading order on a phone; the form and "when it falls" sit side by side from 64rem.
+   Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.rec {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.rec > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.rci-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 64rem;
+}
+.rci-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.rci-intro,
+.rci-muted {
+	color: var(--hb-color-text-muted);
+}
+.rci-muted {
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.rci-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.rci-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.rci-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* Cards */
+.rci-list-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.rci-list-card > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.rci-count {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	font-weight: 700;
+}
+.rci-problem-count {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+}
+.rci-toolbar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-items: start;
+}
+.rci-toolbar .hb-field {
+	min-width: 0;
+}
+.rci-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+@media (min-width: 40rem) {
+	.rci-toolbar {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+}
+
+/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
+.rci-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.rci-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	min-width: 0;
+}
+.rci-row > * {
+	margin: 0;
+	min-width: 0;
+}
+.rci-row-title {
+	overflow-wrap: anywhere;
+}
+/* A row that has ended reads quieter, and says so in words too (never by colour alone). */
+.rci-row-ended .rci-row-title {
+	color: var(--hb-color-text-muted);
+}
+.rci-plan {
+	margin: 0;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border: 2px solid var(--hb-color-border);
+	overflow-wrap: anywhere;
+}
+.rci-plan-title {
+	font-weight: 700;
+}
+.rci-facts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1) var(--hb-space-4);
+	margin: 0;
+}
+.rci-facts > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.rci-facts dt {
+	color: var(--hb-color-text-muted);
+}
+.rci-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.rci-facts {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.rci-problems {
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.rci-problems-title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+	margin: 0;
+	font-weight: 700;
+}
+.rci-problems ul {
+	margin: var(--hb-space-1) 0 0;
+	padding-inline-start: var(--hb-space-4);
+}
+.rci-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.rci-confirm > * {
+	margin: 0;
+}
+.rci-empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.rci-empty > * {
+	margin: 0;
+}
+
+/* The form, and the preview of the next days */
+.rci-editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
+	min-width: 0;
+}
+@media (min-width: 64rem) {
+	.rci-editor {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+}
+.rci-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+}
+.rci-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.rci-form > div[data-rci-focus],
+.rci-form .hb-field {
+	width: 100%;
+}
+.rci-preview {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+	min-width: 0;
+}
+.rci-preview > * {
+	margin: 0;
+	min-width: 0;
+}
+.rci-preview-summary {
+	font-weight: 700;
+}
+.rci-preview-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.rci-preview-line {
+	display: grid;
+	gap: var(--hb-space-1);
+	padding-block-end: var(--hb-space-2);
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.rci-preview-line > * {
+	margin: 0;
+}
+.rci-amount {
+	font-variant-numeric: tabular-nums;
+	/* At the largest text a money amount may drop under the day, but is never cut off or pushed past the edge. */
+	overflow-wrap: anywhere;
+}
+.rci-preview-day {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+	font-weight: 700;
+}

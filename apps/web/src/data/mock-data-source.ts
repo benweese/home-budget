@@ -115,6 +115,7 @@ import {
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
+import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
@@ -141,6 +142,8 @@ export interface MockDataSource extends DataSource {
 	reconcileWrites(): readonly MockReconcileWrite[];
 	/** The aliases the Aliases page removed (archived, not deleted), oldest first. */
 	archivedAliases: MockAliases["archivedAliases"];
+	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
+	archivedRecurring: MockRecurring["archivedRecurring"];
 	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
 	aliasEntries: MockAliases["aliasEntries"];
 	changeAliasEntryMeanwhile: MockAliases["changeAliasEntryMeanwhile"];
@@ -907,6 +910,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		},
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined)),
 		...createMockSettings(
 			role,
 			options.settings,
