@@ -303,6 +303,9 @@ describe("a member cannot do the admin's fix", () => {
 		expect(res.ok).toBe(true);
 		expect(await row()).toMatchObject({ neededNote: true, confirmed: true });
 		expect(JSON.parse((await lines())[0]?.after ?? "{}")).toMatchObject({ envelope: "shopping" });
+		// A member's save is logged as the ordinary change it is, not as the admin's "fixed" (MR-141).
+		const memberLine: unknown = JSON.parse((await lines())[0]?.after ?? "{}");
+		expect(memberLine).toMatchObject({ what: LEDGER_AUDIT_NOTES.private });
 	});
 
 	test("a Member cannot open anyone's line through the admin's lock routes either", async () => {
