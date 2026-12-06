@@ -32,7 +32,7 @@ history and is never touched.
 2. **The index.** A "Jump to" list of links at the top on a phone; from 56rem the same links are a column down the left. A link opens
    its fold and puts focus on its title.
 3. **Find a setting.** One labelled field above the sections. It looks at the name, what the setting does, its value now and what
-   the app does while it has none, and says "Showing n of 22". It never hides a required setting with no value or the row a form is
+   the app does while it has none, and says "Showing n of 23". It never hides a required setting with no value or the row a form is
    open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the field).
 4. **Each setting** is a summary list: the name, **Now** (the value and since when), what the app does meanwhile (an optional key with
    no value), and **Starting later**: a "Starts Sun, Dec 20, 2026: $600.00" badge for each change that waits, with its Edit and
