@@ -50,6 +50,7 @@ describe("dayRows", () => {
 			yMinCents: 0,
 			yMaxCents: 1_000,
 			summary: "",
+			stats: [],
 		};
 		expect(dayRows(chart).map((r) => r.notes)).toEqual([
 			["Payday +$50.00 (2 checks)", "Under the cushion"],

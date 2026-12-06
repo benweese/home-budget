@@ -106,6 +106,75 @@ export function placeProps(
 	};
 }
 
+/** The slice of a pointer event the handle below needs (the real `PointerEvent` fits, with its `currentTarget` taken from it). */
+export interface PointerLike {
+	readonly pointerId: number;
+	readonly pointerType: string;
+	readonly button: number;
+	readonly clientX: number;
+	readonly clientY: number;
+	readonly currentTarget: {
+		setPointerCapture(pointerId: number): void;
+		hasPointerCapture(pointerId: number): boolean;
+		releasePointerCapture(pointerId: number): void;
+	};
+}
+
+export interface PointerHandleProps {
+	readonly onPointerDown: (event: PointerLike) => void;
+	readonly onPointerMove: (event: PointerLike) => void;
+	readonly onPointerUp: (event: PointerLike) => void;
+	readonly onPointerCancel: (event: PointerLike) => void;
+}
+
+/**
+ * The attributes for a handle that is dragged with a pointer: a finger, a pen or a mouse. HTML5 drag and drop (above) is
+ * unreliable on a phone; this follows the pointer itself, so a 44px grip works where the browser would not start a drag. Put
+ * `touch-action: none` on the handle, or the page scrolls instead.
+ *
+ * `placeAt` says which place the pointer is over (an id, or none; asked on every move, so it is the page's own hit test), and
+ * `accepts` whether the held thing may land there. Letting go over an accepted place calls `onDrop`; anywhere else, or a
+ * cancelled pointer, drops nothing. Like the HTML5 pair, this is only a shortcut: the page owes the same move by key.
+ */
+export function pointerHandleProps(
+	state: DragState,
+	id: string,
+	enabled: boolean,
+	placeAt: (x: number, y: number) => string | undefined,
+	accepts: (heldId: string, placeId: string) => boolean,
+	onDrop: (heldId: string, placeId: string) => void,
+): PointerHandleProps {
+	const release = (event: PointerLike): void => {
+		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+		state.dragging.value = undefined;
+		state.over.value = undefined;
+	};
+	return {
+		onPointerDown: (event) => {
+			// Only the main button of a mouse; a finger or a pen always.
+			if (!enabled || (event.pointerType === "mouse" && event.button !== 0)) return;
+			event.currentTarget.setPointerCapture(event.pointerId);
+			state.dragging.value = id;
+		},
+		onPointerMove: (event) => {
+			if (state.dragging.value !== id) return;
+			const place = placeAt(event.clientX, event.clientY);
+			state.over.value = place !== undefined && place !== id && accepts(id, place) ? place : undefined;
+		},
+		onPointerUp: (event) => {
+			if (state.dragging.value !== id) return;
+			const place = state.over.value;
+			release(event);
+			if (place !== undefined) onDrop(id, place);
+		},
+		onPointerCancel: (event) => {
+			if (state.dragging.value === id) release(event);
+		},
+	};
+}
+
 /**
  * Which way a key press asks to move: Shift and the left arrow is back (-1), Shift and the right arrow forward (1). For
  * things laid out in a column (`vertical`) it is the up arrow for back and the down arrow for forward.

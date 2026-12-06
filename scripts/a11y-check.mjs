@@ -6,6 +6,12 @@
 // Content-Security-Policy violations (console or securitypolicyviolation events). Then: base styles (the root
 // falls back to 16px and the self-hosted font loads), every page at the largest text size (310% root, iPhone
 // width: no sideways scroll, nothing cut off), and forced colours.
+//
+// Speed (the app has ~200 page states): `site.concurrency` page states are checked at once, each in its own page of
+// a shared context, and their lines are printed in the same order a sequential run prints them. A11Y_SHARD=n/m
+// (scripts/a11y-shard-lib.ts) checks only every m-th page, forced-colours page and interaction, so a CI matrix can split
+// the run: each is in exactly one shard, with all of its checks (both widths, largest text, forced colours).
+// A11Y_TIMING=1 prints how long each kind of check took and the slowest axe scans.
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
 import { parseShard, pickShard } from "./a11y-shard-lib.ts";
@@ -31,6 +37,7 @@ const VIEWPORTS = [
  * @property {boolean} [bestPractice] also run axe's best-practice rules (landmark-unique, region, heading-order...)
  * @property {boolean} [requireCsp] fail if the page response has no Content-Security-Policy header
  * @property {Interaction[]} [interactions] states reached by using a page (typing, pressing), each checked like a page
+ * @property {number} [concurrency] page states checked at once (default 1)
  */
 
 /**
@@ -58,14 +65,20 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 	const browser = await chromium.launch();
 	let failures = 0;
 	let checks = 0;
+	const timing = Boolean(process.env.A11Y_TIMING);
+	/** @type {Map<string, number>} busy seconds by kind of check */
+	const busy = new Map();
+	/** @type {[string, number, number][]} */
+	const scans = [];
 	const url = (p) => `${site.origin}${site.base}${p}`;
 
-	function extra(where, problems) {
+	/** Adds one check to the output lines `out`. */
+	function extra(out, where, problems) {
 		checks++;
-		if (problems.length === 0) return console.log(`✓ ${where}`);
+		if (problems.length === 0) return out.push(`✓ ${where}`);
 		failures++;
-		console.log(`✗ ${where}`);
-		for (const p of problems.slice(0, 5)) console.log(`    ${p}`);
+		out.push(`✗ ${where}`);
+		for (const p of problems.slice(0, 5)) out.push(`    ${p}`);
 	}
 
 	/** Opens a page, collecting CSP violations from the console and securitypolicyviolation events. */
@@ -112,8 +125,9 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		);
 	}
 
-	async function report(where, page, skipRules = []) {
+	async function report(out, where, page, skipRules = []) {
 		checks++;
+		const started = Date.now();
 		const scan = (narrow) => {
 			const axe = new AxeBuilder({ page })
 				.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
@@ -138,97 +152,25 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		];
 		for (const sel of heavy) results.push(await scan((axe) => axe.include([sel])));
 		const violations = results.flatMap((r) => r.violations);
+		if (timing)
+			scans.push([
+				where,
+				Date.now() - started,
+				await page.evaluate(() => document.getElementsByTagName("*").length),
+			]);
 		const small = await smallTargets(page);
-		if (violations.length === 0 && small.length === 0) return console.log(`✓ ${where}`);
+		if (violations.length === 0 && small.length === 0) return out.push(`✓ ${where}`);
 		for (const v of violations) {
 			failures++;
-			console.log(`✗ ${where}: ${v.id} (${v.impact}) — ${v.help}`);
+			out.push(`✗ ${where}: ${v.id} (${v.impact}) — ${v.help}`);
 			for (const n of v.nodes.slice(0, 3))
-				console.log(`    ${n.target.join(" ")}: ${n.failureSummary?.split("\n")[1]?.trim() ?? ""}`);
+				out.push(`    ${n.target.join(" ")}: ${n.failureSummary?.split("\n")[1]?.trim() ?? ""}`);
 		}
 		if (small.length) {
 			failures++;
-			console.log(`✗ ${where}: ${small.length} target(s) under 44×44px`);
-			for (const t of process.env.A11Y_ALL ? small : small.slice(0, 5)) console.log(`    ${t}`);
+			out.push(`✗ ${where}: ${small.length} target(s) under 44×44px`);
+			for (const t of process.env.A11Y_ALL ? small : small.slice(0, 5)) out.push(`    ${t}`);
 		}
-	}
-
-	// Every page at both widths: axe + 44px targets + no CSP violations (+ the CSP header itself, if required).
-	for (const vp of VIEWPORTS) {
-		const context = await browser.newContext({
-			colorScheme: "dark",
-			viewport: vp.viewport,
-			isMobile: vp.isMobile ?? false,
-			hasTouch: vp.hasTouch ?? false,
-		});
-		for (const p of site.pages) {
-			const where = `[${vp.name}] ${site.base}${p}`;
-			const { page, response, csp } = await open(context, p);
-			if (!response || !response.ok()) {
-				extra(where, [`HTTP ${response?.status() ?? "no response"}`]);
-				await page.close();
-				continue;
-			}
-			await report(where, page);
-			const cspProblems = [...csp];
-			if (site.requireCsp && !response.headers()["content-security-policy"])
-				cspProblems.unshift("no Content-Security-Policy header on the page");
-			extra(`${where} CSP`, cspProblems);
-			await page.close();
-		}
-		await context.close();
-	}
-
-	// States reached by using a page (an answer, an error, a confirmation): axe + 44px targets + CSP at both widths.
-	for (const vp of VIEWPORTS) {
-		const context = await browser.newContext({
-			colorScheme: "dark",
-			viewport: vp.viewport,
-			isMobile: vp.isMobile ?? false,
-			hasTouch: vp.hasTouch ?? false,
-		});
-		for (const i of site.interactions ?? []) {
-			const where = `[${vp.name}] ${i.name}`;
-			const { page, csp } = await open(context, i.path);
-			try {
-				await i.run(page);
-			} catch (error) {
-				extra(where, [
-					`couldn't reach this state: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
-				]);
-				await page.close();
-				continue;
-			}
-			await report(where, page, i.skipRules ?? []);
-			const afterCsp = await page.evaluate(() => window.__cspViolations ?? []);
-			extra(`${where} CSP`, [...new Set([...csp, ...afterCsp])]);
-			await page.close();
-		}
-		await context.close();
-	}
-
-	// Base styles in Chromium: -apple-system-body is Safari-only, so the root must fall back to 16px, and the
-	// self-hosted font must load and be used.
-	{
-		const context = await browser.newContext({ colorScheme: "dark" });
-		const { page } = await open(context, site.pages[0] ?? "");
-		await page.evaluate(() => document.fonts.ready);
-		const base = await page.evaluate(() => ({
-			rootSize: getComputedStyle(document.documentElement).fontSize,
-			fontLoaded: document.fonts.check('16px "Atkinson Hyperlegible Next Variable"'),
-			family: getComputedStyle(document.body).fontFamily,
-		}));
-		extra(
-			"[chromium] root font-size falls back to 16px",
-			base.rootSize === "16px" ? [] : [`root font-size is ${base.rootSize}`],
-		);
-		extra(
-			"[chromium] Atkinson Hyperlegible Next is loaded and used",
-			base.fontLoaded && base.family.includes("Atkinson Hyperlegible Next")
-				? []
-				: [`loaded=${base.fontLoaded}, body font-family=${base.family}`],
-		);
-		await context.close();
 	}
 
 	/** Problems at the largest text size: sideways scroll, cut-off text, clipped chrome. Sets the size on the page. */
@@ -282,32 +224,6 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		);
 	}
 
-	// Largest text: root font at 310% (about iOS's biggest Accessibility size) at iPhone width.
-	{
-		const context = await browser.newContext({
-			colorScheme: "dark",
-			viewport: { width: 390, height: 844 },
-			isMobile: true,
-			hasTouch: true,
-		});
-		for (const p of site.pages) {
-			const { page } = await open(context, p);
-			extra(`[largest text] ${site.base}${p}`, await largestProblems(page));
-			await page.close();
-		}
-		for (const i of site.interactions ?? []) {
-			const { page } = await open(context, i.path);
-			try {
-				await i.run(page);
-				extra(`[largest text] ${i.name}`, await largestProblems(page));
-			} catch (error) {
-				extra(`[largest text] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
-			}
-			await page.close();
-		}
-		await context.close();
-	}
-
 	/** SVG text a reader can't see in forced colours: its outline painted over its letters, or outline and letters one colour. */
 	async function forcedTextProblems(page) {
 		return page.evaluate(() => {
@@ -326,64 +242,185 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		});
 	}
 
-	// Forced colours (Windows High Contrast and similar).
-	{
-		const context = await browser.newContext({
-			forcedColors: "active",
-			viewport: { width: 1280, height: 900 },
+	const contextFor = (vp) =>
+		browser.newContext({
+			colorScheme: "dark",
+			viewport: vp.viewport,
+			isMobile: vp.isMobile ?? false,
+			hasTouch: vp.hasTouch ?? false,
 		});
-		for (const p of site.forcedPages) {
-			const { page } = await open(context, p);
-			// axe's color-contrast rule reads the author colours, not the forced system palette Chromium actually
-			// draws (e.g. LinkText on Canvas), so it reports false failures here. In forced colours the system sets
-			// contrast; every other rule still runs.
-			await report(`[forced colours] ${site.base}${p}`, page, ["color-contrast"]);
-			extra(`[forced colours] ${site.base}${p} svg text`, await forcedTextProblems(page));
+	const contexts = {
+		desktop: await contextFor(VIEWPORTS[0]),
+		iphone: await contextFor(VIEWPORTS[1]),
+		// Largest text: root font at 310% (about iOS's biggest Accessibility size) at iPhone width.
+		largest: await contextFor({ ...VIEWPORTS[1] }),
+		// Forced colours (Windows High Contrast and similar).
+		forced: await browser.newContext({ forcedColors: "active", viewport: { width: 1280, height: 900 } }),
+	};
+
+	/** The work, in the order its lines are printed: a task fills `out` and may close its own page. */
+	const tasks = [];
+	/** `label` names the task if it crashes; `out` is filled when it is done. */
+	const task = (kind, label, run) => tasks.push({ kind, label, run, out: undefined });
+	const { interactions = [], pages, forcedPages } = site;
+
+	/** Opens an interaction's page and gets it to its state; says why when it can't. */
+	async function reach(out, where, context, i) {
+		const { page, csp } = await open(context, i.path);
+		try {
+			await i.run(page);
+		} catch (error) {
+			extra(out, where, [`couldn't reach this state: ${firstLine(error)}`]);
 			await page.close();
+			return undefined;
 		}
-		await context.close();
+		return { page, csp };
 	}
 
-	{
-		const forced = (site.interactions ?? []).filter((i) => i.forced);
-		const context = await browser.newContext({
-			forcedColors: "active",
-			viewport: { width: 1280, height: 900 },
-		});
-		for (const i of forced) {
-			const { page } = await open(context, i.path);
-			try {
-				await i.run(page);
-				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
-				extra(`[forced colours] ${i.name} svg text`, await forcedTextProblems(page));
-			} catch (error) {
-				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
-			}
-			await page.close();
-		}
-		await context.close();
-	}
+	// Every page at both widths: axe + 44px targets + no CSP violations (+ the CSP header itself, if required).
+	for (const vp of VIEWPORTS)
+		for (const p of pages)
+			task("pages", `[${vp.name}] ${site.base}${p}`, async (out) => {
+				const where = `[${vp.name}] ${site.base}${p}`;
+				const { page, response, csp } = await open(contexts[vp.name], p);
+				try {
+					if (!response || !response.ok())
+						return extra(out, where, [`HTTP ${response?.status() ?? "no response"}`]);
+					await report(out, where, page);
+					const cspProblems = [...csp];
+					if (site.requireCsp && !response.headers()["content-security-policy"])
+						cspProblems.unshift("no Content-Security-Policy header on the page");
+					extra(out, `${where} CSP`, cspProblems);
+				} finally {
+					await page.close();
+				}
+			});
 
-	{
-		const forced = (site.interactions ?? []).filter((i) => i.forced);
-		const context = await browser.newContext({
-			forcedColors: "active",
-			viewport: { width: 1280, height: 900 },
-		});
-		for (const i of forced) {
-			const { page } = await open(context, i.path);
-			try {
-				await i.run(page);
-				await report(`[forced colours] ${i.name}`, page, ["color-contrast"]);
-			} catch (error) {
-				extra(`[forced colours] ${i.name}`, [`couldn't reach this state: ${firstLine(error)}`]);
-			}
-			await page.close();
-		}
+	// States reached by using a page (an answer, an error, a confirmation): axe + 44px targets + CSP at both widths.
+	for (const vp of VIEWPORTS)
+		for (const i of interactions)
+			task("interactions", `[${vp.name}] ${i.name}`, async (out) => {
+				const where = `[${vp.name}] ${i.name}`;
+				const reached = await reach(out, where, contexts[vp.name], i);
+				if (!reached) return;
+				try {
+					await report(out, where, reached.page, i.skipRules ?? []);
+					const afterCsp = await reached.page.evaluate(() => window.__cspViolations ?? []);
+					extra(out, `${where} CSP`, [...new Set([...reached.csp, ...afterCsp])]);
+				} finally {
+					await reached.page.close();
+				}
+			});
+
+	// Base styles in Chromium: -apple-system-body is Safari-only, so the root must fall back to 16px, and the
+	// self-hosted font must load and be used. Every shard runs it (it is a few seconds).
+	task("base styles", "base styles", async (out) => {
+		const context = await browser.newContext({ colorScheme: "dark" });
+		const { page } = await open(context, site.pages[0] ?? "");
+		await page.evaluate(() => document.fonts.ready);
+		const base = await page.evaluate(() => ({
+			rootSize: getComputedStyle(document.documentElement).fontSize,
+			fontLoaded: document.fonts.check('16px "Atkinson Hyperlegible Next Variable"'),
+			family: getComputedStyle(document.body).fontFamily,
+		}));
+		extra(
+			out,
+			"[chromium] root font-size falls back to 16px",
+			base.rootSize === "16px" ? [] : [`root font-size is ${base.rootSize}`],
+		);
+		extra(
+			out,
+			"[chromium] Atkinson Hyperlegible Next is loaded and used",
+			base.fontLoaded && base.family.includes("Atkinson Hyperlegible Next")
+				? []
+				: [`loaded=${base.fontLoaded}, body font-family=${base.family}`],
+		);
 		await context.close();
+	});
+
+	// Largest text at iPhone width: every page, then every interaction.
+	for (const p of pages)
+		task("largest text", `[largest text] ${site.base}${p}`, async (out) => {
+			const { page } = await open(contexts.largest, p);
+			try {
+				extra(out, `[largest text] ${site.base}${p}`, await largestProblems(page));
+			} finally {
+				await page.close();
+			}
+		});
+	for (const i of interactions)
+		task("largest text", `[largest text] ${i.name}`, async (out) => {
+			const where = `[largest text] ${i.name}`;
+			const reached = await reach(out, where, contexts.largest, i);
+			if (!reached) return;
+			try {
+				extra(out, where, await largestProblems(reached.page));
+			} finally {
+				await reached.page.close();
+			}
+		});
+
+	for (const p of forcedPages)
+		task("forced colours", `[forced colours] ${site.base}${p}`, async (out) => {
+			const { page } = await open(contexts.forced, p);
+			try {
+				// axe's color-contrast rule reads the author colours, not the forced system palette Chromium actually
+				// draws (e.g. LinkText on Canvas), so it reports false failures here. In forced colours the system sets
+				// contrast; every other rule still runs.
+				await report(out, `[forced colours] ${site.base}${p}`, page, ["color-contrast"]);
+				extra(out, `[forced colours] ${site.base}${p} svg text`, await forcedTextProblems(page));
+			} finally {
+				await page.close();
+			}
+		});
+	for (const i of interactions.filter((i) => i.forced))
+		task("forced colours", `[forced colours] ${i.name}`, async (out) => {
+			const where = `[forced colours] ${i.name}`;
+			const reached = await reach(out, where, contexts.forced, i);
+			if (!reached) return;
+			try {
+				await report(out, where, reached.page, ["color-contrast"]);
+				extra(out, `${where} svg text`, await forcedTextProblems(reached.page));
+			} finally {
+				await reached.page.close();
+			}
+		});
+
+	// Run them `concurrency` at a time; print each task's lines in task order as soon as everything before it is done.
+	let printed = 0;
+	const flush = () => {
+		for (let t = tasks.at(printed); t?.out !== undefined; t = tasks.at(printed)) {
+			for (const line of t.out) console.log(line);
+			printed++;
+		}
+	};
+	const queue = tasks.values();
+	async function worker() {
+		for (const t of queue) {
+			const out = [];
+			const started = Date.now();
+			try {
+				await t.run(out);
+			} catch (error) {
+				failures++;
+				checks++;
+				out.push(`✗ ${t.label}: the check itself failed: ${firstLine(error)}`);
+			}
+			busy.set(t.kind, (busy.get(t.kind) ?? 0) + Date.now() - started);
+			t.out = out;
+			flush();
+		}
 	}
+	await Promise.all(Array.from({ length: Math.max(1, site.concurrency ?? 1) }, worker));
 
 	await browser.close();
+	if (timing) {
+		console.log("\nTime spent by kind of check, added up over every page state (s):");
+		for (const [kind, ms] of busy) console.log(`  ${(ms / 1000).toFixed(1).padStart(7)}  ${kind}`);
+		console.log("Slowest axe scans (s, DOM nodes):");
+		for (const [where, ms, nodes] of scans.sort((a, b) => b[1] - a[1]).slice(0, 12))
+			console.log(`  ${(ms / 1000).toFixed(1).padStart(7)}  ${String(nodes).padStart(6)}  ${where}`);
+	}
 	return { failures, checks };
 }
 

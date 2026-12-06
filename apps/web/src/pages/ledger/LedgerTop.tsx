@@ -4,11 +4,13 @@ import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
+import { lowestLine } from "./lowest-line.ts";
 
 /** "Checking today": the forecast's end-of-day balance with words and an icon, the lowest day ahead, the Updated line. */
 export function CheckingCard({ view }: { view: LedgerView }) {
 	const { header } = view;
 	const tone = header.checking.tone;
+	const lowest = lowestLine(header.lowest.text);
 	return (
 		<div class="card ledger-checking">
 			<p class="ledger-label" aria-hidden="true">
@@ -22,7 +24,11 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 				<Icon name={header.checking.icon} />
 				{header.statusText}
 			</p>
-			<p class="ledger-small">{header.lowest.text}</p>
+			<p class="ledger-small ledger-lowest">
+				<span class="ledger-lowest-label">{lowest.label}</span>{" "}
+				<span class="ledger-lowest-part ledger-lowest-amount">{lowest.amount}</span>{" "}
+				<span class="ledger-lowest-part ledger-lowest-day">{lowest.day}</span>
+			</p>
 			<p class="ledger-small ledger-muted">{header.updatedText}</p>
 		</div>
 	);

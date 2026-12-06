@@ -23,6 +23,7 @@ function chartOf(balances: readonly number[], cushionCents = 50_000): BalanceCha
 		yMinCents: Math.min(...all) - pad,
 		yMaxCents: Math.max(...all) + pad,
 		summary: "",
+		stats: [],
 	};
 }
 

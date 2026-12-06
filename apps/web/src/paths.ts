@@ -21,3 +21,11 @@ export const PATHS = {
 	/** A developer page: in the routes table, but never linked to from the app. */
 	gallery: "/gallery",
 } as const;
+
+/** The route that shows one envelope's charges: `/envelopes/:id`. Reached by a link from an envelope, never from the menu. */
+export const ENVELOPE_CHARGES_ROUTE = "/envelopes/:id";
+
+/** The address of one envelope's charges: `/envelopes/groceries`. The id is encoded (an id is opaque, so anything goes). */
+export function envelopeChargesPath(id: string): string {
+	return `${PATHS.envelopes}/${encodeURIComponent(id)}`;
+}

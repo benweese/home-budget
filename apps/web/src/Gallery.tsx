@@ -29,6 +29,7 @@ import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
+import { envelopeChargesStates } from "./gallery-envelope-charges.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
@@ -37,6 +38,7 @@ import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { galleryDashboard, type GalleryDashboard } from "./gallery-dashboard.ts";
+import { GALLERY_PARTS, type GalleryPartName } from "./gallery-parts.ts";
 import {
 	galleryAddUi,
 	galleryLedger,
@@ -49,7 +51,8 @@ import {
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
-import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { EditTransaction } from "./pages/ledger/EditTransaction.tsx";
 import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
 import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
@@ -59,6 +62,7 @@ import { SIMPLEFIN_REFUSAL_WORDS, type SimplefinStatus } from "@home-budget/core
 import { RecentList, type RecentListProps } from "./pages/spend/RecentlyAdded.tsx";
 import { SelectField } from "./components/SelectField.tsx";
 import { TextField } from "./components/TextField.tsx";
+import { createDragState } from "./move/drag-move.ts";
 
 const ICONS: readonly (readonly [IconName, string])[] = [
 	["check", "Okay"],
@@ -494,6 +498,14 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["removed", "Edit transaction: removed for good, with Undo"],
 ];
 
+/** The Reorder lines button and bars (made-up data: nothing is saved). */
+const LEDGER_REORDER_STATES: readonly (readonly [GalleryLedger, "off" | "on" | "failed", string])[] = [
+	["default", "off", "Reorder lines: off (one button above the days)"],
+	["default", "on", "Reorder lines: on (a handle, the place and Move up and Move down on each line)"],
+	["reordered", "on", "Reorder lines: a day in its own order (Back to the usual order is open)"],
+	["default", "failed", "Reorder lines: a move that couldn't be saved (the status line says so)"],
+];
+
 const LEDGER_NO_ACTIONS: LedgerActions = {
 	go: () => {},
 	jumpDanger: () => {},
@@ -525,6 +537,17 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		close: () => {},
 		undo: () => {},
 		dismiss: () => {},
+	},
+};
+
+const LEDGER_REORDER_ACTIONS: LedgerActions = {
+	...LEDGER_NO_ACTIONS,
+	reorder: {
+		drag: createDragState(),
+		toggle: () => {},
+		step: () => {},
+		onto: () => {},
+		reset: () => {},
 	},
 };
 
@@ -611,9 +634,14 @@ function State({ title, children }: { title: string; children: ComponentChildren
 
 /**
  * Every component in every state, on one page, so the app CI job checks them all (axe, 44px targets, CSP,
- * largest text, forced colours). Not linked from the app; noindex. Made-up sample data only.
+ * largest text, forced colours). Not linked from the app; noindex. Made-up sample data only. `part` (from
+ * `/gallery?part=<name>`, see gallery-parts.ts) shows only that part's sections: the same page in pieces the CI scan
+ * reads in parallel.
  */
-export function Gallery() {
+export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
+	const sections: readonly string[] | undefined =
+		part === undefined ? undefined : GALLERY_PARTS[part].sections;
+	const shown = (id: string) => sections === undefined || sections.includes(id);
 	const [name, setName] = useState("Weekend market");
 	const [note, setNote] = useState("");
 	const [choice, setChoice] = useState("weekly");
@@ -634,894 +662,1023 @@ export function Gallery() {
 
 	return (
 		<>
-			<h1 class="page-title">Component gallery</h1>
+			<h1 class="page-title">
+				{part === undefined ? "Component gallery" : `Component gallery: ${GALLERY_PARTS[part].title}`}
+			</h1>
 
-			<section class="card gallery-section" aria-labelledby="g-buttons">
-				<h2 id="g-buttons">Buttons</h2>
-				<div class="gallery-row">
-					<Button
-						onPress={() => {
-							setPresses((n) => n + 1);
-						}}
-					>
-						Save
-					</Button>
-					<Button variant="secondary" onPress={() => {}}>
-						Cancel
-					</Button>
-				</div>
-				<div class="gallery-row">
-					<Button onPress={() => {}} unavailableReason="Fill in a name first.">
-						Add it
-					</Button>
-				</div>
-				<div class="gallery-row">
-					<LinkButton href="sms:?&body=Hello">Text a friend</LinkButton>
-					<LinkButton href="/" variant="primary">
-						Go home
-					</LinkButton>
-				</div>
-				<p>Pressed {presses} times.</p>
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-fields">
-				<h2 id="g-fields">Fields</h2>
-				<TextField label="List name" value={name} onInput={setName} autoComplete="off" />
-				<TextField
-					label="Note"
-					hint="Optional. Shown under the entry."
-					value={note}
-					onInput={setNote}
-					autoComplete="off"
-				/>
-				<TextField label="Store" value="" onInput={() => {}} error="Type a store name." autoComplete="off" />
-				<TextField
-					label="Amount"
-					hint="Dollars and cents, like 12.50."
-					value=""
-					onInput={() => {}}
-					error="Type an amount."
-					inputMode="decimal"
-					autoComplete="off"
-				/>
-				<ChoiceField
-					legend="When?"
-					value={when}
-					onChange={setWhen}
-					options={[
-						{ value: "today", label: "Today" },
-						{ value: "pick", label: "Pick a day" },
-					]}
-				/>
-				<DateField label="Which day?" value={day} onInput={setDay} min="2026-11-05" max="2027-04-02" />
-				<DateField label="Another day" value="" onInput={() => {}} error="Pick a day." />
-				<TextField label="Short note" value="" onInput={() => {}} maxLength={20} autoComplete="off" />
-				<SelectField
-					label="How often"
-					hint="Pick the closest."
-					value={choice}
-					onChange={setChoice}
-					options={[
-						{ value: "weekly", label: "Every week" },
-						{ value: "monthly", label: "Every month" },
-						{ value: "once", label: "Just once" },
-					]}
-				/>
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-answers">
-				<h2 id="g-answers">Answer cards</h2>
-				<AnswerCard tone="good" heading="Yes" level={3}>
-					<p>There's room for this one.</p>
-				</AnswerCard>
-				<AnswerCard tone="tight" heading="Check first" level={3}>
-					<p>It fits, but it's close.</p>
-				</AnswerCard>
-				<AnswerCard tone="bad" heading="Not right now" level={3}>
-					<p>Try again after the next payday.</p>
-				</AnswerCard>
-				<AnswerCard tone="neutral" heading="Not sure" level={3}>
-					<p>It's too far ahead to say.</p>
-				</AnswerCard>
-				<AnswerCard tone="tight" icon="question" heading="Ask someone" level={3}>
-					<p>Same colour as a warning, with a question mark.</p>
-				</AnswerCard>
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-banners">
-				<h2 id="g-banners">Banners</h2>
-				<Banner tone="info" title="New: weekly summary">
-					<p>It's on the home page.</p>
-				</Banner>
-				<Banner tone="good" title="Saved">
-					<p>It's in the list now.</p>
-				</Banner>
-				<Banner tone="caution" title="Numbers may be out of date">
-					<p>The last update was a while ago.</p>
-				</Banner>
-				<Banner tone="bad" title="Couldn't save">
-					<p>Check the connection and try again.</p>
-				</Banner>
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-links">
-				<h2 id="g-links">Footer link</h2>
-				<FooterLink href="/">Back to home</FooterLink>
-				<div class="gallery-row">
-					<AppLink href="/gallery" current class="hb-footer-link">
-						Link to this page
-					</AppLink>
-					<AppLink href="/dashboard" class="hb-footer-link">
-						Link inside the app
-					</AppLink>
-					<LinkButton href="/dashboard" internal>
-						Link button inside the app
-					</LinkButton>
-				</div>
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-people">
-				<h2 id="g-people">People</h2>
-				<p>An avatar is decoration: the name is always written beside it.</p>
-				<ul class="gallery-row">
-					{AVATAR_PEOPLE.map((p) => (
-						<li key={p.id}>
-							<AvatarName person={p} />
-						</li>
-					))}
-				</ul>
-				<p>No avatar picked: initials, in a colour chosen from the person.</p>
-				<ul class="gallery-row">
-					{INITIALS_PEOPLE.map((p) => (
-						<li key={p.id}>
-							<AvatarName person={p} />
-						</li>
-					))}
-				</ul>
-				<p>
-					<AvatarName person={LONG_NAME} />
-				</p>
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-header">
-				<h2 id="g-header">Header: the page menu, the avatar menu and the demo login</h2>
-				<p>
-					On a phone the page navigation is one native button, "Menu" (three lines and the word), and its list
-					of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a menu bar:
-					the pages side by side. Your avatar and name are a second button at the right edge (on a phone it
-					shares the Menu's row): under it, Account, Settings (admin) and Log out (real app). The demo login
-					is one button, "Logged in as" and the name, with the avatar after the name; pressing it flips to the
-					other person and back.
-				</p>
-				<State title="Menu, closed (the phone's hamburger)">
-					<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
-				</State>
-				<State title="Menu, open: the current page marked">
-					<div class="gallery-menu-room">
-						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
+			{shown("g-buttons") && (
+				<section class="card gallery-section" aria-labelledby="g-buttons">
+					<h2 id="g-buttons">Buttons</h2>
+					<div class="gallery-row">
+						<Button
+							onPress={() => {
+								setPresses((n) => n + 1);
+							}}
+						>
+							Save
+						</Button>
+						<Button variant="secondary" onPress={() => {}}>
+							Cancel
+						</Button>
 					</div>
-				</State>
-				<State title="Menu bar (from 56rem)">
-					<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
-				</State>
-				<State title="Menu bar, the Manage group open">
-					<div class="gallery-menu-room">
-						<SiteNav links={MENU_LINKS} label="Switch page, Manage group example" startGroupOpen />
+					<div class="gallery-row">
+						<Button onPress={() => {}} unavailableReason="Fill in a name first.">
+							Add it
+						</Button>
 					</div>
-				</State>
-				<State title="Avatar menu, closed">
-					<AccountMenu
-						person={MENU_PERSON}
-						links={ACCOUNT_LINKS}
-						logOutHref={EXAMPLE_LOG_OUT}
-						label="Account menu, closed example"
+					<div class="gallery-row">
+						<LinkButton href="sms:?&body=Hello">Text a friend</LinkButton>
+						<LinkButton href="/" variant="primary">
+							Go home
+						</LinkButton>
+					</div>
+					<p>Pressed {presses} times.</p>
+				</section>
+			)}
+
+			{shown("g-fields") && (
+				<section class="card gallery-section" aria-labelledby="g-fields">
+					<h2 id="g-fields">Fields</h2>
+					<TextField label="List name" value={name} onInput={setName} autoComplete="off" />
+					<TextField
+						label="Note"
+						hint="Optional. Shown under the entry."
+						value={note}
+						onInput={setNote}
+						autoComplete="off"
 					/>
-				</State>
-				<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
-					<div class="gallery-menu-room">
+					<TextField
+						label="Store"
+						value=""
+						onInput={() => {}}
+						error="Type a store name."
+						autoComplete="off"
+					/>
+					<TextField
+						label="Amount"
+						hint="Dollars and cents, like 12.50."
+						value=""
+						onInput={() => {}}
+						error="Type an amount."
+						inputMode="decimal"
+						autoComplete="off"
+					/>
+					<ChoiceField
+						legend="When?"
+						value={when}
+						onChange={setWhen}
+						options={[
+							{ value: "today", label: "Today" },
+							{ value: "pick", label: "Pick a day" },
+						]}
+					/>
+					<DateField label="Which day?" value={day} onInput={setDay} min="2026-11-05" max="2027-04-02" />
+					<DateField label="Another day" value="" onInput={() => {}} error="Pick a day." />
+					<TextField label="Short note" value="" onInput={() => {}} maxLength={20} autoComplete="off" />
+					<SelectField
+						label="How often"
+						hint="Pick the closest."
+						value={choice}
+						onChange={setChoice}
+						options={[
+							{ value: "weekly", label: "Every week" },
+							{ value: "monthly", label: "Every month" },
+							{ value: "once", label: "Just once" },
+						]}
+					/>
+				</section>
+			)}
+
+			{shown("g-answers") && (
+				<section class="card gallery-section" aria-labelledby="g-answers">
+					<h2 id="g-answers">Answer cards</h2>
+					<AnswerCard tone="good" heading="Yes" level={3}>
+						<p>There's room for this one.</p>
+					</AnswerCard>
+					<AnswerCard tone="tight" heading="Check first" level={3}>
+						<p>It fits, but it's close.</p>
+					</AnswerCard>
+					<AnswerCard tone="bad" heading="Not right now" level={3}>
+						<p>Try again after the next payday.</p>
+					</AnswerCard>
+					<AnswerCard tone="neutral" heading="Not sure" level={3}>
+						<p>It's too far ahead to say.</p>
+					</AnswerCard>
+					<AnswerCard tone="tight" icon="question" heading="Ask someone" level={3}>
+						<p>Same colour as a warning, with a question mark.</p>
+					</AnswerCard>
+				</section>
+			)}
+
+			{shown("g-banners") && (
+				<section class="card gallery-section" aria-labelledby="g-banners">
+					<h2 id="g-banners">Banners</h2>
+					<Banner tone="info" title="New: weekly summary">
+						<p>It's on the home page.</p>
+					</Banner>
+					<Banner tone="good" title="Saved">
+						<p>It's in the list now.</p>
+					</Banner>
+					<Banner tone="caution" title="Numbers may be out of date">
+						<p>The last update was a while ago.</p>
+					</Banner>
+					<Banner tone="bad" title="Couldn't save">
+						<p>Check the connection and try again.</p>
+					</Banner>
+				</section>
+			)}
+
+			{shown("g-links") && (
+				<section class="card gallery-section" aria-labelledby="g-links">
+					<h2 id="g-links">Footer link</h2>
+					<FooterLink href="/">Back to home</FooterLink>
+					<div class="gallery-row">
+						<AppLink href="/gallery" current class="hb-footer-link">
+							Link to this page
+						</AppLink>
+						<AppLink href="/dashboard" class="hb-footer-link">
+							Link inside the app
+						</AppLink>
+						<LinkButton href="/dashboard" internal>
+							Link button inside the app
+						</LinkButton>
+					</div>
+				</section>
+			)}
+
+			{shown("g-people") && (
+				<section class="card gallery-section" aria-labelledby="g-people">
+					<h2 id="g-people">People</h2>
+					<p>An avatar is decoration: the name is always written beside it.</p>
+					<ul class="gallery-row">
+						{AVATAR_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>No avatar picked: initials, in a colour chosen from the person.</p>
+					<ul class="gallery-row">
+						{INITIALS_PEOPLE.map((p) => (
+							<li key={p.id}>
+								<AvatarName person={p} />
+							</li>
+						))}
+					</ul>
+					<p>
+						<AvatarName person={LONG_NAME} />
+					</p>
+				</section>
+			)}
+
+			{shown("g-header") && (
+				<section class="gallery-section" aria-labelledby="g-header">
+					<h2 id="g-header">Header: the page menu, the avatar menu and the demo login</h2>
+					<p>
+						On a phone the page navigation is one native button, "Menu" (three lines and the word), and its
+						list of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a
+						menu bar: the pages side by side. Your avatar and name are a second button at the right edge (on a
+						phone it shares the Menu's row): under it, Account, Settings (admin) and Log out (real app). The
+						demo login is one button, "Logged in as" and the name, with the avatar after the name; pressing it
+						flips to the other person and back.
+					</p>
+					<State title="Menu, closed (the phone's hamburger)">
+						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
+					</State>
+					<State title="Menu, open: the current page marked">
+						<div class="gallery-menu-room">
+							<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
+						</div>
+					</State>
+					<State title="Menu bar (from 56rem)">
+						<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
+					</State>
+					<State title="Menu bar, the Manage group open">
+						<div class="gallery-menu-room">
+							<SiteNav links={MENU_LINKS} label="Switch page, Manage group example" startGroupOpen />
+						</div>
+					</State>
+					<State title="Avatar menu, closed">
 						<AccountMenu
 							person={MENU_PERSON}
 							links={ACCOUNT_LINKS}
 							logOutHref={EXAMPLE_LOG_OUT}
-							label="Account menu, open example"
-							startOpen
+							label="Account menu, closed example"
 						/>
-					</div>
-				</State>
-				<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
-					<div class="gallery-menu-room">
-						<AccountMenu
-							person={MENU_MEMBER}
-							links={ACCOUNT_LINKS.slice(0, 1)}
-							label="Account menu, member example"
-							startOpen
+					</State>
+					<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
+						<div class="gallery-menu-room">
+							<AccountMenu
+								person={MENU_PERSON}
+								links={ACCOUNT_LINKS}
+								logOutHref={EXAMPLE_LOG_OUT}
+								label="Account menu, open example"
+								startOpen
+							/>
+						</div>
+					</State>
+					<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
+						<div class="gallery-menu-room">
+							<AccountMenu
+								person={MENU_MEMBER}
+								links={ACCOUNT_LINKS.slice(0, 1)}
+								label="Account menu, member example"
+								startOpen
+							/>
+						</div>
+					</State>
+					<State title="Avatar menu when the name can't be read: a plain Account button, with Log out">
+						<div class="gallery-menu-room">
+							<AccountMenu
+								person={undefined}
+								links={ACCOUNT_LINKS.slice(0, 1)}
+								logOutHref={EXAMPLE_LOG_OUT}
+								label="Account menu, unnamed example"
+								startOpen
+							/>
+						</div>
+					</State>
+					<State title="Demo login as a person with an avatar (press it to flip)">
+						<GalleryLogin people={LOGIN_PAIR} />
+					</State>
+					<State title="Demo login with a name too long for one line">
+						<GalleryLogin people={LOGIN_LONG} />
+					</State>
+				</section>
+			)}
+
+			{shown("g-recent") && (
+				<section class="gallery-section" aria-labelledby="g-recent">
+					<h2 id="g-recent">Recently added states</h2>
+					<p>
+						Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error,
+						and the words after an Undo.
+					</p>
+					<State title="Nothing added lately">
+						<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
+					</State>
+					<State title="One row, with Undo">
+						<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
+					</State>
+					<State title="Many rows (Undo, not theirs, locked, changed, private)">
+						<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
+					</State>
+					<State title="Many rows, the list updating">
+						<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
+					</State>
+					<State title="Many rows, the update failed">
+						<RecentList
+							headingLevel={3}
+							recent={RECENT_MANY}
+							{...RECENT_PROPS}
+							error="Couldn't reload the list. Check the connection and try again."
 						/>
-					</div>
-				</State>
-				<State title="Avatar menu when the name can't be read: a plain Account button, with Log out">
-					<div class="gallery-menu-room">
-						<AccountMenu
-							person={undefined}
-							links={ACCOUNT_LINKS.slice(0, 1)}
-							logOutHref={EXAMPLE_LOG_OUT}
-							label="Account menu, unnamed example"
-							startOpen
+					</State>
+					<State title="One row, an Undo refused">
+						<RecentList
+							headingLevel={3}
+							recent={RECENT_ONE}
+							{...RECENT_PROPS}
+							undoing="sample-1"
+							notice={{
+								kind: "undo-refused",
+								text: "This one changed after it was added, so it can't be undone here.",
+							}}
 						/>
-					</div>
-				</State>
-				<State title="Demo login as a person with an avatar (press it to flip)">
-					<GalleryLogin people={LOGIN_PAIR} />
-				</State>
-				<State title="Demo login with a name too long for one line">
-					<GalleryLogin people={LOGIN_LONG} />
-				</State>
-			</section>
+					</State>
+					<State title="Nothing added lately, after an Undo">
+						<RecentList
+							headingLevel={3}
+							recent={RECENT_NONE}
+							{...RECENT_PROPS}
+							notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
+						/>
+					</State>
+				</section>
+			)}
 
-			<section class="gallery-section" aria-labelledby="g-recent">
-				<h2 id="g-recent">Recently added states</h2>
-				<p>
-					Empty, one row, many rows (one Undo, a row that isn't theirs, a locked one), loading, an error, and
-					the words after an Undo.
-				</p>
-				<State title="Nothing added lately">
-					<RecentList headingLevel={3} recent={RECENT_NONE} {...RECENT_PROPS} />
-				</State>
-				<State title="One row, with Undo">
-					<RecentList headingLevel={3} recent={RECENT_ONE} {...RECENT_PROPS} />
-				</State>
-				<State title="Many rows (Undo, not theirs, locked, changed, private)">
-					<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} />
-				</State>
-				<State title="Many rows, the list updating">
-					<RecentList headingLevel={3} recent={RECENT_MANY} {...RECENT_PROPS} loading={true} />
-				</State>
-				<State title="Many rows, the update failed">
-					<RecentList
-						headingLevel={3}
-						recent={RECENT_MANY}
-						{...RECENT_PROPS}
-						error="Couldn't reload the list. Check the connection and try again."
-					/>
-				</State>
-				<State title="One row, an Undo refused">
-					<RecentList
-						headingLevel={3}
-						recent={RECENT_ONE}
-						{...RECENT_PROPS}
-						undoing="sample-1"
-						notice={{
-							kind: "undo-refused",
-							text: "This one changed after it was added, so it can't be undone here.",
-						}}
-					/>
-				</State>
-				<State title="Nothing added lately, after an Undo">
-					<RecentList
-						headingLevel={3}
-						recent={RECENT_NONE}
-						{...RECENT_PROPS}
-						notice={{ kind: "undone", text: "Undone. The entry is archived, not deleted." }}
-					/>
-				</State>
-			</section>
+			{shown("g-move") && (
+				<section class="gallery-section" aria-labelledby="g-move">
+					<h2 id="g-move">Move money states</h2>
+					<p>
+						Empty, filled in, every field wrong at once, a move on its way, the words after a move, a refusal,
+						a server that can't be reached, and nothing to move between.
+					</p>
+					<State title="Empty form">
+						<MoveMoneyView {...MOVE_PROPS} />
+					</State>
+					<State title="Filled in">
+						<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
+					</State>
+					<State title="Every field wrong at once">
+						<MoveMoneyView
+							{...MOVE_PROPS}
+							from="b"
+							to="b"
+							amount="0"
+							errors={{
+								from: "Pick the envelope to take it from.",
+								to: "Pick a different envelope to put it in.",
+								amount: "Enter an amount more than $0.",
+							}}
+						/>
+					</State>
+					<State title="A move on its way">
+						<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
+					</State>
+					<State title="After a move">
+						<MoveMoneyView
+							{...MOVE_PROPS}
+							notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
+						/>
+					</State>
+					<State title="A refused move">
+						<MoveMoneyView
+							{...MOVE_PROPS}
+							from="b"
+							to="a"
+							amount="50"
+							notice={{
+								kind: "refused",
+								problems: ["Numbers may be out of date, so nothing was moved."],
+							}}
+						/>
+					</State>
+					<State title="A server that can't be reached">
+						<MoveMoneyView
+							{...MOVE_PROPS}
+							from="a"
+							to="b"
+							amount="5"
+							notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
+						/>
+					</State>
+					<State title="Nothing to move between">
+						<MoveMoneyView
+							{...MOVE_PROPS}
+							form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
+						/>
+					</State>
+				</section>
+			)}
 
-			<section class="gallery-section" aria-labelledby="g-move">
-				<h2 id="g-move">Move money states</h2>
-				<p>
-					Empty, filled in, every field wrong at once, a move on its way, the words after a move, a refusal, a
-					server that can't be reached, and nothing to move between.
-				</p>
-				<State title="Empty form">
-					<MoveMoneyView {...MOVE_PROPS} />
-				</State>
-				<State title="Filled in">
-					<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" />
-				</State>
-				<State title="Every field wrong at once">
-					<MoveMoneyView
-						{...MOVE_PROPS}
-						from="b"
-						to="b"
-						amount="0"
-						errors={{
-							from: "Pick the envelope to take it from.",
-							to: "Pick a different envelope to put it in.",
-							amount: "Enter an amount more than $0.",
-						}}
-					/>
-				</State>
-				<State title="A move on its way">
-					<MoveMoneyView {...MOVE_PROPS} from="a" to="b" amount="12.50" busy={true} />
-				</State>
-				<State title="After a move">
-					<MoveMoneyView
-						{...MOVE_PROPS}
-						notice={{ kind: "moved", text: "Moved $12.50 from Groceries to Shopping." }}
-					/>
-				</State>
-				<State title="A refused move">
-					<MoveMoneyView
-						{...MOVE_PROPS}
-						from="b"
-						to="a"
-						amount="50"
-						notice={{
-							kind: "refused",
-							problems: ["Numbers may be out of date, so nothing was moved."],
-						}}
-					/>
-				</State>
-				<State title="A server that can't be reached">
-					<MoveMoneyView
-						{...MOVE_PROPS}
-						from="a"
-						to="b"
-						amount="5"
-						notice={{ kind: "error", text: "Couldn't reach the server, so nothing was moved. Try again." }}
-					/>
-				</State>
-				<State title="Nothing to move between">
-					<MoveMoneyView
-						{...MOVE_PROPS}
-						form={{ ...MOVE_PROPS.form, options: MOVE_PROPS.form.options.slice(0, 1) }}
-					/>
-				</State>
-			</section>
+			{shown("g-reconcile") && (
+				<section class="gallery-section" aria-labelledby="g-reconcile">
+					<h2 id="g-reconcile">Reconcile page states</h2>
+					<p>
+						Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
+						Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
+						setting with a filtered history, Drop this? asking first, the words after a press (done, refused,
+						a problem), a button on its way, a list that may be out of date, loading and an error.
+					</p>
+					<State title="Items waiting, every kind">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Only entries to read">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_INFO_ONLY)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A long history with Show more">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_MANY)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A long history, every run shown">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_MANY, "all", 50)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A clean run">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_CLEAN)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="No runs yet">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_NONE)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A failed latest pull">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_FAILED)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Dry-run setting, filtered history">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_DRY, "dry-run")}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Bank pulls are off in Settings">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_OFF)}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Drop this? asking first">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{ ...RECON_UI, confirming: "drop-ask:e3" }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="After Skip: done">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								notice: {
+									kind: "done",
+									text: "Skipped. It's archived, not deleted, and the item it came from carries on.",
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="After a refusal">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								notice: {
+									kind: "refused",
+									text: "That item isn't waiting on you any more. Reload the page.",
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="After a problem">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								notice: {
+									kind: "problem",
+									text: "Couldn't reach the server, so nothing changed. Try again.",
+								},
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A button on its way">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{
+								...RECON_UI,
+								pressed: { itemId: "didnt-post:e1", action: "skip" },
+								notice: { kind: "working", text: "Saving…" },
+							}}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="A list that may be out of date">
+						<ReconcileView
+							state="ready"
+							message=""
+							view={reconView(RECON_BASE)}
+							ui={{ ...RECON_UI, stale: true }}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="Loading">
+						<ReconcileView
+							state="loading"
+							message=""
+							view={undefined}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+					<State title="An error">
+						<ReconcileView
+							state="error"
+							message="Can't load the Reconcile page right now. Check the connection and try again."
+							view={undefined}
+							ui={RECON_UI}
+							focus={RECON_FOCUS}
+							onRetry={() => {}}
+						/>
+					</State>
+				</section>
+			)}
 
-			<section class="gallery-section" aria-labelledby="g-reconcile">
-				<h2 id="g-reconcile">Reconcile page states</h2>
-				<p>
-					Items waiting (every kind), only entries to read, bank pulls off in Settings, a long history with
-					Show more (and with every run shown), a clean run, no runs yet, a failed latest pull, a dry-run
-					setting with a filtered history, Drop this? asking first, the words after a press (done, refused, a
-					problem), a button on its way, a list that may be out of date, loading and an error.
-				</p>
-				<State title="Items waiting, every kind">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="Only entries to read">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_INFO_ONLY)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A long history with Show more">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_MANY)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A long history, every run shown">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_MANY, "all", 50)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A clean run">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_CLEAN)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="No runs yet">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_NONE)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A failed latest pull">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_FAILED)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="Dry-run setting, filtered history">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_DRY, "dry-run")}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="Bank pulls are off in Settings">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_OFF)}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="Drop this? asking first">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{ ...RECON_UI, confirming: "drop-ask:e3" }}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="After Skip: done">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{
-							...RECON_UI,
+			{shown("g-settings") && (
+				<section class="gallery-section" aria-labelledby="g-settings">
+					<h2 id="g-settings">Settings page states</h2>
+					<p>
+						Not connected, a token on its way, connected, Disconnect asking first, the words after a press
+						(connected, a token already used, SimpleFIN not reachable, a call that failed), the encryption key
+						missing or unusable, a saved connection the key can't open, loading and an error. The connection
+						itself is never on screen: only whether there is one.
+					</p>
+					<State title="Not connected">{setView(SET_STATUS)}</State>
+					<State title="A token on its way">
+						{setView(SET_STATUS, {
+							token: "(pasted)",
+							connecting: true,
+							notice: { kind: "working", text: "Connecting…" },
+						})}
+					</State>
+					<State title="Connected">{setView({ ...SET_STATUS, connected: true })}</State>
+					<State title="Disconnect asking first">
+						{setView({ ...SET_STATUS, connected: true }, { confirming: true })}
+					</State>
+					<State title="After connecting">
+						{setView({ ...SET_STATUS, connected: true }, { notice: { kind: "connected" } })}
+					</State>
+					<State title="After disconnecting">
+						{setView(SET_STATUS, { notice: { kind: "disconnected" } })}
+					</State>
+					<State title="A token that was already used">
+						{setView(SET_STATUS, {
 							notice: {
-								kind: "done",
-								text: "Skipped. It's archived, not deleted, and the item it came from carries on.",
+								kind: "refused",
+								reason: "already-used",
+								text: SIMPLEFIN_REFUSAL_WORDS["already-used"],
 							},
-						}}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="After a refusal">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{
-							...RECON_UI,
-							notice: { kind: "refused", text: "That item isn't waiting on you any more. Reload the page." },
-						}}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="After a problem">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{
-							...RECON_UI,
+						})}
+					</State>
+					<State title="SimpleFIN not reachable">
+						{setView(SET_STATUS, {
+							notice: { kind: "refused", reason: "unreachable", text: SIMPLEFIN_REFUSAL_WORDS.unreachable },
+						})}
+					</State>
+					<State title="A call that failed">
+						{setView(SET_STATUS, {
 							notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
-						}}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A button on its way">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{
-							...RECON_UI,
-							pressed: { itemId: "didnt-post:e1", action: "skip" },
-							notice: { kind: "working", text: "Saving…" },
-						}}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="A list that may be out of date">
-					<ReconcileView
-						state="ready"
-						message=""
-						view={reconView(RECON_BASE)}
-						ui={{ ...RECON_UI, stale: true }}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="Loading">
-					<ReconcileView
-						state="loading"
-						message=""
-						view={undefined}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="An error">
-					<ReconcileView
-						state="error"
-						message="Can't load the Reconcile page right now. Check the connection and try again."
-						view={undefined}
-						ui={RECON_UI}
-						focus={RECON_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-settings">
-				<h2 id="g-settings">Settings page states</h2>
-				<p>
-					Not connected, a token on its way, connected, Disconnect asking first, the words after a press
-					(connected, a token already used, SimpleFIN not reachable, a call that failed), the encryption key
-					missing or unusable, a saved connection the key can't open, loading and an error. The connection
-					itself is never on screen: only whether there is one.
-				</p>
-				<State title="Not connected">{setView(SET_STATUS)}</State>
-				<State title="A token on its way">
-					{setView(SET_STATUS, {
-						token: "(pasted)",
-						connecting: true,
-						notice: { kind: "working", text: "Connecting…" },
-					})}
-				</State>
-				<State title="Connected">{setView({ ...SET_STATUS, connected: true })}</State>
-				<State title="Disconnect asking first">
-					{setView({ ...SET_STATUS, connected: true }, { confirming: true })}
-				</State>
-				<State title="After connecting">
-					{setView({ ...SET_STATUS, connected: true }, { notice: { kind: "connected" } })}
-				</State>
-				<State title="After disconnecting">{setView(SET_STATUS, { notice: { kind: "disconnected" } })}</State>
-				<State title="A token that was already used">
-					{setView(SET_STATUS, {
-						notice: {
-							kind: "refused",
-							reason: "already-used",
-							text: SIMPLEFIN_REFUSAL_WORDS["already-used"],
-						},
-					})}
-				</State>
-				<State title="SimpleFIN not reachable">
-					{setView(SET_STATUS, {
-						notice: { kind: "refused", reason: "unreachable", text: SIMPLEFIN_REFUSAL_WORDS.unreachable },
-					})}
-				</State>
-				<State title="A call that failed">
-					{setView(SET_STATUS, {
-						notice: { kind: "problem", text: "Couldn't reach the server, so nothing changed. Try again." },
-					})}
-				</State>
-				<State title="An empty paste">
-					{setView(SET_STATUS, { tokenError: "Paste the setup token first." })}
-				</State>
-				<State title="No encryption key">{setView({ ...SET_STATUS, key: "missing" })}</State>
-				<State title="An encryption key that can't be used">
-					{setView({ ...SET_STATUS, key: "invalid" })}
-				</State>
-				<State title="A saved connection the key can't open">
-					{setView({ ...SET_STATUS, unreadable: true })}
-				</State>
-				<State title="Loading">
-					<SettingsView
-						state="loading"
-						message=""
-						status={undefined}
-						ui={SET_UI}
-						focus={SET_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-				<State title="An error">
-					<SettingsView
-						state="error"
-						message="Can't load the SimpleFIN settings right now. Check the connection and try again."
-						status={undefined}
-						ui={SET_UI}
-						focus={SET_FOCUS}
-						onRetry={() => {}}
-					/>
-				</State>
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-account">
-				<h2 id="g-account">Account page states</h2>
-				<p>
-					Who is signed in and their role, with Log out and how to switch person on the real app (as the admin
-					and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
-					person's own details: name, picture, phone and cards, with every mistake, question and answer.
-				</p>
-				<State title="The real app, the admin">
-					<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
-				</State>
-				<State title="The real app, a Member">
-					<AccountPage facts={{ ...ACCOUNT_REAL, person: ACCOUNT_MEMBER, role: "member" }} />
-				</State>
-				<State title="The demo: no Log out, the demo's own switch explained">
-					<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined, demo: true }} />
-				</State>
-				<State title="A setup with no login: no Log out">
-					<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined }} />
-				</State>
-				<State title="A long name">
-					<AccountPage facts={{ ...ACCOUNT_REAL, person: LONG_NAME }} />
-				</State>
-				{accountStates().map(([title, node]) => (
-					<State key={title} title={`Your details: ${title}`}>
-						{node}
+						})}
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-aliases">
-				<h2 id="g-aliases">Aliases page states</h2>
-				<p>
-					The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
-					(nothing typed, every field wrong, what its words would catch: becomes, another alias wins, a tie, a
-					money movement wins), a save on its way, after saving, a refusal, Remove asking first, after
-					removing, a row already gone, a call that failed, a list that may be out of date, every answer of
-					Try a bank line, loading and an error.
-				</p>
-				{aliasesStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+					<State title="An empty paste">
+						{setView(SET_STATUS, { tokenError: "Paste the setup token first." })}
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-cards">
-				<h2 id="g-cards">Cards page states</h2>
-				<p>
-					The list (with rows that need fixing, ended cards shown, a filter, none shown and none at all), the
-					add and change form (nothing typed, every field wrong, ready, with its heads-up), a save on its way,
-					after saving, a refusal, the End box (a card in use, one with a last day, a day that isn't allowed),
-					after ending, Remove asking first, after removing, a card that changed, a call that failed, a list
-					that may be out of date, every answer of the look-up, loading and an error.
-				</p>
-				{cardsStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+					<State title="No encryption key">{setView({ ...SET_STATUS, key: "missing" })}</State>
+					<State title="An encryption key that can't be used">
+						{setView({ ...SET_STATUS, key: "invalid" })}
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-recurring">
-				<h2 id="g-recurring">Recurring items page states</h2>
-				<p>
-					The list (with ended items shown, none yet, rows that need fixing, a filter, none shown), the add
-					and edit form (nothing typed, every field wrong, a new amount that ends the old row and starts a new
-					one, a name-only change, an item that has not begun, entries already placed), a save on its way,
-					after saving, a refusal, the End box, Remove asking first, after removing, an item that changed
-					first or is already gone, a call that failed, a list that may be out of date, loading and an error.
-				</p>
-				{recurringStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+					<State title="A saved connection the key can't open">
+						{setView({ ...SET_STATUS, unreadable: true })}
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-values">
-				<h2 id="g-values">Settings editor states</h2>
-				<p>
-					Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the
-					risky changes) with the index to jump between them, its value in force, history and what waits for a
-					day; Find a setting (a match, no match, a missing setting that stays); the connection in Bank and
-					Disconnect with the risky changes; the change form (a good change from today and from a later day,
-					every kind of mistake in words, two mistakes at once with the error summary, a fixed list, the
-					hours, the admin's number that is never shown whole); going live asking first; a save on its way,
-					after saving, a refusal, someone changing it first, a key that isn't offered, a call that failed,
-					rows that may be out of date, required settings with no value, loading and an error.
-				</p>
-				{valuesStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+					<State title="Loading">
+						<SettingsView
+							state="loading"
+							message=""
+							status={undefined}
+							ui={SET_UI}
+							focus={SET_FOCUS}
+							onRetry={() => {}}
+						/>
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-envelopes-page">
-				<h2 id="g-envelopes-page">Envelopes page states</h2>
-				<p>
-					The list (open, closed and the weekly envelopes, every status, and the other person's private
-					envelope with only its amount, spent and left), the add and edit form (nothing typed, filled in, a
-					fund, every field wrong, a tag that is taken, a save on its way, a total under what is spent, a
-					closed envelope, someone else's shared envelope), after adding, saving, closing and reopening, a
-					refusal, an envelope that changed first, one already gone, one that is not yours to change, Close
-					asking first, a call that failed, a list that may be out of date, loading and an error.
-				</p>
-				{envelopeEditorStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+					<State title="An error">
+						<SettingsView
+							state="error"
+							message="Can't load the SimpleFIN settings right now. Check the connection and try again."
+							status={undefined}
+							ui={SET_UI}
+							focus={SET_FOCUS}
+							onRetry={() => {}}
+						/>
 					</State>
-				))}
-			</section>
+				</section>
+			)}
 
-			<section class="gallery-section" aria-labelledby="g-movements">
-				<h2 id="g-movements">Money movements page states</h2>
-				<p>
-					The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
-					(nothing typed, every field wrong, an allowance for a person, what its words would catch, an alias
-					using the same words, another money movement winning, the words fitting the other way), a save on
-					its way, after saving, a refusal, Remove asking first, after removing, a row already gone, a call
-					that failed, a list that may be out of date, every answer of Try a bank line, loading and an error.
-				</p>
-				{movementsStates().map(([title, node]) => (
-					<State key={title} title={title}>
-						{node}
+			{shown("g-account") && (
+				<section class="gallery-section" aria-labelledby="g-account">
+					<h2 id="g-account">Account page states</h2>
+					<p>
+						Who is signed in and their role, with Log out and how to switch person on the real app (as the
+						admin and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
+						person's own details: name, picture, phone and cards, with every mistake, question and answer.
+					</p>
+					<State title="The real app, the admin">
+						<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-dash">
-				<h2 id="g-dash">Dashboard states</h2>
-				<p>
-					The dashboard read from made-up facts through core's view model, without its form (the form's states
-					are checked on the page itself). Each state shows its verdict in words with an icon: okay, tight,
-					not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to judge yet
-					(no paycheck, or the bank never read). Also numbers that may be out of date, the Member's variant
-					(the Reconcile link is there but unavailable), a dry-run setting with a failed pull, and Savings,
-					Owed to family and the mortgage target not set up.
-				</p>
-				{DASH_STATES.map(([which, title]) => (
-					<State key={which} title={title}>
-						<div class="dash">
-							<DashboardReady home={galleryDashboard(which)} />
-						</div>
+					<State title="The real app, a Member">
+						<AccountPage facts={{ ...ACCOUNT_REAL, person: ACCOUNT_MEMBER, role: "member" }} />
 					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-ledger">
-				<h2 id="g-ledger">Lynx Ledger states</h2>
-				<p>
-					The ledger read from made-up facts through core's view model: the Danger zone button as yellow, red
-					and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
-					person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
-					the page loading and failed. The page shows one day on a phone and five on a wide screen.
-				</p>
-				{LEDGER_STATES.map(([which, title]) => {
-					const { view, form, adminName } = galleryLedger(which);
-					return (
-						<State key={which} title={title}>
-							<div class="ledger">
-								<LedgerReady
-									view={view}
-									form={form}
-									adminName={adminName}
-									ui={galleryLedgerUi()}
-									actions={LEDGER_NO_ACTIONS}
-								/>
-							</div>
+					<State title="The demo: no Log out, the demo's own switch explained">
+						<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined, demo: true }} />
+					</State>
+					<State title="A setup with no login: no Log out">
+						<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined }} />
+					</State>
+					<State title="A long name">
+						<AccountPage facts={{ ...ACCOUNT_REAL, person: LONG_NAME }} />
+					</State>
+					{accountStates().map(([title, node]) => (
+						<State key={title} title={`Your details: ${title}`}>
+							{node}
 						</State>
-					);
-				})}
-				{LEDGER_ADD_STATES.map(([which, title]) => {
-					const { view, form, adminName } = galleryLedger("default");
-					return (
-						<State key={which} title={title}>
-							<div class="ledger">
-								<LedgerReady
-									view={view}
-									form={form}
-									adminName={adminName}
-									ui={galleryLedgerUi(galleryAddUi(which))}
-									actions={LEDGER_NO_ACTIONS}
-								/>
-							</div>
-						</State>
-					);
-				})}
-				{LEDGER_EDIT_STATES.map(([which, title]) => {
-					const { view, form, adminName } = galleryLedger(
-						which === "posted-by-hand" ? "hand-set" : "default",
-					);
-					const edit = galleryEdit(which);
-					return (
-						<State key={which} title={title}>
-							<div class="ledger">
-								<LedgerReady
-									view={view}
-									form={form}
-									editForm={edit.form}
-									adminName={adminName}
-									ui={galleryLedgerUi(undefined, edit)}
-									actions={LEDGER_NO_ACTIONS}
-								/>
-							</div>
-						</State>
-					);
-				})}
-				<State title="Entries that open for editing (each is a button)">
-					<div class="ledger">
-						<div class="ledger-days">
-							{galleryLedger("default")
-								.view.columns.filter((day) => day.entries.length > 0)
-								.slice(2, 4)
-								.map((day) => (
-									<DayColumn key={day.key} day={day} focused onAdd={() => {}} onOpenEntry={() => {}} />
-								))}
-						</div>
-					</div>
-				</State>
-				<State title="Loading">
-					<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
-				</State>
-				<State title="An error">
-					<LoadStatus
-						state="error"
-						title="Couldn't load the page"
-						message="Can't load the ledger right now. Check the connection and try again."
-						onRetry={() => {}}
-					/>
-				</State>
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-envelopes">
-				<h2 id="g-envelopes">Envelope cards states</h2>
-				<p>
-					The envelope cards the dashboard and Partner's page share, each state drawn with the phone layout or
-					the wide one whatever this screen is: a toggle button with the Open total when collapsed, the cards
-					when open, and from 60rem no toggle at all. Also an envelope over its week, one with no amount,
-					numbers that may be out of date, a private envelope seen by each person, and none set up.
-				</p>
-				{ENVELOPE_STATES.map(({ title, ...state }) => (
-					<State key={title} title={title}>
-						<EnvelopeState {...state} />
-					</State>
-				))}
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-desktop">
-				<h2 id="g-desktop">Desktop-only card and layout links</h2>
-				<p>
-					The card a phone shows in place of a page that needs a wide screen (here shown at every width), and
-					the link between Partner's page and the dashboard.
-				</p>
-				<DesktopOnly title="Sample page" links={ADMIN_PHONE_LINKS} showCard>
-					<p>The page itself.</p>
-				</DesktopOnly>
-				<LayoutLink href="/dashboard">Open the dashboard</LayoutLink>
-				<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>
-			</section>
-
-			<section class="gallery-section" aria-labelledby="g-help">
-				<h2 id="g-help">Help links and card</h2>
-				<p>
-					The links at the end of Partner's page and the dashboard, and the card both pages carry. The full
-					pages (with the admin's name, without it, as each role, loading and failed) are checked at /help and
-					/emergency.
-				</p>
-				<HelpLinks />
-				<BreaksCard help={HELP_FACTS} here="help" />
-			</section>
-
-			<section class="card gallery-section" aria-labelledby="g-icons">
-				<h2 id="g-icons">Icons</h2>
-				<p>Every icon is decorative: the words next to it say the same thing.</p>
-				<ul class="gallery-row">
-					{ICONS.map(([name, words]) => (
-						<li key={name}>
-							<Icon name={name} /> {words}
-						</li>
 					))}
-				</ul>
-			</section>
+				</section>
+			)}
+
+			{shown("g-aliases") && (
+				<section class="gallery-section" aria-labelledby="g-aliases">
+					<h2 id="g-aliases">Aliases page states</h2>
+					<p>
+						The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
+						(nothing typed, every field wrong, what its words would catch: becomes, another alias wins, a tie,
+						a money movement wins), a save on its way, after saving, a refusal, Remove asking first, after
+						removing, a row already gone, a call that failed, a list that may be out of date, every answer of
+						Try a bank line, loading and an error.
+					</p>
+					{aliasesStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-cards") && (
+				<section class="gallery-section" aria-labelledby="g-cards">
+					<h2 id="g-cards">Cards page states</h2>
+					<p>
+						The list (with rows that need fixing, ended cards shown, a filter, none shown and none at all),
+						the add and change form (nothing typed, every field wrong, ready, with its heads-up), a save on
+						its way, after saving, a refusal, the End box (a card in use, one with a last day, a day that
+						isn't allowed), after ending, Remove asking first, after removing, a card that changed, a call
+						that failed, a list that may be out of date, every answer of the look-up, loading and an error.
+					</p>
+					{cardsStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-recurring") && (
+				<section class="gallery-section" aria-labelledby="g-recurring">
+					<h2 id="g-recurring">Recurring items page states</h2>
+					<p>
+						The list (with ended items shown, none yet, rows that need fixing, a filter, none shown), the add
+						and edit form (nothing typed, every field wrong, a new amount that ends the old row and starts a
+						new one, a name-only change, an item that has not begun, entries already placed), a save on its
+						way, after saving, a refusal, the End box, Remove asking first, after removing, an item that
+						changed first or is already gone, a call that failed, a list that may be out of date, loading and
+						an error.
+					</p>
+					{recurringStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-values") && (
+				<section class="gallery-section" aria-labelledby="g-values">
+					<h2 id="g-values">Settings editor states</h2>
+					<p>
+						Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the
+						risky changes) with the index to jump between them, its value in force, history and what waits for
+						a day; Find a setting (a match, no match, a missing setting that stays); the connection in Bank
+						and Disconnect with the risky changes; the change form (a good change from today and from a later
+						day, every kind of mistake in words, two mistakes at once with the error summary, a fixed list,
+						the hours, the admin's number that is never shown whole); going live asking first; a save on its
+						way, after saving, a refusal, someone changing it first, a key that isn't offered, a call that
+						failed, rows that may be out of date, required settings with no value, loading and an error.
+					</p>
+					{valuesStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-envelopes-page") && (
+				<section class="gallery-section" aria-labelledby="g-envelopes-page">
+					<h2 id="g-envelopes-page">Envelopes page states</h2>
+					<p>
+						The list (open, closed and the weekly envelopes, every status, and the other person's private
+						envelope with only its amount, spent and left), the add and edit form (nothing typed, filled in, a
+						fund, every field wrong, a tag that is taken, a save on its way, a total under what is spent, a
+						closed envelope, someone else's shared envelope), after adding, saving, closing and reopening, a
+						refusal, an envelope that changed first, one already gone, one that is not yours to change, Close
+						asking first, a call that failed, a list that may be out of date, loading and an error.
+					</p>
+					{envelopeEditorStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-envelope-charges") && (
+				<section class="gallery-section" aria-labelledby="g-envelope-charges">
+					<h2 id="g-envelope-charges">Envelope charges states</h2>
+					<p>
+						The page an envelope card opens: its week (or its own dates) with the totals, the lines counted in
+						them with their day, owner, status and amount (money out red with a minus sign, money in green
+						with none), the lines that are listed apart because they are not counted (a refund on a weekly
+						envelope, a line dated later), a rolled charge in the week it was spent, another person's private
+						line, a custom envelope, a fund, another person's private envelope (totals only), over budget,
+						nothing counted, not found, loading and an error.
+					</p>
+					{envelopeChargesStates().map(({ title, node }) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-movements") && (
+				<section class="gallery-section" aria-labelledby="g-movements">
+					<h2 id="g-movements">Money movements page states</h2>
+					<p>
+						The list (with rows that need fixing, a filter, none shown and none at all), the add and edit form
+						(nothing typed, every field wrong, an allowance for a person, what its words would catch, an alias
+						using the same words, another money movement winning, the words fitting the other way), a save on
+						its way, after saving, a refusal, Remove asking first, after removing, a row already gone, a call
+						that failed, a list that may be out of date, every answer of Try a bank line, loading and an
+						error.
+					</p>
+					{movementsStates().map(([title, node]) => (
+						<State key={title} title={title}>
+							{node}
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-dash") && (
+				<section class="gallery-section" aria-labelledby="g-dash">
+					<h2 id="g-dash">Dashboard states</h2>
+					<p>
+						The dashboard read from made-up facts through core's view model, without its form (the form's
+						states are checked on the page itself). Each state shows its verdict in words with an icon: okay,
+						tight, not okay (one stretch, then two, so each gets its own "Below zero" label), and nothing to
+						judge yet (no paycheck, or the bank never read). Also numbers that may be out of date, the
+						Member's variant (the Reconcile link is there but unavailable), a dry-run setting with a failed
+						pull, and Savings, Owed to family and the mortgage target not set up.
+					</p>
+					{DASH_STATES.map(([which, title]) => (
+						<State key={which} title={title}>
+							<div class="dash">
+								<DashboardReady home={galleryDashboard(which)} />
+							</div>
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-ledger") && (
+				<section class="gallery-section" aria-labelledby="g-ledger">
+					<h2 id="g-ledger">Lynx Ledger states</h2>
+					<p>
+						The ledger read from made-up facts through core's view model: the Danger zone button as yellow,
+						red and all clear, a locked day, numbers that may be out of date, an empty calendar and the other
+						person's view. Then the "Add a transaction" form in each state, entries that open for editing, and
+						the page loading and failed, and the "Reorder lines" button off and on (a day in its own order, a
+						move that couldn't be saved). The page shows one day on a phone and five on a wide screen.
+					</p>
+					{LEDGER_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger(which);
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi()}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_ADD_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger("default");
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										adminName={adminName}
+										ui={galleryLedgerUi(galleryAddUi(which))}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_EDIT_STATES.map(([which, title]) => {
+						const { view, form, adminName } = galleryLedger(
+							which === "posted-by-hand" ? "hand-set" : "default",
+						);
+						const edit = galleryEdit(which);
+						return (
+							<State key={which} title={title}>
+								<div class="ledger">
+									<LedgerReady
+										view={view}
+										form={form}
+										editForm={edit.form}
+										adminName={adminName}
+										ui={galleryLedgerUi(undefined, edit)}
+										actions={LEDGER_NO_ACTIONS}
+									/>
+								</div>
+							</State>
+						);
+					})}
+					{LEDGER_REORDER_STATES.map(([which, mode, title]) => {
+						const { view } = galleryLedger(which);
+						const reorder = mode === "off" ? undefined : LEDGER_REORDER_ACTIONS.reorder;
+						return (
+							<State key={title} title={title}>
+								<div class="ledger">
+									<ReorderSwitch on={mode !== "off"} onToggle={() => {}} />
+									{mode === "failed" && (
+										<EditTransaction
+											form={undefined}
+											ui={galleryLedgerUi(undefined, undefined, "failed").edit}
+											actions={LEDGER_NO_ACTIONS.edit}
+											titleId="g-reorder-failed-title"
+										/>
+									)}
+									<div class="ledger-days">
+										{view.columns
+											.filter((day) => day.order.movable.length >= 2)
+											.slice(0, 2)
+											.map((day) => (
+												<DayColumn
+													key={day.key}
+													day={day}
+													focused
+													onAdd={() => {}}
+													onOpenEntry={() => {}}
+													reorder={
+														reorder === undefined
+															? undefined
+															: {
+																	drag: reorder.drag,
+																	onStep: reorder.step,
+																	onOnto: reorder.onto,
+																	onReset: reorder.reset,
+																}
+													}
+												/>
+											))}
+									</div>
+								</div>
+							</State>
+						);
+					})}
+					<State title="Entries that open for editing (each is a button)">
+						<div class="ledger">
+							<div class="ledger-days">
+								{galleryLedger("default")
+									.view.columns.filter((day) => day.entries.length > 0)
+									.slice(2, 4)
+									.map((day) => (
+										<DayColumn key={day.key} day={day} focused onAdd={() => {}} onOpenEntry={() => {}} />
+									))}
+							</div>
+						</div>
+					</State>
+					<State title="Loading">
+						<LoadStatus state="loading" title="Couldn't load the page" message="" onRetry={() => {}} />
+					</State>
+					<State title="An error">
+						<LoadStatus
+							state="error"
+							title="Couldn't load the page"
+							message="Can't load the ledger right now. Check the connection and try again."
+							onRetry={() => {}}
+						/>
+					</State>
+				</section>
+			)}
+
+			{shown("g-envelopes") && (
+				<section class="gallery-section" aria-labelledby="g-envelopes">
+					<h2 id="g-envelopes">Envelope cards states</h2>
+					<p>
+						The envelope cards the dashboard and Partner's page share, each state drawn with the phone layout
+						or the wide one whatever this screen is: a toggle button with the Open total when collapsed, the
+						cards when open, and from 60rem no toggle at all. Also an envelope over its week, one with no
+						amount, numbers that may be out of date, a private envelope seen by each person, and none set up.
+					</p>
+					{ENVELOPE_STATES.map(({ title, ...state }) => (
+						<State key={title} title={title}>
+							<EnvelopeState {...state} />
+						</State>
+					))}
+				</section>
+			)}
+
+			{shown("g-desktop") && (
+				<section class="gallery-section" aria-labelledby="g-desktop">
+					<h2 id="g-desktop">Desktop-only card and layout links</h2>
+					<p>
+						The card a phone shows in place of a page that needs a wide screen (here shown at every width),
+						and the link between Partner's page and the dashboard.
+					</p>
+					<DesktopOnly title="Sample page" links={ADMIN_PHONE_LINKS} showCard>
+						<p>The page itself.</p>
+					</DesktopOnly>
+					<LayoutLink href="/dashboard">Open the dashboard</LayoutLink>
+					<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>
+				</section>
+			)}
+
+			{shown("g-help") && (
+				<section class="gallery-section" aria-labelledby="g-help">
+					<h2 id="g-help">Help links and card</h2>
+					<p>
+						The links at the end of Partner's page and the dashboard, and the card both pages carry. The full
+						pages (with the admin's name, without it, as each role, loading and failed) are checked at /help
+						and /emergency.
+					</p>
+					<HelpLinks />
+					<BreaksCard help={HELP_FACTS} here="help" />
+				</section>
+			)}
+
+			{shown("g-icons") && (
+				<section class="card gallery-section" aria-labelledby="g-icons">
+					<h2 id="g-icons">Icons</h2>
+					<p>Every icon is decorative: the words next to it say the same thing.</p>
+					<ul class="gallery-row">
+						{ICONS.map(([name, words]) => (
+							<li key={name}>
+								<Icon name={name} /> {words}
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 		</>
 	);
 }

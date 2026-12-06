@@ -143,6 +143,19 @@ describe("a live pull reads the Money movements table each run", () => {
 		expect(entryMovement({ ...note, amountCents: 2_000 }, household.movementRows)).toBeUndefined();
 	});
 
+	test("a tag-only Match writes the kind's name as the note, and the next pull does not add the line again", async () => {
+		await pull("2026-12-03T20:00:00Z", [["m6", "-20.00", "Memo #cousin"]]);
+		const first = await db().select().from(t.entries).where(eq(t.entries.amountCents, -2_000));
+		expect(first.map((e) => [e.note, e.movementKind])).toEqual([
+			["Family loan payback", "family loan payback"],
+		]);
+		// The bank shows the same line again (every later pull does), next to a new one.
+		await pull("2026-12-03T21:00:00Z", [["m7", "-21.00", "Memo #cousin"]]);
+		const again = await db().select().from(t.entries).where(eq(t.entries.amountCents, -2_000));
+		expect(again.map((e) => e.id)).toEqual(first.map((e) => e.id));
+		expect(await db().select().from(t.entries).where(eq(t.entries.amountCents, -2_100))).toHaveLength(1);
+	});
+
 	test("what an entry is to the mortgage pot: the saved kind, else the note's words, tags included", () => {
 		const rows: MovementRow[] = [
 			{ match: "borrow mortgage", moneyIn: "mortgage borrow" },

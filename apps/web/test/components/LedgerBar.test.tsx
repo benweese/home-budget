@@ -13,8 +13,14 @@ afterEach(async () => {
 	await page.viewport(414, 800);
 });
 
-async function open() {
-	const root = mount(<LedgerPage source={createMockDataSource({ as: "admin" })} />);
+async function open(scenario?: "red") {
+	const root = mount(
+		<LedgerPage
+			source={createMockDataSource({ as: "admin", ...(scenario === undefined ? {} : { scenario }) })}
+		/>,
+	);
+	// The app's own side gutters (the shell sets them; the bare mount has none), so a phone's bar is as wide as it is for real.
+	if (window.innerWidth < 960) root.style.paddingInline = "min(1rem, 4vw)";
 	await expect.element(page.getByRole("button", { name: "Add a transaction" })).toBeVisible();
 	return root;
 }
@@ -131,5 +137,197 @@ describe("on a phone the bar is the narrow one", () => {
 			expect(r.right).toBeLessThanOrEqual(390.5);
 		}
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	});
+});
+
+/** The narrow bar's three buttons, left to right as drawn. */
+const narrowButtons = (root: HTMLElement): DOMRect[] =>
+	[...root.querySelectorAll(".ledger-nav-narrow button")].map((b) => b.getBoundingClientRect());
+const stopsInside = (width: number, ...parts: DOMRect[]) => {
+	for (const r of parts) {
+		expect(r.left).toBeGreaterThanOrEqual(-0.5);
+		expect(r.right).toBeLessThanOrEqual(width + 0.5);
+	}
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+};
+/** Moves off today, so the buttons read Day before / Today / Day after (the longest words they ever carry). */
+async function goToTomorrow() {
+	await userEvent.click(page.getByRole("button", { name: "Tomorrow" }));
+	await expect.element(page.getByRole("button", { name: "Day before" })).toBeVisible();
+}
+
+describe("on a phone the day buttons stay in ONE row of three equal columns", () => {
+	// 375 and 390 are the iPhones' common widths, 430 the big one, 414 the test default.
+	test.each([360, 375, 390, 414, 430])(
+		"at %ipx: Yesterday / Today / Tomorrow, then Day before / Today / Day after, never one under the others",
+		async (width) => {
+			await page.viewport(width, 844);
+			const root = await open();
+			for (const move of [false, true]) {
+				if (move) await goToTomorrow();
+				const [before, today, after] = narrowButtons(root);
+				if (before === undefined || today === undefined || after === undefined) throw new Error("no buttons");
+				expect(Math.abs(before.top - today.top)).toBeLessThan(0.5);
+				expect(Math.abs(today.top - after.top)).toBeLessThan(0.5);
+				expect(before.right).toBeLessThanOrEqual(today.left);
+				expect(today.right).toBeLessThanOrEqual(after.left);
+				expect(Math.abs(before.width - today.width)).toBeLessThan(1);
+				expect(Math.abs(today.width - after.width)).toBeLessThan(1);
+				expect(before.height).toBeGreaterThanOrEqual(44);
+				expect(Math.abs(before.height - today.height)).toBeLessThan(1);
+				expect(Math.abs(today.height - after.height)).toBeLessThan(1);
+				stopsInside(width, before, today, after);
+			}
+		},
+	);
+
+	test("at 390px the three buttons use the whole bar's width", async () => {
+		await page.viewport(390, 844);
+		const root = await open();
+		const [before, , after] = narrowButtons(root);
+		const nav = rect(root, ".ledger-nav");
+		expect(Math.abs((before?.left ?? 0) - nav.left)).toBeLessThan(1);
+		expect(Math.abs((after?.right ?? 0) - nav.right)).toBeLessThan(1);
+	});
+
+	test.each([
+		["320px", 320, "100%"],
+		["390px at 150% text", 390, "150%"],
+		["430px at 200% text", 430, "200%"],
+	])(
+		"at %s (too tight for three): the buttons stack, one full-width button each, and no word is broken in two",
+		async (_name, width, size) => {
+			await page.viewport(width, 844);
+			document.documentElement.style.setProperty("font-size", size, "important");
+			const root = await open();
+			await goToTomorrow();
+			const buttons = narrowButtons(root);
+			expect(buttons).toHaveLength(3);
+			const nav = rect(root, ".ledger-nav");
+			buttons.forEach((r, i) => {
+				expect(Math.abs(r.left - nav.left), `button ${String(i)} left`).toBeLessThan(1);
+				expect(Math.abs(r.right - nav.right), `button ${String(i)} right`).toBeLessThan(1);
+				const above = buttons[i - 1];
+				if (above !== undefined)
+					expect(r.top, `button ${String(i)} is under the one before`).toBeGreaterThan(above.bottom - 0.5);
+			});
+			// Each label is on one line: a tall button here would be a word broken across lines.
+			const first = buttons[0];
+			for (const r of buttons) expect(Math.abs(r.height - (first?.height ?? 0))).toBeLessThan(1);
+			stopsInside(width, ...buttons);
+		},
+	);
+});
+
+describe("on a phone the day picker's button is level with its date box", () => {
+	test.each([375, 390, 430])(
+		"at %ipx: the label is above, and Show this day sits on the date box's row",
+		async (width) => {
+			await page.viewport(width, 844);
+			const root = await open();
+			const label = rect(root, ".ledger-pick label");
+			const input = rect(root, ".ledger-pick input");
+			const show = rect(root, ".ledger-pick button");
+			expect(label.bottom).toBeLessThanOrEqual(input.top + 0.5);
+			expect(Math.abs(show.top - input.top)).toBeLessThan(0.5);
+			expect(Math.abs(show.bottom - input.bottom)).toBeLessThan(0.5);
+			expect(input.right).toBeLessThanOrEqual(show.left);
+			expect(show.height).toBeGreaterThanOrEqual(44);
+			stopsInside(width, input, show);
+		},
+	);
+
+	test("at 390px with no error, the picker ends at the box: the empty error line adds no space", async () => {
+		await page.viewport(390, 844);
+		const root = await open();
+		const form = rect(root, ".ledger-pick");
+		expect(Math.abs(form.bottom - rect(root, ".ledger-pick input").bottom)).toBeLessThan(1);
+	});
+
+	test("at 390px a bad day keeps the button level with the box, and the error is under both", async () => {
+		await page.viewport(390, 844);
+		const root = await open();
+		await page.getByLabelText("Pick a day").fill("2030-01-01");
+		await userEvent.click(page.getByRole("button", { name: "Show this day" }));
+		await expect.element(page.getByText(/^Pick a day from /)).toBeVisible();
+		const input = rect(root, ".ledger-pick input");
+		const show = rect(root, ".ledger-pick button");
+		const error = rect(root, ".ledger-pick .hb-error-text");
+		expect(Math.abs(show.top - input.top)).toBeLessThan(0.5);
+		expect(Math.abs(show.bottom - input.bottom)).toBeLessThan(0.5);
+		expect(error.top).toBeGreaterThanOrEqual(Math.max(input.bottom, show.bottom) - 0.5);
+		expect(error.left).toBeLessThanOrEqual(input.left + 1);
+	});
+
+	test.each([
+		["320px at 150% text", 320, "150%"],
+		["390px at 200% text", 390, "200%"],
+	])(
+		"at %s (too tight to share a row): the button drops under the box, same left and right edges",
+		async (_name, width, size) => {
+			await page.viewport(width, 844);
+			document.documentElement.style.setProperty("font-size", size, "important");
+			const root = await open();
+			const input = rect(root, ".ledger-pick input");
+			const show = rect(root, ".ledger-pick button");
+			expect(show.top).toBeGreaterThan(input.bottom);
+			expect(Math.abs(show.left - input.left)).toBeLessThan(1);
+			expect(Math.abs(show.right - input.right)).toBeLessThan(1);
+			stopsInside(width, input, show);
+		},
+	);
+});
+
+describe("on a phone 'Lowest day ahead' puts its label on its own line, then the amount and the day", () => {
+	/** The three parts of the line, as drawn. */
+	const parts = (root: HTMLElement) => ({
+		label: rect(root, ".ledger-lowest-label"),
+		amount: rect(root, ".ledger-lowest-amount"),
+		day: rect(root, ".ledger-lowest-day"),
+	});
+
+	test.each([320, 390, 430])("at %ipx: label first, the amount and the day under it", async (width) => {
+		await page.viewport(width, 844);
+		const root = await open();
+		const { label, amount, day } = parts(root);
+		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+		expect(day.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+		expect(root.querySelector(".ledger-lowest")?.textContent).toBe("Lowest day ahead: $364.95 on Mon Dec 14");
+	});
+
+	test("at 390px the amount and the day share the second line", async () => {
+		await page.viewport(390, 844);
+		const root = await open();
+		const { amount, day } = parts(root);
+		expect(Math.abs(amount.top - day.top)).toBeLessThan(1);
+	});
+
+	test("at 320px and 200% text the line breaks between the amount and the day, never inside either", async () => {
+		await page.viewport(320, 844);
+		document.documentElement.style.setProperty("font-size", "200%", "important");
+		const root = await open();
+		const { label, amount, day } = parts(root);
+		const line = Number.parseFloat(getComputedStyle(root.querySelector(".ledger-lowest") ?? root).lineHeight);
+		expect(amount.height).toBeLessThan(line * 1.5);
+		expect(day.height).toBeLessThan(line * 1.5);
+		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+		expect(day.top).toBeGreaterThanOrEqual(amount.top);
+	});
+
+	test("at 390px a negative lowest day keeps its minus and its day whole, under the label", async () => {
+		await page.viewport(390, 844);
+		const root = await open("red");
+		const { label, amount, day } = parts(root);
+		expect(root.querySelector(".ledger-lowest-amount")?.textContent).toMatch(/^-\$/);
+		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+		expect(Math.abs(amount.top - day.top)).toBeLessThan(1);
+	});
+
+	test.each([960, 1280])("at %ipx (not a phone) it stays one line, as it was", async (width) => {
+		await page.viewport(width, 900);
+		const root = await open();
+		const { label, amount, day } = parts(root);
+		expect(Math.abs(amount.top - label.top)).toBeLessThan(1);
+		expect(Math.abs(day.top - label.top)).toBeLessThan(1);
 	});
 });
