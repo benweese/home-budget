@@ -387,19 +387,19 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Rearrange the cards, bars and buttons showing",
+		name: "dashboard: Customize the dashboard, bars, width, Hide and Hidden cards showing",
 		path: DASH,
 		forced: true,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "dashboard: a card moved with its button, Moved and Back to the usual order on",
+		name: "dashboard: a card moved with its button, Moved and Back to the usual layout on",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
 			(p) =>
 				p
@@ -409,10 +409,30 @@ interactions.push(
 		),
 	},
 	{
+		name: "dashboard: a card hidden, the Hidden cards list with its Add button",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
+			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: At a glance and the chart's settings open",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			(p) => p.getByText("Settings, At a glance").click(),
+			(p) => p.getByText("Settings, Balance chart").click(),
+			(p) => p.getByRole("checkbox", { name: "Scariest day" }).click(),
+			(p) => p.getByText("At a glance now shows 3 tiles.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "dashboard: a card moved with Shift and an arrow",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
 			(p) => p.keyboard.press("Shift+ArrowUp"),
 			(p) =>
