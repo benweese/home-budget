@@ -12,12 +12,14 @@
  * thrown, never throws itself and never changes what the tick did.
  */
 
-import { createDb } from "../db/index.ts";
+import { createDb, type Db } from "../db/index.ts";
 import type { Bindings } from "../api/env.ts";
 import { sendNotice } from "../notify/discord.ts";
+import { joinNotices } from "../notify/overdue.ts";
 import { tickNotice } from "../notify/tick.ts";
 import { liveBodies } from "./bodies.ts";
 import { runDueJobs } from "./dispatch.ts";
+import { markOverdueAlerted, pendingOverdueAlert, type OverdueAlert } from "./overdue.ts";
 
 /** The part of Cloudflare's `ScheduledController` used here (the app's own type checking has no Workers globals). */
 export interface Tick {
@@ -39,11 +41,36 @@ export async function scheduled(controller: Tick, env: Bindings): Promise<void> 
 		});
 		throw error;
 	}
-	const notice = tickNotice(tick);
-	if (notice !== undefined) await sendNotice(env.DISCORD_WEBHOOK_URL, notice);
+	// The missed-run check: a pull that never ran leaves no line of its own, so look at the clock. Its alert rides in the tick's
+	// one message and is remembered only once Discord has taken it (a failed post is tried again at the next tick).
+	const now = new Date(controller.scheduledTime);
+	const overdue = await overdueAlert(db, now);
+	const notice = joinNotices(tickNotice(tick), overdue?.notice);
+	if (notice !== undefined) {
+		const sent = await sendNotice(env.DISCORD_WEBHOOK_URL, notice);
+		if (sent === "sent" && overdue !== undefined) await rememberAlert(db, overdue, now);
+	}
 	const failed = tick.ran.filter((ran) => ran.action === "failed");
 	if (failed.length > 0)
 		throw new Error(
 			`Scheduled job failed: ${failed.map((ran) => `${ran.job.job} (${ran.message})`).join(", ")}. See the scheduled_job lines in the audit log.`,
 		);
+}
+
+/** The overdue alert still to post, or none. Never throws: a check that can't run must not hide what the tick did. */
+async function overdueAlert(db: Db, now: Date): Promise<OverdueAlert | undefined> {
+	try {
+		return await pendingOverdueAlert(db, now);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Notes that the alert was posted; a database that won't answer means it is posted again next tick, never a failed tick. */
+async function rememberAlert(db: Db, alert: OverdueAlert, now: Date): Promise<void> {
+	try {
+		await markOverdueAlerted(db, alert, now);
+	} catch {
+		// Nothing to do: the alert is simply sent again at the next tick.
+	}
 }
