@@ -5,9 +5,14 @@ name: PR title
 
 on:
   pull_request:
+    branches: [main]
     types: [opened, edited, synchronize, reopened]
 
 permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   pr-title:
