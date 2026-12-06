@@ -225,12 +225,11 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 
 ## Not built yet
 
-- The scheduled bank pull and reconcile run. There is no scheduled handler and no bank client in the Worker: the runs, pulls
-  and job-health row on this page's tables are seeded rows only.
-- Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
-- Writes for cards, money movements, unlocking and weekly amounts: Admin only, and an
-  Admin gets "not implemented" for now. (Settings, recurring items and aliases have real writes; SimpleFIN's token and disconnect are real; its "test the connection" route and
-  the bank pulls themselves are not built.)
+- Four Admin-only routes still answer "not implemented" (a 501 after the Admin check): unlocking an entry, unlocking a day, a
+  weekly envelope's amounts and SimpleFIN's "test the connection". Everything else the admin pages do (Settings, recurring
+  items, aliases, cards, money movements, SimpleFIN's token and disconnect) is a real write. The scheduled bank pull and
+  reconcile are built ([Hourly jobs](./hourly-jobs)) and have only talked to a fake bank in tests. Sign-in is real (see the
+  [threat model](./security/threat-model)).
 - The list of tag spellings is edited as a Settings row in the Settings editor, as a list the app can read; it has no editor of its own.
 - Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The
   write is one atomic batch, but the check and the write are two steps.
