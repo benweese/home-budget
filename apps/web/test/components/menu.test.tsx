@@ -133,6 +133,7 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		null,
 		null,
 		null,
+		null,
 	]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual([
 		"/dashboard?as=admin",
@@ -215,7 +216,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"Account",
 	]);
 	// One list: no second row of the same links.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(7);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(8);
 	expect(root.querySelector(".site-nav-row")).toBeNull();
 	await page.viewport(1280, 900);
 	await expect
@@ -260,7 +261,7 @@ test("menu entries are 44px tall targets with their written names", async () => 
 	await expect.element(page.getByRole("link", { name: "Reconcile" })).toBeVisible();
 });
 
-test("keyboard: Space opens the menu, Tab walks the seven links, Escape closes it and returns to the button", async () => {
+test("keyboard: Space opens the menu, Tab walks the eight links, Escape closes it and returns to the button", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const summary = root.querySelector("summary");
@@ -269,7 +270,7 @@ test("keyboard: Space opens the menu, Tab walks the seven links, Escape closes i
 	await userEvent.keyboard(" ");
 	expect(details?.open).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 7; i++) {
+	for (let i = 0; i < 8; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
