@@ -340,12 +340,13 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						ref={confirmBox}
 						tabIndex={-1}
 						role="group"
-						aria-label={form.remove.question}
-						aria-describedby={confirmId}
+						aria-labelledby={confirmId}
+						aria-describedby={`${confirmId}-what`}
 						class="ledger-confirm"
 					>
-						<p id={confirmId}>
-							<strong>{form.remove.question}</strong> {form.remove.consequence}
+						<p>
+							<strong id={confirmId}>{form.remove.question}</strong>{" "}
+							<span id={`${confirmId}-what`}>{form.remove.consequence}</span>
 						</p>
 						<div class="ledger-add-buttons">
 							<Button variant="danger" busy={ui.removing} onPress={actions.removeIt}>
@@ -362,12 +363,13 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						ref={unlockBox}
 						tabIndex={-1}
 						role="group"
-						aria-label={form.lock.question}
-						aria-describedby={unlockId}
+						aria-labelledby={unlockId}
+						aria-describedby={`${unlockId}-what`}
 						class="ledger-confirm ledger-confirm--unlock"
 					>
-						<p id={unlockId}>
-							<strong>{form.lock.question}</strong> {form.lock.consequence}
+						<p>
+							<strong id={unlockId}>{form.lock.question}</strong>{" "}
+							<span id={`${unlockId}-what`}>{form.lock.consequence}</span>
 						</p>
 						<div class="ledger-add-buttons">
 							<Button busy={ui.locking} onPress={actions.unlockIt}>

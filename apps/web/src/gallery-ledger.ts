@@ -226,7 +226,22 @@ const BASE = ((): LedgerSnapshot => {
 			openingCents: 40_000,
 			entries,
 			recurring: RECURRING,
-			envelopes: [weekly("groceries", "Groceries", 12_000), weekly("fun", "Fun", 4_000)],
+			envelopes: [
+				weekly("groceries", "Groceries", 12_000),
+				weekly("fun", "Fun", 4_000),
+				// Closed on Dec 2 but not archived yet: still offered for a line on a day it covered (MR-141).
+				{
+					id: "science",
+					name: "Science fair",
+					tag: "science",
+					kind: "budget",
+					cadence: { kind: "custom", start: d("2026-11-20"), end: d("2026-12-31"), cents: 15_000 },
+					closedOn: d("2026-12-02"),
+					private: false,
+					createdBy: "sample-1",
+					builtIn: false,
+				},
+			],
 			moves: [],
 			setAside: [],
 		},
@@ -392,7 +407,8 @@ export type GalleryEdit =
 	| "unlock-ask"
 	| "unlocking"
 	| "unlocked"
-	| "locked-member";
+	| "locked-member"
+	| "locked-admin";
 
 const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	planned: "gl-12",
@@ -413,6 +429,7 @@ const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	unlocking: "gl-08",
 	unlocked: "gl-08",
 	"locked-member": "gl-03",
+	"locked-admin": "gl-01",
 };
 
 export interface GalleryEditPage {
@@ -426,12 +443,13 @@ export interface GalleryEditPage {
 /** The edit form as a person left it, with the words core gives for each state (never worded here). */
 export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 	const id = EDIT_ENTRY[which];
+	// The member's rules (MR-116) are drawn as a member sees them; the admin's own fix of a locked line (MR-141) as the admin does.
 	const snapshot =
 		which === "posted-by-hand"
 			? HAND_SET
 			: which === "unlocked"
 				? UNLOCKED_SET
-				: which === "locked-member"
+				: which === "locked-member" || which === "locked-note" || which === "locked-no-note"
 					? { ...BASE, viewerId: "sample-b" }
 					: BASE;
 	const form = ledgerEditForm(snapshot, id, GALLERY_NOW);

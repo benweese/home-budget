@@ -1462,6 +1462,20 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: a locked bank charge, envelope and note fixed with one Save (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			formTitle("Graveside Grocer"),
+			seeText(/You can still fix its envelope and note here/),
+			(p) => p.getByLabel("What is it?").fill("Graveside Grocer - cake supplies"),
+			(p) => p.getByLabel("Which envelope?").selectOption({ index: 1 }),
+			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
+			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: a Friday purchase the bank posted on Wednesday says so, in the entry and in its form",
 		path: LEDGER,
 		forced: true,

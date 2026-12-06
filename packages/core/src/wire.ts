@@ -726,7 +726,8 @@ const ledgerEntryWrite: z.ZodType<LedgerEntryWrite> = z.object({
 	status: entryStatus,
 	parts: z.array(envelopePart),
 	confirmed: z.boolean(),
-	unlocked: z.boolean(),
+	// A write stored before the unlock existed (an Undo plan kept for a retry) has none: it was never unlocked.
+	unlocked: z.boolean().default(false),
 	privateBy: opt(id),
 	neededNote: z.boolean(),
 });

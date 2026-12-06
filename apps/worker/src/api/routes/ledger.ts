@@ -461,6 +461,38 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		},
 	);
 
+/** An envelope as the audit line names it: its tag, or "none", "split" or "private" (a private envelope's tag is not the log's to keep). */
+function envelopeAuditName(household: Household, parts: readonly { readonly envelopeId: string }[]): string {
+	if (parts.length === 0) return "none";
+	if (parts.length > 1) return "split";
+	const envelope = household.envelopes.find((e) => e.id === parts.at(0)?.envelopeId);
+	return envelope === undefined ? "unknown" : envelope.private ? "private" : envelope.tag;
+}
+
+/**
+ * What a save changed on a locked line (MR-141): when the line was locked and its envelope or its note is not what it was, the
+ * audit line's states (the envelope's tag before and after, and that the note changed, never what it said). None when it is not
+ * a locked line or neither changed (a Private tick keeps its own words).
+ */
+function lockedFix(
+	household: Household,
+	before: {
+		readonly row: { readonly confirmed: boolean; readonly note: string };
+		readonly parts: readonly { readonly envelopeId: string }[];
+	},
+	write: LedgerEditPlan["write"],
+):
+	| { readonly before: Readonly<Record<string, string>>; readonly after: Readonly<Record<string, string>> }
+	| undefined {
+	// Confirmed means Posted (the database holds the two together), so this is the locked state.
+	if (!before.row.confirmed) return undefined;
+	const was = envelopeAuditName(household, before.parts);
+	const now = envelopeAuditName(household, write.parts);
+	const noteChanged = write.note !== before.row.note;
+	if (was === now && !noteChanged) return undefined;
+	return { before: { envelope: was }, after: { envelope: now, note: noteChanged ? "changed" : "same" } };
+}
+
 /**
  * Saves a passed edit or Private check: the same write either way. The page only knows an opaque id for another person's private
  * envelope, and a note that names its tag reads `#private`, so a write that would carry either back would corrupt the stored
@@ -492,13 +524,20 @@ async function saveChange(
 	if (unknownEnvelope(household, parts)) return oneProblem("envelope", NOT_AVAILABLE, "saved");
 	const undoId = undoIdFor(requestId);
 	const answer: LedgerEditAnswer = { ok: true, plan, undoId };
+	const fixed = lockedFix(household, before, plan.write);
 	const done = await persistChange(db, {
 		requestId,
 		viewer,
 		clock,
 		before,
 		write: { ...plan.write, parts },
-		auditWords: kind === "edit" ? LEDGER_AUDIT_NOTES.edit : LEDGER_AUDIT_NOTES.private,
+		auditWords:
+			fixed !== undefined
+				? LEDGER_AUDIT_NOTES.fix
+				: kind === "edit"
+					? LEDGER_AUDIT_NOTES.edit
+					: LEDGER_AUDIT_NOTES.private,
+		...(fixed === undefined ? {} : { auditStates: fixed }),
 		undone: plan.undone,
 		answer,
 		kind,

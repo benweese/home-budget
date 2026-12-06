@@ -355,7 +355,7 @@ export interface LedgerDay {
 /**
  * The bank's end-of-day balance a locked day must match (MR-111): today's posted balance (the snapshot's `openingCents`)
  * less the bank's own posted amounts dated after the day, up to today. Bank amounts are the Posted entries the bank brought in
- * or that reconcile confirmed (the same set the Worker's own day lock uses). A day after today has no bank balance yet, so
+ * or that reconcile confirmed, an unlocked one (MR-140) still among them (the same set the Worker's own day lock uses). A day after today has no bank balance yet, so
  * it has none here and never locks.
  */
 function bankBalanceForDayLock(ctx: LedgerContext, day: IsoDate): number | undefined {
@@ -363,7 +363,7 @@ function bankBalanceForDayLock(ctx: LedgerContext, day: IsoDate): number | undef
 	const { openingCents, entries } = ctx.snapshot.ledger;
 	const bankItems = entries.filter((e) => {
 		const facts = factsOf(ctx.snapshot, e.id);
-		return e.status === "posted" && (facts.source === "bank" || facts.confirmed);
+		return e.status === "posted" && (facts.source === "bank" || facts.confirmed || facts.unlocked === true);
 	});
 	return bankBalanceOnDay(day, ctx.today, openingCents, bankItems);
 }

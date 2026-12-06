@@ -136,7 +136,8 @@ export function mortgagePaydays(household: Household, today: IsoDate): IsoDate[]
 /**
  * The days (of those given) that are locked: every entry on the day is locked, and the record's ending balance for
  * the day matches the bank's (today's posted balance, less the bank's posted amounts after the day). Days after today
- * and days with no entries never lock. Bank amounts are the Posted entries the bank brought in or reconcile confirmed.
+ * and days with no entries never lock. Bank amounts are the Posted entries the bank brought in or reconcile confirmed, an unlocked one (MR-140) still among them:
+ * it is the bank's amount, only open to edit.
  */
 export function lockedDays(
 	days: readonly IsoDate[],
@@ -146,7 +147,7 @@ export function lockedDays(
 ): Set<IsoDate> {
 	const locked = new Set<IsoDate>();
 	const bankItems = entries
-		.filter((e) => e.status === "posted" && (e.source === "bank" || e.confirmed))
+		.filter((e) => e.status === "posted" && (e.source === "bank" || e.confirmed || e.unlocked === true))
 		.map((e) => ({ date: e.date, amountCents: e.amountCents }));
 	for (const day of new Set(days)) {
 		if (day > today) continue;

@@ -362,8 +362,13 @@ export interface ChangeWrite {
 	/** The entry as it was read: the write goes through only while it still is. */
 	readonly before: { readonly row: EntryRow; readonly parts: readonly PartRow[] };
 	readonly write: LedgerEntryWrite;
-	/** The audit line's words (`LEDGER_AUDIT_NOTES.edit` or `.private`). */
+	/** The audit line's words (`LEDGER_AUDIT_NOTES.edit`, `.private` or `.fix`). */
 	readonly auditWords: string;
+	/** What an envelope or note fix on a locked line changed, in the log's own columns: the envelope's tag and whether the note changed, never the words. */
+	readonly auditStates?: {
+		readonly before: Readonly<Record<string, string>>;
+		readonly after: Readonly<Record<string, string>>;
+	};
 	/** What an Undo says once it has put the entry back. */
 	readonly undone: string;
 	/** What the person is told. */
@@ -406,7 +411,18 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 	};
 	const updated = await batchLast(db, [
 		purge(db, clock),
-		auditLine(db, { at, actorId: viewer.id, action: "update", entryId: id, words: w.auditWords }, still),
+		auditLine(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				entryId: id,
+				words: w.auditWords,
+				...(w.auditStates === undefined ? {} : w.auditStates),
+			},
+			still,
+		),
 		workRow(
 			db,
 			{

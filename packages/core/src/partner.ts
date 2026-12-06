@@ -14,7 +14,9 @@
 import { addDays, dateInZone, daysBetween, isIsoDate, type IsoDate } from "./dates.ts";
 import {
 	envelopeNameFor,
+	envelopePeriod,
 	envelopeReserve,
+	isArchived,
 	envelopeSummary,
 	isOpenOn,
 	moveProblems,
@@ -148,6 +150,39 @@ const isForeignPrivate = (ctx: Context, envelope: Envelope): boolean =>
 /** An open envelope this viewer may use by id: never another person's private one (it reads as "not there"). */
 const findUsable = (ctx: Context, id: string): Envelope | undefined =>
 	ctx.open.find((e) => e.id === id && !isForeignPrivate(ctx, e));
+
+/**
+ * An envelope this viewer may use by id for a line on `day`, open or closed (MR-141): not another person's private one, not
+ * archived (MR-136, as of today), and covering the day (a weekly envelope holds any day; a custom one its own dates). A closed
+ * one is still offered for a day it covered, so an old line can be put back in the envelope it belonged to.
+ */
+const findOnDay = (ctx: Context, id: string, day: IsoDate): Envelope | undefined =>
+	ctx.snapshot.ledger.envelopes.find(
+		(e) =>
+			e.id === id &&
+			!isForeignPrivate(ctx, e) &&
+			!isArchived(e, ctx.today) &&
+			envelopePeriod(e, day) !== undefined,
+	);
+
+/**
+ * The envelopes a line dated `day` may be put in (MR-141): the ones that covered that day and are not archived, closed or open,
+ * weekly first, with "No envelope" first of all. The Ledger's picker for a line whose day can't change (a locked or unlocked bank
+ * line), so an old line is offered what it could have been, not only what is open today.
+ */
+export function envelopeOptionsOn(
+	snapshot: PartnerSnapshot,
+	day: IsoDate,
+	now: Date,
+): readonly EnvelopeOption[] {
+	const ctx = contextOf(snapshot, now);
+	const usable = ctx.snapshot.ledger.envelopes.filter((e) => findOnDay(ctx, e.id, day) !== undefined);
+	return [
+		{ value: "", label: "No envelope" },
+		...usable.filter((e) => e.cadence.kind === "weekly").map((e) => ({ value: e.id, label: nameOf(ctx, e) })),
+		...usable.filter((e) => e.cadence.kind === "custom").map((e) => ({ value: e.id, label: nameOf(ctx, e) })),
+	];
+}
 
 const summaryOf = (ctx: Context, envelope: Envelope, date: IsoDate): EnvelopeSummary | undefined => {
 	const { entries, moves, envelopes } = ctx.snapshot.ledger;
@@ -568,6 +603,8 @@ export interface AddDraftRequest {
 	readonly capExemptCents?: number;
 	/** A day equal to this one (an edit that leaves the day alone, an unlocked bank line's) is not held to the range again. */
 	readonly dayExempt?: string;
+	/** The envelope is chosen for the line's own day (an unlocked bank line's, MR-141): any not-archived one that covers it, open or closed. */
+	readonly envelopeOnDay?: boolean;
 }
 
 /** The note an entry must have (the check and the add form say the same words). */
@@ -612,7 +649,10 @@ function clean(ctx: Context, request: AddDraftRequest): Clean | { readonly probl
 	let envelope: Envelope | undefined;
 	let summary: EnvelopeSummary | undefined;
 	if (request.envelopeId !== undefined && request.envelopeId !== "") {
-		envelope = findUsable(ctx, request.envelopeId);
+		envelope =
+			request.envelopeOnDay === true && date !== undefined
+				? findOnDay(ctx, request.envelopeId, date)
+				: findUsable(ctx, request.envelopeId);
 		if (envelope === undefined) found("envelope", "Pick one of the envelopes, or No envelope.");
 		else if (date !== undefined) {
 			// A weekly envelope's week holds any day; a custom one only covers its own dates.

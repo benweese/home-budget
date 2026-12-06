@@ -4,6 +4,8 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { LEDGER_AUDIT_NOTES, parseIsoDate } from "@home-budget/core";
 import { persistLock } from "../../src/api/ledger-writes.ts";
+import { lockedDays } from "../../src/api/model.ts";
+import type { StoredEntry } from "../../src/db/map.ts";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
 import { runPull } from "../../src/pull/run.ts";
@@ -144,7 +146,7 @@ describe("unlock one locked line", () => {
 			plan: { kind: "unlock", write: { confirmed: false, unlocked: true } },
 		});
 		expect(body.plan?.confirmation).toBe(
-			"Unlocked. Graveside Grocer, -$87.40 is open to edit. Its amount and day stay the bank's, and the next bank check locks it again.",
+			"Unlocked. Graveside Grocer, -$87.40 is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.",
 		);
 		const after = await row(id);
 		expect(after).toMatchObject({ status: "posted", confirmed: false, unlocked: true, source: "bank" });
@@ -367,6 +369,45 @@ describe("an unlocked line edits by the usual rules, but keeps the bank's amount
 		await expect(
 			env.DB.prepare("UPDATE entries SET unlocked = 1 WHERE id = ?").bind(id).run(),
 		).rejects.toThrow(/entries_unlocked|CHECK/);
+	});
+});
+
+describe("the day lock counts an unlocked line as the bank's", () => {
+	const stored = (over: Partial<StoredEntry> & { id: string; date: StoredEntry["date"] }): StoredEntry => ({
+		amountCents: -1_000,
+		status: "posted",
+		source: "bank",
+		confirmed: true,
+		note: "Line",
+		owner: "gomez",
+		parts: [],
+		createdAt: "2026-12-01T12:00:00.000Z",
+		updatedAt: "2026-12-01T12:00:00.000Z",
+		...over,
+	});
+	const d1 = parseIsoDate("2026-12-01");
+	const d2 = parseIsoDate("2026-12-02");
+	const today = parseIsoDate("2026-12-03");
+
+	test("an unlocked typed line the bank matched keeps the days before it locked", () => {
+		const earlier = stored({ id: "a", date: d1, amountCents: -2_000 });
+		// The bank matched a typed line on Dec 2, then the admin unlocked it: not confirmed, still the bank's amount.
+		const unlockedTyped = stored({
+			id: "b",
+			date: d2,
+			amountCents: -500,
+			source: "typed",
+			confirmed: false,
+			unlocked: true,
+		});
+		// Today's posted balance 10_000 already holds both lines, so the record and the bank agree on Dec 1.
+		const days = lockedDays([d1, d2], [earlier, unlockedTyped], today, 10_000);
+		expect(days.has(d1)).toBe(true);
+		// Its own day is open while it is unlocked.
+		expect(days.has(d2)).toBe(false);
+		// A typed Posted line nobody matched is not the bank's: the earlier day does not lock.
+		const handSet = stored({ id: "b", date: d2, amountCents: -500, source: "typed", confirmed: false });
+		expect(lockedDays([d1], [earlier, handSet], today, 10_000).has(d1)).toBe(false);
 	});
 });
 

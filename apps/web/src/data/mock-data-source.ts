@@ -673,7 +673,16 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (first !== undefined) return Promise.resolve(first);
 			const checked = ledgerPrivateCheck(readLedger(), asked, clock);
 			if (!checked.ok) return Promise.resolve(checked);
-			const done = saveEdit(checked.plan, LEDGER_AUDIT_NOTES.private);
+			// A locked line whose envelope or note changed says so in the log (MR-141), like the Worker's audit line.
+			const was = rawState(asked.entryId);
+			const { write } = checked.plan;
+			const fixed =
+				was !== undefined &&
+				was.facts.confirmed &&
+				(write.note !== was.entry.note ||
+					JSON.stringify(write.parts.map((p) => p.envelopeId)) !==
+						JSON.stringify(was.entry.parts.map((p) => p.envelopeId)));
+			const done = saveEdit(checked.plan, fixed ? LEDGER_AUDIT_NOTES.fix : LEDGER_AUDIT_NOTES.private);
 			if (done.ok) seenEdits.set(requestId, done);
 			return Promise.resolve(done);
 		},

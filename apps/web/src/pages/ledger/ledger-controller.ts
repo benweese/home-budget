@@ -583,7 +583,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			entryId: id,
 			private: ePrivate.value,
 			...(form.note.editable ? { note: eNote.value } : {}),
-			...(form.envelope.editable && form.direction === "out" && eEnvelope.value !== ""
+			// "No envelope" is sent too when the line has one (the admin takes an envelope off, MR-141); a line with none and nothing picked sends nothing.
+			...(form.envelope.editable &&
+			form.direction === "out" &&
+			(eEnvelope.value !== "" || form.values.envelopeId !== "")
 				? { envelopeId: eEnvelope.value }
 				: {}),
 		};
@@ -610,7 +613,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			}
 			await saved(id, result.plan.confirmation, result.undoId, result.plan.undoName, "saved");
 		} catch (error) {
-			eSay({ kind: "problem", text: messageOf(error, UNSAVABLE) });
+			await sayStale(error, UNSAVABLE, false);
 		} finally {
 			saving.value = false;
 		}
@@ -697,24 +700,47 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			editRequestId = makeRequestId();
 		});
 	};
+	/** The form takes the line's own values from the page's data: after a lock change, or when what was typed is out of date. */
+	const rereadForm = (id: string): void => {
+		const reread = editId.value === id ? readyData()?.edit : undefined;
+		if (reread === undefined) return;
+		eAmount.value = reread.values.amountText;
+		eNote.value = reread.values.note;
+		eDay.value = reread.values.date;
+		eEnvelope.value = reread.values.envelopeId;
+		eStatus.value = reread.values.status;
+		ePrivate.value = reread.values.private;
+		eErrors.value = {};
+		eSummary.value = "";
+		eInvalid.value = undefined;
+	};
+	/**
+	 * A write that failed. A 409 means the line changed (or the request id was used) since the page read it: the page's data is
+	 * read again, so the form shows the line as it is now, and the server's own words say so. `reset` also puts the typed values
+	 * back to the line's (a lock change: nothing typed is worth keeping); a Save keeps what was typed. Any other failure keeps
+	 * the form and says it in words.
+	 */
+	const sayStale = async (error: unknown, fallback: string, reset: boolean): Promise<void> => {
+		const id = editId.value;
+		if (error instanceof DataSourceError && error.status === 409 && id !== undefined) {
+			await refresh(true);
+			batch(() => {
+				confirmUnlock.value = false;
+				editRequestId = makeRequestId();
+				if (reset) rereadForm(id);
+				eSay({ kind: "problem", text: messageOf(error, fallback) });
+			});
+			return;
+		}
+		eSay({ kind: "problem", text: messageOf(error, fallback) });
+	};
 	/** After a lock change: the form takes the line's new look (its fields open or shut) from a fresh read. */
 	const showLockChange = async (id: string, text: string): Promise<void> => {
 		const fresh = await refresh(true);
 		batch(() => {
 			confirmUnlock.value = false;
 			editRequestId = makeRequestId();
-			const reread = editId.value === id ? readyData()?.edit : undefined;
-			if (reread !== undefined) {
-				eAmount.value = reread.values.amountText;
-				eNote.value = reread.values.note;
-				eDay.value = reread.values.date;
-				eEnvelope.value = reread.values.envelopeId;
-				eStatus.value = reread.values.status;
-				ePrivate.value = reread.values.private;
-				eErrors.value = {};
-				eSummary.value = "";
-				eInvalid.value = undefined;
-			}
+			rereadForm(id);
 			eSay({ kind: "lock", text: fresh ? text : withBehind(text) });
 		});
 	};
@@ -746,7 +772,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			}
 			await showLockChange(id, result.plan.confirmation);
 		} catch (error) {
-			eSay({ kind: "problem", text: messageOf(error, UNLOCKABLE) });
+			await sayStale(error, UNLOCKABLE, true);
 		} finally {
 			locking.value = false;
 		}

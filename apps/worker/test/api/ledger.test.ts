@@ -521,7 +521,7 @@ describe("edge cases", () => {
 		);
 	});
 
-	test("an envelope can't be changed on a locked line that already has one, or on money in", async () => {
+	test("an envelope can't be changed by a member on a locked line that already has one, or on money in", async () => {
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
 			 VALUES ('entry-ledger-set-1', '2026-12-02', -500, 'posted', 'bank', 1, 'Moon Mart', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z'),
@@ -530,9 +530,10 @@ describe("edge cases", () => {
 		await sql(
 			"INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('entry-ledger-set-1', 0, 'groceries', 500)",
 		);
+		// A member (the admin may, MR-141: see locked-fix.test.ts); money in takes no envelope from anyone.
 		for (const id of ["entry-ledger-set-1", "entry-ledger-in-1"]) {
 			const res = await read(
-				await send(`/api/ledger/transactions/${id}/private`, "gomez", "PATCH", {
+				await send(`/api/ledger/transactions/${id}/private`, "morticia", "PATCH", {
 					private: false,
 					envelopeId: "shopping",
 					requestId: requestId(),

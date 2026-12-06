@@ -170,6 +170,8 @@ export interface LedgerFieldsRequest {
 	readonly unchangedCents?: number;
 	/** An edit that leaves the day as it was (an unlocked bank line keeps its day): that day is not held to the range again. */
 	readonly unchangedDay?: string;
+	/** The envelope is picked for the line's own day (an unlocked bank line's): see `AddDraftRequest.envelopeOnDay`. */
+	readonly envelopeOnDay?: boolean;
 }
 
 export type LedgerFieldsResult =
@@ -208,6 +210,7 @@ export function checkLedgerFields(
 			...(income || envelopeId === "" ? {} : { envelopeId }),
 			...(request.unchangedCents === undefined ? {} : { capExemptCents: request.unchangedCents }),
 			...(request.unchangedDay === undefined ? {} : { dayExempt: request.unchangedDay }),
+			...(request.envelopeOnDay === true ? { envelopeOnDay: true } : {}),
 		},
 		now,
 		income,

@@ -2,7 +2,7 @@ import { effect } from "@preact/signals";
 import { describe, expect, it } from "vitest";
 import { parseIsoDate } from "@home-budget/core";
 import { demoNow } from "@home-budget/mocks";
-import type { DataSource } from "../src/data/data-source.ts";
+import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import { createLedgerController, type LedgerController } from "../src/pages/ledger/ledger-controller.ts";
 
@@ -30,6 +30,13 @@ const hold = () => {
 async function ready(wrap: (mock: MockDataSource) => DataSource = (m) => m) {
 	const mock = createMockDataSource({ now: demoNow, as: "admin" });
 	const ctrl = createLedgerController(wrap(mock), ids());
+	await ctrl.start();
+	return { ctrl, mock };
+}
+
+async function readyMember() {
+	const mock = createMockDataSource({ now: demoNow, as: "member" });
+	const ctrl = createLedgerController(mock, ids());
 	await ctrl.start();
 	return { ctrl, mock };
 }
@@ -78,9 +85,9 @@ describe("what the page says after a Remove", () => {
 	});
 });
 
-describe("a locked bank line with no envelope", () => {
+describe("a locked bank line with no envelope (a member)", () => {
 	it("opens its envelope, saves it with nothing else changed, and the line then shows it", async () => {
-		const { ctrl } = await ready();
+		const { ctrl } = await readyMember();
 		ctrl.openEntry(entryOf(ctrl, "Hearse insurance", "2026-12-02"));
 		const form = ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
 		expect(form).toMatchObject({ mode: "locked", envelope: { editable: true }, note: { editable: false } });
@@ -95,7 +102,7 @@ describe("a locked bank line with no envelope", () => {
 	});
 
 	it("keeps the envelope closed on a locked line that has one", async () => {
-		const { ctrl } = await ready();
+		const { ctrl } = await readyMember();
 		ctrl.openEntry(entryOf(ctrl, "Graveside Grocer", "2026-12-01"));
 		const form = ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
 		expect(form?.mode).toBe("locked");
@@ -565,5 +572,158 @@ describe("unlock and lock again (MR-140)", () => {
 		ctrl.askUnlock();
 		ctrl.closeEdit();
 		expect(ctrl.confirmUnlock.value).toBe(false);
+	});
+});
+
+describe("the admin fixes a locked line's envelope and note (MR-141)", () => {
+	const GROCER = ["Graveside Grocer", "2026-12-01"] as const;
+	const formOf = (ctrl: LedgerController) =>
+		ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
+
+	it("opens the envelope and the note on a locked line that has both, with no unlock step", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		expect(formOf(ctrl)).toMatchObject({
+			mode: "locked",
+			envelope: { editable: true },
+			note: { editable: true },
+			amount: { editable: false },
+			day: { editable: false },
+			lock: { kind: "unlock" },
+		});
+		expect(ctrl.confirmUnlock.value).toBe(false);
+	});
+
+	it("one Save writes both, the line stays locked and on its day, focus goes back to its button, and one audit line says so", async () => {
+		const { ctrl, mock } = await ready();
+		const before = entryOf(ctrl, ...GROCER);
+		ctrl.openEntry(before);
+		ctrl.setEditEnvelope("shopping");
+		ctrl.setEditNote("Graveside Grocer - party");
+		await ctrl.saveEdit();
+		expect(ctrl.eErrors.value).toEqual({});
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "saved" });
+		expect(ctrl.editId.value).toBeUndefined();
+		expect(ctrl.eFocus.value).toMatchObject({ target: "entry", entryId: before.id });
+		const after = entryOf(ctrl, "Graveside Grocer - party", "2026-12-01");
+		expect(after).toMatchObject({ envelope: "Shopping", lock: true, unlocked: false });
+		expect(mock.ledgerAudit()).toEqual(["Envelope or note fixed on a locked line on the Lynx Ledger."]);
+	});
+
+	it("takes the envelope off again", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.setEditEnvelope("");
+		await ctrl.saveEdit();
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "saved" });
+		expect(entryOf(ctrl, ...GROCER).envelope).toBeUndefined();
+	});
+
+	it("says a note's #tag that disagrees with the envelope, on the note, and writes nothing", async () => {
+		const { ctrl, mock } = await ready();
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.setEditNote("Graveside Grocer #shopping");
+		await ctrl.saveEdit();
+		expect(ctrl.eErrors.value.note).toContain("don't match");
+		expect(ctrl.eInvalid.value?.field).toBe("note");
+		expect(mock.ledgerAudit()).toEqual([]);
+	});
+
+	it("a retry of the same press writes once", async () => {
+		const sent: string[] = [];
+		let fail = true;
+		const { ctrl, mock } = await ready((m) => ({
+			...m,
+			setPrivate: (request) => {
+				sent.push(request.requestId);
+				return fail ? Promise.reject(new Error("lost")) : m.setPrivate(request);
+			},
+		}));
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.setEditEnvelope("shopping");
+		await ctrl.saveEdit();
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "problem" });
+		fail = false;
+		await ctrl.saveEdit();
+		expect(sent[1]).toBe(sent[0]);
+		expect(mock.ledgerAudit()).toHaveLength(1);
+	});
+
+	it("a member's form for the same line stays as it was: nothing open", async () => {
+		const { ctrl } = await readyMember();
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		expect(formOf(ctrl)).toMatchObject({ envelope: { editable: false }, note: { editable: false } });
+	});
+});
+
+describe("a 409 on a lock change or a Save reads the page again (stale line)", () => {
+	const GROCER = ["Graveside Grocer", "2026-12-01"] as const;
+	const STALE = "That transaction changed while you were saving. Reload the page.";
+
+	it("an unlock that lost: the page is read again, the question goes, the form takes the line as it is, the stale words are said, the next press is new", async () => {
+		let reads = 0;
+		const sent: string[] = [];
+		const { ctrl } = await ready((m) => ({
+			...m,
+			ledgerSnapshot: () => {
+				reads += 1;
+				return m.ledgerSnapshot();
+			},
+			unlockTransaction: (request) => {
+				sent.push(request.requestId);
+				return Promise.reject(new DataSourceError(STALE, { status: 409 }));
+			},
+		}));
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.setEditNote("Typed but not saved");
+		ctrl.askUnlock();
+		const readsBefore = reads;
+		await ctrl.unlockIt();
+		expect(reads).toBe(readsBefore + 1);
+		expect(ctrl.confirmUnlock.value).toBe(false);
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: STALE });
+		expect(ctrl.eNote.value).toBe("Graveside Grocer");
+		ctrl.askUnlock();
+		await ctrl.unlockIt();
+		expect(sent[1]).not.toBe(sent[0]);
+	});
+
+	it("a Save that lost: the page is read again and what was typed stays", async () => {
+		let reads = 0;
+		const { ctrl } = await ready((m) => ({
+			...m,
+			ledgerSnapshot: () => {
+				reads += 1;
+				return m.ledgerSnapshot();
+			},
+			setPrivate: () => Promise.reject(new DataSourceError(STALE, { status: 409 })),
+		}));
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.setEditNote("Still typed");
+		const readsBefore = reads;
+		await ctrl.saveEdit();
+		expect(reads).toBe(readsBefore + 1);
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: STALE });
+		expect(ctrl.eNote.value).toBe("Still typed");
+		expect(ctrl.editId.value).toBeDefined();
+	});
+
+	it("any other failure is said in words and reads nothing again", async () => {
+		let reads = 0;
+		const { ctrl } = await ready((m) => ({
+			...m,
+			ledgerSnapshot: () => {
+				reads += 1;
+				return m.ledgerSnapshot();
+			},
+			unlockTransaction: () => Promise.reject(new DataSourceError("Server said no.", { status: 500 })),
+		}));
+		ctrl.openEntry(entryOf(ctrl, ...GROCER));
+		ctrl.askUnlock();
+		const readsBefore = reads;
+		await ctrl.unlockIt();
+		expect(reads).toBe(readsBefore);
+		expect(ctrl.confirmUnlock.value).toBe(true);
+		expect(ctrl.eNotice.value).toEqual({ kind: "problem", text: "Server said no." });
 	});
 });
