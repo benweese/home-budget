@@ -376,6 +376,27 @@ describe("fetchBank", () => {
 		});
 	});
 
+	test("a pull of several windows gets one retry in all, not one per window", async () => {
+		const range = { from: d("2026-01-01"), to: d("2026-06-01") };
+		const answers: (number | "ok")[] = [302, "ok", 302];
+		let calls = 0;
+		const pauses: number[] = [];
+		const r = await fetchBank(access, range, ZONE, {
+			send: () => {
+				const next = answers[calls++] ?? 302;
+				return Promise.resolve(next === "ok" ? ok({ accounts: [] }) : new Response("", { status: next }));
+			},
+			pause: (ms) => {
+				pauses.push(ms);
+				return Promise.resolve();
+			},
+		});
+		// Window 1: 302, retry ok. Window 2: 302 and no second retry, so it fails at once.
+		expect(r).toEqual({ ok: false, reason: "redirected", detail: "HTTP 302", retry: true });
+		expect(calls).toBe(3);
+		expect(pauses).toEqual([4000]);
+	});
+
 	test("a second redirect fails, and a refusal, a missing page and a timeout are never asked again", async () => {
 		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
 		const count = async (make: () => Promise<Response>) => {

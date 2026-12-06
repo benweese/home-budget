@@ -400,13 +400,17 @@ export async function fetchBank(
 ): Promise<BankFetch> {
 	const parts: Extract<BankFetch, { ok: true }>[] = [];
 	const pause = options.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	// One retry for the whole fetch, not one per window: after a long outage a pull has several windows, and a bridge that
+	// keeps stumbling shouldn't add a pause and a second try to each of them.
+	let retried = false;
 	for (const win of windows(range.from, range.to)) {
 		const ask = () =>
 			fetchWindow(access, win, timeZone, options.balancesOnly === true, options.send ?? realFetch);
 		let one = await ask();
 		// A redirect or a server error from the bridge is usually a passing hiccup (the next pull is hours away), so ask once more.
 		// A read is safe to repeat. A refusal (403, 402), a timeout or a bad answer is not retried.
-		if (!one.ok && one.retry === true) {
+		if (!one.ok && one.retry === true && !retried) {
+			retried = true;
 			await pause(RETRY_PAUSE_MS);
 			one = await ask();
 		}
