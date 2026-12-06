@@ -68,6 +68,12 @@ export const people = sqliteTable(
 		 * and the list of cards can change in code alone.
 		 */
 		dashboardOrder: text("dashboard_order"),
+		/**
+		 * This person's own phone number, normalised (digits with an optional leading +, 10 to 15 digits), set by them on the
+		 * Account page. Nullable. Not CHECKed on purpose: the one writer runs core's `accountPhoneCheck`. The whole number never
+		 * leaves the Worker: every answer carries only its last four digits (`phoneEndOf`).
+		 */
+		phone: text("phone"),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 	},

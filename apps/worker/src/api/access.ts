@@ -114,6 +114,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },
+	// The Account page (everyone, only their own details): the profile, a change to the name, picture or phone, a card added or removed. See routes/account.ts.
+	{ method: "GET", path: "/api/account", access: "any" },
+	{ method: "PUT", path: "/api/account", access: "any" },
+	{ method: "POST", path: "/api/account/cards", access: "any" },
+	{ method: "POST", path: "/api/account/cards/remove", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	// The Settings editor (MR-121): its data, and a change (a new row from today or a later day). Written for real.
 	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },

@@ -261,6 +261,7 @@ const dashboardFields = {
 	escrow: z.array(setAsideAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
+	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 };
@@ -800,3 +801,4 @@ export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
 export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";
+export * from "./account-wire.ts";

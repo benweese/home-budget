@@ -9,6 +9,8 @@ import {
 	postedBalanceToday,
 	buildForecast,
 	entryMovement,
+	familyLoanMove,
+	familyLoanOwed,
 	isLockedDay,
 	mortgageNoteKind,
 	recordBalanceOnDay,
@@ -18,6 +20,7 @@ import {
 	type Forecast,
 	type ForecastEntry,
 	type ForecastInput,
+	type FamilyLoanMove,
 	type ForecastRecurring,
 	type IsoDate,
 	type MortgageKind,
@@ -28,6 +31,7 @@ import {
 	SETTING_KEYS,
 	householdSettings,
 	optionalCentsHistory,
+	settingCentsHistory,
 	type HouseholdSettings,
 } from "../db/settings.ts";
 import { ApiError } from "./errors.ts";
@@ -44,6 +48,20 @@ export function entryMortgageKind(
 	if (movement === "mortgage payback") return "payback";
 	if (movement !== undefined) return undefined;
 	return mortgageNoteKind(entry.note, entry.amountCents, movements, mortgageWords);
+}
+
+/** What each entry does to what the household owes the family: the money movement rows decide (MR-137). */
+export function familyLoanMovesOf(household: Household): FamilyLoanMove[] {
+	return household.entries.flatMap((entry) => {
+		const move = familyLoanMove(entry, household.movementRows);
+		return move === undefined ? [] : [move];
+	});
+}
+
+/** What is owed to the family on `today`: the Settings amount, then the family loan entries after it (MR-137). */
+export function owedToFamilyCents(household: Household, today: IsoDate, fallbackCents: number): number {
+	const history = settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed);
+	return familyLoanOwed(history, familyLoanMovesOf(household), today) ?? fallbackCents;
 }
 
 /** The bank's posted checking balance, or a 409 when it hasn't been reported yet. */

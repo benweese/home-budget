@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "eb3e3878-0cb4-4a25-8e61-63ea9ed5a8e1",
-  "prevId": "ea3a8757-43ce-4bae-b6e5-a292333ef99c",
+  "prevId": "11f12ce5-5162-483e-a7c7-17c9f2c5602e",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1541,6 +1541,13 @@
         },
         "dashboard_order": {
           "name": "dashboard_order",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

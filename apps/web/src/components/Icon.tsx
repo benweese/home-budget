@@ -9,6 +9,7 @@ export type IconName =
 	| "lock"
 	| "unlock"
 	| "menu"
+	| "user"
 	| "chevron-up"
 	| "chevron-down"
 	| "planned"
@@ -50,6 +51,8 @@ const paths: Record<IconName, string> = {
 	recurring: "M5 12a7 7 0 0 1 12-4.9L19 9M19 12a7 7 0 0 1-12 4.9L5 15M19 4v5h-5M5 20v-5h5",
 	// Three lines: the menu button's "hamburger" (the word "Menu" is beside it).
 	menu: "M4 7h16M4 12h16M4 17h16",
+	// A head and shoulders: the account button when there is no avatar to show (the word "Account" is beside it).
+	user: "M12 4.5a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zM4.5 20c.6-3.7 3.7-5.6 7.5-5.6s6.9 1.9 7.5 5.6",
 	// Two columns of three dots: a bar to drag a card by (its words say "Move").
 	grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
 	// The disclosure arrows: down = closed, up = open (the words beside them say which).
