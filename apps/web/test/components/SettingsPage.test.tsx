@@ -395,3 +395,60 @@ test("a status that isn't connected is never stated as connected: the three stat
 		root.remove();
 	}
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where the connection lives
+
+const foldOf = (root: HTMLElement, title: string): HTMLDetailsElement => {
+	const found = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")].find((d) =>
+		d.querySelector("summary")?.textContent?.startsWith(title),
+	);
+	if (found === undefined) throw new Error(`no section ${title}`);
+	return found;
+};
+const loaded = async (): Promise<void> => {
+	await expect.element(page.getByRole("heading", { level: 2, name: VALUES_WORDS.heading })).toBeVisible();
+};
+
+test("the connection is in the Bank section and Disconnect is the last of the risky changes", async () => {
+	const { root } = await open({ simplefin: "connected" });
+	await ready();
+	expect(foldOf(root, "Bank").querySelector(".set-conn")).not.toBeNull();
+	expect(foldOf(root, "Bank").querySelector(".set-confirm, [data-set-focus=disconnect]")).toBeNull();
+	const risky = foldOf(root, "Risky changes");
+	expect([...risky.querySelectorAll("h3.sv-block-title")].map((h) => h.textContent)).toEqual([
+		"Live bank writes",
+		"Turn off a setting",
+		"Disconnect the bank",
+	]);
+	expect(risky.querySelector("[data-set-focus=disconnect]")).not.toBeNull();
+});
+
+test("Disconnect's answer lands in the connection's status box in Bank, which opens if it was closed, with focus there", async () => {
+	const { root } = await open({ simplefin: "connected" });
+	await loaded();
+	foldOf(root, "Risky changes").open = true;
+	expect(foldOf(root, "Bank").open).toBe(false);
+	await page.getByRole("button", { name: W.disconnect }).click();
+	await page.getByRole("button", { name: W.yesDisconnect }).click();
+	await expect.element(page.getByText(W.disconnectedNoticeTitle)).toBeVisible();
+	expect(foldOf(root, "Bank").open).toBe(true);
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("a key that can't be used opens the Bank section by itself, so the notice is never hidden in a closed fold", async () => {
+	const { root } = await open({ simplefin: "nokey" });
+	await loaded();
+	await expect.element(page.getByText(W.keyMissingTitle)).toBeVisible();
+	expect(foldOf(root, "Bank").open).toBe(true);
+});
+
+test("a connection that can't be read says so in Bank, which opens by itself", async () => {
+	const { root } = await open({}, (source) => ({
+		...source,
+		simplefinStatus: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
+	}));
+	await loaded();
+	await expect.element(page.getByText(W.loadErrorTitle)).toBeVisible();
+	expect(foldOf(root, "Bank").open).toBe(true);
+});
