@@ -36,6 +36,7 @@ const VIEWPORTS = [
  * @property {string} path the page to open, under base (may carry a query)
  * @property {(page: import("playwright").Page) => Promise<void>} run gets the page to the state (type, press, wait)
  * @property {boolean} [forced] also check it in forced colours
+ * @property {string[]} [skipRules] axe rules to leave out of this state (say why where it is set)
  */
 
 const firstLine = (error) => (error instanceof Error ? error.message.split("\n")[0] : String(error));
@@ -168,7 +169,7 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 				await page.close();
 				continue;
 			}
-			await report(where, page);
+			await report(where, page, i.skipRules ?? []);
 			const afterCsp = await page.evaluate(() => window.__cspViolations ?? []);
 			extra(`${where} CSP`, [...new Set([...csp, ...afterCsp])]);
 			await page.close();

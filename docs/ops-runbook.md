@@ -271,6 +271,10 @@ Discord. Nothing is sent until you set the secret, and the app, the demo and the
   or failed), and the nightly backup (how many tables and rows, and how many bytes). A late job says "(caught up)". A tick
   with nothing due says nothing. With the default hours that is about six messages a day (03, 04, 06, 09, 15, 21), at most
   one per tick; a backup that keeps failing is retried each hour for a few hours and says so each time.
+- A bank pull that never ran: "The bank pull is overdue: the 09:00 pull on 2026-03-08 hasn't worked." (more than 90 minutes late, once for each
+  missed pull, with "N pulls in a row" when several went by; it rides in the tick's message when one is sent anyway). If the hourly
+  trigger itself has stopped, nothing in the Worker can say so: point an uptime monitor at `GET /api/health?check=pull` (it answers 503
+  while a pull is overdue; the route is behind Cloudflare Access like the rest, so the monitor needs an Access service token). See `docs/hourly-jobs.md`.
 - A Setting whose value the app can't read (the key only, never the value), once a day.
 - A tick that broke before it could run anything: "The hourly tick itself failed (Error), so no job ran this hour."
 - A crashed request: "A request crashed: GET /api/entries/:id/note (Error)" (the route pattern, never the real address), at most once every ten minutes per server instance.

@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.5.0](https://github.com/benweese/home-budget/compare/v0.4.0...v0.5.0) (2026-12-06)
+
+
+### Features
+
+* admin-only Cards editor ([#133](https://github.com/benweese/home-budget/issues/133)) ([beb11ad](https://github.com/benweese/home-budget/commit/beb11adce746dfa8dcb7137c4e0f41764c56f93c))
+* admin-only Money movements page ([#126](https://github.com/benweese/home-budget/issues/126)) ([ce0e1fd](https://github.com/benweese/home-budget/commit/ce0e1fd51e4b0429b67387c78e4f6eb776d6eb2d))
+* admin-only Recurring items page ([#127](https://github.com/benweese/home-budget/issues/127)) ([c02f3c7](https://github.com/benweese/home-budget/commit/c02f3c7bdf5532c868780089e98f6e0e83b39e5b))
+* admin-only Settings editor ([#130](https://github.com/benweese/home-budget/issues/130)) ([d0081bc](https://github.com/benweese/home-budget/commit/d0081bc8ce8ed3fd6322abdbce83ed41cc88fed3))
+* ask "Also apply to N earlier entries?" when an alias is saved ([#148](https://github.com/benweese/home-budget/issues/148)) ([001cb54](https://github.com/benweese/home-budget/commit/001cb547eccf0e64cf3906e8d35bc1f13ecf8e4c))
+* **core:** read a note's #tag as a word on the Money movements page ([#156](https://github.com/benweese/home-budget/issues/156)) ([79416cf](https://github.com/benweese/home-budget/commit/79416cf532c78700bb1cfaaa49d802dbe059b572))
+* **core:** reconcile reads the Money movements table ([#131](https://github.com/benweese/home-budget/issues/131)) ([100a354](https://github.com/benweese/home-budget/commit/100a354805cff7dd9c04053bda90217f96a9a190))
+* create, edit and close custom and fund envelopes ([#129](https://github.com/benweese/home-budget/issues/129)) ([3cd07e0](https://github.com/benweese/home-budget/commit/3cd07e00c3a4d8975fc78e61125609a09ce930c8))
+* **web:** add an account page and a Log out link ([#140](https://github.com/benweese/home-budget/issues/140)) ([5253ae2](https://github.com/benweese/home-budget/commit/5253ae2116d7e1e46749776fe13bc528abea9d8d))
+* **web:** move a transaction to another day by drag or key on the Ledger ([#142](https://github.com/benweese/home-budget/issues/142)) ([870f9cb](https://github.com/benweese/home-budget/commit/870f9cba05c608c2fcaef732b0417289791b1f4b))
+* **web:** rearrange the dashboard cards by drag, buttons or keys, saved per person ([#144](https://github.com/benweese/home-budget/issues/144)) ([d9d654d](https://github.com/benweese/home-budget/commit/d9d654d7e7dcbe0326bfa619dc499be6e0517ac9))
+* **worker:** add a Pull now button and wait longer for SimpleFIN ([#138](https://github.com/benweese/home-budget/issues/138)) ([44ef49a](https://github.com/benweese/home-budget/commit/44ef49a1680b6728825d7b5934184c9c5c38081a))
+* **worker:** alert in Discord when a bank pull is overdue ([#158](https://github.com/benweese/home-budget/issues/158)) ([b024e67](https://github.com/benweese/home-budget/commit/b024e67dfaa58f8049efc8d4877063aa5332f43d))
+* **worker:** post job results and crash alerts to a Discord webhook ([#154](https://github.com/benweese/home-budget/issues/154)) ([c8a9166](https://github.com/benweese/home-budget/commit/c8a91663a474f0cb9be1cb56f13a21ab1a689727))
+
+
+### Bug fixes
+
+* **core:** hold the weekly envelope money on Friday and count rolled charges in their week ([#146](https://github.com/benweese/home-budget/issues/146)) ([eb92a38](https://github.com/benweese/home-budget/commit/eb92a385e08b646ed9586ca875c41f162ccfab3a))
+* **core:** keep a rolled charge's spend day while it is pending at the bank ([#147](https://github.com/benweese/home-budget/issues/147)) ([6f9e785](https://github.com/benweese/home-budget/commit/6f9e785d44676eb3f7019aaccabddf2f0b099116))
+* **core:** keep weekend and holiday columns apart until the run has posted ([#143](https://github.com/benweese/home-budget/issues/143)) ([b84d780](https://github.com/benweese/home-budget/commit/b84d780eb25c2f38f19887d9aca06058f1c8e871))
+* **core:** keep weekend columns apart until posted, and put the bank balance on its own day ([#134](https://github.com/benweese/home-budget/issues/134)) ([dc7cbf9](https://github.com/benweese/home-budget/commit/dc7cbf9f5f6a6163b410db3e6656bafd1a2d19cd))
+* **core:** say the balance check isn't turned on yet ([#157](https://github.com/benweese/home-budget/issues/157)) ([3769ff6](https://github.com/benweese/home-budget/commit/3769ff63beeac2787f392b9ea28149665dbd2a58))
+* **import:** ask the real database its counts with --command ([#132](https://github.com/benweese/home-budget/issues/132)) ([9c89b85](https://github.com/benweese/home-budget/commit/9c89b853993520a750290e3d2ce0fb42b517457c))
+* **ledger:** let a locked bank line with no envelope take one, and keep unnamed lines' notes open ([#145](https://github.com/benweese/home-budget/issues/145)) ([3b96302](https://github.com/benweese/home-budget/commit/3b96302235b03725d50ef70a95062d607cdfc760))
+* **ledger:** let a locked line with no name take a name and an envelope ([#149](https://github.com/benweese/home-budget/issues/149)) ([cf3cd98](https://github.com/benweese/home-budget/commit/cf3cd98e4fb1697d3ecfc3e4e77be96446b01c3c))
+* **scripts:** security check ignores CORS headers on Access redirects ([#155](https://github.com/benweese/home-budget/issues/155)) ([3346964](https://github.com/benweese/home-budget/commit/3346964e3a6a949e1efa5894b444c814989424a8))
+* **web:** line up Can I spend on two equal columns and level the Ledger bar ([#153](https://github.com/benweese/home-budget/issues/153)) ([2f3f664](https://github.com/benweese/home-budget/commit/2f3f66472b8cbb1e93e88313763729c84e09e08f))
+* **web:** put Add an alias on the same row as Find ([#150](https://github.com/benweese/home-budget/issues/150)) ([ebb5265](https://github.com/benweese/home-budget/commit/ebb5265b74f40a77ae5b13ce4da1d060a1c1f6a9))
+* **worker:** bring a stale bank balance forward by every Posted line after its day ([#139](https://github.com/benweese/home-budget/issues/139)) ([5a838f5](https://github.com/benweese/home-budget/commit/5a838f51bb17656fab33f395e327349f2c2ba021))
+* **worker:** don't claim a pull when nothing is connected ([#141](https://github.com/benweese/home-budget/issues/141)) ([468af1d](https://github.com/benweese/home-budget/commit/468af1db2581848c701cc88292dc1b4730005eb4))
+
+
+### Performance
+
+* **core:** make the pull reconcile far cheaper in CPU ([#136](https://github.com/benweese/home-budget/issues/136)) ([cdb11cb](https://github.com/benweese/home-budget/commit/cdb11cb688a9df5e2615d62a91c87d305fd6a8e9))
+* **core:** push into near-entry lists instead of copying them ([#152](https://github.com/benweese/home-budget/issues/152)) ([92007f7](https://github.com/benweese/home-budget/commit/92007f772f9ae8897f10da8a9e1f877f8d71ee3c))
+
+
+### Reverts
+
+* undo the weekend columns and bank-balance anchor change ([#134](https://github.com/benweese/home-budget/issues/134)) ([#137](https://github.com/benweese/home-budget/issues/137)) ([6527935](https://github.com/benweese/home-budget/commit/65279354328c71d4af98921635b9460d68604718))
+
+
+### Documentation
+
+* **deploy:** add the step that sets the household time zone ([#128](https://github.com/benweese/home-budget/issues/128)) ([75a356c](https://github.com/benweese/home-budget/commit/75a356c73c2740974cbeb2840a3648375a06399e))
+
 ## [0.4.0](https://github.com/benweese/home-budget/compare/v0.3.0...v0.4.0) (2026-12-05)
 
 

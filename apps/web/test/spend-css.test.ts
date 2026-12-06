@@ -29,6 +29,39 @@ function media(query: string): string {
 	return css.slice(open + 1, i - 1);
 }
 
+/** The text of the first `@media <query>` block that holds `needle` (the sheet has several for the same width). */
+function mediaHolding(query: string, needle: string): string {
+	for (let at = css.indexOf(`@media ${query}`); at !== -1; at = css.indexOf(`@media ${query}`, at + 1)) {
+		const open = css.indexOf("{", at);
+		let depth = 1;
+		let i = open + 1;
+		while (depth > 0 && i < css.length) {
+			if (css[i] === "{") depth++;
+			if (css[i] === "}") depth--;
+			i++;
+		}
+		const block = css.slice(open + 1, i - 1);
+		if (block.includes(needle)) return block;
+	}
+	return "";
+}
+/** The sheet with every @media block taken out: what applies at any width, a phone included. */
+function withoutMedia(source: string): string {
+	let out = source;
+	for (let at = out.indexOf("@media"); at !== -1; at = out.indexOf("@media")) {
+		const open = out.indexOf("{", at);
+		let depth = 1;
+		let i = open + 1;
+		while (depth > 0 && i < out.length) {
+			if (out[i] === "{") depth++;
+			if (out[i] === "}") depth--;
+			i++;
+		}
+		out = out.slice(0, at) + out.slice(i);
+	}
+	return out;
+}
+
 describe("Partner's page layout", () => {
 	it("is one column until 60rem, in the DOM's reading order", () => {
 		expect(body(".spend")).toContain("grid-template-columns: minmax(0, 1fr)");
@@ -47,6 +80,23 @@ describe("Partner's page layout", () => {
 		const top = [...wide.matchAll(/\.spend-top\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
 		expect(top).toContain("grid-template-columns: minmax(0, 1fr)");
 		expect(top).not.toContain("subgrid");
+	});
+
+	it("from 60rem Next payday is a slim strip: a wrapping flex row, the heading and the day on one baseline, a token gap between", () => {
+		const wide = mediaHolding("(min-width: 60rem)", ".spend-payday {");
+		const strip = [...wide.matchAll(/\.spend-payday\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
+		expect(strip).toContain("display: flex");
+		expect(strip).toContain("flex-wrap: wrap");
+		expect(strip).toContain("align-items: baseline");
+		expect(strip).toContain("column-gap: var(--hb-space-4)");
+		// The heading is not a stack's first line: no space under it.
+		expect(wide).toMatch(/\.spend-payday h2\s*\{[^}]*margin-bottom: 0/);
+	});
+
+	it("on a phone Next payday is not a strip (the heading, then the day under it)", () => {
+		const phone = withoutMedia(css);
+		expect(rules(phone, ".spend-payday").join("\n")).not.toContain("display: flex");
+		expect(rules(phone, ".spend-payday h2").join("\n")).not.toContain("margin-bottom: 0");
 	});
 
 	it("from 60rem the form cards fill their column (the 40rem stop is lifted)", () => {

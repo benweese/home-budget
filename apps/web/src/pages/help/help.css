@@ -105,27 +105,30 @@
 .help-more,
 .help-links {
 	grid-column: 1 / -1;
+	/* A link is a 44px target with side padding of its own; the list is pulled back by exactly that padding, so the words
+	   (not the links' boxes) line up with the page's left edge. One value, used both ways, so they can't drift apart. */
+	--help-link-pad: var(--hb-space-2);
 }
 .help-more {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 var(--hb-space-5);
+	margin-left: calc(-1 * var(--help-link-pad));
 }
 .help-links ul {
 	list-style: none;
-	/* The links' own side padding is pulled back so the words line up with the page's left edge. */
-	margin: 0 0 0 calc(-1 * var(--hb-space-2));
+	margin: 0 0 0 calc(-1 * var(--help-link-pad));
 	padding: 0;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 var(--hb-space-5);
 }
-/* A short word ("Help") is still a 44 by 44 target. */
+/* A short word ("Help") is still a 44 by 44 target. Its words start at the padding (not centred in the 44px), so they line up too. */
 .help-links .hb-footer-link,
 .help-more .hb-footer-link {
 	min-width: var(--hb-target-min);
-	justify-content: center;
-	padding-inline: var(--hb-space-2);
+	justify-content: flex-start;
+	padding-inline: var(--help-link-pad);
 }
 @media (forced-colors: active) {
 	.help-emergency,

@@ -1,0 +1,596 @@
+/**
+ * Everything the Cards page does, as signals: loading the table, the filter, the add / change form, saving, ending a card, the
+ * two-step Remove, and the look-up box. It reads and writes only through a {@link DataSource} and hands every rule to
+ * `@home-budget/core` (`cardsPage` words the list, `cardFormCheck` checks the form, `cardEndCheck` an end, `cardLookup` reads a
+ * pasted bank line). Nothing here reads a card number out of a line or decides an owner. The components only show these
+ * signals, so this is also what the tests drive. A pasted bank line lives in `lookText` only: it is read in memory, never sent
+ * and never kept after the page closes.
+ */
+
+import { batch, signal } from "@preact/signals";
+import {
+	cardBasis,
+	cardBlankForm,
+	cardDaysText,
+	cardEndCheck,
+	cardFormCheck,
+	cardFormFor,
+	cardLookup,
+	cardsPage,
+	isIsoDate,
+	parseIsoDate,
+	type CardFormField,
+	type CardFormInput,
+	type CardLookupInput,
+	type CardLookupResult,
+	type CardRecord,
+	type CardsPage,
+	type CardsSnapshot,
+} from "@home-budget/core";
+import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { newRequestId } from "../spend/spend-controller.ts";
+import { CARDS_WORDS as W } from "./cards-words.ts";
+
+export type LoadState =
+	| { readonly kind: "loading" }
+	| { readonly kind: "error"; readonly message: string }
+	| { readonly kind: "ready"; readonly snapshot: CardsSnapshot };
+
+/** The form is open for a new card, or for the row `id` as it was when the form opened (`basis`). */
+export type Editing =
+	{ readonly kind: "new" } | { readonly kind: "edit"; readonly id: string; readonly basis: string };
+
+/** What is typed and picked in the form. "" in a day is "since always" / "still in use", and "" in the owner is nobody yet. */
+export type CardFormValues = Omit<CardFormInput, "id" | "basis">;
+
+export type FormErrors = Readonly<Partial<Record<CardFormField, string>>>;
+
+/** The End box of one row: the row, what it was when the box opened, and the day typed. */
+export interface EndingState {
+	readonly id: string;
+	readonly basis: string;
+	readonly day: string;
+}
+
+/** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
+export interface Notice {
+	readonly kind: "working" | "saved" | "ended" | "removed" | "refused" | "gone" | "problem";
+	readonly title: string;
+	readonly lines: readonly string[];
+}
+
+/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`, `look`. */
+export interface FocusTarget {
+	readonly id: string;
+	/** Counts up each time, so the page moves focus again even to the same place. */
+	readonly seq: number;
+}
+
+export const BLANK_FORM: CardFormValues = cardBlankForm();
+
+const messageOf = (error: unknown, fallback: string): string =>
+	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
+
+export function createCardsController(source: DataSource, makeRequestId: () => string = newRequestId) {
+	const load = signal<LoadState>({ kind: "loading" });
+	const filter = signal("");
+	const showEnded = signal(false);
+	const editing = signal<Editing | undefined>(undefined);
+	const form = signal<CardFormValues>(BLANK_FORM);
+	const errors = signal<FormErrors>({});
+	const saving = signal(false);
+	/** The row whose End box is open. */
+	const ending = signal<EndingState | undefined>(undefined);
+	const endError = signal<string | undefined>(undefined);
+	/** The row whose end is on its way. */
+	const endingNow = signal<string | undefined>(undefined);
+	/** The row asking "Remove?" before it goes through. */
+	const confirmingRemove = signal<string | undefined>(undefined);
+	/** The row whose removal is on its way. */
+	const removing = signal<string | undefined>(undefined);
+	const notice = signal<Notice | undefined>(undefined);
+	const focusTarget = signal<FocusTarget>({ id: "status", seq: 0 });
+	/** After a write whose list couldn't be read again (or a refresh that failed): the rows shown may be out of date. */
+	const staleList = signal(false);
+	// The look-up box. The line is read in memory and goes nowhere.
+	const lookText = signal("");
+	const lookDay = signal("");
+	const lookMoneyIn = signal(false);
+	/** What was asked at the last press of "Look it up"; the answer is read from the table as it is now. */
+	const looked = signal<CardLookupInput | undefined>(undefined);
+	/** The request id of each write that hasn't been answered yet: a retry of the very same press reuses it, so it writes once. */
+	const requestIds = new Map<string, string>();
+
+	const moveFocus = (id: string): void => {
+		focusTarget.value = { id, seq: focusTarget.value.seq + 1 };
+	};
+
+	const snapshotOf = (): CardsSnapshot | undefined => {
+		const state = load.value;
+		return state.kind === "ready" ? state.snapshot : undefined;
+	};
+
+	const rowOf = (id: string): CardRecord | undefined => snapshotOf()?.cards.find((c) => c.id === id);
+	const titleOf = (row: CardRecord | undefined): string =>
+		row === undefined ? "the card" : `Card ending ${row.last4}`;
+
+	/** The list's words, kept for as long as the table and the switches are the same ones. */
+	let pageMemo:
+		| {
+				readonly snapshot: CardsSnapshot;
+				readonly filter: string;
+				readonly showEnded: boolean;
+				readonly page: CardsPage;
+		  }
+		| undefined;
+	const page = (): CardsPage | undefined => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined) return undefined;
+		const text = filter.value;
+		const ended = showEnded.value;
+		if (pageMemo?.snapshot === snapshot && pageMemo.filter === text && pageMemo.showEnded === ended) {
+			return pageMemo.page;
+		}
+		const built = cardsPage(snapshot, { filter: text, showEnded: ended });
+		pageMemo = { snapshot, filter: text, showEnded: ended, page: built };
+		return built;
+	};
+
+	/** The form as core's input: the row being changed carries its id and what it was when the form opened. */
+	const inputOf = (): CardFormInput => {
+		const mode = editing.value;
+		return { ...(mode?.kind === "edit" ? { id: mode.id, basis: mode.basis } : {}), ...form.value };
+	};
+
+	/** The warnings a good form carries; a form with mistakes has none to show yet. */
+	const warnings = (): readonly string[] => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || editing.value === undefined) return [];
+		const check = cardFormCheck(snapshot, inputOf());
+		return check.ok ? check.warnings : [];
+	};
+
+	const lookResult = (): CardLookupResult | undefined => {
+		const snapshot = snapshotOf();
+		const asked = looked.value;
+		return snapshot === undefined || asked === undefined ? undefined : cardLookup(snapshot, asked);
+	};
+
+	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
+	const start = async (): Promise<void> => {
+		load.value = { kind: "loading" };
+		try {
+			const snapshot = await source.cardsSnapshot();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+		} catch (error) {
+			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
+		}
+	};
+
+	/** Reads again without hiding the page. A failure keeps what is on screen and says so by returning false. */
+	const refresh = async (): Promise<boolean> => {
+		try {
+			const snapshot = await source.cardsSnapshot();
+			batch(() => {
+				load.value = { kind: "ready", snapshot };
+				staleList.value = false;
+			});
+			return true;
+		} catch {
+			staleList.value = true;
+			return false;
+		}
+	};
+
+	const setFilter = (value: string): void => {
+		filter.value = value;
+	};
+
+	const setShowEnded = (value: boolean): void => {
+		showEnded.value = value;
+	};
+
+	const closeForm = (): void => {
+		batch(() => {
+			editing.value = undefined;
+			form.value = BLANK_FORM;
+			errors.value = {};
+		});
+	};
+
+	const closeEnd = (): void => {
+		batch(() => {
+			ending.value = undefined;
+			endError.value = undefined;
+		});
+	};
+
+	/** While a write is in flight the forms and the rows stay as they are: the answer lands on what was sent. */
+	const inFlight = (): boolean =>
+		saving.value || removing.value !== undefined || endingNow.value !== undefined;
+
+	const openAdd = (): void => {
+		if (snapshotOf() === undefined || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "new" };
+			form.value = BLANK_FORM;
+			errors.value = {};
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			closeEnd();
+		});
+		moveFocus("field:last4");
+	};
+
+	const openEdit = (id: string): void => {
+		const row = rowOf(id);
+		if (row === undefined || inFlight()) return;
+		batch(() => {
+			editing.value = { kind: "edit", id, basis: cardBasis(row) };
+			form.value = cardFormFor(row);
+			errors.value = {};
+			notice.value = undefined;
+			confirmingRemove.value = undefined;
+			closeEnd();
+		});
+		moveFocus("field:last4");
+	};
+
+	/** Cancel: the form closes and focus goes back to the button that opened it. */
+	const cancel = (): void => {
+		const mode = editing.value;
+		if (mode === undefined || inFlight()) return;
+		closeForm();
+		moveFocus(mode.kind === "new" ? "add" : `edit:${mode.id}`);
+	};
+
+	const setField = <K extends keyof CardFormValues>(field: K, value: CardFormValues[K]): void => {
+		if (inFlight()) return;
+		batch(() => {
+			form.value = { ...form.value, [field]: value };
+			// A mistake is cleared as soon as the field is touched; the form is checked again at the next save.
+			if (errors.value[field] !== undefined) {
+				errors.value = Object.fromEntries(Object.entries(errors.value).filter(([name]) => name !== field));
+			}
+		});
+	};
+
+	/** The request id for this exact write: the same press sent again reuses it; any change to what is sent makes a new one. */
+	const requestIdFor = (key: string): string => {
+		const known = requestIds.get(key);
+		if (known !== undefined) return known;
+		const made = makeRequestId();
+		requestIds.set(key, made);
+		return made;
+	};
+
+	/** Only the press being retried keeps its id: a changed press is a new one, so older ids for other contents go. */
+	const forgetOthers = (kind: string, keep: string): void => {
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith(`${kind}|`) && known !== keep) requestIds.delete(known);
+	};
+
+	const save = async (): Promise<void> => {
+		const snapshot = snapshotOf();
+		const mode = editing.value;
+		if (snapshot === undefined || mode === undefined || saving.value || inFlight()) return;
+		const check = cardFormCheck(snapshot, inputOf());
+		if (!check.ok) {
+			batch(() => {
+				errors.value = check.errors;
+				notice.value = undefined;
+			});
+			moveFocus(`field:${check.first}`);
+			return;
+		}
+		const key = `save|${JSON.stringify(check.request)}`;
+		forgetOthers("save", key);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			errors.value = {};
+			saving.value = true;
+			notice.value = { kind: "working", title: W.workingSave, lines: [] };
+		});
+		try {
+			const result = await source.saveCard({ ...check.request, requestId });
+			// The press was answered (saved, refused, stale or gone): the next press is a new one.
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "saved") {
+				batch(() => {
+					closeForm();
+					notice.value = {
+						kind: "saved",
+						title: W.saved(`Card ending ${check.request.last4}`),
+						lines: result.change === "edited" ? check.warnings : [],
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					errors.value = result.errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
+				});
+				moveFocus(`field:${result.first}`);
+			} else {
+				batch(() => {
+					closeForm();
+					notice.value = {
+						kind: "gone",
+						title: result.kind === "stale" ? W.staleNoticeTitle : W.goneTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
+			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+	};
+
+	// ----- Ending a card -----
+
+	const openEnd = (id: string): void => {
+		const snapshot = snapshotOf();
+		const row = rowOf(id);
+		if (snapshot === undefined || row === undefined || inFlight()) return;
+		batch(() => {
+			ending.value = { id, basis: cardBasis(row), day: row.to ?? snapshot.today };
+			endError.value = undefined;
+			confirmingRemove.value = undefined;
+			notice.value = undefined;
+			closeForm();
+		});
+		moveFocus(`endday:${id}`);
+	};
+
+	const setEndDay = (day: string): void => {
+		const open = ending.value;
+		if (open === undefined || endingNow.value !== undefined) return;
+		batch(() => {
+			ending.value = { ...open, day };
+			endError.value = undefined;
+		});
+	};
+
+	const cancelEnd = (): void => {
+		const open = ending.value;
+		if (open === undefined || endingNow.value !== undefined) return;
+		closeEnd();
+		moveFocus(`end:${open.id}`);
+	};
+
+	/** Sends the end (a day, or `null` for no last day) after core has checked it on the table as it is. */
+	const sendEnd = async (on: ReturnType<typeof parseIsoDate> | null): Promise<void> => {
+		const snapshot = snapshotOf();
+		const open = ending.value;
+		if (snapshot === undefined || open === undefined || inFlight()) return;
+		const row = rowOf(open.id);
+		const checked = cardEndCheck(snapshot, { id: open.id, basis: open.basis, on });
+		if (!checked.ok && checked.kind === "refused") {
+			endError.value = checked.message;
+			moveFocus(`endday:${open.id}`);
+			return;
+		}
+		const key = `end|${open.id}|${open.basis}|${on ?? "none"}`;
+		forgetOthers("end", key);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			endError.value = undefined;
+			endingNow.value = open.id;
+			notice.value = { kind: "working", title: W.workingEnd, lines: [] };
+		});
+		try {
+			const result = await source.endCard(open.id, { requestId, basis: open.basis, on });
+			requestIds.delete(key);
+			await refresh();
+			const card = titleOf(row);
+			if (result.kind === "ended") {
+				batch(() => {
+					closeEnd();
+					notice.value = {
+						kind: "ended",
+						title:
+							result.on === null
+								? result.same
+									? W.clearedSame(card)
+									: W.cleared(card)
+								: result.same
+									? W.endedSame(card)
+									: W.ended(card, cardDaysText({ last4: "", owner: "", to: result.on })),
+						lines: result.on !== null && !result.same && checked.ok ? checked.warnings : [],
+					};
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				// The box stays open on what was typed, with the server's words on the day.
+				endError.value = result.message;
+				moveFocus(`endday:${open.id}`);
+			} else {
+				batch(() => {
+					closeEnd();
+					notice.value = {
+						kind: "gone",
+						title: result.kind === "stale" ? W.staleNoticeTitle : W.goneTitle,
+						lines: [result.message],
+					};
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			endingNow.value = undefined;
+		}
+	};
+
+	/** "End on this day": the day typed in the box. */
+	const confirmEnd = async (): Promise<void> => {
+		const open = ending.value;
+		if (open === undefined) return;
+		const text = open.day.trim();
+		if (text === "") {
+			endError.value = W.endNeedsDay;
+			moveFocus(`endday:${open.id}`);
+			return;
+		}
+		if (!isIsoDate(text)) {
+			endError.value = W.endBadDay;
+			moveFocus(`endday:${open.id}`);
+			return;
+		}
+		await sendEnd(parseIsoDate(text));
+	};
+
+	/** "No last day": takes the last day away. */
+	const clearEnd = async (): Promise<void> => {
+		await sendEnd(null);
+	};
+
+	// ----- Remove -----
+
+	/** The first press asks; "Yes, remove it" goes through. */
+	const askRemove = (id: string): void => {
+		if (snapshotOf() === undefined || inFlight()) return;
+		batch(() => {
+			confirmingRemove.value = id;
+			closeEnd();
+		});
+		moveFocus(`keep:${id}`);
+	};
+
+	const cancelRemove = (id: string): void => {
+		confirmingRemove.value = undefined;
+		// The question's buttons are gone: the Remove button that asked is the place to be.
+		moveFocus(`remove:${id}`);
+	};
+
+	const remove = async (id: string): Promise<void> => {
+		const row = rowOf(id);
+		if (row === undefined || inFlight()) return;
+		const basis = cardBasis(row);
+		const key = `remove|${id}|${basis}`;
+		const requestId = requestIdFor(key);
+		batch(() => {
+			confirmingRemove.value = undefined;
+			removing.value = id;
+			notice.value = { kind: "working", title: W.removing, lines: [] };
+		});
+		try {
+			const result = await source.removeCard(id, { requestId, basis });
+			requestIds.delete(key);
+			await refresh();
+			batch(() => {
+				const open = editing.value;
+				if (open?.kind === "edit" && open.id === id) closeForm();
+				notice.value =
+					result.kind === "removed"
+						? { kind: "removed", title: W.removed(titleOf(row)), lines: [W.removedBody] }
+						: {
+								kind: "gone",
+								title: result.kind === "stale" ? W.staleNoticeTitle : W.goneTitle,
+								lines: [result.message],
+							};
+			});
+			moveFocus("status");
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			batch(() => {
+				notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			});
+			// Nothing changed and the row is still listed; the question's buttons are gone, so go back to Remove.
+			moveFocus(`remove:${id}`);
+		} finally {
+			removing.value = undefined;
+		}
+	};
+
+	// ----- Look up -----
+
+	const setLookText = (value: string): void => {
+		lookText.value = value;
+	};
+	const setLookDay = (value: string): void => {
+		lookDay.value = value;
+	};
+	const setLookMoneyIn = (value: boolean): void => {
+		lookMoneyIn.value = value;
+	};
+
+	/** "Look it up": reads the line as typed. The answer is worked out from the table as it is, so a save after it keeps it true. */
+	const lookUp = (): void => {
+		if (snapshotOf() === undefined) return;
+		looked.value = { text: lookText.value, day: lookDay.value, moneyIn: lookMoneyIn.value };
+	};
+
+	/** "Clear": forgets the line and its answer. */
+	const clearLook = (): void => {
+		batch(() => {
+			lookText.value = "";
+			lookDay.value = "";
+			lookMoneyIn.value = false;
+			looked.value = undefined;
+		});
+		moveFocus("look");
+	};
+
+	return {
+		load,
+		filter,
+		showEnded,
+		editing,
+		form,
+		errors,
+		saving,
+		ending,
+		endError,
+		endingNow,
+		confirmingRemove,
+		removing,
+		notice,
+		focusTarget,
+		staleList,
+		lookText,
+		lookDay,
+		lookMoneyIn,
+		looked,
+		page,
+		warnings,
+		lookResult,
+		start,
+		refresh,
+		setFilter,
+		setShowEnded,
+		openAdd,
+		openEdit,
+		cancel,
+		setField,
+		save,
+		openEnd,
+		setEndDay,
+		cancelEnd,
+		confirmEnd,
+		clearEnd,
+		askRemove,
+		cancelRemove,
+		remove,
+		setLookText,
+		setLookDay,
+		setLookMoneyIn,
+		lookUp,
+		clearLook,
+	};
+}
+
+export type CardsController = ReturnType<typeof createCardsController>;
