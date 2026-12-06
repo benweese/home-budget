@@ -49,9 +49,9 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
 		);
 	}
 	return (
-		// A table that is wider than its card (very large text, a long word) scrolls inside this region, never the page; the region can
-		// be reached with the keyboard and is named like the table.
-		<div class="hb-table-wrap" role="region" tabIndex={0} aria-label={caption}>
+		// A table that is wider than its card (very large text, a long word) scrolls inside this wrapper, never the page. It is not a
+		// landmark (a wrapper per table would repeat the card's own name); the table's buttons keep it reachable by keyboard.
+		<div class="hb-table-wrap">
 			<table class="hb-table">
 				<caption class="visually-hidden">{caption}</caption>
 				<thead>

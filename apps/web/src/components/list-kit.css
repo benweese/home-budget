@@ -216,6 +216,8 @@
 
 /* The table, from 56rem. Its wrapper scrolls sideways on its own when a table is ever wider than the card (the page never does). */
 .hb-table-wrap {
+	/* The containing block of the caption (screen-reader-only), so it is clipped with the table. */
+	position: relative;
 	max-width: 100%;
 	overflow-x: auto;
 }
