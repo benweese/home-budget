@@ -1,7 +1,7 @@
 /**
- * Everything the dashboard does, as signals: loading, the "Add a charge" form, and rearranging the cards. It reads and writes only through a
+ * Everything the dashboard does, as signals: loading, the "Add a charge" form, and customizing the cards (order, width, hide and add, what a card shows). It reads and writes only through a
  * {@link DataSource} and hands every money rule to `@home-budget/core` (`dashboardHome`, `parseAmountText`,
- * `dayFromText`, `moveWidgetStep`; the write itself is core's `dashboardAddCharge`, run by the source). Nothing here adds, compares or
+ * `dayFromText`, `moveWidgetStep`, `hideWidget`; the write itself is core's `dashboardAddCharge`, run by the source). Nothing here adds, compares or
  * rounds money. The components only show these signals, so this is also what the tests drive.
  */
 
@@ -10,15 +10,24 @@ import {
 	ARRANGE_WORDS,
 	dashboardHome,
 	dayFromText,
+	addWidget,
+	hideWidget,
 	isMovableWidget,
 	moveWidgetOnto,
 	moveWidgetStep,
 	parseAmountText,
+	setWidgetShow,
+	setWidgetSpan,
 	type DashboardHome,
+	type DashboardMode,
 	type DashboardSnapshot,
+	type LayoutEdit,
 	type MovableWidgetId,
+	type ShowChange,
 	type SpendRequest,
-	type WidgetMove,
+	type StoredEntry,
+	type StoredLayout,
+	type WidgetSpan,
 } from "@home-budget/core";
 import { DataSourceError, type AddChargeRequest, type DataSource } from "../../data/data-source.ts";
 import { createDragState } from "../../move/drag-move.ts";
@@ -61,27 +70,50 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	/** The id of the Add that is on screen: a retry of the same form reuses it, so a double tap writes once. */
 	let requestId = makeRequestId();
 
-	// Rearranging the cards: a move shows at once and is saved behind it, one write at a time. A save that fails puts the
-	// screen back to the last order the server has and says so; writes queued behind it are dropped.
+	// Customizing the cards: an edit shows at once and is saved behind it, one write at a time. A save that fails puts the
+	// screen back to the last layouts the server has and says so; writes queued behind it are dropped.
 	const arranging = signal(false);
-	/** What the last move said, for the live region. */
+	/** What the last edit said, for the live region. */
 	const arrangeSay = signal("");
-	/** After a move by button or key: which button to give focus back to (a new `seq` each time, so it moves again). */
+	/**
+	 * After an edit that moves a control: where focus goes (a new `seq` each time, so it moves again). "bar" is a card's bar
+	 * (the Move up or Move down button), "hidden" is the Add button of a card in the hidden list.
+	 */
 	const arrangeFocus = signal<
-		{ readonly id: MovableWidgetId; readonly dir: "up" | "down"; readonly seq: number } | undefined
+		| {
+				readonly where: "bar";
+				readonly id: MovableWidgetId;
+				readonly dir: "up" | "down";
+				readonly seq: number;
+		  }
+		| { readonly where: "hidden"; readonly id: MovableWidgetId; readonly seq: number }
+		| undefined
 	>(undefined);
 	let arrangeFocusSeq = 0;
 	const drag = createDragState();
-	let confirmed: readonly string[] = [];
+	/** What the server has for each screen: the saved entries, or null for the app's own layout. */
+	let confirmed: Record<DashboardMode, readonly StoredEntry[] | null> = { wide: null, phone: null };
 	let saving: Promise<void> = Promise.resolve();
 	let epoch = 0;
-	/** The order still being saved (the newest), while any save is queued or out; a read that comes back meanwhile keeps it. */
-	let pending: readonly MovableWidgetId[] | undefined;
+	/** The newest layout still being saved for a screen, while any save is queued or out; a read that comes back meanwhile keeps it. */
+	const pending: Partial<Record<DashboardMode, readonly StoredEntry[] | null>> = {};
 	let inFlight = 0;
-	/** Counts the moves made, so a read can tell whether one happened while it was out. */
+	/** Counts the edits made, so a read can tell whether one happened while it was out. */
 	let moves = 0;
-	/** Whether the status line holds a failure (Done rearranging leaves that one up). */
+	/** Whether the status line holds a failure (Done customizing leaves that one up). */
 	let sayIsFailure = false;
+
+	/** The snapshot with these layouts for the two screens (null = the app's own). */
+	const withLayouts = (
+		snapshot: DashboardSnapshot,
+		layouts: Record<DashboardMode, readonly StoredEntry[] | null>,
+	): DashboardSnapshot => {
+		const dashboardLayout: StoredLayout = {
+			...(layouts.wide === null ? {} : { wide: layouts.wide }),
+			...(layouts.phone === null ? {} : { phone: layouts.phone }),
+		};
+		return { ...snapshot, dashboardLayout };
+	};
 
 	const readNow = async (): Promise<{ snapshot: DashboardSnapshot; home: DashboardHome }> => {
 		const snapshot = await source.dashboardSnapshot();
@@ -89,16 +121,22 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 	};
 
 	/**
-	 * What a read brings: the server's order, unless the person moved a card while it was out or a save is still going: then
-	 * the read may have been answered before that save landed, so the screen keeps the order the saves have reached (the
-	 * newest one still going, else the last the server confirmed) and leaves `confirmed` for the saves to set.
+	 * What a read brings: the server's layouts, unless the person edited while it was out or a save is still going: then the
+	 * read may have been answered before that save landed, so the screen keeps the layouts the saves have reached (the
+	 * newest one still going for a screen, else the last the server confirmed) and leaves `confirmed` for the saves to set.
 	 */
 	const adopt = (data: { snapshot: DashboardSnapshot; home: DashboardHome }, movesBefore: number) => {
-		if (pending === undefined && moves === movesBefore) {
-			confirmed = data.snapshot.dashboardOrder ?? [];
+		if (inFlight === 0 && moves === movesBefore) {
+			confirmed = {
+				wide: data.snapshot.dashboardLayout?.wide ?? null,
+				phone: data.snapshot.dashboardLayout?.phone ?? null,
+			};
 			return data;
 		}
-		const snapshot: DashboardSnapshot = { ...data.snapshot, dashboardOrder: pending ?? confirmed };
+		const snapshot = withLayouts(data.snapshot, {
+			wide: pending.wide === undefined ? confirmed.wide : pending.wide,
+			phone: pending.phone === undefined ? confirmed.phone : pending.phone,
+		});
 		return { snapshot, home: dashboardHome(snapshot, source.now()) };
 	};
 
@@ -194,11 +232,11 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		}
 	};
 
-	/** Shows an order of the cards (empty is the app's own) without asking the server. */
-	const showOrder = (order: readonly string[]): void => {
+	/** Shows these layouts without asking the server. */
+	const showLayouts = (layouts: Record<DashboardMode, readonly StoredEntry[] | null>): void => {
 		const current = load.value;
 		if (current.kind !== "ready") return;
-		const snapshot: DashboardSnapshot = { ...current.snapshot, dashboardOrder: order };
+		const snapshot = withLayouts(current.snapshot, layouts);
 		load.value = { kind: "ready", snapshot, home: dashboardHome(snapshot, source.now()) };
 	};
 
@@ -208,68 +246,115 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		arrangeSay.value = arrangeSay.value === text ? `${text}\u00a0` : text;
 	};
 
-	const saveOrder = (order: readonly MovableWidgetId[]): void => {
-		showOrder(order);
+	/** The layouts on screen: what the snapshot says now (the usual ones are null). */
+	const shownLayouts = (): Record<DashboardMode, readonly StoredEntry[] | null> => {
+		const current = load.value;
+		const saved = current.kind === "ready" ? current.snapshot.dashboardLayout : undefined;
+		return { wide: saved?.wide ?? null, phone: saved?.phone ?? null };
+	};
+
+	const saveLayout = (mode: DashboardMode, entries: readonly StoredEntry[] | null): void => {
+		showLayouts({ ...shownLayouts(), [mode]: entries });
 		const mine = epoch;
-		pending = order;
+		pending[mode] = entries;
 		moves += 1;
 		inFlight += 1;
 		saving = saving.then(async () => {
 			try {
 				if (mine !== epoch) return;
 				try {
-					await source.saveDashboardOrder(order);
-					confirmed = order;
+					await source.saveDashboardLayout(mode, entries);
+					confirmed = { ...confirmed, [mode]: entries };
 				} catch (error) {
 					epoch += 1;
-					showOrder(confirmed);
+					showLayouts(confirmed);
 					arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed), true);
 				}
 			} finally {
 				inFlight -= 1;
-				if (inFlight === 0) pending = undefined;
+				if (inFlight === 0) {
+					delete pending.wide;
+					delete pending.phone;
+				}
 			}
 		});
 	};
 
-	const takeMove = (move: WidgetMove, focus?: { id: MovableWidgetId; dir: "up" | "down" }): void => {
-		if (!move.ok) {
-			if (move.kind === "end") arrangeWords(move.words);
+	const takeEdit = (
+		mode: DashboardMode,
+		edit: LayoutEdit,
+		focus?: NonNullable<typeof arrangeFocus.value>,
+	): void => {
+		if (!edit.ok) {
+			if (edit.kind !== "same") arrangeWords(edit.words);
 			return;
 		}
 		batch(() => {
-			arrangeWords(move.words);
+			arrangeWords(edit.words);
 			if (focus !== undefined) {
 				arrangeFocusSeq += 1;
 				arrangeFocus.value = { ...focus, seq: arrangeFocusSeq };
 			}
 		});
-		saveOrder(move.order);
+		saveLayout(mode, edit.entries);
 	};
 
-	/** Move up (-1) or down (1) one place among the cards seen (`wide`: the desktop-only ones count). */
-	const moveCard = (id: string, step: -1 | 1, wide: boolean, focusDir?: "up" | "down"): void => {
+	/** The layout shown for a screen, once the page has loaded. */
+	const layoutOf = (mode: DashboardMode) => {
 		const current = load.value;
-		if (current.kind !== "ready" || !isMovableWidget(id)) return;
-		takeMove(moveWidgetStep(current.home.layout, id, step, wide), {
+		return current.kind === "ready" ? current.home.layouts[mode] : undefined;
+	};
+
+	/** Move up (-1) or down (1) one place among the cards drawn. */
+	const moveCard = (mode: DashboardMode, id: string, step: -1 | 1, focusDir?: "up" | "down"): void => {
+		const layout = layoutOf(mode);
+		if (layout === undefined || !isMovableWidget(id)) return;
+		takeEdit(mode, moveWidgetStep(layout, mode, id, step), {
+			where: "bar",
 			id,
 			dir: focusDir ?? (step < 0 ? "up" : "down"),
+			seq: 0,
 		});
 	};
 
 	/** A card dropped onto another's place. */
-	const dropCard = (id: string, onto: string, wide: boolean): void => {
-		const current = load.value;
-		if (current.kind !== "ready" || !isMovableWidget(id) || !isMovableWidget(onto)) return;
-		takeMove(moveWidgetOnto(current.home.layout, id, onto, wide));
+	const dropCard = (mode: DashboardMode, id: string, onto: string): void => {
+		const layout = layoutOf(mode);
+		if (layout === undefined || !isMovableWidget(id) || !isMovableWidget(onto)) return;
+		takeEdit(mode, moveWidgetOnto(layout, mode, id, onto));
 	};
 
-	/** Back to the app's own order (saved as none). */
-	const resetOrder = (): void => {
+	/** Gives a card a width (a wide screen). */
+	const setSpan = (mode: DashboardMode, id: MovableWidgetId, span: WidgetSpan): void => {
+		const layout = layoutOf(mode);
+		if (layout !== undefined) takeEdit(mode, setWidgetSpan(layout, mode, id, span));
+	};
+
+	/** Hides a card; focus goes to its Add button in the hidden list. */
+	const hideCard = (mode: DashboardMode, id: MovableWidgetId): void => {
+		const layout = layoutOf(mode);
+		if (layout !== undefined) takeEdit(mode, hideWidget(layout, mode, id), { where: "hidden", id, seq: 0 });
+	};
+
+	/** Puts a hidden card back at the end; focus goes to its bar. */
+	const addCard = (mode: DashboardMode, id: MovableWidgetId): void => {
+		const layout = layoutOf(mode);
+		if (layout !== undefined)
+			takeEdit(mode, addWidget(layout, mode, id), { where: "bar", id, dir: "up", seq: 0 });
+	};
+
+	/** Changes what a card shows. */
+	const setShow = (mode: DashboardMode, id: MovableWidgetId, change: ShowChange): void => {
+		const layout = layoutOf(mode);
+		if (layout !== undefined) takeEdit(mode, setWidgetShow(layout, mode, id, change));
+	};
+
+	/** Back to the app's own layout for one screen (saved as none). */
+	const resetLayout = (mode: DashboardMode): void => {
 		const current = load.value;
-		if (current.kind !== "ready" || !current.home.arranged) return;
+		if (current.kind !== "ready" || !current.home.customized[mode]) return;
 		arrangeWords(ARRANGE_WORDS.resetDone);
-		saveOrder([]);
+		saveLayout(mode, null);
 	};
 
 	return {
@@ -293,7 +378,11 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 		},
 		moveCard,
 		dropCard,
-		resetOrder,
+		setSpan,
+		hideCard,
+		addCard,
+		setShow,
+		resetLayout,
 		amount,
 		note,
 		day,

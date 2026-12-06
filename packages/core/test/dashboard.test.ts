@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	addDays,
 	bankHolidayName,
 	CHART_PADDING_PERCENT,
 	dashboardAddCharge,
 	dashboardHome,
 	dashboardLayout,
 	dashboardVerdict,
+	formatDay,
 	JOB_HEALTH_MAX_HOURS,
 	NO_VERDICT,
 	noVerdictReason,
@@ -115,43 +117,75 @@ const mortgagePaydays: readonly ForecastRecurring[] = [
 ];
 
 describe("the layout", () => {
-	it("is ordered, with an on-mobile flag per widget: Owed to family is desktop only", () => {
-		expect(dashboardLayout("admin").map((w) => [w.id, w.mobile, w.shown])).toEqual([
-			["verdict", true, true],
-			["job-health", true, true],
-			["flags", true, false],
-			["needs-note", true, true],
-			["tiles", true, true],
-			["savings", true, true],
-			["owed-to-family", false, true],
-			["chart", true, true],
-			["envelopes", true, true],
-			["add-charge", true, true],
-			["ask-bob", true, false],
+	const shape = (mode: "wide" | "phone") =>
+		dashboardLayout("admin", mode).map((w) => [w.id, w.span, w.hidden, w.shown]);
+
+	it("on a wide screen is ordered with a width per card: Savings, Owed to family and Add a charge share a row", () => {
+		expect(shape("wide")).toEqual([
+			["verdict", 3, false, true],
+			["job-health", 3, false, true],
+			["flags", 3, false, false],
+			["needs-note", 3, false, true],
+			["tiles", 3, false, true],
+			["savings", 1, false, true],
+			["owed-to-family", 1, false, true],
+			["add-charge", 1, false, true],
+			["chart", 3, false, true],
+			["envelopes", 3, false, true],
+			["ask-bob", 3, false, false],
+		]);
+	});
+
+	it("on a phone is one column in the Sheet's order, and starts without Owed to family", () => {
+		expect(shape("phone")).toEqual([
+			["verdict", 1, false, true],
+			["job-health", 1, false, true],
+			["flags", 1, false, false],
+			["needs-note", 1, false, true],
+			["tiles", 1, false, true],
+			["savings", 1, false, true],
+			["owed-to-family", 1, true, true],
+			["chart", 1, false, true],
+			["envelopes", 1, false, true],
+			["add-charge", 1, false, true],
+			["ask-bob", 1, false, false],
 		]);
 	});
 
 	it("gives Partner the same dashboard without the hidden flags spot, and keeps Ask Bob", () => {
-		expect(dashboardLayout("member").map((w) => w.id)).toEqual([
+		expect(dashboardLayout("member", "wide").map((w) => w.id)).toEqual([
 			"verdict",
 			"job-health",
 			"needs-note",
 			"tiles",
 			"savings",
 			"owed-to-family",
+			"add-charge",
 			"chart",
 			"envelopes",
-			"add-charge",
 			"ask-bob",
 		]);
-		expect(dashboardLayout("member").filter((w) => !w.shown)).toEqual([
-			{ id: "ask-bob", mobile: true, shown: false },
-		]);
+		expect(
+			dashboardLayout("member", "phone")
+				.filter((w) => !w.shown)
+				.map((w) => w.id),
+		).toEqual(["ask-bob"]);
 	});
 
-	it("comes with the page, by who is using it", () => {
-		expect(home().layout).toEqual(dashboardLayout("admin"));
-		expect(home({ ...base, viewerId: "morticia" }).layout).toEqual(dashboardLayout("member"));
+	it("comes with the page, by who is using it, for each screen", () => {
+		for (const mode of ["wide", "phone"] as const) {
+			expect(home().layouts[mode]).toEqual(dashboardLayout("admin", mode));
+			expect(home({ ...base, viewerId: "morticia" }).layouts[mode]).toEqual(dashboardLayout("member", mode));
+		}
+		expect(home().customized).toEqual({ wide: false, phone: false });
+	});
+
+	it("builds the chart for each number of days the chart card may cover", () => {
+		const h = home();
+		expect(h.charts[90]).toEqual(h.chart);
+		expect(h.charts[30].points).toEqual(h.chart.points.slice(0, 30));
+		expect(h.charts[60].points).toEqual(h.chart.points.slice(0, 60));
+		expect(h.charts[30].summary).toContain(`to ${formatDay(addDays(h.today, 29))}.`);
 	});
 });
 

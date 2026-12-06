@@ -5,7 +5,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { DashboardPage } from "../../src/pages/dashboard/DashboardPage.tsx";
 import { mount } from "./render.tsx";
 
-// Rearranging the dashboard's cards: a bar to drag by, Move up / Move down buttons, Shift and an arrow, a way back.
+// Customizing the dashboard: a bar to drag by, Move up / Move down buttons, Shift and an arrow, a width, Hide and Add, what a card shows, a way back; one layout per screen.
 
 afterEach(async () => {
 	await page.viewport(414, 800);
@@ -42,7 +42,10 @@ test("nothing is draggable and no bars show until the switch is on", async () =>
 	expect(root.querySelector(".dash-arrange-hint")).toBeNull();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.done })).toBeVisible();
-	expect(root.querySelector(".dash-arrange-hint")?.textContent).toBe(ARRANGE_WORDS.hint);
+	expect([...root.querySelectorAll(".dash-arrange-hint")].map((p) => p.textContent)).toEqual([
+		ARRANGE_WORDS.editing.wide,
+		ARRANGE_WORDS.hint,
+	]);
 	// A bar for every card that moves (all eight on a wide screen), each draggable.
 	expect(root.querySelectorAll("[data-arrange-bar]")).toHaveLength(8);
 	expect(barOf(root, "savings").draggable).toBe(true);
@@ -125,8 +128,8 @@ test("the first card can't go up and the last can't go down: it says so", async 
 	await page.getByRole("button", { name: /^Move up, Verdict$/ }).click();
 	await expect.element(page.getByText("Verdict is already first.").first()).toBeVisible();
 	expect(cardsOf(root)).toEqual(cards);
-	await page.getByRole("button", { name: /^Move down, Add a charge$/ }).click();
-	await expect.element(page.getByText("Add a charge is already last.").first()).toBeVisible();
+	await page.getByRole("button", { name: /^Move down, Envelopes this week$/ }).click();
+	await expect.element(page.getByText("Envelopes this week is already last.").first()).toBeVisible();
 });
 
 test("dragging a card by its bar onto another card puts it there and saves it for the next visit", async () => {
@@ -172,14 +175,14 @@ test("a card shows an outline while another is held over it, and loses it when t
 	});
 });
 
-test("Back to the usual order is off until something has moved, then puts every card back", async () => {
+test("Back to the usual layout is off until something has moved, then puts every card back", async () => {
 	const { root } = await open();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	const usual = cardsOf(root);
 	expect(
 		page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled"),
 	).toBe("true");
-	await expect.element(page.getByText("Already in the usual order.")).toBeVisible();
+	await expect.element(page.getByText("Already the usual layout.")).toBeVisible();
 	await page.getByRole("button", { name: "Move up, Balance chart" }).click();
 	await vi.waitFor(() => {
 		expect(cardsOf(root)).not.toEqual(usual);
@@ -191,12 +194,17 @@ test("Back to the usual order is off until something has moved, then puts every 
 	await expect.element(page.getByText(ARRANGE_WORDS.resetDone).first()).toBeVisible();
 });
 
-test("on a phone the cards that only show on a wide screen get no bar", async () => {
+test("on a phone the card the phone starts without has no bar, and is offered under Hidden cards", async () => {
 	const { root } = await open(414);
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	expect(root.querySelector('[data-arrange-bar="savings"]')).not.toBeNull();
 	expect(root.querySelector('[data-arrange-bar="owed-to-family"]')).toBeNull();
 	expect(barOf(root, "savings").getAttribute("aria-label")).toMatch(/^Savings, \d of 7$/);
+	await expect.element(page.getByRole("heading", { name: "Hidden cards" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Add Owed to family" })).toBeVisible();
+	// The words say which layout this is, and there is no width on a phone.
+	expect(root.textContent).toContain(ARRANGE_WORDS.editing.phone);
+	expect(page.getByLabelText("Width of Savings").elements()).toHaveLength(0);
 });
 
 test("at the largest text on a phone nothing sticks out sideways, bars and all", async () => {
@@ -214,4 +222,165 @@ test("at the largest text on a phone nothing sticks out sideways, bars and all",
 	} finally {
 		document.documentElement.style.removeProperty("font-size");
 	}
+});
+
+const rectOf = (root: HTMLElement, id: string): DOMRect => {
+	const card = root.querySelector(`.dash-w--${id}`);
+	if (card === null) throw new Error(`no ${id}`);
+	return card.getBoundingClientRect();
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+test("on a wide screen the cards sit in three columns: a full row for the long ones, a third each for three short ones", async () => {
+	const { root } = await open();
+	const grid = root.querySelector(".dash-grid-widgets")?.getBoundingClientRect();
+	if (grid === undefined) throw new Error("no grid");
+	const verdict = rectOf(root, "verdict");
+	expect(Math.abs(verdict.width - grid.width)).toBeLessThan(2);
+	const row = ["savings", "owed-to-family", "add-charge"].map((id) => rectOf(root, id));
+	// Same row, equal thirds (less the two gaps), each starting where the last one ended plus a gap.
+	expect(new Set(row.map((r) => Math.round(r.top))).size).toBe(1);
+	expect(Math.abs((row[0]?.width ?? 0) - (row[1]?.width ?? 1))).toBeLessThan(2);
+	expect(Math.abs((row[1]?.width ?? 0) - (row[2]?.width ?? 1))).toBeLessThan(2);
+	expect((row[0]?.width ?? 0) * 3).toBeLessThan(grid.width);
+	expect(rectOf(root, "chart").top).toBeGreaterThan(row[0]?.bottom ?? Infinity);
+});
+
+test("a card's width select puts it across one, two or three columns, saves it and says so", async () => {
+	const { root, source } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	const grid = root.querySelector(".dash-grid-widgets")?.getBoundingClientRect();
+	if (grid === undefined) throw new Error("no grid");
+	const select = page.getByLabelText("Width of Savings");
+	await userEvent.selectOptions(select, "3");
+	await vi.waitFor(() => {
+		expect(Math.abs(rectOf(root, "savings").width - grid.width)).toBeLessThan(2);
+	});
+	await expect.element(page.getByText("Savings is now 3 columns wide.").first()).toBeVisible();
+	await userEvent.selectOptions(select, "2");
+	await vi.waitFor(() => {
+		const width = rectOf(root, "savings").width;
+		expect(width).toBeGreaterThan(grid.width / 2);
+		expect(width).toBeLessThan(grid.width * 0.8);
+	});
+	await settle();
+	expect(
+		(await source.dashboardSnapshot()).dashboardLayout?.wide?.find((e) => e.id === "savings")?.span,
+	).toBe(2);
+	// The chart can't be narrower than two: its select has no 1-column choice.
+	const options = [...page.getByLabelText("Width of Balance chart").element().querySelectorAll("option")];
+	expect(options.map((o) => o.value)).toEqual(["2", "3"]);
+});
+
+test("Hide takes the card off the page and sends focus to its Add button; Add puts it back at the end with focus on its bar", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	await page.getByRole("button", { name: "Hide Savings" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-w--savings")).toBeNull();
+	});
+	await expect
+		.element(page.getByText("Hid Savings. Add puts it back, under Hidden cards.").first())
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("aria-label")).toBe("Add Savings");
+	});
+	expect(cardsOf(root)).not.toContain("savings");
+	await page.getByRole("button", { name: "Add Savings" }).click();
+	await vi.waitFor(() => {
+		expect(cardsOf(root).at(-1)).toBe("savings");
+	});
+	await expect.element(page.getByText("Added Savings. It is now 8 of 8.").first()).toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement?.getAttribute("aria-label")).toBe("Move up, Savings");
+	});
+	await expect.element(page.getByText("No hidden cards.")).toBeVisible();
+});
+
+test("the last card left can't be hidden, and the bar says so", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	for (const id of cardsOf(root).slice(1)) {
+		const title = barOf(root, id).getAttribute("aria-label")?.split(",")[0];
+		await page.getByRole("button", { name: `Hide ${title ?? ""}` }).click();
+		await vi.waitFor(() => {
+			expect(root.querySelector(`.dash-w--${id}`)).toBeNull();
+		});
+	}
+	await page.getByRole("button", { name: "Hide Verdict" }).click();
+	await expect.element(page.getByText("Verdict is the last card, so it stays.").first()).toBeVisible();
+	// Only the verdict is left of the cards that move (the needs-a-note line takes a card of its own once Bank status is hidden).
+	expect(cardsOf(root).filter((id) => id !== "needs-note")).toEqual(["verdict"]);
+});
+
+test("At a glance's settings choose its tiles, and the last tile stays", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	await page.getByText("Settings, At a glance").click();
+	expect(root.querySelectorAll(".dash-tile")).toHaveLength(4);
+	await page.getByRole("checkbox", { name: "Scariest day" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelectorAll(".dash-tile")).toHaveLength(3);
+	});
+	await expect.element(page.getByText("At a glance now shows 3 tiles.").first()).toBeVisible();
+	for (const label of ["Checking today", "Next payday"])
+		await page.getByRole("checkbox", { name: label }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelectorAll(".dash-tile")).toHaveLength(1);
+	});
+	await page.getByRole("checkbox", { name: "Mortgage" }).click();
+	await expect.element(page.getByText("At a glance needs at least one tile.").first()).toBeVisible();
+	expect(root.querySelectorAll(".dash-tile")).toHaveLength(1);
+	expect((page.getByRole("checkbox", { name: "Mortgage" }).element() as HTMLInputElement).checked).toBe(true);
+});
+
+test("the chart's settings choose how many days it covers", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	await expect.element(page.getByRole("heading", { name: "Checking balance, next 90 days" })).toBeVisible();
+	await page.getByText("Settings, Balance chart").click();
+	await userEvent.selectOptions(page.getByLabelText("Days the balance chart covers"), "30");
+	await expect.element(page.getByRole("heading", { name: "Checking balance, next 30 days" })).toBeVisible();
+	expect(root.querySelector(".dash-w--chart")).not.toBeNull();
+	// A card with nothing to set has no Settings.
+	expect(page.getByText("Settings, Savings").elements()).toHaveLength(0);
+});
+
+test("the phone and the wide screen keep their own layouts for the same person", async () => {
+	await page.viewport(414, 1000);
+	const source = createMockDataSource({ as: "admin" });
+	let root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	await page.getByRole("button", { name: "Hide Savings" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-w--savings")).toBeNull();
+	});
+	await page.getByRole("button", { name: "Add Owed to family" }).click();
+	await vi.waitFor(() => {
+		expect(root.querySelector(".dash-w--owed-to-family")).not.toBeNull();
+	});
+	await settle();
+	root.remove();
+	// On a wide screen: Savings is there, and nothing was changed.
+	await page.viewport(1280, 3200);
+	root = mount(<DashboardPage source={source} />);
+	await expect.element(page.getByRole("button", { name: ARRANGE_WORDS.open })).toBeVisible();
+	expect(root.querySelector(".dash-w--savings")).not.toBeNull();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	expect(
+		page.getByRole("button", { name: ARRANGE_WORDS.reset }).element().getAttribute("aria-disabled"),
+	).toBe("true");
+});
+
+test("customizing doesn't change what is on a card, and a hidden card's numbers aren't in the page", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	await page.getByRole("button", { name: "Hide Savings" }).click();
+	await vi.waitFor(() => {
+		expect(root.textContent).not.toContain("$8,400.00");
+	});
+	await page.getByRole("button", { name: ARRANGE_WORDS.done }).click();
+	expect(root.querySelector(".dash-w--savings")).toBeNull();
+	expect(root.querySelector("[data-hidden-card]")).toBeNull();
 });

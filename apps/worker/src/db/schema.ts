@@ -69,6 +69,13 @@ export const people = sqliteTable(
 		 */
 		dashboardOrder: text("dashboard_order"),
 		/**
+		 * This person's own layouts of the dashboard (MR-120): JSON `{ "wide": [...], "phone": [...] }`, each a list of cards with
+		 * their width, whether hidden and what they show. A mode that is missing is the app's own layout. Not CHECKed on
+		 * purpose: it is read through core's `cleanDashboardLayout`, so a card or setting the app no longer knows is left out and
+		 * the list of cards can change in code alone. Written one mode at a time with SQLite's JSON functions.
+		 */
+		dashboardLayout: text("dashboard_layout"),
+		/**
 		 * This person's own phone number, normalised (digits with an optional leading +, 10 to 15 digits), set by them on the
 		 * Account page. Nullable. Not CHECKed on purpose: the one writer runs core's `accountPhoneCheck`. The whole number never
 		 * leaves the Worker: every answer carries only its last four digits (`phoneEndOf`).

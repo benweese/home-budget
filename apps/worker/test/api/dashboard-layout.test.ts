@@ -1,0 +1,128 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, test } from "vitest";
+import { dashboardSnapshotSchema } from "@home-budget/core/wire";
+import { call, seedApi, type Who } from "./helpers.ts";
+
+seedApi();
+
+const put = (as: Who, body: unknown) => call("/api/dashboard/layout", { as, method: "PUT", body });
+const snapshot = async (as: Who) =>
+	dashboardSnapshotSchema.parse(await (await call("/api/snapshot/dashboard", { as })).json());
+const stored = async (id: string): Promise<unknown> =>
+	(await env.DB.prepare("SELECT dashboard_layout AS l FROM people WHERE id = ?").bind(id).first())?.l;
+
+const WIDE = [
+	{ id: "chart", span: 2 },
+	{ id: "verdict" },
+	{ id: "tiles", tiles: ["checking", "mortgage"] },
+	{ id: "savings", hidden: true },
+];
+const PHONE = [{ id: "verdict" }, { id: "owed-to-family" }, { id: "chart", chartDays: 30 }];
+
+describe("PUT /api/dashboard/layout: each person's own layouts of the dashboard, one per screen", () => {
+	test("starts with none: the snapshot has no layout and the column is empty", async () => {
+		expect((await snapshot("gomez")).dashboardLayout).toBeUndefined();
+		expect(await stored("gomez")).toBeNull();
+	});
+
+	test("saves the wide layout for the person who sent it, and gives it back in their snapshot only", async () => {
+		const res = await put("gomez", { mode: "wide", entries: WIDE });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ kind: "saved", mode: "wide", entries: WIDE });
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide: WIDE });
+		expect((await snapshot("morticia")).dashboardLayout).toBeUndefined();
+		expect(await stored("morticia")).toBeNull();
+	});
+
+	test("saving the phone layout leaves the wide one alone, and the other way round", async () => {
+		expect((await put("gomez", { mode: "phone", entries: PHONE })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide: WIDE, phone: PHONE });
+		const wide = [{ id: "envelopes" }];
+		expect((await put("gomez", { mode: "wide", entries: wide })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide, phone: PHONE });
+	});
+
+	test("saving the same layout again writes the same thing", async () => {
+		const before = await stored("gomez");
+		expect((await put("gomez", { mode: "phone", entries: PHONE })).status).toBe(200);
+		expect(await stored("gomez")).toBe(before);
+	});
+
+	test("a member saves her own, which the admin never sees", async () => {
+		const mine = [{ id: "add-charge" }, { id: "verdict", span: 3 }];
+		expect((await put("morticia", { mode: "wide", entries: mine })).status).toBe(200);
+		expect((await snapshot("morticia")).dashboardLayout).toEqual({ wide: mine });
+		expect((await snapshot("gomez")).dashboardLayout?.phone).toEqual(PHONE);
+	});
+
+	test("null puts the app's own layout back for that screen only; none left empties the column", async () => {
+		expect((await put("gomez", { mode: "wide", entries: null })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ phone: PHONE });
+		expect((await put("gomez", { mode: "phone", entries: null })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardLayout).toBeUndefined();
+		expect(await stored("gomez")).toBeNull();
+	});
+
+	test("refuses a card that doesn't move, an unknown one, a repeat, a width the card can't take, a bad tile or day count, an empty list, a body with more in it, and what isn't a list", async () => {
+		for (const entries of [
+			[{ id: "flags" }],
+			[{ id: "needs-note" }],
+			[{ id: "nope" }],
+			[{ id: "chart" }, { id: "chart" }],
+			[{ id: "chart", span: 1 }],
+			[{ id: "chart", span: 4 }],
+			[{ id: "tiles", tiles: [] }],
+			[{ id: "tiles", tiles: ["nope"] }],
+			[{ id: "chart", chartDays: 45 }],
+			[{ id: "chart", hidden: false }],
+			[{ id: "chart", colour: "red" }],
+			[],
+			"chart",
+			[1],
+		]) {
+			expect((await put("gomez", { mode: "wide", entries })).status, JSON.stringify(entries)).toBe(400);
+		}
+		for (const body of [
+			{ entries: WIDE },
+			{ mode: "tablet", entries: WIDE },
+			{ mode: "wide" },
+			{ mode: "wide", entries: WIDE, person: "morticia" },
+			{},
+		]) {
+			expect((await put("gomez", body)).status, JSON.stringify(body)).toBe(400);
+		}
+		expect(await stored("gomez")).toBeNull();
+	});
+
+	test("takes no one who isn't signed in, and nothing is read from the body about who it is for", async () => {
+		expect((await put("nobody", { mode: "wide", entries: WIDE })).status).toBe(401);
+		expect((await put("morticia", { mode: "wide", entries: WIDE, id: "gomez" })).status).toBe(400);
+		expect(await stored("gomez")).toBeNull();
+	});
+
+	test("a stored value that isn't JSON or isn't an object starts over on the next save", async () => {
+		for (const value of ["not json", "[1,2]", '"text"', "7"]) {
+			await env.DB.prepare("UPDATE people SET dashboard_layout = ? WHERE id = 'gomez'").bind(value).run();
+			expect((await snapshot("gomez")).dashboardLayout).toBeUndefined();
+			expect((await put("gomez", { mode: "phone", entries: PHONE })).status).toBe(200);
+			expect((await snapshot("gomez")).dashboardLayout).toEqual({ phone: PHONE });
+		}
+		await env.DB.prepare("UPDATE people SET dashboard_layout = NULL WHERE id = 'gomez'").run();
+	});
+
+	test("reads a stored layout with parts the app doesn't know as what it does know", async () => {
+		await env.DB.prepare("UPDATE people SET dashboard_layout = ? WHERE id = 'gomez'")
+			.bind(
+				JSON.stringify({
+					wide: [{ id: "nope" }, { id: "chart", span: 1 }, { id: "savings", span: 2 }],
+					phone: "no",
+					other: 1,
+				}),
+			)
+			.run();
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({
+			wide: [{ id: "chart" }, { id: "savings", span: 2 }],
+		});
+		await env.DB.prepare("UPDATE people SET dashboard_layout = NULL WHERE id = 'gomez'").run();
+	});
+});
