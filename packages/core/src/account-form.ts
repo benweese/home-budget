@@ -152,3 +152,16 @@ export function accountAvatarCheck(choice: string): AccountCheck<AvatarKey | nul
 export function accountDraft(profile: AccountProfile): { readonly name: string; readonly avatar: string } {
 	return { name: profile.name, avatar: profile.avatar ?? AVATAR_INITIALS };
 }
+
+/**
+ * What the audit line says about a change to a person's own details: fixed words, never the value (no name, number or card).
+ * The Worker writes them and the mock keeps the same ones, so a test can hold both to the rule.
+ */
+export const ACCOUNT_AUDIT_NOTES = {
+	name: "changed name",
+	avatar: "changed picture",
+	phone: "changed phone",
+	phoneRemoved: "removed phone",
+	cardAdded: "added a card",
+	cardRemoved: "removed a card",
+} as const;

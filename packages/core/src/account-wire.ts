@@ -56,8 +56,14 @@ export const accountCardBodySchema: z.ZodType<AccountCardBody> = z
 	})
 	.strict();
 
-/** Removing a card takes nothing but the card named in the address. */
-export const accountRemoveBodySchema: z.ZodType<Record<string, never>> = z.object({}).strict();
+/** Remove one of your own cards, named by its id. Removing it archives it; the row is kept. */
+export interface AccountRemoveBody {
+	readonly id: string;
+}
+
+export const accountRemoveBodySchema: z.ZodType<AccountRemoveBody> = z
+	.object({ id: z.string().min(1).max(64) })
+	.strict();
 
 const FIELDS = ["name", "avatar", "phone", "card"] as const satisfies readonly AccountField[];
 

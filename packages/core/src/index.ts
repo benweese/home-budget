@@ -112,6 +112,7 @@ export {
 	type RecentRow,
 } from "./recently-added.ts";
 export {
+	ACCOUNT_AUDIT_NOTES,
 	ACCOUNT_CARDS_MAX,
 	ACCOUNT_NAME_MAX,
 	AVATAR_WORDS,
