@@ -610,8 +610,10 @@ async function saveChange(
 		clock,
 		before,
 		write: { ...plan.write, parts },
+		// "Fixed" is the admin's own words (MR-141): a member's note on a line that needed one (MR-116) keeps the plain words,
+		// and still carries the before and after states below.
 		auditWords:
-			fixed !== undefined
+			fixed !== undefined && viewer.role === "admin"
 				? LEDGER_AUDIT_NOTES.fix
 				: kind === "edit"
 					? LEDGER_AUDIT_NOTES.edit
