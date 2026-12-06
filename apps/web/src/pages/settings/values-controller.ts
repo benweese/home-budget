@@ -22,6 +22,7 @@ import {
 	type SettingsSnapshot,
 } from "@home-budget/core";
 import type { SettingEditResult } from "@home-budget/core/wire";
+import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { VALUES_WORDS as W } from "./values-words.ts";
@@ -68,8 +69,8 @@ export interface ValuesNotice {
 }
 
 /**
- * Where focus goes next: `status`, `change:<key>`, `off:<key>`, `edit:<key>@<day>`, `remove:<key>@<day>`, `field:value`,
- * `field:effectiveFrom`, `keep`.
+ * Where focus goes next: `status`, `find`, `change:<key>`, `off:<key>`, `edit:<key>@<day>`, `remove:<key>@<day>`, `field:value`,
+ * `field:effectiveFrom`, `summary` (the error summary), `keep`.
  */
 export interface ValuesFocus {
 	readonly id: string;
@@ -96,6 +97,8 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 	const focusTarget = signal<ValuesFocus>({ id: "status", seq: 0 });
 	/** After a write whose rows couldn't be read again: what shows may be out of date. */
 	const stale = signal(false);
+	/** What "Find a setting" holds. It only narrows what is drawn: the checks, the banner for a missing value and the counts never change. */
+	const find = signal("");
 	/** The request id of each press that hasn't been answered: a retry of the very same press reuses it, so it writes once. */
 	const requestIds = new Map<string, string>();
 
@@ -286,6 +289,16 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		moveFocus(`remove:${ask.key}@${ask.day}`);
 	};
 
+	/** Focus after a refused form: with two or more mistakes the summary at the top of the form, with one the field itself. */
+	const focusMistakes = (mistakes: ValuesErrors, first: SettingFormField): void => {
+		moveFocus(Object.keys(mistakes).length >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
+	};
+
+	/** A link in the error summary: focus goes to that field. */
+	const goToField = (field: SettingFormField): void => {
+		moveFocus(`field:${field}`);
+	};
+
 	const setField = (field: SettingFormField, value: string): void => {
 		if (inFlight()) return;
 		batch(() => {
@@ -378,7 +391,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 					confirming.value = undefined;
 					notice.value = undefined;
 				});
-				moveFocus(`field:${check.first}`);
+				focusMistakes(check.errors, check.first);
 			} else {
 				await closeWith(check.kind, titleFor(check.kind), check.message);
 			}
@@ -425,7 +438,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 					errors.value = result.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(`field:${result.first}`);
+				focusMistakes(result.errors, result.first);
 			} else if (result.kind === "confirm") {
 				// The server wants the yes first (the page didn't think so): ask, and send nothing more.
 				batch(() => {
@@ -488,8 +501,21 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		moveFocus("field:value");
 	};
 
+	const setFind = (value: string): void => {
+		find.value = value;
+	};
+
+	/** "Clear the search": every setting again, and focus on the Find field (the button that was pressed is gone). */
+	const clearFind = (): void => {
+		find.value = "";
+		moveFocus("find");
+	};
+
 	return {
 		load,
+		find,
+		setFind,
+		clearFind,
 		editing,
 		form,
 		errors,
@@ -511,6 +537,7 @@ export function createValuesController(source: DataSource, makeRequestId: () => 
 		removeNo,
 		cancel,
 		setField,
+		goToField,
 		save,
 		confirmYes,
 		confirmNo,
