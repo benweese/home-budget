@@ -13,6 +13,7 @@
 
 import {
 	avatarOf,
+	cleanDashboardOrder,
 	entriesForSnapshot,
 	HOUSEHOLD,
 	memberFreshness,
@@ -182,8 +183,20 @@ function settingsProblemsOf(input: SnapshotInput): string[] {
 	return [...settings.settingsProblems, ...withTagAliases(everyTag(household), settings.tagAliases).problems];
 }
 
+/** The viewer's own saved order of the dashboard's cards: only known cards, each once; none when nothing usable is stored. */
+function dashboardOrderOf(input: SnapshotInput): readonly string[] {
+	const stored = input.household.people.find((p) => p.id === input.viewer.id)?.dashboardOrder;
+	if (stored === undefined || stored === null) return [];
+	try {
+		return cleanDashboardOrder(JSON.parse(stored));
+	} catch {
+		return [];
+	}
+}
+
 export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 	const { household } = input;
+	const order = dashboardOrderOf(input);
 	const problems = input.viewer.role === "admin" ? settingsProblemsOf(input) : [];
 	const savings = household.accounts.find((a) => a.role === "savings");
 	const savedAt = epoch(savings?.asOf);
@@ -196,6 +209,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 			: { savings: { cents: savings.balanceCents, asOfAt: savedAt } }),
 		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
+		...(order.length === 0 ? {} : { dashboardOrder: order }),
 	};
 }
 
@@ -215,6 +229,7 @@ export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
 		...(e.createdBy === undefined ? {} : { createdBy: e.createdBy }),
 		...(e.privateBy === undefined ? {} : { privateBy: e.privateBy }),
 		...(e.neededNote === true ? { neededNote: true } : {}),
+		...(e.movementKind === undefined ? {} : { movement: true }),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 	}));
 	return { ...dashboardSnapshotOf(input), entryFacts: facts };

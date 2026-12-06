@@ -90,6 +90,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/snapshot/dashboard", access: "any" },
 	// The writes the two pages need (Add it, Add a charge, Needs a note, a move). Member and Admin; see routes/pages.ts.
 	{ method: "POST", path: "/api/entries", access: "any" },
+	// Each person's own order of the dashboard's cards (MR-120): Member and Admin, only their own row.
+	{ method: "PUT", path: "/api/dashboard/layout", access: "any" },
 	{ method: "PATCH", path: "/api/entries/:id/note", access: "any" },
 	{ method: "POST", path: "/api/envelope-moves", access: "any" },
 	// Undo after Add it: the person who added the entry, or the admin (the rule is core's `canUndo`).
@@ -106,6 +108,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
+	// "Pull now": runs the bank pull and reconcile on demand, in the mode Settings say. Admin only, written for real.
+	{ method: "POST", path: "/api/reconcile/pull", access: "admin", action: "reconcile" },
 	{ method: "GET", path: "/api/recurring", access: "admin", action: "recurring" },
 	{ method: "GET", path: "/api/aliases", access: "admin", action: "aliases" },
 	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.

@@ -53,7 +53,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Reconcile write plan:** `reconcilePlan(bankItems, match, window, ctx, paycheckWords)` lists adds, updates and
   skipped changes (with the entry rules' reason) for a run; a posted add or update also carries `postedOn` (the bank's posted day, kept as a fact on `Entry`; pending ones have none, locked ones are left alone); `reconcileNote` writes notes the next run reads back.
 - **Reconcile roll forward:** `rollPlan(bankItems, match, today, state, opts)` gives moves (entry id → day), vanished
-  entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id.
+  entries, "Didn't post" and "Drop this?"; the caller keeps `RollState` (origin, vanished day) per entry id. An entry matched to a pending item keeps its origin (a move starts it): the spend day (`spentOn`) survives the pending roll, and `reconcileLists` never lists a Pending entry as Didn't post; a posted match or a Posted entry drops the state.
 - **The bank pull** (`pull.ts`): `pullReconcile(input)` is the whole reconcile for one pull, composed from the parts above: names (`canonicalizeAll`), `reconcileMatch`, `reconcilePlan`, `rollPlan`; it
   adds each new line's owner (`resolveOwner`), merchant, movement kind and the alias's envelope part, and turns "vanished" into a status change back to Charged. It returns adds, updates (with `why`), skipped
   changes, moves and the next roll state; the Worker (`apps/worker/src/pull/`) loads rows, calls it and saves the answer. Pure, no clock.
@@ -74,7 +74,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Move money form** (`move-form.ts`, MR-051): `partnerHome(...).moveForm` gives the options (open weekly envelopes the viewer may use, with what each has left) and this week; `moveFormCheck(home, { fromId, toId, amountText })` returns the request to send, or a plain-words problem per field (`from`, `to`, `amount`), the first field to fix, and a `notice` for stale numbers. `partnerMove` runs the same rules again on the server's numbers; a test holds the two together.
 - **Envelopes:** records (budget / fund, weekly / custom, open / closed, private, built-in). `envelopeSummary`
   for a period (spent = charges up to today; refunds ignored; this week's valid moves), `envelopeReserve` for
-  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
+  the forecast (computed, never stored), `resolveSplit` and `moveProblems` for the editor. Each entry counts on its `spendDay`: its own date, except a Charged or Pending line that rolled forward counts on `spentOn`, the day it started rolling from (the Worker fills it from the roll state's origin; absent = its own date), so a Friday charge rolled to Monday stays in its week; Planned and Posted lines never move (MR-050). `reserveHoldDay` is where the forecast puts a period's reserve: a weekly one on the week's Friday (none once it has passed), a custom one on its start day or today (MR-054); `envelopeReserve` itself, and so the Open total, doesn't depend on it. Many summaries over the same entries (the forecast's reserves): index them once with `entriesByDate` (ordered by spend day) and read through `envelopeSummaryIn` (same numbers, only the entries that can count). Compare dates with `compareDates`, not `daysBetween`, when only the order matters. Which envelope an
   entry draws from comes in as parts.
 - **Note tags:** `readNoteTags(note, amount, vocabulary)` reads envelope tags (lone, split, `#none`), owner tags
   and look-alikes. The vocabulary comes from the envelopes and settings; other spellings are data (`TagAliases`):
@@ -87,7 +87,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
 - **Forecast** (MR-100): `buildForecast(input)` gives 90 days from today (`FORECAST_DAYS`), computed, never stored: the bank's posted
   balance plus entries (Posted by today are already in it; unposted ones dated before today count today, `pastDue`),
   recurring occurrences no entry stands for (entries name `{ itemId, scheduled }`), the set-aside item at the `set_aside`
-  setting in force, and `envelopeReserve` on each period's first day (today when it has passed). Days carry flags, their
+  setting in force, and `envelopeReserve` on each weekly period's Friday (`reserveHoldDay`: nothing once it has passed; a custom envelope's on its start day, today when it has passed). Days carry flags, their
   lines and `balances` / `mortgage` in the shapes `checkCashFlow` reads. `scariestDay`, `nextPayday`, `daysUnder`;
   `latestSpendDate(today)` is the last purchase date whose horizon the forecast reaches.
 - **Partner's page** (`partner.ts`, with `freshness.ts`, `payment-notes.ts`, `format.ts`): `partnerHome(snapshot, now)`
@@ -105,7 +105,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
   `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),
   `dashboardAddCharge` (Partner's Add it with no spend check and no pull) and `dashboardLayout(role)` (widget order with
-  an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`). A `DashboardSnapshot` is a `PartnerSnapshot`
+  an on-mobile flag; flags and Ask Bob are reserved spots, `shown: false`); `dashboard-arrange.ts` (MR-120) applies a person's saved card order to it (`dashboardLayoutFor`, `arrangeLayout`) and does the moves (`moveWidgetStep`, `moveWidgetOnto`) with their words, so the page never sorts. A `DashboardSnapshot` is a `PartnerSnapshot`
   plus escrow, savings and family-loan facts; the trust's balance is never in it. Rules: MR-101 (verdict), MR-102 (job
   health), MR-070 / MR-072 (mortgage tile). "Checking today" is the forecast's end-of-day balance (the Sheet's cell);
   the bank's posted balance is `numbers.inBankCents`, shown on the tile's small line ("In the bank: ..."). Pending
@@ -113,7 +113,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   and `partnerSaveNote` refuses when the viewer is the admin; the dashboard's line counts them from the entries.
   The chart is data (per-day cents, bands, paydays, cushion, a
   y-domain in whole cents, a text summary); pixels are the page's job. The header of `dashboard.ts` has the rest.
-- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`; MR-107 to MR-117; ADR 0016's pattern):
+- **The Lynx Ledger** (`ledger.ts`, `ledger-days.ts`, `ledger-columns.ts`, `ledger-view.ts`, `ledger-add.ts`, `ledger-edit.ts`, `ledger-move.ts`; MR-107 to MR-117 and MR-119; ADR 0016's pattern):
   `ledgerView(snapshot, now, focusDate?)` is the page as words: header (checking today, lowest day ahead), Open total, the
   danger list and its button tone, five day columns (weekends and a bank holiday fold into the next bank day; each column
   has tags, In/Out, an end-of-day balance with tone and words, entries with marks, a lock, and an Add button with its
@@ -129,7 +129,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   `ledgerRemoveCheck` answer ok with a plan or refuse (a `fields` refusal carries a problem per field, the first field
   and a summary; a `refused` one a message); `applyLedgerWrite` / `ledgerEntryState` are what a source runs and what an
   Undo restores. `LEDGER_AUDIT_NOTES` are the only audit words (content-free). `LedgerEntryFacts.neededNote` keeps a
-  bare Venmo's note open after it is filled in (MR-116). `LedgerEntryFacts.postedOn` (bank entries only) is the bank's posted day: `postedNote` ("Posted Wed Dec 2") when it differs from the day and the column the entry sits in, and a "Bank posted it" line in the read-only facts (locked or someone else's Private); typed entries never show either, Private entries keep them (a date only); it changes no balance, lock or placement (MR-109). Fixtures: `packages/mocks/src/ledger.ts`.
+  bare Venmo's note open after it is filled in (MR-116); the pull also sets it on a bank line no alias or movement named (`PullAdd.neededNote`), and a locked bank line with no envelope keeps its envelope open too (`LedgerPrivateRequest.envelopeId`; `ledgerPrivateCheck` takes `now` for the envelope list). `LedgerEntryFacts.postedOn` (bank entries only) is the bank's posted day: `postedNote` ("Posted Wed Dec 2") when it differs from the day and the column the entry sits in, and a "Bank posted it" line in the read-only facts (locked or someone else's Private); typed entries never show either, Private entries keep them (a date only); it changes no balance, lock or placement (MR-109). Fixtures: `packages/mocks/src/ledger.ts`.
 - **Wire schemas** (`wire.ts`, import `@home-budget/core/wire`; the only place core depends on Zod): the two snapshots, the write
   requests and their answers as `z.ZodType<CoreType>`. The Worker validates bodies with them, the app parses answers with them. Cents in a request are bounded (`MAX_REQUEST_CENTS`, $10,000,000). Zod runs `jitless` (set at the top of `wire.ts`): the app's CSP forbids `eval`. Optional
   fields use `exactOptional`; a day is checked with `isIsoDate`. `packages/mocks/test/wire.test.ts` round-trips core's own output.

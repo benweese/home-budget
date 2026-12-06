@@ -108,6 +108,10 @@ describe("the refusals the plan names, one by one", () => {
 		}
 	});
 
+	test("Pull now", async () => {
+		expect((await member("POST", "/api/reconcile/pull")).status).toBe(403);
+	});
+
 	test("SimpleFIN", async () => {
 		expect((await member("GET", "/api/simplefin")).status).toBe(403);
 		expect((await member("POST", "/api/simplefin/token")).status).toBe(403);
@@ -138,7 +142,10 @@ describe("an Admin passes the same routes", () => {
 		});
 		// Reads answer; a write that isn't built yet says so (501) and writes nothing; a built write reads its body (400 when empty); the dev tick needs no body.
 		// (Disconnecting SimpleFIN takes no body and answers 200 whether or not anything was stored.)
-		const takesNoBody = isTick || (route.method === "DELETE" && route.path === "/api/simplefin");
+		const takesNoBody =
+			isTick ||
+			route.path === "/api/reconcile/pull" ||
+			(route.method === "DELETE" && route.path === "/api/simplefin");
 		expect(res.status).toBe(route.stub === true ? 501 : route.method === "GET" || takesNoBody ? 200 : 400);
 		if (route.stub === true) {
 			expect(await refused(res)).toMatchObject({ code: "not_implemented", message: "This isn't built yet." });
@@ -176,6 +183,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",
 			"POST /api/ledger/undo/:id",
+			"PUT /api/dashboard/layout",
 		]);
 		for (const route of pageWrites) {
 			const res = await call(fill(route.path), { method: route.method, body: {} });

@@ -20,12 +20,15 @@ export function SiteNav({
 	links,
 	label = "Switch page",
 	startOpen = false,
+	logOutHref,
 }: {
 	links: readonly NavLink[];
 	/** The landmark's name: "Switch page" in the app. The gallery shows more than one menu and names the extras. */
 	label?: string;
 	/** Only for the gallery: draws the menu open. */
 	startOpen?: boolean;
+	/** The real app's Log out address: the last item of the list, a plain link (it leaves the app). None on the demo. */
+	logOutHref?: string | undefined;
 }) {
 	const menu = useRef<HTMLDetailsElement>(null);
 	const wide = useMatchMedia(WIDE_SCREEN);
@@ -47,7 +50,7 @@ export function SiteNav({
 		};
 	}, []);
 	const shown = links.filter((link) => wide || !link.desktopOnly);
-	if (shown.length === 0) return null;
+	if (shown.length === 0 && logOutHref === undefined) return null;
 	return (
 		<nav class="site-nav" aria-label={label}>
 			<details
@@ -77,6 +80,13 @@ export function SiteNav({
 							</AppLink>
 						</li>
 					))}
+					{logOutHref !== undefined && (
+						<li>
+							<a class="site-nav-link" href={logOutHref} onClick={close}>
+								Log out
+							</a>
+						</li>
+					)}
 				</ul>
 			</details>
 		</nav>

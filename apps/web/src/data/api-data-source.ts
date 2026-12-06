@@ -18,6 +18,7 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
@@ -27,6 +28,7 @@ import {
 	moveResultSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
+	pullNowResultSchema,
 	reconcileActionResultSchema,
 	reconcileSnapshotSchema,
 	saveNoteResultSchema,
@@ -47,6 +49,7 @@ import type {
 	AliasesSnapshot,
 	DashboardSnapshot,
 	LedgerSnapshot,
+	MovableWidgetId,
 	MoveResult,
 	ReconcileSnapshot,
 	SaveNoteRequest,
@@ -172,6 +175,9 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 	};
 }
 
+/** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
+export const SIGN_OUT_URL = "/cdn-cgi/access/logout";
+
 /**
  * Makes the data source for this page load: asks `/api/me` once (who is signed in, and the server's moment), so a
  * login that doesn't work fails here, in words, before any page tries to draw.
@@ -204,9 +210,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 	};
 	const client = hc<AppType>(base, { fetch: sendWithLogin });
 	/** A POST with a JSON body, for the routes the typed client doesn't know yet. */
-	const sendJson = (url: string, body: unknown): Promise<Response> =>
+	const sendJson = (url: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<Response> =>
 		sendWithLogin(url, {
-			method: "POST",
+			method,
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		});
@@ -228,6 +234,8 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
 		avatars: Object.fromEntries(people.people.map((p) => [p.id, p.avatar])),
+		// The local test setup signs in with a stub token and has no Access to log out of.
+		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
 
 	return {
@@ -300,6 +308,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: {
 							private: request.private,
 							...(request.note === undefined ? {} : { note: request.note }),
+							...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
 							requestId: request.requestId,
 						},
 					}),
@@ -418,6 +427,9 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		pullNow: () =>
+			call(async () => parsed(await client.api.reconcile.pull.$post({ query: {} }), pullNowResultSchema)),
+
 		simplefinStatus: () =>
 			call(async () => parsed(await client.api.simplefin.$get({ query: {} }), simplefinStatusSchema)),
 
@@ -447,6 +459,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					aliasRemoveResultSchema,
 				),
 			),
+
+		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
+			call(async () => {
+				await parsed(
+					await sendJson(`${base}/api/dashboard/layout`, { order }, "PUT"),
+					dashboardOrderResultSchema,
+				);
+			}),
 
 		now: (): Date => {
 			if (override !== undefined) return override;

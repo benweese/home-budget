@@ -65,8 +65,8 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 	await expect.element(page.getByText("Never below zero through Tue, Mar 2.")).toBeVisible();
 	const tiles = [...root.querySelectorAll(".dash-tile")].map((t) => t.textContent);
 	expect(tiles).toEqual([
-		"Checking today$5,213.40In the bank: $6,124.00",
-		"Scariest day$5,213.40Thu, Dec 3",
+		"Checking today$5,447.50In the bank: $6,124.00",
+		"Scariest day$5,447.50Thu, Dec 3",
 		"Next payday  Fri, Dec 4+$3,100.00".replace("  ", ""),
 		"MortgageLocked until Fri, Dec 4",
 	]);
@@ -203,7 +203,7 @@ test("verdict tones: good, tight and bad each say it in words with an icon", asy
 test("the verdict's reason comes from the view model (days below zero, the lowest day)", async () => {
 	await open({ as: "admin", scenario: "bad" });
 	await expect
-		.element(page.getByText("Below zero 15 days from today on. Lowest is -$3,786.60 on Thu, Dec 3."))
+		.element(page.getByText("Below zero 15 days from today on. Lowest is -$3,552.50 on Thu, Dec 3."))
 		.toBeVisible();
 });
 
@@ -1058,8 +1058,9 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		// A native date field has a stop for each of month, day and year: one entry for the field.
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
-	expect(stops.slice(0, 9)).toEqual([
+	expect(stops.slice(0, 10)).toEqual([
 		"Open Can I spend this?",
+		"Rearrange the cards",
 		"Reconcile",
 		"Show the numbers",
 		"Envelopes this week",

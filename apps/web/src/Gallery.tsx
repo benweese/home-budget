@@ -25,6 +25,7 @@ import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
+import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -89,6 +90,16 @@ const LONG_NAME: AvatarPerson = {
 	name: "Maximilian Alexander Bartholomew Montgomery-Featherstonehaugh",
 	avatar: null,
 };
+/** Where the gallery's example Log out links go: nowhere real (the gallery is in the public demo's build, which holds no login address). */
+const EXAMPLE_LOG_OUT = "/gallery#example-log-out";
+const ACCOUNT_ADMIN: AvatarPerson = { id: "sample-gomez", name: "Gomez", avatar: "badge-1" };
+const ACCOUNT_MEMBER: AvatarPerson = { id: "sample-morticia", name: "Morticia", avatar: "badge-2" };
+const ACCOUNT_REAL = {
+	person: ACCOUNT_ADMIN,
+	role: "admin",
+	signOutUrl: EXAMPLE_LOG_OUT,
+	demo: false,
+} as const;
 /** Made-up "Recently added" rows: one Undo-able, and one for each reason a row can't be undone. */
 const RECENT_ROWS: readonly RecentRow[] = [
 	{
@@ -286,6 +297,8 @@ const RECON_UI: ReconcileUi = {
 	pressed: undefined,
 	confirming: undefined,
 	notice: undefined,
+	pulling: false,
+	onPullNow: () => {},
 	stale: false,
 	onPress: () => {},
 	onCancelConfirm: () => {},
@@ -451,7 +464,7 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	],
 	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
 	["locked-note", "Edit transaction: locked, and it needed a note (Private and the note are open)"],
-	["locked-no-note", "Edit transaction: locked, no note field (only Private is open)"],
+	["locked-no-note", "Edit transaction: locked, no note field (Private and the envelope are open)"],
 	["private-own", "Edit transaction: the viewer's own Private charge"],
 	["private-other", "Edit transaction: another person's Private charge (read-only, only they can undo it)"],
 	["income", "Edit transaction: income (no envelope, with its reason)"],
@@ -764,6 +777,16 @@ export function Gallery() {
 				<State title="Menu, open: the current page marked">
 					<div class="gallery-menu-room">
 						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen />
+					</div>
+				</State>
+				<State title="Menu, open on the real app: Account, then Log out last (the demo has no Log out)">
+					<div class="gallery-menu-room">
+						<SiteNav
+							links={MENU_LINKS}
+							label="Switch page, open example with Log out"
+							startOpen
+							logOutHref={EXAMPLE_LOG_OUT}
+						/>
 					</div>
 				</State>
 				<State title="Demo login as a person with an avatar (press it to flip)">
@@ -1153,6 +1176,29 @@ export function Gallery() {
 						focus={SET_FOCUS}
 						onRetry={() => {}}
 					/>
+				</State>
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-account">
+				<h2 id="g-account">Account page states</h2>
+				<p>
+					Who is signed in and their role, with Log out and how to switch person on the real app (as the admin
+					and as a Member), the demo (no login, no Log out) and a setup with no login at all.
+				</p>
+				<State title="The real app, the admin">
+					<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
+				</State>
+				<State title="The real app, a Member">
+					<AccountPage facts={{ ...ACCOUNT_REAL, person: ACCOUNT_MEMBER, role: "member" }} />
+				</State>
+				<State title="The demo: no Log out, the demo's own switch explained">
+					<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined, demo: true }} />
+				</State>
+				<State title="A setup with no login: no Log out">
+					<AccountPage facts={{ ...ACCOUNT_REAL, signOutUrl: undefined }} />
+				</State>
+				<State title="A long name">
+					<AccountPage facts={{ ...ACCOUNT_REAL, person: LONG_NAME }} />
 				</State>
 			</section>
 

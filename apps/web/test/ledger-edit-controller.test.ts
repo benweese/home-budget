@@ -78,6 +78,31 @@ describe("what the page says after a Remove", () => {
 	});
 });
 
+describe("a locked bank line with no envelope", () => {
+	it("opens its envelope, saves it with nothing else changed, and the line then shows it", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, "Hearse insurance", "2026-12-02"));
+		const form = ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
+		expect(form).toMatchObject({ mode: "locked", envelope: { editable: true }, note: { editable: false } });
+		expect(ctrl.eEnvelope.value).toBe("");
+		ctrl.setEditEnvelope("groceries");
+		await ctrl.saveEdit();
+		expect(ctrl.eErrors.value).toEqual({});
+		expect(ctrl.eNotice.value).toMatchObject({ kind: "saved" });
+		const after = entryOf(ctrl, "Hearse insurance", "2026-12-02");
+		expect(after.envelope).toBe("Groceries");
+		expect(after.lock).toBe(true);
+	});
+
+	it("keeps the envelope closed on a locked line that has one", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEntry(entryOf(ctrl, "Graveside Grocer", "2026-12-01"));
+		const form = ctrl.load.value.kind === "ready" ? ctrl.load.value.edit : undefined;
+		expect(form?.mode).toBe("locked");
+		expect(form?.envelope.editable).toBe(false);
+	});
+});
+
 describe("while a write is out", () => {
 	const holdEdit = async () => {
 		const h = hold();

@@ -42,6 +42,23 @@ The defaults put the backup after the first pull (so it holds the newest data) a
 5. Any failure is saved as a run (OK / Error / Needs login) and thrown, so the job is recorded as failed and Cloudflare's
    error list shows it. Not being connected yet is not a failure: the pull says so and does nothing.
 
+### Pull now
+
+The Reconcile page has a **Pull now** button (admin only; `POST /api/reconcile/pull`, `apps/worker/src/pull/now.ts`). It runs
+the same pull as the schedule at the moment of the press, in the mode Settings say: a dry-run pull records the run and writes
+nothing else (the button and the answer both say "dry run"), a live one writes. With the mode off, the button says why it can't
+work and the route refuses. The page is read again afterwards, so the new run shows.
+
+- **One at a time.** A press first claims a line in the audit log (`manual_pull`) with a conditional insert, only when no manual
+  pull and no scheduled pull (`pull@<slot>`) claimed a line in the last two minutes. A double click, a second admin, or a press as the
+  schedule starts is told "a pull started in the last couple of minutes" and nothing runs. A press when SimpleFIN isn't connected is
+  refused in words before it claims anything.
+- Every outcome is an answer in words with status 200 (done, refused, failed), never bank text. A pull that fails is saved as a
+  failed run, like a scheduled one, and shows in the history.
+- Known limit: the schedule doesn't look for a manual pull, only the other way round. A live pull started by hand in the same
+  few seconds as a scheduled one starts could add the same bank line twice (an added entry is a plain insert). A press just
+  after a scheduled pull started, which is the likelier order, is refused.
+
 The balance check ("bank minus record at the posted-through day") is not run: the app builds the record's balances from the bank's
 own balance, so the two can't differ yet. A real check needs an independent opening balance (a known limit).
 

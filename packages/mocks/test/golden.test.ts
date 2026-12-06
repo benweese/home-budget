@@ -39,6 +39,7 @@ import {
 	ledgerEditCheck,
 	ledgerEditForm,
 	ledgerPrivateCheck,
+	ledgerMoveCheck,
 	ledgerRemoveCheck,
 	ledgerBalance,
 	ledgerDangerJump,
@@ -79,6 +80,8 @@ import {
 	type Envelope,
 	type EnvelopeSummary,
 	type Schedule,
+	movableOrder,
+	moveWidgetStep,
 } from "@home-budget/core";
 import {
 	accounts,
@@ -774,18 +777,18 @@ describe("Forecast, verdict and freshness", () => {
 
 	rule(
 		"MR-100",
-		"Dec 3 ends at $5,213.40 from the bank's $6,124.00; the series runs 90 days to Mar 2",
+		"Dec 3 ends at $5,447.50 from the bank's $6,124.00; the series runs 90 days to Mar 2",
 		() => {
 			const forecast = buildForecast(forecastInput);
 			expect(forecast.days).toHaveLength(90);
 			expect([forecast.days.at(0)?.date, forecast.last]).toEqual(["2026-12-03", "2027-03-02"]);
-			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the envelopes' reserves (127.60, 58.00,
-			// 48.50, 271.00 and 250.00 dollars).
+			// $6,124.00 less the two unposted entries ($26.50 + $129.00) and the custom envelopes' reserves (271.00 and
+			// 250.00 dollars). The weekly envelopes' money (127.60, 58.00 and 48.50 left) is held on the week's Friday,
+			// Dec 4, not today.
 			expect(forecast.openingCents).toBe(612_400);
-			expect(forecast.days.at(0)?.endingCents).toBe(
-				612_400 - 2_650 - 12_900 - 12_760 - 5_800 - 4_850 - 27_100 - 25_000,
-			);
-			expect(forecast.days.at(0)?.endingCents).toBe(521_340);
+			expect(forecast.days.at(0)?.endingCents).toBe(612_400 - 2_650 - 12_900 - 27_100 - 25_000);
+			expect(forecast.days.at(0)?.endingCents).toBe(544_750);
+			expect(forecast.days.at(1)?.endingCents).toBe(544_750 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
 		},
 	);
 
@@ -1123,7 +1126,7 @@ describe("the Aliases page (MR-118)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-117)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -1147,11 +1150,16 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 				foldNote: "Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon.",
 			});
 			expect(column(v, "2026-11-30").tags.map((t) => t.text)).toEqual(["Weekend folded in"]);
+			// A weekend still ahead keeps its days apart; Saturday as today is its own column, and Monday has the weekend
+			// folded in once it comes.
 			const sat = ledgerView(gomez, new Date("2026-12-05T15:00:00Z"));
-			expect(sat.focusKey).toBe("2026-12-07");
-			expect(column(sat, "2026-12-07").todayNote).toBe(
-				"Today is Sat Dec 5. The bank is closed, so it shows in this column, Mon Dec 7.",
-			);
+			expect(sat.focusKey).toBe("2026-12-05");
+			expect(column(sat, "2026-12-05").dates).toEqual(["2026-12-05"]);
+			expect(column(sat, "2026-12-07").dates).toEqual(["2026-12-07"]);
+			// Even on Monday the weekend stays apart while a line on it hasn't posted (the Addams weekend lines are planned).
+			const mon = ledgerView(gomez, new Date("2026-12-07T15:00:00Z"));
+			expect(column(mon, "2026-12-07").dates).toEqual(["2026-12-07"]);
+			expect(column(mon, "2026-12-05").dates).toEqual(["2026-12-05"]);
 			const first = ledgerView(gomez, demoNow, d("2026-11-05")).nav;
 			expect(first.lastWeek).toMatchObject({
 				available: false,
@@ -1162,22 +1170,26 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 				"2026-12-02",
 				"2026-12-03",
 				"2026-12-04",
-				"2026-12-07",
+				"2026-12-05",
 			]);
 		},
 	);
 
 	rule(
 		"MR-108",
-		"today ends at $907.40; exactly $500.00 is at the cushion, a cent less is under, a cent below zero is red",
+		"today ends at $1,089.90; exactly $500.00 is at the cushion, a cent less is under, a cent below zero is red",
 		() => {
 			const v = ledgerView(gomez, demoNow);
-			expect(v.header.checking).toMatchObject({ text: "$907.40", tone: "ok", words: "Above the cushion" });
+			expect(v.header.checking).toMatchObject({ text: "$1,089.90", tone: "ok", words: "Above the cushion" });
 			expect(ledgerBalance(50_000, 50_000)).toMatchObject({ tone: "ok", words: "At the cushion" });
 			expect(ledgerBalance(49_999, 50_000)).toMatchObject({ tone: "under", words: "Under the cushion" });
 			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "-$0.01" });
-			const monday = column(v, "2026-12-07");
-			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$510.20" });
+			// Sat Dec 5 and Sun Dec 6 are columns of their own until Monday comes; Monday ends where it always did.
+			const ahead = ledgerView(gomez, demoNow, d("2026-12-07"));
+			expect(column(ahead, "2026-12-05").totals).toMatchObject({ inText: "$0.00", outText: "$70.35" });
+			expect(column(ahead, "2026-12-06").totals).toMatchObject({ inText: "$0.00", outText: "$379.30" });
+			const monday = column(ahead, "2026-12-07");
+			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$60.55" });
 			expect(monday.end?.text).toBe("$2,622.35");
 			expect(Object.keys(monday.totals)).toEqual(["inCents", "inText", "outCents", "outText"]);
 		},
@@ -1223,26 +1235,30 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 
 	rule(
 		"MR-110",
-		"three yellow days; a roof repair makes seventeen days in fifteen columns and some are below zero (red); an empty ledger has none",
+		"one yellow day; a roof repair makes eleven days in eleven columns and some are below zero (red); an empty ledger has none",
 		() => {
 			const { danger } = ledgerView(gomez, demoNow);
 			expect(danger.tone).toBe("yellow");
-			expect(danger.items.map((i) => i.text)).toEqual([
-				"Mon Dec 14: $364.95 (under the cushion)",
-				"Thu Jan 14: $266.85 (under the cushion)",
-				"Thu Feb 11: $473.75 (under the cushion)",
-			]);
-			const jump = ledgerDangerJump(danger, d("2026-12-14"));
-			expect(jump?.item.announcement).toBe(
-				"Danger zone 2 of 3: Thu Jan 14. End of day $266.85, $233.15 under the cushion.",
-			);
+			// The Thursdays before a Friday no longer hold that week's envelope money, so Jan 14 and Feb 11 stay above the cushion.
+			expect(danger.items.map((i) => i.text)).toEqual(["Mon Dec 14: $364.95 (under the cushion)"]);
 			const red = ledgerView(redLedgerSnapshot(gomez), demoNow).danger;
-			expect(red.tone).toBe("red");
-			expect(red.items).toHaveLength(15);
-			expect(red.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
-			expect(red.items.find((i) => i.columnKey === "2026-12-14")?.text).toBe(
-				"Sat Dec 12: $273.15 (under the cushion); Sun Dec 13: $145.80 (under the cushion); Mon Dec 14: -$335.05 (below zero)",
+			const jump = ledgerDangerJump(red, d("2026-12-14"));
+			expect(jump?.item.announcement).toBe(
+				"Danger zone 5 of 11: Mon Dec 28. End of day $353.40, $146.60 under the cushion.",
 			);
+			expect(red.tone).toBe("red");
+			expect(red.items).toHaveLength(11);
+			expect(red.headline).toBe("11 days under the $500.00 cushion, at least one below zero");
+			// The weekend ahead keeps its days apart: each is its own column and its own item.
+			expect(
+				red.items
+					.filter((i) => ["2026-12-12", "2026-12-13", "2026-12-14"].includes(i.columnKey))
+					.map((i) => i.text),
+			).toEqual([
+				"Sat Dec 12: $273.15 (under the cushion)",
+				"Sun Dec 13: $145.80 (under the cushion)",
+				"Mon Dec 14: -$335.05 (below zero)",
+			]);
 			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
 			expect(none).toMatchObject({
 				hidden: true,
@@ -1458,11 +1474,15 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			});
 			const venmo = idOf(gomez, "Venmo", "2026-11-29");
 			expect(ledgerEditForm(gomez, venmo, demoNow)?.note.editable).toBe(true);
-			const filled = ledgerPrivateCheck(gomez, {
-				entryId: venmo,
-				private: false,
-				note: "Venmo - birthday cake",
-			});
+			const filled = ledgerPrivateCheck(
+				gomez,
+				{
+					entryId: venmo,
+					private: false,
+					note: "Venmo - birthday cake",
+				},
+				demoNow,
+			);
 			expect(filled.ok && filled.plan.confirmation).toBe(
 				"Saved. Venmo - birthday cake. It no longer needs a note.",
 			);
@@ -1474,11 +1494,11 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			expect(asGomez?.banner?.text).toBe(
 				"Morticia hid what this transaction was. You can see the amount, the day and the envelope. Only Morticia can undo it.",
 			);
-			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false });
+			const untick = ledgerPrivateCheck(gomez, { entryId: gift, private: false }, demoNow);
 			expect(!untick.ok && untick.kind === "refused" && untick.message).toBe(
 				"That one is Private. Only Morticia can change it.",
 			);
-			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false });
+			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false }, demoNow);
 			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
 		},
 	);
@@ -1502,6 +1522,71 @@ describe("the Lynx Ledger (MR-107 to MR-117)", () => {
 			expect(!grocer.ok && grocer.message).toBe(
 				"That one is locked: the bank confirmed it, so it can't be removed.",
 			);
+		},
+	);
+
+	rule(
+		"MR-119",
+		"a transaction that isn't locked moves to another day with only its day changed; a locked day, a locked entry and someone else's Private one say why not",
+		() => {
+			const hardware = idOf(gomez, "Lurch Hardware", "2026-12-03");
+			const moved = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-04" }, demoNow);
+			expect(moved.ok && moved.plan.confirmation).toBe("Moved Lurch Hardware to Fri Dec 4.");
+			expect(moved.ok && moved.plan.write).toMatchObject({
+				date: "2026-12-04",
+				status: "charged",
+				amountCents: -3_210,
+			});
+			const same = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-03" }, demoNow);
+			expect(same).toEqual({ ok: false, kind: "same" });
+			const locked = ledgerMoveCheck(gomez, { entryId: hardware, toDate: "2026-12-01" }, demoNow);
+			expect(!locked.ok && locked.kind === "refused" && locked.message).toBe(
+				"Not moved. Tue Dec 1 is posted and locked, so nothing can be moved onto it. Pick another day.",
+			);
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
+			const confirmed = ledgerMoveCheck(gomez, { entryId: grocer, toDate: "2026-12-04" }, demoNow);
+			expect(!confirmed.ok && confirmed.kind === "refused" && confirmed.message).toContain("is locked");
+			const gift = idOf(morticia, "Birthday present for Gomez", "2026-12-04");
+			const hers = ledgerMoveCheck(gomez, { entryId: gift, toDate: "2026-12-07" }, demoNow);
+			expect(!hers.ok && hers.kind === "refused" && hers.message).toBe(
+				"Not moved. That one is Private. Only Morticia can change it.",
+			);
+		},
+	);
+});
+
+describe("rearranging the dashboard (MR-120)", () => {
+	const gomez = dashboardSnapshot("gomez");
+	const morticia = dashboardSnapshot("morticia");
+	const idsOf = (home: ReturnType<typeof dashboardHome>) => movableOrder(home.layout);
+
+	rule(
+		"MR-120",
+		"a person's saved card order moves the cards among their places, only for them, and the moves say where the card went",
+		() => {
+			const usual = dashboardHome(gomez, demoNow);
+			expect(usual.arranged).toBe(false);
+			// Saved for Gomez, applied to Gomez: the chart goes first among the movable cards (a card missing from the list follows the one before it).
+			const mine = { ...gomez, dashboardOrder: ["chart", ...idsOf(usual).filter((id) => id !== "chart")] };
+			const arranged = dashboardHome(mine, demoNow);
+			expect(idsOf(arranged).at(0)).toBe("chart");
+			expect(arranged.arranged).toBe(true);
+			// The same cards, nothing lost or doubled, and the reserved places stay where they were.
+			expect([...idsOf(arranged)].sort()).toEqual([...idsOf(usual)].sort());
+			expect(arranged.layout.map((w) => w.shown)).toEqual(usual.layout.map((w) => w.shown));
+			// Morticia's snapshot carries her own (here none), so her page is untouched.
+			expect(dashboardHome(morticia, demoNow).arranged).toBe(false);
+			// An unknown or repeated id is dropped.
+			expect(
+				idsOf(
+					dashboardHome({ ...gomez, dashboardOrder: ["nope", ...mine.dashboardOrder, "chart"] }, demoNow),
+				),
+			).toEqual(idsOf(arranged));
+			// A step skips the card a phone doesn't draw, and the end says so.
+			const down = moveWidgetStep(usual.layout, "savings", 1, false);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now \d of 7\.$/);
+			const top = moveWidgetStep(usual.layout, "verdict", -1, true);
+			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 		},
 	);
 });

@@ -140,7 +140,7 @@ function dangerOf(ctx: LedgerContext): LedgerDanger {
 			tone: balance.tone === "below" ? "below" : "under",
 			text: `${shortDay(day.date)}: ${balance.text} (${balance.words.toLowerCase()})`,
 		};
-		const key = columnKeyOf(day.date);
+		const key = columnKeyOf(day.date, ctx.range.rules);
 		byColumn.set(key, [...(byColumn.get(key) ?? []), entry]);
 	}
 	const listed = [...byColumn].sort(([a], [b]) => daysBetween(b, a));
@@ -205,8 +205,7 @@ export interface LedgerEnvelopes {
  * (this week for a weekly envelope, its own range for a custom one). That is what is left on each (0 when over or when no
  * amount is set), so while the week is open it equals the sum of the cards' "left". It counts exactly the cards the
  * viewer sees, another person's private envelope included (its card shows as "Private" with its amount), and never
- * an envelope that isn't on a card. The previous week's reserve, which the forecast keeps through its first Wednesday for
- * late posts, has no card and is not in it.
+ * an envelope that isn't on a card. The previous week's leftover has no card and is not in it.
  */
 function openTotal(ctx: LedgerContext, cards: readonly EnvelopeCard[]): number {
 	const shown = new Set(cards.map((c) => c.id));
@@ -255,7 +254,7 @@ export interface LedgerNav {
 function navOf(ctx: LedgerContext, focusKey: IsoDate): LedgerNav {
 	const { range, today } = ctx;
 	const win = ledgerWindow(focusKey, range);
-	const at = (index: number): IsoDate => stepColumns(range.firstKey, index);
+	const at = (index: number): IsoDate => stepColumns(range.firstKey, index, range.rules);
 	const last = range.count - 1;
 	const startReason = `The ledger starts ${shortDay(range.min)}, ${String(daysBetween(range.min, today))} days before today.`;
 	const endReason = `The ledger ends ${shortDay(range.max)}, ${String(daysBetween(today, range.max))} days after today.`;
@@ -263,7 +262,7 @@ function navOf(ctx: LedgerContext, focusKey: IsoDate): LedgerNav {
 		open
 			? { label, focusDate: at(Math.min(Math.max(index, 0), last)), available: true }
 			: { label, available: false, reason };
-	const todayKey = columnKeyOf(today);
+	const todayKey = columnKeyOf(today, range.rules);
 	const onToday = focusKey === todayKey;
 	return {
 		rangeText: `${shortDay(win.keys.at(0) ?? focusKey)} to ${shortDay(win.keys.at(-1) ?? focusKey)}`,
@@ -316,7 +315,7 @@ export interface LedgerView {
 export function ledgerView(snapshot: LedgerSnapshot, now: Date, focusDate?: IsoDate): LedgerView {
 	const ctx = ledgerContext(snapshot, now);
 	const { home, today, range, forecast } = ctx;
-	const focusKey = columnKeyOf(clampToRange(focusDate ?? today, range));
+	const focusKey = columnKeyOf(clampToRange(focusDate ?? today, range), range.rules);
 	const win = ledgerWindow(focusKey, range);
 	const columns = win.keys.map((key) => ledgerColumn(ctx, key));
 	const focus = columns.at(win.focusAt);

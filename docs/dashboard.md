@@ -117,6 +117,14 @@ the page are read again.
 "2 Venmo payments need a note — Morticia can add them on their own page." The line only counts the payments still
 waiting for a note. The member writes the notes on their own page, so there is nothing for the admin to press here.
 
+## Rearranging the cards
+
+"Rearrange the cards" (above the cards) puts a bar over each card with its name, where it sits ("3 of 7") and Move up and
+Move down buttons. The bar is also a drag handle: drop a card on another and it takes that place. Shift with the up or down
+arrow on a button moves too. Each move is said in words and saved for that person only (the Member's page keeps its own
+order; see MR-120). "Back to the usual order" clears it. "Done rearranging" takes the bars away. A phone moves only the
+cards it draws (the desktop-only one is skipped). Nothing moves without a press, and nothing needs a drag.
+
 ## What a Member sees
 
 The same page, with the admin's private parts left out. The member cannot get at them even by asking the server.

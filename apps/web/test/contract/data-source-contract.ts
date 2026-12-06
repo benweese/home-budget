@@ -16,11 +16,13 @@ import {
 	partnerHome,
 	recentlyAdded,
 	type LedgerAddRequest,
+	movableOrder,
 } from "@home-budget/core";
 import {
 	dashboardSnapshotSchema,
 	ledgerSnapshotSchema,
 	partnerSnapshotSchema,
+	pullNowResultSchema,
 	reconcileSnapshotSchema,
 } from "@home-budget/core/wire";
 import { describe, expect, it } from "vitest";
@@ -122,6 +124,30 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					expect(home.viewer.isAdmin).toBe(who === "gomez");
 					expect(home.tiles.length).toBeGreaterThan(0);
 				}
+			});
+
+			it("a person's own order of the dashboard's cards is saved for them only, and an empty list puts the usual one back", async () => {
+				const gomez = await world.open("gomez");
+				const morticia = await world.open("morticia");
+				const order = [
+					"add-charge",
+					"chart",
+					"verdict",
+					"job-health",
+					"tiles",
+					"savings",
+					"owed-to-family",
+					"envelopes",
+				] as const;
+				await gomez.saveDashboardOrder(order);
+				expect((await gomez.dashboardSnapshot()).dashboardOrder).toEqual(order);
+				expect((await morticia.dashboardSnapshot()).dashboardOrder).toBeUndefined();
+				const home = dashboardHome(await gomez.dashboardSnapshot(), gomez.now());
+				expect(movableOrder(home.layout)).toEqual(order);
+				expect(home.arranged).toBe(true);
+				await gomez.saveDashboardOrder([]);
+				expect((await gomez.dashboardSnapshot()).dashboardOrder).toBeUndefined();
+				expect(dashboardHome(await gomez.dashboardSnapshot(), gomez.now()).arranged).toBe(false);
 			});
 
 			it("another person's private envelope is Private to the Member's view of the Admin's, and plain to its creator", async () => {
@@ -772,6 +798,18 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				if (press instanceof DataSourceError) expect(press.status).toBe(403);
 			});
 
+			it("Pull now: a Member is refused with a 403; the admin gets an answer in words that fits the wire shape", async () => {
+				const member: unknown = await (await world.open("morticia")).pullNow().then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(member).toBeInstanceOf(DataSourceError);
+				if (member instanceof DataSourceError) expect(member.status).toBe(403);
+				const result = await (await world.open("gomez")).pullNow();
+				expect(pullNowResultSchema.safeParse(result).success).toBe(true);
+				expect(result.message).not.toBe("");
+			});
+
 			it("a button on an item that isn't waiting is refused in words, and nothing changes", async () => {
 				const source = await world.open("gomez");
 				const before = await source.reconcileSnapshot();
@@ -909,6 +947,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const attempts: Record<string, () => Promise<unknown>> = {
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
+					saveDashboardOrder: () => source.saveDashboardOrder(["chart"]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					addCharge: () =>

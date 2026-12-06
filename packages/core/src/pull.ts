@@ -68,6 +68,11 @@ export interface PullAdd {
 	readonly movementKind?: MovementKind;
 	/** The alias's usual envelope, for money out that isn't a movement. */
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * The line matched no alias and no money movement, so its note is only the bank's own words: it keeps its note open to
+	 * edit after it locks (the Lynx Ledger's "needed a note"). True or absent.
+	 */
+	readonly neededNote?: boolean;
 }
 
 /** A change to an entry that already exists. */
@@ -176,6 +181,7 @@ export function pullReconcile(input: PullInput): PullResult {
 			owner,
 			...(resolution.resolved ? { merchant: resolution.canonical } : {}),
 			...(movementKind === undefined ? {} : { movementKind }),
+			...(resolution.resolved ? {} : { neededNote: true }),
 			parts:
 				cents < 0 && movementKind === undefined && alias?.envelopeId !== undefined
 					? [{ envelopeId: alias.envelopeId, cents: -cents }]

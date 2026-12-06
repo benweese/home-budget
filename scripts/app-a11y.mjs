@@ -372,6 +372,42 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
+		name: "dashboard: Rearrange the cards, bars and buttons showing",
+		path: DASH,
+		forced: true,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: a card moved with its button, Moved and Back to the usual order on",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
+			(p) =>
+				p
+					.getByText(/^Moved Balance chart up\./)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: a card moved with Shift and an arrow",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
+			(p) => p.keyboard.press("Shift+ArrowUp"),
+			(p) =>
+				p
+					.getByText(/^Moved Add a charge up\./)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "dashboard: Show the numbers open (below zero)",
 		path: `${DASH}&mock=bad`,
 		run: onDash((p) => p.getByText("Show the numbers").click()),
@@ -777,6 +813,38 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: move a transaction to the next day with Shift and an arrow, Moved with Undo",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			async (p) => {
+				await p
+					.getByRole("button", { name: /^Edit Lurch Hardware/ })
+					.first()
+					.focus();
+				await p.keyboard.press("Shift+ArrowRight");
+			},
+			seeText("Moved Lurch Hardware to Fri Dec 4."),
+			(p) => p.getByRole("button", { name: "Undo moving Lurch Hardware" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a move onto a locked day is refused in words",
+		path: LEDGER,
+		run: onLedger(
+			async (p) => {
+				await p.getByLabel("Pick a day").fill("2026-12-02");
+				await p.getByRole("button", { name: "Show this day" }).click();
+				await p
+					.getByRole("button", { name: /^Edit The Raven's Roost/ })
+					.first()
+					.focus();
+				await p.keyboard.press("Shift+ArrowLeft");
+			},
+			seeText(/Not moved\./),
+		),
+	},
+	{
 		name: "ledger: edit with mistakes, one summary and the first field marked",
 		path: LEDGER,
 		forced: true,
@@ -980,6 +1048,10 @@ const result = await runA11yChecks({
 		"aliases?as=admin&mock=loading",
 		"aliases?as=admin&mock=error",
 		"aliases",
+		"account?as=admin",
+		"account?as=member",
+		"account?mock=error",
+		"account?mock=loading",
 		"help",
 		"help?as=admin",
 		"help?mock=error",
@@ -1004,6 +1076,7 @@ const result = await runA11yChecks({
 		"settings?as=admin&simplefin=connected",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=problems",
+		"account?as=admin",
 		"spend",
 		"spend?mock=stale",
 		"spend?mock=error",
