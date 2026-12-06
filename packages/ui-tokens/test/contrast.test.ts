@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { contrastRatio, MIN_DANGER_BUTTON, MIN_TEXT, MIN_UI } from "../src/contrast.ts";
+import { contrastRatio, MIN_DANGER_BUTTON, MIN_ENHANCED, MIN_TEXT, MIN_UI } from "../src/contrast.ts";
 import { pairs } from "../src/pairs.ts";
 import { AVATAR_TONES, color, colorMoreContrast } from "../src/tokens.ts";
 
@@ -43,6 +43,41 @@ describe("explicit checks", () => {
 		expect(contrastRatio(colorMoreContrast.border, color.surfaceRaised)).toBeGreaterThan(
 			contrastRatio(color.border, color.surfaceRaised),
 		);
+	});
+});
+
+describe("Increase Contrast reaches the enhanced level (WCAG 1.4.6, 7:1)", () => {
+	const text = ["text", "textMuted", "brand", "good", "tight", "bad"] as const;
+	const surfaces = ["bg", "surfaceRaised", "surfaceInner"] as const;
+
+	test.each(text.flatMap((fg) => surfaces.map((bg) => [fg, bg] as const)))("%s text on %s", (fg, bg) => {
+		expect(contrastRatio(colorMoreContrast[fg], colorMoreContrast[bg])).toBeGreaterThanOrEqual(MIN_ENHANCED);
+	});
+
+	test("dark button text on the periwinkle fill", () => {
+		expect(contrastRatio(colorMoreContrast.onBrand, colorMoreContrast.brand)).toBeGreaterThanOrEqual(
+			MIN_ENHANCED,
+		);
+	});
+
+	test("the paler colours keep their hue family (blue stays blue, red red, green green)", () => {
+		const channels = (hex: string): [number, number, number] => [
+			parseInt(hex.slice(1, 3), 16),
+			parseInt(hex.slice(3, 5), 16),
+			parseInt(hex.slice(5, 7), 16),
+		];
+		const [br, , bb] = channels(colorMoreContrast.brand);
+		expect(bb).toBeGreaterThan(br);
+		const [rr, rg, rb] = channels(colorMoreContrast.bad);
+		expect(rr).toBeGreaterThan(rg);
+		expect(rr).toBeGreaterThan(rb);
+		const [gr, gg, gb] = channels(colorMoreContrast.good);
+		expect(gg).toBeGreaterThan(gr);
+		expect(gg).toBeGreaterThan(gb);
+	});
+
+	test("the focus ring is the same colour as the links", () => {
+		expect(colorMoreContrast.focus).toBe(colorMoreContrast.brand);
 	});
 });
 
