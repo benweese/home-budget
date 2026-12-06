@@ -1300,6 +1300,71 @@ interactions.push(
 	},
 );
 
+// One envelope's charges (/envelopes/<id>): reached from an envelope card, the week buttons, a card link by keyboard, and every state of the page.
+const CHARGES = "envelopes/groceries?as=admin";
+const onCharges =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "envelope charges: the week before",
+		path: CHARGES,
+		forced: true,
+		run: onCharges(press("Previous week"), (p) =>
+			p.getByRole("heading", { level: 2, name: /Last week/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: back to this week, the next-week button says why it is held",
+		path: CHARGES,
+		run: onCharges(press("Previous week"), press("Next week"), (p) =>
+			p.getByText("This is the latest week.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: opened from a card on Partner's page",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a card by the keyboard",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
+			await page.keyboard.press("Enter");
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a row on the Envelopes page",
+		path: "envelopes?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await page
+				.getByRole("link", { name: /^See the charges.*Groceries/ })
+				.first()
+				.click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 // Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
@@ -1944,6 +2009,15 @@ const result = await runA11yChecks({
 		"envelopes?as=admin&mock=error",
 		"envelopes?as=member",
 		"envelopes",
+		"envelopes/groceries?as=admin",
+		"envelopes/groceries?as=member",
+		"envelopes/groceries?as=admin&mock=over",
+		"envelopes/shopping?as=admin",
+		"envelopes/fester?as=admin",
+		"envelopes/private-1?as=member",
+		"envelopes/nope?as=admin",
+		"envelopes/groceries?as=admin&mock=loading",
+		"envelopes/groceries?as=admin&mock=error",
 		"money-movements?as=admin",
 		"money-movements?as=admin&movements=empty",
 		"money-movements?as=admin&movements=problems",
@@ -1985,6 +2059,8 @@ const result = await runA11yChecks({
 		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
+		"envelopes/groceries?as=admin",
+		"envelopes/fester?as=admin",
 		"account?as=admin",
 		"spend",
 		"spend?mock=stale",

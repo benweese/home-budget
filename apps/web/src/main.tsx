@@ -16,6 +16,7 @@ import "./pages/cards/cards.css";
 import "./pages/recurring/recurring.css";
 import "./pages/settings/values.css";
 import "./pages/envelopes/envelopes.css";
+import "./pages/envelope-charges/envelope-charges.css";
 import "./pages/money-movements/money-movements.css";
 import { render } from "preact";
 import { App } from "./App.tsx";

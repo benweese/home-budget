@@ -39,6 +39,9 @@ export const ENVELOPES_WORDS = {
 		`Close "${name}"? What is left goes back to your cash flow. You can reopen it later.`,
 	closeGroup: (name: string): string => `Close ${name}?`,
 	editLabel: (name: string): string => `Edit ${name}`,
+	/** The link from a row to the envelope's charges: the visible words, and the rest of its name for a screen reader. */
+	seeCharges: "See the charges",
+	seeChargesFor: (name: string): string => ` for ${name}`,
 	closeLabel: (name: string): string => `Close ${name}`,
 	reopenLabel: (name: string): string => `Reopen ${name}`,
 
