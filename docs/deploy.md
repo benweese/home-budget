@@ -1,7 +1,7 @@
 # Deploying
 
-How to put the demo on Cloudflare. A person runs these commands on their own computer; nothing deploys from CI yet,
-and nothing here should be pasted into a pull request, a commit or an issue with real values in it.
+How to put the demo on Cloudflare. A person runs these commands on their own computer, or a person starts the
+[deploy workflow](#deploy-from-github) from GitHub (also from a phone). Nothing here should be pasted into a pull request, a commit or an issue with real values in it.
 
 ::: warning The generated file is never committed
 `apps/worker/wrangler.generated.jsonc` holds one deployment's own ids. It is gitignored (`*.generated.jsonc`), and
@@ -203,6 +203,83 @@ production`): the steps above are the demo's, and the demo's database must never
 
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
+
+## Deploy from GitHub
+
+The `deploy` workflow (`.github/workflows/deploy.yml`) runs the by-hand deploy for you: it builds the app for the API,
+applies the database migrations, deploys the Worker, then (if asked) deploys the demo's files. It starts when a release
+is published (release-please does that when its release PR is merged) and when a person taps **Run workflow**, which the
+GitHub mobile app can do (Actions, deploy, Run workflow). Never from a pull request.
+
+It holds nothing private. The Cloudflare token, the account id and the generated config's ids (database id, team domain,
+audience tag, optional hostnames) are secrets in a GitHub **environment** called `production`, and the workflow writes the
+Wrangler config from them on the runner, which is thrown away afterwards. The config is never committed. Only a run that
+passes the environment's rules can read those secrets, and a pull request, a fork or any other branch never can.
+
+### Set it up once
+
+Do the by-hand steps first, once: the production database, the backup bucket, the Worker's own secrets (`BACKUP_KEY`,
+`SETTINGS_KEY`) and the Access application all have to exist already. The workflow deploys code to them; it doesn't create
+them. Then do this on a computer or in a phone browser (the GitHub mobile app can't edit settings).
+
+1. **Make the Cloudflare token.** Cloudflare dashboard, Manage Account, Account API tokens, Create Token, Create Custom
+   Token (the exact menu names can move: **unconfirmed** against today's dashboard). Give it a name like `github-deploy` and exactly two permissions:
+   - Account, Workers Scripts, Edit
+   - Account, D1, Edit
+
+   Under Account Resources choose Include, your one account, and nothing else. No zone permissions, unless you set
+   `CUSTOM_DOMAIN` below (then the failed run names the permission it wants: add that one). Whether storing the Worker's
+   bucket binding needs an R2 permission is **unconfirmed**: the run names it if so. Set an expiry if you like
+   (a year is plenty; the run fails loudly once it passes). Create it and copy the token once: Cloudflare never shows it again.
+   If a run says it is missing a permission, add only the one it names.
+
+2. **Make the environment.** The repository's Settings, Environments, New environment, name it exactly `production`.
+   - Required reviewers: add yourself. Every run then waits for your tap on Approve (the mobile app shows it), which makes a
+     stray release or a slipped finger harmless. Leave "Prevent self-review" off, or you can never approve your own run.
+   - Deployment branches and tags: Selected branches and tags. Add the branch `main` and the tag pattern `v*`. A run from
+     any other branch is then refused.
+3. **Add the secrets** to that environment (Environment secrets, not Repository secrets):
+
+   | Secret                  | What it is                                                                |
+   | ----------------------- | ------------------------------------------------------------------------- |
+   | `CLOUDFLARE_API_TOKEN`  | the token from step 1                                                     |
+   | `CLOUDFLARE_ACCOUNT_ID` | the account's id (the dashboard shows it next to the account name)        |
+   | `D1_DATABASE_ID`        | the real app's database id (`wrangler d1 list`)                           |
+   | `TEAM_DOMAIN`           | `https://<team>.cloudflareaccess.com`                                     |
+   | `POLICY_AUD`            | the real app's Access audience tag (64 hex digits)                        |
+   | `CUSTOM_DOMAIN`         | optional: the real app's hostname, if you set it by hand                  |
+   | `DEMO_CUSTOM_DOMAIN`    | optional: the same for the demo                                           |
+   | `PRODUCTION_URL`        | optional: `https://<the real app's host>`, for the smoke check at the end |
+
+   These are the same values you pass to the by-hand commands above: set `CUSTOM_DOMAIN` and `DEMO_CUSTOM_DOMAIN` exactly as you
+   do by hand. If you never set them and added the hostname in the dashboard instead (Domains on the Worker), leave them out, and
+   after the first real run check that the Worker's Domains tab still lists the host. Whether a dashboard hostname survives a deploy
+   whose config doesn't list it is **unconfirmed** (see Custom domain below).
+
+4. **Lock down who can deploy.** Besides the environment's rules, add a tag ruleset for `v*` (Settings, Rules, Rulesets) so
+   only you can create a release tag: anyone who can push a tag could otherwise start a deploy of their own code (your approval
+   is still needed, but don't rely on that alone).
+5. **Try it without changing anything.** Actions, deploy, Run workflow, tick **Dry run**. It builds, writes the configs,
+   lists the database's migrations (which proves the token can read your D1 database) and stops before changing anything on
+   Cloudflare. It does **not** prove the Workers permission: `wrangler deploy --dry-run` makes no call to Cloudflare, so a missing
+   permission shows up on the first real run. Then run it for real.
+
+   This repository is public, and so are its run logs. Everything from a secret is hidden there, but the demo's
+   `workers.dev` address (which holds your account's subdomain) is not a secret. Read the first run's log; if anything private is
+   in it, delete the run (the run's page, the three dots, Delete all logs) and turn off `workers_dev` for the demo.
+
+### Using it
+
+- A release: merge release-please's PR; the published release starts a run and waits for your approval.
+- By hand: Run workflow on `main`. Untick "Also deploy the demo's files" to skip the demo.
+- The demo step is the same as the by-hand [public demo](#public-demo) deploy: it swaps the demo Worker for the files-only build
+  (no code, database or cron behind it). Access in front of it is a Cloudflare setting, so it stays. If your demo still runs the
+  older Worker with a database (the Access-protected "Deploy the demo" above), turn the demo step off first: set an environment
+  variable `DEPLOY_DEMO` to `false` (for releases) and untick the box (for manual runs).
+- A failed migration is rolled back by Cloudflare and stops the run before the Worker deploys. A Worker deploy that fails after
+  the migrations leaves the new tables with the old Worker (the by-hand deploy has the same gap): fix and run it again.
+- The run doesn't repeat the tests: the release came from `main`, where they have run. It doesn't deploy the landing page.
+- To stop deploying from GitHub: delete the `production` environment (its secrets go with it) and revoke the token in Cloudflare.
 
 ## Public demo
 
