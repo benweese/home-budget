@@ -4,6 +4,8 @@ import { Icon } from "./Icon.tsx";
 
 export interface TextFieldProps {
 	label: string;
+	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
+	id?: string;
 	value: string;
 	onInput: (value: string) => void;
 	/** Extra help under the field, read out with it. */
@@ -24,6 +26,7 @@ export interface TextFieldProps {
 
 export function TextField({
 	label,
+	id: idProp,
 	value,
 	onInput,
 	hint,
@@ -35,7 +38,8 @@ export function TextField({
 	inputRef,
 	readOnly = false,
 }: TextFieldProps) {
-	const id = useId();
+	const made = useId();
+	const id = idProp ?? made;
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
 	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;

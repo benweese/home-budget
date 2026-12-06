@@ -14,30 +14,19 @@ function body(selector: string): string {
 	return "";
 }
 
-describe("the Find field and the Add button share one row", () => {
-	it("has two columns by default, and stacks only under 19rem (a phone at 320px is 20rem)", () => {
-		expect(body(".ali-toolbar")).toContain("grid-template-columns: minmax(0, 1fr) auto");
-		const toolbarMedia = [...css.matchAll(/@media\s*\(([^)]*)\)\s*\{\s*\.ali-toolbar \{/g)].map((m) => m[1]);
-		expect(toolbarMedia).toEqual(["max-width: 19rem"]);
+describe("the Aliases page sheet", () => {
+	it("leaves the toolbar, the table and the compact rows to the shared list kit", () => {
+		for (const selector of [".ali-toolbar", ".ali-list", ".ali-row", ".ali-facts"]) {
+			expect(body(selector), selector).toBe("");
+		}
 	});
 
-	it("puts the input and the button on the same grid row, the same height", () => {
-		const input = body(".ali-toolbar .hb-input");
-		const add = body(".ali-add");
-		expect(input).toContain("grid-column: 1");
-		expect(input).toContain("grid-row: 2");
-		expect(add).toContain("grid-column: 2");
-		expect(add).toContain("grid-row: 2");
-		expect(add).toContain("align-self: stretch");
+	it("keeps the form and what it would catch in one column, in the page and in the panel", () => {
+		expect(body(".ali-editor")).toContain("grid-template-columns: minmax(0, 1fr)");
+		expect(css).not.toMatch(/@media[^{]*\{\s*\.ali-editor/);
 	});
 
-	it("keeps the label above the input and the hint under it, across both columns", () => {
-		expect(body(".ali-toolbar .hb-label")).toContain("grid-row: 1");
-		expect(body(".ali-toolbar .hb-field > .hb-hint")).toContain("grid-row: 3");
-		expect(body(".ali-toolbar .hb-error")).toContain("grid-row: 4");
-	});
-
-	it("lets the field's own box dissolve into the grid", () => {
-		expect(body(".ali-toolbar > .hb-field")).toContain("display: contents");
+	it("has no shadow and no animation", () => {
+		expect(css).not.toMatch(/box-shadow|transition|animation/);
 	});
 });
