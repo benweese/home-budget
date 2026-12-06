@@ -3,7 +3,8 @@
 # AA rules) on every page; it's required too. The "app" job is the required summary of the three "app shard" jobs,
 # which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
 # CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
-# from skips the shards (and "app" still passes).
+# from skips the shards (and "app" still passes). The full unsharded run and the whole /gallery page run every night on
+# main (app-a11y-nightly.yml).
 name: CI
 
 on:
@@ -81,7 +82,7 @@ jobs:
           fi
           files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
           echo "$files"
-          if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
+          if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|tsconfig[^/]*\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"

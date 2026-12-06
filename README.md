@@ -34,7 +34,7 @@ npm run format:check   # Prettier
 ```
 
 Run the app locally (two terminals): `npm run dev:web` (rebuilds the front end on save) and `npm run dev:worker`
-(serves it at http://localhost:8787). Checks: `npm run app:build && npm run app:a11y` (about twenty minutes; `A11Y_SHARD=2/3 npm run app:a11y` runs just the second third, which is how CI splits it, and `APP_A11Y_PORT` moves it off port 8799 if something else holds that).
+(serves it at http://localhost:8787). Checks: `npm run app:build && npm run app:a11y` (about 10 minutes; `A11Y_SHARD=2/3 npm run app:a11y` runs just the second third, which is how CI splits it, and `APP_A11Y_PORT` moves it off port 8799 if something else holds that; `scripts/CLAUDE.md`).
 Smoke check in a real browser against the LOCAL Worker (API source, fresh local D1, stub login; never remote):
 `npm run app:build:local && npm run smoke:local` (port `SMOKE_PORT`, default 8791; screenshots and a silent recording of Add it, then Undo, go to
 `SMOKE_OUT`). It also adds the local Reconcile demo rows (`npm run db:seed:demo:local -w @home-budget/worker`) and presses Skip this one, Still coming and Drop this? on the

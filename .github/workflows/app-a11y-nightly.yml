@@ -1,0 +1,55 @@
+# The nightly full run on main, which the pull request run (ci.yml, "app") deliberately doesn't do:
+#  - "full": everything unsharded, `npm run app:a11y`, in one job (a pull request splits it over three shards and
+#    skips it when nothing the app is built from changed, so this catches what that split or skip could miss);
+#  - "gallery": the whole /gallery page (about 70,000 nodes) as one page; a pull request checks the same sections as
+#    parts (`/gallery?part=<name>`, apps/web/src/gallery-parts.ts, which a unit test keeps equal to the whole page).
+# Also runnable by hand (Actions > app a11y, nightly full run > Run workflow).
+name: app a11y, nightly full run
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  full:
+    name: full run, every page
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run app:build
+      - run: npm run app:a11y
+      - run: npm run landing:build
+      - run: npm run landing:a11y
+
+  gallery:
+    name: whole gallery page
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run app:build
+      - run: npm run app:a11y:gallery
