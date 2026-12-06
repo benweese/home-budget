@@ -1,4 +1,5 @@
-/* The Aliases page (admin). One column in reading order on a phone; the form and "what this would catch" sit side by side from 64rem.
+/* The Aliases page (admin). One column in reading order on a phone; from 56rem the list is a table and the form sits beside it
+   (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
 
 .ali {
@@ -20,7 +21,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 64rem;
+	max-width: 80rem;
 }
 .ali-body > * {
 	min-width: 0;
@@ -65,137 +66,35 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.ali-count {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--hb-space-3);
-	font-weight: 700;
-}
-.ali-problem-count {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-}
-.ali-toolbar {
-	/* The Find field's own parts (label, input, hint, error) join this grid, so "Add alias" sits on the input's row,
-	   level with it, at every width. The input shrinks first; the button keeps its size. */
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	column-gap: var(--hb-space-2);
-	row-gap: 0;
-	align-items: start;
-}
-.ali-toolbar > .hb-field {
-	display: contents;
-}
-.ali-toolbar .hb-label {
-	grid-column: 1;
-	grid-row: 1;
-}
-.ali-toolbar .hb-input {
-	grid-column: 1;
-	grid-row: 2;
-	min-width: 0;
-}
-.ali-toolbar .hb-field > .hb-hint {
-	grid-column: 1 / -1;
-	grid-row: 3;
-}
-.ali-toolbar .hb-error {
-	grid-column: 1 / -1;
-	grid-row: 4;
-}
-.ali-add {
-	grid-column: 2;
-	grid-row: 2;
-	align-self: stretch;
-	display: flex;
-}
-/* Under 19rem (320px is 20rem; larger text or zoom gets here sooner) the input would shrink to a sliver: the button drops under the hint. */
-@media (max-width: 19rem) {
-	.ali-toolbar {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.ali-add {
-		grid-column: 1;
-		grid-row: 5;
-		margin-top: var(--hb-space-2);
-	}
-}
 .ali-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
 
-/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.ali-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-}
-.ali-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
-	min-width: 0;
-}
-.ali-row > * {
-	margin: 0;
-	min-width: 0;
-}
-.ali-row-title {
+/* Table cells and compact rows (the kit draws the frame) */
+.ali-match {
+	display: block;
 	overflow-wrap: anywhere;
 }
-.ali-term {
+.ali-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
+}
+.ali-note {
+	display: block;
+	margin-top: var(--hb-space-1);
+	color: var(--hb-color-text-muted);
 	font-weight: 400;
-	color: var(--hb-color-text-muted);
-}
-.ali-facts {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-1) var(--hb-space-4);
-	margin: 0;
-}
-.ali-facts > div {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	min-width: 0;
-}
-.ali-facts dt {
-	color: var(--hb-color-text-muted);
-}
-.ali-facts dd {
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-@media (min-width: 40rem) {
-	.ali-facts {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
 }
 .ali-problems {
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-}
-.ali-problems-title {
-	display: flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-	margin: 0;
-	font-weight: 700;
-}
-.ali-problems ul {
 	margin: var(--hb-space-1) 0 0;
 	padding-inline-start: var(--hb-space-4);
+	font-weight: 400;
 }
+
 .ali-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -251,20 +150,26 @@
 	margin: 0;
 }
 
-/* The form, and what the typed words would catch */
+/* The form, and what the typed words would catch: one column (in the page on a phone, in the panel from 56rem). */
 .ali-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
-	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
 	min-width: 0;
 }
-@media (min-width: 64rem) {
-	.ali-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
+/* What the row says now: a fold, shut until asked for. */
+.ali-saved summary {
+	padding-block: var(--hb-space-3);
+	cursor: pointer;
+	font-weight: 700;
+}
+.ali-saved[open] summary {
+	margin-bottom: var(--hb-space-2);
+}
+/* On a phone the form is in the list's card: a rule above and below, not a box (words keep their width at the largest text). */
+.ali-list-card > .ali-editor {
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
 }
 .ali-form {
 	display: grid;
@@ -280,6 +185,8 @@
 	box-sizing: border-box;
 }
 .ali-form > div[data-ali-focus],
+.ali-form > .hb-error-summary,
+.ali-form > .ali-saved,
 .ali-form .hb-field {
 	width: 100%;
 }

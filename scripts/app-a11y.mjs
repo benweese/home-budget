@@ -865,7 +865,23 @@ interactions.push(
 		path: ALIASES,
 		run: onAliases(
 			(p) => p.getByLabel("Find an alias").fill("zzzz"),
-			(p) => p.getByText("No alias has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No alias has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: two mistakes make a summary with a link for each field",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Show Needs fixing, with nothing that needs fixing",
+		path: ALIASES,
+		run: onAliases(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

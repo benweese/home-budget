@@ -1,0 +1,236 @@
+/* The shared list kit (Chip, SummaryList, ErrorSummary, ListCounts, EmptyState, NoMatch, ListToolbar, ListSplit, DataList,
+   CompactRow). Colours, sizes and spacing come from the tokens. Depth is a surface step plus an outline, never a shadow; no
+   animation; no inline styles (the CSP). A page's own sheet only adds what is special to it. */
+
+/* Chips: a short status in words, with a visible outline. */
+.hb-chip {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+	padding: 0 var(--hb-space-2);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-pill);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.hb-chip--caution {
+	border-color: var(--hb-color-tight);
+	color: var(--hb-color-tight);
+}
+
+/* Summary list: key and value, one pair per row. */
+.hb-summary {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	margin: 0;
+}
+.hb-summary-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.hb-summary dt {
+	color: var(--hb-color-text-muted);
+}
+.hb-summary dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.hb-summary-row {
+		grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+		column-gap: var(--hb-space-3);
+	}
+}
+
+/* Error summary: a rule above and the caution colour, not a filled box (words keep their width at large text). */
+.hb-error-summary {
+	border-block: 4px solid var(--hb-color-bad);
+	padding-block: var(--hb-space-2);
+	min-width: 0;
+}
+.hb-error-summary:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.hb-error-summary-title {
+	margin: 0 0 var(--hb-space-1);
+	font-size: var(--hb-text-md);
+}
+.hb-error-summary ul {
+	margin: 0;
+	padding-inline-start: var(--hb-space-4);
+	display: grid;
+	gap: var(--hb-space-1);
+}
+.hb-error-summary a {
+	display: inline-block;
+	min-height: var(--hb-target-min);
+	box-sizing: border-box;
+	padding-block: var(--hb-space-2);
+	color: var(--hb-color-text);
+	overflow-wrap: anywhere;
+}
+
+/* Counts line, the problem button, empty and no-match states */
+.hb-list-counts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--hb-space-3);
+}
+.hb-list-count {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	margin: 0;
+	font-weight: 700;
+}
+.hb-list-problem {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--hb-space-1);
+}
+/* A button that reads as a link (an action, not a place): underlined, brand colour, a 44px target. */
+.hb-text-button {
+	min-height: var(--hb-target-min);
+	padding: 0 var(--hb-space-1);
+	border: 0;
+	background: none;
+	color: var(--hb-color-brand);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.hb-empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.hb-empty > * {
+	margin: 0;
+}
+
+/* Toolbar: Find, Show, Add, in that order. Stacked on a phone; one row from 56rem (the Find field takes what is left). */
+.hb-toolbar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-items: start;
+}
+.hb-toolbar > * {
+	min-width: 0;
+}
+@media (min-width: 56rem) {
+	.hb-toolbar {
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		column-gap: var(--hb-space-4);
+	}
+	/* The Add button sits level with the field's input and the choices, not with the labels above them: one label line down. */
+	.hb-toolbar-add {
+		margin-top: calc(var(--hb-line-height) * 1em + var(--hb-space-1));
+	}
+}
+
+/* The list with the editor beside it. */
+.hb-split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+}
+.hb-split > * {
+	min-width: 0;
+}
+@media (min-width: 56rem) {
+	.hb-split--open {
+		grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+		align-items: start;
+	}
+}
+/* The editor: the third surface step with an outline (3:1), no shadow. */
+.hb-panel {
+	box-sizing: border-box;
+	padding: var(--hb-space-4);
+	background: var(--hb-color-surface-inner);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+}
+
+/* The compact list: two-line rows. */
+.hb-rows {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.hb-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+	min-width: 0;
+}
+.hb-row > * {
+	margin: 0;
+	min-width: 0;
+}
+.hb-row-title {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.hb-row-facts {
+	color: var(--hb-color-text-muted);
+	overflow-wrap: anywhere;
+}
+.hb-row-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+}
+.hb-row-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+	margin-top: var(--hb-space-1);
+}
+
+/* The table, from 56rem. */
+.hb-table {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: auto;
+}
+.hb-table th,
+.hb-table td {
+	text-align: start;
+	vertical-align: top;
+	padding: var(--hb-space-2) var(--hb-space-3);
+	border-bottom: 1px solid var(--hb-color-divider);
+	/* A word breaks only when it alone is wider than its column, so a short word like "Envelope" is never cut. */
+	overflow-wrap: break-word;
+}
+.hb-table thead th {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	border-bottom: 2px solid var(--hb-color-border);
+}
+.hb-table tbody th {
+	font-weight: 700;
+}
+.hb-table-extra td {
+	padding-top: 0;
+}
+.hb-table .hb-cell-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}

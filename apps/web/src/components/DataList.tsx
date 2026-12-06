@@ -1,0 +1,122 @@
+import type { ComponentChildren } from "preact";
+import { useWideList } from "./ListSplit.tsx";
+
+export interface ListColumn<T> {
+	/** The column's header, as written (a visually hidden one is fine for a column of buttons). */
+	readonly header: string;
+	/** True for the one column of main words: its cells are the row's header cells (`th scope="row"`). */
+	readonly rowHeader?: boolean;
+	/** Hide the header's words from the eye (the column holds buttons); a screen reader still reads them. */
+	readonly headerHidden?: boolean;
+	readonly cell: (row: T) => ComponentChildren;
+}
+
+export interface DataListProps<T> {
+	readonly rows: readonly T[];
+	readonly rowKey: (row: T) => string;
+	/** Names the table for a screen reader (not drawn: the card's heading is already above it). */
+	readonly caption: string;
+	/** The table's columns, from 56rem. */
+	readonly columns: readonly ListColumn<T>[];
+	/** One row's compact two-line look, below 56rem (see `CompactRow`). */
+	readonly compact: (row: T) => ComponentChildren;
+	/** Something that belongs under a row in both looks (a "Remove?" question). Return nothing for most rows. */
+	readonly extra?: (row: T) => ComponentChildren | undefined;
+	/** Only for tests and `/gallery`: draw one look at any width. */
+	readonly layout?: "table" | "list";
+}
+
+/**
+ * One list, two looks, ONE of them in the page at a time (the width is read with `useMatchMedia`, as the page navigation is, so a
+ * screen reader never meets both): from 56rem a real table (a caption and column headers) to compare rows; below it a list of
+ * compact two-line rows. The page gives the same rows to both.
+ */
+export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, layout }: DataListProps<T>) {
+	const wide = useWideList();
+	const table = layout === undefined ? wide : layout === "table";
+	if (!table) {
+		return (
+			<ul class="hb-rows">
+				{rows.map((row) => (
+					<li key={rowKey(row)} class="hb-row">
+						{compact(row)}
+						{extra?.(row)}
+					</li>
+				))}
+			</ul>
+		);
+	}
+	return (
+		<table class="hb-table">
+			<caption class="visually-hidden">{caption}</caption>
+			<thead>
+				<tr>
+					{columns.map((column) => (
+						<th key={column.header} scope="col">
+							{column.headerHidden === true ? (
+								<span class="visually-hidden">{column.header}</span>
+							) : (
+								column.header
+							)}
+						</th>
+					))}
+				</tr>
+			</thead>
+			<tbody>
+				{rows.flatMap((row) => {
+					const key = rowKey(row);
+					const under = extra?.(row);
+					const main = (
+						<tr key={key}>
+							{columns.map((column) =>
+								column.rowHeader === true ? (
+									<th key={column.header} scope="row">
+										{column.cell(row)}
+									</th>
+								) : (
+									<td key={column.header}>{column.cell(row)}</td>
+								),
+							)}
+						</tr>
+					);
+					return under === undefined || under === null || under === false
+						? [main]
+						: [
+								main,
+								<tr key={`${key}:extra`} class="hb-table-extra">
+									<td colSpan={columns.length}>{under}</td>
+								</tr>,
+							];
+				})}
+			</tbody>
+		</table>
+	);
+}
+
+/**
+ * The compact row: line 1 the main words, line 2 the key facts (written out, joined with a middle dot), then chips for status,
+ * then anything else (`children`: one muted line, a list of reasons), then the row's buttons.
+ */
+export function CompactRow({
+	title,
+	facts,
+	chips,
+	children,
+	actions,
+}: {
+	title: string;
+	facts: string;
+	chips?: ComponentChildren;
+	children?: ComponentChildren;
+	actions?: ComponentChildren;
+}) {
+	return (
+		<>
+			<p class="hb-row-title">{title}</p>
+			<p class="hb-row-facts">{facts}</p>
+			{chips !== undefined && chips !== false && <p class="hb-row-chips">{chips}</p>}
+			{children}
+			{actions !== undefined && <div class="hb-row-actions">{actions}</div>}
+		</>
+	);
+}

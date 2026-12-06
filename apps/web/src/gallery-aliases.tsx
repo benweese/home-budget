@@ -14,6 +14,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
 import { BLANK_FORM, type Ask, type AliasFormValues } from "./pages/aliases/aliases-controller.ts";
+import { aliasesList } from "./pages/aliases/aliases-list.ts";
 import { ALIASES_WORDS as W } from "./pages/aliases/aliases-words.ts";
 
 /** Made-up bank words, choices and recent lines (not the demo household's: the real build must not carry it). */
@@ -93,6 +94,7 @@ const TIED: AliasesSnapshot = {
 
 const UI: AliasesUi = {
 	filter: "",
+	show: "all",
 	editing: undefined,
 	form: BLANK_FORM,
 	errors: {},
@@ -109,6 +111,8 @@ const UI: AliasesUi = {
 	tryMoneyIn: false,
 	tryResult: undefined,
 	onFilter: () => {},
+	onShow: () => {},
+	onGoToField: () => {},
 	onAdd: () => {},
 	onEdit: () => {},
 	onField: () => {},
@@ -128,14 +132,21 @@ const UI: AliasesUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the table, `ui` what is typed and said. */
-function view(snapshot: AliasesSnapshot, ui: Partial<AliasesUi> = {}): ComponentChildren {
+/** The page in one state: `snapshot` is the table, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+function view(
+	snapshot: AliasesSnapshot,
+	ui: Partial<AliasesUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
 	const merged = { ...UI, ...ui };
+	const page = aliasesPage(snapshot, merged.filter);
 	return (
 		<AliasesView
 			state="ready"
 			message=""
-			view={aliasesPage(snapshot, merged.filter)}
+			view={page}
+			list={aliasesList(page, merged.show, snapshot.aliases.length)}
+			layout={layout}
 			ui={merged}
 			focus={FOCUS}
 			onRetry={() => {}}
@@ -149,15 +160,20 @@ function editor(
 	values: Partial<AliasFormValues>,
 	id?: string,
 	ui: Partial<AliasesUi> = {},
+	layout: "list" | "table" = "list",
 ): ComponentChildren {
 	const form = { ...BLANK_FORM, ...values };
 	const input: AliasFormInput = { ...(id === undefined ? {} : { id }), ...form };
-	return view(snapshot, {
-		editing: id === undefined ? { kind: "new" } : { kind: "edit", id },
-		form,
-		catches: aliasCatches(snapshot, input),
-		...ui,
-	});
+	return view(
+		snapshot,
+		{
+			editing: id === undefined ? { kind: "new" } : { kind: "edit", id },
+			form,
+			catches: aliasCatches(snapshot, input),
+			...ui,
+		},
+		layout,
+	);
 }
 
 const ACORN = { match: "Acorn", merchant: "Acorn Bakery" } as const;
@@ -207,11 +223,20 @@ const tryWith = (snapshot: AliasesSnapshot, text: string, moneyIn = false): Part
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
 export const aliasesStates = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],
+	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["No aliases yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],
+	["Rows that need fixing, as a table", view(PROBLEMS, {}, "table")],
+	["Show: Needs fixing", view(PROBLEMS, { show: "fixing" })],
+	["Show: Needs fixing, and nothing does", view(LIST, { show: "fixing" })],
 	["A filter with some rows", view(LIST, { filter: "fuel" })],
 	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
 	["The add form, nothing typed yet", editor(LIST, {})],
+	["The add form beside the list (from 56rem)", editor(LIST, {}, undefined, {}, "table")],
+	[
+		"The edit form beside the list, with what the row says now",
+		editor(LIST, LIST.aliases.at(0) ?? {}, "a-1", {}, "table"),
+	],
 	[
 		"The add form, every field wrong",
 		editor(LIST, { match: "", merchant: "" }, undefined, {
@@ -242,6 +267,7 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 		}),
 	],
 	["The question: also apply to earlier entries", editor(LIST, ACORN, undefined, { ask: QUESTION })],
+	["The question beside the list (from 56rem)", editor(LIST, ACORN, undefined, { ask: QUESTION }, "table")],
 	[
 		"The question, more entries than one press applies",
 		editor(LIST, ACORN, undefined, { ask: QUESTION_CAPPED }),
@@ -312,6 +338,7 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 		}),
 	],
 	["Remove asking first", view(LIST, { confirmingRemove: "a-7" })],
+	["Remove asking first, in the table", view(LIST, { confirmingRemove: "a-7" }, "table")],
 	[
 		"After removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("ATM"), lines: [W.removedBody] } }),
@@ -339,7 +366,15 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 	["Try a bank line, nothing pasted", view(LIST, tryWith(LIST, ""))],
 	[
 		"Loading",
-		<AliasesView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+		<AliasesView
+			state="loading"
+			message=""
+			view={undefined}
+			list={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
 	],
 	[
 		"An error",
@@ -347,6 +382,7 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 			state="error"
 			message={W.unreadable}
 			view={undefined}
+			list={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}

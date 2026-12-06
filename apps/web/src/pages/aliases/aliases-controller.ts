@@ -22,7 +22,9 @@ import {
 } from "@home-budget/core";
 import type { AliasApplied, AliasApplyPreview } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { aliasesList, type AliasesList } from "./aliases-list.ts";
 import { ALIASES_WORDS as W } from "./aliases-words.ts";
 
 export type LoadState =
@@ -71,7 +73,13 @@ export interface RestOffer {
 	readonly count: number;
 }
 
-/** Where focus goes next. `status`, `ask`, `save`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`. */
+/** Which rows the list shows: all, or only the ones that need fixing (the "Show" choice). */
+export type Show = "all" | "fixing";
+
+/**
+ * Where focus goes next. `status`, `ask`, `form` (a form just opened: the first field in the page, the panel's heading beside
+ * the list), `summary` (the error summary), `save`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`.
+ */
 export interface FocusTarget {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -99,6 +107,7 @@ const messageOf = (error: unknown, fallback: string): string =>
 export function createAliasesController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
+	const show = signal<Show>("all");
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<AliasFormValues>(BLANK_FORM);
 	const errors = signal<FormErrors>({});
@@ -144,6 +153,15 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		const built = aliasesPage(snapshot, text);
 		pageMemo = { snapshot, filter: text, page: built };
 		return built;
+	};
+
+	/** The rows the list shows: core's page narrowed by the "Show" choice. */
+	const list = (): AliasesList | undefined => {
+		const built = page();
+		const snapshot = snapshotOf();
+		return built === undefined || snapshot === undefined
+			? undefined
+			: aliasesList(built, show.value, snapshot.aliases.length);
 	};
 
 	/** The form as core's input: the row being edited carries its id. */
@@ -221,6 +239,23 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		filter.value = value;
 	};
 
+	const setShow = (value: Show): void => {
+		show.value = value;
+	};
+
+	/**
+	 * Focus after a form was refused: with two or more mistakes the summary at the top of the form, with one the field itself.
+	 * `first` is core's first field with a mistake.
+	 */
+	const focusMistakes = (mistakes: FormErrors, first: AliasFormField): void => {
+		moveFocus(Object.keys(mistakes).length >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
+	};
+
+	/** A link in the error summary: focus goes to that field. */
+	const goToField = (field: AliasFormField): void => {
+		moveFocus(`field:${field}`);
+	};
+
 	const closeForm = (): void => {
 		batch(() => {
 			editing.value = undefined;
@@ -242,7 +277,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			notice.value = undefined;
 			restOffer.value = undefined;
 		});
-		moveFocus("field:match");
+		moveFocus("form");
 	};
 
 	const openEdit = (id: string): void => {
@@ -263,7 +298,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			restOffer.value = undefined;
 			confirmingRemove.value = undefined;
 		});
-		moveFocus("field:match");
+		moveFocus("form");
 	};
 
 	/** Cancel: the form closes and focus goes back to the button that opened it. */
@@ -358,7 +393,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 					errors.value = rest ? {} : result.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(rest ? "status" : `field:${result.first}`);
+				if (rest) moveFocus("status");
+				else focusMistakes(result.errors, result.first);
 			} else {
 				batch(() => {
 					ask.value = undefined;
@@ -394,7 +430,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 				errors.value = check.errors;
 				notice.value = undefined;
 			});
-			moveFocus(`field:${check.first}`);
+			focusMistakes(check.errors, check.first);
 			return;
 		}
 		batch(() => {
@@ -411,7 +447,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 					errors.value = preview.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(`field:${preview.first}`);
+				focusMistakes(preview.errors, preview.first);
 			} else if (preview.kind === "gone") {
 				await refresh();
 				batch(() => {
@@ -566,6 +602,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	return {
 		load,
 		filter,
+		show,
 		editing,
 		form,
 		errors,
@@ -582,12 +619,15 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		tryMoneyIn,
 		tried,
 		page,
+		list,
 		catches,
 		warnings,
 		tryResult,
 		start,
 		refresh,
 		setFilter,
+		setShow,
+		goToField,
 		openAdd,
 		openEdit,
 		cancel,
