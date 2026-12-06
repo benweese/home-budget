@@ -675,7 +675,7 @@ export interface SettingsPageView {
 	readonly featured: readonly SettingRowView[];
 	/** The other keys, by group (a group with none left is not listed: the featured keys are above, once). */
 	readonly groups: readonly SettingGroupView[];
-	/** "22 settings. 1 is waiting for a day." */
+	/** "23 settings. 1 is waiting for a day." */
 	readonly countText: string;
 	readonly todayText: string;
 	/** Today, and the last day a change may start: the day picker's limits. */

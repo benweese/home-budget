@@ -357,7 +357,7 @@ function columnsFor(ui: RecurringUi, list: RecurringList): readonly ListColumn<R
 			header: W.amountTerm,
 			cell: (row) => (
 				<span class="rci-amount">
-					{row.amountText}
+					<Money cents={row.amountCents} />
 					<span class="visually-hidden"> ({row.directionText})</span>
 				</span>
 			),
@@ -413,7 +413,12 @@ function compactRow(row: RecurringRowView, ui: RecurringUi, list: RecurringList)
 		<CompactRow
 			title={row.name}
 			level={4}
-			facts={when === "" ? row.amountText : `${row.amountText} \u00b7 ${when}`}
+			facts={
+				<>
+					<Money cents={row.amountCents} />
+					{when === "" ? "" : ` \u00b7 ${when}`}
+				</>
+			}
 			{...(chips.length > 0 ? { chips } : {})}
 			actions={<RowButtons row={row} ui={ui} />}
 		>
@@ -465,7 +470,14 @@ function SavedNow({ row }: { row: RecurringRowView }) {
 			<SummaryList
 				items={[
 					{ term: W.nameTerm, value: row.name },
-					{ term: W.amountTerm, value: `${row.amountText} (${row.directionText})` },
+					{
+						term: W.amountTerm,
+						value: (
+							<>
+								<Money cents={row.amountCents} /> ({row.directionText})
+							</>
+						),
+					},
 					{ term: W.kindTerm, value: row.kindLabel },
 					...(row.paycheckLabel === "" ? [] : [{ term: W.paycheckTerm, value: row.paycheckLabel }]),
 					{ term: W.repeatsTerm, value: `${row.scheduleText}. ${row.shiftText}` },
