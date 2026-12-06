@@ -20,6 +20,7 @@
 #   CUSTOM_DOMAIN          optional: the real app's hostname, only if the config should carry it (needs a zone permission)
 #   DEMO_CUSTOM_DOMAIN     optional: the same for the demo
 #   PRODUCTION_URL         optional: https://<the real app's host>, for the smoke check at the end
+# Environment variable (not secret): DEPLOY_DEMO=false stops a release from deploying the demo's files.
 # Docs: https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/
 name: deploy
 
@@ -29,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy_demo:
-        description: "Also deploy the demo's files"
+        description: "Also deploy the demo's files (the files-only public-demo build, as docs/deploy.md describes)"
         type: boolean
         default: true
       dry_run:
@@ -39,7 +40,8 @@ on:
 
 permissions: {}
 
-# One deploy at a time, and never cancel one halfway through a migration.
+# One deploy at a time, and never cancel one halfway through a migration. (GitHub keeps only one waiting run per group:
+# a third deploy started while two others are queued replaces the waiting one, so start them one at a time.)
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -47,9 +49,6 @@ concurrency:
 jobs:
   deploy:
     name: deploy
-    # Only code that is on main (a manual run) or a release tag. A manual run of another branch is refused here
-    # and again by the environment's own rules.
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: production
@@ -57,9 +56,20 @@ jobs:
       contents: read
     env:
       DRY_RUN: ${{ inputs.dry_run == true }}
-      # A release always deploys the demo too; a manual run follows its checkbox.
-      DEPLOY_DEMO: ${{ github.event_name == 'release' || inputs.deploy_demo == true }}
+      # A release deploys the demo's files too, unless the environment's variable DEPLOY_DEMO is set to "false"
+      # (the off switch); a manual run follows its checkbox.
+      DEPLOY_DEMO: ${{ github.event_name == 'release' && vars.DEPLOY_DEMO != 'false' || inputs.deploy_demo == true }}
     steps:
+      # Only code that is on main (a manual run) or a release tag. Fail loudly, not a green skipped job; the
+      # environment's own branch and tag rules refuse the rest before this even starts.
+      - name: Check the ref
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/heads/main | refs/tags/v*) ;;
+            *) echo "::error::Deploys run from main or a release tag only (this run is $REF)."; exit 1 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

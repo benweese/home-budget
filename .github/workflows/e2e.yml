@@ -46,7 +46,8 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ]; then
             webkit=true
           elif [ "$EVENT" = "pull_request" ]; then
-            files="$(git diff --name-only HEAD^1 HEAD)"
+            # If the diff can't be read, play safe and run WebKit.
+            if ! files="$(git diff --name-only HEAD^1 HEAD)"; then webkit=true; fi
             echo "$files"
             if echo "$files" | grep -Eq '^(apps/web/|packages/ui-tokens/|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
           fi

@@ -17,7 +17,8 @@ on:
 
 permissions: {}
 
-# A newer push to the same pull request cancels the older run; runs on main always finish.
+# A newer push to the same pull request cancels the older run. Runs on main are never cancelled by a newer
+# push (GitHub keeps only the newest one waiting, so a burst of merges can skip the middle ones).
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
