@@ -162,6 +162,31 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
 - **Limits.** The first page of newest lines is often future planned lines ("Not locked yet"); narrow the days to reach old ones.
   A search needs the server (the panel says so, with Try again). There is no migration: it reads and writes the same tables.
 
+## Put a day's lines in order
+
+**Reorder lines** (above the days) turns on a bar under each line of a day that has two or more lines you can move. The order
+is the household's: it is saved on the server, the same for everyone, and shows after a reload. It is **display only**
+([MR-155](./money-rules#the-lynx-ledger)): no balance, total, lock or envelope changes, and a day ends with the same
+balance whatever order its lines are in.
+
+- **Three ways, all the same move.** Drag a line by its handle (44px; a mouse, a finger or a pen); press **Move up** or
+  **Move down** (named for the line and its place, so two lines with one name differ: "Move up, Gloom Coffee, 2 of 5"); or press **Shift with the up or down arrow** on the line or
+  on either button. The line's place is on its bar ("2 of 5").
+- **What is said.** "Moved Gloom Coffee up. It is now 2 of 5." in the page's live region. At the top or bottom: "Gloom Coffee
+  can't go any higher." Focus stays on the button or line you used. Nothing is animated.
+- **Back to the usual order** (one button for each day) puts the day back as the app would draw it: money in first, then
+  as stored. It is unavailable, with its reason, when the day is already in the usual order.
+- **Which lines move.** Any line with a row whose description you can read, including a Posted and locked one (only where it
+  is drawn changes). Someone else's Private line and a planned recurring occurrence stay where they are; a day in its own
+  order draws planned occurrences after the placed lines. A day with fewer than two lines to move has no bars.
+- **A new line**, or a line moved to another day, starts at the end of its day.
+- **If it can't be saved** (no connection, or the day changed meanwhile) the day goes back to what the server has and the
+  status line says why.
+- While reordering is on, a whole line is not dragged to another day; **Shift with the left or right arrow** and the edit
+  form's day field still move it, and the line under the days' buttons says so ("While you are reordering, a transaction
+  isn't dragged to another day. ..."). **Done reordering** takes the bars away and brings the usual line back.
+- The server's audit log says only "Reordered a day on the Lynx Ledger.", never which lines.
+
 ## What the server keeps
 
 - **Private is hidden by the server, not the page.** The person who ticked Private is stored on the transaction. Everyone

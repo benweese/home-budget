@@ -203,7 +203,7 @@ export async function persistSettingEdit(
 
 /**
  * Takes back a waiting row. The audit line (`archive`, with the whole row in `before`) is written first; the database refuses
- * the DELETE unless that line is the newest in the log and names this row (migration 0007), so the row is kept in the log
+ * the DELETE unless that line is the newest in the log and names this row (migration 0009), so the row is kept in the log
  * and nothing else can be deleted. False when nothing was written.
  */
 export async function persistSettingRemove(db: Db, write: SettingRowWrite): Promise<boolean> {

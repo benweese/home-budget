@@ -179,6 +179,7 @@ describe("routes any signed-in person may call", () => {
 			"POST /api/envelope-editor/:id/fund-money",
 			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
+			"POST /api/ledger/days/:date/order",
 			"POST /api/ledger/transactions",
 			"POST /api/ledger/transactions/:id/remove",
 			"POST /api/ledger/transactions/:id/undo-add",

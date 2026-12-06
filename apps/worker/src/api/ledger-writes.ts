@@ -21,11 +21,12 @@
 import {
 	canUndo,
 	LEDGER_AUDIT_NOTES,
+	LEDGER_REORDERED,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
 	type LedgerEntryWrite,
 } from "@home-budget/core";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
@@ -65,6 +66,7 @@ export type LedgerRequestKind =
 	| "remove"
 	| "undo-add"
 	| "undo"
+	| "reorder"
 	| "unlock"
 	| "relock"
 	| "bulk-fix"
@@ -352,6 +354,7 @@ const entryRowSchema: z.ZodType<EntryRow> = z.object({
 	// An Undo copy made before the unlock existed has none: it was never unlocked.
 	unlocked: z.boolean().default(false),
 	fundReturn: nullable(z.literal(1)),
+	sortOrder: nullable(z.number().int()),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 	archivedAt: nullable(z.string()),
@@ -517,6 +520,8 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 				unlocked: write.unlocked,
 				previousAmountCents: kept.previousAmountCents,
 				expectedFinalCents: kept.expectedFinalCents,
+				// A line on another day is a new line there: it loses the place it held among its old day's lines (MR-155).
+				...(write.date === before.row.date ? {} : { sortOrder: null }),
 				updatedAt: at,
 			})
 			.where(and(eq(t.entries.id, id), still))
@@ -797,4 +802,81 @@ function safeJson(text: string): unknown {
 	} catch {
 		return undefined;
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reorder (MR-155)
+
+export interface ReorderWrite {
+	readonly requestId: string;
+	readonly viewer: Viewer;
+	readonly clock: Clock;
+	/** The day's column key. */
+	readonly day: string;
+	/**
+	 * Each line of the day: the place and the date it held when core checked (no place = null) and the place to write (null clears
+	 * it). Every line of the day goes in (the guard checks the whole day), but only a line whose place changes is updated.
+	 */
+	readonly lines: readonly {
+		readonly entryId: string;
+		readonly was: number | null;
+		/** The day the line was on when core checked: a line that has moved days since is not given a place on its new day. */
+		readonly date: string;
+		readonly sortOrder: number | null;
+	}[];
+	/** What the person is told, stored so a repeat of the request says the same. */
+	readonly answer: unknown;
+}
+
+/**
+ * Writes a day's order: one place per line, one audit line and the request's answer, all or nothing. It touches no line's
+ * `updated_at` and writes no audit line per entry, so an Undo of an edit stays good after a reorder. The request row goes in first,
+ * under a guard that every line still holds the place and the day core read (and is not archived); every update then goes in only
+ * once that row exists, so a lost race leaves nothing behind. Returns false when it lost.
+ */
+export async function persistReorder(db: Db, w: ReorderWrite): Promise<boolean> {
+	const { requestId, viewer, clock, day, lines } = w;
+	const at = stamp(clock);
+	const key = requestKey(requestId);
+	const read = JSON.stringify(lines.map((l) => [l.entryId, l.was, l.date]));
+	const guard = sql`(SELECT COUNT(*) FROM json_each(${read}) AS j
+		JOIN entries AS e ON e.id = json_extract(j.value, '$[0]')
+		WHERE e.archived_at IS NULL AND e.sort_order IS json_extract(j.value, '$[1]')
+			AND e.date = json_extract(j.value, '$[2]')) = ${lines.length}`;
+	const wrote = sql`EXISTS (SELECT 1 FROM ledger_work WHERE key = ${key} AND created_at = ${at})`;
+	const written = await batchLast(db, [
+		purge(db, clock),
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'reorder', 'ledger_day', ${day},
+				NULL, ${JSON.stringify({ what: LEDGER_REORDERED, lines: lines.length })}, NULL WHERE ${guard}`,
+		),
+		workRow(
+			db,
+			{
+				key,
+				kind: "request",
+				actorId: viewer.id,
+				entryId: `day-${day}`,
+				payload: { kind: "reorder", answer: w.answer },
+				auditCount: 0,
+				at,
+			},
+			guard,
+		),
+		// A line whose place is already what is asked needs no statement (the guard above still covers it): a big day stays
+		// well inside a batch.
+		...lines
+			.filter((l) => l.sortOrder !== l.was)
+			.map((l) =>
+				db
+					.update(t.entries)
+					.set({ sortOrder: l.sortOrder })
+					.where(and(eq(t.entries.id, l.entryId), isNull(t.entries.archivedAt), wrote)),
+			),
+		db
+			.select({ key: t.ledgerWork.key })
+			.from(t.ledgerWork)
+			.where(and(eq(t.ledgerWork.key, key), eq(t.ledgerWork.createdAt, at))),
+	]);
+	return written.length > 0;
 }

@@ -43,6 +43,7 @@ import {
 	ledgerEditAnswerSchema,
 	ledgerLockAnswerSchema,
 	ledgerRemoveAnswerSchema,
+	ledgerReorderAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
 	recurringEndResultSchema,
@@ -144,6 +145,8 @@ import {
 	type LockTransactionResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
+	type ReorderDayRequest,
+	type ReorderDayResult,
 	type SetPrivateRequest,
 	type MoveEnvelopesRequest,
 	type ReconcileActionRequest,
@@ -566,6 +569,21 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: { requestId },
 					}),
 					ledgerChangeUndoAnswerSchema,
+				),
+			),
+
+		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.days[":date"].order.$post({
+						param: { date: request.day },
+						json: {
+							expected: [...request.expected],
+							...(request.order === undefined ? {} : { order: [...request.order] }),
+							requestId: request.requestId,
+						},
+					}),
+					ledgerReorderAnswerSchema,
 				),
 			),
 

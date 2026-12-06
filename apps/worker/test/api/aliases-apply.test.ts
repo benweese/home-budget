@@ -605,4 +605,30 @@ describe("the cap and Apply the rest", () => {
 		expect(second).toMatchObject({ kind: "saved", applied: { applied: 5, skipped: 0, rest: 0 } });
 		expect(await count("SELECT id FROM entries WHERE merchant = 'Capped Crypt'")).toBe(205);
 	});
+
+	test("the 200 is cut first, then a changed entry is dropped: it is skipped, and nobody the admin was not shown slips in behind it", async () => {
+		const total = 205;
+		for (let i = 0; i < total; i += 1) {
+			const day = String(1 + (i % 28)).padStart(2, "0");
+			await bankEntry(`wd-${String(i).padStart(3, "0")}`, `WINDOWED CRYPT ${String(i)}`, {
+				date: `2026-09-${day}`,
+				amount: -500,
+			});
+		}
+		const body = { match: "Windowed Crypt", merchant: "Windowed Crypt", cardPayment: false, notes: "" };
+		const asked = await previewOf(body);
+		if (asked.kind !== "preview") throw new Error("no preview");
+		expect([asked.count, asked.total, asked.rest]).toEqual([200, 205, 5]);
+		// One of the newest 200 is changed by someone after the question was asked (wd-027 is on the newest day).
+		await sql("UPDATE entries SET updated_at = '2026-12-03T15:00:05.000Z' WHERE id = 'wd-027'");
+		const result = await saveOf({ ...body, apply: { asOf: asked.asOf, count: 200 } });
+		if (result.kind !== "saved") throw new Error("not saved");
+		// 199 applied, 1 skipped, and the 5 that were never shown still wait (not 4: the 201st is not pulled in).
+		expect(result.applied).toMatchObject({ applied: 199, skipped: 1, rest: 5 });
+		expect(await count("SELECT id FROM entries WHERE merchant = 'Windowed Crypt'")).toBe(199);
+		expect((await entryRow("wd-027"))?.merchant).toBeNull();
+		expect(await count("SELECT id FROM entries WHERE note LIKE 'WINDOWED CRYPT%' AND merchant IS NULL")).toBe(
+			6,
+		);
+	});
 });

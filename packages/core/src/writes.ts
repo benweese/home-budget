@@ -17,6 +17,7 @@ import {
 } from "./entries.ts";
 import { matchLine, movementName } from "./matching.ts";
 import { placementDates } from "./placement.ts";
+import { stripNoteTags } from "./tags.ts";
 import type { BankItem, MatchContext, ReconcileMatch, ReconcileWindow, RecordEntry } from "./reconcile.ts";
 
 /** An entry as reconcile sees it: its id and note, and its status fields. */
@@ -66,9 +67,10 @@ export function reconcileNote(bank: BankItem, ctx: MatchContext): string {
 	);
 	if (transfer) return transfer.kind === "set-aside" ? "Mortgage set-aside" : movementName(transfer.movement);
 	const read = matchLine(bank.description, bank.amountCents, ctx.aliases, ctx.movements, ctx.words);
-	// A Match typed as a tag (`#cousin`) would read back as an empty note, so the kind's own name stands in.
+	// A Match that is only tags (`#cousin`) would read back as an empty note, so the kind's own name stands in. A Match with
+	// words as well (`venmo #cousin`) is written as typed: its words keep the note readable and the tag still counts.
 	if (read.kind === "movement")
-		return read.row.match.includes("#") ? movementName(read.movement) : read.row.match;
+		return stripNoteTags(read.row.match).trim() === "" ? movementName(read.movement) : read.row.match;
 	return read.merchant;
 }
 

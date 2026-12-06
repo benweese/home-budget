@@ -33,7 +33,7 @@ Seventeen tables, grouped by what they are for.
 
 Settings include the time zone, the cushion, the mortgage set-aside, the reconcile mode (`live`, `dry-run` or `off`),
 the optional spending limit for Add it, and the admin's phone number. The phone number is never sent as a field of its own:
-it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0007 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
+it appears only inside the ready-made text-message link (and, for the Admin, in Settings). The Settings editor ([docs](./settings-page)) changes a setting by **adding a row** from today or a later day (`PUT /api/settings/:key`, Admin only), never by editing an old one; only a change that has not started yet can be edited or taken back (that row is first kept in the activity log, and migration 0009 is why the database allows that one delete), and an optional setting is turned off with a blank row. Its page and answers only ever show the phone number masked.
 
 ### A person's own details (Account page)
 
@@ -70,16 +70,16 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### The plan and the ledger
 
-| Table                     | What it holds                                                                                                                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                                            |
-| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                                          |
-| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                                                       |
-| `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                                        |
-| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did, and who ticked Private. |
-| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                                                     |
-| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                                          |
-| `ledger_work`             | The Lynx Ledger's short-lived working rows: the answer a request got (so a retry writes once) and the copy an Undo needs. Wiped after 30 minutes.                                  |
+| Table                     | What it holds                                                                                                                                                                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recurring`               | Bills, paychecks and transfers with their schedule (weekly, monthly or yearly) and a start and end day.                                                                                                                                                           |
+| `envelopes`               | Budget and fund envelopes: weekly or a custom date range, private or not, closed or open.                                                                                                                                                                         |
+| `envelope_weekly_amounts` | A weekly envelope's amount from a period's first day. A change is a new row.                                                                                                                                                                                      |
+| `envelope_moves`          | Money moved from one envelope to another inside one period.                                                                                                                                                                                                       |
+| `entries`                 | One amount on one day: Planned, Charged, Pending or Posted, typed in or from the bank, with a note. It also keeps the day the bank posted it, once it did, who ticked Private, and where the household put it among its day's lines (`sort_order`, display only). |
+| `entry_parts`             | The envelopes an entry is split across (one row for a plain charge, two or three for a split).                                                                                                                                                                    |
+| `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                                                                                                                         |
+| `ledger_work`             | The Lynx Ledger's short-lived working rows: the answer a request got (so a retry writes once) and the copy an Undo needs. Wiped after 30 minutes.                                                                                                                 |
 
 - `recurring.subkind` (migration 0014) names the Subscription and Other kinds. The `kind` column's CHECK can't take a new value without rebuilding the table, so a subscription is stored as `kind = 'fixed'` and Other as `kind = 'transfer'`, each with `subkind` set (the CHECK allows no other pairing); null = the kind column says it all. `db/map.ts` (`kindColumns`, `kindFromColumns`) is the only place that knows.
 
@@ -103,7 +103,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### What is computed, never stored
 
-- **Locks.** An entry stores whether reconcile confirmed it, and `entries.unlocked` (migration 0016, 0 or 1, only with Posted and not confirmed): the one mark an admin's unlock leaves (MR-140). A Posted, confirmed entry is locked; a day locks from
+- **Locks.** An entry stores whether reconcile confirmed it, and `entries.unlocked` (migration 0018, 0 or 1, only with Posted and not confirmed): the one mark an admin's unlock leaves (MR-140). A Posted, confirmed entry is locked; a day locks from
   its entries and the bank's balance. Both are worked out when asked. Reconcile clears `unlocked` on every update of the entry it matches.
 - **The bank's posted day.** An entry's day is where it sits (a weekend's posts spread over the closed days, an older entry typed on another day). `entries.posted_on` keeps the day the bank itself posted it, set by reconcile when it adds or posts an entry, and
   `GET /api/entries` sends it as `postedOn` (null until then, and for entries written before it was kept). It is a fact for words only: it changes no balance, lock or placement.
@@ -255,12 +255,11 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 
 ## Not built yet
 
-- The scheduled bank pull and reconcile run. There is no scheduled handler and no bank client in the Worker: the runs, pulls
-  and job-health row on this page's tables are seeded rows only.
-- Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
-- Writes for cards, money movements, unlocking a whole day and weekly amounts: Admin only, and an
-  Admin gets "not implemented" for now. (Unlocking and locking again one entry is built: MR-140. Settings, recurring items and aliases have real writes; SimpleFIN's token and disconnect are real; its "test the connection" route and
-  the bank pulls themselves are not built.)
+- Three Admin-only routes still answer "not implemented" (a 501 after the Admin check): unlocking a day, a weekly
+  envelope's amounts and SimpleFIN's "test the connection". (Unlocking and locking again one entry is built: MR-140.)
+  Everything else the admin pages do (Settings, recurring items, aliases, cards, money movements, SimpleFIN's token and
+  disconnect) is a real write. The scheduled bank pull and reconcile are built ([Hourly jobs](./hourly-jobs)) and have only
+  talked to a fake bank in tests. Sign-in is real (see the [threat model](./security/threat-model)).
 - The list of tag spellings is edited as a Settings row in the Settings editor, as a list the app can read; it has no editor of its own.
 - Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The
   write is one atomic batch, but the check and the write are two steps.

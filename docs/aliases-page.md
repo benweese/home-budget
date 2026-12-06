@@ -107,13 +107,17 @@ person's edit after the entry was created, other than an apply, holds the envelo
 - One apply is one batch of up to about 600 statements (200 entries, up to three each). That is within the Worker's own limits
   and tested with 205 entries, but not measured against production D1; lower the cap if it ever times out.
 - "Changed meanwhile" means `updated_at` is later than the moment of the question, to the millisecond.
+- The answer applies the newest N entries the question showed (never more than 200), and only then drops the ones changed
+  meanwhile, which are counted as skipped. So an entry the admin was never shown is not pulled in behind a changed one. If an
+  entry stops qualifying between the question and the save (for example the bank locks it), the entries behind it move up into
+  the window: they qualified when the question was asked too, and nothing changed on them since.
 
 ## Where the recent lines come from
 
 "Recent lines" are what the page compares an alias against (how many a Match wins, what a new Match would catch). The Worker
 never stores the bank's raw text, so it builds them from the **notes of the entries that came from the bank in the last 90
 days** (newest first, at most 200, with the `#tags` taken out). A note is the bank's words as reconcile kept them, which is what
-an alias was matched on. A line that belongs to another person's private envelope is left out of the page's data, not masked.
+an alias was matched on. A line that belongs to another person's private envelope, or that another person ticked **Private**, is left out of the page's data, not masked (the admin never sees what it was).
 
 ## What the server does with a save
 

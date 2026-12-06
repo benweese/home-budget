@@ -5,6 +5,8 @@ import { Icon } from "./Icon.tsx";
 
 export interface DateFieldProps {
 	label: string;
+	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
+	id?: string;
 	/** `YYYY-MM-DD`, or "" for no day yet. */
 	value: string;
 	onInput: (value: string) => void;
@@ -24,6 +26,7 @@ export interface DateFieldProps {
 /** A native date field: the platform's own day picker (a wheel on iPhone), with a visible label. */
 export function DateField({
 	label,
+	id: idProp,
 	value,
 	onInput,
 	min,
@@ -33,7 +36,8 @@ export function DateField({
 	error,
 	inputRef,
 }: DateFieldProps) {
-	const id = useId();
+	const made = useId();
+	const id = idProp ?? made;
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
 	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;

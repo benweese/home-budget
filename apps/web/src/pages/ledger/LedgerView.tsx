@@ -1,5 +1,7 @@
 import {
 	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_HINT_REORDERING,
+	LEDGER_ORDER_WORDS,
 	type IsoDate,
 	type LedgerAddForm,
 	type LedgerEditForm,
@@ -10,6 +12,7 @@ import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { DragState } from "../../move/drag-move.ts";
 import { Banner } from "../../components/Banner.tsx";
+import { Button } from "../../components/Button.tsx";
 import { AddTransaction, type AddTransactionActions, type AddTransactionUi } from "./AddTransaction.tsx";
 import { DayColumn } from "./DayColumn.tsx";
 import { EditTransaction, type EditTransactionActions, type EditTransactionUi } from "./EditTransaction.tsx";
@@ -36,6 +39,11 @@ export interface LedgerUi {
 	readonly moveOff?: boolean | undefined;
 	/** The admin's Find and fix panel is open. */
 	readonly findOpen?: boolean | undefined;
+	/** The days' lines are being put in order: each shows its bar. */
+	readonly reordering?: boolean | undefined;
+	/** After a move by button or key: where focus goes back to (a new `seq` each time, so it moves again). */
+	readonly reorderFocus?:
+		{ readonly entryId: string; readonly target: "up" | "down" | "entry"; readonly seq: number } | undefined;
 }
 
 export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
@@ -58,11 +66,22 @@ export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	 * there is no button; a Member never gets one, whatever is passed.
 	 */
 	readonly find?: LedgerFindActions | undefined;
+	/** Puts the lines of a day in order: drag by a handle, Move up and Move down, or Shift and the up or down arrow. */
+	readonly reorder?: LedgerReorderActions | undefined;
 }
 
 export interface LedgerFindActions {
 	readonly toggle: () => void;
 	readonly panel: (close: () => void) => ComponentChildren;
+}
+
+/** Putting the lines of a day in order (MR-155). Without it the page has no "Reorder lines". */
+export interface LedgerReorderActions {
+	readonly drag: DragState;
+	readonly toggle: () => void;
+	readonly step: (entryId: string, step: -1 | 1, target: "up" | "down" | "entry") => void;
+	readonly onto: (entryId: string, ontoId: string) => void;
+	readonly reset: (dayKey: IsoDate) => void;
 }
 
 export interface LedgerMoveActions {
@@ -79,6 +98,18 @@ export interface LedgerViewProps {
 	adminName: string;
 	ui: LedgerUi;
 	actions: LedgerActions;
+}
+
+/** "Reorder lines" / "Done reordering", and the hint under it while it is on. */
+export function ReorderSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+	return (
+		<div class="ledger-reorder">
+			<Button variant="secondary" onPress={onToggle}>
+				{on ? LEDGER_ORDER_WORDS.done : LEDGER_ORDER_WORDS.open}
+			</Button>
+			{on && <p class="ledger-move-hint">{LEDGER_ORDER_WORDS.hint}</p>}
+		</div>
+	);
 }
 
 /**
@@ -107,6 +138,19 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 		const shown = entry !== null && entry !== undefined && entry.getClientRects().length > 0;
 		(focus.target === "entry" && shown ? entry : status)?.focus();
 	}, [focus]);
+	// After a move by button or key the line has moved in the page: focus goes back to the button pressed (or the line itself).
+	const reorderFocus = ui.reorderFocus;
+	useLayoutEffect(() => {
+		if (reorderFocus === undefined) return;
+		const id = CSS.escape(reorderFocus.entryId);
+		const target =
+			reorderFocus.target === "entry"
+				? root.current?.querySelector<HTMLElement>(`[data-entry-id="${id}"]`)
+				: [...(root.current?.querySelectorAll<HTMLElement>(`[data-reorder-bar="${id}"] button`) ?? [])].at(
+						reorderFocus.target === "up" ? 0 : 1,
+					);
+		target?.focus();
+	}, [reorderFocus]);
 	return (
 		<div ref={root} class="ledger-ready">
 			{view.banner !== undefined && (
@@ -165,7 +209,14 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 				onType={actions.typePick}
 				pickError={ui.pickError}
 			/>
-			{actions.move !== undefined && <p class="ledger-move-hint">{LEDGER_MOVE_HINT}</p>}
+			{actions.move !== undefined && (
+				<p class="ledger-move-hint">
+					{ui.reordering === true ? LEDGER_MOVE_HINT_REORDERING : LEDGER_MOVE_HINT}
+				</p>
+			)}
+			{actions.reorder !== undefined && (
+				<ReorderSwitch on={ui.reordering === true} onToggle={actions.reorder.toggle} />
+			)}
 			<div class="ledger-days">
 				{view.columns.map((day) => (
 					<DayColumn
@@ -180,9 +231,19 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 								? undefined
 								: {
 										drag: actions.move.drag,
-										off: ui.moveOff === true,
+										off: ui.moveOff === true || ui.reordering === true,
 										onStep: actions.move.step,
 										onDrop: actions.move.drop,
+									}
+						}
+						reorder={
+							actions.reorder === undefined || ui.reordering !== true
+								? undefined
+								: {
+										drag: actions.reorder.drag,
+										onStep: actions.reorder.step,
+										onOnto: actions.reorder.onto,
+										onReset: actions.reorder.reset,
 									}
 						}
 					/>

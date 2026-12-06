@@ -212,11 +212,14 @@ export {
 	reserveHoldDay,
 	reserveOpenThrough,
 	spendDay,
+	entryEffect,
 	resolveSplit,
 	shouldAutoClose,
 	type Cadence,
 	type Envelope,
 	type EntriesByDate,
+	type EntryEffect,
+	type EntryEffectKind,
 	type EnvelopeEntry,
 	type EnvelopeKind,
 	type EnvelopeMove,
@@ -226,6 +229,17 @@ export {
 	type FundFigures,
 	type WeeklyAmount,
 } from "./envelopes.ts";
+export {
+	ENVELOPE_NOT_FOUND_WORDS,
+	MINUS,
+	envelopeCharges,
+	moneyWithSign,
+	type EnvelopeChargeFigure,
+	type EnvelopeChargeLine,
+	type EnvelopeCharges,
+	type EnvelopeChargesReady,
+	type EnvelopeChargesWeek,
+} from "./envelope-charges.ts";
 export {
 	blankFundMoneyForm,
 	FUND_DEFAULT_NOTE,
@@ -428,6 +442,7 @@ export {
 	type ChartBand,
 	type ChartPayday,
 	type ChartPoint,
+	type ChartStat,
 	type DashboardHome,
 	type DashboardNumbers,
 	type DashboardSnapshot,
@@ -739,6 +754,16 @@ export {
 	type RecurringStatus,
 } from "./recurring-page.ts";
 export {
+	RECURRING_GROUP_ORDER,
+	inWords,
+	monthlyCentsOf,
+	recurringSummary,
+	type RecurringGroupId,
+	type RecurringGroupSummary,
+	type RecurringItemSummary,
+	type RecurringSummary,
+} from "./recurring-summary.ts";
+export {
 	ALLOWANCE,
 	MOVEMENT_CATCH_LIST_LIMIT,
 	MOVEMENT_FORM_FIELDS,
@@ -996,6 +1021,7 @@ export {
 	ledgerCanMove,
 	ledgerMoveCheck,
 	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_HINT_REORDERING,
 	LEDGER_MOVE_SHORTCUTS,
 	NOT_MOVED,
 	type LedgerMoveRequest,
@@ -1058,3 +1084,20 @@ export {
 	type SearchFormText,
 	type SearchPage,
 } from "./ledger-search.ts";
+export { LEDGER_ORDER_MAX_LINES, orderWithin } from "./ledger-order.ts";
+export {
+	ledgerCanReorder,
+	ledgerLinePlace,
+	ledgerOrderOnto,
+	ledgerOrderStep,
+	ledgerReorderCheck,
+	ledgerWithPlaces,
+	withSortOrder,
+	LEDGER_ORDER_WORDS,
+	LEDGER_REORDER_SHORTCUTS,
+	LEDGER_REORDERED,
+	type LedgerOrderMove,
+	type LedgerReorderPlan,
+	type LedgerReorderRequest,
+	type LedgerReorderResult,
+} from "./ledger-reorder.ts";

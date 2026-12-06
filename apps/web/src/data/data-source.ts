@@ -69,6 +69,7 @@ import type {
 	MovementRemoveResult,
 	MovementSaveBody,
 	MovementSaveResult,
+	LedgerReorderAnswer,
 	PartnerAddAnswer,
 	RecurringEndResult,
 	RecurringRemoveResult,
@@ -221,6 +222,23 @@ export interface BulkUndoRequest {
 	readonly batchId: string;
 }
 
+/**
+ * Put one Ledger day's lines in order (MR-155). `expected` is the day's lines as the page drew them (core's `LedgerDay.order.ids`),
+ * `order` the same lines in the new order; no `order` puts the day back in the usual order. `requestId` makes a retry write once.
+ */
+export interface ReorderDayRequest {
+	readonly day: string;
+	readonly expected: readonly string[];
+	readonly order?: readonly string[] | undefined;
+	readonly requestId: string;
+}
+
+/**
+ * What a reorder answers: saved, or a refusal in words that isn't an error (nothing to do, the day changed since the page drew
+ * it, a line that has to stay put). A failed save is a {@link DataSourceError}.
+ */
+export type ReorderDayResult = LedgerReorderAnswer;
+
 /** What {@link DataSource.undoTransaction} says when it worked: the Lynx Ledger deletes the transaction for good, no copy kept. */
 export { LEDGER_UNDONE_MESSAGE };
 
@@ -298,6 +316,12 @@ export interface DataSource {
 	 * `requestId` of the press so a retry of it writes once.
 	 */
 	undoLedgerChange(undoId: string, requestId: string): Promise<LedgerChangeUndoResult>;
+	/**
+	 * Puts one day's lines on the Lynx Ledger in the household's order (core's `ledgerReorderCheck` checks it on the source's own
+	 * numbers; display only, the same order for everyone, no balance changes). A day that changed since the page drew it comes back
+	 * `stale`. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	reorderLedgerDay(request: ReorderDayRequest): Promise<ReorderDayResult>;
 	/**
 	 * Add a charge: writes the entry as the person adding it, with no spend check and no pull (core's
 	 * `dashboardAddCharge`). A request that isn't good writes nothing and comes back as problems.

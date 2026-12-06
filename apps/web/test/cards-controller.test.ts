@@ -13,10 +13,11 @@ const counter = () => {
 };
 
 async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
-	const source = wrap(createMockDataSource({ as: "admin", ...options }));
+	const mock = createMockDataSource({ as: "admin", ...options });
+	const source = wrap(mock);
 	const ctrl = createCardsController(source, counter());
 	await ctrl.start();
-	return { ctrl, source };
+	return { ctrl, source, mock };
 }
 type Ctrl = Awaited<ReturnType<typeof ready>>["ctrl"];
 
@@ -563,7 +564,7 @@ describe("removing", () => {
 	});
 
 	it("Yes archives the row: it leaves the list, the status box says so, and an open form for it closes", async () => {
-		const { ctrl, source } = await ready();
+		const { ctrl, mock } = await ready();
 		ctrl.openEdit("card-3");
 		await ctrl.remove("card-3");
 		expect(ids(ctrl)).not.toContain("card-3");
@@ -575,9 +576,7 @@ describe("removing", () => {
 		});
 		expect(ctrl.focusTarget.value.id).toBe("status");
 		expect(ctrl.removing.value).toBeUndefined();
-		expect((source as ReturnType<typeof createMockDataSource>).archivedCards().map((c) => c.id)).toEqual([
-			"card-3",
-		]);
+		expect(mock.archivedCards().map((c) => c.id)).toEqual(["card-3"]);
 	});
 
 	it("a changed row is stale and a missing one gone: the notice has the server's words", async () => {

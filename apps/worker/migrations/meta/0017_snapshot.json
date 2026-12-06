@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "af7b0db1-9466-4acf-9544-7f4c2e888c3e",
+  "id": "fd420d24-06b5-485c-8d56-44aeb5978e25",
   "prevId": "6f1576e1-7aaf-418a-9c9c-d210705726d7",
   "tables": {
     "accounts": {
@@ -610,13 +610,12 @@
           "autoincrement": false,
           "default": false
         },
-        "unlocked": {
-          "name": "unlocked",
+        "sort_order": {
+          "name": "sort_order",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
+          "notNull": false,
+          "autoincrement": false
         },
         "created_at": {
           "name": "created_at",
@@ -739,10 +738,6 @@
           "name": "entries_confirmed",
           "value": "\"entries\".\"confirmed\" IN (0, 1) AND (\"entries\".\"confirmed\" = 0 OR \"entries\".\"status\" = 'posted')"
         },
-        "entries_unlocked": {
-          "name": "entries_unlocked",
-          "value": "\"entries\".\"unlocked\" IN (0, 1) AND (\"entries\".\"unlocked\" = 0 OR (\"entries\".\"status\" = 'posted' AND \"entries\".\"confirmed\" = 0))"
-        },
         "entries_owner": {
           "name": "entries_owner",
           "value": "length(\"entries\".\"owner\") > 0"
@@ -758,6 +753,10 @@
         "entries_timestamps": {
           "name": "entries_timestamps",
           "value": "(\"entries\".\"created_at\" IS NULL OR (substr(\"entries\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"created_at\", 1, 10)) IS substr(\"entries\".\"created_at\", 1, 10)\n\t\tAND substr(\"entries\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"created_at\", 12, 8)) IS substr(\"entries\".\"created_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"created_at\") = 20 AND substr(\"entries\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"created_at\", 20, 1) = '.' AND substr(\"entries\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"created_at\", 21, length(\"entries\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"updated_at\" IS NULL OR (substr(\"entries\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"updated_at\", 1, 10)) IS substr(\"entries\".\"updated_at\", 1, 10)\n\t\tAND substr(\"entries\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"updated_at\", 12, 8)) IS substr(\"entries\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"updated_at\") = 20 AND substr(\"entries\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"updated_at\", 20, 1) = '.' AND substr(\"entries\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"updated_at\", 21, length(\"entries\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"archived_at\" IS NULL OR (substr(\"entries\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"archived_at\", 1, 10)) IS substr(\"entries\".\"archived_at\", 1, 10)\n\t\tAND substr(\"entries\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"archived_at\", 12, 8)) IS substr(\"entries\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"archived_at\") = 20 AND substr(\"entries\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"archived_at\", 20, 1) = '.' AND substr(\"entries\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"archived_at\", 21, length(\"entries\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "entries_sort_order": {
+          "name": "entries_sort_order",
+          "value": "\"entries\".\"sort_order\" IS NULL OR (typeof(\"entries\".\"sort_order\") = 'integer' AND \"entries\".\"sort_order\" >= 0 AND \"entries\".\"sort_order\" < 1000)"
         }
       }
     },

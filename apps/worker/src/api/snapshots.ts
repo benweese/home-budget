@@ -259,6 +259,7 @@ export function ledgerSnapshotOf(input: SnapshotInput, options: SnapshotOptions 
 		...(e.unlocked === true ? { unlocked: true } : {}),
 		...(e.movementKind === undefined ? {} : { movement: true }),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
+		...(e.sortOrder === undefined ? {} : { sortOrder: e.sortOrder }),
 	}));
 	return { ...dashboardSnapshotOf(input, options), entryFacts: facts };
 }

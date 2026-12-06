@@ -78,7 +78,14 @@ export type BankFetch =
 			/** Lines or fields skipped because they weren't usable (counted, never named). */
 			readonly skipped: number;
 	  }
-	| { readonly ok: false; readonly reason: BankFailure };
+	| {
+			readonly ok: false;
+			readonly reason: BankFailure;
+			/** A short plain addition for the failure's sentence (a status number, a host name), never the address or credentials. */
+			readonly detail?: string;
+			/** Set when asking again may help: a redirect or a server error from the bridge. */
+			readonly retry?: true;
+	  };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reading the answer
@@ -261,6 +268,29 @@ const timedOut = (error: unknown): boolean =>
 
 const realFetch: Fetch = (input, init) => fetch(input, init);
 
+/** How long to wait before the one second try of a window that got a redirect or a server error. */
+const RETRY_PAUSE_MS = 4_000;
+
+/**
+ * What a redirect said, kept short and safe: the status number and, when it is a plain host name, where it pointed. Never the
+ * path, the query or any credentials in the `Location` header (only the host is read, and only if it is a plain name).
+ */
+export function describeRedirect(status: number, location: string | null): string {
+	const bare = `HTTP ${String(status)}`;
+	if (location === null) return bare;
+	// No scheme and no `//` start: the answer points inside the same host.
+	if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(location.trim())) return `${bare}, to the same host`;
+	let host: string;
+	try {
+		host = new URL(location).hostname;
+	} catch {
+		return bare;
+	}
+	// A plain host name only: no address numbers (an IP says where a private bridge lives), nothing long or odd.
+	const plain = host.length > 0 && host.length <= 62 && /^[a-z0-9.-]+$/i.test(host) && /[a-z]/i.test(host);
+	return plain ? `${bare}, to ${host}` : bare;
+}
+
 async function fetchWindow(
 	access: AccessParts,
 	win: { from: IsoDate; to: IsoDate },
@@ -287,8 +317,20 @@ async function fetchWindow(
 	}
 	if (response.status === 403) return { ok: false, reason: "revoked" };
 	if (response.status === 402) return { ok: false, reason: "payment-required" };
-	if (response.status >= 300 && response.status < 400) return { ok: false, reason: "redirected" };
-	if (response.status !== 200) return { ok: false, reason: "bridge-error" };
+	if (response.status >= 300 && response.status < 400)
+		return {
+			ok: false,
+			reason: "redirected",
+			detail: describeRedirect(response.status, response.headers.get("Location")),
+			retry: true,
+		};
+	if (response.status !== 200)
+		return {
+			ok: false,
+			reason: "bridge-error",
+			detail: `HTTP ${String(response.status)}`,
+			...(response.status >= 500 ? { retry: true as const } : {}),
+		};
 	let text: string | undefined;
 	try {
 		text = await boundedText(response);
@@ -349,17 +391,29 @@ export async function fetchBank(
 	access: AccessParts,
 	range: { from: IsoDate; to: IsoDate },
 	timeZone: string,
-	options: { readonly balancesOnly?: boolean; readonly send?: Fetch } = {},
+	options: {
+		readonly balancesOnly?: boolean;
+		readonly send?: Fetch;
+		/** The wait before the second try (tests pass a no-op). */
+		readonly pause?: (ms: number) => Promise<void>;
+	} = {},
 ): Promise<BankFetch> {
 	const parts: Extract<BankFetch, { ok: true }>[] = [];
+	const pause = options.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	// One retry for the whole fetch, not one per window: after a long outage a pull has several windows, and a bridge that
+	// keeps stumbling shouldn't add a pause and a second try to each of them.
+	let retried = false;
 	for (const win of windows(range.from, range.to)) {
-		const one = await fetchWindow(
-			access,
-			win,
-			timeZone,
-			options.balancesOnly === true,
-			options.send ?? realFetch,
-		);
+		const ask = () =>
+			fetchWindow(access, win, timeZone, options.balancesOnly === true, options.send ?? realFetch);
+		let one = await ask();
+		// A redirect or a server error from the bridge is usually a passing hiccup (the next pull is hours away), so ask once more.
+		// A read is safe to repeat. A refusal (403, 402), a timeout or a bad answer is not retried.
+		if (!one.ok && one.retry === true && !retried) {
+			retried = true;
+			await pause(RETRY_PAUSE_MS);
+			one = await ask();
+		}
 		if (!one.ok) return one;
 		parts.push(one);
 	}
