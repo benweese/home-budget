@@ -259,16 +259,166 @@ describe("fetchBank", () => {
 	test.each([
 		[403, "revoked"],
 		[402, "payment-required"],
-		[300, "redirected"],
-		[302, "redirected"],
-		[399, "redirected"],
-		[500, "bridge-error"],
-		[404, "bridge-error"],
 	])("status %i is %s", async (status, reason) => {
 		const r = await fetchBank(access, { from: d("2026-12-01"), to: d("2026-12-01") }, ZONE, {
 			send: () => Promise.resolve(new Response("x", { status })),
 		});
 		expect(r).toEqual({ ok: false, reason });
+	});
+
+	test.each([
+		[300, "redirected", "HTTP 300", { retry: true }],
+		[302, "redirected", "HTTP 302", { retry: true }],
+		[399, "redirected", "HTTP 399", { retry: true }],
+		[500, "bridge-error", "HTTP 500", { retry: true }],
+		[404, "bridge-error", "HTTP 404", {}],
+	])("status %i is %s, with its number kept", async (status, reason, detail, retry) => {
+		const r = await fetchBank(access, { from: d("2026-12-01"), to: d("2026-12-01") }, ZONE, {
+			send: () => Promise.resolve(new Response("x", { status })),
+			pause: () => Promise.resolve(),
+		});
+		expect(r).toEqual({ ok: false, reason, detail, ...retry });
+	});
+
+	test("a redirect says where it pointed, by host only", async () => {
+		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
+		const to =
+			(location: string): Fetch =>
+			() =>
+				Promise.resolve(new Response("", { status: 302, headers: { Location: location } }));
+		const pause = () => Promise.resolve();
+		expect(
+			await fetchBank(access, range, ZONE, {
+				send: to("https://user9:pw9@other.example.net/login?token=abc#frag"),
+				pause,
+			}),
+		).toEqual({ ok: false, reason: "redirected", detail: "HTTP 302, to other.example.net", retry: true });
+		expect(await fetchBank(access, range, ZONE, { send: to("/simplefin/accounts?x=1"), pause })).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302, to the same host",
+			retry: true,
+		});
+		// Not a plain host name: only the number is kept.
+		expect(await fetchBank(access, range, ZONE, { send: to("http://[::1]/x"), pause })).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302",
+			retry: true,
+		});
+		expect(
+			await fetchBank(access, range, ZONE, { send: to(`https://${"a".repeat(80)}.example.net/`), pause }),
+		).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302",
+			retry: true,
+		});
+		for (const location of ["https://192.0.2.7/x", "https://[2001:db8::1]/x", "https://0x7f.1/x"]) {
+			expect(await fetchBank(access, range, ZONE, { send: to(location), pause })).toEqual({
+				ok: false,
+				reason: "redirected",
+				detail: "HTTP 302",
+				retry: true,
+			});
+		}
+		expect(await fetchBank(access, range, ZONE, { send: to("https://same.invalid/x"), pause })).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302, to same.invalid",
+			retry: true,
+		});
+		expect(await fetchBank(access, range, ZONE, { send: to("http://"), pause })).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302",
+			retry: true,
+		});
+	});
+
+	test("a redirect or a server error is asked again once, after a pause, and a good answer then wins", async () => {
+		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
+		for (const status of [302, 503]) {
+			let calls = 0;
+			const pauses: number[] = [];
+			const r = await fetchBank(access, range, ZONE, {
+				send: () => {
+					calls++;
+					return Promise.resolve(calls === 1 ? new Response("", { status }) : ok({ accounts: [] }));
+				},
+				pause: (ms) => {
+					pauses.push(ms);
+					return Promise.resolve();
+				},
+			});
+			expect(r).toMatchObject({ ok: true });
+			expect(calls).toBe(2);
+			expect(pauses).toEqual([4000]);
+		}
+	});
+
+	test("a retry that ends differently reports the second answer, and a server error twice keeps its number", async () => {
+		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
+		const pause = () => Promise.resolve();
+		const seq = (...statuses: number[]): Fetch => {
+			let at = 0;
+			return () => Promise.resolve(new Response("", { status: statuses[at++] ?? 200 }));
+		};
+		expect(await fetchBank(access, range, ZONE, { send: seq(302, 403), pause })).toEqual({
+			ok: false,
+			reason: "revoked",
+		});
+		expect(await fetchBank(access, range, ZONE, { send: seq(503, 502), pause })).toEqual({
+			ok: false,
+			reason: "bridge-error",
+			detail: "HTTP 502",
+			retry: true,
+		});
+	});
+
+	test("a pull of several windows gets one retry in all, not one per window", async () => {
+		const range = { from: d("2026-01-01"), to: d("2026-06-01") };
+		const answers: (number | "ok")[] = [302, "ok", 302];
+		let calls = 0;
+		const pauses: number[] = [];
+		const r = await fetchBank(access, range, ZONE, {
+			send: () => {
+				const next = answers[calls++] ?? 302;
+				return Promise.resolve(next === "ok" ? ok({ accounts: [] }) : new Response("", { status: next }));
+			},
+			pause: (ms) => {
+				pauses.push(ms);
+				return Promise.resolve();
+			},
+		});
+		// Window 1: 302, retry ok. Window 2: 302 and no second retry, so it fails at once.
+		expect(r).toEqual({ ok: false, reason: "redirected", detail: "HTTP 302", retry: true });
+		expect(calls).toBe(3);
+		expect(pauses).toEqual([4000]);
+	});
+
+	test("a second redirect fails, and a refusal, a missing page and a timeout are never asked again", async () => {
+		const range = { from: d("2026-12-01"), to: d("2026-12-01") };
+		const count = async (make: () => Promise<Response>) => {
+			let calls = 0;
+			const r = await fetchBank(access, range, ZONE, {
+				send: () => {
+					calls++;
+					return make();
+				},
+				pause: () => Promise.resolve(),
+			});
+			return { calls, r };
+		};
+		expect(await count(() => Promise.resolve(new Response("", { status: 302 })))).toEqual({
+			calls: 2,
+			r: { ok: false, reason: "redirected", detail: "HTTP 302", retry: true },
+		});
+		for (const status of [403, 402, 404, 400]) {
+			expect((await count(() => Promise.resolve(new Response("", { status })))).calls).toBe(1);
+		}
+		expect((await count(() => Promise.reject(new DOMException("t", "TimeoutError")))).calls).toBe(1);
+		expect((await count(() => Promise.resolve(new Response("<html>", { status: 200 })))).calls).toBe(1);
 	});
 
 	test("a wait that ran out is a timeout, not an unreachable bridge", async () => {

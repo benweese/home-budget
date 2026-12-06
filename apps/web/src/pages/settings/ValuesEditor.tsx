@@ -1,63 +1,31 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
-import {
-	settingSpec,
-	type SettingConfirm,
-	type SettingFormField,
-	type SettingGroupView,
-	type SettingRowView,
-	type SettingsPageView,
-} from "@home-budget/core";
+import { settingSpec, type SettingRowView, type SettingsPageView } from "@home-budget/core";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
-import { DateField } from "../../components/DateField.tsx";
+import { ListCounts, NoMatch } from "../../components/ListStates.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
-import { SelectField } from "../../components/SelectField.tsx";
+import { SectionIndex } from "../../components/SectionIndex.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { rowDomId, SettingRow, TurnOffRow } from "./SettingRows.tsx";
 import {
-	createValuesController,
-	type ValuesController,
-	type ValuesEditing,
-	type ValuesErrors,
-	type ValuesFocus,
-	type ValuesForm,
-	type ValuesNotice,
-	type ValuesRemoving,
-} from "./values-controller.ts";
-import { VALUES_WORDS as W } from "./values-words.ts";
+	allRows,
+	planSections,
+	rowMatches,
+	RECONCILE_KEY,
+	type SectionId,
+	type SectionPlan,
+} from "./settings-sections.ts";
+import { createValuesController, type ValuesController, type ValuesFocus } from "./values-controller.ts";
+import type { ValuesUi } from "./values-ui.ts";
+import { PAGE_WORDS as P, VALUES_WORDS as W } from "./values-words.ts";
 
-/** What the editor needs besides the rows: what is typed, what is on its way, what to say, and what a press does. */
-export interface ValuesUi {
-	/** A change is open for this key, or none. */
-	readonly editing: ValuesEditing | undefined;
-	readonly form: ValuesForm;
-	readonly errors: ValuesErrors;
-	/** What saving would do, in words, once the form is good; none otherwise. */
-	readonly preview: { readonly summary: string; readonly warnings: readonly string[] } | undefined;
-	readonly saving: boolean;
-	/** The question before going live, while it is showing. */
-	readonly confirming: SettingConfirm | undefined;
-	readonly notice: ValuesNotice | undefined;
-	/** The rows couldn't be read again after a write: what shows may be out of date. */
-	readonly stale: boolean;
-	/** The question before removing a waiting change, while it is showing. */
-	readonly removing: ValuesRemoving | undefined;
-	readonly onChange: (key: string) => void;
-	readonly onTurnOff: (key: string) => void;
-	readonly onEdit: (key: string, day: string) => void;
-	readonly onRemove: (key: string, day: string) => void;
-	readonly onRemoveYes: () => void;
-	readonly onRemoveNo: () => void;
-	readonly onField: (field: SettingFormField, value: string) => void;
-	readonly onSave: () => void;
-	readonly onCancel: () => void;
-	readonly onConfirmYes: () => void;
-	readonly onConfirmNo: () => void;
-	readonly onRefresh: () => void;
-}
+export type { ValuesUi } from "./values-ui.ts";
 
-const NOTICE_TONE: Readonly<Record<ValuesNotice["kind"], BannerTone | undefined>> = {
+const NOTICE_TONE: Readonly<Record<NonNullable<ValuesUi["notice"]>["kind"], BannerTone | undefined>> = {
 	working: undefined,
 	saved: "good",
 	refused: "caution",
@@ -67,7 +35,7 @@ const NOTICE_TONE: Readonly<Record<ValuesNotice["kind"], BannerTone | undefined>
 };
 
 /** What the status box says about the last press. The box exists before its words, so they are announced. */
-function NoticeBanner({ notice }: { notice: ValuesNotice }) {
+function NoticeBanner({ notice }: { notice: NonNullable<ValuesUi["notice"]> }) {
 	const tone = NOTICE_TONE[notice.kind];
 	if (tone === undefined) return <p class="sv-working">{notice.title}</p>;
 	return (
@@ -79,264 +47,41 @@ function NoticeBanner({ notice }: { notice: ValuesNotice }) {
 	);
 }
 
-/** The value field for the key's type: a native select for a fixed list or a person, else a text field. */
-function ValueField({ row, ui }: { row: SettingRowView; ui: ValuesUi }) {
-	const spec = settingSpec(row.key);
-	if (spec === undefined) return null;
-	const error = ui.errors.value;
-	const hint = spec.fieldHint;
-	if (row.type === "choice" || row.type === "person") {
-		const options = [
-			...(ui.form.value === "" ? [{ value: "", label: W.pickOne }] : []),
-			...row.choices.map((c) => ({ value: c.value, label: c.label })),
-		];
-		return (
-			<SelectField
-				label={spec.fieldLabel}
-				hint={hint}
-				value={ui.form.value}
-				options={options}
-				onChange={(value) => {
-					ui.onField("value", value);
-				}}
-				error={error}
-			/>
-		);
-	}
-	const mode =
-		row.type === "cents"
-			? "decimal"
-			: row.type === "count" || row.type === "hour" || row.type === "hours"
-				? "numeric"
-				: row.type === "phone"
-					? "tel"
-					: "text";
-	return (
-		<TextField
-			label={spec.fieldLabel}
-			hint={row.sensitive ? `${hint} ${W.currentHidden}` : hint}
-			value={ui.form.value}
-			onInput={(value) => {
-				ui.onField("value", value);
-			}}
-			inputMode={mode}
-			autoComplete="off"
-			verbatim={row.type === "tags" || row.type === "timezone" || row.type === "phone"}
-			error={error}
-		/>
-	);
+/** The words the search looks for in the bank connection and in disconnecting, which are not settings rows. */
+const CONNECTION_WORDS = "simplefin bank connection connect setup token";
+const DISCONNECT_WORDS = "disconnect the bank simplefin erase connection";
+const connectionMatches = (find: string, words: string): boolean => {
+	const needle = find.trim().toLowerCase();
+	return needle === "" || words.includes(needle) || needle.split(/\s+/).every((part) => words.includes(part));
+};
+
+/** A required setting with no value in force: a banner names it and links to its row, and a search never hides it. */
+const isMissing = (row: SettingRowView): boolean => settingSpec(row.key)?.required === true && !row.inForce;
+
+interface SectionProps {
+	readonly id: string;
+	readonly title: string;
+	readonly intro: string;
+	/** The number after the title, for a section that is only settings. */
+	readonly count: number | undefined;
+	readonly first: boolean;
+	/** Open whatever its own state: a search, a jump, a notice that lands here. */
+	readonly forced: boolean;
+	/** A form or a question of this section's is open: it stays open, so the form can't be hidden under a closed fold. */
+	readonly holdsForm: boolean;
+	readonly children: ComponentChildren;
 }
 
-function Confirm({ confirm, ui }: { confirm: SettingConfirm; ui: ValuesUi }) {
+/** One section: a native fold. The first is open; one that held a form stays open (closing it on Cancel would hide the button focus returns to). */
+function Section({ id, title, intro, count, first, forced, holdsForm, children }: SectionProps) {
+	const [pinned, setPinned] = useState(false);
+	if ((holdsForm || forced) && !pinned) setPinned(true);
 	return (
-		<div class="sv-confirm" role="group" aria-label={W.liveGroup}>
-			<p class="sv-confirm-title">{confirm.title}</p>
-			{confirm.lines.map((line) => (
-				<p key={line}>{line}</p>
-			))}
-			<div class="sv-actions">
-				<Button onPress={ui.onConfirmYes} variant="primary" busy={ui.saving}>
-					{W.yesLive}
-				</Button>
-				<span data-sv-focus="keep">
-					<Button onPress={ui.onConfirmNo} variant="secondary">
-						{W.noLive}
-					</Button>
-				</span>
-			</div>
-		</div>
-	);
-}
-
-function RemoveQuestion({ ask, ui }: { ask: ValuesRemoving; ui: ValuesUi }) {
-	return (
-		<div class="sv-confirm" role="group" aria-label={W.removeGroup}>
-			<p class="sv-confirm-title">{W.removeGroup}</p>
-			<p>{ask.question}</p>
-			<div class="sv-actions">
-				<Button onPress={ui.onRemoveYes} variant="primary" busy={ui.saving}>
-					{W.yesRemove}
-				</Button>
-				<span data-sv-focus="keep">
-					<Button onPress={ui.onRemoveNo} variant="secondary" busy={ui.saving}>
-						{W.noRemove}
-					</Button>
-				</span>
-			</div>
-		</div>
-	);
-}
-
-function ChangeForm({ row, view, ui }: { row: SettingRowView; view: SettingsPageView; ui: ValuesUi }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
-	const mode = ui.editing?.mode ?? "change";
-	const name = row.label.toLowerCase();
-	const heading =
-		mode === "off" ? W.offHeading(name) : mode === "edit" ? W.editHeading(name) : W.formHeading(name);
-	const saveWords = mode === "off" ? W.saveOff : mode === "edit" ? W.saveEdit : W.save;
-	const day = ui.editing?.day;
-	const fixedDay = day === undefined ? undefined : row.scheduled.find((s) => s.day === day)?.fromText;
-	return (
-		<form
-			class="sv-form"
-			aria-labelledby={labelledBy}
-			noValidate
-			onSubmit={(event) => {
-				event.preventDefault();
-				ui.onSave();
-			}}
-		>
-			<h4 id={titleId}>{heading}</h4>
-			{mode !== "off" && (
-				<div data-sv-focus="field:value">
-					<ValueField row={row} ui={ui} />
-				</div>
-			)}
-			{mode === "edit" ? (
-				<p class="sv-muted sv-fixed-day">{W.fixedDay(fixedDay ?? day ?? "")}</p>
-			) : (
-				<div data-sv-focus="field:effectiveFrom">
-					<DateField
-						label={mode === "off" ? W.stopsLabel : W.startsLabel}
-						hint={mode === "off" ? W.stopsHint : W.startsHint}
-						value={ui.form.effectiveFrom}
-						min={view.today}
-						max={view.lastDay}
-						onInput={(value) => {
-							ui.onField("effectiveFrom", value);
-						}}
-						error={ui.errors.effectiveFrom}
-					/>
-				</div>
-			)}
-			{ui.preview !== undefined && ui.confirming === undefined && (
-				<div class="sv-preview">
-					<p class="sv-preview-title">{mode === "off" ? W.previewOffTitle : W.previewTitle}</p>
-					<p>{ui.preview.summary}</p>
-					{ui.preview.warnings.map((warning) => (
-						<p key={warning}>{warning}</p>
-					))}
-				</div>
-			)}
-			{ui.confirming !== undefined && <Confirm confirm={ui.confirming} ui={ui} />}
-			<div class="sv-actions">
-				<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : saveWords}>
-					{ui.saving ? W.saving : saveWords}
-				</Button>
-				<Button onPress={ui.onCancel} variant="secondary" busy={ui.saving}>
-					{W.cancel}
-				</Button>
-			</div>
-		</form>
-	);
-}
-
-function Row({ row, view, ui }: { row: SettingRowView; view: SettingsPageView; ui: ValuesUi }) {
-	const open = ui.editing?.key === row.key;
-	return (
-		<li class="sv-row">
-			<h3 class="sv-row-title">{row.label}</h3>
-			<dl class="sv-facts">
-				<div>
-					<dt>{W.nowTerm}</dt>
-					<dd>
-						<span class="sv-value">{row.currentText}</span>
-						{row.sinceText !== "" && <span class="sv-muted"> {row.sinceText}</span>}
-					</dd>
-				</div>
-				{row.fallbackText !== "" && (
-					<div>
-						<dt class="visually-hidden">{W.notSet}</dt>
-						<dd class="sv-muted">{row.fallbackText}</dd>
-					</div>
-				)}
-				{row.scheduled.length > 0 && (
-					<div>
-						<dt>{W.laterTerm}</dt>
-						<dd>
-							<ul class="sv-plain">
-								{row.scheduled.map((s) => (
-									<li key={s.day} class="sv-waiting">
-										<span>{W.scheduledLine(s.fromText, s.valueText)}</span>
-										{!open && ui.removing?.key !== row.key && (
-											<span class="sv-actions sv-waiting-actions">
-												<span data-sv-focus={`edit:${row.key}@${s.day}`}>
-													<Button
-														onPress={() => {
-															ui.onEdit(row.key, s.day);
-														}}
-														variant="secondary"
-														label={s.editLabel}
-													>
-														{W.edit}
-													</Button>
-												</span>
-												<span data-sv-focus={`remove:${row.key}@${s.day}`}>
-													<Button
-														onPress={() => {
-															ui.onRemove(row.key, s.day);
-														}}
-														variant="secondary"
-														label={s.removeLabel}
-													>
-														{W.remove}
-													</Button>
-												</span>
-											</span>
-										)}
-									</li>
-								))}
-							</ul>
-						</dd>
-					</div>
-				)}
-			</dl>
-			<p class="sv-help">{row.help}</p>
-			<details class="sv-history">
-				<summary>{W.historySummary(row.history.length)}</summary>
-				{row.history.length === 0 ? (
-					<p class="sv-muted">{W.noHistory}</p>
-				) : (
-					<ul class="sv-plain">
-						{row.history.map((h) => (
-							<li key={h.fromText}>{W.historyLine(h.fromText, h.valueText)}</li>
-						))}
-					</ul>
-				)}
-			</details>
-			{ui.removing?.key === row.key && <RemoveQuestion ask={ui.removing} ui={ui} />}
-			{open ? (
-				<ChangeForm row={row} view={view} ui={ui} />
-			) : (
-				<div class="sv-actions">
-					<span data-sv-focus={`change:${row.key}`}>
-						<Button
-							onPress={() => {
-								ui.onChange(row.key);
-							}}
-							variant="secondary"
-							label={W.changeLabel(row.label.toLowerCase())}
-						>
-							{W.change}
-						</Button>
-					</span>
-					{row.canTurnOff && (
-						<span data-sv-focus={`off:${row.key}`}>
-							<Button
-								onPress={() => {
-									ui.onTurnOff(row.key);
-								}}
-								variant="secondary"
-								label={row.turnOffLabel}
-							>
-								{W.turnOff}
-							</Button>
-						</span>
-					)}
-				</div>
-			)}
-		</li>
+		<details class="sv-group" id={id} open={first || pinned ? true : undefined}>
+			<summary>{count === undefined ? title : `${title} (${String(count)})`}</summary>
+			<p class="sv-muted">{intro}</p>
+			{children}
+		</details>
 	);
 }
 
@@ -344,51 +89,216 @@ function RowList({
 	rows,
 	view,
 	ui,
+	idPrefix,
 }: {
 	rows: readonly SettingRowView[];
 	view: SettingsPageView;
 	ui: ValuesUi;
+	idPrefix: string;
 }) {
+	if (rows.length === 0) return null;
 	return (
 		<ul class="sv-list">
 			{rows.map((row) => (
-				<Row key={row.key} row={row} view={view} ui={ui} />
+				<SettingRow key={row.key} row={row} view={view} ui={ui} idPrefix={idPrefix} />
 			))}
 		</ul>
 	);
 }
 
-function Group({ group, view, ui }: { group: SettingGroupView; view: SettingsPageView; ui: ValuesUi }) {
-	// A group that holds the open form stays open, so the form can't be hidden under a closed fold.
-	const holdsForm = group.rows.some((r) => r.key === ui.editing?.key || r.key === ui.removing?.key);
-	// Once a form has opened the fold it stays open: closing it on Cancel would hide the button focus goes back to.
-	const [pinned, setPinned] = useState(false);
-	if (holdsForm && !pinned) setPinned(true);
+/** The bank's own reconcile mode, shown in Bank as a plain summary: it is changed under Risky changes, where going live is asked first. */
+function ReconcilePointer({
+	row,
+	idPrefix,
+	onGo,
+}: {
+	row: SettingRowView;
+	idPrefix: string;
+	onGo: (key: string) => void;
+}) {
 	return (
-		<details class="sv-group" open={holdsForm || pinned ? true : undefined}>
-			<summary>
-				{group.title} ({group.rows.length})
-			</summary>
-			<p class="sv-muted">{group.intro}</p>
-			<RowList rows={group.rows} view={view} ui={ui} />
-		</details>
+		<div class="sv-pointer">
+			<SummaryList
+				items={[
+					{
+						term: P.reconcilePointer,
+						value: (
+							<>
+								<span class="sv-value">{row.currentText}</span>
+								{row.sinceText !== "" && <span class="sv-muted"> {row.sinceText}</span>}
+							</>
+						),
+					},
+				]}
+			/>
+			<p class="sv-muted">
+				{P.reconcileWhere}{" "}
+				<a
+					href={`#${rowDomId(idPrefix, row.key)}`}
+					onClick={(event) => {
+						event.preventDefault();
+						onGo(row.key);
+					}}
+				>
+					{P.reconcileLink}
+				</a>
+			</p>
+		</div>
 	);
 }
 
-function EditorCard({ view, ui }: { view: SettingsPageView; ui: ValuesUi }) {
+interface DrawProps {
+	readonly view: SettingsPageView;
+	readonly ui: ValuesUi;
+	readonly idPrefix: string;
+	readonly find: string;
+	/** The slots the page fills with the SimpleFIN connection (Bank) and Disconnect (Risky changes). */
+	readonly bank: ComponentChildren;
+	readonly risky: ComponentChildren;
+	readonly onGoToRow: (key: string) => void;
+}
+
+/** What each section draws, after the search: the section's settings, and the blocks that aren't settings. */
+function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingRowView) => boolean) {
+	const { view, ui, idPrefix, find, bank, risky } = draw;
+	const rows = plan.rows.filter(visible);
+	if (plan.id === "bank") {
+		const reconcile = allRows(view).find((r) => r.key === RECONCILE_KEY);
+		return (
+			<>
+				{bank !== undefined && connectionMatches(find, CONNECTION_WORDS) && <div class="sv-slot">{bank}</div>}
+				{reconcile !== undefined && visible(reconcile) && (
+					<ReconcilePointer row={reconcile} idPrefix={idPrefix} onGo={draw.onGoToRow} />
+				)}
+				<RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />
+			</>
+		);
+	}
+	if (plan.id === "words") {
+		const bankWords = plan.bankWords.filter(visible);
+		return (
+			<>
+				<RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />
+				{bankWords.length > 0 && (
+					<>
+						<h3 class="sv-block-title">{P.bankWordsTitle}</h3>
+						<p class="sv-muted">{plan.bankIntro}</p>
+						<RowList rows={bankWords} view={view} ui={ui} idPrefix={idPrefix} />
+					</>
+				)}
+			</>
+		);
+	}
+	if (plan.id === "risky") {
+		const canOff = allRows(view).filter((r) => canSwitchOff(r, ui) && visible(r));
+		return (
+			<>
+				{rows.length > 0 && (
+					<>
+						<h3 class="sv-block-title">{P.riskyLiveHeading}</h3>
+						<RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />
+					</>
+				)}
+				{canOff.length > 0 && (
+					<>
+						<h3 class="sv-block-title">{P.riskyOffHeading}</h3>
+						<p class="sv-muted">{P.riskyOffIntro}</p>
+						<ul class="sv-list">
+							{canOff.map((row) => (
+								<TurnOffRow key={row.key} row={row} view={view} ui={ui} idPrefix={idPrefix} />
+							))}
+						</ul>
+					</>
+				)}
+				{risky !== undefined && connectionMatches(find, DISCONNECT_WORDS) && (
+					<>
+						<h3 class="sv-block-title">{P.riskyDisconnectHeading}</h3>
+						<div class="sv-slot">{risky}</div>
+					</>
+				)}
+			</>
+		);
+	}
+	return <RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />;
+}
+
+/** The settings a section draws a form or a question under: its own, and (risky changes) the ones that can be switched off. */
+function shownIn(plan: SectionPlan, view: SettingsPageView, ui: ValuesUi): readonly SettingRowView[] {
+	return [
+		...plan.rows,
+		...plan.bankWords,
+		...(plan.id === "risky" ? allRows(view).filter((r) => canSwitchOff(r, ui)) : []),
+	];
+}
+
+/** A setting the risky section lists to turn off: one that can be, or one whose turn-off form is open. */
+const canSwitchOff = (row: SettingRowView, ui: ValuesUi): boolean =>
+	row.canTurnOff || (ui.editing?.key === row.key && ui.editing.mode === "off");
+
+/** True when the section has something to draw once the search has narrowed it. */
+function hasContent(plan: SectionPlan, draw: DrawProps, visible: (row: SettingRowView) => boolean): boolean {
+	const { view, ui, find, bank, risky } = draw;
+	if (plan.rows.some(visible) || plan.bankWords.some(visible)) return true;
+	if (plan.id === "bank") {
+		const reconcile = allRows(view).find((r) => r.key === RECONCILE_KEY);
+		return (
+			(bank !== undefined && connectionMatches(find, CONNECTION_WORDS)) ||
+			(reconcile !== undefined && visible(reconcile))
+		);
+	}
+	if (plan.id === "risky") {
+		return (
+			(risky !== undefined && connectionMatches(find, DISCONNECT_WORDS)) ||
+			allRows(view).some((r) => canSwitchOff(r, ui) && visible(r))
+		);
+	}
+	return false;
+}
+
+/** The sections a settings plan puts in the page, and the ones that only hold settings show how many. */
+const COUNTED: ReadonlySet<SectionId> = new Set(["money", "jobs", "people", "words", "household"]);
+
+function EditorCard({
+	view,
+	ui,
+	idPrefix,
+	bank,
+	risky,
+	forceOpen,
+	onGoToSection,
+	onGoToRow,
+}: {
+	view: SettingsPageView;
+	ui: ValuesUi;
+	idPrefix: string;
+	bank: ComponentChildren;
+	risky: ComponentChildren;
+	forceOpen: readonly SectionId[];
+	onGoToSection: (id: string) => void;
+	onGoToRow: (key: string) => void;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
-	const featuredId = useId();
-	const featuredLabelled = useLabelledBy(featuredId);
-	const groupsId = useId();
-	const groupsLabelled = useLabelledBy(groupsId);
+	const rows = allRows(view);
+	const missing = rows.filter(isMissing);
+	const finding = ui.find.trim() !== "";
+	const holdsKey = (row: SettingRowView): boolean =>
+		row.key === ui.editing?.key || row.key === ui.removing?.key;
+	// A search never hides a problem (a required setting with no value) or the row a form is open on.
+	const visible = (row: SettingRowView): boolean =>
+		rowMatches(row, ui.find) || isMissing(row) || holdsKey(row);
+	const draw: DrawProps = { view, ui, idPrefix, find: ui.find, bank, risky, onGoToRow };
+	const plans = planSections(view).filter((plan) => hasContent(plan, draw, visible));
+	const shown = rows.filter(visible).length;
+	const sectionDomId = (id: string): string => `${idPrefix}-section-${id}`;
 	return (
 		<section class="card sv-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.heading}</h2>
 			<p class="sv-muted">{W.intro}</p>
-			<p class="sv-count">
-				{view.countText} {view.todayText}
-			</p>
+			<ListCounts
+				countText={`${view.countText} ${view.todayText}${finding ? ` ${P.showing(shown, rows.length)}` : ""}`}
+				problemText=""
+			/>
 			<div tabIndex={-1} role="status" class="sv-notice-box" data-sv-focus="status">
 				{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 			</div>
@@ -398,21 +308,64 @@ function EditorCard({ view, ui }: { view: SettingsPageView; ui: ValuesUi }) {
 					<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 				</Banner>
 			)}
-			{view.missing.length > 0 && (
+			{missing.length > 0 && (
 				<Banner tone="caution" title={W.missingTitle}>
 					<p>{W.missingBody(view.missing)}</p>
+					<ul class="sv-missing-links">
+						{missing.map((row) => (
+							<li key={row.key}>
+								<a
+									href={`#${rowDomId(idPrefix, row.key)}`}
+									onClick={(event) => {
+										event.preventDefault();
+										onGoToRow(row.key);
+									}}
+								>
+									{P.missingLinkLabel(row.label.toLowerCase())}
+								</a>
+							</li>
+						))}
+					</ul>
 				</Banner>
 			)}
-			<section aria-labelledby={featuredLabelled} class="sv-section">
-				<h3 id={featuredId}>{W.featuredHeading}</h3>
-				<RowList rows={view.featured} view={view} ui={ui} />
-			</section>
-			<section class="sv-section" aria-labelledby={groupsLabelled}>
-				<h3 id={groupsId}>{W.groupsHeading}</h3>
-				{view.groups.map((group) => (
-					<Group key={group.id} group={group} view={view} ui={ui} />
-				))}
-			</section>
+			<div class="sv-find" data-sv-focus="find">
+				<TextField
+					label={P.findLabel}
+					value={ui.find}
+					onInput={ui.onFind}
+					inputMode="search"
+					autoComplete="off"
+				/>
+			</div>
+			{plans.length === 0 ? (
+				<NoMatch text={P.noMatchText} clearLabel={P.clearSearch} onClear={ui.onClearFind} />
+			) : (
+				<div class="sv-layout">
+					<SectionIndex
+						heading={P.jumpTo}
+						items={plans.map((plan) => ({ id: sectionDomId(plan.id), label: plan.title }))}
+						onPick={onGoToSection}
+					/>
+					<div class="sv-sections">
+						{plans.map((plan, index) => (
+							<Section
+								key={plan.id}
+								id={sectionDomId(plan.id)}
+								title={plan.title}
+								intro={plan.intro}
+								count={
+									COUNTED.has(plan.id) ? plan.rows.filter(visible).length + plan.bankWords.length : undefined
+								}
+								first={index === 0}
+								forced={finding || forceOpen.includes(plan.id)}
+								holdsForm={shownIn(plan, view, ui).some(holdsKey)}
+							>
+								{sectionBody(plan, draw, visible)}
+							</Section>
+						))}
+					</div>
+				</div>
+			)}
 			{view.otherText !== "" && <p class="sv-muted">{view.otherText}</p>}
 		</section>
 	);
@@ -427,32 +380,89 @@ export interface ValuesViewProps {
 	readonly ui: ValuesUi;
 	readonly focus: ValuesFocus;
 	readonly onRetry: () => void;
+	/** The SimpleFIN connection, drawn in the Bank section (the page fills it; the editor alone has none). */
+	readonly bank?: ComponentChildren;
+	/** Disconnect, drawn with the risky changes. */
+	readonly risky?: ComponentChildren;
+	/** Sections to hold open (a notice landed in one; the gallery). */
+	readonly forceOpen?: readonly SectionId[];
 }
 
 /** The editor from plain props (so `/gallery` and the tests can show every state). */
-export function ValuesView({ state, message, view, ui, focus, onRetry }: ValuesViewProps) {
+export function ValuesView({
+	state,
+	message,
+	view,
+	ui,
+	focus,
+	onRetry,
+	bank,
+	risky,
+	forceOpen = [],
+}: ValuesViewProps) {
 	const root = useRef<HTMLDivElement>(null);
+	const idPrefix = useId();
 	useLayoutEffect(() => {
 		if (focus.seq === 0 || root.current === null) return;
 		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-sv-focus]")).find(
 			(el) => el.dataset["svFocus"] === focus.id,
 		);
-		// The status box takes focus itself; a wrapper hands it to the field or button inside.
-		(focus.id === "status"
+		// The status box and the error summary take focus themselves; a wrapper hands it to the field or button inside.
+		(focus.id === "status" || focus.id === "summary"
 			? target
 			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
 		)?.focus();
 	}, [focus.id, focus.seq]);
+	/** Opens the fold that holds `element` (a link may point into a closed one), then runs `then`. */
+	const reveal = (element: HTMLElement | null, then: (el: HTMLElement) => void): void => {
+		if (element === null) return;
+		const fold = element.closest("details");
+		if (fold !== null) fold.open = true;
+		then(element);
+	};
+	const goToSection = (id: string): void => {
+		const section = root.current?.querySelector<HTMLElement>(`[id="${id}"]`) ?? null;
+		reveal(section, (el) => {
+			el.querySelector<HTMLElement>("summary")?.focus();
+		});
+	};
+	const goToRow = (key: string): void => {
+		const row = root.current?.querySelector<HTMLElement>(`[id="${rowDomId(idPrefix, key)}"]`) ?? null;
+		reveal(row, (el) => {
+			(el.querySelector<HTMLElement>("button") ?? el).focus();
+		});
+	};
 	return (
 		<div class="sv-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
-			{state === "ready" && view !== undefined && <EditorCard view={view} ui={ui} />}
+			{state === "ready" && view !== undefined && (
+				<EditorCard
+					view={view}
+					ui={ui}
+					idPrefix={idPrefix}
+					bank={bank}
+					risky={risky}
+					forceOpen={forceOpen}
+					onGoToSection={goToSection}
+					onGoToRow={goToRow}
+				/>
+			)}
 		</div>
 	);
 }
 
 /** The view wired to the editor's controller. */
-export function ValuesBody({ ctrl }: { ctrl: ValuesController }) {
+export function ValuesBody({
+	ctrl,
+	bank,
+	risky,
+	forceOpen,
+}: {
+	ctrl: ValuesController;
+	bank?: ComponentChildren;
+	risky?: ComponentChildren;
+	forceOpen?: readonly SectionId[];
+}) {
 	const state = ctrl.load.value;
 	const preview = ctrl.preview();
 	return (
@@ -461,6 +471,9 @@ export function ValuesBody({ ctrl }: { ctrl: ValuesController }) {
 			message={state.kind === "error" ? state.message : ""}
 			view={ctrl.page()}
 			focus={ctrl.focusTarget.value}
+			bank={bank}
+			risky={risky}
+			{...(forceOpen === undefined ? {} : { forceOpen })}
 			ui={{
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
@@ -471,6 +484,10 @@ export function ValuesBody({ ctrl }: { ctrl: ValuesController }) {
 				removing: ctrl.removing.value,
 				notice: ctrl.notice.value,
 				stale: ctrl.stale.value,
+				find: ctrl.find.value,
+				onFind: ctrl.setFind,
+				onClearFind: ctrl.clearFind,
+				onGoToField: ctrl.goToField,
 				onChange: ctrl.openChange,
 				onTurnOff: ctrl.openOff,
 				onEdit: ctrl.openEdit,
@@ -499,11 +516,23 @@ export function ValuesBody({ ctrl }: { ctrl: ValuesController }) {
 	);
 }
 
-/** The Settings editor for the admin: every key the app reads, the value in force, what is scheduled, and a form to change one. */
-export function ValuesEditor({ source }: { source: DataSource }) {
+/** The Settings editor for the admin: every key the app reads, in sections, with the value in force, what is scheduled, and a form to change one. */
+export function ValuesEditor({
+	source,
+	bank,
+	risky,
+	forceOpen,
+}: {
+	source: DataSource;
+	bank?: ComponentChildren;
+	risky?: ComponentChildren;
+	forceOpen?: readonly SectionId[];
+}) {
 	const [ctrl] = useState(() => createValuesController(source));
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
-	return <ValuesBody ctrl={ctrl} />;
+	return (
+		<ValuesBody ctrl={ctrl} bank={bank} risky={risky} {...(forceOpen === undefined ? {} : { forceOpen })} />
+	);
 }
