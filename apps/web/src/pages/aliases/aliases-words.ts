@@ -50,6 +50,7 @@ export const ALIASES_WORDS = {
 	cardNo: "No",
 	notesTerm: "Notes",
 	recentTerm: "Recent lines",
+	statusTerm: "Status",
 	savedNow: "Saved now",
 	edit: "Edit",
 	remove: "Remove",

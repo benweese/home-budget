@@ -267,6 +267,11 @@ ul.gallery-row {
 	gap: var(--hb-space-2);
 	min-width: 0;
 }
+/* A gallery state drawn wider than the screen scrolls inside its own labelled region, never the page. */
+.gallery-scroll {
+	max-width: 100%;
+	overflow-x: auto;
+}
 .gallery-state-title {
 	margin: 0;
 	font-weight: 700;

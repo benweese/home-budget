@@ -802,7 +802,7 @@ interactions.push(
 		name: "aliases: a blank form saved (every mistake on its field)",
 		path: ALIASES,
 		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
-			p.getByText("Enter the name to use for this merchant.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter the name to use for this merchant.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

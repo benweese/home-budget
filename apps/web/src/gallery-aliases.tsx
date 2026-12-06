@@ -220,8 +220,25 @@ const tryWith = (snapshot: AliasesSnapshot, text: string, moneyIn = false): Part
 	tryResult: tryLine(snapshot, { text, moneyIn }),
 });
 
+/**
+ * A state drawn in the wide layout (a table, a panel beside the list) is wider than a phone's screen, and the gallery shows it at
+ * any width: it sits in a labelled region that scrolls sideways on its own, so the page itself never does. (The real page only
+ * draws the wide layout from 56rem, so it never needs this.)
+ */
+const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren => (
+	<div class="gallery-scroll" role="region" tabIndex={0} aria-label={`${caption}, scrolls sideways`}>
+		{shown}
+	</div>
+);
+
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
-export const aliasesStates = (): readonly (readonly [string, ComponentChildren])[] => [
+export const aliasesStates = (): readonly (readonly [string, ComponentChildren])[] =>
+	aliasesStatesRaw().map((state): readonly [string, ComponentChildren] => [
+		state[0],
+		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
+	]);
+
+const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["No aliases yet", view(EMPTY)],

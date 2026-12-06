@@ -209,20 +209,10 @@ function RemoveQuestion({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	);
 }
 
-/** The table's columns (from 56rem): the Match is the row's header and carries its status; the last holds the buttons. */
+/** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the buttons. */
 function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 	return [
-		{
-			header: W.matchTerm,
-			rowHeader: true,
-			cell: (row) => (
-				<>
-					<span class="ali-match">{row.match}</span>
-					{chipsOf(row, ui).length > 0 && <span class="ali-chips">{chipsOf(row, ui)}</span>}
-					<RowProblems row={row} />
-				</>
-			),
-		},
+		{ header: W.matchTerm, rowHeader: true, cell: (row) => <span class="ali-match">{row.match}</span> },
 		{
 			header: W.merchantTerm,
 			cell: (row) => (
@@ -234,7 +224,19 @@ function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 		},
 		{ header: W.envelopeTerm, cell: (row) => row.envelopeLabel },
 		{ header: W.ownerTerm, cell: (row) => row.ownerLabel },
-		{ header: W.recentTerm, cell: (row) => row.catchesText },
+		{
+			header: W.statusTerm,
+			cell: (row) => {
+				const chips = chipsOf(row, ui);
+				return (
+					<>
+						<span class="ali-recent">{row.catchesText}</span>
+						{chips.length > 0 && <span class="ali-chips">{chips}</span>}
+						<RowProblems row={row} />
+					</>
+				);
+			},
+		},
 		{
 			header: W.actionsHeader,
 			headerHidden: true,

@@ -32,7 +32,7 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    Then the **toolbar**: **Find an alias** (narrows as you type, by words in the Match, merchant or notes; capital letters and
    punctuation don't matter), **Show** (All, Needs fixing: native radio buttons) and the one **Add an alias** button.
    - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real table in
-     Match order: the Match is each row's header, then Merchant (its notes under it), Envelope, Owner, Recent lines ("Wins 2 of 12 recent lines.": the precedence in the row) and
+     Match order: the Match is each row's header, then Merchant (its notes under it), Envelope, Owner, Status (how many recent lines it wins, "Wins 2 of 12 recent lines.": the precedence in the row; the chips; why it needs fixing) and
      the Edit and Remove buttons. Below 56rem each row is two lines: the **Match**, then "Merchant · Envelope · Owner", then chips
      (Card payment, Needs fixing, Editing now), the recent lines and any notes.
    - **Nothing there yet** says why, what an alias is for and has the page's one Add button (the toolbar is not drawn). **A search or Show that finds

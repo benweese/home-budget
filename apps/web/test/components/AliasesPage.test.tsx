@@ -1194,7 +1194,7 @@ test("from 56rem the list is a real table: a caption, column headers, the Match 
 			.getByRole("columnheader")
 			.elements()
 			.map((el) => el.textContent),
-	).toEqual([W.matchTerm, W.merchantTerm, W.envelopeTerm, W.ownerTerm, W.recentTerm, W.actionsHeader]);
+	).toEqual([W.matchTerm, W.merchantTerm, W.envelopeTerm, W.ownerTerm, W.statusTerm, W.actionsHeader]);
 	const graveside = page.getByRole("row", { name: /^Graveside Graveside Grocer/ }).element();
 	expect(graveside.querySelector("th")?.textContent).toBe("Graveside");
 	expect([...graveside.querySelectorAll("td")].map((td) => td.textContent.trim()).slice(0, 4)).toEqual([
@@ -1238,7 +1238,7 @@ test("from 56rem Edit opens the form in a panel beside the list: the list stays,
 	expect(panel?.querySelector("form[aria-labelledby]")).not.toBeNull();
 	expect(typed(W.matchLabel).value).toBe("Graveside");
 	// The row the form is open on says so in words.
-	expect(page.getByRole("row", { name: /^Graveside Editing now/ }).element().textContent).toContain(
+	expect(page.getByRole("row", { name: /^Graveside Graveside Grocer/ }).element().textContent).toContain(
 		"Editing now",
 	);
 	// What the row says now, as a summary list under a fold.
