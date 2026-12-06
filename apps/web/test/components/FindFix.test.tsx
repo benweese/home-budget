@@ -397,12 +397,20 @@ test("search a day, pick, choose an envelope, review, fix, then Undo the batch",
 	expect(back?.envelopeId).toBe(target.envelopeId);
 });
 
-test("a first page with nothing that can be fixed says so and offers no Select all", async () => {
-	const { root } = await openLedger("admin");
+test("a page with nothing that can be fixed says so and offers no Select all", async () => {
+	const { root, source } = await openLedger("admin");
 	await userEvent.click(page.getByRole("button", { name: "Find and fix", exact: true }));
 	await vi.waitFor(() => {
 		expect(root.querySelector(".find-list")).not.toBeNull();
 	});
+	// The panel opens on today and earlier; a day still to come has nothing locked to fix.
+	const newest = (
+		await source.searchLedger({ q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 1 })
+	).rows.at(0);
+	if (newest === undefined) throw new Error("the mock has no lines");
+	await userEvent.fill(page.getByLabelText("From day"), newest.date);
+	await userEvent.fill(page.getByLabelText("To day"), newest.date);
+	await userEvent.click(page.getByRole("button", { name: "Search", exact: true }));
 	await expect.element(page.getByText("None of the lines shown can be fixed here.")).toBeVisible();
 	expect(page.getByRole("checkbox").elements().length).toBe(0);
 });

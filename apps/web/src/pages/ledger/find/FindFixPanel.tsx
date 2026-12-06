@@ -1,3 +1,4 @@
+import type { IsoDate } from "@home-budget/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { DataSource } from "../../../data/data-source.ts";
 import { createFindFixController, type FindFixController } from "./find-fix-controller.ts";
@@ -58,11 +59,19 @@ const actionsOf = (ctrl: FindFixController, close: () => void): FindActions => (
 
 /**
  * Find and fix, wired: it makes the controller, reads the newest lines when it opens and moves focus to its title (the Ledger
- * puts focus back on its button when it closes). The Ledger shows it for the admin only; a Member never reaches it, and the
+ * puts focus back on its button when it closes). It opens on today and earlier (the last day starts as today, so planned lines to come stay out until the days are changed). The Ledger shows it for the admin only; a Member never reaches it, and the
  * Worker answers a Member's search with 403 anyway.
  */
-export function FindFixPanel({ source, onClose }: { source: DataSource; onClose: () => void }) {
-	const [ctrl] = useState(() => createFindFixController(source));
+export function FindFixPanel({
+	source,
+	today,
+	onClose,
+}: {
+	source: DataSource;
+	today: IsoDate;
+	onClose: () => void;
+}) {
+	const [ctrl] = useState(() => createFindFixController(source, today));
 	const box = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		void ctrl.open();

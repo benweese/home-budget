@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { demoNow } from "@home-budget/mocks";
-import type { BulkFixAnswer, LedgerSearchQuery, LedgerSearchRow } from "@home-budget/core";
+import {
+	parseIsoDate,
+	type BulkFixAnswer,
+	type LedgerSearchQuery,
+	type LedgerSearchRow,
+} from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource, type MockDataSource } from "../src/data/mock-data-source.ts";
 import { createFindFixController, PICK } from "../src/pages/ledger/find/find-fix-controller.ts";
@@ -9,11 +14,13 @@ const ids = (): (() => string) => {
 	let n = 0;
 	return () => `req-${String((n += 1))}`;
 };
+// A day far past the demo data: "today" never hides a line in these tests.
+const NO_LIMIT = parseIsoDate("2999-12-31");
 const ALL: LedgerSearchQuery = { q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 200 };
 
 async function setup(wrap: (mock: MockDataSource) => DataSource = (m) => m) {
 	const mock = createMockDataSource({ now: demoNow, as: "admin" });
-	const ctrl = createFindFixController(wrap(mock), ids());
+	const ctrl = createFindFixController(wrap(mock), NO_LIMIT, ids());
 	const everything = (await mock.searchLedger(ALL)).rows;
 	return { ctrl, mock, everything };
 }
@@ -46,6 +53,21 @@ describe("opening and searching", () => {
 		expect(ctrl.nextOffset.value).toBe(50);
 		expect(ctrl.focus.value.seq).toBe(0);
 		expect(ctrl.choices.value.length).toBeGreaterThan(0);
+	});
+
+	it("opens on today and earlier: a line dated after today is left out until the form asks for it", async () => {
+		const made = await setup();
+		const dates = made.everything.map((r) => r.date).sort();
+		const first = dates.at(0);
+		const last = dates.at(-1);
+		if (first === undefined || last === undefined || first === last)
+			throw new Error("the mock needs two days");
+		const ctrl = createFindFixController(made.mock, first, ids());
+		await ctrl.open();
+		expect(ctrl.form.value.to).toBe(first);
+		expect(ctrl.rows.value.length).toBeGreaterThan(0);
+		expect(ctrl.rows.value.every((r) => r.date <= first)).toBe(true);
+		expect(ctrl.total.value).toBeLessThan(made.everything.length);
 	});
 
 	it("a search with a mistake sends nothing and puts focus on the first bad field", async () => {
@@ -231,6 +253,7 @@ describe("the one press", () => {
 		let presses = 0;
 		const watched = createFindFixController(
 			{ ...mock, bulkFixEnvelopes: (r) => ((presses += 1), mock.bulkFixEnvelopes(r)) },
+			NO_LIMIT,
 			ids(),
 		);
 		await watched.open();
@@ -322,6 +345,7 @@ describe("the one press", () => {
 		let presses = 0;
 		const made = createFindFixController(
 			{ ...mock, bulkFixEnvelopes: (r) => ((presses += 1), mock.bulkFixEnvelopes(r)) },
+			NO_LIMIT,
 			ids(),
 		);
 		await made.open();
@@ -343,6 +367,7 @@ describe("the one press", () => {
 				...made.mock,
 				undoBulkFix: (r) => (down ? Promise.reject(new Error("offline")) : made.mock.undoBulkFix(r)),
 			},
+			NO_LIMIT,
 			ids(),
 		);
 		await ctrl.open();
@@ -369,6 +394,7 @@ describe("the one press", () => {
 				...made.mock,
 				searchLedger: (q) => (fail ? Promise.reject(new Error("x")) : made.mock.searchLedger(q)),
 			},
+			NO_LIMIT,
 			ids(),
 		);
 		await ctrl.open();

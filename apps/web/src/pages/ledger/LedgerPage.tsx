@@ -1,4 +1,4 @@
-import { ADMIN_FALLBACK_NAME } from "@home-budget/core";
+import { ADMIN_FALLBACK_NAME, type IsoDate } from "@home-budget/core";
 import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
@@ -64,8 +64,16 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 	};
 }
 
-const actionsOf = (ctrl: LedgerController, source: DataSource, toggleFind: () => void): LedgerActions => ({
-	find: { toggle: toggleFind, panel: (close) => <FindFixPanel source={source} onClose={close} /> },
+const actionsOf = (
+	ctrl: LedgerController,
+	source: DataSource,
+	today: IsoDate,
+	toggleFind: () => void,
+): LedgerActions => ({
+	find: {
+		toggle: toggleFind,
+		panel: (close) => <FindFixPanel source={source} today={today} onClose={close} />,
+	},
 	go: ctrl.go,
 	jumpDanger: ctrl.jumpDanger,
 	pick: ctrl.pick,
@@ -162,7 +170,7 @@ export function LedgerPage({ source }: { source: DataSource }) {
 					editForm={state.edit}
 					adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
 					ui={ui}
-					actions={actionsOf(ctrl, source, () => {
+					actions={actionsOf(ctrl, source, state.view.today, () => {
 						setFindOpen((open) => !open);
 					})}
 				/>

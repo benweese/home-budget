@@ -26,6 +26,7 @@ import {
 	type SearchEnvelopeChoice,
 	type SearchFormField,
 	type SearchFormText,
+	type IsoDate,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../../data/data-source.ts";
 import { newRequestId } from "../../spend/spend-controller.ts";
@@ -59,8 +60,14 @@ export type FormErrors = Readonly<Partial<Record<SearchFormField, string>>>;
 const messageOf = (error: unknown, fallback: string): string =>
 	error instanceof DataSourceError && error.message !== "" ? error.message : fallback;
 
-export function createFindFixController(source: DataSource, makeRequestId: () => string = newRequestId) {
-	const form = signal<SearchFormText>(EMPTY_SEARCH_FORM);
+export function createFindFixController(
+	source: DataSource,
+	today: IsoDate,
+	makeRequestId: () => string = newRequestId,
+) {
+	// The panel opens on today and earlier: planned lines to come cannot be fixed, so they would only fill the first page.
+	const START: SearchFormText = { ...EMPTY_SEARCH_FORM, to: today };
+	const form = signal<SearchFormText>(START);
 	const errors = signal<FormErrors>({});
 	const summary = signal<string | undefined>(undefined);
 
@@ -134,10 +141,10 @@ export function createFindFixController(source: DataSource, makeRequestId: () =>
 		}
 	}
 
-	/** Opens the panel: the newest lines first, with nothing asked and nothing announced. */
+	/** Opens the panel: the newest lines up to today first, with nothing asked and nothing announced. */
 	async function open(): Promise<void> {
 		state.value = { kind: "loading" };
-		await read({ ...searchQueryOf(EMPTY_SEARCH_FORM), offset: 0, limit: SEARCH_PAGE_DEFAULT }, "replace");
+		await read({ ...searchQueryOf(START), offset: 0, limit: SEARCH_PAGE_DEFAULT }, "replace");
 	}
 
 	/** Search from the form: a mistake goes on its field; a good search replaces the list and moves focus to its heading. */

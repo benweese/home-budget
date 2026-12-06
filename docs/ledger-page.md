@@ -141,7 +141,7 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
 - **Search every line.** The page itself carries only the recent days, but the search reads all of the history. Fields: words in
   the note or the bank's merchant (every word has to be there), tags like #bfund or #xmas (any one matches), a first and a last
   day, an envelope (any, No envelope, or one of the household's, closed and archived ones too) and money in or out. It opens on
-  the newest lines, 50 at a time (**Show more lines**, never more than 200 a page). After a search focus goes to the results
+  today and earlier (the last day starts as today), newest first, 50 at a time (**Show more lines**, never more than 200 a page). After a search focus goes to the results
   heading ("42 lines found, showing 50").
 - **Results are a list.** Each line has a checkbox named with its note, amount, day, state and envelope. Money out reads with a
   minus and in red ("−$18.00"), money in with no sign and in green; the sign and the words carry it. A line that can't be fixed
@@ -159,7 +159,7 @@ Member never sees it); it opens a panel above the envelopes, and **Close** puts 
   audit line (the envelope's tag before and after, never an amount or a note).
 - **Undo this batch.** Puts every line of the press back, for 30 minutes and only for a line nobody has changed since; lines
   changed since stay as they are and are counted. After a press with nothing fixed there is nothing to undo.
-- **Limits.** The first page of newest lines is often future planned lines ("Not locked yet"); narrow the days to reach old ones.
+- **Limits.** Lines to come ("Not locked yet") stay out until the last day is moved later; there is nothing locked to fix on them.
   A search needs the server (the panel says so, with Try again). There is no migration: it reads and writes the same tables.
 
 ## Put a day's lines in order
