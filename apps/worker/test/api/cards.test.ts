@@ -15,7 +15,12 @@ import {
 	cardsSnapshotSchema,
 } from "@home-budget/core/wire";
 import { createDb } from "../../src/db/index.ts";
-import { persistCardEdit, persistCardEnd, persistCardRemove } from "../../src/api/card-writes.ts";
+import {
+	persistCardEdit,
+	persistCardEnd,
+	persistCardRemove,
+	persistNewCard,
+} from "../../src/api/card-writes.ts";
 import { call, refused, seedApi, sql, type Who } from "./helpers.ts";
 
 /** A made-up terminal number on a bank line, built from parts. */
@@ -332,6 +337,137 @@ describe("POST /api/cards: a change", () => {
 		expect(
 			(await rows(`SELECT owner, notes, archived_at, to_date FROM cards WHERE id = '${target.id}'`)).at(0),
 		).toEqual({ owner: "gomez", notes: "Someone got here first.", archived_at: null, to_date: null });
+	});
+});
+
+describe("the writes keep one card's days from overlapping (two admin tabs saving at once)", () => {
+	const db = createDb(env.DB);
+	const viewer = { id: "gomez", name: "Gomez", role: "admin" } as const;
+	const clock = {
+		now: new Date("2026-12-03T15:00:00Z"),
+		today: parseIsoDate("2026-12-03"),
+		timeZone: "America/New_York",
+		overridden: true,
+	};
+	const common = (id: string) => ({ requestId: id, request: id, viewer, clock, answer: { kind: "saved" } });
+	/** Another tab's row, put straight into the table. */
+	const otherTab = (id: string, last4: string, from: string | null, to: string | null) =>
+		sql(
+			`INSERT INTO cards (id, last4, owner, from_date, to_date, notes, created_at) VALUES ('${id}', '${last4}', 'morticia', ${from === null ? "NULL" : `'${from}'`}, ${to === null ? "NULL" : `'${to}'`}, '', '2026-12-03T14:00:00.000Z')`,
+		);
+
+	test("a new row that overlaps a row another tab just added is not written, and neither is its audit line", async () => {
+		const last4 = fresh();
+		await otherTab("tab-a", last4, "2026-01-01", null);
+		const before = await counts();
+		const written = await persistNewCard(db, {
+			...common("clash-new-1"),
+			fields: { last4, owner: "gomez", from: parseIsoDate("2026-06-01"), notes: "" },
+		});
+		expect(written).toBeUndefined();
+		expect(await counts()).toEqual(before);
+	});
+
+	test("the days touch at one day: overlap; the next day: no overlap; an archived row or another card doesn't count", async () => {
+		const last4 = fresh();
+		await otherTab("tab-b", last4, "2026-01-01", "2026-03-31");
+		const fields = (from: string, to?: string) => ({
+			last4,
+			owner: "gomez",
+			from: parseIsoDate(from),
+			...(to === undefined ? {} : { to: parseIsoDate(to) }),
+			notes: "",
+		});
+		const before = await counts();
+		// Starts on the last day of the other row: they share that day.
+		expect(
+			await persistNewCard(db, { ...common("touch-1"), fields: fields("2026-03-31", "2026-04-30") }),
+		).toBeUndefined();
+		// Ends on the day before the other starts: no shared day.
+		expect(
+			await persistNewCard(db, { ...common("touch-2"), fields: fields("2025-12-01", "2025-12-31") }),
+		).toBe("card-req-touch-2");
+		// Starts the day after the other ends.
+		expect(
+			await persistNewCard(db, { ...common("touch-3"), fields: fields("2026-04-01", "2026-04-30") }),
+		).toBe("card-req-touch-3");
+		expect(await counts()).toEqual({ cards: before.cards + 2, audit: before.audit + 2 });
+		await sql("UPDATE cards SET archived_at = '2026-12-03T14:30:00.000Z' WHERE id = 'tab-b'");
+		expect(
+			await persistNewCard(db, { ...common("touch-4"), fields: fields("2026-02-01", "2026-02-28") }),
+		).toBe("card-req-touch-4");
+		const elsewhere = fresh();
+		expect(
+			await persistNewCard(db, {
+				...common("touch-5"),
+				fields: { ...fields("2026-02-01"), last4: elsewhere },
+			}),
+		).toBe("card-req-touch-5");
+	});
+
+	test("ending on the day another row starts shares that day: overlap", async () => {
+		const last4 = fresh();
+		await otherTab("tab-d", last4, "2026-06-15", null);
+		const before = await counts();
+		const fields = (to: string) => ({
+			last4,
+			owner: "gomez",
+			from: parseIsoDate("2026-05-01"),
+			to: parseIsoDate(to),
+			notes: "",
+		});
+		expect(await persistNewCard(db, { ...common("share-1"), fields: fields("2026-06-15") })).toBeUndefined();
+		expect(await persistNewCard(db, { ...common("share-2"), fields: fields("2026-06-14") })).toBe(
+			"card-req-share-2",
+		);
+		expect(await counts()).toEqual({ cards: before.cards + 1, audit: before.audit + 1 });
+	});
+
+	test("a copy of the same press writes once and answers undefined the second time, with one audit line", async () => {
+		const last4 = fresh();
+		const write = { ...common("same-press-1"), fields: { last4, owner: "gomez", notes: "" } };
+		const before = await counts();
+		expect(await persistNewCard(db, write)).toBe("card-req-same-press-1");
+		expect(await persistNewCard(db, write)).toBeUndefined();
+		expect(await counts()).toEqual({ cards: before.cards + 1, audit: before.audit + 1 });
+	});
+
+	test("an edit or an end day that another tab's row now blocks writes nothing", async () => {
+		const target = await made1({ from: "2026-05-01", to: "2026-05-31" });
+		await otherTab("tab-c", target.last4, "2026-07-01", "2026-07-31");
+		const before = await counts();
+		// Edit: stretching to the other row's days.
+		const edit = await persistCardEdit(db, {
+			...common("clash-edit-1"),
+			id: target.id,
+			before: target,
+			fields: {
+				last4: target.last4,
+				owner: "gomez",
+				from: parseIsoDate("2026-05-01"),
+				to: parseIsoDate("2026-07-15"),
+				notes: "",
+			},
+		});
+		expect(edit).toBe(false);
+		// End: clearing the last day makes it open-ended, over the other row.
+		const cleared = await persistCardEnd(db, {
+			...common("clash-end-1"),
+			id: target.id,
+			before: target,
+			endOn: null,
+		});
+		expect(cleared).toBe(false);
+		expect(await counts()).toEqual(before);
+		expect((await card(target.id))?.to).toBe("2026-05-31");
+		// Moving the last day inside the gap is fine.
+		const ok = await persistCardEnd(db, {
+			...common("clash-end-2"),
+			id: target.id,
+			before: target,
+			endOn: parseIsoDate("2026-06-15"),
+		});
+		expect(ok).toBe(true);
 	});
 });
 

@@ -290,6 +290,24 @@ test("a disconnect that fails says nothing changed and puts focus back on Discon
 	expect(root.querySelector(".set-status")?.textContent).toContain(W.connected);
 });
 
+test("Find 'disconnect' keeps Bank in the page, so the answer to Disconnect has somewhere to show", async () => {
+	const { root } = await open({ simplefin: "connected" });
+	await ready();
+	await page.getByRole("textbox", { name: "Find a setting" }).fill("disconnect");
+	await page.getByRole("button", { name: W.disconnect }).click();
+	await page.getByRole("button", { name: W.yesDisconnect }).click();
+	await expect.element(page.getByText(W.disconnectedNoticeTitle)).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("a question that is asking 'Disconnect?' stays in the page when the search then changes", async () => {
+	await open({ simplefin: "connected" });
+	await ready();
+	await page.getByRole("button", { name: W.disconnect }).click();
+	await page.getByRole("textbox", { name: "Find a setting" }).fill("cushion");
+	await expect.element(page.getByRole("button", { name: W.yesDisconnect })).toBeVisible();
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Accessibility rules
 

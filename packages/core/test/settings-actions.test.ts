@@ -80,10 +80,15 @@ const editInput = (key: string, day: string, value: string, snapshot = snap()): 
 const remove = (key: string, day: string, over: { expected?: string } = {}, snapshot = snap()) =>
 	settingRemoveCheck(snapshot, { key, effectiveFrom: day, expected: versionOf(snapshot, key), ...over });
 
+const isFieldErrors = (value: unknown): value is Record<string, string> =>
+	typeof value === "object" && value !== null && Object.values(value).every((v) => typeof v === "string");
+
 const refusal = (result: { ok: boolean; kind?: string; errors?: unknown }) => {
 	if (result.ok || result.kind !== "refused")
 		throw new Error(`expected a refusal: ${JSON.stringify(result)}`);
-	return result.errors as Record<string, string>;
+	const errors = result.errors;
+	if (!isFieldErrors(errors)) throw new Error(`the refusal has no field words: ${JSON.stringify(result)}`);
+	return errors;
 };
 
 describe("a turned-off row in words", () => {

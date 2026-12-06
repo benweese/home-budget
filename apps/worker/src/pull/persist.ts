@@ -221,6 +221,8 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						status: after.status,
 						confirmed: after.confirmed,
 						postedOn: after.postedOn,
+						// A line rolled to another day is a new line there: it loses its place among its old day's lines (MR-155).
+						...(after.date === before.date ? {} : { sortOrder: null }),
 						// A tip's expected final only lives on a Pending entry.
 						expectedFinalCents: after.status === "pending" ? (before.expectedFinalCents ?? null) : null,
 						updatedAt: at,

@@ -47,8 +47,8 @@ already overdrawn today keeps its real verdict, whatever its income.
 
 ## The bank line
 
-This line reads the last pull the app has on record. The scheduled bank pull that fills it is not built yet (only seeded
-rows exist today), so for now the times and warnings come from those rows. When the pull is built, the line will follow it.
+This line reads the last pull the app has on record. The scheduled bank pull that fills it ([Hourly jobs](./hourly-jobs)) is built and tested
+against a fake bank, so the times and warnings come from the pulls it records.
 
 "Bank: last good pull today, 9:02 AM" with a check mark means all is well. When something is off the line lists what, in
 this order, with an alert icon:

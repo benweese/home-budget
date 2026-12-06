@@ -24,6 +24,13 @@ import type { LedgerSnapshot } from "./ledger.ts";
 export const LEDGER_MOVE_HINT =
 	"To move a transaction to another day, drag it there, or select it and press Shift with the left or right arrow. You can also change its day in the edit form.";
 
+/**
+ * The same line while the day's lines are being put in order (MR-155): a whole line isn't dragged to another day then (its
+ * handle drags it within its day), but the keys and the edit form still move it.
+ */
+export const LEDGER_MOVE_HINT_REORDERING =
+	"While you are reordering, a transaction isn't dragged to another day. To move it to another day, select it and press Shift with the left or right arrow, or change its day in the edit form.";
+
 /** The shortcut the entry buttons announce (`aria-keyshortcuts`). */
 export const LEDGER_MOVE_SHORTCUTS = "Shift+ArrowLeft Shift+ArrowRight";
 

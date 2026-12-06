@@ -13,6 +13,7 @@ import {
 	type Notice,
 	type SettingsController,
 } from "./settings-controller.ts";
+import type { SectionId } from "./settings-sections.ts";
 import { SETTINGS_WORDS as W } from "./settings-words.ts";
 import { ValuesEditor } from "./ValuesEditor.tsx";
 import { PAGE_WORDS as P } from "./values-words.ts";
@@ -332,6 +333,10 @@ function AdminSettings({ source }: { source: DataSource }) {
 		ctrl.notice.value !== undefined ||
 		connection.kind === "error" ||
 		(connection.kind === "ready" && (connection.status.key !== "ready" || connection.status.unreadable));
+	// The fold with the connection's news, and the one asking "Disconnect?", stay open and in the page whatever the search says.
+	const keepOpen: SectionId[] = [];
+	if (bankNews) keepOpen.push("bank");
+	if (ctrl.confirming.value) keepOpen.push("risky");
 	return (
 		<div class="set">
 			<h1 class="page-title">{W.title}</h1>
@@ -339,7 +344,7 @@ function AdminSettings({ source }: { source: DataSource }) {
 				source={source}
 				bank={<ConnectionBody ctrl={ctrl} />}
 				risky={<DisconnectBody ctrl={ctrl} />}
-				forceOpen={bankNews ? ["bank"] : []}
+				forceOpen={keepOpen}
 			/>
 		</div>
 	);

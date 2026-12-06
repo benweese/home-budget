@@ -1710,6 +1710,10 @@ const pressEntry =
 		}
 		await entry.click();
 	};
+const showDay = (day) => async (page) => {
+	await page.getByLabel("Pick a day").fill(day);
+	await page.getByRole("button", { name: "Show this day" }).click();
+};
 const formTitle = (title) => (page) =>
 	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
 const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
@@ -1764,6 +1768,66 @@ const ledgerEdits = () => [
 			},
 			seeText("Moved Lurch Hardware to Fri Dec 4."),
 			(p) => p.getByRole("button", { name: "Undo moving Lurch Hardware" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Reorder lines on, a handle and Move up / Move down on every line",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			(p) => p.getByRole("button", { name: "Done reordering" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("button", { name: "Move down, Hearse insurance" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: reorder a line with Move down (said, and focus stays on the button)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			press("Move down, Hearse insurance"),
+			seeText("Moved Hearse insurance down. It is now 2 of 3."),
+			// Focus is still on the button that was pressed (its name now says its new place).
+			(p) =>
+				p.waitForFunction(
+					() => document.activeElement?.getAttribute("aria-label") === "Move down, Hearse insurance, 2 of 3",
+					null,
+					{ timeout: 5_000 },
+				),
+			(p) =>
+				p.getByRole("button", { name: "Back to the usual order, Wed Dec 2" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: reorder a line with Shift and the up arrow, then Back to the usual order",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			async (p) => {
+				// More than one day has a Nevermore Pharmacy: take the one on Wed Dec 2.
+				await p
+					.getByRole("region", { name: "Wed Dec 2" })
+					.getByRole("button", { name: /^View Nevermore Pharmacy/ })
+					.focus();
+				await p.keyboard.press("Shift+ArrowUp");
+			},
+			seeText("Moved Nevermore Pharmacy up. It is now 1 of 3."),
+			press("Back to the usual order, Wed Dec 2"),
+			seeText("Back in the usual order."),
+		),
+	},
+	{
+		name: "ledger: a line at the top can't go higher, said in words",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			press("Move up, Hearse insurance"),
+			seeText("Hearse insurance can't go any higher."),
 		),
 	},
 	{

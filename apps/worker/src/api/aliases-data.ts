@@ -5,7 +5,7 @@
  *
  * The Worker never stores the bank's raw text, so the "recent lines" are the notes of the entries that came from the
  * bank in the last {@link RECENT_LINE_DAYS} days (tags stripped), newest first. A line that would show another
- * person's private envelope is left out, never masked.
+ * person's private envelope, or a charge another person ticked Private, is left out, never masked.
  */
 
 import {
@@ -71,6 +71,8 @@ function recentLines(
 		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note) {
 			return [];
 		}
+		// A charge another person ticked Private: nothing that says what it was leaves, even to the Admin.
+		if (privacy.entryHidden(entry.id)) return [];
 		const text = stripNoteTags(entry.note);
 		if (text === "") return [];
 		return [

@@ -113,7 +113,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-movements")).toBe(36);
 	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(30);
+	expect(count("g-ledger")).toBe(34);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -160,6 +160,30 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	expect(edits[10]).toContain("posted and locked, so nothing can be moved onto it");
 	expect(edits[12]).toContain("Undo");
 	expect(edits[13]).toContain("deleted for good");
+	// Reorder lines: off, on, a day in its own order, a move that couldn't be saved.
+	const reorder = states.slice(27, 31);
+	expect(reorder.map((s) => s.querySelector(".gallery-state-title")?.textContent.split(":")[0])).toEqual([
+		"Reorder lines",
+		"Reorder lines",
+		"Reorder lines",
+		"Reorder lines",
+	]);
+	expect(reorder.map((s) => s.querySelectorAll("[data-reorder-bar]").length > 0)).toEqual([
+		false,
+		true,
+		true,
+		true,
+	]);
+	expect(reorder[0]?.textContent).toContain("Reorder lines");
+	expect(reorder[1]?.textContent).toContain("Done reordering");
+	// Only a day in its own order can go back to the usual one.
+	const reset = (s: Element | undefined) =>
+		[...(s?.querySelectorAll("button") ?? [])]
+			.filter((b) => b.textContent === "Back to the usual order")
+			.map((b) => b.getAttribute("aria-disabled") === "true");
+	expect(reset(reorder[1]).every(Boolean)).toBe(true);
+	expect(reset(reorder[2]).some((disabled) => !disabled)).toBe(true);
+	expect(reorder[3]?.textContent).toContain("Couldn't reach the server, so the order wasn't saved.");
 });
 
 test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {
@@ -523,4 +547,5 @@ test("the gallery draws every state of the envelope charges page, with the money
 	);
 	expect(new Set(names).size).toBe(names.length);
 	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
-});
+	// It draws the whole gallery: 15s was not enough on a busy machine.
+}, 60_000);

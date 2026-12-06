@@ -231,11 +231,9 @@ describe("POST /api/money-movements: a new row", () => {
 		expect(answer).toEqual(
 			check.ok ? undefined : { kind: "refused", errors: check.errors, first: check.first },
 		);
-		expect(answer).toMatchObject({
-			kind: "refused",
-			first: "match",
-			errors: { match: expect.stringContaining('"to mortgage" already has these words') as unknown },
-		});
+		expect(answer).toMatchObject({ kind: "refused", first: "match" });
+		if (answer.kind !== "refused") throw new Error("not refused");
+		expect(answer.errors["match"]).toContain('"to mortgage" already has these words');
 		expect(await counts()).toEqual(before);
 	});
 

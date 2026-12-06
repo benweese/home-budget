@@ -49,6 +49,7 @@ import { SMS_LINK_START } from "./partner.ts";
 import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from "./reconcile-items.ts";
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
+import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
 import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
 import type { LedgerEditPlan, LedgerEditResult, LedgerEntryWrite, LedgerRemovePlan } from "./ledger-edit.ts";
 import type { AddedFact } from "./recently-added.ts";
@@ -350,6 +351,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	neededNote: opt(z.boolean()),
 	movement: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
+	sortOrder: opt(z.number().int().min(0)),
 });
 
 /** What the Lynx Ledger reads: the dashboard's snapshot and the per-entry facts. Not strict: the Worker may say more. */
@@ -808,6 +810,29 @@ export type LedgerChangeUndoAnswer =
 export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z.union([
 	z.object({ kind: z.literal("undone"), message: text }),
 	z.object({ kind: z.literal("refused"), message: text }),
+]);
+
+/** Reorder the lines of one Ledger day (the day is in the path): what the page drew, and the order asked for (none = the usual order). */
+export const ledgerReorderBodySchema = z
+	.object({
+		expected: z.array(id).max(LEDGER_ORDER_MAX_LINES + 50),
+		order: opt(z.array(id).max(LEDGER_ORDER_MAX_LINES + 50)),
+		requestId: requestIdSchema,
+	})
+	.strict();
+
+/** What a reorder answers: saved, or an answer in words (nothing to do, the day changed since, or a refusal). Nothing here is an error. */
+export type LedgerReorderAnswer =
+	| { readonly ok: true; readonly day: string; readonly usual: boolean; readonly confirmation: string }
+	| { readonly ok: false; readonly kind: "same" }
+	| { readonly ok: false; readonly kind: "stale"; readonly message: string }
+	| { readonly ok: false; readonly kind: "refused"; readonly message: string };
+
+export const ledgerReorderAnswerSchema: z.ZodType<LedgerReorderAnswer> = z.union([
+	z.object({ ok: z.literal(true), day: isoDateSchema, usual: z.boolean(), confirmation: text }),
+	z.object({ ok: z.literal(false), kind: z.literal("same") }),
+	z.object({ ok: z.literal(false), kind: z.literal("stale"), message: text }),
+	z.object({ ok: z.literal(false), kind: z.literal("refused"), message: text }),
 ]);
 
 export * from "./simplefin-wire.ts";
