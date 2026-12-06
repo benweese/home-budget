@@ -110,6 +110,7 @@ import {
 } from "./data-source.ts";
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
+import { createMockAccount, type MockAccount } from "./mock-account.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
@@ -136,6 +137,12 @@ export interface MockDataSource extends DataSource {
 	reconcileWrites(): readonly MockReconcileWrite[];
 	/** The aliases the Aliases page removed (archived, not deleted), oldest first. */
 	archivedAliases: MockAliases["archivedAliases"];
+	/** The signed-in person's phone as stored, whole (tests only: no answer carries it). */
+	storedPhone: MockAccount["storedPhone"];
+	/** What the Worker would write in the audit log for each change on the Account page, in order: fixed words, never the value. */
+	accountAudit: MockAccount["accountAudit"];
+	/** Every card row, a removed one too (archived, never deleted). */
+	accountCards: MockAccount["accountCards"];
 	/** The Settings rows as stored (the admin's number whole), for tests to look at. */
 	storedSettings: MockSettings["storedSettings"];
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
@@ -523,6 +530,14 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			? Promise.reject(new DataSourceError(UNREACHABLE))
 			: new Promise<never>(() => undefined);
 
+	// The Account page's store: the session below reads names and pictures from it, so a save shows in the header at once.
+	const account = createMockAccount(
+		personId,
+		options.noAvatars === true,
+		() => (broken ? unreachable() : undefined),
+		() => dateInZone(clock, reconcileStart.timeZone),
+	);
+
 	return {
 		scenario,
 		suggestedCheck:
@@ -533,10 +548,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			Promise.resolve({
 				role,
 				personId,
-				displayNames: Object.fromEntries(people.map((p) => [p.id, p.name])),
-				avatars: Object.fromEntries(
-					people.map((p) => [p.id, options.noAvatars === true ? null : (p.avatar ?? null)]),
-				),
+				displayNames: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.name])),
+				avatars: Object.fromEntries(account.accountPeople().map((p) => [p.id, p.avatar])),
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
@@ -866,6 +879,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			return Promise.resolve(result);
 		},
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
+		accountProfile: account.accountProfile,
+		saveAccountProfile: account.saveAccountProfile,
+		addAccountCard: account.addAccountCard,
+		removeAccountCard: account.removeAccountCard,
+		storedPhone: account.storedPhone,
+		accountAudit: account.accountAudit,
+		accountCards: account.accountCards,
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
 		...createMockSettings(
 			role,

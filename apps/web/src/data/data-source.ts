@@ -8,6 +8,7 @@
 
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
+	AccountProfile,
 	MovableWidgetId,
 	AddChargeResult,
 	AliasesSnapshot,
@@ -35,6 +36,8 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	AccountChangeBody,
+	AccountResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -274,6 +277,27 @@ export interface DataSource {
 	simplefinConnect(token: string): Promise<SimplefinConnectResult>;
 	/** Settings: wipes the stored connection (admin only). Fine when there is none. */
 	simplefinDisconnect(): Promise<SimplefinDisconnectResult>;
+	/**
+	 * The signed-in person's own details (everyone, only their own): name, avatar, the LAST FOUR digits of their phone (never the
+	 * whole number) and their active cards. Rejects with {@link DataSourceError} when it can't be read.
+	 */
+	accountProfile(): Promise<AccountProfile>;
+	/**
+	 * Changes one detail of the signed-in person's own: their name, avatar (a built-in key or `initials`) or phone (a number, or
+	 * `null` to remove it). The server checks it again (core's `accountNameCheck` and the others): a value that isn't good comes
+	 * back as `refused` with the words for its field, an answer and not an error. The person is never in the request.
+	 */
+	saveAccountProfile(change: AccountChangeBody): Promise<AccountResult>;
+	/**
+	 * Adds a card, by its last four digits, to the signed-in person. A last four that is already on an active card of anyone comes
+	 * back `refused` ("That card is already on an account."). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	addAccountCard(last4: string, requestId: string): Promise<AccountResult>;
+	/**
+	 * Removes (archives, never deletes) one of the signed-in person's own cards. A card that isn't theirs, or isn't there, comes back
+	 * as `gone`. Removing one that is already removed is fine.
+	 */
+	removeAccountCard(id: string): Promise<AccountResult>;
 	/**
 	 * Everything the Aliases page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
 	 * active aliases, what an alias may point at, the money movements, the bank's words and some recent lines. Plain JSON;
