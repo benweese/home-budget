@@ -267,13 +267,12 @@ describe("fetchBank", () => {
 	});
 
 	test.each([
-		[300, "redirected", "HTTP 300"],
-		[302, "redirected", "HTTP 302"],
-		[399, "redirected", "HTTP 399"],
-		[500, "bridge-error", "HTTP 500"],
-		[404, "bridge-error", "HTTP 404"],
-	])("status %i is %s, with its number kept", async (status, reason, detail) => {
-		const retry = status >= 500 || reason === "redirected" ? { retry: true } : {};
+		[300, "redirected", "HTTP 300", { retry: true }],
+		[302, "redirected", "HTTP 302", { retry: true }],
+		[399, "redirected", "HTTP 399", { retry: true }],
+		[500, "bridge-error", "HTTP 500", { retry: true }],
+		[404, "bridge-error", "HTTP 404", {}],
+	])("status %i is %s, with its number kept", async (status, reason, detail, retry) => {
 		const r = await fetchBank(access, { from: d("2026-12-01"), to: d("2026-12-01") }, ZONE, {
 			send: () => Promise.resolve(new Response("x", { status })),
 			pause: () => Promise.resolve(),
@@ -313,6 +312,20 @@ describe("fetchBank", () => {
 			ok: false,
 			reason: "redirected",
 			detail: "HTTP 302",
+			retry: true,
+		});
+		for (const location of ["https://192.0.2.7/x", "https://[2001:db8::1]/x", "https://0x7f.1/x"]) {
+			expect(await fetchBank(access, range, ZONE, { send: to(location), pause })).toEqual({
+				ok: false,
+				reason: "redirected",
+				detail: "HTTP 302",
+				retry: true,
+			});
+		}
+		expect(await fetchBank(access, range, ZONE, { send: to("https://same.invalid/x"), pause })).toEqual({
+			ok: false,
+			reason: "redirected",
+			detail: "HTTP 302, to same.invalid",
 			retry: true,
 		});
 		expect(await fetchBank(access, range, ZONE, { send: to("http://"), pause })).toEqual({

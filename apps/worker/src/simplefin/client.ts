@@ -276,17 +276,19 @@ const RETRY_PAUSE_MS = 4_000;
  * path, the query or any credentials in the `Location` header (only the host is read, and only if it is a plain name).
  */
 export function describeRedirect(status: number, location: string | null): string {
-	let host = "";
-	if (location !== null) {
-		try {
-			host = new URL(location, "https://same.invalid/").hostname;
-		} catch {
-			host = "";
-		}
+	const bare = `HTTP ${String(status)}`;
+	if (location === null) return bare;
+	// No scheme and no `//` start: the answer points inside the same host.
+	if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(location.trim())) return `${bare}, to the same host`;
+	let host: string;
+	try {
+		host = new URL(location).hostname;
+	} catch {
+		return bare;
 	}
-	const named = host === "same.invalid" ? "the same host" : host;
-	const plain = named === "the same host" || (named.length <= 62 && /^[a-z0-9.-]+$/i.test(named));
-	return plain && named !== "" ? `HTTP ${String(status)}, to ${named}` : `HTTP ${String(status)}`;
+	// A plain host name only: no address numbers (an IP says where a private bridge lives), nothing long or odd.
+	const plain = host.length > 0 && host.length <= 62 && /^[a-z0-9.-]+$/i.test(host) && /[a-z]/i.test(host);
+	return plain ? `${bare}, to ${host}` : bare;
 }
 
 async function fetchWindow(
