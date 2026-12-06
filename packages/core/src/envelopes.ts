@@ -343,6 +343,59 @@ export function envelopeSummaryIn(
 	return summarise(envelope, period, today, index.sorted.slice(from, to), moves, envelopes);
 }
 
+/**
+ * What an entry counts as for one envelope: money spent (a charge), a refund of money spent (it comes off a custom
+ * envelope's spent; a weekly envelope ignores it), money put into a fund, or money given back from it.
+ */
+export type EntryEffectKind = "spent" | "refund" | "putIn" | "returned";
+
+/** One entry's counted share of an envelope: its kind and the sum of the envelope's parts of it (positive cents). */
+export interface EntryEffect {
+	readonly kind: EntryEffectKind;
+	readonly cents: number;
+}
+
+/**
+ * Whether, and how, one entry counts in an envelope's period as of `today`: the single rule {@link envelopeSummary}
+ * adds up, and the one the envelope's charge list reads, so the list and the totals can never disagree. Undefined when
+ * the entry isn't counted (not in the period, after `today`, for nothing, a weekly envelope's refund, or no part of it
+ * is this envelope's).
+ * - A budget envelope counts each entry on its {@link spendDay}: a charge is spent, a refund comes off a custom
+ *   envelope's spent (and is ignored by a weekly one).
+ * - A fund counts each entry on its own date from the fund's first day: money in is put in, money out is spent, or
+ *   returned when it is marked as a return (MR-135).
+ */
+export function entryEffect(
+	envelope: Envelope,
+	period: EnvelopePeriod,
+	today: IsoDate,
+	entry: EnvelopeEntry,
+): EntryEffect | undefined {
+	const custom = envelope.cadence.kind === "custom";
+	const fund = custom && envelope.kind === "fund";
+	const day = fund ? entry.date : spendDay(entry);
+	if (compareDates(day, today) > 0 || entry.amountCents === 0) return undefined;
+	// A custom envelope (a fund too) counts from its first day on, late ones included; a week only its own days.
+	if (custom ? compareDates(period.start, day) > 0 : !within(day, period)) return undefined;
+	if (!custom && entry.amountCents > 0) return undefined;
+	let cents = 0;
+	let found = false;
+	for (const part of entry.parts) {
+		assertCents(part.cents, "part cents");
+		if (part.envelopeId !== envelope.id) continue;
+		found = true;
+		cents += part.cents;
+	}
+	if (!found) return undefined;
+	if (fund) {
+		return {
+			kind: entry.amountCents > 0 ? "putIn" : entry.fundReturn === true ? "returned" : "spent",
+			cents,
+		};
+	}
+	return { kind: entry.amountCents < 0 ? "spent" : "refund", cents };
+}
+
 function summarise(
 	envelope: Envelope,
 	period: EnvelopePeriod,
@@ -355,16 +408,9 @@ function summarise(
 	if (custom && envelope.kind === "fund") return summariseFund(envelope, period, today, entries);
 	let spent = 0;
 	for (const entry of entries) {
-		const day = spendDay(entry);
-		if (compareDates(day, today) > 0 || entry.amountCents === 0) continue;
-		const inRange = custom ? compareDates(period.start, day) <= 0 : within(day, period);
-		if (!inRange || (!custom && entry.amountCents > 0)) continue;
-		const sign = entry.amountCents < 0 ? 1 : -1;
-		for (const part of entry.parts) {
-			assertCents(part.cents, "part cents");
-			// Parts are positive spending, as resolveSplit returns them; the entry's sign says charge or refund.
-			if (part.envelopeId === envelope.id) spent += sign * part.cents;
-		}
+		const effect = entryEffect(envelope, period, today, entry);
+		if (effect === undefined) continue;
+		spent += effect.kind === "refund" ? -effect.cents : effect.cents;
 	}
 	let moved = 0;
 	for (const move of moves) {
@@ -404,15 +450,11 @@ function summariseFund(
 	let spent = 0;
 	let returned = 0;
 	for (const entry of entries) {
-		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
-		if (compareDates(period.start, entry.date) > 0) continue;
-		for (const part of entry.parts) {
-			assertCents(part.cents, "part cents");
-			if (part.envelopeId !== envelope.id) continue;
-			if (entry.amountCents > 0) putIn += part.cents;
-			else if (entry.fundReturn === true) returned += part.cents;
-			else spent += part.cents;
-		}
+		const effect = entryEffect(envelope, period, today, entry);
+		if (effect === undefined) continue;
+		if (effect.kind === "putIn") putIn += effect.cents;
+		else if (effect.kind === "returned") returned += effect.cents;
+		else spent += effect.cents;
 	}
 	const left = putIn - spent - returned;
 	return {

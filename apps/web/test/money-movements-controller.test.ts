@@ -108,6 +108,47 @@ describe("the list and the filter", () => {
 	});
 });
 
+describe("Show and the buttons that vanish", () => {
+	it("Show narrows the rows to the ones that need fixing, and the whole-list counts never move", async () => {
+		const { ctrl } = await ready({ movements: "problems" });
+		expect(ctrl.list()?.rows).toHaveLength(10);
+		expect(ctrl.show.value).toBe("all");
+		ctrl.setShow("fixing");
+		expect(ctrl.list()?.rows.map((row) => row.match)).toEqual(["Graveside", "pocket money", "To Trust"]);
+		expect(ctrl.list()?.countText).toBe("Showing 3 of 10.");
+		expect(ctrl.page()?.problemText).toBe("3 need fixing.");
+		expect(ctrl.page()?.countText).toBe("10 money movements.");
+	});
+
+	it("there is no list before the page has loaded", () => {
+		const early = createMovementsController(createMockDataSource({ as: "admin" }));
+		expect(early.list()).toBeUndefined();
+	});
+
+	it("the buttons that vanish when pressed send focus on: 'Show the ones that need fixing' to the Show choice, 'Clear the search' to Find, 'Show all' to the Show choice", async () => {
+		const { ctrl } = await ready({ movements: "problems" });
+		ctrl.showProblems();
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 1 });
+		ctrl.setFilter("zzzz");
+		ctrl.clearSearch();
+		expect(ctrl.filter.value).toBe("");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.focusTarget.value).toEqual({ id: "find", seq: 2 });
+		ctrl.setFilter("trust");
+		ctrl.setShow("fixing");
+		ctrl.showAll();
+		expect(ctrl.show.value).toBe("all");
+		// The search stays: only Show goes back to All.
+		expect(ctrl.filter.value).toBe("trust");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 3 });
+		// Plain presses of the choice or the field move no focus (it is already there).
+		ctrl.setShow("fixing");
+		ctrl.setFilter("");
+		expect(ctrl.focusTarget.value.seq).toBe(3);
+	});
+});
+
 describe("the form", () => {
 	it("Add opens a blank form with focus on the Match, and clears an old notice and mistakes", async () => {
 		const { ctrl } = await ready();
@@ -119,7 +160,7 @@ describe("the form", () => {
 		expect(ctrl.form.value).toEqual(BLANK_FORM);
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value).toBeUndefined();
-		expect(ctrl.focusTarget.value).toEqual({ id: "field:match", seq: 1 });
+		expect(ctrl.focusTarget.value).toEqual({ id: "form", seq: 1 });
 	});
 
 	it("Edit fills the form from the row (a missing kind or person is ''), and closes a Remove question", async () => {
@@ -134,7 +175,7 @@ describe("the form", () => {
 			personId: "",
 		});
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:match");
+		expect(ctrl.focusTarget.value.id).toBe("form");
 		ctrl.openEdit("movement-7");
 		expect(ctrl.form.value).toEqual({
 			match: "Coffin Cash",
@@ -260,7 +301,7 @@ describe("saving", () => {
 		expect(ctrl.focusTarget.value.seq).toBe(0);
 	});
 
-	it("a form with mistakes sends nothing, shows core's errors on their fields, clears a notice and goes to the first", async () => {
+	it("a form with two or more mistakes sends nothing, shows core's errors on their fields, clears a notice and goes to the summary; one mistake goes to its field", async () => {
 		const { ctrl, source } = await ready();
 		const send = vi.spyOn(source, "saveMovement");
 		ctrl.openAdd();
@@ -269,8 +310,17 @@ describe("saving", () => {
 		const expected = movementFormCheck(snapshotOf(ctrl), { ...BLANK_FORM });
 		if (expected.ok) throw new Error("a blank form should have mistakes");
 		expect(ctrl.errors.value).toEqual(expected.errors);
-		expect(ctrl.focusTarget.value.id).toBe(`field:${expected.first}`);
+		expect(Object.keys(ctrl.errors.value).length).toBeGreaterThanOrEqual(2);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
 		expect(ctrl.notice.value).toBeUndefined();
+		// A link in the summary takes focus to its field.
+		ctrl.goToField("moneyIn");
+		expect(ctrl.focusTarget.value.id).toBe("field:moneyIn");
+		// With one mistake left, focus goes to that field.
+		ctrl.setField("match", "Weekly treat");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(["moneyIn"]);
+		expect(ctrl.focusTarget.value.id).toBe("field:moneyIn");
 		expect(send).not.toHaveBeenCalled();
 	});
 

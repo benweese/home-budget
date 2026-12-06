@@ -1061,7 +1061,7 @@ interactions.push(
 		name: "recurring: a blank form saved (every mistake on its field)",
 		path: RECURRING,
 		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1300,12 +1300,81 @@ interactions.push(
 	},
 );
 
+// One envelope's charges (/envelopes/<id>): reached from an envelope card, the week buttons, a card link by keyboard, and every state of the page.
+const CHARGES = "envelopes/groceries?as=admin";
+const onCharges =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "envelope charges: the week before",
+		path: CHARGES,
+		forced: true,
+		run: onCharges(press("Previous week"), (p) =>
+			p.getByRole("heading", { level: 2, name: /Last week/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: back to this week, the next-week button says why it is held",
+		path: CHARGES,
+		run: onCharges(press("Previous week"), press("Next week"), (p) =>
+			p.getByText("This is the latest week.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: opened from a card on Partner's page",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a card by the keyboard",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
+			await page.keyboard.press("Enter");
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a row on the Envelopes page",
+		path: "envelopes?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await page
+				.getByRole("link", { name: /^See the charges.*Groceries/ })
+				.first()
+				.click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 // Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+		// The sections are folds with only the first open: the buttons these steps press are in the others.
+		await page.evaluate(() => {
+			for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+		});
 		for (const step of steps) await step(page);
 	};
 const typeValue = (text) => async (page) => {
@@ -1367,6 +1436,43 @@ interactions.push(
 		run: onValues(press("Change admin's phone number"), (p) =>
 			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		name: "settings editor: Find a setting narrows the list and says how many",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: Find a setting with no match, then Clear",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("zzzz"),
+			press("Clear the search"),
+			(p) => p.getByRole("heading", { level: 3, name: "Cushion" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: two mistakes at once show There is a problem",
+		path: VALUES,
+		run: onValues(
+			press("Change cushion"),
+			typeValue("abc"),
+			(p) => p.locator("form.sv-form input[type=date]").fill("2026-01-01"),
+			press("Save change"),
+			(p) => p.getByRole("group", { name: /^There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a jump link opens its section",
+		path: VALUES,
+		run: async (page) => {
+			await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "Risky changes" }).click();
+			await page.getByRole("heading", { level: 3, name: "Turn off a setting" }).waitFor({ timeout: 5_000 });
+		},
 	},
 	{
 		name: "settings editor: changes waiting for a day",
@@ -1469,7 +1575,23 @@ interactions.push(
 		path: MOVEMENTS,
 		run: onMovements(
 			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
-			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: two mistakes make a summary with a link for each field",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Show Needs fixing, with nothing that needs fixing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1951,6 +2073,15 @@ const result = await runA11yChecks({
 		"envelopes?as=admin&mock=error",
 		"envelopes?as=member",
 		"envelopes",
+		"envelopes/groceries?as=admin",
+		"envelopes/groceries?as=member",
+		"envelopes/groceries?as=admin&mock=over",
+		"envelopes/shopping?as=admin",
+		"envelopes/fester?as=admin",
+		"envelopes/private-1?as=member",
+		"envelopes/nope?as=admin",
+		"envelopes/groceries?as=admin&mock=loading",
+		"envelopes/groceries?as=admin&mock=error",
 		"money-movements?as=admin",
 		"money-movements?as=admin&movements=empty",
 		"money-movements?as=admin&movements=problems",
@@ -1992,6 +2123,8 @@ const result = await runA11yChecks({
 		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
+		"envelopes/groceries?as=admin",
+		"envelopes/fester?as=admin",
 		"account?as=admin",
 		"spend",
 		"spend?mock=stale",
