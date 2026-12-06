@@ -137,6 +137,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
+	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
+	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },
+	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements" },
+	{ method: "POST", path: "/api/money-movements/:id/remove", access: "admin", action: "movements" },
 	{ method: "GET", path: "/api/simplefin", access: "admin", action: "simplefin" },
 	// Paste a setup token (the Worker claims it and keeps the access URL encrypted), and disconnect (wipes it). Written for real.
 	{ method: "POST", path: "/api/simplefin/token", access: "admin", action: "simplefin" },
@@ -146,7 +150,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
-	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },

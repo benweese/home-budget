@@ -1,0 +1,87 @@
+# The Money movements page
+
+The admin's list of **money movements**: words that mean money moving between the household's own pots and people, such as a
+transfer to savings or an allowance. It is **admin only** (`/money-movements`) and fits a phone. It is in the admin's "Switch
+page" menu on every screen width. Anyone else who opens it sees "This page is for the admin" and none of the data.
+
+It reads one thing, the Money movements snapshot (`GET /api/money-movements/snapshot`), and core's view models word it
+([MR-122](./money-rules)). The page decides nothing: the words, the checks and what a Match catches all come from core.
+
+## In plain words
+
+Some bank lines are not spending or pay: "ONLINE TRANSFER TO MORTGAGE ESCROW" moves money to the mortgage. A money movement says
+"when you see the words **to mortgage**, going out, it is a **Mortgage payback**." The **kinds** (mortgage borrow and payback,
+savings in and out, hobby transfer, trust return, family loan in and payback, allowance) are built into the app. Only the
+**words** that mean them are edited here.
+
+A row has a kind for money coming in, a kind for money going out, or both (at least one). An **allowance** goes out only and
+names a person from People; no other kind names a person.
+
+**A money movement always wins over an alias.** A line that fits both is a money movement. The page says so before you save.
+
+Nothing here moves money. **Saving does not rewrite earlier entries**: it changes how later bank lines are read.
+
+## What is on it
+
+1. **The list.** A count ("7 money movements.", or "Showing 2 of 31." when a filter is on) and, when some rows need fixing, "2 need
+   fixing." The count and that line always cover the whole list. Each row (a card, so a phone needs no sideways scrolling) shows
+   the **Match**, **Money in**, **Money out**, who an allowance is **for**, and how many of the recent lines it decides. Rows
+   are in Match order. **Find a money movement** narrows the list as you type.
+2. **Rows that need fixing.** The same words as another row, an allowance with no person, a person who is gone, or a Match that an
+   alias also uses (the movement wins, so the alias never gets those lines).
+3. **The form.** **Add a money movement** and each row's **Edit** open it: **Match**, the kind when the money comes in, the kind
+   when it goes out, and, for an allowance, the person. Each mistake is written on its own field and focus goes to the first
+   one. The server checks the form again on its own rows. **Heads up** warnings never block a save.
+4. **What this would catch.** It lists the recent lines the words fit and what each becomes once saved: "Becomes Savings out.",
+   "Another money movement wins: ...", or "These words fit, but this row has no kind for money going out." A line an alias names
+   today says so ("already uses these words and gives ..."). A summary line above is announced as it changes; the list is not.
+5. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the row: it stops
+   matching, and the row stays in the history. Nothing is deleted.
+6. **Try a bank line.** Paste a line, say if it was money coming in, and press **Try it**. The page says what the money
+   movements make of it, the way reconcile would read it: the row that wins, an alias, or nothing.
+
+## What a press says
+
+A status box sits above the list before it has words, so a press is announced: "Saved Coffin Cash.", "Removed to trust. It no
+longer matches anything.", or "Nothing changed" with the reason. After a save or a removal focus moves to it; a refused form
+puts focus on the first field to fix; a failed removal puts it back on that row's Remove button. A retry of the same press
+writes once, because it reuses the press's request id. If the list can't be read again after a write, the rows stay with "The
+list may be out of date" and Try again.
+
+## What a Member sees
+
+Nothing of the data. A member who opens the address sees "This page is for the admin", the page never asks for its data, and the
+server refuses their request before it reads anything. The link is not in their menu.
+
+## What the server does with a save
+
+A save or a removal is **admin only**: a Member is refused before the request is read. The Worker reads the table fresh and runs
+core's form check again on its own rows: a refusal (the same words as another row, no kind, an allowance with no person or for
+money coming in, a person who isn't offered, text too long) comes back as an answer, with nothing written. A change or a
+removal of a row that is already gone says so (`gone`: "That money movement is already gone. The list has been read again.").
+A removal sets `archived_at`; nothing is deleted. Each change writes one audit line (who, before, after, request id), and a
+repeat of the same request id gets the first answer and writes nothing more; the same id for other changes, or from another
+person, is a 409.
+
+| Call                                   | What it does                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `GET /api/money-movements/snapshot`    | The page's data: the active rows, the people, the aliases (to warn), the bank words, recent lines. |
+| `POST /api/money-movements`            | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`.             |
+| `POST /api/money-movements/:id/remove` | Archive a row. Answers `removed` or `gone`.                                                        |
+
+The recent lines are the same ones the Aliases page uses (notes of bank entries from the last 90 days, tags stripped; a line that
+touches another person's private envelope is left out).
+
+## Known limits
+
+- **Reconcile reads this table (MR-134), at the start of each pull.** A saved, edited or removed row changes the next pull and
+  nothing before it. Lines the earlier pulls already put in the plan are not re-read, and this page doesn't re-run a pull.
+- The duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two admin tabs
+  saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and both are
+  in the audit lines). The list marks a repeated Match as needing a fix.
+- "Also apply to earlier entries" is not built: saving only changes how later lines are read.
+
+## In the demo
+
+The public demo keeps the list in the tab only: what you add or remove is in memory, and a reload starts again. The demo's
+switches are `?movements=list|empty|problems`.

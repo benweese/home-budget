@@ -52,6 +52,7 @@ export default defineConfig({
 					{ text: "The Recurring items page", link: "/recurring-page" },
 					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },
+					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 				],

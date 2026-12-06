@@ -8,6 +8,7 @@ import type {
 	AliasesScenario,
 	EnvelopesScenario,
 	RecurringScenario,
+	MovementsScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
@@ -58,6 +59,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
+	readonly movements?: MovementsScenario;
 }
 
 /** The tables the mock Recurring items page can start with (`?recurring=...`). */
@@ -85,6 +88,13 @@ export const MOCK_ALIASES_STARTS = [
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
 
+/** The tables the mock Money movements page can start with (`?movements=...`). */
+export const MOCK_MOVEMENTS_STARTS = [
+	"list",
+	"empty",
+	"problems",
+] as const satisfies readonly MovementsScenario[];
+
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
 export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
@@ -100,6 +110,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -112,5 +123,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(movements === undefined ? {} : { movements }),
 	};
 }

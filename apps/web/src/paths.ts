@@ -12,6 +12,7 @@ export const PATHS = {
 	reconcile: "/reconcile",
 	aliases: "/aliases",
 	recurring: "/recurring",
+	moneyMovements: "/money-movements",
 	settings: "/settings",
 	account: "/account",
 	help: "/help",

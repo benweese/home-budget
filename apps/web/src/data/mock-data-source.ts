@@ -114,6 +114,7 @@ import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
+import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
 /** What a write left in the store, for tests to look at. */
@@ -143,6 +144,8 @@ export interface MockDataSource extends DataSource {
 	storedSettings: MockSettings["storedSettings"];
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
 	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
+	/** The money movements the Money movements page removed (archived, not deleted), oldest first. */
+	archivedMovements: MockMovements["archivedMovements"];
 	/**
 	 * What the Worker would write in the audit log for each Lynx Ledger edit, Private change, remove and Undo, in order: the
 	 * kind of change and nothing about what it held (core's `LEDGER_AUDIT_NOTES`).
@@ -885,6 +888,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			days,
 			fail: () => (broken ? unreachable() : undefined),
 		}),
+		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

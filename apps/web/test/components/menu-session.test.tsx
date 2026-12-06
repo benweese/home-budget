@@ -81,6 +81,7 @@ const ADMIN_MENU = [
 	"Reconcile",
 	"Aliases",
 	"Recurring",
+	"Money movements",
 	"Settings",
 	"Account",
 ];
