@@ -194,9 +194,9 @@ const QUESTION: Ask = {
 		rest: 0,
 		question: "Also apply to 3 earlier entries?",
 		sample: [
-			"Tue, Dec 1: Purchase authorized on 12/01 ACORN BAKERY NJ, -$18.00. Merchant becomes Acorn Bakery.",
-			"Mon, Nov 30: Purchase authorized on 11/30 ACORN BAKERY NJ, -$7.50. Merchant becomes Acorn Bakery. Envelope becomes Shopping (was No envelope).",
-			"Fri, Nov 27: Purchase authorized on 11/27 ACORN BAKERY NJ, -$12.25. Merchant becomes Acorn Bakery.",
+			"Tue, Dec 1: Purchase authorized on 12/01 ACORN BAKERY NJ, −$18.00. Merchant becomes Acorn Bakery.",
+			"Mon, Nov 30: Purchase authorized on 11/30 ACORN BAKERY NJ, −$7.50. Merchant becomes Acorn Bakery. Envelope becomes Shopping (was No envelope).",
+			"Fri, Nov 27: Purchase authorized on 11/27 ACORN BAKERY NJ, −$12.25. Merchant becomes Acorn Bakery.",
 		],
 		sampleMore: "",
 		heldWords: ["1 entry is locked and stays as it is.", "1 was set by hand and stays as it is."],

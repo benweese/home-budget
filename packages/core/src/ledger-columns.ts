@@ -29,7 +29,7 @@ import {
 	type ForecastRecurring,
 	type RecurringLine,
 } from "./forecast.ts";
-import { formatDay, formatMoney } from "./format.ts";
+import { formatDay, signedMoney } from "./format.ts";
 import { HOUSEHOLD } from "./owners.ts";
 import { partnerHome, type PartnerHome, type PartnerPerson } from "./partner.ts";
 import { needsPaymentNote } from "./payment-notes.ts";
@@ -67,7 +67,7 @@ export type LedgerTone = "ok" | "under" | "below";
 
 export interface LedgerBalance {
 	readonly cents: number;
-	/** "$1,018.38", "-$136.32". */
+	/** "$1,018.38", "−$136.32" (MR-160: below zero wears the minus, above has no sign). */
 	readonly text: string;
 	readonly tone: LedgerTone;
 	/** "Above the cushion", "At the cushion", "Under the cushion" or "Below zero": words as well as colour. */
@@ -82,7 +82,7 @@ export function ledgerBalance(cents: number, cushionCents: number): LedgerBalanc
 	const tone: LedgerTone = cents < 0 ? "below" : cents < cushionCents ? "under" : "ok";
 	return {
 		cents,
-		text: formatMoney(cents),
+		text: signedMoney(cents).text,
 		tone,
 		words:
 			tone === "below"
@@ -117,7 +117,7 @@ export interface LedgerEntryView {
 	readonly directionWords: string;
 	/** Signed cents as stored. */
 	readonly amountCents: number;
-	/** "-$58.30" for money out, "+$3,100.00" for money in. */
+	/** "−$58.30" for money out, "$3,100.00" for money in (MR-160). */
 	readonly amountText: string;
 	readonly status: EntryStatus;
 	readonly statusWord: string;
@@ -193,7 +193,7 @@ function envelopeWords(ctx: LedgerContext, entry: ForecastEntry): string | undef
 	return names.length === 0 ? undefined : names.join(" + ");
 }
 
-const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
+const signed = (cents: number): string => signedMoney(cents).text;
 
 export function entryView(
 	ctx: LedgerContext,
@@ -242,7 +242,7 @@ export function entryView(
 			: {
 					amountChanged: {
 						previousCents: facts.previousAmountCents,
-						text: `Amount changed to the bank's. Was ${formatMoney(facts.previousAmountCents)}.`,
+						text: `Amount changed to the bank's. Was ${signedMoney(facts.previousAmountCents).text}.`,
 					},
 				}),
 		...(facts.source !== "bank" ||
@@ -508,7 +508,7 @@ export function ledgerColumn(ctx: LedgerContext, key: IsoDate): LedgerDay {
 		...(dip === undefined || low === undefined
 			? {}
 			: { dipNote: `${shortDay(low.date)} dips to ${dip.text} (${dip.words.toLowerCase()}).` }),
-		totals: { inCents, inText: formatMoney(inCents), outCents, outText: formatMoney(outCents) },
+		totals: { inCents, inText: signedMoney(inCents).text, outCents, outText: signedMoney(-outCents).text },
 		entries: views,
 		order: {
 			ids: real.map((v) => v.id),

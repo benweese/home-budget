@@ -19,12 +19,11 @@ import { DateField } from "./components/DateField.tsx";
 import { DemoLogin, type DemoPerson } from "./components/DemoLogin.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { FooterLink } from "./components/FooterLink.tsx";
-import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
-import { LayoutLink } from "./components/LayoutLink.tsx";
+import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
-import { SignedIn } from "./components/SignedIn.tsx";
+import { MoneyGallery } from "./gallery-money.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
@@ -459,7 +458,11 @@ const DASH_STATES: readonly (readonly [GalleryDashboard, string])[] = [
 	["stale", "Numbers that may be out of date"],
 	["member", "Partner's variant (Reconcile unavailable)"],
 	["dry-run", "A dry-run setting with a failed pull"],
+	["no-lender", "No lender's name in Settings: the card says Owed to family"],
 	["not-set-up", "Savings, Owed to family and the escrow target not set up"],
+	["owed-credit", "More paid back than was owed: the lender owes the household (green, no sign)"],
+	["owed-credit-no-lender", "The same with no lender's name: Family owes the household"],
+	["owed-paid-off", "Paid off to the cent: Owed to the lender, $0.00, neutral"],
 ];
 
 const LEDGER_STATES: readonly (readonly [GalleryLedger, string])[] = [
@@ -849,7 +852,16 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</li>
 						))}
 					</ul>
-					<SignedIn person={LONG_NAME} />
+					<p>
+						<AvatarName person={LONG_NAME} />
+					</p>
+				</section>
+			)}
+
+			{shown("g-money") && (
+				<section class="gallery-section" aria-labelledby="g-money">
+					<h2 id="g-money">Money</h2>
+					<MoneyGallery />
 				</section>
 			)}
 
@@ -859,10 +871,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<p>
 						On a phone the page navigation is one native button, "Menu" (three lines and the word), and its
 						list of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a
-						menu bar: the pages side by side. Your avatar is a second button at the right edge: under it, who
-						is signed in, then Account, Settings (admin) and Log out (real app). The demo login is one button,
-						"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
-						and back.
+						menu bar: the pages side by side. Your avatar and name are a second button at the right edge (on a
+						phone it shares the Menu's row): under it, Account, Settings (admin) and Log out (real app). The
+						demo login is one button, "Logged in as" and the name, with the avatar after the name; pressing it
+						flips to the other person and back.
 					</p>
 					<State title="Menu, closed (the phone's hamburger)">
 						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
@@ -1679,16 +1691,14 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 
 			{shown("g-desktop") && (
 				<section class="gallery-section" aria-labelledby="g-desktop">
-					<h2 id="g-desktop">Desktop-only card and layout links</h2>
+					<h2 id="g-desktop">Desktop-only card</h2>
 					<p>
-						The card a phone shows in place of a page that needs a wide screen (here shown at every width),
-						and the link between Partner's page and the dashboard.
+						The card a phone shows in place of a page that needs a wide screen (here shown at every width). It
+						has no links: the page menu is the way to the pages that fit.
 					</p>
-					<DesktopOnly title="Sample page" links={ADMIN_PHONE_LINKS} showCard>
+					<DesktopOnly title="Sample page" showCard>
 						<p>The page itself.</p>
 					</DesktopOnly>
-					<LayoutLink href="/dashboard">Open the dashboard</LayoutLink>
-					<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>
 				</section>
 			)}
 

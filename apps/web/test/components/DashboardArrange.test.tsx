@@ -64,6 +64,14 @@ test("the bar names the card and where it sits, and its buttons are named for th
 	await expect.element(page.getByRole("button", { name: "Move down, Savings" })).toBeVisible();
 });
 
+test("the Owed card's bar and buttons use the name the card shows: Owed to the lender in Settings", async () => {
+	const { root } = await open();
+	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
+	expect(barOf(root, "owed-to-family").getAttribute("aria-label")).toMatch(/^Owed to Uncle Fester, \d of 8$/);
+	await expect.element(page.getByRole("button", { name: "Move up, Owed to Uncle Fester" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Hide Owed to Uncle Fester" })).toBeVisible();
+});
+
 test("Move up and Move down move the card, say so, and keep focus on the button", async () => {
 	const { root } = await open();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();

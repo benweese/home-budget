@@ -27,3 +27,12 @@ test("amounts use tabular numerals and Smart Invert has no special rules", () =>
 test("forced colours don't restyle every svg (outline icons would fill solid)", () => {
 	expect(css).not.toMatch(/@media \(forced-colors: active\)[^@]*\bsvg\s*\{/);
 });
+
+test("money out is the bad colour and money in the good one; forced colours hand both to the system (the sign still says which)", () => {
+	expect(css).toMatch(/\.hb-money--out \{\s*color: var\(--hb-color-bad\);/);
+	expect(css).toMatch(/\.hb-money--in \{\s*color: var\(--hb-color-good\);/);
+	expect(css).not.toMatch(/\.hb-money--zero/);
+	expect(css).toMatch(
+		/@media \(forced-colors: active\) \{[^@]*\.hb-money--out,\s*\.hb-money--in \{\s*color: inherit;/,
+	);
+});

@@ -9,7 +9,7 @@
  */
 
 import { isIsoDate, type IsoDate } from "./dates.ts";
-import { formatMoney, parseAmountText } from "./format.ts";
+import { parseAmountText, signedMoney } from "./format.ts";
 import {
 	addDraft,
 	type AddField,
@@ -242,7 +242,6 @@ export function ledgerAddCheck(
 	request: LedgerAddRequest,
 	now: Date,
 ): LedgerAddResult {
-	const income = request.direction === "in";
 	const checked = checkLedgerFields(
 		snapshot,
 		{
@@ -277,7 +276,7 @@ export function ledgerAddCheck(
 			},
 			summary,
 			confirmation:
-				`Added. ${entry.note}, ${income ? "+" : ""}${formatMoney(entry.amountCents)}, ${shortDay(entry.date)}. ` +
+				`Added. ${entry.note}, ${signedMoney(entry.amountCents).text}, ${shortDay(entry.date)}. ` +
 				`It is ${status} ` +
 				(entry.status === "charged"
 					? "(it has happened; the bank doesn't show it yet)."

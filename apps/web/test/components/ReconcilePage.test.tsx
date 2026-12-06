@@ -225,16 +225,16 @@ test("items that need the admin: every kind, in words, with the buttons its kind
 		"Skip this one",
 		"Ended",
 	]);
-	// Money in shows with a plus; a paycheck gets its own reason.
-	expect(items(root).at(1)?.textContent).toContain("+$1,250.00");
+	// Money in shows green with no sign; a paycheck gets its own reason.
+	expect(items(root).at(1)?.textContent).toContain("$1,250.00");
 	expect(items(root).at(1)?.textContent).toContain("A paycheck gets one business day");
 	// Drop this? has one button; Not at bank and Amount differs have none.
 	expect(items(root).at(2)?.querySelectorAll("button")).toHaveLength(1);
 	expect(items(root).at(3)?.querySelectorAll("button")).toHaveLength(0);
 	expect(items(root).at(4)?.querySelectorAll("button")).toHaveLength(0);
 	// Amount differs shows both amounts.
-	expect(items(root).at(4)?.textContent).toContain("Bank's amount$142.18");
-	expect(items(root).at(4)?.textContent).toContain("It was$140.00");
+	expect(items(root).at(4)?.textContent).toContain("Bank's amountMoney out −$142.18");
+	expect(items(root).at(4)?.textContent).toContain("It wasMoney out −$140.00");
 	// Who added it: a name with an avatar that is decoration.
 	const added = items(root).at(2)?.querySelector(".hb-avatar-name");
 	expect(added?.textContent).toContain("Morticia");
@@ -709,8 +709,8 @@ test("keyboard only: Tab reaches the filter, every button and Show more in readi
 					el.tagName,
 			);
 	const order = tabbable();
-	// The link back, the five groups' buttons, the filter's radios (one stop: arrow keys move inside), then the pulls table's region.
-	expect(order.at(0)).toBe("Back to the dashboard");
+	// The five groups' buttons, the filter's radios (one stop: arrow keys move inside), then the pulls table's region.
+	expect(order.some((name) => name.startsWith("Back to"))).toBe(false);
 	const buttons = order.filter((name) => /^(Still coming|Skip this one|Ended|Drop this\?):/.test(name));
 	expect(buttons).toEqual([
 		"Still coming: Thing's manicure, Mon, Nov 23",

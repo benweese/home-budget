@@ -6,7 +6,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { EnvelopesPage } from "../../src/pages/envelopes/EnvelopesPage.tsx";
 import { ENVELOPES_WORDS as W } from "../../src/pages/envelopes/envelopes-words.ts";
-import { mount } from "./render.tsx";
+import { mount, spokenText, visibleText } from "./render.tsx";
 
 const day = parseIsoDate;
 
@@ -119,6 +119,23 @@ test("list: heading, intro, count, Open and Closed groups, each row with its chi
 	expect(root.querySelector(".env-empty")).toBeNull();
 });
 
+test("a row's figures follow the money rule: what it has is green, what was spent is red with a minus", async () => {
+	const { root } = await open();
+	await ready();
+	const fact = (title: string, term: string): HTMLElement | undefined =>
+		[...rowOf(root, title).querySelectorAll<HTMLElement>("dl > div")]
+			.find((d) => d.querySelector("dt")?.textContent === term)
+			?.querySelector<HTMLElement>("dd") ?? undefined;
+	const total = fact("Family reunion", "Total")?.querySelector(".hb-money");
+	expect(total?.classList.contains("hb-money--in")).toBe(true);
+	const spent = fact("Family reunion", "Spent")?.querySelector(".hb-money");
+	expect(spent?.classList.contains("hb-money--out")).toBe(true);
+	expect(spent && visibleText(spent)).toMatch(/^\u2212\$/);
+	expect(spent && spokenText(spent)).toMatch(/^minus \$/);
+	const left = fact("Family reunion", "Left");
+	expect(left && visibleText(left)).toMatch(/ left$/);
+});
+
 test("each shown row links to its charges, named for the envelope; another person's private row has none", async () => {
 	const { root } = await open({}, (s) => s, "member");
 	await ready();
@@ -170,13 +187,18 @@ test("the Member sees another person's private envelope with its numbers and no 
 	expect(hidden.querySelectorAll("button")).toHaveLength(0);
 	expect(hidden.querySelector("dl")?.textContent).toContain("left");
 	expect(hidden.querySelector(".env-muted")?.textContent).toBe("Only Gomez can change a private envelope.");
-	await expect.element(page.getByRole("link", { name: W.backToSpend })).toBeVisible();
+	expect(hidden.querySelector("a")).toBeNull();
+	expect(linksOutsideCharges(root)).toHaveLength(0);
 });
 
-test("the admin's back link goes to the dashboard", async () => {
-	await open();
+/** Every link on the page except a row's own "See the charges" link (the page's only links). */
+const linksOutsideCharges = (root: Element) =>
+	[...root.querySelectorAll("a")].filter((a) => !a.getAttribute("href")?.startsWith("/envelopes/"));
+
+test("the page has no Back link: the menu is the way between pages", async () => {
+	const { root } = await open();
 	await ready();
-	await expect.element(page.getByRole("link", { name: W.backToDashboard })).toBeVisible();
+	expect(linksOutsideCharges(root)).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

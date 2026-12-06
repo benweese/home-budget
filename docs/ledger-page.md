@@ -35,7 +35,7 @@ locked), the balance at the end of the day with a word, what came In and went Ou
 A **phone shows one day** at a time and a **wide screen shows five**, with today in the middle. The wide layout starts
 at a width measured in text sizes, not pixels, so a person with large text gets the one-day layout.
 
-Each transaction says its amount with a sign ("-$19.50", "+$3,100.00"; a screen reader hears "Money out" or "Money in"),
+Each transaction says its amount by the one money rule (MR-160: out is red with a minus, "−$19.50"; in is green with no sign, "$3,100.00"; a screen reader hears "Money out" or "Money in"),
 its status as a word and a shape (Planned, Charged, Pending, Posted), a lock on a Posted transaction the bank has
 confirmed, a clock on a Pending one, and tags such as its envelope, who it belongs to, "From the bank", "Recurring",
 "Private" and "Needs a note". Each transaction is a button: pressing it opens it for editing (see Edit, make Private and remove).

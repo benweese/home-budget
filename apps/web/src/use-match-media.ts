@@ -3,6 +3,9 @@ import { useEffect, useState } from "preact/hooks";
 /** The width the app switches layouts at: 56rem, the same query the CSS uses (desktop-only pages; the Menu lists a desktop-only page only from here). */
 export const WIDE_SCREEN = "(min-width: 56rem)";
 
+/** The width the header's grid goes from stacked rows to one row (40rem): the demo's login then sits before the avatar. */
+export const HEADER_ONE_ROW = "(min-width: 40rem)";
+
 /**
  * The width the shared envelope cards switch at: 60rem. Below it (a phone) the cards collapse behind a toggle; from it
  * there is no toggle and the cards are always shown. Not the 56rem of the layout, on purpose: the Ledger's five day

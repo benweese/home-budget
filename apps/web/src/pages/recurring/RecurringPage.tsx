@@ -16,7 +16,6 @@ import {
 	type RecurringRowView,
 } from "@home-budget/core";
 import type { ComponentChild } from "preact";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -29,12 +28,12 @@ import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
 import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
 import { ListToolbar } from "../../components/ListToolbar.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createRecurringController,
 	drawnFields,
@@ -358,7 +357,7 @@ function columnsFor(ui: RecurringUi, list: RecurringList): readonly ListColumn<R
 			header: W.amountTerm,
 			cell: (row) => (
 				<span class="rci-amount">
-					{row.amountText}
+					<Money cents={row.amountCents} />
 					<span class="visually-hidden"> ({row.directionText})</span>
 				</span>
 			),
@@ -414,7 +413,12 @@ function compactRow(row: RecurringRowView, ui: RecurringUi, list: RecurringList)
 		<CompactRow
 			title={row.name}
 			level={4}
-			facts={when === "" ? row.amountText : `${row.amountText} \u00b7 ${when}`}
+			facts={
+				<>
+					<Money cents={row.amountCents} />
+					{when === "" ? "" : ` \u00b7 ${when}`}
+				</>
+			}
 			{...(chips.length > 0 ? { chips } : {})}
 			actions={<RowButtons row={row} ui={ui} />}
 		>
@@ -443,7 +447,11 @@ export function PreviewPanel({ report }: { report: PreviewReport }) {
 						<li key={line.dayText} class="rci-preview-line">
 							<p class="rci-preview-day">
 								<span>{line.dayText}</span>
-								{line.amountText !== "" && <span class="rci-amount">{line.amountText}</span>}
+								{line.amountCents !== undefined && (
+									<span class="rci-amount">
+										<Money cents={line.amountCents} />
+									</span>
+								)}
 							</p>
 							{line.movedText !== "" && <p class="rci-muted">{line.movedText}</p>}
 						</li>
@@ -462,7 +470,14 @@ function SavedNow({ row }: { row: RecurringRowView }) {
 			<SummaryList
 				items={[
 					{ term: W.nameTerm, value: row.name },
-					{ term: W.amountTerm, value: `${row.amountText} (${row.directionText})` },
+					{
+						term: W.amountTerm,
+						value: (
+							<>
+								<Money cents={row.amountCents} /> ({row.directionText})
+							</>
+						),
+					},
 					{ term: W.kindTerm, value: row.kindLabel },
 					...(row.paycheckLabel === "" ? [] : [{ term: W.paycheckTerm, value: row.paycheckLabel }]),
 					{ term: W.repeatsTerm, value: `${row.scheduleText}. ${row.shiftText}` },
@@ -1037,9 +1052,6 @@ export function RecurringPage({ role, source }: { role: Role; source: DataSource
 			<div class="route-note">
 				<h1 class="page-title">{W.forAdminTitle}</h1>
 				<p>{W.forAdminBody}</p>
-				<AppLink href={PATHS.spend} class="hb-footer-link">
-					{W.openSpend}
-				</AppLink>
 			</div>
 		);
 	}
@@ -1054,9 +1066,6 @@ function AdminRecurring({ source }: { source: DataSource }) {
 	return (
 		<div class="rec">
 			<h1 class="page-title">{W.title}</h1>
-			<AppLink href={PATHS.dashboard} class="hb-footer-link">
-				{W.backToDashboard}
-			</AppLink>
 			<RecurringBody ctrl={ctrl} />
 		</div>
 	);

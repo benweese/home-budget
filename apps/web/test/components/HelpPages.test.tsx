@@ -100,8 +100,8 @@ for (const { name, Page } of PAGES) {
 		await loaded();
 		expect(root.querySelector("a[href^='sms:']")).toBeNull();
 		await expect.element(page.getByRole("link", { name: /^Text / })).not.toBeInTheDocument();
-		await expect.element(page.getByRole("link", { name: /^Back to the dashboard$/ })).toBeVisible();
-		expect(root.querySelector("a[href^='/dashboard']")).not.toBeNull();
+		expect(root.textContent).not.toContain("Back to");
+		expect(root.querySelector("a[href^='/dashboard']")).toBeNull();
 	});
 
 	test(`${name}: with no admin named it says "the admin", with no text link`, async () => {
@@ -203,7 +203,7 @@ for (const { name, Page } of PAGES) {
 			expect(box.height, el.textContent).toBeGreaterThanOrEqual(44);
 			expect(box.width, el.textContent).toBeGreaterThanOrEqual(44);
 		}
-		expect(measured).toBeGreaterThanOrEqual(3);
+		expect(measured).toBeGreaterThanOrEqual(2);
 		for (const el of root.querySelectorAll("*")) {
 			const style = getComputedStyle(el);
 			expect(style.animationName).toBe("none");
@@ -238,26 +238,30 @@ for (const { name, Page } of PAGES) {
 		}
 	});
 
-	test(`${name}: an admin whose name is still loading already gets the admin's words and Back link`, async () => {
+	test(`${name}: an admin whose name is still loading already gets the admin's words`, async () => {
 		const root = mount(<Page load={never<PartnerHelp>} loadRole={roleFor({ as: "admin" })} />);
 		await expect.element(page.getByText("Loading…")).toBeVisible();
-		await expect.element(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
-		expect(morePaths(root).at(-1)).toBe("/dashboard");
+		expect(root.textContent).not.toContain("Back to");
+		expect(morePaths(root)).toHaveLength(1);
 		expect(root.textContent).not.toContain("Back to Can I spend this?");
-		expect(root.textContent).toContain(ADMIN_WORDS[name]);
+		await vi.waitFor(() => {
+			expect(root.textContent).toContain(ADMIN_WORDS[name]);
+		});
 		expect(root.querySelector("a[href^='sms:']")).toBeNull();
 	});
 
-	test(`${name}: an admin whose name could not be read keeps the admin's words and Back link, and Try again works`, async () => {
+	test(`${name}: an admin whose name could not be read keeps the admin's words, and Try again works`, async () => {
 		const load = vi
 			.fn<() => Promise<PartnerHelp>>()
 			.mockImplementationOnce(fails<PartnerHelp>)
 			.mockImplementation(factsFor({ as: "admin" }));
 		const root = mount(<Page load={load} loadRole={roleFor({ as: "admin" })} />);
 		await expect.element(page.getByText("Couldn't read the admin's name")).toBeVisible();
-		await expect.element(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
-		expect(morePaths(root).at(-1)).toBe("/dashboard");
-		expect(root.textContent).toContain(ADMIN_WORDS[name]);
+		expect(root.textContent).not.toContain("Back to");
+		expect(morePaths(root)).toHaveLength(1);
+		await vi.waitFor(() => {
+			expect(root.textContent).toContain(ADMIN_WORDS[name]);
+		});
 		expect(root.textContent).not.toContain("Back to Can I spend this?");
 		await page.getByRole("button", { name: "Try again" }).click();
 		await expect.element(page.getByText("Couldn't read the admin's name")).not.toBeInTheDocument();
@@ -266,19 +270,19 @@ for (const { name, Page } of PAGES) {
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
-	test(`${name}: a member whose name could not be read keeps the member's Back link`, async () => {
+	test(`${name}: a member whose name could not be read keeps the member's words`, async () => {
 		const root = mount(<Page load={fails<PartnerHelp>} loadRole={roleFor()} />);
 		await expect.element(page.getByText("Couldn't read the admin's name")).toBeVisible();
-		await expect.element(page.getByRole("link", { name: "Back to Can I spend this?" })).toBeVisible();
-		expect(morePaths(root).at(-1)).toBe("/spend");
+		expect(root.textContent).not.toContain("Back to");
+		expect(morePaths(root)).toHaveLength(1);
 		expect(root.textContent).not.toContain(ADMIN_WORDS[name]);
 	});
 
-	test(`${name}: when nothing can be read, nobody is assumed to be an admin or a member: Back goes to the start`, async () => {
+	test(`${name}: when nothing can be read, nobody is assumed to be an admin or a member`, async () => {
 		const root = mount(<Page load={fails<PartnerHelp>} loadRole={fails<Role>} />);
 		await expect.element(page.getByText("Couldn't read the admin's name")).toBeVisible();
-		await expect.element(page.getByRole("link", { name: "Back to the start" })).toBeVisible();
-		expect(morePaths(root).at(-1)).toBe("/");
+		expect(root.textContent).not.toContain("Back to");
+		expect(morePaths(root)).toHaveLength(1);
 		expect(root.textContent).not.toContain(ADMIN_WORDS[name]);
 		expect(root.querySelector("a[href^='sms:']")).toBeNull();
 	});
@@ -299,7 +303,7 @@ for (const { name, Page } of PAGES) {
 		await expect.element(page.getByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
 		expect(root.textContent).not.toContain("the Text button opens your messages");
 		expect(root.textContent).toContain(ADMIN_WORDS[name]);
-		await expect.element(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
+		expect(root.textContent).not.toContain("Back to");
 	});
 }
 
@@ -388,13 +392,16 @@ test("Emergency (admin): its own heading and four steps, not 'try the admin agai
 	const steps = [...root.querySelectorAll(".help-emergency ol > li")].map((li) => li.textContent);
 	expect(steps).toHaveLength(4);
 	expect(root.textContent).not.toContain("Try Gomez");
-	await expect.element(page.getByRole("link", { name: "Back to the dashboard" })).toBeVisible();
+	expect(root.textContent).not.toContain("Back to");
 });
 
-test("Help (member): the back link goes to Can I spend this?, and the admin's goes to the dashboard", async () => {
+test("Help: there is no Back link for anyone, only the way to Emergency (the menu goes everywhere else)", async () => {
 	const member = mount(<HelpPage {...props()} />);
 	await loaded();
-	expect(member.querySelector(".help-more a[href^='/spend']")?.textContent).toBe("Back to Can I spend this?");
+	expect([...member.querySelectorAll(".help-more a")].map((a) => a.textContent)).toEqual(["Emergency"]);
+	const admin = mount(<HelpPage {...props({ as: "admin" })} />);
+	await loaded();
+	expect([...admin.querySelectorAll(".help-more a")].map((a) => a.textContent)).toEqual(["Emergency"]);
 });
 
 test("the card for the admin has no one to text", async () => {

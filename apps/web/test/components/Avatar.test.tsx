@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import "../../src/app.css";
 import { Avatar, AvatarName } from "../../src/components/Avatar.tsx";
-import { SignedIn } from "../../src/components/SignedIn.tsx";
 import type { AvatarPerson } from "../../src/avatar-model.ts";
 import { mount } from "./render.tsx";
 
@@ -109,17 +108,6 @@ test("no animation or transition on the badge", () => {
 		expect(style.animationName).toBe("none");
 		expect(parseFloat(style.transitionDuration)).toBe(0);
 	}
-});
-
-test("the signed-in line writes the name after 'Signed in as', with the avatar or initials beside it", () => {
-	const withKey = mount(<SignedIn person={gomez} />);
-	expect(withKey.textContent).toBe("Signed in as Gomez");
-	expect(withKey.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-1");
-	const initials = mount(<SignedIn person={wednesday} />);
-	// (the initials inside the hidden badge are part of the text content, not of what is read out)
-	expect(initials.textContent).toBe("Signed in as WAWednesday Addams");
-	expect(initials.querySelector(".hb-avatar-text")?.textContent).toBe("Wednesday Addams");
-	expect(initials.querySelector("svg text")?.textContent).toBe("WA");
 });
 
 test("with `after` the written name comes first in the page's order and the avatar sits to its right", () => {

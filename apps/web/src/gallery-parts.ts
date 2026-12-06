@@ -18,6 +18,7 @@ export const GALLERY_PARTS = {
 			"g-banners",
 			"g-links",
 			"g-people",
+			"g-money",
 			"g-header",
 			"g-desktop",
 			"g-help",

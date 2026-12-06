@@ -8,6 +8,7 @@ import {
 import { useId } from "preact/hooks";
 import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { placeProps } from "../../move/drag-move.ts";
 import { EntryButton, type EntryMover, type EntryReorder } from "./EntryButton.tsx";
@@ -88,9 +89,9 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 					<p class="ledger-eod-none">{day.endWords}</p>
 				) : (
 					<>
-						<p class={`ledger-eod-amount hb-amount ledger-tone--${tone}`}>
+						<p class="ledger-eod-amount">
 							<span class="visually-hidden">Balance </span>
-							{day.end.text}
+							<Money cents={day.end.cents} />
 						</p>
 						<p class={`ledger-eod-words ledger-tone--${tone}`}>
 							<Icon name={day.end.icon} />
@@ -100,8 +101,7 @@ export function DayColumn({ day, focused, onAdd, onOpenEntry, openEntryId, mover
 				)}
 				{day.dipNote !== undefined && <p class="ledger-note">{day.dipNote}</p>}
 				<p class="ledger-io hb-amount">
-					In <span class="ledger-in">{day.totals.inText}</span> · Out{" "}
-					<span class="ledger-out">{day.totals.outText}</span>
+					In <Money cents={day.totals.inCents} /> · Out <Money cents={-day.totals.outCents} />
 				</p>
 			</div>
 			<ul class="ledger-entries">

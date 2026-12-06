@@ -923,7 +923,7 @@ test("Find a setting narrows the settings, says how many show, opens what has a 
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
-	await expect.element(page.getByText("Showing 1 of 22.", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Showing 1 of 23.", { exact: false })).toBeVisible();
 	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual(["Cushion"]);
 	// Sections with nothing to show are gone from the folds and from the index.
 	expect([...indexOf(root).querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Money"]);

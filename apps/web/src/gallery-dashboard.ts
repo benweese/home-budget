@@ -91,10 +91,12 @@ const WITHOUT_SAVINGS: DashboardSnapshot = {
 	},
 };
 
-/** Savings are connected: $8,400.00, as of three hours ago. */
+/** Savings are connected: $8,400.00, as of three hours ago, and the Settings row names who the family loan is owed to. */
+const SAVINGS = { cents: 840_000, asOfAt: GALLERY_NOW.getTime() - 3 * HOUR };
 const BASE: DashboardSnapshot = {
 	...WITHOUT_SAVINGS,
-	savings: { cents: 840_000, asOfAt: GALLERY_NOW.getTime() - 3 * HOUR },
+	familyLenderName: "Uncle Fester",
+	savings: SAVINGS,
 };
 
 export type GalleryDashboard =
@@ -110,7 +112,11 @@ export type GalleryDashboard =
 	| "stale"
 	| "member"
 	| "dry-run"
-	| "not-set-up";
+	| "no-lender"
+	| "not-set-up"
+	| "owed-credit"
+	| "owed-credit-no-lender"
+	| "owed-paid-off";
 
 function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 	const { ledger } = BASE;
@@ -182,8 +188,23 @@ function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 				...BASE,
 				freshness: { ...fresh, mode: "dry-run", lastFailedAt: GALLERY_NOW.getTime() - 2 * HOUR },
 			};
+		case "no-lender":
+			// The optional Settings row isn't filled in: the card says "Owed to family".
+			return { ...WITHOUT_SAVINGS, savings: SAVINGS };
 		case "not-set-up":
 			return { ...WITHOUT_SAVINGS, familyLoanOwed: [], escrow: [] };
+		// More paid back than was owed ($13,250.00 against $13,000.00): not a debt, so green with no sign.
+		case "owed-credit":
+			return { ...BASE, familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_325_000 }] };
+		case "owed-credit-no-lender":
+			return {
+				...WITHOUT_SAVINGS,
+				savings: SAVINGS,
+				familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_325_000 }],
+			};
+		// Paid off to the cent: neutral.
+		case "owed-paid-off":
+			return { ...BASE, familyLoanMoves: [{ date: d("2026-02-01"), cents: -1_300_000 }] };
 	}
 }
 

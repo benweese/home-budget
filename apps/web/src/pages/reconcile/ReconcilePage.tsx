@@ -11,16 +11,15 @@ import {
 } from "@home-budget/core";
 import { pullNowButton } from "@home-budget/core/wire";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AppLink } from "../../components/AppLink.tsx";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createReconcileController,
 	type FocusTarget,
@@ -97,7 +96,9 @@ function Item({ item, ui }: { item: ItemView; ui: ReconcileUi }) {
 		<li class="rec-item" tabIndex={-1} data-rec-focus={item.id}>
 			<p class="rec-item-main">
 				<span class="rec-item-label">{item.label}</span>
-				<span class="rec-item-amount hb-amount">{item.amountText}</span>
+				<span class="rec-item-amount">
+					<Money cents={item.amountCents} flow />
+				</span>
 			</p>
 			<p class="rec-item-meta">
 				{item.dayText}
@@ -110,11 +111,15 @@ function Item({ item, ui }: { item: ItemView; ui: ReconcileUi }) {
 				<dl class="rec-amounts">
 					<div>
 						<dt>Bank's amount</dt>
-						<dd class="hb-amount">{item.amounts.nowText}</dd>
+						<dd>
+							<Money cents={item.amounts.nowCents} flow />
+						</dd>
 					</div>
 					<div>
 						<dt>It was</dt>
-						<dd class="hb-amount">{item.amounts.wasText}</dd>
+						<dd>
+							<Money cents={item.amounts.wasCents} flow />
+						</dd>
 					</div>
 				</dl>
 			)}
@@ -455,9 +460,6 @@ export function ReconcilePage({ role, source }: { role: Role; source: DataSource
 			<div class="route-note">
 				<h1 class="page-title">This page is for the admin</h1>
 				<p>It isn't available to you. You can check a purchase on the Can I spend this? page.</p>
-				<AppLink href={PATHS.spend} class="hb-footer-link">
-					Open Can I spend this?
-				</AppLink>
 			</div>
 		);
 	}
@@ -472,9 +474,6 @@ function AdminReconcile({ source }: { source: DataSource }) {
 	return (
 		<div class="rec">
 			<h1 class="page-title">Reconcile</h1>
-			<AppLink href={PATHS.dashboard} class="hb-footer-link">
-				Back to the dashboard
-			</AppLink>
 			<ReconcileBody ctrl={ctrl} />
 		</div>
 	);

@@ -131,7 +131,7 @@ describe("a holiday Thursday (Nov 26)", () => {
 			["Paying back the family", undefined],
 			["Graveside Grocer", undefined],
 		]);
-		expect(friday.totals.outText).toBe("$470.70");
+		expect(friday.totals.outText).toBe("−$470.70");
 		expect(friday.end?.text).toBe("$2,440.85");
 	});
 });
@@ -151,7 +151,7 @@ describe("a Monday that holds a weekend (Nov 30)", () => {
 			["Graveside Grocer", undefined],
 		]);
 		expect(monday.locked).toBe(false);
-		expect(monday.totals.outText).toBe("$228.65");
+		expect(monday.totals.outText).toBe("−$228.65");
 		expect(monday.add.available).toBe(true);
 	});
 });
@@ -232,9 +232,9 @@ describe("an all-posted-and-confirmed day (Dec 1)", () => {
 describe("an over-spent envelope", () => {
 	const v = ledgerView(overLedgerSnapshot(gomez), demoNow);
 
-	it("reads $12.40 over with the others unchanged, and holds nothing back", () => {
+	it("reads $12.40 left below zero with the others unchanged, and holds nothing back", () => {
 		expect(v.envelopes.cards.map((c) => [c.name, c.status, c.big])).toEqual([
-			["Groceries", "over", "$12.40 over"],
+			["Groceries", "over", "−$12.40 left"],
 			["Shopping", "left", "$15.90 left"],
 			["Eating out", "left", "$29.00 left"],
 		]);
@@ -273,7 +273,7 @@ describe("a private charge seen by each person", () => {
 			name: "Private transaction",
 			withheld: true,
 			private: true,
-			amountText: "-$48.00",
+			amountText: "−$48.00",
 			statusWord: "Planned",
 			envelope: "Shopping",
 			madeBy: { id: "morticia", name: "Morticia" },
@@ -342,12 +342,12 @@ describe("a ledger that goes below zero", () => {
 			["Fri Dec 11: $297.05 (under the cushion)", "under"],
 			["Sat Dec 12: $273.15 (under the cushion)", "under"],
 			["Sun Dec 13: $145.80 (under the cushion)", "under"],
-			["Mon Dec 14: -$335.05 (below zero)", "below"],
+			["Mon Dec 14: −$335.05 (below zero)", "below"],
 			["Mon Dec 28: $353.40 (under the cushion)", "under"],
 			["Tue Dec 29: $310.35 (under the cushion)", "under"],
 			["Wed Dec 30: $276.25 (under the cushion)", "under"],
 			["Wed Jan 13: $444.25 (under the cushion)", "under"],
-			["Thu Jan 14: -$43.15 (below zero)", "below"],
+			["Thu Jan 14: −$43.15 (below zero)", "below"],
 			["Wed Feb 10: $411.75 (under the cushion)", "under"],
 			["Thu Feb 11: $163.75 (under the cushion)", "under"],
 		]);
@@ -357,12 +357,12 @@ describe("a ledger that goes below zero", () => {
 		const monday = column(v, "2026-12-14");
 		expect(monday.end).toMatchObject({
 			cents: -33_505,
-			text: "-$335.05",
+			text: "−$335.05",
 			tone: "below",
 			words: "Below zero",
 		});
 		expect(monday.bar).toBe("below");
-		expect(v.header.lowest.text).toBe("Lowest day ahead: -$335.05 on Mon Dec 14");
+		expect(v.header.lowest.text).toBe("Lowest day ahead: −$335.05 on Mon Dec 14");
 	});
 });
 

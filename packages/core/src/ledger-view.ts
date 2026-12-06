@@ -19,7 +19,7 @@ import { staleBanner } from "./dashboard.ts";
 import { daysBetween, type IsoDate } from "./dates.ts";
 import { envelopeReserve, envelopeSummary } from "./envelopes.ts";
 import { daysUnder, scariestDay } from "./forecast.ts";
-import { formatMoment, formatMoney } from "./format.ts";
+import { formatMoment, formatMoney, partsText, type MoneyPart } from "./format.ts";
 import type { EnvelopeCard } from "./partner.ts";
 import { envelopeWeek } from "./weeks.ts";
 import {
@@ -45,11 +45,19 @@ export interface LedgerHeader {
 	/** "Above the cushion", or "Under the cushion (cushion $500.00)": the status in words. */
 	readonly statusText: string;
 	/** The lowest end-of-day balance in the forecast; the earliest day on a tie. */
-	readonly lowest: { readonly date: IsoDate; readonly cents: number; readonly text: string };
+	readonly lowest: {
+		readonly date: IsoDate;
+		readonly cents: number;
+		readonly text: string;
+		/** `text` in parts (the figure is drawn red or green, MR-160). */
+		readonly parts: readonly MoneyPart[];
+	};
 	/** "Updated today, 9:02 AM" or "Not updated yet". */
 	readonly updatedText: string;
 	/** "Next payday: Fri, Dec 4 (+$3,100.00)" (Partner's words). */
 	readonly paydayLine: string;
+	/** `paydayLine` in parts, so the page draws the amount green (MR-160). */
+	readonly paydayParts: readonly MoneyPart[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -325,6 +333,11 @@ export function ledgerView(snapshot: LedgerSnapshot, now: Date, focusDate?: IsoD
 	const cards = [...home.envelopes.cards, ...home.envelopes.more];
 	const openCents = openTotal(ctx, cards);
 	const week = envelopeWeek(today);
+	const lowestParts: readonly MoneyPart[] = [
+		"Lowest day ahead: ",
+		{ cents: low.cents },
+		` on ${shortDay(low.date)}`,
+	];
 	return {
 		today,
 		viewer: home.viewer,
@@ -338,13 +351,15 @@ export function ledgerView(snapshot: LedgerSnapshot, now: Date, focusDate?: IsoD
 			lowest: {
 				date: low.date,
 				cents: low.cents,
-				text: `Lowest day ahead: ${formatMoney(low.cents)} on ${shortDay(low.date)}`,
+				text: partsText(lowestParts),
+				parts: lowestParts,
 			},
 			updatedText:
 				home.freshness.updated === undefined
 					? "Not updated yet"
 					: `Updated ${formatMoment(home.freshness.updated)}`,
 			paydayLine: home.paydayLine,
+			paydayParts: home.paydayParts,
 		},
 		...(home.banner === undefined ? {} : { banner: staleBanner(home.viewer.isAdmin, home.admin.name) }),
 		danger: dangerOf(ctx),
