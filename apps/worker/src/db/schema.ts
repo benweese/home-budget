@@ -26,6 +26,7 @@ import {
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
+	RECURRING_SUBKINDS,
 	ROLES,
 	RUN_MODES,
 	RUN_OUTCOMES,
@@ -37,6 +38,7 @@ import type {
 	MovementKind,
 	PaycheckFlag,
 	RecurringKind,
+	RecurringSubkind,
 	Role,
 	RunMode,
 	RunOutcome,
@@ -140,10 +142,16 @@ export const recurring = sqliteTable(
 		shift: text("shift").$type<Shift>().notNull(),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** Names a Subscription or Other item (migration 0014); null for the kinds the `kind` column holds itself. */
+		subkind: text("subkind").$type<RecurringSubkind>(),
 	},
 	(t) => [
 		check("recurring_amount_cents", wholeCents(t.amountCents)),
 		check("recurring_kind", oneOf(t.kind, RECURRING_KINDS)),
+		check(
+			"recurring_subkind",
+			sql`${t.subkind} IS NULL OR (${oneOf(t.subkind, RECURRING_SUBKINDS)} AND ((${t.subkind} = 'subscription' AND ${t.kind} = 'fixed') OR (${t.subkind} = 'other' AND ${t.kind} = 'transfer')))`,
+		),
 		check("recurring_paycheck", oneOf(t.paycheck, PAYCHECK_FLAGS)),
 		check("recurring_unit", oneOf(t.unit, SCHEDULE_UNITS)),
 		check("recurring_shift", oneOf(t.shift, SHIFTS)),
