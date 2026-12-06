@@ -136,7 +136,17 @@ test("dragging a card by its bar onto another card puts it there and saves it fo
 	const { root, source } = await open();
 	await page.getByRole("button", { name: ARRANGE_WORDS.open }).click();
 	const before = cardsOf(root);
-	await userEvent.dragAndDrop(barOf(root, "add-charge"), barOf(root, "tiles"));
+	// The drag's own events with one shared data store: the same path a mouse takes, without depending on how fast a busy
+	// machine runs the browser's native drag (the Ledger's real-mouse drag test covers that part).
+	const transfer = new DataTransfer();
+	const fire = (el: HTMLElement, type: string) =>
+		el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+	const from = barOf(root, "add-charge");
+	const to = barOf(root, "tiles");
+	fire(from, "dragstart");
+	fire(to, "dragover");
+	fire(to, "drop");
+	fire(from, "dragend");
 	await vi.waitFor(() => {
 		expect(cardsOf(root).indexOf("add-charge")).toBe(before.indexOf("tiles"));
 	});
