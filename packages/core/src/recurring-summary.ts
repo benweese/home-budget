@@ -64,7 +64,20 @@ export interface RecurringSummary {
 	readonly items: Readonly<Record<string, RecurringItemSummary>>;
 }
 
-const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const MONTH_ABBREVIATIONS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const;
 
 /** '2026-12-20' → "Dec 20"; another year than `today`'s adds it: "Jan 15, 2027". */
 function shortDay(date: IsoDate, today: IsoDate): string {
@@ -115,7 +128,9 @@ function groupOf(item: RecurringRecord): Exclude<RecurringGroupId, "ended"> {
 }
 
 const monthlyWords = (cents: number): string =>
-	cents === 0 ? "Nothing a month yet." : `About ${formatMoney(Math.abs(cents))} a month ${cents < 0 ? "out" : "in"}.`;
+	cents === 0
+		? "Nothing a month yet."
+		: `About ${formatMoney(Math.abs(cents))} a month ${cents < 0 ? "out" : "in"}.`;
 
 interface Placed {
 	readonly item: RecurringRecord;

@@ -9,19 +9,28 @@ import {
 	RECURRING_WEEKDAY_CHOICES,
 	type PreviewReport,
 	type RecurringEndCheck,
+	type RecurringFormField,
 	type RecurringPage as RecurringPageView,
 	type RecurringRowView,
 } from "@home-budget/core";
+import type { ComponentChild } from "preact";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
+import { Chip } from "../../components/Chip.tsx";
 import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
+import { CompactRow, DataList, type ListColumn } from "../../components/DataList.tsx";
+import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
+import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
+import { ListToolbar } from "../../components/ListToolbar.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
@@ -34,13 +43,17 @@ import {
 	type Notice,
 	type RecurringController,
 	type RecurringFormValues,
+	type Show,
 } from "./recurring-controller.ts";
+import type { RecurringList } from "./recurring-list.ts";
 import { RECURRING_WORDS as W, sentence } from "./recurring-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface RecurringUi {
 	readonly filter: string;
 	readonly showEnded: boolean;
+	/** The "Show" choice: all rows, only the ones that need fixing, or only the ended ones. */
+	readonly show: Show;
 	/** The add / change form is open for this, or none. */
 	readonly editing: Editing | undefined;
 	readonly form: RecurringFormValues;
@@ -70,6 +83,15 @@ export interface RecurringUi {
 	readonly stale: boolean;
 	readonly onFilter: (value: string) => void;
 	readonly onShowEnded: (value: boolean) => void;
+	readonly onShow: (value: Show) => void;
+	/** "Show the ones that need fixing": narrows the list; focus goes to the Show choice. */
+	readonly onShowProblems: () => void;
+	/** "Clear the search": every row again; focus goes to the Find field. */
+	readonly onClearSearch: () => void;
+	/** "Show all": every row (the search stays); focus goes to the Show choice. */
+	readonly onShowAll: () => void;
+	/** A link in the error summary: focus goes to that field. */
+	readonly onGoToField: (field: RecurringFormField) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
 	readonly onField: <K extends keyof RecurringFormValues>(field: K, value: RecurringFormValues[K]) => void;
@@ -106,43 +128,6 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 				<p key={line}>{line}</p>
 			))}
 		</Banner>
-	);
-}
-
-function RowFacts({ row }: { row: RecurringRowView }) {
-	return (
-		<dl class="rci-facts">
-			<div>
-				<dt>{W.amountTerm}</dt>
-				<dd>
-					{row.amountText} ({row.directionText})
-				</dd>
-			</div>
-			<div>
-				<dt>{W.kindTerm}</dt>
-				<dd>{row.kindLabel}</dd>
-			</div>
-			{row.paycheckLabel !== "" && (
-				<div>
-					<dt>{W.paycheckTerm}</dt>
-					<dd>{row.paycheckLabel}</dd>
-				</div>
-			)}
-			<div>
-				<dt>{W.repeatsTerm}</dt>
-				<dd>
-					{row.scheduleText}. {row.shiftText}
-				</dd>
-			</div>
-			<div>
-				<dt>{W.statusTerm}</dt>
-				<dd>{row.statusText}</dd>
-			</div>
-			<div>
-				<dt>{W.comingTerm}</dt>
-				<dd>{row.nextText}</dd>
-			</div>
-		</dl>
 	);
 }
 
@@ -203,37 +188,46 @@ function EndBox({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	);
 }
 
-function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
-	if (ui.confirmingRemove === row.id) {
-		return (
-			<div class="rci-confirm" role="group" aria-label={W.removeGroup(row.name)}>
-				<p>{W.removeQuestion(row.name)}</p>
-				<div class="rci-actions">
+/** The two-step Remove question, under the row. Focus lands on the safe answer. */
+function RemoveQuestion({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
+	return (
+		<div class="rci-confirm" role="group" aria-label={W.removeGroup(row.name)}>
+			<p>{W.removeQuestion(row.name)}</p>
+			<div class="rci-actions">
+				<Button
+					onPress={() => {
+						ui.onRemove(row.id);
+					}}
+					variant="primary"
+				>
+					{W.yesRemove}
+				</Button>
+				<span data-rci-focus={`keep:${row.id}`}>
 					<Button
 						onPress={() => {
-							ui.onRemove(row.id);
+							ui.onCancelRemove(row.id);
 						}}
-						variant="primary"
+						variant="secondary"
 					>
-						{W.yesRemove}
+						{W.noKeep}
 					</Button>
-					<span data-rci-focus={`keep:${row.id}`}>
-						<Button
-							onPress={() => {
-								ui.onCancelRemove(row.id);
-							}}
-							variant="secondary"
-						>
-							{W.noKeep}
-						</Button>
-					</span>
-				</div>
+				</span>
 			</div>
-		);
-	}
+		</div>
+	);
+}
+
+/** What sits under a row while it is being asked something: the Remove question or the End box. */
+function underRow(row: RecurringRowView, ui: RecurringUi): ComponentChild {
+	if (ui.confirmingRemove === row.id) return <RemoveQuestion row={row} ui={ui} />;
 	if (ui.ending?.id === row.id) return <EndBox row={row} ui={ui} />;
+	return undefined;
+}
+
+/** Edit, End and Remove, each named for its row. A second press of Remove is harmless (it asks again). */
+function RowButtons({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	return (
-		<div class="rci-actions">
+		<>
 			<span data-rci-focus={`edit:${row.id}`}>
 				<Button
 					onPress={() => {
@@ -268,32 +262,159 @@ function RowActions({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 					{W.remove}
 				</Button>
 			</span>
-		</div>
+		</>
 	);
 }
 
-function Row({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
+/** The words core gives the "same name" problem: it is the one problem that offers Edit and End on the problem itself. */
+const SAME_NAME_PROBLEM = /^Another item named /;
+
+/** Why a row needs fixing, one sentence each. A same-name problem also offers "Edit this one" and "End this one" (never a silent merge). */
+function RowProblems({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
+	if (row.problems.length === 0) return null;
 	return (
-		<li class={`rci-row${row.status === "ended" ? " rci-row-ended" : ""}`}>
-			<h3 class="rci-row-title">{row.name}</h3>
-			<RowFacts row={row} />
+		<ul class="rci-problems">
+			{row.problems.map((problem) => (
+				<li key={problem}>
+					{sentence(problem)}
+					{SAME_NAME_PROBLEM.test(problem) && (
+						<span class="rci-same-name">
+							<span class="rci-muted">{W.sameNameHint}</span>
+							<span class="rci-actions">
+								<Button
+									onPress={() => {
+										ui.onEdit(row.id);
+									}}
+									variant="secondary"
+									label={W.sameNameEditLabel(row.name)}
+								>
+									{W.sameNameEdit}
+								</Button>
+								<Button
+									onPress={() => {
+										ui.onEnd(row.id);
+									}}
+									variant="secondary"
+									label={W.sameNameEndLabel(row.name)}
+								>
+									{W.sameNameEnd}
+								</Button>
+							</span>
+						</span>
+					)}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** Line 2's "when": the next day in words, or why there is none (an ended item says when it ended). */
+function whenOf(row: RecurringRowView, list: RecurringList): string {
+	if (row.status === "ended") return row.statusText;
+	const next = list.summary.items[row.id]?.nextText ?? "";
+	return next === "" || next === "No more times." ? next : `${W.nextTerm} ${next}`;
+}
+
+/** "Fixed bill. On the 20th of every month. If the bank is closed, ...": what the compact row adds under its first two lines. */
+const repeatsOf = (row: RecurringRowView): string =>
+	`${row.kindLabel}. ${row.scheduleText}. ${row.shiftText}`;
+
+/** The row's status in words: which row the form is open on, running / starts / ended, Paycheck, Needs fixing. */
+function chipsOf(row: RecurringRowView, ui: RecurringUi, withStatus: boolean): ComponentChild[] {
+	const open = ui.editing?.kind === "edit" && ui.editing.id === row.id;
+	return [
+		...(open ? [<Chip key="editing">{W.editingNow}</Chip>] : []),
+		...(withStatus ? [<Chip key="status">{row.statusText}</Chip>] : []),
+		...(row.paycheckLabel !== "" ? [<Chip key="paycheck">{row.paycheckLabel}</Chip>] : []),
+		...(row.problems.length > 0
+			? [
+					<Chip key="fix" tone="caution" icon="alert">
+						{W.needsFixing}
+					</Chip>,
+				]
+			: []),
+	];
+}
+
+/** The table's columns (from 56rem): the Name alone is the row's header; Status holds the words, the chips and why a row needs fixing. */
+function columnsFor(ui: RecurringUi, list: RecurringList): readonly ListColumn<RecurringRowView>[] {
+	return [
+		{
+			id: "name",
+			header: W.nameTerm,
+			rowHeader: true,
+			cell: (row) => <span class="rci-name">{row.name}</span>,
+		},
+		{
+			id: "amount",
+			header: W.amountTerm,
+			cell: (row) => (
+				<span class="rci-amount">
+					{row.amountText}
+					<span class="visually-hidden"> ({row.directionText})</span>
+				</span>
+			),
+		},
+		{
+			id: "repeats",
+			header: W.repeatsTerm,
+			cell: (row) => (
+				<>
+					{row.kindLabel}. {row.scheduleText}.<span class="rci-note">{row.shiftText}</span>
+				</>
+			),
+		},
+		{
+			id: "next",
+			header: W.nextTerm,
+			cell: (row) => (row.status === "ended" ? W.noNext : (list.summary.items[row.id]?.nextText ?? "")),
+		},
+		{
+			id: "status",
+			header: W.statusTerm,
+			cell: (row) => {
+				const chips = chipsOf(row, ui, false);
+				return (
+					<>
+						<span class="rci-status">{row.statusText}</span>
+						{chips.length > 0 && <span class="rci-chips">{chips}</span>}
+						{row.setAsideText !== "" && <span class="rci-note">{row.setAsideText}</span>}
+						{row.entriesText !== "" && <span class="rci-note">{row.entriesText}</span>}
+						<RowProblems row={row} ui={ui} />
+					</>
+				);
+			},
+		},
+		{
+			id: "actions",
+			header: W.actionsHeader,
+			headerHidden: true,
+			cell: (row) => (
+				<div class="hb-cell-actions">
+					<RowButtons row={row} ui={ui} />
+				</div>
+			),
+		},
+	];
+}
+
+/** One compact row (below 56rem): the name, then the amount and the next day, chips, and what it repeats as. */
+function compactRow(row: RecurringRowView, ui: RecurringUi, list: RecurringList) {
+	const chips = chipsOf(row, ui, true);
+	const when = whenOf(row, list);
+	return (
+		<CompactRow
+			title={row.name}
+			level={4}
+			facts={when === "" ? row.amountText : `${row.amountText} \u00b7 ${when}`}
+			{...(chips.length > 0 ? { chips } : {})}
+			actions={<RowButtons row={row} ui={ui} />}
+		>
+			<p class="rci-muted">{repeatsOf(row)}</p>
 			{row.setAsideText !== "" && <p class="rci-muted">{row.setAsideText}</p>}
 			{row.entriesText !== "" && <p class="rci-muted">{row.entriesText}</p>}
-			{row.problems.length > 0 && (
-				<div class="rci-problems">
-					<p class="rci-problems-title">
-						<Icon name="alert" />
-						{W.needsFixing}
-					</p>
-					<ul>
-						{row.problems.map((problem) => (
-							<li key={problem}>{sentence(problem)}</li>
-						))}
-					</ul>
-				</div>
-			)}
-			<RowActions row={row} ui={ui} />
-		</li>
+			<RowProblems row={row} ui={ui} />
+		</CompactRow>
 	);
 }
 
@@ -325,11 +446,55 @@ export function PreviewPanel({ report }: { report: PreviewReport }) {
 	);
 }
 
-function ItemForm({ ui }: { ui: RecurringUi }) {
+/** The order a form's fields are in, so the error summary lists them the way they are drawn. */
+const ERROR_ORDER: readonly RecurringFormField[] = [
+	"name",
+	"amount",
+	"kind",
+	"paycheck",
+	"unit",
+	"every",
+	"weekday",
+	"day",
+	"shift",
+	"start",
+	"effective",
+	"end",
+];
+
+/** What the row says now (before any typing), as a summary list under a fold: the form below it is the change. */
+function SavedNow({ row }: { row: RecurringRowView }) {
+	return (
+		<details class="rci-saved">
+			<summary>{W.savedNow}</summary>
+			<SummaryList
+				items={[
+					{ term: W.nameTerm, value: row.name },
+					{ term: W.amountTerm, value: `${row.amountText} (${row.directionText})` },
+					{ term: W.kindTerm, value: row.kindLabel },
+					...(row.paycheckLabel === "" ? [] : [{ term: W.paycheckTerm, value: row.paycheckLabel }]),
+					{ term: W.repeatsTerm, value: `${row.scheduleText}. ${row.shiftText}` },
+					{ term: W.statusTerm, value: row.statusText },
+					{ term: W.comingTerm, value: row.nextText },
+				]}
+			/>
+		</details>
+	);
+}
+
+function ItemForm({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
 	const weekly = ui.form.unit === "week";
+	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
+	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const base = useId();
+	const idOf = (field: RecurringFormField): string => `${base}-${field}`;
+	const mistakes = ERROR_ORDER.flatMap((field) => {
+		const message = ui.errors[field];
+		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+	});
 	const set =
 		<K extends keyof RecurringFormValues>(field: K) =>
 		(value: RecurringFormValues[K]): void => {
@@ -346,9 +511,21 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 					ui.onSave();
 				}}
 			>
-				<h3 id={titleId}>{adding ? W.formAddHeading : W.formEditHeading}</h3>
+				<h3 id={titleId} tabIndex={-1} data-rci-focus="form-heading">
+					{adding ? W.formAddHeading : W.formEditHeading}
+				</h3>
+				{saved !== undefined && <SavedNow row={saved} />}
+				<ErrorSummary
+					items={mistakes}
+					onPick={(key) => {
+						const field = ERROR_ORDER.find((name) => name === key);
+						if (field !== undefined) ui.onGoToField(field);
+					}}
+					focusAttrs={{ "data-rci-focus": "summary" }}
+				/>
 				<div data-rci-focus="field:name">
 					<TextField
+						id={idOf("name")}
 						label={W.nameLabel}
 						hint={W.nameHint}
 						value={ui.form.name}
@@ -365,6 +542,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				/>
 				<div data-rci-focus="field:amount">
 					<TextField
+						id={idOf("amount")}
 						label={W.amountLabel}
 						hint={W.amountHint}
 						value={ui.form.amount}
@@ -376,6 +554,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				</div>
 				<div data-rci-focus="field:kind">
 					<SelectField
+						id={idOf("kind")}
 						label={W.kindLabel}
 						value={ui.form.kind}
 						options={RECURRING_KIND_CHOICES}
@@ -385,6 +564,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				</div>
 				<div data-rci-focus="field:paycheck">
 					<SelectField
+						id={idOf("paycheck")}
 						label={W.paycheckLabel}
 						hint={W.paycheckHint}
 						value={ui.form.paycheck}
@@ -395,6 +575,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				</div>
 				<div data-rci-focus="field:unit">
 					<SelectField
+						id={idOf("unit")}
 						label={W.unitLabel}
 						value={ui.form.unit}
 						options={RECURRING_UNIT_CHOICES}
@@ -404,6 +585,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				</div>
 				<div data-rci-focus="field:every">
 					<TextField
+						id={idOf("every")}
 						label={W.everyLabel}
 						value={ui.form.every}
 						onInput={set("every")}
@@ -415,6 +597,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				{weekly ? (
 					<div data-rci-focus="field:weekday">
 						<SelectField
+							id={idOf("weekday")}
 							label={W.weekdayLabel}
 							value={ui.form.weekday}
 							options={RECURRING_WEEKDAY_CHOICES}
@@ -425,6 +608,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				) : (
 					<div data-rci-focus="field:day">
 						<SelectField
+							id={idOf("day")}
 							label={W.dayLabel}
 							value={ui.form.day}
 							options={RECURRING_DAY_CHOICES}
@@ -435,6 +619,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				)}
 				<div data-rci-focus="field:shift">
 					<SelectField
+						id={idOf("shift")}
 						label={W.shiftLabel}
 						value={ui.form.shift}
 						options={RECURRING_SHIFT_CHOICES}
@@ -445,6 +630,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				{ui.startedEdit ? (
 					<div data-rci-focus="field:effective">
 						<DateField
+							id={idOf("effective")}
 							label={W.effectiveLabel}
 							hint={W.effectiveHint}
 							value={ui.form.effective}
@@ -455,6 +641,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				) : (
 					<div data-rci-focus="field:start">
 						<DateField
+							id={idOf("start")}
 							label={W.startLabel}
 							hint={W.startHint}
 							value={ui.form.start}
@@ -465,6 +652,7 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 				)}
 				<div data-rci-focus="field:end">
 					<DateField
+						id={idOf("end")}
 						label={W.endLabel}
 						hint={W.endHint}
 						value={ui.form.end}
@@ -498,21 +686,79 @@ function ItemForm({ ui }: { ui: RecurringUi }) {
 	);
 }
 
-function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
+/** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
+const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "summary", "form-heading", "list-heading"]);
+
+/** What sits in the page under the toolbar while the form is open (below 56rem), or beside the list (from it). */
+function editorOf({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
+	if (ui.editing === undefined) return undefined;
+	// Keyed on the row, so changing from one row's form to another's (or to a new item) starts a fresh form: the "Saved now" fold is shut again.
+	return <ItemForm key={ui.editing.kind === "edit" ? ui.editing.id : "new"} view={view} ui={ui} />;
+}
+
+/** One group of the list: its heading, how many it holds and what they come to in a month, then its rows. */
+function Group({
+	entry,
+	list,
+	ui,
+	table,
+}: {
+	entry: RecurringList["groups"][number];
+	list: RecurringList;
+	ui: RecurringUi;
+	table: boolean;
+}) {
+	const { group, rows } = entry;
+	return (
+		<div class="rci-group">
+			<h3 class="rci-group-title">{group.heading}</h3>
+			<p class="rci-group-facts">
+				<span>{group.countText}.</span>
+				{rows.length < group.ids.length && <span>{W.groupShowing(rows.length, group.ids.length)}</span>}
+				{group.monthlyText !== "" && <span>{group.monthlyText}</span>}
+				{group.notCountedText !== "" && <span>{group.notCountedText}</span>}
+			</p>
+			<DataList
+				rows={rows}
+				rowKey={(row) => row.id}
+				caption={W.groupCaption(group.heading)}
+				columns={columnsFor(ui, list)}
+				compact={(row) => compactRow(row, ui, list)}
+				layout={table ? "table" : "list"}
+				extra={(row) => underRow(row, ui)}
+			/>
+		</div>
+	);
+}
+
+function ListCard({
+	view,
+	list,
+	ui,
+	inPage,
+	table,
+}: {
+	view: RecurringPageView;
+	list: RecurringList;
+	ui: RecurringUi;
+	/** The form is drawn here, in the page, rather than beside the list. */
+	inPage: boolean;
+	table: boolean;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
 		<section class="card rci-list-card" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{W.listHeading}</h2>
-			<p class="rci-count" aria-live="polite">
-				<span>{view.countText}</span>
-				{view.problemText !== "" && (
-					<span class="rci-problem-count">
-						<Icon name="alert" />
-						{view.problemText}
-					</span>
-				)}
-			</p>
+			<h2 id={titleId} tabIndex={-1} data-rci-focus="list-heading">
+				{W.listHeading}
+			</h2>
+			<ListCounts
+				countText={list.countText}
+				problemText={view.problemText}
+				{...(ui.show === "all" && view.problemText !== ""
+					? { problems: { label: W.showProblems, onPress: ui.onShowProblems } }
+					: {})}
+			/>
 			{view.notes.length > 0 && (
 				<Banner tone="info" title={W.tableNotes}>
 					{view.notes.map((note) => (
@@ -520,19 +766,32 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					))}
 				</Banner>
 			)}
-			<div class="rci-toolbar">
-				<TextField
-					label={W.filterLabel}
-					hint={W.filterHint}
-					value={ui.filter}
-					onInput={ui.onFilter}
-					inputMode="search"
-					autoComplete="off"
+			{list.kind !== "empty" && (
+				<ListToolbar
+					findLabel={W.filterLabel}
+					find={ui.filter}
+					onFind={ui.onFilter}
+					show={{
+						legend: W.showLegend,
+						options: [
+							{ value: "all", label: W.showAll },
+							{ value: "fixing", label: W.showFixing },
+							...(view.endedCount > 0 || ui.show === "ended"
+								? [{ value: "ended" as const, label: W.showEndedChoice }]
+								: []),
+						],
+						value: ui.show,
+						onChange: ui.onShow,
+					}}
+					addLabel={W.add}
+					onAdd={ui.onAdd}
+					attrs={{
+						find: { "data-rci-focus": "find" },
+						show: { "data-rci-focus": "show" },
+						add: { "data-rci-focus": "add" },
+					}}
 				/>
-				<div class="rci-add" data-rci-focus="add">
-					<Button onPress={ui.onAdd}>{W.add}</Button>
-				</div>
-			</div>
+			)}
 			{view.endedCount > 0 && (
 				<div>
 					<CheckboxField
@@ -550,33 +809,37 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 				</Banner>
 			)}
-			{ui.editing !== undefined && <ItemForm ui={ui} />}
-			{view.empty && (
-				<div class="rci-empty">
-					<h3>{W.emptyTitle}</h3>
-					<p>{W.emptyBody}</p>
-				</div>
+			{inPage && editorOf({ view, ui })}
+			{list.kind === "empty" && (
+				<EmptyState
+					title={W.emptyTitle}
+					{...(ui.editing !== undefined
+						? {}
+						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-rci-focus": "add" } } })}
+				>
+					{W.emptyBody}
+				</EmptyState>
 			)}
-			{view.noneShown && (
-				<div class="rci-empty">
-					<p>{W.noneShown}</p>
-					<Button
-						variant="secondary"
-						onPress={() => {
-							ui.onFilter("");
-						}}
-					>
-						{W.clearFilter}
-					</Button>
-				</div>
+			{list.kind === "no-match" && (
+				<NoMatch text={W.noneShown} clearLabel={W.clearFilter} onClear={ui.onClearSearch} />
 			)}
-			{view.rows.length > 0 && (
-				<ul class="rci-list">
-					{view.rows.map((row) => (
-						<Row key={row.id} row={row} ui={ui} />
-					))}
-				</ul>
+			{list.kind === "none-fixing" && (
+				<NoMatch
+					text={list.searching ? W.noneFixingMatching : W.noneFixing}
+					clearLabel={list.searching ? W.showAllMatching : W.showAllButton}
+					onClear={ui.onShowAll}
+				/>
 			)}
+			{list.kind === "none-ended" && (
+				<NoMatch
+					text={list.searching ? W.noneEndedMatching : W.noneEnded}
+					clearLabel={list.searching ? W.showAllMatching : W.showAllButton}
+					onClear={ui.onShowAll}
+				/>
+			)}
+			{list.groups.map((entry) => (
+				<Group key={entry.group.id} entry={entry} list={list} ui={ui} table={table} />
+			))}
 		</section>
 	);
 }
@@ -587,35 +850,78 @@ export interface RecurringViewProps {
 	readonly message: string;
 	/** The list in words; none until it has loaded. */
 	readonly view: RecurringPageView | undefined;
+	/** The rows to draw, filed in groups (core's page narrowed by "Show"); none until it has loaded. */
+	readonly list: RecurringList | undefined;
+	/** Only for `/gallery` and tests: draw the table or the compact list at any width. The page reads the width. */
+	readonly layout?: "table" | "list";
 	readonly ui: RecurringUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
-export function RecurringView({ state, message, view, ui, focus, onRetry }: RecurringViewProps) {
+export function RecurringView({
+	state,
+	message,
+	view,
+	list,
+	layout,
+	ui,
+	focus,
+	onRetry,
+}: RecurringViewProps) {
 	const root = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		if (focus.seq === 0 || root.current === null) return;
-		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-rci-focus]")).find(
-			(el) => el.dataset["rciFocus"] === focus.id,
+	const wideScreen = useWideList();
+	const table = layout === undefined ? wideScreen : layout === "table";
+	/** Focus on the element marked `name`, if it is on the page: itself for the ones that take focus themselves, otherwise the control inside it. */
+	const focusOn = (name: string): boolean => {
+		const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-rci-focus]") ?? []).find(
+			(el) => el.dataset["rciFocus"] === name,
 		);
-		// The status box takes focus itself; a wrapper hands it to the field or button inside.
-		(focus.id === "status"
-			? target
-			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
-		)?.focus();
+		if (target === undefined) return false;
+		// The status box, the summary and the headings take focus themselves; a wrapper hands it to the field or button inside
+		// (for "Show", the choice that is checked).
+		const inner =
+			name === "show"
+				? target.querySelector<HTMLElement>("input:checked")
+				: OWN_FOCUS.has(name)
+					? target
+					: target.querySelector<HTMLElement>("input, select, button");
+		(inner ?? target).focus();
+		return true;
+	};
+	/** Where a just-opened form's focus goes: its heading beside the list, its first field in the page. */
+	const editorTarget = (): string | undefined =>
+		ui.editing === undefined ? undefined : table ? "form-heading" : "field:name";
+	useLayoutEffect(() => {
+		if (focus.seq === 0) return;
+		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
+		// A row's own button can be gone (Find or Show has hidden the row while its form was open): the Find field, then the list's heading.
+		const fallbacks = /^(edit|end|remove|keep|endday):/.test(id) ? ["find", "list-heading"] : [];
+		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
+	// The form moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it, it fell to
+	// the page, so it goes back to the form.
+	const wasTable = useRef(table);
+	useLayoutEffect(() => {
+		if (wasTable.current === table) return;
+		wasTable.current = table;
+		const active = document.activeElement;
+		const target = editorTarget();
+		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+	}, [table]);
 	return (
 		<div class="rci-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
-			{state === "ready" && view !== undefined && (
+			{state === "ready" && view !== undefined && list !== undefined && (
 				<>
 					<p class="rci-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="rci-notice-box" data-rci-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
-					<ListCard view={view} ui={ui} />
+					<ListSplit panel={table ? editorOf({ view, ui }) : undefined}>
+						<ListCard view={view} list={list} ui={ui} inPage={!table} table={table} />
+					</ListSplit>
 				</>
 			)}
 		</div>
@@ -630,10 +936,12 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 			state={state.kind}
 			message={state.kind === "error" ? state.message : ""}
 			view={ctrl.page()}
+			list={ctrl.list()}
 			focus={ctrl.focusTarget.value}
 			ui={{
 				filter: ctrl.filter.value,
 				showEnded: ctrl.showEnded.value,
+				show: ctrl.show.value,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
@@ -652,6 +960,11 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 				stale: ctrl.staleList.value,
 				onFilter: ctrl.setFilter,
 				onShowEnded: ctrl.setShowEnded,
+				onShow: ctrl.setShow,
+				onShowProblems: ctrl.showProblems,
+				onClearSearch: ctrl.clearSearch,
+				onShowAll: ctrl.showAll,
+				onGoToField: ctrl.goToField,
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,
 				onField: ctrl.setField,

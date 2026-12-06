@@ -1,4 +1,5 @@
-/* The Recurring items page (admin). One column in reading order on a phone; the form and "when it falls" sit side by side from 64rem.
+/* The Recurring items page (admin). One column in reading order on a phone; from 56rem the list is a table per group and the form sits
+   beside it (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
 
 .rec {
@@ -20,7 +21,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 64rem;
+	max-width: 80rem;
 }
 .rci-body > * {
 	min-width: 0;
@@ -63,66 +64,62 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.rci-count {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--hb-space-3);
-	font-weight: 700;
-}
-.rci-problem-count {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-}
-.rci-toolbar {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	align-items: start;
-}
-.rci-toolbar .hb-field {
-	min-width: 0;
-}
 .rci-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
-@media (min-width: 40rem) {
-	.rci-toolbar {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-}
 
-/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.rci-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-}
-.rci-row {
+/* Groups: Money out, Money in, Transfers, Ended. A heading, a line with the count and the month's share, then the rows. */
+.rci-group {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
 	min-width: 0;
 }
-.rci-row > * {
+.rci-group > * {
 	margin: 0;
 	min-width: 0;
 }
-.rci-row-title {
+.rci-group-title {
+	font-size: var(--hb-text-lg);
+}
+.rci-group-facts {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+	color: var(--hb-color-text-muted);
+}
+
+/* Table cells and compact rows (the kit draws the frame) */
+.rci-name {
+	display: block;
 	overflow-wrap: anywhere;
 }
-/* A row that has ended reads quieter, and says so in words too (never by colour alone). */
-.rci-row-ended .rci-row-title {
+.rci-status {
+	display: block;
+}
+.rci-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
+}
+.rci-note {
+	display: block;
+	margin-top: var(--hb-space-1);
 	color: var(--hb-color-text-muted);
+	font-weight: 400;
+}
+.rci-problems {
+	margin: var(--hb-space-1) 0 0;
+	padding-inline-start: var(--hb-space-4);
+	font-weight: 400;
+}
+.rci-same-name {
+	display: grid;
+	gap: var(--hb-space-1);
+	margin-top: var(--hb-space-1);
 }
 .rci-plan {
 	margin: 0;
@@ -132,44 +129,6 @@
 }
 .rci-plan-title {
 	font-weight: 700;
-}
-.rci-facts {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-1) var(--hb-space-4);
-	margin: 0;
-}
-.rci-facts > div {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	min-width: 0;
-}
-.rci-facts dt {
-	color: var(--hb-color-text-muted);
-}
-.rci-facts dd {
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-@media (min-width: 40rem) {
-	.rci-facts {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-.rci-problems {
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-}
-.rci-problems-title {
-	display: flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-	margin: 0;
-	font-weight: 700;
-}
-.rci-problems ul {
-	margin: var(--hb-space-1) 0 0;
-	padding-inline-start: var(--hb-space-4);
 }
 .rci-confirm {
 	display: grid;
@@ -183,30 +142,27 @@
 .rci-confirm > * {
 	margin: 0;
 }
-.rci-empty {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	justify-items: start;
-}
-.rci-empty > * {
-	margin: 0;
-}
 
 /* The form, and the preview of the next days */
 .rci-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
-	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
 	min-width: 0;
 }
-@media (min-width: 64rem) {
-	.rci-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
+/* What the row says now: a fold, shut until asked for. */
+.rci-saved summary {
+	padding-block: var(--hb-space-3);
+	cursor: pointer;
+	font-weight: 700;
+}
+.rci-saved[open] summary {
+	margin-bottom: var(--hb-space-2);
+}
+/* On a phone the form is in the list's card: a rule above and below, not a box. In the panel from 56rem the panel is the box. */
+.rci-list-card > .rci-editor {
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
 }
 .rci-form {
 	display: grid;
@@ -222,6 +178,8 @@
 	box-sizing: border-box;
 }
 .rci-form > div[data-rci-focus],
+.rci-form > .hb-error-summary,
+.rci-form > .rci-saved,
 .rci-form .hb-field {
 	width: 100%;
 }

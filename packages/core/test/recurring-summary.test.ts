@@ -50,9 +50,9 @@ describe("a month's share of an item (MR-171)", () => {
 		// once a year: a twelfth
 		expect(monthlyCentsOf({ amountCents: 120_000, schedule: { ...monthly(1), unit: "year" } })).toBe(10_000);
 		// every 2 years: a twenty-fourth
-		expect(monthlyCentsOf({ amountCents: 240_000, schedule: { ...monthly(1), unit: "year", every: 2 } })).toBe(
-			10_000,
-		);
+		expect(
+			monthlyCentsOf({ amountCents: 240_000, schedule: { ...monthly(1), unit: "year", every: 2 } }),
+		).toBe(10_000);
 	});
 
 	it("rounds half away from zero, the same for money out and money in", () => {
@@ -194,7 +194,10 @@ describe("the grouped list (MR-171)", () => {
 	});
 
 	it("an item that starts today is running and counts", () => {
-		const s = recurringSummary({ today: TODAY, items: [item("a", { schedule: monthly(3, { start: TODAY }) })] });
+		const s = recurringSummary({
+			today: TODAY,
+			items: [item("a", { schedule: monthly(3, { start: TODAY }) })],
+		});
 		expect(s.items["a"]?.monthlyCents).toBe(-1_000);
 		expect(s.groups.at(0)?.notCountedText).toBe("");
 	});
@@ -270,9 +273,15 @@ describe("the grouped list (MR-171)", () => {
 	});
 
 	it("puts an item with no next day last whichever order the table lists them", () => {
-		const none = item("none", { name: "A", schedule: monthly(1, { start: d("2026-12-01"), end: d("2026-12-03") }) });
+		const none = item("none", {
+			name: "A",
+			schedule: monthly(1, { start: d("2026-12-01"), end: d("2026-12-03") }),
+		});
 		const soon = item("soon", { name: "B", schedule: monthly(20) });
-		for (const items of [[none, soon], [soon, none]]) {
+		for (const items of [
+			[none, soon],
+			[soon, none],
+		]) {
 			expect(recurringSummary({ today: TODAY, items }).groups.at(0)?.ids).toEqual(["soon", "none"]);
 		}
 	});
