@@ -159,6 +159,41 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
   Home and End for min and max, Enter to collapse; value is the primary pane's size as a percentage (details from
   third-party copies of the pattern). <https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter>
 
+## 7. Low vision: contrast, zoom and forced colours
+
+Added 2026-12-06 for the household's low-vision needs. Tags as above; **[P-snip]** means a primary page seen only as a
+search excerpt (the build box still cannot open w3.org, developer.apple.com or most vendor sites; the two MDN pages
+were read in full).
+
+- **F38 [P]** MDN `prefers-contrast` has four values: `more`, `less`, `custom` and `no-preference`. `custom` matches
+  the palette of a user in `forced-colors: active`. Its example swaps a dashed outline for a solid one under `more`.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast>
+  Takeaway: under `more`, make edges and states stronger, not only text.
+- **F39 [P]** MDN `forced-colors`: `box-shadow` and `text-shadow` become none, non-URL `background-image` becomes
+  none, and colours follow native element semantics (a `div` with `role="button"` does not get `ButtonText`). Authors
+  should make small tweaks, not a separate design.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors>
+  Takeaway: depth and state need real borders and words, never shadows or fills alone.
+- **F40 [P-snip]** Firefox: `prefers-contrast: more` matches when macOS Increase Contrast is on, or when forced colours
+  have a ratio above 7:1; the spec sets no cut-off, so browsers choose. <https://hacks.mozilla.org/2020/07/adding-prefers-contrast-to-firefox/>
+- **F41 [P-snip]** Apple HIG, Accessibility: use WCAG AA as a guide (4.5:1 for text up to 17pt), offer a higher
+  contrast scheme when Increase Contrast is on, and check both appearances.
+  <https://developer.apple.com/design/human-interface-guidelines/accessibility.md>
+  Takeaway: AA is the floor in the default palette; Increase Contrast should go clearly beyond it.
+- **F42 [P-snip]** WCAG 1.4.10 Reflow: no two-dimensional scrolling at 320 CSS px wide (1280px at 400% zoom), except
+  for content that needs a two-dimensional layout such as data tables. One vendor reads that exception more broadly than
+  the W3C wording does. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+  Takeaway: do not lean on the table exception for simple lists.
+- **F43 [P-snip]** WCAG 1.4.12 Text Spacing: nothing may be lost when line height is 1.5, paragraph spacing 2x, letter
+  spacing 0.12 and word spacing 0.16 (times the font size). Fixed-height rows and clipped labels are the usual failures.
+  <https://www.w3.org/WAI/WCAG22/Understanding/text-spacing>
+- **F44 [P-snip]** WCAG 1.4.4 Resize Text: text must reach 200% without assistive technology and without loss; beyond
+  that, page zoom does the job. <https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html>
+- **F45 [P-snip]** Carbon status indicators use distinct shapes plus colour, and the icon variant adds a label.
+  <https://www.carbondesignsystem.com/patterns/status-indicator-pattern>
+- **WCAG 1.4.6 (Contrast, Enhanced)** asks for 7:1 for text. It is level AAA, so Budget Bob does not claim it, but the
+  Increase Contrast palette now meets it for text (R34). (Cited from memory of the standard; not fetched.)
+
 ## What we already do right
 
 - **One money rule**: out is red with a real minus, in is green with no sign, plus hidden "Money out / in" words
@@ -321,6 +356,17 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
 - **R32.** 44px targets stay the rule (stricter than 24px in F35); inline links in a sentence are the only exception.
 - **R33.** The side panel, summary list and selection mode each get component tests for every state, and a pass
   through `npm run app:a11y` at phone and desktop widths and at the largest text.
+
+### Low vision: contrast and zoom
+
+- **R34. Increase Contrast goes to 7:1, not just 4.5:1.** Under `prefers-contrast: more` the muted text is already full
+  text colour and the borders are stronger; the links, focus ring, red and green are now paler too, so every text colour
+  is 7:1 or better on the page, the card and the inner tile, and dark button text on the periwinkle fill is 9:1. Same
+  hues; the minus sign still carries money out. A sweep of every page at 402px with `prefers-contrast: more` found only
+  these colours under 7:1. (F38, F40, F41, F11, F10)
+- **R35. Test at 320px, 200% and 300% zoom, and with the text-spacing values**, on every page; no page may scroll
+  sideways. A sweep of every page at 402, 320, 201 (200%) and 134 (300%) CSS px found no sideways scrolling today.
+  (F42, F43, F44)
 
 ## Suggested order
 

@@ -21,7 +21,7 @@ the largest Accessibility sizes, and line amounts up in columns.
   3. `font-family` and `line-height` after it, because the `font` shorthand resets them.
      Every other size is in rem (`--hb-text-*`), so the whole UI scales from this one value.
 - **Amounts** use `.hb-amount` (`font-variant-numeric: tabular-nums`).
-- **Increase Contrast:** the tokens' `prefers-contrast: more` overrides (muted text full white, strong borders).
+- **Increase Contrast:** the tokens' `prefers-contrast: more` overrides (muted text full white, strong borders, and paler link, focus, red and green colours so text is 7:1 or better).
 - **Forced colours:** controls keep a visible border and focus uses the system `Highlight` colour. Icons are
   drawn with `currentColor` in their markup, so they follow the system text colour without a blanket rule.
 - **Smart Invert:** nothing special. Safari already leaves images and media alone, and the UI is dark either
