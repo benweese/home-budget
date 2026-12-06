@@ -68,6 +68,7 @@ const ICONS: readonly (readonly [IconName, string])[] = [
 	["info", "Note"],
 	["question", "Unknown"],
 	["lock", "Locked"],
+	["unlock", "Unlocked"],
 	["planned", "Planned"],
 	["charged", "Charged"],
 	["pending", "Pending"],
@@ -482,8 +483,14 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 		"Edit transaction: a Pending charge from the bank (the amount is the bank's, no Remove, and why)",
 	],
 	["posted-by-hand", "Edit transaction: Posted by hand, Awaiting the bank (still open, no Remove)"],
-	["locked-note", "Edit transaction: locked, and it needed a note (Private and the note are open)"],
-	["locked-no-note", "Edit transaction: locked, no note field (Private and the envelope are open)"],
+	[
+		"locked-note",
+		"Edit transaction: locked, and it needed a note, seen by a member (Private and the note are open)",
+	],
+	[
+		"locked-no-note",
+		"Edit transaction: locked, no note field, seen by a member (Private and the envelope are open)",
+	],
 	["private-own", "Edit transaction: the viewer's own Private charge"],
 	["private-other", "Edit transaction: another person's Private charge (read-only, only they can undo it)"],
 	["income", "Edit transaction: income (no envelope, with its reason)"],
@@ -493,6 +500,17 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["saving", "Edit transaction: saving (the button is busy)"],
 	["saved", "Edit transaction: saved, with Undo"],
 	["removed", "Edit transaction: removed for good, with Undo"],
+	["unlock-ask", "Edit transaction: the admin's Unlock this line asks first"],
+	["unlocking", "Edit transaction: unlocking (the button is busy)"],
+	[
+		"unlocked",
+		"Edit transaction: unlocked, open to edit, with Lock it again (the amount and day stay the bank's)",
+	],
+	["locked-member", "Edit transaction: locked, seen by a member (says who can unlock it, no button)"],
+	[
+		"locked-admin",
+		"Edit transaction: locked, seen by the admin (the envelope and the note are open to fix with no unlock)",
+	],
 ];
 
 const LEDGER_NO_ACTIONS: LedgerActions = {
@@ -523,6 +541,10 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		askRemove: () => {},
 		keepIt: () => {},
 		removeIt: () => {},
+		askUnlock: () => {},
+		keepLocked: () => {},
+		unlockIt: () => {},
+		relockIt: () => {},
 		close: () => {},
 		undo: () => {},
 		dismiss: () => {},

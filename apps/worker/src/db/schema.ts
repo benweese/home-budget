@@ -280,7 +280,7 @@ export const envelopeMoves = sqliteTable(
  * two fixed choices; `previous_amount_cents` is "Amount changed" (what it was before the bank's amount);
  * `expected_final_cents` is the tip-style override on a Pending entry; `confirmed` is reconcile having matched a
  * Posted entry. There is no lock column: locked = Posted + confirmed, a day locks from its entries and the bank's
- * balance, both computed. Archived, never deleted.
+ * balance, both computed; `unlocked` is the one mark an admin's unlock leaves (MR-140). Archived, never deleted.
  */
 export const entries = sqliteTable(
 	"entries",
@@ -313,6 +313,12 @@ export const entries = sqliteTable(
 		privateBy: text("private_by").references(() => people.id),
 		/** The entry once needed a note (a bare Venmo): its note stays open to edit after it locks. */
 		neededNote: bool("needed_note").notNull().default(false),
+		/**
+		 * An admin unlocked this bank-matched Posted entry (MR-140): open to edit, still the bank's line, locked again by the next
+		 * bank check that matches it (or by the admin). Only ever 1 while Posted and not confirmed; every writer that moves the
+		 * status, confirms it or takes the bank's amount sets it back to 0.
+		 */
+		unlocked: bool("unlocked").notNull().default(false),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
 		archivedAt: text("archived_at"),
@@ -334,6 +340,10 @@ export const entries = sqliteTable(
 		check(
 			"entries_confirmed",
 			sql`${t.confirmed} IN (0, 1) AND (${t.confirmed} = 0 OR ${t.status} = 'posted')`,
+		),
+		check(
+			"entries_unlocked",
+			sql`${t.unlocked} IN (0, 1) AND (${t.unlocked} = 0 OR (${t.status} = 'posted' AND ${t.confirmed} = 0))`,
 		),
 		check("entries_owner", sql`length(${t.owner}) > 0`),
 		check("entries_expected_final", sql`${t.expectedFinalCents} IS NULL OR ${t.status} = 'pending'`),

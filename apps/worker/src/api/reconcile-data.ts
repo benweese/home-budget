@@ -239,6 +239,7 @@ export async function loadReconcileLists(
 			status: e.status,
 			source: e.source,
 			confirmed: e.confirmed,
+			...(e.unlocked === true ? { unlocked: true } : {}),
 			createdAt: e.createdAt,
 		})),
 		rollStates,

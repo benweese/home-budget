@@ -109,6 +109,30 @@ describe("entries", () => {
 		).toMatch(/CHECK|constraint/i);
 	});
 
+	test("an admin's unlock (MR-140) is only ever on a Posted entry that is not confirmed", async () => {
+		await insertEntry({ status: "posted", confirmed: false, unlocked: true });
+		for (const status of ["planned", "charged", "pending"] as const) {
+			expect(await failure(() => insertEntry({ status, unlocked: true })), status).toMatch(
+				/CHECK|constraint/i,
+			);
+		}
+		expect(await failure(() => insertEntry({ status: "posted", confirmed: true, unlocked: true }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		// @ts-expect-error a value the types don't allow: the database must refuse it too
+		expect(await failure(() => insertEntry({ unlocked: 2 }))).toMatch(/CHECK|constraint/i);
+		// A line can't be moved off Posted, or confirmed, while it is marked.
+		const row = entry({ status: "posted", confirmed: false, unlocked: true });
+		await db.insert(t.entries).values(row);
+		expect(
+			await failure(() => db.update(t.entries).set({ status: "charged" }).where(eq(t.entries.id, row.id))),
+		).toMatch(/CHECK|constraint/i);
+		expect(
+			await failure(() => db.update(t.entries).set({ confirmed: true }).where(eq(t.entries.id, row.id))),
+		).toMatch(/CHECK|constraint/i);
+		await db.update(t.entries).set({ confirmed: true, unlocked: false }).where(eq(t.entries.id, row.id));
+	});
+
 	test("a fund's check back is money out only, marked 1 or not at all", async () => {
 		for (const fundReturn of [0, 2, -1]) {
 			expect(await failure(() => insertEntry({ amountCents: -500, fundReturn })), String(fundReturn)).toMatch(

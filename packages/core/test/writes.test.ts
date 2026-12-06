@@ -562,3 +562,69 @@ describe("reconcilePlan: updates", () => {
 		expect(only(r).after.date).toBe("2026-12-07");
 	});
 });
+
+describe("an entry the admin unlocked (MR-140)", () => {
+	const grocerEntry = (more: Partial<Entry> = {}): ReconcileEntry =>
+		entry("u", "2026-12-04", -4_250, "Graveside Grocer", {
+			status: "posted",
+			source: "bank",
+			postedOn: d("2026-12-05"),
+			...more,
+		});
+	const unlockedGrocer = (more: Partial<Entry> = {}): ReconcileEntry =>
+		grocerEntry({ unlocked: true, ...more });
+	const grocerLine = bank(
+		"b1",
+		-4_250,
+		"Purchase authorized on 12/04 Graveside Gloomsville NJ Card 1313",
+		"2026-12-05",
+	);
+
+	it("is locked again where it sits: the day is kept even though the bank's day differs, and nothing is added", () => {
+		const got = plan([grocerLine], [unlockedGrocer()]);
+		expect(got.adds).toEqual([]);
+		expect(got.skipped).toEqual([]);
+		expect(got.updates).toHaveLength(1);
+		const after = got.updates.at(0)?.after;
+		expect(after).toEqual({
+			date: d("2026-12-04"),
+			amountCents: -4_250,
+			status: "posted",
+			source: "bank",
+			confirmed: true,
+			postedOn: d("2026-12-05"),
+		});
+		expect(after?.unlocked).toBeUndefined();
+	});
+
+	it("is moved to its placement day when it was never unlocked (the same entry, hand-posted)", () => {
+		const got = plan([grocerLine], [grocerEntry({ source: "typed" })]);
+		expect(got.updates.at(0)?.after.date).toBe("2026-12-05");
+		expect(got.updates.at(0)?.after.confirmed).toBe(true);
+	});
+
+	it("keeps the note the admin edited: only the bank's facts are written", () => {
+		const got = plan([grocerLine], [{ ...unlockedGrocer(), note: "Graveside Grocer - birthday" }]);
+		expect(got.adds).toEqual([]);
+		expect(got.updates.at(0)?.after.confirmed).toBe(true);
+	});
+
+	it("takes the bank's amount when it differs, flags it, and does not lock it", () => {
+		const line = bank(
+			"b1",
+			-4_900,
+			"Purchase authorized on 12/04 Graveside Gloomsville NJ Card 1313",
+			"2026-12-05",
+		);
+		const got = plan([line], [unlockedGrocer()]);
+		expect(got.adds).toEqual([]);
+		const after = got.updates.at(0)?.after;
+		expect(after).toMatchObject({ amountCents: -4_900, previousAmountCents: -4_250, confirmed: false });
+		expect(after?.unlocked).toBeUndefined();
+	});
+
+	it("leaves a locked entry alone: no write for an entry already as the bank says", () => {
+		const already = plan([grocerLine], [grocerEntry({ confirmed: true })]);
+		expect(already.updates).toEqual([]);
+	});
+});

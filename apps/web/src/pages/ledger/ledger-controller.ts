@@ -17,7 +17,9 @@ import {
 	ledgerEditCheck,
 	ledgerEditForm,
 	ledgerPrivateCheck,
+	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	ledgerUnlockCheck,
 	ledgerView,
 	NOT_THERE,
 	shortDay,
@@ -80,6 +82,8 @@ export type EditNotice =
 			readonly undoName: string;
 	  }
 	| { readonly kind: "undone"; readonly text: string }
+	/** An unlock or a lock again went through (MR-140): said in words, with no Undo (the other button is the way back). */
+	| { readonly kind: "lock"; readonly text: string }
 	| { readonly kind: "undo-refused"; readonly text: string }
 	| {
 			readonly kind: "problem";
@@ -101,6 +105,7 @@ export type FieldErrors = Readonly<Partial<Record<AddField, string>>>;
 export const UNREADABLE = "Can't load the ledger right now. Check the connection and try again.";
 export const UNSAVABLE = "Couldn't reach the server, so nothing was saved. Try again.";
 export const UNREMOVABLE = "Couldn't reach the server, so nothing was removed. Try again.";
+export const UNLOCKABLE = "Couldn't reach the server, so the lock was not changed. Try again.";
 export const UNWRITABLE = "Couldn't reach the server, so nothing was added. Try again.";
 export const UNMOVABLE = "Couldn't reach the server, so nothing was moved. Try again.";
 export const MOVE_FORM_OPEN = "Not moved. Close the edit form first, or change the day in it.";
@@ -175,6 +180,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	/** "Remove this transaction" was pressed: the confirm box is showing. */
 	const confirmRemove = signal(false);
 	const removing = signal(false);
+	/** "Unlock this line" was pressed: the admin's confirm box is showing (MR-140). */
+	const confirmUnlock = signal(false);
+	/** An unlock or a lock again is out. */
+	const locking = signal(false);
 	const eNotice = signal<EditNotice | undefined>(undefined);
 	const eNoticeSeq = signal(0);
 	const eFocus = signal<EditFocus | undefined>(undefined);
@@ -298,7 +307,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 
 	/** A Save, a Remove or an Undo of an edit is out: nothing else takes the form's spot until it has answered. */
 	const editWriteOut = (): boolean =>
-		saving.value || removing.value || eUndoing.value !== undefined || moving.value;
+		saving.value || removing.value || locking.value || eUndoing.value !== undefined || moving.value;
 
 	/** Opens the form on `date` (the focus column's day when none): one form, so opening it again just moves it to that day. */
 	const openAdd = (date?: IsoDate): void => {
@@ -437,6 +446,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	function closeEditState(): void {
 		editId.value = undefined;
 		confirmRemove.value = false;
+		confirmUnlock.value = false;
 		eErrors.value = {};
 		eSummary.value = "";
 		eInvalid.value = undefined;
@@ -484,6 +494,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			eSummary.value = "";
 			eInvalid.value = undefined;
 			confirmRemove.value = false;
+			confirmUnlock.value = false;
 			eNotice.value = undefined;
 			eFocus.value = undefined;
 			eOpenSeq.value += 1;
@@ -572,7 +583,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			entryId: id,
 			private: ePrivate.value,
 			...(form.note.editable ? { note: eNote.value } : {}),
-			...(form.envelope.editable && form.direction === "out" && eEnvelope.value !== ""
+			// "No envelope" is sent too when the line has one (the admin takes an envelope off, MR-141); a line with none and nothing picked sends nothing.
+			...(form.envelope.editable &&
+			form.direction === "out" &&
+			(eEnvelope.value !== "" || form.values.envelopeId !== "")
 				? { envelopeId: eEnvelope.value }
 				: {}),
 		};
@@ -599,7 +613,7 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			}
 			await saved(id, result.plan.confirmation, result.undoId, result.plan.undoName, "saved");
 		} catch (error) {
-			eSay({ kind: "problem", text: messageOf(error, UNSAVABLE) });
+			await sayStale(error, UNSAVABLE, false);
 		} finally {
 			saving.value = false;
 		}
@@ -660,6 +674,113 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			removing.value = false;
 		}
 	};
+
+	// MR-140: the admin unlocks one locked line (after a question) and can lock an unlocked one again. Core says who and what.
+
+	/** "Unlock this line": the confirm box opens (nothing is unlocked yet) and takes focus. */
+	const askUnlock = (): void => {
+		const current = readyData();
+		const id = editId.value;
+		if (current === undefined || id === undefined || locking.value) return;
+		const checked = ledgerUnlockCheck(current.snapshot, id);
+		if (!checked.ok) {
+			eSay({ kind: "problem", text: checked.message });
+			return;
+		}
+		batch(() => {
+			eNotice.value = undefined;
+			confirmUnlock.value = true;
+			editRequestId = makeRequestId();
+		});
+	};
+	/** "No, keep it locked": the confirm box goes, nothing changed. */
+	const keepLocked = (): void => {
+		batch(() => {
+			confirmUnlock.value = false;
+			editRequestId = makeRequestId();
+		});
+	};
+	/** The form takes the line's own values from the page's data: after a lock change, or when what was typed is out of date. */
+	const rereadForm = (id: string): void => {
+		const reread = editId.value === id ? readyData()?.edit : undefined;
+		if (reread === undefined) return;
+		eAmount.value = reread.values.amountText;
+		eNote.value = reread.values.note;
+		eDay.value = reread.values.date;
+		eEnvelope.value = reread.values.envelopeId;
+		eStatus.value = reread.values.status;
+		ePrivate.value = reread.values.private;
+		eErrors.value = {};
+		eSummary.value = "";
+		eInvalid.value = undefined;
+	};
+	/**
+	 * A write that failed. A 409 means the line changed (or the request id was used) since the page read it: the page's data is
+	 * read again, so the form shows the line as it is now, and the server's own words say so. `reset` also puts the typed values
+	 * back to the line's (a lock change: nothing typed is worth keeping); a Save keeps what was typed. Any other failure keeps
+	 * the form and says it in words.
+	 */
+	const sayStale = async (error: unknown, fallback: string, reset: boolean): Promise<void> => {
+		const id = editId.value;
+		if (error instanceof DataSourceError && error.status === 409 && id !== undefined) {
+			await refresh(true);
+			batch(() => {
+				confirmUnlock.value = false;
+				editRequestId = makeRequestId();
+				if (reset) rereadForm(id);
+				eSay({ kind: "problem", text: messageOf(error, fallback) });
+			});
+			return;
+		}
+		eSay({ kind: "problem", text: messageOf(error, fallback) });
+	};
+	/** After a lock change: the form takes the line's new look (its fields open or shut) from a fresh read. */
+	const showLockChange = async (id: string, text: string): Promise<void> => {
+		const fresh = await refresh(true);
+		batch(() => {
+			confirmUnlock.value = false;
+			editRequestId = makeRequestId();
+			rereadForm(id);
+			eSay({ kind: "lock", text: fresh ? text : withBehind(text) });
+		});
+	};
+	const changeLock = async (kind: "unlock" | "relock"): Promise<void> => {
+		const current = readyData();
+		const id = editId.value;
+		if (current === undefined || id === undefined || locking.value || saving.value || removing.value) return;
+		const checked =
+			kind === "unlock" ? ledgerUnlockCheck(current.snapshot, id) : ledgerRelockCheck(current.snapshot, id);
+		if (!checked.ok) {
+			batch(() => {
+				confirmUnlock.value = false;
+				eSay({ kind: "problem", text: checked.message });
+			});
+			return;
+		}
+		locking.value = true;
+		try {
+			const request = { entryId: id, requestId: editRequestId };
+			const result =
+				kind === "unlock" ? await source.unlockTransaction(request) : await source.relockTransaction(request);
+			if (!result.ok) {
+				batch(() => {
+					confirmUnlock.value = false;
+					editRequestId = makeRequestId();
+					eSay({ kind: "problem", text: result.message });
+				});
+				return;
+			}
+			await showLockChange(id, result.plan.confirmation);
+		} catch (error) {
+			await sayStale(error, UNLOCKABLE, true);
+		} finally {
+			locking.value = false;
+		}
+	};
+	/** "Yes, unlock it": the line opens for editing (an audit line says who), and the form shows its new look. */
+	const unlockIt = (): Promise<void> => changeLock("unlock");
+	/** "Lock it again": one press (the line is the bank's still), with no Undo. */
+	const relockIt = (): Promise<void> => changeLock("relock");
 
 	/** Undo for the change just made: puts the transaction back exactly as it was, in the source's words. */
 	const undoEdit = async (undoId: string): Promise<void> => {
@@ -844,6 +965,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		saving,
 		confirmRemove,
 		removing,
+		confirmUnlock,
+		locking,
 		eNotice,
 		eNoticeSeq,
 		eFocus,
@@ -879,6 +1002,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		askRemove,
 		keepIt,
 		removeIt,
+		askUnlock,
+		keepLocked,
+		unlockIt,
+		relockIt,
 		undoEdit,
 		drag,
 		moving,

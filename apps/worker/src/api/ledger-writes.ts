@@ -57,7 +57,8 @@ const requestKey = (requestId: string): string => `request:${requestId}`;
 const undoKey = (undoId: string): string => `undo:${undoId}`;
 
 /** What the three kinds of change are called in a stored request, so an id can't be reused for another kind. */
-export type LedgerRequestKind = "add" | "edit" | "private" | "remove" | "undo-add" | "undo";
+export type LedgerRequestKind =
+	"add" | "edit" | "private" | "remove" | "undo-add" | "undo" | "unlock" | "relock";
 
 const USED = "That request id was already used. Make a new request.";
 const USED_OTHER = "That request id was already used for another change. Make a new request.";
@@ -173,15 +174,27 @@ const purge = (db: Db, clock: Clock): BatchItem<"sqlite"> => {
 const stillSql = (entryId: string, updatedAt: string) =>
 	sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${updatedAt} AND archived_at IS NULL)`;
 
-/** One audit line, written under `when` (an SQL condition) so a lost race leaves none. The words only: never what the entry held. */
+/**
+ * One audit line, written under `when` (an SQL condition) so a lost race leaves none. The words only: never what the entry held.
+ * An unlock or a lock again also says what the lock was `before` and is `after`, in the log's own columns (still no amount).
+ */
 const auditLine = (
 	db: Db,
-	args: { at: string; actorId: string; action: string; entryId: string; words: string },
+	args: {
+		at: string;
+		actorId: string;
+		action: string;
+		entryId: string;
+		words: string;
+		before?: Readonly<Record<string, string>>;
+		after?: Readonly<Record<string, string>>;
+	},
 	when: ReturnType<typeof sql>,
 ): BatchItem<"sqlite"> =>
 	db.insert(t.auditLog).select(
 		sql`SELECT NULL, ${args.at}, 'person', ${args.actorId}, ${args.action}, 'entries', ${args.entryId},
-			NULL, ${JSON.stringify({ what: args.words })}, NULL WHERE ${when}`,
+			${args.before === undefined ? null : JSON.stringify(args.before)},
+			${JSON.stringify({ ...args.after, what: args.words })}, NULL WHERE ${when}`,
 	);
 
 /** A short-lived row, written under `when`. */
@@ -272,6 +285,8 @@ const entryRowSchema: z.ZodType<EntryRow> = z.object({
 	createdBy: nullable(z.string()),
 	privateBy: nullable(z.string()),
 	neededNote: z.boolean(),
+	// An Undo copy made before the unlock existed has none: it was never unlocked.
+	unlocked: z.boolean().default(false),
 	fundReturn: nullable(z.literal(1)),
 	createdAt: z.string(),
 	updatedAt: z.string(),
@@ -347,8 +362,13 @@ export interface ChangeWrite {
 	/** The entry as it was read: the write goes through only while it still is. */
 	readonly before: { readonly row: EntryRow; readonly parts: readonly PartRow[] };
 	readonly write: LedgerEntryWrite;
-	/** The audit line's words (`LEDGER_AUDIT_NOTES.edit` or `.private`). */
+	/** The audit line's words (`LEDGER_AUDIT_NOTES.edit`, `.private` or `.fix`). */
 	readonly auditWords: string;
+	/** What an envelope or note fix on a locked line changed, in the log's own columns: the envelope's tag and whether the note changed, never the words. */
+	readonly auditStates?: {
+		readonly before: Readonly<Record<string, string>>;
+		readonly after: Readonly<Record<string, string>>;
+	};
 	/** What an Undo says once it has put the entry back. */
 	readonly undone: string;
 	/** What the person is told. */
@@ -391,7 +411,18 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 	};
 	const updated = await batchLast(db, [
 		purge(db, clock),
-		auditLine(db, { at, actorId: viewer.id, action: "update", entryId: id, words: w.auditWords }, still),
+		auditLine(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "update",
+				entryId: id,
+				words: w.auditWords,
+				...(w.auditStates === undefined ? {} : w.auditStates),
+			},
+			still,
+		),
 		workRow(
 			db,
 			{
@@ -419,11 +450,72 @@ export async function persistChange(db: Db, w: ChangeWrite): Promise<boolean> {
 				confirmed: write.confirmed,
 				privateBy: write.privateBy ?? null,
 				neededNote: write.neededNote,
+				unlocked: write.unlocked,
 				previousAmountCents: kept.previousAmountCents,
 				expectedFinalCents: kept.expectedFinalCents,
 				updatedAt: at,
 			})
 			.where(and(eq(t.entries.id, id), still))
+			.returning({ id: t.entries.id }),
+	]);
+	return updated.length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Unlock, lock again (MR-140)
+
+export interface LockWrite {
+	readonly requestId: string;
+	readonly viewer: Viewer;
+	readonly clock: Clock;
+	/** The entry as it was read: the write goes through only while it still is. */
+	readonly before: { readonly row: EntryRow; readonly parts: readonly PartRow[] };
+	readonly kind: "unlock" | "relock";
+	/** What the person is told, stored so a repeat of the request says the same. */
+	readonly answer: unknown;
+}
+
+/**
+ * Unlocks a locked line or locks an unlocked one: one UPDATE of `confirmed` and `unlocked` and nothing else (the amount, day,
+ * note, envelope, source and the bank's posted day stay as they are, so the line is still the bank's and a later pull pairs it
+ * with the same bank line). The audit line, the request's answer and the update all stand or fall with the entry still being as
+ * it was read, and the update names the state it needs (a locked line to unlock, an unlocked one to lock again). There is no Undo:
+ * the other button is the way back. Returns false when the entry changed since it was read, and nothing was written then.
+ */
+export async function persistLock(db: Db, w: LockWrite): Promise<boolean> {
+	const { requestId, viewer, clock, before, kind } = w;
+	const id = before.row.id;
+	const at = stamp(clock);
+	const still = stillSql(id, before.row.updatedAt);
+	const unlocking = kind === "unlock";
+	const updated = await batchLast(db, [
+		purge(db, clock),
+		auditLine(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: kind,
+				entryId: id,
+				words: unlocking ? LEDGER_AUDIT_NOTES.unlock : LEDGER_AUDIT_NOTES.relock,
+				before: { lock: unlocking ? "locked" : "unlocked" },
+				after: { lock: unlocking ? "unlocked" : "locked" },
+			},
+			still,
+		),
+		requestRow(db, { requestId, kind, viewer, entryId: id, answer: w.answer, at }, still),
+		db
+			.update(t.entries)
+			.set({ confirmed: !unlocking, unlocked: unlocking, updatedAt: at })
+			.where(
+				and(
+					eq(t.entries.id, id),
+					still,
+					unlocking
+						? sql`${t.entries.status} = 'posted' AND ${t.entries.confirmed} = 1`
+						: sql`${t.entries.status} = 'posted' AND ${t.entries.confirmed} = 0 AND ${t.entries.unlocked} = 1`,
+				),
+			)
 			.returning({ id: t.entries.id }),
 	]);
 	return updated.length > 0;
@@ -625,6 +717,7 @@ export async function undoLedgerChange(
 				note: old.note,
 				privateBy: old.privateBy,
 				neededNote: old.neededNote,
+				unlocked: old.unlocked,
 				updatedAt: at,
 			})
 			.where(and(eq(t.entries.id, entryId), still))

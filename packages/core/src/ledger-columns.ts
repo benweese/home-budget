@@ -16,6 +16,7 @@ import {
 	bankBalanceOnDay,
 	isLocked,
 	isLockedDay,
+	isUnlocked,
 	recordBalanceOnDay,
 	type Entry,
 	type EntryStatus,
@@ -127,6 +128,8 @@ export interface LedgerEntryView {
 	readonly markWords?: string;
 	/** Posted by hand and not yet confirmed by the bank: still editable. */
 	readonly awaitingBank: boolean;
+	/** An admin unlocked it (MR-140): the bank's line, open to edit until it is locked again. */
+	readonly unlocked: boolean;
 	readonly fromBank: boolean;
 	readonly recurring: boolean;
 	/** The Private tag (shown to everyone, whoever can read the description). */
@@ -200,6 +203,7 @@ export function entryView(
 	const { people } = ctx.snapshot;
 	const withheld = isWithheldFrom(facts, ctx.viewerId);
 	const lock = isLocked(entryOf(entry, facts));
+	const unlocked = isUnlocked(entryOf(entry, facts));
 	const clock = entry.status === "pending";
 	const out = entry.amountCents < 0;
 	const owner = personOf(people, facts.ownerId);
@@ -224,7 +228,8 @@ export function entryView(
 		lock,
 		clock,
 		...(lock ? { markWords: "Locked." } : clock ? { markWords: "Pending." } : {}),
-		awaitingBank: entry.status === "posted" && !facts.confirmed,
+		awaitingBank: entry.status === "posted" && !facts.confirmed && !unlocked,
+		unlocked,
 		fromBank: facts.source === "bank",
 		recurring: entry.recurring !== undefined,
 		private: facts.privateBy !== undefined,
@@ -269,6 +274,7 @@ function recurringView(line: RecurringLine, date: IsoDate, key: IsoDate): Ledger
 		lock: false,
 		clock: false,
 		awaitingBank: false,
+		unlocked: false,
 		fromBank: false,
 		recurring: true,
 		private: false,
@@ -283,6 +289,7 @@ export const entryOf = (entry: ForecastEntry, facts: LedgerEntryFacts): Entry =>
 	status: entry.status,
 	source: facts.source,
 	confirmed: facts.confirmed,
+	...(facts.unlocked === true ? { unlocked: true as const } : {}),
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -348,7 +355,7 @@ export interface LedgerDay {
 /**
  * The bank's end-of-day balance a locked day must match (MR-111): today's posted balance (the snapshot's `openingCents`)
  * less the bank's own posted amounts dated after the day, up to today. Bank amounts are the Posted entries the bank brought in
- * or that reconcile confirmed (the same set the Worker's own day lock uses). A day after today has no bank balance yet, so
+ * or that reconcile confirmed, an unlocked one (MR-140) still among them (the same set the Worker's own day lock uses). A day after today has no bank balance yet, so
  * it has none here and never locks.
  */
 function bankBalanceForDayLock(ctx: LedgerContext, day: IsoDate): number | undefined {
@@ -356,7 +363,7 @@ function bankBalanceForDayLock(ctx: LedgerContext, day: IsoDate): number | undef
 	const { openingCents, entries } = ctx.snapshot.ledger;
 	const bankItems = entries.filter((e) => {
 		const facts = factsOf(ctx.snapshot, e.id);
-		return e.status === "posted" && (facts.source === "bank" || facts.confirmed);
+		return e.status === "posted" && (facts.source === "bank" || facts.confirmed || facts.unlocked === true);
 	});
 	return bankBalanceOnDay(day, ctx.today, openingCents, bankItems);
 }

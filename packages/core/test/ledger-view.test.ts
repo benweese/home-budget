@@ -832,6 +832,26 @@ describe("a day lock", () => {
 		expect(col(both, "2026-12-01").locked).toBe(true);
 	});
 
+	it("an unlocked line is still the bank's amount: the days before it keep their lock, its own day opens", () => {
+		// A typed line the bank matched, then unlocked by the admin (MR-140): not confirmed, but still in the bank's balance.
+		const typed = entry("2026-12-02", -400, { status: "posted" });
+		const unlockedTyped = withDay(lockedPair, {
+			entries: [...lockedPair.map((r) => r.entry), typed],
+			facts: [
+				...lockedPair.map((r) => r.facts),
+				{ entryId: typed.id, source: "typed", confirmed: false, unlocked: true },
+			],
+		});
+		expect(col(unlockedTyped, "2026-12-01").locked).toBe(true);
+		expect(col(unlockedTyped, "2026-12-02").locked).toBe(false);
+		// Without the mark (a hand-set Posted line the bank never matched) the earlier day does not lock.
+		const handSet = withDay(lockedPair, {
+			entries: [...lockedPair.map((r) => r.entry), typed],
+			facts: [...lockedPair.map((r) => r.facts), { entryId: typed.id, source: "typed", confirmed: false }],
+		});
+		expect(col(handSet, "2026-12-01").locked).toBe(false);
+	});
+
 	it("keeps a folded column open until its business day has arrived", () => {
 		// Saturday Dec 5 is today: its column is keyed on Monday Dec 7, which hasn't happened.
 		const sat = lockedEntry("2026-12-05", -1_000);

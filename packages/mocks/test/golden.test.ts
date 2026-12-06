@@ -79,6 +79,10 @@ import {
 	ledgerPrivateCheck,
 	ledgerMoveCheck,
 	ledgerRemoveCheck,
+	ledgerUnlockCheck,
+	ledgerRelockCheck,
+	ledgerEntryState,
+	applyLedgerWrite,
 	ledgerBalance,
 	ledgerDangerJump,
 	ledgerView,
@@ -107,7 +111,7 @@ import {
 	shouldAutoClose,
 	spendAnswer,
 	spendHorizon,
-	unlock,
+	unlockEntry,
 	withCanonical,
 	type AliasRow,
 	type CashFlowResult,
@@ -321,7 +325,9 @@ describe("Entries", () => {
 			expect(setBankAmount(confirmed.entry, -9_000).ok).toBe(false);
 			expect(isLockedDay([confirmed.entry], 100_000, 100_000)).toBe(true);
 			expect(isLockedDay([confirmed.entry], 100_000, 99_000)).toBe(false);
-			const unlocked = unlock(confirmed.entry);
+			const unlockedChange = unlockEntry(confirmed.entry);
+			if (!unlockedChange.ok) throw new Error(unlockedChange.reason);
+			const unlocked = unlockedChange.entry;
 			expect(isLocked(unlocked)).toBe(false);
 			const relocked = confirmByReconcile(unlocked);
 			expect(relocked.ok && isLocked(relocked.entry)).toBe(true);
@@ -1500,7 +1506,7 @@ describe("the Money movements page (MR-122)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-119)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -1840,16 +1846,17 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 		"MR-116",
 		"a locked transaction is read-only but for Private and a note that was needed; only the person who ticked Private unticks it",
 		() => {
+			// What a member may do (the admin's own fix of a locked line is MR-141).
 			const grocer = idOf(gomez, "Graveside Grocer", "2026-11-30");
-			expect(ledgerEditForm(gomez, grocer, demoNow)).toMatchObject({
+			expect(ledgerEditForm(morticia, grocer, demoNow)).toMatchObject({
 				mode: "locked",
 				note: { editable: false },
 				saveLabel: "Save",
 			});
 			const venmo = idOf(gomez, "Venmo", "2026-11-29");
-			expect(ledgerEditForm(gomez, venmo, demoNow)?.note.editable).toBe(true);
+			expect(ledgerEditForm(morticia, venmo, demoNow)?.note.editable).toBe(true);
 			const filled = ledgerPrivateCheck(
-				gomez,
+				morticia,
 				{
 					entryId: venmo,
 					private: false,
@@ -1874,6 +1881,174 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			);
 			const herOwn = ledgerPrivateCheck(morticia, { entryId: gift, private: false }, demoNow);
 			expect(herOwn.ok && herOwn.plan.write.privateBy).toBeUndefined();
+		},
+	);
+
+	rule(
+		"MR-141",
+		"the admin fixes the envelope and the note of a locked line in one Save, with the envelopes that covered its day; a member cannot",
+		() => {
+			const venmo = idOf(gomez, "Venmo", "2026-11-29");
+			// The admin: the envelope and the note are open on a locked line, the amount, day and status are not.
+			const form = ledgerEditForm(gomez, venmo, demoNow);
+			expect(form).toMatchObject({
+				mode: "locked",
+				note: { editable: true },
+				envelope: { editable: true },
+				amount: { editable: false },
+				day: { editable: false },
+				status: { editable: false },
+				lock: { kind: "unlock" },
+			});
+			// Nov 29: Halloween (closed Nov 2, archived) is gone; Science fair (closed Dec 1, not archived) is offered; the train set
+			// starts Dec 1.
+			expect(form?.envelope.options.map((o) => o.label)).toEqual([
+				"No envelope",
+				"Groceries",
+				"Shopping",
+				"Eating out",
+				"Science fair",
+				"Uncle Fester's gift",
+			]);
+			const fixed = ledgerPrivateCheck(
+				gomez,
+				{ entryId: venmo, private: false, note: "Venmo - science supplies", envelopeId: "science" },
+				demoNow,
+			);
+			expect(fixed.ok && fixed.plan.confirmation).toBe(
+				"Saved. Venmo - science supplies, in Science fair. It no longer needs a note.",
+			);
+			expect(fixed.ok && fixed.plan.write).toMatchObject({
+				date: "2026-11-29",
+				status: "posted",
+				confirmed: true,
+				unlocked: false,
+				parts: [{ envelopeId: "science", cents: 1_800 }],
+			});
+			// An archived envelope, and one that did not start yet, are refused on the envelope.
+			for (const envelopeId of ["halloween", "trains"]) {
+				const refused = ledgerPrivateCheck(gomez, { entryId: venmo, private: false, envelopeId }, demoNow);
+				expect(!refused.ok && refused.kind === "fields" && refused.firstField).toBe("envelope");
+			}
+			// A member's own form: the Venmo's note only, and an envelope only when it has none.
+			const asMember = ledgerPrivateCheck(
+				morticia,
+				{ entryId: idOf(gomez, "Graveside Grocer", "2026-11-30"), private: false, envelopeId: "shopping" },
+				demoNow,
+			);
+			expect(!asMember.ok && asMember.kind === "refused" && asMember.message).toBe(
+				"The envelope can't change on this locked transaction.",
+			);
+		},
+	);
+
+	rule(
+		"MR-140",
+		"only the admin unlocks a locked line; it keeps the bank's amount and day; the next bank check locks it again where it sits, with no second line",
+		() => {
+			const grocer = idOf(gomez, "Graveside Grocer", "2026-12-01");
+			// Morticia sees who can unlock it, and cannot.
+			expect(ledgerEditForm(morticia, grocer, demoNow)?.banner?.text).toContain("Only Gomez can unlock it.");
+			const refused = ledgerUnlockCheck(morticia, grocer);
+			expect(!refused.ok && refused.message).toBe("Only Gomez can do that.");
+			// Gomez is asked first, in words, and then it changes only the lock.
+			const asked = ledgerEditForm(gomez, grocer, demoNow)?.lock;
+			expect(asked).toMatchObject({
+				kind: "unlock",
+				label: "Unlock this line",
+				question: "Unlock this line?",
+			});
+			const unlocked = ledgerUnlockCheck(gomez, grocer);
+			if (!unlocked.ok) throw new Error(unlocked.message);
+			expect(unlocked.plan.write).toMatchObject({
+				date: "2026-12-01",
+				amountCents: -8_740,
+				status: "posted",
+				confirmed: false,
+				unlocked: true,
+			});
+			const before = ledgerEntryState(gomez, grocer);
+			if (before === undefined) throw new Error("no entry");
+			const after = applyLedgerWrite(before, unlocked.plan.write);
+			expect(after.facts).toMatchObject({ source: "bank", confirmed: false, unlocked: true });
+			const open = {
+				...gomez,
+				ledger: {
+					...gomez.ledger,
+					entries: gomez.ledger.entries.map((e) => (e.id === grocer ? after.entry : e)),
+				},
+				entryFacts: gomez.entryFacts.map((f) => (f.entryId === grocer ? after.facts : f)),
+			};
+			// Now it edits like any open line, but the amount and the day stay the bank's.
+			expect(ledgerEditForm(open, grocer, demoNow)).toMatchObject({
+				mode: "open",
+				amount: { editable: false },
+				day: { editable: false },
+				note: { editable: true },
+				lock: { kind: "relock", label: "Lock it again" },
+			});
+			const edited = ledgerEditCheck(
+				open,
+				{
+					entryId: grocer,
+					amountText: "87.40",
+					note: "Graveside Grocer - party",
+					date: "2026-12-01",
+					envelopeId: "groceries",
+					status: "posted",
+					private: false,
+				},
+				demoNow,
+			);
+			expect(edited.ok && edited.plan.confirmation).toBe(
+				"Saved. Graveside Grocer - party, -$87.40, Posted. It stays unlocked until a bank check sees it again, or until it is locked again.",
+			);
+			// The admin can lock it again by hand ...
+			const again = ledgerRelockCheck(open, grocer);
+			expect(again.ok && again.plan.write).toMatchObject({ confirmed: true, unlocked: false });
+			// ... or the next bank check does, where the line sits (the bank posted it a day later): one update, nothing added.
+			const line: BankItem = {
+				id: "chk-grocer",
+				amountCents: -8_740,
+				description: "Graveside Grocer",
+				pending: false,
+				posted: d("2026-12-02"),
+			};
+			const w = { from: d("2026-11-25"), to: d("2026-12-03"), today: d("2026-12-03") };
+			const record: ReconcileEntry = {
+				id: grocer,
+				note: after.entry.note,
+				date: after.entry.date,
+				amountCents: after.entry.amountCents,
+				status: "posted",
+				source: "bank",
+				confirmed: false,
+				unlocked: true,
+			};
+			const context = {
+				aliases,
+				movements: movementRows,
+				words: bankLineWords,
+				accounts,
+				mortgageWords: settings.mortgageWords,
+			};
+			const next = reconcilePlan(
+				[line],
+				reconcileMatch([line], [record], w, context),
+				w,
+				context,
+				settings.paycheckWords,
+			);
+			expect(next.adds).toEqual([]);
+			expect(next.updates).toHaveLength(1);
+			expect(next.updates.at(0)?.after).toEqual({
+				date: "2026-12-01",
+				amountCents: -8_740,
+				status: "posted",
+				source: "bank",
+				confirmed: true,
+				postedOn: "2026-12-02",
+			});
 		},
 	);
 

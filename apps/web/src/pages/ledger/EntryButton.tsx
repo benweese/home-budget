@@ -39,6 +39,19 @@ function EntryContent({ entry }: { entry: LedgerEntryView }) {
 			),
 		},
 		...(entry.awaitingBank ? [{ key: "awaiting", node: "Awaiting the bank" }] : []),
+		...(entry.unlocked
+			? [
+					{
+						key: "unlocked",
+						node: (
+							<>
+								<Icon name="unlock" />
+								Unlocked
+							</>
+						),
+					},
+				]
+			: []),
 		...(entry.fromBank ? [{ key: "bank", node: "From the bank" }] : []),
 		...(entry.postedNote === undefined
 			? []
