@@ -161,7 +161,7 @@ test("an envelope card is a dark inner card with its own outline inside the outl
 	expect(inner.backgroundColor).not.toBe(card.backgroundColor);
 });
 
-test("on a desktop width the top row is Next payday (narrow, left) and the Envelopes card (wide, right), then the form and the side column", async () => {
+test("on a desktop width a slim payday strip and the Envelopes card are full width on top, then two equal columns: the form and the side column", async () => {
 	await page.viewport(1280, 900);
 	const { root } = await open();
 	const rect = (selector: string) => root.querySelector(selector)?.getBoundingClientRect();
@@ -171,17 +171,20 @@ test("on a desktop width the top row is Next payday (narrow, left) and the Envel
 	const move = rect(".spend-move");
 	const recent = rect(".spend-recent");
 	if (!payday || !envelopes || !form || !move || !recent) throw new Error("a card is missing");
-	// One row: payday on the left and about half as wide as the envelopes on the right.
-	expect(Math.round(payday.top)).toBe(Math.round(envelopes.top));
-	expect(payday.right).toBeLessThanOrEqual(envelopes.left);
-	expect(envelopes.width).toBeGreaterThan(payday.width * 1.8);
-	// Under it: the form on the left (at most 40rem), Move money on the right, same top.
+	// Payday is a strip over the envelopes, both the page's full width, with the page's own two edges.
+	expect(envelopes.top).toBeGreaterThan(payday.bottom - 1);
+	expect(Math.round(payday.left)).toBe(Math.round(envelopes.left));
+	expect(Math.round(payday.right)).toBe(Math.round(envelopes.right));
+	expect(payday.height).toBeLessThan(envelopes.height);
+	// Under it: the form on the left, Move money on the right, same top, and the same two edges as the row above.
 	expect(form.top).toBeGreaterThan(envelopes.bottom - 1);
 	expect(Math.round(form.top)).toBe(Math.round(move.top));
 	expect(form.right).toBeLessThanOrEqual(move.left);
-	// The form card stops short of its column (its 40rem cap), so the answer and Recently added below are wider.
-	expect(form.width).toBeLessThanOrEqual(recent.width);
-	// Recently added is under the form, in the left column, and the focus order is the visual one (left column, then right).
+	expect(Math.round(form.left)).toBe(Math.round(envelopes.left));
+	expect(Math.round(move.right)).toBe(Math.round(envelopes.right));
+	expect(Math.abs(form.width - move.width)).toBeLessThan(2);
+	// Recently added is under the form, as wide as it, and the focus order is the visual one (left column, then right).
+	expect(Math.round(recent.width)).toBe(Math.round(form.width));
 	expect(recent.top).toBeGreaterThan(form.bottom - 1);
 	expect(recent.left).toBeLessThan(move.left);
 	const order = [

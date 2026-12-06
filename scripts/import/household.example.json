@@ -19,7 +19,17 @@
 		"transferWords": ["Transfer"]
 	},
 	"moneyMovements": [
+		{ "match": "borrow mortgage", "in": "mortgage borrow" },
+		{ "match": "borrowed from mortgage", "in": "mortgage borrow" },
+		{ "match": "to mortgage", "out": "mortgage payback" },
+		{ "match": "trust", "in": "trust return", "out": "hobby transfer" },
+		{ "match": "to trust", "out": "hobby transfer" },
+		{ "match": "from trust", "in": "trust return" },
 		{ "match": "savings transfer", "in": "savings in", "out": "savings out" },
+		{ "match": "overdraft", "in": "savings in" },
+		{ "match": "overdraft protection", "in": "savings in", "out": "savings out" },
+		{ "match": "family loan", "in": "family loan in", "out": "family loan payback" },
+		{ "match": "#cousin", "out": "family loan payback" },
 		{ "match": "allowance", "out": "allowance", "person": "child-one" }
 	],
 	"tagAliases": { "groc": ["grocery"] }

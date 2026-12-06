@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseIsoDate, RECONCILE_ACTIONS } from "@home-budget/core";
-import { aliasesSnapshot, cardsSnapshot, demoNow, envelopesSnapshot } from "@home-budget/mocks";
+import {
+	aliasesSnapshot,
+	cardsSnapshot,
+	demoNow,
+	envelopesSnapshot,
+	settingsSnapshot,
+} from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
@@ -1112,6 +1118,207 @@ describe("the Envelopes page", () => {
 			() => down.closeEnvelope("env-1", { requestId: "press-env-0007", version: 0 }),
 			() => down.reopenEnvelope("env-1", { requestId: "press-env-0008", version: 0 }),
 		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Settings editor", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = settingsSnapshot("list");
+	const body = {
+		requestId: "press-setting-0001",
+		value: "600",
+		effectiveFrom: "2026-12-20",
+		expected: "2@2026-01-01",
+	} as const;
+
+	it("reads GET /api/settings/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).settingsSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/settings/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Settings snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ settings: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.settingsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save PUTs exactly the form's fields to the key's own route, with the key URL-encoded, and reads saved", async () => {
+		const answer = { kind: "saved", key: "cushion", effectiveFrom: "2026-12-20" };
+		const server = admin(() => json(answer));
+		const source = await server.open();
+		expect(await source.saveSetting("cushion", body)).toEqual(answer);
+		expect(await source.saveSetting("a/../b", { ...body, confirmed: true })).toEqual(answer);
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/settings/cushion", body },
+			{ method: "PUT", path: "/api/settings/a%2F..%2Fb", body: { ...body, confirmed: true } },
+		]);
+	});
+
+	it("nothing stray rides along with a save", async () => {
+		const server = admin(() => json({ kind: "stale", message: "Changed." }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveSetting("cushion", withStray);
+		expect(server.calls.at(0)?.body).toEqual(body);
+	});
+
+	it("every answer a save can give is an answer with the server's words, not an error", async () => {
+		const answers = [
+			{ kind: "refused", errors: { value: "Enter a value." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveSetting("cushion", body)).toEqual(answer);
+		}
+	});
+
+	it("an odd save answer (an unknown field, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "value" },
+			{ kind: "saved", key: "cushion", effectiveFrom: "soon" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveSetting("cushion", body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("turn off POSTs the day and the stamp to the key's /off route; edit PUTs the value to the key's day; remove POSTs to its /remove", async () => {
+		const saved = { kind: "saved", key: "add_sanity_cap", effectiveFrom: "2026-12-20" };
+		const server = admin(() => json(saved));
+		const source = await server.open();
+		const off = {
+			requestId: "press-off-0001",
+			effectiveFrom: "2026-12-20",
+			expected: "1@2026-01-01#aaaaaaaa",
+		};
+		const withStray = { ...off, stray: "x" };
+		expect(await source.turnOffSetting("add_sanity_cap", withStray)).toEqual(saved);
+		const edit = { requestId: "press-edit-0001", value: "650", expected: "2@2026-12-20#bbbbbbbb" };
+		expect(await source.editSetting("a/b", "2026-12-20", { ...edit, confirmed: true })).toEqual(saved);
+		expect(await source.editSetting("cushion", "2026-12-20", edit)).toEqual(saved);
+		const removed = { kind: "removed", key: "cushion", effectiveFrom: "2026-12-20" };
+		const removeServer = admin(() => json(removed));
+		const removeSource = await removeServer.open();
+		const remove = { requestId: "press-remove-0001", expected: "2@2026-12-20#bbbbbbbb" };
+		expect(await removeSource.removeSetting("cushion", "2026-12-20", remove)).toEqual(removed);
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/settings/add_sanity_cap/off", body: off },
+			{ method: "PUT", path: "/api/settings/a%2Fb/2026-12-20", body: { ...edit, confirmed: true } },
+			{ method: "PUT", path: "/api/settings/cushion/2026-12-20", body: edit },
+		]);
+		expect(removeServer.calls).toEqual([
+			{ method: "POST", path: "/api/settings/cushion/2026-12-20/remove", body: remove },
+		]);
+	});
+
+	it("every answer an edit, a turn off or a remove can give is an answer with the server's words", async () => {
+		const edits = [
+			{ kind: "refused", errors: { value: "Enter a value." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of edits) {
+			const source = await admin(() => json(answer)).open();
+			expect(
+				await source.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+			).toEqual(answer);
+		}
+		for (const answer of [
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Gone." },
+			{ kind: "unknown", message: "Not here." },
+		]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" })).toEqual(
+				answer,
+			);
+		}
+		const source = await admin(() => json({ kind: "stale", message: "Changed." })).open();
+		expect(
+			await source.turnOffSetting("add_sanity_cap", {
+				requestId: "p",
+				effectiveFrom: "2026-12-20",
+				expected: "x",
+			}),
+		).toEqual({ kind: "stale", message: "Changed." });
+	});
+
+	it("an odd answer to an edit, a turn off or a remove is refused in words", async () => {
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(
+			odd.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		await expect(
+			odd.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		await expect(
+			odd.turnOffSetting("add_sanity_cap", { requestId: "p", effectiveFrom: "2026-12-20", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+		const wrong = await admin(() => json({ kind: "removed", key: "cushion", effectiveFrom: "soon" })).open();
+		await expect(
+			wrong.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toThrow("wasn't what this page expects");
+	});
+
+	it("their errors read in the server's words: 403 for a Member, 409 for a reused id, and no connection", async () => {
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can see or change Settings." } }, 403),
+		).open();
+		await expect(
+			forbidden.removeSetting("cushion", "2026-12-20", { requestId: "p", expected: "x" }),
+		).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(
+			reused.editSetting("cushion", "2026-12-20", { requestId: "p", value: "1", expected: "x" }),
+		).rejects.toMatchObject({ status: 409, code: "conflict" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(
+			down.turnOffSetting("add_sanity_cap", { requestId: "p", effectiveFrom: "2026-12-20", expected: "x" }),
+		).rejects.toMatchObject({ message: "Can't reach the server right now." });
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can see or change Settings." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [() => source.settingsSnapshot(), () => source.saveSetting("cushion", body)]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can see or change Settings.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words, and no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveSetting("cushion", body)).rejects.toMatchObject({
+			status: 409,
+			code: "conflict",
+		});
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [() => down.settingsSnapshot(), () => down.saveSetting("cushion", body)]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
 	});

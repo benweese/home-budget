@@ -42,6 +42,10 @@ import {
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
 	simplefinDisconnectResultSchema,
+	settingEditResultSchema,
+	settingRemoveResultSchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	simplefinStatusSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
@@ -62,6 +66,13 @@ import type {
 	FundMoneyBody,
 	FundMoneyResult,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
+	SettingSaveBody,
+	SettingSaveResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
@@ -73,6 +84,7 @@ import type {
 	LedgerSnapshot,
 	MovableWidgetId,
 	MoveResult,
+	SettingsSnapshot,
 	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
@@ -538,6 +550,68 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						basis: body.basis,
 					}),
 					cardRemoveResultSchema,
+				),
+			),
+
+		// The Settings editor's routes, by path (the key is URL-encoded by hand). The body is exactly the strict schema's fields.
+		settingsSnapshot: (): Promise<SettingsSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/settings/snapshot`), settingsSnapshotSchema)),
+
+		saveSetting: (key: string, body: SettingSaveBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							effectiveFrom: body.effectiveFrom,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingSaveResultSchema,
+				),
+			),
+
+		turnOffSetting: (key: string, body: SettingOffBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/settings/${encodeURIComponent(key)}/off`, {
+						requestId: body.requestId,
+						effectiveFrom: body.effectiveFrom,
+						expected: body.expected,
+					}),
+					settingSaveResultSchema,
+				),
+			),
+
+		editSetting: (key: string, day: string, body: SettingEditBody): Promise<SettingEditResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingEditResultSchema,
+				),
+			),
+
+		removeSetting: (key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}/remove`,
+						{ requestId: body.requestId, expected: body.expected },
+					),
+					settingRemoveResultSchema,
 				),
 			),
 

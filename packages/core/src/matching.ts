@@ -207,7 +207,10 @@ export function wordsMatch(match: readonly string[], text: readonly string[], tr
 	return false;
 }
 
-/** A row's Match as words, worked out once per row: the same table is searched for every line of a pull. */
+/**
+ * A row's Match as words, worked out once per row: the same table is searched for every line of a pull. Rows are not
+ * changed in place (an edit is a new row object), so the answer never goes stale.
+ */
 const matchWordsOf = new WeakMap<object, { readonly words: string[]; readonly length: number }>();
 function wordsOfRow(row: { readonly match: string }): { readonly words: string[]; readonly length: number } {
 	const known = matchWordsOf.get(row);
@@ -249,7 +252,9 @@ function longest<T extends { readonly match: string }>(
 
 /**
  * The money movement a text is for an entry of `amountCents`: the longest Money movements row whose Match occurs
- * in the text and that has a kind for the entry's direction; undefined when none does or the amount is 0.
+ * in the text and that has a kind for the entry's direction; undefined when none does or the amount is 0. Words are
+ * whole words, so a Match typed as a tag (`#cousin`) or as a word reads a note's `#cousin` (and the word `cousin`)
+ * and never `#cousins`. No rows, no movements: nothing is built in.
  */
 export function movementFor(
 	text: string,
@@ -265,6 +270,22 @@ export function movementFor(
 	);
 	const movement = row ? kindFor(row) : undefined;
 	return row && movement ? { movement, row } : undefined;
+}
+
+/** A movement kind in words ("Family loan payback"): how a note or a screen names it. */
+export function movementName(kind: MovementKind): string {
+	return kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+/**
+ * What an entry is as a money movement: the kind saved on it, else what its note says (the whole note, `#tags`
+ * included: a Match such as `#cousin` reads a note's tag as the word it is). Undefined when neither does.
+ */
+export function entryMovement(
+	entry: { readonly note: string; readonly amountCents: number; readonly movementKind?: MovementKind },
+	movements: readonly MovementRow[],
+): MovementKind | undefined {
+	return entry.movementKind ?? movementFor(entry.note, entry.amountCents, movements)?.movement;
 }
 
 /** What a note or bank line is. */
