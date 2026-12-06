@@ -264,8 +264,9 @@ const STATES: [string, (root: HTMLElement) => Promise<void>][] = [
 	],
 ];
 
-test("every control is at least 44px by 44px at 320, 402 and a desktop width, in every merge state, and nothing scrolls sideways", async () => {
-	for (const width of [320, 402, 1280]) {
+// One test per width: all three in one test run past the 15 s limit on a busy CI runner.
+for (const width of [320, 402, 1280]) {
+	test(`every control is at least 44px by 44px at ${String(width)}px, in every merge state, and nothing scrolls sideways`, async () => {
 		for (const [name, steps] of STATES) {
 			const { root } = await open(width);
 			await steps(root);
@@ -281,8 +282,8 @@ test("every control is at least 44px by 44px at 320, 402 and a desktop width, in
 			);
 			root.remove();
 		}
-	}
-});
+	});
+}
 
 test("native controls with visible names in every merge state, headings step down one level at a time, and nothing animates", async () => {
 	for (const [name, steps] of STATES) {
