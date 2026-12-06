@@ -104,6 +104,8 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
+	// Putting a day's lines in order (MR-155): display only, one order for the household. Member and Admin.
+	{ method: "POST", path: "/api/ledger/days/:date/order", access: "any" },
 	// The Envelopes page (MR-130 to MR-133): its data, saving an envelope, closing and reopening one. Member and Admin; see routes/envelope-editor.ts.
 	{ method: "GET", path: "/api/envelope-editor", access: "any" },
 	{ method: "POST", path: "/api/envelope-editor", access: "any" },

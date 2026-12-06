@@ -13,7 +13,9 @@ import {
 	ledgerEditCheck,
 	ledgerPrivateCheck,
 	ledgerRemoveCheck,
+	ledgerReorderCheck,
 	LEDGER_AUDIT_NOTES,
+	LEDGER_ORDER_WORDS,
 	LEDGER_UNDONE_MESSAGE,
 	NOT_THERE,
 	type LedgerAddResult,
@@ -29,12 +31,15 @@ import {
 	ledgerEditBodySchema,
 	ledgerPrivateBodySchema,
 	ledgerRemoveAnswerSchema,
+	ledgerReorderAnswerSchema,
+	ledgerReorderBodySchema,
 	ledgerSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
 	type LedgerAddAnswer,
 	type LedgerEditAnswer,
 	type LedgerRemoveAnswer,
+	type LedgerReorderAnswer,
 	type UndoResult,
 } from "@home-budget/core/wire";
 import { and, eq } from "drizzle-orm";
@@ -53,13 +58,14 @@ import {
 	persistAdd,
 	persistChange,
 	persistRemove,
+	persistReorder,
 	persistUndoAdd,
 	replayLedger,
 	undoIdFor,
 	undoLedgerChange,
 	usedElsewhere,
 } from "../ledger-writes.ts";
-import { emptyQuery, idParam, validate } from "../schemas.ts";
+import { dateParam, emptyQuery, idParam, validate } from "../schemas.ts";
 import { ledgerSnapshotOf } from "../snapshots.ts";
 import { entryIdFor } from "../writes.ts";
 import { readInput, smallBody } from "./pages.ts";
@@ -70,6 +76,7 @@ const CHANGED = new ApiError(
 	"conflict",
 	"That transaction changed while you were saving. Reload the page.",
 );
+const LEDGER_ORDER_STALE = LEDGER_ORDER_WORDS.stale;
 const NOT_AVAILABLE = "That envelope isn't available. Reload the page.";
 const IN_PRIVATE_ENVELOPE = "That one is in someone else's private envelope. Only they can change it.";
 const TOO_LARGE = "That number is too large to work with. Check it, or ask the admin to add it.";
@@ -404,6 +411,73 @@ export const ledgerRoutes = new Hono<AppEnv>()
 				reason: "changed",
 				message: "This one changed while you were undoing it. Reload the page.",
 			});
+		},
+	)
+
+	// Put a day's lines in the household's own order (MR-155): display only, so open to both roles, and nothing about a line's
+	// money, day or lock is read or written. Core checks it on the viewer's own snapshot (a day that changed since the page drew
+	// it is "stale", a line the viewer can't move must stay put); this only persists a plan that passed.
+	.post(
+		"/ledger/days/:date/order",
+		smallBody,
+		validate("param", dateParam),
+		validate("json", ledgerReorderBodySchema),
+		async (c) => {
+			const { date } = c.req.valid("param");
+			const { requestId, expected, order } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "reorder", viewer, clock, ledgerReorderAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+
+			const input = await readInput(db, clock, viewer);
+			const checked = ledgerReorderCheck(
+				ledgerSnapshotOf(input),
+				{ day: date, expected, ...(order === undefined ? {} : { order }) },
+				clock.now,
+			);
+			if (!checked.ok) return c.json<LedgerReorderAnswer>(checked);
+			const { plan } = checked;
+			const placed = new Map(input.household.entries.map((e) => [e.id, e.sortOrder ?? null]));
+			const answer: LedgerReorderAnswer = {
+				ok: true,
+				day: plan.day,
+				usual: plan.usual,
+				confirmation: plan.confirmation,
+			};
+			const done = await persistReorder(db, {
+				requestId,
+				viewer,
+				clock,
+				day: plan.day,
+				lines: plan.places.map((p) => ({
+					entryId: p.entryId,
+					was: placed.get(p.entryId) ?? null,
+					sortOrder: p.sortOrder,
+				})),
+				answer,
+			}).catch(async (error: unknown) => {
+				// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
+				if (
+					(await replayLedger(db, requestId, "reorder", viewer, clock, ledgerReorderAnswerSchema)) !==
+					undefined
+				) {
+					return true;
+				}
+				throw error;
+			});
+			if (!done) {
+				return c.json<LedgerReorderAnswer>({
+					ok: false,
+					kind: "stale",
+					message: LEDGER_ORDER_STALE,
+				});
+			}
+			return c.json(
+				(await replayLedger(db, requestId, "reorder", viewer, clock, ledgerReorderAnswerSchema)) ?? answer,
+			);
 		},
 	)
 
