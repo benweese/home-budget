@@ -7,7 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { ValuesEditor } from "../../src/pages/settings/ValuesEditor.tsx";
 import { SettingsPage } from "../../src/pages/settings/SettingsPage.tsx";
-import { VALUES_WORDS as W } from "../../src/pages/settings/values-words.ts";
+import { PAGE_WORDS as P, VALUES_WORDS as W } from "../../src/pages/settings/values-words.ts";
 import { mount } from "./render.tsx";
 
 /** The editor as the admin, in a mock state. `wrap` changes what the source does. */
@@ -933,7 +933,7 @@ test("Find a setting narrows the settings, says how many show, opens what has a 
 	await page.getByRole("button", { name: "Clear the search" }).click();
 	expect(root.querySelectorAll("h3.sv-row-title").length).toBeGreaterThan(10);
 	await expect.element(findBox()).toHaveFocus();
-	expect((findBox().element() as HTMLInputElement).value).toBe("");
+	await expect.element(findBox()).toHaveValue("");
 });
 
 test("a search matches what a setting does and its value, not only its name", async () => {
@@ -980,6 +980,27 @@ test("the banner's link opens the section its row is in", async () => {
 	await page.getByRole("link", { name: "Go to roll cap" }).click();
 	expect(foldOf(root, "Jobs").open).toBe(true);
 	await expect.element(changeButton("roll cap")).toHaveFocus();
+});
+
+test("the link to a setting that has a change waiting puts focus on its Change button, not on the waiting change's Edit", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	expect(rowOf(root, "Reconcile mode").textContent).toContain(W.laterTerm);
+	await page.getByRole("link", { name: P.reconcileLink }).click();
+	await expect.element(changeButton("reconcile mode")).toHaveFocus();
+});
+
+test("a section's count is how many of its settings are drawn, also while a search narrows the words", async () => {
+	const { root } = await open();
+	await ready();
+	const words = (): string =>
+		foldOf(root, "Words the app looks for").querySelector("summary")?.textContent ?? "";
+	const all = Number(/\((\d+)\)$/.exec(words())?.[1]);
+	expect(all).toBeGreaterThan(1);
+	await findBox().fill("transfer");
+	const drawn = foldOf(root, "Words the app looks for").querySelectorAll("h3.sv-row-title").length;
+	expect(drawn).toBeLessThan(all);
+	expect(words().endsWith(`(${String(drawn)})`)).toBe(true);
 });
 
 test("the risky changes are the last section: going live, turning a setting off and, on the page, Disconnect", async () => {

@@ -48,7 +48,7 @@ function NoticeBanner({ notice }: { notice: NonNullable<ValuesUi["notice"]> }) {
 }
 
 /** The words the search looks for in the bank connection and in disconnecting, which are not settings rows. */
-const CONNECTION_WORDS = "simplefin bank connection connect setup token";
+const CONNECTION_WORDS = "simplefin bank connection connect disconnect setup token";
 const DISCONNECT_WORDS = "disconnect the bank simplefin erase connection";
 const connectionMatches = (find: string, words: string): boolean => {
 	const needle = find.trim().toLowerCase();
@@ -156,6 +156,8 @@ interface DrawProps {
 	readonly bank: ComponentChildren;
 	readonly risky: ComponentChildren;
 	readonly onGoToRow: (key: string) => void;
+	/** Sections whose slot has news (an answer, a question, a key problem): a search never hides their slot. */
+	readonly keep: readonly SectionId[];
 }
 
 /** What each section draws, after the search: the section's settings, and the blocks that aren't settings. */
@@ -166,7 +168,9 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 		const reconcile = allRows(view).find((r) => r.key === RECONCILE_KEY);
 		return (
 			<>
-				{bank !== undefined && connectionMatches(find, CONNECTION_WORDS) && <div class="sv-slot">{bank}</div>}
+				{bank !== undefined && (draw.keep.includes("bank") || connectionMatches(find, CONNECTION_WORDS)) && (
+					<div class="sv-slot">{bank}</div>
+				)}
 				{reconcile !== undefined && visible(reconcile) && (
 					<ReconcilePointer row={reconcile} idPrefix={idPrefix} onGo={draw.onGoToRow} />
 				)}
@@ -210,12 +214,13 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 						</ul>
 					</>
 				)}
-				{risky !== undefined && connectionMatches(find, DISCONNECT_WORDS) && (
-					<>
-						<h3 class="sv-block-title">{P.riskyDisconnectHeading}</h3>
-						<div class="sv-slot">{risky}</div>
-					</>
-				)}
+				{risky !== undefined &&
+					(draw.keep.includes("risky") || connectionMatches(find, DISCONNECT_WORDS)) && (
+						<>
+							<h3 class="sv-block-title">{P.riskyDisconnectHeading}</h3>
+							<div class="sv-slot">{risky}</div>
+						</>
+					)}
 			</>
 		);
 	}
@@ -242,13 +247,13 @@ function hasContent(plan: SectionPlan, draw: DrawProps, visible: (row: SettingRo
 	if (plan.id === "bank") {
 		const reconcile = allRows(view).find((r) => r.key === RECONCILE_KEY);
 		return (
-			(bank !== undefined && connectionMatches(find, CONNECTION_WORDS)) ||
+			(bank !== undefined && (draw.keep.includes("bank") || connectionMatches(find, CONNECTION_WORDS))) ||
 			(reconcile !== undefined && visible(reconcile))
 		);
 	}
 	if (plan.id === "risky") {
 		return (
-			(risky !== undefined && connectionMatches(find, DISCONNECT_WORDS)) ||
+			(risky !== undefined && (draw.keep.includes("risky") || connectionMatches(find, DISCONNECT_WORDS))) ||
 			allRows(view).some((r) => canSwitchOff(r, ui) && visible(r))
 		);
 	}
@@ -287,7 +292,7 @@ function EditorCard({
 	// A search never hides a problem (a required setting with no value) or the row a form is open on.
 	const visible = (row: SettingRowView): boolean =>
 		rowMatches(row, ui.find) || isMissing(row) || holdsKey(row);
-	const draw: DrawProps = { view, ui, idPrefix, find: ui.find, bank, risky, onGoToRow };
+	const draw: DrawProps = { view, ui, idPrefix, find: ui.find, bank, risky, onGoToRow, keep: forceOpen };
 	const plans = planSections(view).filter((plan) => hasContent(plan, draw, visible));
 	const shown = rows.filter(visible).length;
 	const sectionDomId = (id: string): string => `${idPrefix}-section-${id}`;
@@ -354,7 +359,9 @@ function EditorCard({
 								title={plan.title}
 								intro={plan.intro}
 								count={
-									COUNTED.has(plan.id) ? plan.rows.filter(visible).length + plan.bankWords.length : undefined
+									COUNTED.has(plan.id)
+										? plan.rows.filter(visible).length + plan.bankWords.filter(visible).length
+										: undefined
 								}
 								first={index === 0}
 								forced={finding || forceOpen.includes(plan.id)}
@@ -429,7 +436,11 @@ export function ValuesView({
 	const goToRow = (key: string): void => {
 		const row = root.current?.querySelector<HTMLElement>(`[id="${rowDomId(idPrefix, key)}"]`) ?? null;
 		reveal(row, (el) => {
-			(el.querySelector<HTMLElement>("button") ?? el).focus();
+			(
+				el.querySelector<HTMLElement>('[data-sv-focus^="change:"] button') ??
+				el.querySelector<HTMLElement>("button") ??
+				el
+			).focus();
 		});
 	};
 	return (
