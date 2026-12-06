@@ -278,3 +278,19 @@ test("the pure view takes the width as a prop (the gallery shows both layouts at
 	const wide = mount(<EnvelopeCardsView home={home} titleId="w" narrow={false} />);
 	expect(wide.querySelector("button")).toBeNull();
 });
+
+test("each card's name is a link to the envelope's charges, on the weekly cards and the custom ones", async () => {
+	await page.viewport(DESKTOP, 800);
+	const root = widget("week");
+	const links = [...root.querySelectorAll<HTMLAnchorElement>("a.spend-envelope-link")];
+	expect(links.map((a) => a.textContent)).toEqual(
+		links.map((a) => `${a.textContent.split(",")[0] ?? ""}, see the charges`),
+	);
+	expect(links.map((a) => a.getAttribute("href")?.startsWith("/envelopes/"))).toEqual(links.map(() => true));
+	expect(links.length).toBe(root.querySelectorAll(".spend-envelope").length);
+	// The card is the target: the link's box is 44px and its overlay covers the card.
+	for (const a of links) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	const card = root.querySelector(".spend-envelope");
+	const over = getComputedStyle(card?.querySelector("a") ?? document.body, "::after");
+	expect(over.position).toBe("absolute");
+});

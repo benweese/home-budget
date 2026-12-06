@@ -11,7 +11,7 @@ import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
-import { matchRoute, navLinks } from "./route-match.ts";
+import { matchRoute, navLinks, routeParam } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -125,7 +125,7 @@ export function App() {
 					</div>
 				) : (
 					// The demo's person switch starts the page over (a new household, as a reload would).
-					<Fragment key={epoch}>{route.render()}</Fragment>
+					<Fragment key={epoch}>{route.render(routeParam(route, currentPath.value))}</Fragment>
 				)}
 			</main>
 			<footer class="site-footer">

@@ -82,6 +82,18 @@ changed first says so ("It changed first"), and the list is read again.
 | `POST /api/envelope-editor/:id/reopen`     | Reopen. Answers `reopened`, `gone`, `stale` or `blocked`.                                                                      |
 | `POST /api/envelope-editor/:id/fund-money` | A fund's deposit or check back (body: request id, kind, cents, day, note). Answers `recorded`, `refused`, `gone` or `blocked`. |
 
+## The charges behind an envelope
+
+Click an envelope (its card on Partner's page, the dashboard or the Lynx Ledger, or "See the charges" on its row here) and a page lists the charges counted against it, like the Sheet's envelope view (MR-150). It has its own address (`/envelopes/<id>`) and no Menu entry.
+
+- **The week.** A weekly envelope shows this Tuesday-to-Monday week, with Previous week and Next week buttons for the weeks before (as far back as the page's data goes: about seven weeks, and the button says so). A custom envelope or a fund shows its own dates, from its first day on, late lines included.
+- **Each line** says its day, what it was, who it belongs to (the household's lines name nobody), its status (Planned, Charged, Pending or Posted) and this envelope's share of it. Money out is red with a minus sign ("−$87.40"), money in is green with none ("$250.00"); a screen reader hears "Money out" or "Money in" too.
+- **Totals** are the card's own words ("$137.60 left"), then Set aside, Moved and Spent, or for a fund Put in, Spent and Given back. For this week it also says what the forecast still holds back for the envelope.
+- **Not counted.** A line dated after today, and a refund on a weekly envelope (which gives nothing back), are listed in a second group with the reason, so nothing disappears.
+- **A rolled charge** (a Charged or Pending line the bank pull moved to a later day) is listed in the week it was spent in, on that day, with a note.
+- **Private.** A line another person marked Private shows its amount, day, status and owner but "Private transaction" for its words. Another person's private envelope shows its totals and who made it, and no lines.
+- **Not found.** An envelope that is not there, or is archived (MR-136), says so in plain words, with a link to the Envelopes page.
+
 ## Known limits
 
 - **Deposits aren't matched from the bank.** They are typed by hand, as decided. How a reimbursement pull from savings is matched
@@ -93,3 +105,6 @@ changed first says so ("It changed first"), and the list is read again.
   is saved the next time one of those writes runs.
 - **Two tabs, one envelope.** The version check refuses the second save ("It changed first"); nothing is overwritten.
 - **Weekly amounts** are the admin's, set elsewhere, and are out of this page's scope.
+- **Charges page: weeks reach back about seven weeks** (the data the page reads carries every entry that far; older posted lines are left out of the snapshot). Fixing an old week needs a longer window.
+- **Charges page: a line does not link to its Ledger day**, because the Ledger has no address for a day yet.
+- **Charges page: a charge can't be edited from it.** Edit it in the Lynx Ledger.

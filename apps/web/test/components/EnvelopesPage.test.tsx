@@ -119,6 +119,17 @@ test("list: heading, intro, count, Open and Closed groups, each row with its chi
 	expect(root.querySelector(".env-empty")).toBeNull();
 });
 
+test("each shown row links to its charges, named for the envelope; another person's private row has none", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const fund = rowOf(root, "Uncle Fester's gift").querySelector("a");
+	expect(fund?.textContent).toBe("See the charges for Uncle Fester's gift");
+	expect(fund?.getAttribute("href")).toContain("/envelopes/fester");
+	expect(fund?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
+	expect(rowOf(root, "Gomez made a private envelope").querySelector("a")).toBeNull();
+});
+
 test("each row's buttons name the envelope, so a list of buttons can be told apart", async () => {
 	await open();
 	await ready();
