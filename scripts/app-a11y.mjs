@@ -140,6 +140,21 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** Opens the page navigation where it is a hamburger (a phone); on a wide screen it is a menu bar and already open. */
+const openPageMenu = async (page) => {
+	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator(".site-nav-summary");
+	if ((await hamburger.count()) > 0) await hamburger.click();
+};
+/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and on the menu bar press its Manage button. */
+const openManage = async (page) => {
+	await openPageMenu(page);
+	const manage = page.locator(".site-menubar-group-button");
+	if ((await manage.count()) > 0) await manage.click();
+};
+/** An entry of the avatar menu (Account, Settings, Log out). */
+const accountLink = (page, name) =>
+	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
+const openAvatarMenu = (page) => page.locator(".site-account-summary").click();
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -372,19 +387,19 @@ interactions.push(
 		run: onDash((p) => p.getByText("Show the numbers").click()),
 	},
 	{
-		name: "dashboard: Rearrange the cards, bars and buttons showing",
+		name: "dashboard: Customize the dashboard, bars, width, Hide and Hidden cards showing",
 		path: DASH,
 		forced: true,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
-		name: "dashboard: a card moved with its button, Moved and Back to the usual order on",
+		name: "dashboard: a card moved with its button, Moved and Back to the usual layout on",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Balance chart" }).click(),
 			(p) =>
 				p
@@ -394,10 +409,30 @@ interactions.push(
 		),
 	},
 	{
+		name: "dashboard: a card hidden, the Hidden cards list with its Add button",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			(p) => p.getByRole("button", { name: "Hide Savings" }).click(),
+			(p) => p.getByRole("button", { name: "Add Savings" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "dashboard: At a glance and the chart's settings open",
+		path: DASH,
+		run: onDash(
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
+			(p) => p.getByText("Settings, At a glance").click(),
+			(p) => p.getByText("Settings, Balance chart").click(),
+			(p) => p.getByRole("checkbox", { name: "Scariest day" }).click(),
+			(p) => p.getByText("At a glance now shows 3 tiles.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "dashboard: a card moved with Shift and an arrow",
 		path: DASH,
 		run: onDash(
-			(p) => p.getByRole("button", { name: "Rearrange the cards" }).click(),
+			(p) => p.getByRole("button", { name: "Customize the dashboard" }).click(),
 			(p) => p.getByRole("button", { name: "Move up, Add a charge" }).focus(),
 			(p) => p.keyboard.press("Shift+ArrowUp"),
 			(p) =>
@@ -446,11 +481,57 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: the Menu open (phone and desktop)",
+		name: "dashboard: the Menu open (a hamburger on a phone, a menu bar on desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
+		}),
+	},
+	{
+		name: "dashboard: the Menu's Manage group open lists the admin's editors (a labelled section on a phone)",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openManage(p);
+			for (const name of ["Aliases", "Cards", "Recurring", "Money movements"])
+				await menuLink(p, name).waitFor();
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open lists Account and Settings for the admin",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			await accountLink(p, "Settings").waitFor();
+			await p.getByText("Signed in as").first().waitFor();
+		}),
+	},
+	{
+		name: "spend: the avatar menu has Account and no Settings for a member",
+		path: "spend",
+		run: onSpend(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			if ((await accountLink(p, "Settings").count()) > 0) throw new Error("a member sees Settings");
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open at the largest text stays on screen",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			const edge = await p.evaluate(() => {
+				const panel = document.querySelector(".site-account-panel")?.getBoundingClientRect();
+				return panel === undefined ? undefined : { left: panel.left, right: panel.right, width: innerWidth };
+			});
+			if (edge === undefined) throw new Error("the open avatar menu has no panel");
+			if (edge.left < 0 || edge.right > edge.width + 0.5)
+				throw new Error(
+					`the open avatar menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+				);
 		}),
 	},
 	{
@@ -460,10 +541,11 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
-				const list = document.querySelector(".site-nav-list")?.getBoundingClientRect();
+				// A hamburger's list at the largest text (a menu bar, on a wide screen, wraps and has no list).
+				const list = document.querySelector(".site-nav-list, .site-menubar-list")?.getBoundingClientRect();
 				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
 			});
 			if (edge === undefined) throw new Error("the open Menu has no list");
@@ -541,11 +623,13 @@ interactions.push(
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
 			else {
 				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
 				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
+				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
+				await p.keyboard.press("Escape");
 			}
 		},
 	},
@@ -553,7 +637,7 @@ interactions.push(
 		name: "spend: the Menu has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
 		}),
@@ -582,6 +666,137 @@ interactions.push(
 	},
 );
 
+// Account (a signed-in person's own name, picture, phone and cards): each section's mistakes, saves and two-step removals.
+// The digit runs are built from parts so no phone or card number sits in this file.
+const ACCOUNT = "account?as=member";
+const ACCOUNT_PHONE = ["555", "010", "4567"].join("");
+const ACCOUNT_CARD = ["77", "01"].join("");
+const onAccount =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 2, name: "Your name" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const largestText = (page) =>
+	page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+const fitsTheScreen = async (page) => {
+	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	if (wide > 1) throw new Error(`the page scrolls sideways by ${String(wide)}px at the largest text`);
+};
+const fillIn = (label, value) => (page) =>
+	page.getByRole("textbox", { name: label, exact: true }).fill(value);
+interactions.push(
+	{
+		name: "account: a blank name saved (the mistake on its field)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", ""), press("Save name"), (p) =>
+			p
+				.getByRole("textbox", { name: "Name", exact: true })
+				.and(p.locator('[aria-invalid="true"]'))
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a name saved (status takes focus)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", "Mortimer"), press("Save name"), (p) =>
+			p.getByText("Saved. You are now Mortimer.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a picture picked and saved",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			press("Save picture"),
+			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("New phone number", "12345"), press("Save phone"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone saved, Ends in shown",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("New phone number", ACCOUNT_PHONE), press("Save phone"), (p) =>
+			p.getByText(/^Ends in /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove my phone asks first",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card added, masked",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Last four digits of a card", ACCOUNT_CARD), press("Add card"), (p) =>
+			p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("Last four digits of a card", "12"), press("Add card"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove a card asks first, then Yes, remove it",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "No, keep it" }).waitFor({ timeout: 5_000 }),
+			press("Yes, remove it"),
+			(p) => p.getByText(`Removed the card ending ${ACCOUNT_CARD}.`).waitFor({ timeout: 5_000 }),
+		),
+	},
+	// The two-step questions at the largest text size (310%): the question, its two buttons and the status box must all fit
+	// the screen (no sideways scroll) and pass the same scan as the rest.
+	{
+		name: "account: Remove my phone asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			(p) => p.getByRole("button", { name: "Remove my phone" }).waitFor({ timeout: 5_000 }),
+			largestText,
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+	{
+		name: "account: Remove a card asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			(p) => p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+			largestText,
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+);
+
 // Aliases: the form, the catches panel, Remove's two steps, Try a bank line, and the menu.
 const ALIASES = "aliases?as=admin";
 const onAliases =
@@ -607,7 +822,7 @@ interactions.push(
 		name: "aliases: a blank form saved (every mistake on its field)",
 		path: ALIASES,
 		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
-			p.getByText("Enter the name to use for this merchant.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter the name to use for this merchant.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -670,7 +885,23 @@ interactions.push(
 		path: ALIASES,
 		run: onAliases(
 			(p) => p.getByLabel("Find an alias").fill("zzzz"),
-			(p) => p.getByText("No alias has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No alias has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: two mistakes make a summary with a link for each field",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(press("Add an alias"), press("Save alias"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Show Needs fixing, with nothing that needs fixing",
+		path: ALIASES,
+		run: onAliases(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -690,7 +921,7 @@ interactions.push(
 		name: "aliases: the Menu lists Aliases for the admin",
 		path: ALIASES,
 		run: onAliases(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
 		}),
 	},
@@ -798,7 +1029,7 @@ interactions.push(
 		name: "cards: the Menu lists Cards for the admin",
 		path: CARDS,
 		run: onCards(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Cards" }).first().waitFor();
 		}),
 	},
@@ -830,7 +1061,7 @@ interactions.push(
 		name: "recurring: a blank form saved (every mistake on its field)",
 		path: RECURRING,
 		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -927,7 +1158,7 @@ interactions.push(
 		name: "recurring: the Menu lists Recurring for the admin",
 		path: RECURRING,
 		run: onRecurring(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
 		}),
 	},
@@ -1063,9 +1294,74 @@ interactions.push(
 		name: "envelopes: the Menu lists Envelopes for both",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
 		}),
+	},
+);
+
+// One envelope's charges (/envelopes/<id>): reached from an envelope card, the week buttons, a card link by keyboard, and every state of the page.
+const CHARGES = "envelopes/groceries?as=admin";
+const onCharges =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "envelope charges: the week before",
+		path: CHARGES,
+		forced: true,
+		run: onCharges(press("Previous week"), (p) =>
+			p.getByRole("heading", { level: 2, name: /Last week/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: back to this week, the next-week button says why it is held",
+		path: CHARGES,
+		run: onCharges(press("Previous week"), press("Next week"), (p) =>
+			p.getByText("This is the latest week.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: opened from a card on Partner's page",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a card by the keyboard",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
+			await page.keyboard.press("Enter");
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a row on the Envelopes page",
+		path: "envelopes?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await page
+				.getByRole("link", { name: /^See the charges.*Groceries/ })
+				.first()
+				.click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
 	},
 );
 
@@ -1075,6 +1371,10 @@ const onValues =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+		// The sections are folds with only the first open: the buttons these steps press are in the others.
+		await page.evaluate(() => {
+			for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+		});
 		for (const step of steps) await step(page);
 	};
 const typeValue = (text) => async (page) => {
@@ -1136,6 +1436,43 @@ interactions.push(
 		run: onValues(press("Change admin's phone number"), (p) =>
 			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		name: "settings editor: Find a setting narrows the list and says how many",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: Find a setting with no match, then Clear",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("zzzz"),
+			press("Clear the search"),
+			(p) => p.getByRole("heading", { level: 3, name: "Cushion" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: two mistakes at once show There is a problem",
+		path: VALUES,
+		run: onValues(
+			press("Change cushion"),
+			typeValue("abc"),
+			(p) => p.locator("form.sv-form input[type=date]").fill("2026-01-01"),
+			press("Save change"),
+			(p) => p.getByRole("group", { name: /^There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a jump link opens its section",
+		path: VALUES,
+		run: async (page) => {
+			await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "Risky changes" }).click();
+			await page.getByRole("heading", { level: 3, name: "Turn off a setting" }).waitFor({ timeout: 5_000 });
+		},
 	},
 	{
 		name: "settings editor: changes waiting for a day",
@@ -1238,7 +1575,23 @@ interactions.push(
 		path: MOVEMENTS,
 		run: onMovements(
 			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
-			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: two mistakes make a summary with a link for each field",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Show Needs fixing, with nothing that needs fixing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1259,7 +1612,7 @@ interactions.push(
 		name: "money movements: the Menu lists Money movements for the admin",
 		path: MOVEMENTS,
 		run: onMovements(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
 		}),
 	},
@@ -1656,6 +2009,15 @@ const result = await runA11yChecks({
 		"envelopes?as=admin&mock=error",
 		"envelopes?as=member",
 		"envelopes",
+		"envelopes/groceries?as=admin",
+		"envelopes/groceries?as=member",
+		"envelopes/groceries?as=admin&mock=over",
+		"envelopes/shopping?as=admin",
+		"envelopes/fester?as=admin",
+		"envelopes/private-1?as=member",
+		"envelopes/nope?as=admin",
+		"envelopes/groceries?as=admin&mock=loading",
+		"envelopes/groceries?as=admin&mock=error",
 		"money-movements?as=admin",
 		"money-movements?as=admin&movements=empty",
 		"money-movements?as=admin&movements=problems",
@@ -1697,6 +2059,8 @@ const result = await runA11yChecks({
 		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
+		"envelopes/groceries?as=admin",
+		"envelopes/fester?as=admin",
 		"account?as=admin",
 		"spend",
 		"spend?mock=stale",

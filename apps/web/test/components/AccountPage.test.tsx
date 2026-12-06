@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { SiteNav } from "../../src/components/SiteNav.tsx";
+import { AccountMenu } from "../../src/components/AccountMenu.tsx";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { DataSource } from "../../src/data/data-source.ts";
 import { AccountPage, type AccountPageFacts } from "../../src/pages/account/AccountPage.tsx";
@@ -153,19 +153,21 @@ test("the route says it couldn't load, with Try again, when the session can't be
 	await expect.element(page.getByRole("heading", { level: 2, name: "Signed in as" })).toBeVisible();
 });
 
-test("the Menu ends with Log out when the real app gives an address, and has none otherwise", () => {
-	const links = [{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }] as const;
-	const withOut = mount(<SiteNav links={links} logOutHref={OUT} startOpen />);
+test("the avatar menu ends with Log out when the real app gives an address, and has none otherwise", () => {
+	const links = [{ path: "/account", label: "Account", current: true, desktopOnly: false }] as const;
+	const person = { id: "sample-1", name: "Sample 1", avatar: null };
+	const withOut = mount(<AccountMenu person={person} links={links} logOutHref={OUT} startOpen />);
 	const texts = [...withOut.querySelectorAll("nav a")].map((a) => a.textContent);
-	expect(texts).toEqual(["Can I spend this?", "Log out"]);
+	expect(texts).toEqual(["Account", "Log out"]);
 	expect(withOut.querySelectorAll("nav a").item(1).getAttribute("href")).toBe(OUT);
-	const without = mount(<SiteNav links={links} startOpen />);
-	expect([...without.querySelectorAll("nav a")].map((a) => a.textContent)).toEqual(["Can I spend this?"]);
+	const without = mount(<AccountMenu person={person} links={links} startOpen />);
+	expect([...without.querySelectorAll("nav a")].map((a) => a.textContent)).toEqual(["Account"]);
 });
 
-test("a Menu with no pages but a Log out address still shows (the session can't be read, the address is known)", () => {
-	const root = mount(<SiteNav links={[]} logOutHref={OUT} startOpen />);
+test("an avatar menu with no name but a Log out address still shows (the session can't be read, the address is known)", () => {
+	const root = mount(<AccountMenu person={undefined} links={[]} logOutHref={OUT} startOpen />);
 	expect([...root.querySelectorAll("nav a")].map((a) => a.textContent)).toEqual(["Log out"]);
-	const none = mount(<SiteNav links={[]} startOpen />);
-	expect(none.querySelector("nav")).toBeNull();
+	// A plain "Account" button, no avatar, and no "Signed in as" line to name someone it can't.
+	expect(root.querySelector("summary")?.textContent).toBe("Account");
+	expect(root.querySelector(".signed-in")).toBeNull();
 });

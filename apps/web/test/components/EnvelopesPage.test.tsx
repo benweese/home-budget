@@ -119,6 +119,17 @@ test("list: heading, intro, count, Open and Closed groups, each row with its chi
 	expect(root.querySelector(".env-empty")).toBeNull();
 });
 
+test("each shown row links to its charges, named for the envelope; another person's private row has none", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const fund = rowOf(root, "Uncle Fester's gift").querySelector("a");
+	expect(fund?.textContent).toBe("See the charges for Uncle Fester's gift");
+	expect(fund?.getAttribute("href")).toContain("/envelopes/fester");
+	expect(fund?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
+	expect(rowOf(root, "Gomez made a private envelope").querySelector("a")).toBeNull();
+});
+
 test("each row's buttons name the envelope, so a list of buttons can be told apart", async () => {
 	await open();
 	await ready();
@@ -240,18 +251,20 @@ test("a good form saves: the status box says so and takes focus, the form closes
 	expect(source.envelopeAudit()[0]).toMatch(/^gomez: create env-req-/);
 });
 
-test("a fund can be made, and a private one is marked Private on the list", async () => {
+test("a fund can be made, and it is never private: the box gives way to a note", async () => {
 	const { root } = await open();
 	await ready();
 	await openAdd();
 	await fillNew("Savings pot");
-	await page.getByRole("radio", { name: W.kindFund }).click();
 	await page.getByRole("checkbox", { name: W.privateLabel }).click();
+	await page.getByRole("radio", { name: W.kindFund }).click();
+	await expect.element(page.getByText(W.fundSharedNote)).toBeVisible();
+	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Added Savings pot.")).toBeVisible();
 	const chips = rowOf(root, "Savings pot").querySelector(".env-chips")?.textContent ?? "";
 	expect(chips).toContain("Fund");
-	expect(chips).toContain("Private");
+	expect(chips).not.toContain("Private");
 });
 
 test("Enter in a field saves, like the button", async () => {

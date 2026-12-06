@@ -97,13 +97,13 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
-	expect(count("g-account")).toBe(5);
-	expect(count("g-aliases")).toBe(35);
+	expect(count("g-account")).toBe(28);
+	expect(count("g-aliases")).toBe(45);
 	expect(count("g-cards")).toBe(35);
-	expect(count("g-recurring")).toBe(32);
+	expect(count("g-recurring")).toBe(45);
 	expect(count("g-envelopes-page")).toBe(35);
-	expect(count("g-movements")).toBe(27);
-	expect(count("g-values")).toBe(36);
+	expect(count("g-movements")).toBe(36);
+	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -196,33 +196,57 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the header's Menu and demo login have their states: closed, open with the current page marked, a login with an avatar, a long name", async () => {
+test("the header's page menu, avatar menu and demo login have their states", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
-		"Menu, closed",
+		"Menu, closed (the phone's hamburger)",
 		"Menu, open: the current page marked",
-		"Menu, open on the real app: Account, then Log out last (the demo has no Log out)",
+		"Menu bar (from 56rem)",
+		"Menu bar, the Manage group open",
+		"Avatar menu, closed",
+		"Avatar menu, open on the real app: Account, Settings, then Log out last",
+		"Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)",
+		"Avatar menu when the name can't be read: a plain Account button, with Log out",
 		"Demo login as a person with an avatar (press it to flip)",
 		"Demo login with a name too long for one line",
 	]);
 	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
 		false,
 		true,
+		false,
+		true,
+		false,
+		true,
+		true,
 		true,
 		undefined,
 		undefined,
 	]);
 	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
-	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
+	// The menu bar (wide screens) has the links showing and no Menu button: its one button is the Manage group.
+	expect([...(states.at(2)?.querySelectorAll("summary") ?? [])].map((b) => b.textContent)).toEqual([
+		"Manage",
+	]);
+	expect(states.at(2)?.querySelectorAll("nav > ul > li > a").length).toBeGreaterThan(1);
+	expect(
+		[...(states.at(3)?.querySelectorAll(".site-menubar-group-list a") ?? [])].map((a) => a.textContent),
+	).toEqual(["Aliases", "Cards"]);
+	// The extra menus have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);
-	// The real app's Menu: the pages, then Log out last, as a plain link.
-	expect([...(states.at(2)?.querySelectorAll("nav a") ?? [])].at(-1)?.textContent).toBe("Log out");
-	expect(states.at(3)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(4)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	// The real app's avatar menu: Account, Settings, then Log out last, as a plain link.
+	expect([...(states.at(5)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
+		"Account",
+		"Settings",
+		"Log out",
+	]);
+	expect(states.at(7)?.querySelector("summary")?.textContent).toBe("Account");
+	expect(states.at(8)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(9)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
@@ -242,9 +266,21 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 		"Paste a bank line to see what the aliases make of it.",
 		"Needs fixing",
 		"No aliases yet",
+		"There is a problem",
+		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
+		"No match. No alias has those words.",
+		"Saved now",
+		"Editing now",
+		"Aliases",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
+	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(3);
 	// The question and what follows it.
 	for (const words of [
 		"Also apply to 3 earlier entries?",
@@ -351,6 +387,13 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"That isn't a setting you can change",
 		"The settings may be out of date",
 		"Starting later",
+		"Jump to",
+		"Risky changes",
+		"Disconnect the bank",
+		"There is a problem",
+		"No setting matches that.",
+		"Showing 1 of 22.",
+		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
 	}
@@ -381,9 +424,23 @@ test("the Money movements states show every kind of catch and every answer of Tr
 		"Needs fixing",
 		"No money movements yet",
 		"Only an allowance is for a person.",
+		"There is a problem",
+		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
+		"No match. No money movement has those words.",
+		"Saved now",
+		"Editing now",
+		"In: Savings in \u00b7 Out: Savings out",
+		"Out: Allowance for Sam",
+		"a money movement always beats an alias",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(5);
+	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(2);
 	expect(text).toContain("It stops matching lines.");
 	expect(text).toContain("the list may be out of date");
 });
@@ -393,4 +450,35 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states).toHaveLength(12);
+	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
+	expect(text(0)).toContain("Sample market");
+	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
+	expect(text(2)).toContain("$55.00 over");
+	expect(text(3)).toContain("Not counted");
+	expect(text(4)).toContain("Last week");
+	expect(text(5)).toContain("Private transaction");
+	expect(text(8)).toContain("made this envelope private");
+	expect(text(9)).toContain("That envelope isn't here");
+	expect(states.at(10)?.textContent).toContain("Loading…");
+	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
+	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
+		expect(el.textContent).toContain("−$");
+	for (const el of section?.querySelectorAll(".envc-money--in") ?? [])
+		expect(el.textContent).not.toMatch(/[-+−]/);
+	expect(section?.querySelectorAll(".envc-money--in").length).toBeGreaterThan(0);
+	// Landmarks named apart (axe landmark-unique), and no inline styles.
+	const names = [...(section?.querySelectorAll("section[aria-labelledby]") ?? [])].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+	expect(new Set(names).size).toBe(names.length);
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
 });

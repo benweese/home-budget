@@ -8,13 +8,19 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	envelopeCharges,
+	partnerHome,
+	MINUS,
 	planWords,
 	recurringBasis,
 	recurringFormCheck,
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	recurringSummary,
 	aliasApplyPlan,
+	familyLoanMove,
+	familyLoanOwed,
 	entryMovement,
 	movementName,
 	type MovementRow,
@@ -117,6 +123,8 @@ import {
 	type EnvelopeSummary,
 	type Schedule,
 	movableOrder,
+	addWidget,
+	isMovableWidget,
 	moveWidgetStep,
 } from "@home-budget/core";
 import {
@@ -1325,6 +1333,36 @@ describe("the Recurring items page (MR-124)", () => {
 	);
 });
 
+describe("the Recurring list by type (MR-171)", () => {
+	rule("MR-171", "the Addams items by type, each group's month, and the next day in words", () => {
+		const summary = recurringSummary(recurringSnapshot());
+		expect(summary.groups.map((g) => [g.heading, g.countText, g.monthlyText])).toEqual([
+			["Money out", "4 items", "About $1,932.89 a month out."],
+			["Money in", "2 items", "About $8,166.67 a month in."],
+			["Transfers", "1 item", "About $43.33 a month out."],
+		]);
+		const snapshot = recurringSnapshot();
+		const nameOf = (id: string): string | undefined => snapshot.items.find((i) => i.id === id)?.name;
+		expect(summary.groups.at(0)?.ids.map(nameOf)).toEqual([
+			"Mortgage set-aside",
+			"Thing's manicure",
+			"Electric (Fester's light bulbs)",
+			"Crypt insurance",
+		]);
+		const next = (name: string): string | undefined => {
+			const id = snapshot.items.find((i) => i.name === name)?.id;
+			return id === undefined ? undefined : summary.items[id]?.nextText;
+		};
+		expect(next("Mortgage set-aside")).toBe("Dec 4, tomorrow");
+		expect(next("Thing's manicure")).toBe("Dec 5, in 2 days");
+		expect(next("Electric (Fester's light bulbs)")).toBe("Dec 20, in 2 weeks");
+		expect(next("Morticia's gallery")).toBe("Dec 15, in 1 week");
+		// An old row ended: its own group, no total.
+		const history = recurringSummary(recurringSnapshot("history"));
+		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
+	});
+});
+
 describe("Also apply to earlier entries (MR-123)", () => {
 	const snapshot = aliasesSnapshot();
 	const today = ALIAS_APPLY_TODAY;
@@ -2009,38 +2047,52 @@ describe("the Settings editor (MR-121)", () => {
 	});
 });
 
-describe("rearranging the dashboard (MR-120)", () => {
+describe("customizing the dashboard (MR-120)", () => {
 	const gomez = dashboardSnapshot("gomez");
 	const morticia = dashboardSnapshot("morticia");
-	const idsOf = (home: ReturnType<typeof dashboardHome>) => movableOrder(home.layout);
+	const idsOf = (layout: ReturnType<typeof dashboardHome>["layouts"]["wide"]) => movableOrder(layout);
+	const drawn = (layout: ReturnType<typeof dashboardHome>["layouts"]["wide"]) =>
+		layout.filter((w) => w.shown && !w.hidden && isMovableWidget(w.id)).map((w) => w.id);
 
 	rule(
 		"MR-120",
-		"a person's saved card order moves the cards among their places, only for them, and the moves say where the card went",
+		"a person's saved layouts (one per screen) reorder, resize, hide and add the cards, only for them, and each edit says where the card went",
 		() => {
 			const usual = dashboardHome(gomez, demoNow);
-			expect(usual.arranged).toBe(false);
-			// Saved for Gomez, applied to Gomez: the chart goes first among the movable cards (a card missing from the list follows the one before it).
-			const mine = { ...gomez, dashboardOrder: ["chart", ...idsOf(usual).filter((id) => id !== "chart")] };
-			const arranged = dashboardHome(mine, demoNow);
-			expect(idsOf(arranged).at(0)).toBe("chart");
-			expect(arranged.arranged).toBe(true);
-			// The same cards, nothing lost or doubled, and the reserved places stay where they were.
-			expect([...idsOf(arranged)].sort()).toEqual([...idsOf(usual)].sort());
-			expect(arranged.layout.map((w) => w.shown)).toEqual(usual.layout.map((w) => w.shown));
+			expect(usual.customized).toEqual({ wide: false, phone: false });
+			// Saved for Gomez's wide screen: the chart first, Savings full width and Owed to family hidden.
+			const first = ["chart", ...idsOf(usual.layouts.wide).filter((id) => id !== "chart")] as const;
+			const wide = first.map((id) => ({
+				id,
+				...(id === "savings" ? { span: 3 as const } : {}),
+				...(id === "owed-to-family" ? { hidden: true as const } : {}),
+			}));
+			const mine = dashboardHome({ ...gomez, dashboardLayout: { wide } }, demoNow);
+			expect(idsOf(mine.layouts.wide).at(0)).toBe("chart");
+			expect(mine.layouts.wide.find((w) => w.id === "savings")?.span).toBe(3);
+			expect(drawn(mine.layouts.wide)).not.toContain("owed-to-family");
+			expect(mine.customized).toEqual({ wide: true, phone: false });
+			// The phone's layout is untouched, and the same cards are in both (nothing lost or doubled).
+			expect(mine.layouts.phone).toEqual(usual.layouts.phone);
+			expect([...idsOf(mine.layouts.wide)].sort()).toEqual([...idsOf(usual.layouts.wide)].sort());
+			// The reserved places stay where they were.
+			expect(mine.layouts.wide.map((w) => w.shown)).toEqual(usual.layouts.wide.map((w) => w.shown));
 			// Morticia's snapshot carries her own (here none), so her page is untouched.
-			expect(dashboardHome(morticia, demoNow).arranged).toBe(false);
-			// An unknown or repeated id is dropped.
-			expect(
-				idsOf(
-					dashboardHome({ ...gomez, dashboardOrder: ["nope", ...mine.dashboardOrder, "chart"] }, demoNow),
-				),
-			).toEqual(idsOf(arranged));
-			// A step skips the card a phone doesn't draw, and the end says so.
-			const down = moveWidgetStep(usual.layout, "savings", 1, false);
-			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now \d of 7\.$/);
-			const top = moveWidgetStep(usual.layout, "verdict", -1, true);
+			expect(dashboardHome(morticia, demoNow).customized).toEqual({ wide: false, phone: false });
+			// An unknown or repeated card is dropped, and a width under the card's minimum is the usual one.
+			const rough = dashboardHome(
+				{ ...gomez, dashboardLayout: { wide: [{ id: "chart", span: 1 }, ...wide] } },
+				demoNow,
+			);
+			expect(rough.layouts.wide.find((w) => w.id === "chart")?.span).toBe(3);
+			// A step skips a hidden card, an end says so, and the phone starts without Owed to family.
+			const down = moveWidgetStep(usual.layouts.phone, "phone", "savings", 1);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 5 of 7\.$/);
+			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
+			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
+			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
+			expect(added.ok && added.words).toBe("Added Owed to family. It is now 8 of 8.");
 		},
 	);
 });
@@ -2069,6 +2121,59 @@ describe("Reconcile reads the Money movements table", () => {
 			),
 		).toBeUndefined();
 		expect(line("Fester loan", -2_500, []).kind).toBe("merchant");
+	});
+});
+
+describe("Envelope charges (MR-150)", () => {
+	const summary = (r: ReturnType<typeof envelopeCharges>) => {
+		if (r.kind !== "ready") throw new Error("not found");
+		return r;
+	};
+	rule("MR-150", "an envelope's charges are the lines its card's totals count, and nothing else", () => {
+		const gomez = ledgerSnapshot("gomez");
+		const groceries = summary(envelopeCharges(gomez, demoNow, "groceries"));
+		expect(groceries.periodText).toBe("Tue Dec 1 to Mon Dec 7");
+		expect(
+			groceries.lines.map((l) => [l.dayText, l.name, l.amountText, l.statusWord, l.owner?.name]),
+		).toEqual([["Tue Dec 1", "Graveside Grocer", `${MINUS}$87.40`, "Posted", "Morticia"]]);
+		expect(groceries.leftText).toBe("$137.60 left");
+		const shopping = summary(envelopeCharges(gomez, demoNow, "shopping"));
+		expect(shopping.lines.map((l) => [l.name, l.amountText, l.statusWord])).toEqual([
+			["Lurch Hardware", `${MINUS}$32.10`, "Charged"],
+			["Hemlock & Co.", `${MINUS}$42.00`, "Posted"],
+		]);
+		expect(shopping.figures.at(-1)).toEqual({ label: "Spent", text: `${MINUS}$74.10`, flow: "out" });
+		expect(shopping.leftText).toBe("$15.90 left");
+		// Morticia's Private planned gift is not counted yet; Gomez sees only that it is private, she sees what it is.
+		expect(shopping.notCounted.map((l) => [l.name, l.notCountedWhy])).toEqual([
+			["Private transaction", "Not counted yet: it is dated after today."],
+		]);
+		const hers = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "shopping"));
+		expect(hers.notCounted.map((l) => l.name)).toEqual(["Birthday present for Gomez"]);
+		// A fund: its deposit is money in, with no sign.
+		const fund = summary(envelopeCharges(gomez, demoNow, "fester"));
+		expect(fund.lines.map((l) => [l.amountText, l.kindWord])).toEqual([["$250.00", "Put in"]]);
+		expect(fund.leftText).toBe("$250.00 left");
+		// Another person's private envelope: the totals only.
+		const secret = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "private-1"));
+		expect([secret.name, secret.linesHidden, secret.lines, secret.leftText]).toEqual([
+			"Private",
+			true,
+			[],
+			"$400.00 left",
+		]);
+		// An archived envelope (Halloween, closed Nov 2) is not found.
+		expect(envelopeCharges(gomez, demoNow, "halloween")).toEqual({ kind: "not-found" });
+		// Every card's words are the list's words, for both people.
+		for (const who of ["gomez", "morticia"] as const) {
+			const snapshot = ledgerSnapshot(who);
+			for (const card of [
+				...partnerHome(snapshot, demoNow).envelopes.cards,
+				...partnerHome(snapshot, demoNow).envelopes.more,
+			]) {
+				expect(summary(envelopeCharges(snapshot, demoNow, card.id)).leftText).toBe(card.big);
+			}
+		}
 	});
 });
 
@@ -2295,6 +2400,33 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 				(c) => c.name === "Uncle Fester's gift",
 			);
 			expect(card).toMatchObject({ big: "$250.00 left", small: "of $250.00" });
+		},
+	);
+
+	rule(
+		"MR-137",
+		"owed to family starts at the Settings amount; family loan entries after it add and take off",
+		() => {
+			const base = [{ from: d("2026-01-01"), cents: 1_300_000 }];
+			const movements: MovementRow[] = [
+				{ match: "Fester loan", moneyIn: "family loan in", moneyOut: "family loan payback" },
+			];
+			const entry = (date: string, amountCents: number, status: "posted" | "planned") => ({
+				date: d(date),
+				amountCents,
+				status,
+				note: "Fester loan",
+			});
+			const moves = [
+				entry("2026-12-02", -25_000, "posted"),
+				entry("2026-12-03", 10_000, "posted"),
+				entry("2026-12-02", -99_000, "planned"),
+				entry("2026-12-09", -77_000, "planned"),
+			].flatMap((e) => familyLoanMove(e, movements) ?? []);
+			expect(moves.map((m) => m.cents)).toEqual([-25_000, 10_000]);
+			expect(familyLoanOwed(base, moves, d("2026-12-03"))).toBe(1_285_000);
+			// No amount in Settings: the card isn't set up, whatever the entries say.
+			expect(familyLoanOwed([], moves, d("2026-12-03"))).toBeUndefined();
 		},
 	);
 

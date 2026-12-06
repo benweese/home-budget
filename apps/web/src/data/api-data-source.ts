@@ -14,6 +14,8 @@
  */
 
 import {
+	accountProfileSchema,
+	accountResultSchema,
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
 	aliasRemoveResultSchema,
@@ -27,7 +29,7 @@ import {
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundMoneyResultSchema,
-	dashboardOrderResultSchema,
+	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
@@ -58,6 +60,8 @@ import {
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import type {
+	AccountChangeBody,
+	AccountResult,
 	AliasApplyPreviewBody,
 	AliasApplyPreviewResult,
 	AliasRemoveResult,
@@ -93,6 +97,7 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	AccountProfile,
 	MovementsSnapshot,
 	AddChargeResult,
 	AliasesSnapshot,
@@ -102,7 +107,8 @@ import type {
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
-	MovableWidgetId,
+	DashboardMode,
+	StoredEntry,
 	MoveResult,
 	SettingsSnapshot,
 	ReconcileSnapshot,
@@ -360,7 +366,7 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 
 	const me = await call(async () => parsed(await client.api.me.$get({ query: {} }), meSchema));
 	const people = await call(async () => parsed(await client.api.people.$get({ query: {} }), peopleSchema));
-	const session: Session = {
+	let session: Session = {
 		role: me.role,
 		personId: me.person.id,
 		displayNames: Object.fromEntries(people.people.map((p) => [p.id, p.name])),
@@ -369,8 +375,35 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		...(options.token === undefined ? { signOutUrl: SIGN_OUT_URL } : {}),
 	};
 
+	/** After a save of the signed-in person's own name or picture, the session says so too (the header and the menu read it). */
+	const noteOwnDetails = (profile: AccountProfile): void => {
+		session = {
+			...session,
+			displayNames: { ...session.displayNames, [session.personId]: profile.name },
+			avatars: { ...session.avatars, [session.personId]: profile.avatar },
+		};
+	};
+	const accountAnswer = async (answer: Response): Promise<AccountResult> => {
+		const result = await parsed(answer, accountResultSchema);
+		if (result.kind !== "refused") noteOwnDetails(result.profile);
+		return result;
+	};
+
 	return {
 		session: () => Promise.resolve(session),
+
+		// The Account page's routes, by path. The person is never sent: the Worker takes it from the login.
+		accountProfile: (): Promise<AccountProfile> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/account`), accountProfileSchema)),
+
+		saveAccountProfile: (change: AccountChangeBody): Promise<AccountResult> =>
+			call(async () => accountAnswer(await sendJson(`${base}/api/account`, change, "PUT"))),
+
+		addAccountCard: (last4: string, requestId: string): Promise<AccountResult> =>
+			call(async () => accountAnswer(await sendJson(`${base}/api/account/cards`, { last4, requestId }))),
+
+		removeAccountCard: (id: string): Promise<AccountResult> =>
+			call(async () => accountAnswer(await sendJson(`${base}/api/account/cards/remove`, { id }))),
 
 		partnerSnapshot: (): Promise<Snapshot> =>
 			call(async () => parsed(await client.api.snapshot.partner.$get({ query: {} }), partnerSnapshotSchema)),
@@ -791,11 +824,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					movementRemoveResultSchema,
 				),
 			),
-		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
+		saveDashboardLayout: (mode: DashboardMode, entries: readonly StoredEntry[] | null): Promise<void> =>
 			call(async () => {
 				await parsed(
-					await sendJson(`${base}/api/dashboard/layout`, { order }, "PUT"),
-					dashboardOrderResultSchema,
+					await sendJson(`${base}/api/dashboard/layout`, { mode, entries }, "PUT"),
+					dashboardLayoutResultSchema,
 				);
 			}),
 

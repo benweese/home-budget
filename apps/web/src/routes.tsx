@@ -3,7 +3,7 @@
  * person to their landing page by role.
  */
 
-import { useCallback, useEffect } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
 import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
@@ -19,13 +19,17 @@ import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
+import { AccountDetails } from "./pages/account/AccountDetails.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
+import type { AvatarPerson } from "./avatar-model.ts";
+import { sessionChanged } from "./session-refresh.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
-import { PATHS } from "./paths.ts";
+import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
@@ -282,6 +286,32 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
+ * One envelope's charges (`/envelopes/:id`): reads the Lynx Ledger's snapshot, so it needs no role. The id is the address's
+ * (an empty one, from a broken address, is no envelope: the page says so). It fits a phone, so no desktop-only wrapper.
+ */
+export function EnvelopeChargesRoute({
+	envelopeId,
+	load = getDataSource,
+}: {
+	envelopeId: string;
+	load?: () => Promise<DataSource>;
+}) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <EnvelopeChargesPage source={state.value} envelopeId={envelopeId} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Envelope</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load this envelope"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Money movements: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note
  * and the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
  */
@@ -314,17 +344,35 @@ export function MoneyMovementsRoute({ load = getDataSource }: { load?: () => Pro
  */
 export function AccountRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
 	const loadFacts = useCallback(async () => {
-		const session = await (await load()).session();
+		const source = await load();
+		const session = await source.session();
 		// A login with no name on file still gets the page (and its Log out), saying so, not a retry that can't work.
 		const person = personOfSession(session) ?? {
 			id: session.personId,
 			name: "No name on file",
 			avatar: null,
 		};
-		return { person, role: session.role, signOutUrl: session.signOutUrl, demo: MOCK_MODE };
+		return { source, facts: { person, role: session.role, signOutUrl: session.signOutUrl, demo: MOCK_MODE } };
 	}, [load]);
 	const [state, retry] = useLoaded(loadFacts);
-	if (state.kind === "ready") return <AccountPage facts={state.value} />;
+	// What was saved here (name, picture): the "Signed in as" card shows it at once, and the shell reads the session again.
+	const [saved, setSaved] = useState<AvatarPerson | undefined>(undefined);
+	if (state.kind === "ready") {
+		const { source, facts } = state.value;
+		const person = saved ?? facts.person;
+		return (
+			<AccountPage facts={{ ...facts, person }}>
+				<AccountDetails
+					source={source}
+					person={person}
+					onChanged={(profile) => {
+						setSaved({ ...facts.person, name: profile.name, avatar: profile.avatar });
+						sessionChanged();
+					}}
+				/>
+			</AccountPage>
+		);
+	}
 	return (
 		<div class="route-note">
 			<h1 class="page-title">Your account</h1>
@@ -384,6 +432,12 @@ export const routes: readonly Route[] = [
 		render: () => <EnvelopesRoute />,
 	},
 	{
+		path: ENVELOPE_CHARGES_ROUTE,
+		title: "Envelope charges",
+		navExcluded: "Reached from an envelope's card or row, never from the Menu",
+		render: (id) => <EnvelopeChargesRoute envelopeId={id ?? ""} />,
+	},
+	{
 		path: PATHS.reconcile,
 		title: "Reconcile",
 		nav: "Reconcile",
@@ -396,6 +450,7 @@ export const routes: readonly Route[] = [
 		title: "Aliases",
 		nav: "Aliases",
 		audience: "admin",
+		group: "Manage",
 		render: () => <AliasesRoute />,
 	},
 	{
@@ -403,6 +458,7 @@ export const routes: readonly Route[] = [
 		title: "Cards",
 		nav: "Cards",
 		audience: "admin",
+		group: "Manage",
 		render: () => <CardsRoute />,
 	},
 	{
@@ -410,6 +466,7 @@ export const routes: readonly Route[] = [
 		title: "Recurring items",
 		nav: "Recurring",
 		audience: "admin",
+		group: "Manage",
 		render: () => <RecurringRoute />,
 	},
 	{
@@ -417,20 +474,23 @@ export const routes: readonly Route[] = [
 		title: "Money movements",
 		nav: "Money movements",
 		audience: "admin",
+		group: "Manage",
 		render: () => <MoneyMovementsRoute />,
+	},
+	{
+		path: PATHS.account,
+		title: "Your account",
+		nav: "Account",
+		accountMenu: true,
+		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.settings,
 		title: "Settings",
 		nav: "Settings",
 		audience: "admin",
+		accountMenu: true,
 		render: () => <SettingsRoute />,
-	},
-	{
-		path: PATHS.account,
-		title: "Your account",
-		nav: "Account",
-		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.help,

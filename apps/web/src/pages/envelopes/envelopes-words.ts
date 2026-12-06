@@ -39,6 +39,9 @@ export const ENVELOPES_WORDS = {
 		`Close "${name}"? What is left goes back to your cash flow. You can reopen it later.`,
 	closeGroup: (name: string): string => `Close ${name}?`,
 	editLabel: (name: string): string => `Edit ${name}`,
+	/** The link from a row to the envelope's charges: the visible words, and the rest of its name for a screen reader. */
+	seeCharges: "See the charges",
+	seeChargesFor: (name: string): string => ` for ${name}`,
 	closeLabel: (name: string): string => `Close ${name}`,
 	reopenLabel: (name: string): string => `Reopen ${name}`,
 
@@ -65,6 +68,7 @@ export const ENVELOPES_WORDS = {
 	privateLabel: "Make this envelope private",
 	privateHint:
 		"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
+	fundSharedNote: "A fund is always shared: everyone sees its name and its money.",
 	privateLockedHint: (name: string): string => `Only ${name} can change whether this envelope is private.`,
 	closedNote: "This envelope is closed. Saving doesn't reopen it.",
 	save: "Save envelope",

@@ -1,7 +1,7 @@
 # Deploying
 
-How to put the demo on Cloudflare. A person runs these commands on their own computer; nothing deploys from CI yet,
-and nothing here should be pasted into a pull request, a commit or an issue with real values in it.
+How to put the demo on Cloudflare. A person runs these commands on their own computer, or a person starts the
+[deploy workflow](#deploy-from-github) from GitHub (also from a phone). Nothing here should be pasted into a pull request, a commit or an issue with real values in it.
 
 ::: warning The generated file is never committed
 `apps/worker/wrangler.generated.jsonc` holds one deployment's own ids. It is gitignored (`*.generated.jsonc`), and
@@ -203,6 +203,119 @@ production`): the steps above are the demo's, and the demo's database must never
 
 Deploying again later: step 4 (only if a setting changed), the build in step 6, then step 9, then the check below. The bucket
 (step 3) and the key (step 5) are one-time.
+
+## Deploy from GitHub
+
+The `deploy` workflow (`.github/workflows/deploy.yml`) runs the by-hand deploy for you: it builds the app for the API,
+applies the database migrations, deploys the Worker, then (if asked) deploys the demo's files. It starts only when a person
+taps **Run workflow**, which the GitHub mobile app can do (Actions, deploy, Run workflow). Never from a pull request, and not
+from a release or a tag. A release is made as part of the deploy ([Release and deploy](#release-and-deploy)), never on its own.
+
+It holds nothing private. The Cloudflare token, the account id and the generated config's ids (database id, team domain,
+audience tag, optional hostnames) are secrets in a GitHub **environment** called `production`, and the workflow writes the
+Wrangler config from them on the runner, which is thrown away afterwards. The config is never committed. Only a run that
+passes the environment's rules can read those secrets, and a pull request, a fork or any other branch never can.
+
+### Set it up once
+
+Do the by-hand steps first, once: the production database, the backup bucket, the Worker's own secrets (`BACKUP_KEY`,
+`SETTINGS_KEY`) and the Access application all have to exist already. The workflow deploys code to them; it doesn't create
+them. Then do this on a computer or in a phone browser (the GitHub mobile app can't edit settings).
+
+1. **Make the Cloudflare token.** Cloudflare dashboard, Manage Account, Account API tokens, Create Token, Create Custom
+   Token (the exact menu names can move: **unconfirmed** against today's dashboard). Give it a name like `github-deploy` and exactly two permissions:
+   - Account, Workers Scripts, Edit
+   - Account, D1, Edit
+
+   Under Account Resources choose Include, your one account, and nothing else. No zone permissions, unless you set
+   `CUSTOM_DOMAIN` below (then the failed run names the permission it wants: add that one). Whether storing the Worker's
+   bucket binding needs an R2 permission is **unconfirmed**: the run names it if so. Set an expiry if you like
+   (a year is plenty; the run fails loudly once it passes). Create it and copy the token once: Cloudflare never shows it again.
+   If a run says it is missing a permission, add only the one it names.
+
+2. **Make the environment.** The repository's Settings, Environments, New environment, name it exactly `production`.
+   - Required reviewers: add yourself. Every run then waits for your tap on Approve (the mobile app shows it), which makes a
+     slipped finger harmless. The release PR is merged only after this approval, so it is also what stands between a tap on
+     Run workflow and a production migration. Leave "Prevent self-review" off, or you can never approve your own run.
+   - Deployment branches and tags: Selected branches and tags. Add the branch `main` only. A run from any other branch is
+     then refused.
+3. **Add the secrets** to that environment (Environment secrets, not Repository secrets):
+
+   | Secret                  | What it is                                                                |
+   | ----------------------- | ------------------------------------------------------------------------- |
+   | `CLOUDFLARE_API_TOKEN`  | the token from step 1                                                     |
+   | `CLOUDFLARE_ACCOUNT_ID` | the account's id (the dashboard shows it next to the account name)        |
+   | `D1_DATABASE_ID`        | the real app's database id (`wrangler d1 list`)                           |
+   | `TEAM_DOMAIN`           | `https://<team>.cloudflareaccess.com`                                     |
+   | `POLICY_AUD`            | the real app's Access audience tag (64 hex digits)                        |
+   | `CUSTOM_DOMAIN`         | optional: the real app's hostname, if you set it by hand                  |
+   | `DEMO_CUSTOM_DOMAIN`    | optional: the same for the demo                                           |
+   | `PRODUCTION_URL`        | optional: `https://<the real app's host>`, for the smoke check at the end |
+
+   These are the same values you pass to the by-hand commands above: set `CUSTOM_DOMAIN` and `DEMO_CUSTOM_DOMAIN` exactly as you
+   do by hand. If you never set them and added the hostname in the dashboard instead (Domains on the Worker), leave them out, and
+   after the first real run check that the Worker's Domains tab still lists the host. Whether a dashboard hostname survives a deploy
+   whose config doesn't list it is **unconfirmed** (see Custom domain below).
+
+4. **Check the repository lets the workflow merge and tag.** Settings, Actions, General, Workflow permissions: either choice
+   works, because the deploy workflow asks for its own permissions. Don't add a tag ruleset that stops the Actions bot creating
+   `v*` tags: the deploy run creates the release's tag. A pushed tag starts no deploy (the workflow runs from the button only).
+5. **Try it without changing anything.** Actions, deploy, Run workflow, tick **Dry run**. It builds, writes the configs,
+   lists the database's migrations (which proves the token can read your D1 database) and stops before changing anything on
+   Cloudflare. It does **not** prove the Workers permission: `wrangler deploy --dry-run` makes no call to Cloudflare, so a missing
+   permission shows up on the first real run. Then run it for real.
+
+   This repository is public, and so are its run logs. Everything from a secret is hidden there, but the demo's
+   `workers.dev` address (which holds your account's subdomain) is not a secret. Read the first run's log; if anything private is
+   in it, delete the run (the run's page, the three dots, Delete all logs) and turn off `workers_dev` for the demo.
+
+### Release and deploy
+
+A release is made only as part of a deploy; nothing merges or publishes by itself. The chain:
+
+1. A pull request is squash-merged to `main`. The `release-please` workflow opens (or updates) the release PR. That is all it
+   does: it never merges the PR and never publishes a release.
+2. You tap **Run workflow** on `deploy`. The run waits at the `production` environment for your approval, before anything is
+   merged or changed.
+3. After you approve, the run merges the open release PR (squash; the ruleset on `main` refuses unless its required checks are
+   green, which stops the run with nothing released and nothing deployed), then release-please tags the version and publishes the
+   GitHub Release, and the rest of the run builds and deploys **that tag**. The run's summary names the PR it merged. If
+   the PR is behind `main` (release-please hasn't refreshed it yet) or the release isn't found right after the merge, the run
+   stops; wait a minute and run again.
+4. Every deploy is a new version. With no release PR to merge (and no hand-merged one still untagged), the run stops with
+   "Nothing new to release" and changes nothing. Merge something to `main` first; release-please opens its PR after each merge. Only `feat`, `fix`, `perf`, `revert` and `docs`
+   titles make a release PR (the config hides the rest), so a `main` with only `ci` or `chore` merges can't be deployed new.
+5. **Retry or rollback:** Run workflow with **Redeploy an existing release** set to a tag such as `v1.2.3`. It merges and
+   releases nothing and deploys that tag as it is. Use it when a run failed after the release was made (the next plain run
+   would find nothing new), or to put an older version back. Database migrations only go forward, so a rollback restores old
+   code on top of the newer database: fine for a small step back, check the migrations in between before a big one.
+   A dry run (tick **Dry run**) never merges or releases; it builds `main`, or the tag if you name one.
+
+Why this way round: the approval comes first, so a rejected or never-approved run leaves no release behind, and every deploy is
+a new version. A run that fails after the release was made (the build, a migration, the deploy) leaves a release that isn't
+live yet: fix the cause and use the redeploy box with that tag. The PR is merged and the release made with the built-in `GITHUB_TOKEN`, so
+nothing the run does starts another workflow (no second deploy, no race with `release-please`, no CI run on the release commit,
+which has the same files the PR's own checks just ran on).
+
+If you merge the release PR by hand, no release is published (that is deliberate). Run the deploy as usual: it finds no open
+PR, tags the one you merged, and deploys that tag. If a run fails after the release was made, use the redeploy box above. Until a merged release PR is tagged, release-please opens no new one.
+
+**Unconfirmed** until the first run: that the release-please action tags a release PR the same run merged (it should: the
+label is already on the PR), and that the ruleset lets the `GITHUB_TOKEN` merge. If the merge is refused for that reason, the
+error in the "Merge the release PR" step says so.
+
+### Using it
+
+- Run workflow on `main`, leave the boxes as they are, tap Approve when the run waits: it merges the release PR, publishes the
+  release and deploys that version. Untick "Also deploy the demo's files" to skip the demo. To redeploy an old version, fill in
+  "Redeploy an existing release" (see above).
+- The demo step is the same as the by-hand [public demo](#public-demo) deploy: it swaps the demo Worker for the files-only build
+  (no code, database or cron behind it). Access in front of it is a Cloudflare setting, so it stays. If your demo still runs the
+  older Worker with a database (the Access-protected "Deploy the demo" above), untick "Also deploy the demo's files" on every run.
+- A failed migration is rolled back by Cloudflare and stops the run before the Worker deploys. A Worker deploy that fails after
+  the migrations leaves the new tables with the old Worker (the by-hand deploy has the same gap): fix and run it again.
+- The run doesn't repeat the tests: the release came from `main`, where they have run. It doesn't deploy the landing page.
+- To stop deploying from GitHub: delete the `production` environment (its secrets go with it) and revoke the token in Cloudflare.
 
 ## Public demo
 

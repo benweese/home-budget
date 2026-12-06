@@ -302,7 +302,7 @@ export const envelopeEditorStates = (): readonly (readonly [string, ComponentChi
 	["The add form, filled in", adding(GOOD)],
 	[
 		"The add form, a fund",
-		adding({ ...GOOD, name: "Birthday money", tag: "birthday", kind: "fund", private: true }),
+		adding({ ...GOOD, name: "Birthday money", tag: "birthday", kind: "fund", private: false }),
 	],
 	[
 		"The add form, every field wrong",
