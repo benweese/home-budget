@@ -18,3 +18,16 @@ export function isAvatarKey(value: unknown): value is AvatarKey {
 export function avatarOf(stored: unknown): AvatarKey | null {
 	return isAvatarKey(stored) ? stored : null;
 }
+
+/** What each built-in avatar is called in words, for the picker (the badge itself is decoration). */
+export const AVATAR_NAMES: Readonly<Record<AvatarKey, string>> = {
+	"badge-1": "Diamond",
+	"badge-2": "Crescent moon",
+	"badge-3": "Leaf",
+	"badge-4": "Waves",
+	"badge-5": "Sparkle",
+	"badge-6": "Hills",
+};
+
+/** The picker's value for "no picture, show my initials". */
+export const AVATAR_INITIALS = "initials";
