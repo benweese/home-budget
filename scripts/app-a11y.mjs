@@ -582,6 +582,137 @@ interactions.push(
 	},
 );
 
+// Account (a signed-in person's own name, picture, phone and cards): each section's mistakes, saves and two-step removals.
+// The digit runs are built from parts so no phone or card number sits in this file.
+const ACCOUNT = "account?as=member";
+const ACCOUNT_PHONE = ["555", "010", "4567"].join("");
+const ACCOUNT_CARD = ["77", "01"].join("");
+const onAccount =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 2, name: "Your name" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const largestText = (page) =>
+	page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+const fitsTheScreen = async (page) => {
+	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	if (wide > 1) throw new Error(`the page scrolls sideways by ${String(wide)}px at the largest text`);
+};
+const fillIn = (label, value) => (page) =>
+	page.getByRole("textbox", { name: label, exact: true }).fill(value);
+interactions.push(
+	{
+		name: "account: a blank name saved (the mistake on its field)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", ""), press("Save name"), (p) =>
+			p
+				.getByRole("textbox", { name: "Name", exact: true })
+				.and(p.locator('[aria-invalid="true"]'))
+				.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a name saved (status takes focus)",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Name", "Mortimer"), press("Save name"), (p) =>
+			p.getByText("Saved. You are now Mortimer.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a picture picked and saved",
+		path: ACCOUNT,
+		run: onAccount(
+			(p) => p.getByRole("radio", { name: "Leaf" }).check(),
+			press("Save picture"),
+			(p) => p.getByText("Saved. Your picture is now leaf.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("New phone number", "12345"), press("Save phone"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a phone saved, Ends in shown",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("New phone number", ACCOUNT_PHONE), press("Save phone"), (p) =>
+			p.getByText(/^Ends in /).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove my phone asks first",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card added, masked",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(fillIn("Last four digits of a card", ACCOUNT_CARD), press("Add card"), (p) =>
+			p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: a card with too few digits (the mistake on its field)",
+		path: ACCOUNT,
+		run: onAccount(fillIn("Last four digits of a card", "12"), press("Add card"), (p) =>
+			p.locator('[aria-invalid="true"]').first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "account: Remove a card asks first, then Yes, remove it",
+		path: ACCOUNT,
+		forced: true,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "No, keep it" }).waitFor({ timeout: 5_000 }),
+			press("Yes, remove it"),
+			(p) => p.getByText(`Removed the card ending ${ACCOUNT_CARD}.`).waitFor({ timeout: 5_000 }),
+		),
+	},
+	// The two-step questions at the largest text size (310%): the question, its two buttons and the status box must all fit
+	// the screen (no sideways scroll) and pass the same scan as the rest.
+	{
+		name: "account: Remove my phone asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			(p) => p.getByRole("button", { name: "Remove my phone" }).waitFor({ timeout: 5_000 }),
+			largestText,
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+	{
+		name: "account: Remove a card asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			(p) => p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+			largestText,
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+);
+
 // Aliases: the form, the catches panel, Remove's two steps, Try a bank line, and the menu.
 const ALIASES = "aliases?as=admin";
 const onAliases =

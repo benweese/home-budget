@@ -97,7 +97,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
-	expect(count("g-account")).toBe(5);
+	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(35);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(32);
