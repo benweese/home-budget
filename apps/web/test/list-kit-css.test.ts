@@ -74,4 +74,10 @@ describe("the shared list kit's sheet", () => {
 		expect(cell).toContain("vertical-align: top");
 		expect(cell).toContain("overflow-wrap: break-word");
 	});
+
+	it("lets a table wider than its card scroll in its own wrapper, never the page", () => {
+		const wrap = body(".hb-table-wrap");
+		expect(wrap).toContain("overflow-x: auto");
+		expect(wrap).toContain("max-width: 100%");
+	});
 });

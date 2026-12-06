@@ -122,6 +122,18 @@ test("DataList columns are told apart by their id, so two columns may share a he
 	]);
 });
 
+test("DataList's table sits in a named, keyboard-reachable scroll region, so a table too wide for its card scrolls there, not the page", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(list());
+	const region = root.querySelector<HTMLElement>(".hb-table-wrap");
+	expect(region?.getAttribute("role")).toBe("region");
+	expect(region?.getAttribute("aria-label")).toBe("Things, by name");
+	expect(region?.tabIndex).toBe(0);
+	expect(region?.querySelector("table")).not.toBeNull();
+	expect(getComputedStyle(region ?? document.body).overflowX).toBe("auto");
+	await expect.element(page.getByRole("region", { name: "Things, by name" })).toBeVisible();
+});
+
 test("DataList follows the width as it changes: one rendering at a time, never both", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(list());

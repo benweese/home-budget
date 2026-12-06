@@ -1370,6 +1370,11 @@ test("from 56rem to 70rem the form sits under the table, so six columns keep the
 			document.documentElement.clientWidth,
 		);
 		expectNoClippedCells(root, label);
+		// The table fits its own scroll region too: nobody has to scroll sideways to reach a column.
+		const wrap = root.querySelector<HTMLElement>(".hb-table-wrap");
+		expect(wrap?.scrollWidth, `${label}: table inside its region`).toBeLessThanOrEqual(
+			wrap?.clientWidth ?? 0,
+		);
 		const panel = rect(root.querySelector(".hb-panel"));
 		const list = rect(root.querySelector(".hb-table"));
 		if (width < 1120) {

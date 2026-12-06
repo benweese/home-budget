@@ -214,7 +214,11 @@
 	margin-top: var(--hb-space-1);
 }
 
-/* The table, from 56rem. */
+/* The table, from 56rem. Its wrapper scrolls sideways on its own when a table is ever wider than the card (the page never does). */
+.hb-table-wrap {
+	max-width: 100%;
+	overflow-x: auto;
+}
 .hb-table {
 	width: 100%;
 	border-collapse: collapse;

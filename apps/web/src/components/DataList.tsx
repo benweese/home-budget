@@ -49,49 +49,53 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
 		);
 	}
 	return (
-		<table class="hb-table">
-			<caption class="visually-hidden">{caption}</caption>
-			<thead>
-				<tr>
-					{columns.map((column) => (
-						<th key={column.id} scope="col">
-							{column.headerHidden === true ? (
-								<span class="visually-hidden">{column.header}</span>
-							) : (
-								column.header
-							)}
-						</th>
-					))}
-				</tr>
-			</thead>
-			<tbody>
-				{rows.flatMap((row) => {
-					const key = rowKey(row);
-					const under = extra?.(row);
-					const main = (
-						<tr key={key}>
-							{columns.map((column) =>
-								column.rowHeader === true ? (
-									<th key={column.id} scope="row">
-										{column.cell(row)}
-									</th>
+		// A table that is wider than its card (very large text, a long word) scrolls inside this region, never the page; the region can
+		// be reached with the keyboard and is named like the table.
+		<div class="hb-table-wrap" role="region" tabIndex={0} aria-label={caption}>
+			<table class="hb-table">
+				<caption class="visually-hidden">{caption}</caption>
+				<thead>
+					<tr>
+						{columns.map((column) => (
+							<th key={column.id} scope="col">
+								{column.headerHidden === true ? (
+									<span class="visually-hidden">{column.header}</span>
 								) : (
-									<td key={column.id}>{column.cell(row)}</td>
-								),
-							)}
-						</tr>
-					);
-					return under === undefined || under === null || under === false
-						? [main]
-						: [
-								main,
-								<tr key={`${key}:extra`} class="hb-table-extra">
-									<td colSpan={columns.length}>{under}</td>
-								</tr>,
-							];
-				})}
-			</tbody>
-		</table>
+									column.header
+								)}
+							</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{rows.flatMap((row) => {
+						const key = rowKey(row);
+						const under = extra?.(row);
+						const main = (
+							<tr key={key}>
+								{columns.map((column) =>
+									column.rowHeader === true ? (
+										<th key={column.id} scope="row">
+											{column.cell(row)}
+										</th>
+									) : (
+										<td key={column.id}>{column.cell(row)}</td>
+									),
+								)}
+							</tr>
+						);
+						return under === undefined || under === null || under === false
+							? [main]
+							: [
+									main,
+									<tr key={`${key}:extra`} class="hb-table-extra">
+										<td colSpan={columns.length}>{under}</td>
+									</tr>,
+								];
+					})}
+				</tbody>
+			</table>
+		</div>
 	);
 }
 

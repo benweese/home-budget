@@ -34,7 +34,7 @@ export function ErrorSummary({ items, onPick, focusAttrs = {} }: ErrorSummaryPro
 			<h4 id={titleId} class="hb-error-summary-title">
 				There is a problem
 			</h4>
-			<p id={countId} class="visually-hidden">{`${String(items.length)} fields need fixing.`}</p>
+			<span id={countId} class="visually-hidden">{`${String(items.length)} fields need fixing.`}</span>
 			<ul>
 				{items.map((item) => (
 					<li key={item.key}>
