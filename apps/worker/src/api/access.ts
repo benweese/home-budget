@@ -15,6 +15,7 @@ export const ADMIN_ACTIONS = {
 	movements: "see or change the money movements",
 	simplefin: "see or change the SimpleFIN connection",
 	unlock: "unlock or lock again an entry, or unlock a day",
+	bulkFix: "find lines on the Ledger and fix their envelopes in bulk",
 	weeklyAmounts: "see or change weekly envelope amounts",
 } as const;
 
@@ -42,6 +43,7 @@ export function permissionsFor(role: "admin" | "member"): Record<AdminAction, bo
 		movements: admin,
 		simplefin: admin,
 		unlock: admin,
+		bulkFix: admin,
 		weeklyAmounts: admin,
 	};
 }
@@ -114,6 +116,10 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
 	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
 	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },
+	// Find and fix (MR-180): search every line, put many in one envelope, undo the batch. The Admin only; see routes/ledger.ts.
+	{ method: "GET", path: "/api/ledger/search", access: "admin", action: "bulkFix" },
+	{ method: "POST", path: "/api/ledger/bulk-fix", access: "admin", action: "bulkFix" },
+	{ method: "POST", path: "/api/ledger/bulk-fix/undo", access: "admin", action: "bulkFix" },
 	// The Account page (everyone, only their own details): the profile, a change to the name, picture or phone, a card added or removed. See routes/account.ts.
 	{ method: "GET", path: "/api/account", access: "any" },
 	{ method: "PUT", path: "/api/account", access: "any" },

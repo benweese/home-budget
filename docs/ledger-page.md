@@ -133,6 +133,35 @@ button uses.
 - While an edit form is open nothing is draggable, and the keys say to close the form first.
 - The mover (`apps/web/src/move/drag-move.ts`) knows only ids, so another page can use it.
 
+## Find and fix (admin only, MR-180)
+
+For old lines whose envelope needs fixing. **Find and fix** is a button beside "Add a transaction" (not a menu entry, and a
+Member never sees it); it opens a panel above the envelopes, and **Close** puts focus back on the button.
+
+- **Search every line.** The page itself carries only the recent days, but the search reads all of the history. Fields: words in
+  the note or the bank's merchant (every word has to be there), tags like #bfund or #xmas (any one matches), a first and a last
+  day, an envelope (any, No envelope, or one of the household's, closed and archived ones too) and money in or out. It opens on
+  the newest lines, 50 at a time (**Show more lines**, never more than 200 a page). After a search focus goes to the results
+  heading ("42 lines found, showing 50").
+- **Results are a list.** Each line has a checkbox named with its note, amount, day, state and envelope. Money out reads with a
+  minus and in red ("−$18.00"), money in with no sign and in green; the sign and the words carry it. A line that can't be fixed
+  here (not locked yet, money in, split, a money movement, a recurring item's line) has no box and says why in words. Another
+  person's Private line is never listed.
+- **Pick many.** **Select all N shown**, a live count ("3 lines picked", read out as you tick), and at most 200 a press.
+- **Choose an envelope.** The picker lists "Pick an envelope", then No envelope and the envelopes that covered the day of
+  **every** picked line, then (with how many lines each takes) the ones that covered only some; the lines they don't cover are
+  skipped, and the question says so.
+- **One question.** **Review the change** shows "Put 18 lines in Gifts?", the first five changes in words, how many are
+  already there and how many would be skipped, with **Yes, fix them** and **Keep them as they are**. Focus goes to the question.
+- **One press.** Everything goes in one request. Only the envelope changes (no amount, day or lock; locked and posted lines are
+  fine). A line that changed after you listed it is skipped, never overwritten: "18 fixed, 2 changed meanwhile and were
+  skipped." The result names each skipped line and why, takes focus, and the list is read again. Each changed line writes one
+  audit line (the envelope's tag before and after, never an amount or a note).
+- **Undo this batch.** Puts every line of the press back, for 30 minutes and only for a line nobody has changed since; lines
+  changed since stay as they are and are counted. After a press with nothing fixed there is nothing to undo.
+- **Limits.** The first page of newest lines is often future planned lines ("Not locked yet"); narrow the days to reach old ones.
+  A search needs the server (the panel says so, with Try again). There is no migration: it reads and writes the same tables.
+
 ## What the server keeps
 
 - **Private is hidden by the server, not the page.** The person who ticked Private is stored on the transaction. Everyone

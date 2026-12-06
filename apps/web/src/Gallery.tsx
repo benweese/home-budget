@@ -28,6 +28,7 @@ import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { findStates } from "./gallery-find.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { valuesStates } from "./gallery-values.tsx";
@@ -1283,6 +1284,21 @@ export function Gallery() {
 				</State>
 				{accountStates().map(([title, node]) => (
 					<State key={title} title={`Your details: ${title}`}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-find">
+				<h2 id="g-find">Find and fix states</h2>
+				<p>
+					The admin's panel on the Ledger: the results with nothing picked, searching, an error, no match, a
+					mistake in the form, more lines to show, lines picked, an envelope chosen, none chosen, the question
+					before fixing, fixing, fixed, some skipped, undone, a call that failed and a list that may be out of
+					date.
+				</p>
+				{findStates().map(([title, node]) => (
+					<State key={title} title={title}>
 						{node}
 					</State>
 				))}

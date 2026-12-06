@@ -6,6 +6,7 @@ import {
 	type LedgerEntryView,
 	type LedgerView as View,
 } from "@home-budget/core";
+import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { DragState } from "../../move/drag-move.ts";
 import { Banner } from "../../components/Banner.tsx";
@@ -33,6 +34,8 @@ export interface LedgerUi {
 	readonly pickError?: string | undefined;
 	/** A move is out, or an edit form is open: nothing is draggable until it is done. */
 	readonly moveOff?: boolean | undefined;
+	/** The admin's Find and fix panel is open. */
+	readonly findOpen?: boolean | undefined;
 }
 
 export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
@@ -50,6 +53,16 @@ export interface LedgerActions extends Omit<AddTransactionActions, "close"> {
 	readonly edit: EditTransactionActions;
 	/** Moves a transaction to another day: a drop on a day (by its key), or Shift and an arrow on it. Without it nothing moves. */
 	readonly move?: LedgerMoveActions | undefined;
+	/**
+	 * The admin's Find and fix (MR-180): `toggle` opens and closes the panel, `panel` draws it (given what closing does). Without them
+	 * there is no button; a Member never gets one, whatever is passed.
+	 */
+	readonly find?: LedgerFindActions | undefined;
+}
+
+export interface LedgerFindActions {
+	readonly toggle: () => void;
+	readonly panel: (close: () => void) => ComponentChildren;
 }
 
 export interface LedgerMoveActions {
@@ -78,6 +91,9 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 	const addId = useId();
 	const addTitleId = useId();
 	const addButton = useRef<HTMLButtonElement>(null);
+	const findId = useId();
+	const findButton = useRef<HTMLButtonElement>(null);
+	const find = view.viewer.isAdmin ? actions.find : undefined;
 	const root = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		if (ui.moved > 0) root.current?.querySelector<HTMLElement>("[data-ledger-focus]")?.focus();
@@ -107,8 +123,21 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 					onJump={actions.jumpDanger}
 					onToggleAdd={actions.toggleAdd}
 					addRef={addButton}
+					find={
+						find === undefined
+							? undefined
+							: { open: ui.findOpen === true, id: findId, onToggle: find.toggle, buttonRef: findButton }
+					}
 				/>
 			</div>
+			{find !== undefined && ui.findOpen === true && (
+				<div id={findId}>
+					{find.panel(() => {
+						find.toggle();
+						findButton.current?.focus();
+					})}
+				</div>
+			)}
 			<EnvelopesCard view={view} adminName={adminName} />
 			{ui.addOpen && (
 				<AddTransaction

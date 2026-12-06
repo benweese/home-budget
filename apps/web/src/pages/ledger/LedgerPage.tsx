@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { createLedgerController, type LedgerController } from "./ledger-controller.ts";
+import { FindFixPanel } from "./find/FindFixPanel.tsx";
 import { LedgerReady, type LedgerActions, type LedgerUi } from "./LedgerView.tsx";
 
 /** The controller's signals as the plain values the view takes (read here, so a change of any of them draws the page again). */
@@ -61,7 +62,8 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 	};
 }
 
-const actionsOf = (ctrl: LedgerController): LedgerActions => ({
+const actionsOf = (ctrl: LedgerController, source: DataSource, toggleFind: () => void): LedgerActions => ({
+	find: { toggle: toggleFind, panel: (close) => <FindFixPanel source={source} onClose={close} /> },
 	go: ctrl.go,
 	jumpDanger: ctrl.jumpDanger,
 	pick: ctrl.pick,
@@ -131,7 +133,8 @@ export function LedgerPage({ source }: { source: DataSource }) {
 		void ctrl.start();
 	}, [ctrl]);
 	const state = ctrl.load.value;
-	const ui = uiOf(ctrl);
+	const [findOpen, setFindOpen] = useState(false);
+	const ui = { ...uiOf(ctrl), findOpen };
 	return (
 		<div class="ledger">
 			<h1 class="page-title">The Lynx Ledger</h1>
@@ -150,7 +153,9 @@ export function LedgerPage({ source }: { source: DataSource }) {
 					editForm={state.edit}
 					adminName={state.snapshot.people.find((p) => p.role === "admin")?.name ?? ADMIN_FALLBACK_NAME}
 					ui={ui}
-					actions={actionsOf(ctrl)}
+					actions={actionsOf(ctrl, source, () => {
+						setFindOpen((open) => !open);
+					})}
 				/>
 			)}
 		</div>

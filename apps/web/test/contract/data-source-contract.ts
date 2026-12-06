@@ -1196,6 +1196,98 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe.runIf(world.ledger === true)("Find and fix (MR-180)", () => {
+			const all = { q: "", tag: "", envelope: "", direction: "any" as const, offset: 0, limit: 200 };
+
+			it("a Member can't search, fix or undo: 403 for each, and nothing is read", async () => {
+				const member = await world.open("morticia");
+				const calls = [
+					() => member.searchLedger(all),
+					() =>
+						member.bulkFixEnvelopes({
+							requestId: requestId(),
+							envelopeId: "",
+							lines: [{ id: "entry-001", updatedAt: "v0" }],
+						}),
+					() => member.undoBulkFix({ requestId: requestId(), batchId: "batch-xxxx" }),
+				];
+				for (const attempt of calls) {
+					const error: unknown = await attempt().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error instanceof DataSourceError && error.status).toBe(403);
+				}
+			});
+
+			it("the admin finds lines newest first, never another person's Private line, and pages them", async () => {
+				const admin = await world.open("gomez");
+				const found = await admin.searchLedger(all);
+				expect(found.total).toBeGreaterThan(5);
+				expect(found.rows.length).toBe(Math.min(found.total, 200));
+				const days = found.rows.map((r) => r.date);
+				expect([...days].sort().reverse()).toEqual(days);
+				expect(found.rows.map((r) => r.name)).not.toContain("Private transaction");
+				expect(found.envelopes.length).toBeGreaterThan(2);
+				const page = await admin.searchLedger({ ...all, limit: 3 });
+				expect(page.rows).toHaveLength(3);
+				expect(page.nextOffset).toBe(3);
+				const next = await admin.searchLedger({ ...all, limit: 3, offset: 3 });
+				expect(next.rows.map((r) => r.id)).toEqual(found.rows.slice(3, 6).map((r) => r.id));
+			});
+
+			it("a fix puts a line in another envelope, a repeat writes once, a stale line is skipped, and Undo puts it back", async () => {
+				const admin = await world.open("gomez");
+				const listed = await admin.searchLedger(all);
+				const row = listed.rows.find((r) => r.fix.ok && r.fix.envelopeIds.some((id) => id !== r.envelopeId));
+				if (row === undefined || !row.fix.ok) throw new Error("no line to fix");
+				const target = row.fix.envelopeIds.find((id) => id !== row.envelopeId) ?? "";
+				const rid = requestId();
+				const request = {
+					requestId: rid,
+					envelopeId: target,
+					lines: [{ id: row.id, updatedAt: row.updatedAt }],
+				};
+				const done = await admin.bulkFixEnvelopes(request);
+				expect(done).toMatchObject({ ok: true, fixed: 1, stale: 0, batchId: rid });
+				const after = (await admin.searchLedger(all)).rows.find((r) => r.id === row.id);
+				expect(after?.envelopeId).toBe(target);
+				expect(after?.updatedAt).not.toBe(row.updatedAt);
+				// The same press again answers the same and writes once.
+				expect(await admin.bulkFixEnvelopes(request)).toEqual(done);
+				// A line that changed since it was listed is skipped and counted.
+				const stale = await admin.bulkFixEnvelopes({
+					...request,
+					requestId: requestId(),
+					envelopeId: row.envelopeId,
+				});
+				expect(stale).toMatchObject({ ok: true, fixed: 0, stale: 1 });
+				expect((await admin.searchLedger(all)).rows.find((r) => r.id === row.id)?.envelopeId).toBe(target);
+				// Undo for the whole batch.
+				const undone = await admin.undoBulkFix({ requestId: requestId(), batchId: rid });
+				expect(undone).toMatchObject({ kind: "undone", undone: 1, refused: 0 });
+				expect((await admin.searchLedger(all)).rows.find((r) => r.id === row.id)?.envelopeId).toBe(
+					row.envelopeId,
+				);
+			});
+
+			it("refuses an envelope that isn't there, and a batch that can't be undone, in words", async () => {
+				const admin = await world.open("gomez");
+				const row = (await admin.searchLedger(all)).rows.find((r) => r.fix.ok);
+				const refused = await admin.bulkFixEnvelopes({
+					requestId: requestId(),
+					envelopeId: "no-such-envelope",
+					lines: [{ id: row?.id ?? "x", updatedAt: row?.updatedAt ?? "v0" }],
+				});
+				expect(refused).toEqual({ ok: false, message: "That envelope isn't available. Search again." });
+				expect(await admin.undoBulkFix({ requestId: requestId(), batchId: "no-such-batch" })).toEqual({
+					kind: "refused",
+					message: "That can't be undone any more.",
+				});
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -1214,6 +1306,15 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					addAccountCard: () => source.addAccountCard("4321", requestId()),
 					removeAccountCard: () => source.removeAccountCard("card-x"),
 					ledgerSnapshot: () => source.ledgerSnapshot(),
+					searchLedger: () =>
+						source.searchLedger({ q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 10 }),
+					bulkFixEnvelopes: () =>
+						source.bulkFixEnvelopes({
+							requestId: requestId(),
+							envelopeId: "",
+							lines: [{ id: "entry-x", updatedAt: "v0" }],
+						}),
+					undoBulkFix: () => source.undoBulkFix({ requestId: requestId(), batchId: "batch-xxxx" }),
 					addTransaction: () =>
 						source.addTransaction({
 							direction: "out",

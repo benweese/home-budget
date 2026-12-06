@@ -1,0 +1,191 @@
+/* Find and fix on the Lynx Ledger (MR-180). Mobile first; every size from tokens, so large text just grows it. Targets are 44px,
+   the list is stacked rows (never a table that scrolls sideways), and nothing here moves. Out wears "−" and red, in is green with
+   no sign: the sign and the words carry it, the colour is a second cue. */
+
+.find {
+	position: relative;
+	display: grid;
+	gap: var(--hb-space-4);
+	align-content: start;
+	min-width: 0;
+}
+.find > * {
+	min-width: 0;
+}
+.find-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-3);
+}
+.find-title,
+.find-results-title {
+	margin: 0;
+}
+.find-title:focus-visible,
+.find-results-title:focus-visible,
+.find-confirm:focus-visible,
+.find-result:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.find-intro,
+.find-none,
+.find-note {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+.find-form {
+	display: grid;
+	gap: var(--hb-space-3);
+	min-width: 0;
+}
+.find-days {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+	gap: var(--hb-space-3);
+}
+.find-summary {
+	display: flex;
+	gap: var(--hb-space-2);
+	color: var(--hb-color-bad);
+	font-weight: 700;
+}
+.find-results {
+	display: grid;
+	gap: var(--hb-space-3);
+	min-width: 0;
+}
+.find-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-3);
+}
+.find-count {
+	margin: 0;
+	font-weight: 700;
+}
+.find-check {
+	display: flex;
+	align-items: flex-start;
+	width: 100%;
+	box-sizing: border-box;
+	padding-block: var(--hb-space-2);
+}
+.find-bar .find-check {
+	width: auto;
+}
+.find-list {
+	display: grid;
+	gap: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.find-row {
+	border-top: 1px solid var(--hb-color-divider);
+}
+.find-row:last-child {
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.find-row--fixed-no {
+	padding-block: var(--hb-space-2);
+}
+.find-row-body {
+	display: grid;
+	gap: var(--hb-space-1);
+	min-width: 0;
+	flex: 1 1 auto;
+	font-weight: 400;
+}
+.find-line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--hb-space-2);
+	font-weight: 700;
+}
+.find-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.find-meta {
+	color: var(--hb-color-text-muted);
+	font-size: 0.9rem;
+}
+.find-amount {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.find-amount--out {
+	color: var(--hb-color-bad);
+}
+.find-amount--in {
+	color: var(--hb-color-good);
+}
+.find-reason {
+	display: flex;
+	gap: var(--hb-space-2);
+	margin: var(--hb-space-1) 0 0;
+	color: var(--hb-color-text-muted);
+	font-size: 0.9rem;
+}
+.find-apply {
+	display: grid;
+	gap: var(--hb-space-3);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.find-apply-title,
+.find-confirm-title,
+.find-result-sub {
+	margin: 0;
+	font-size: 1rem;
+}
+.find-confirm {
+	display: grid;
+	gap: var(--hb-space-3);
+	padding: var(--hb-space-3);
+	border: 2px solid var(--hb-color-brand);
+	border-radius: var(--hb-radius-control);
+}
+.find-changes,
+.find-skipped {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: 0;
+	padding-inline-start: 1.25rem;
+}
+.find-buttons,
+.find-more {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-3);
+	align-items: center;
+}
+.find-result {
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.find-result:empty {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+.find-result:focus {
+	outline: none;
+}
+.find-result:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+}
+@media (forced-colors: active) {
+	.find-confirm,
+	.find-apply {
+		border-color: CanvasText;
+	}
+}

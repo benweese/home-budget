@@ -124,6 +124,7 @@ export const LEDGER_AUDIT_NOTES = {
 	unlock: "Unlocked on the Lynx Ledger.",
 	relock: "Locked again on the Lynx Ledger.",
 	fix: "Envelope or note fixed on a locked line on the Lynx Ledger.",
+	bulkFix: "Envelope fixed on a locked line with Find and fix on the Lynx Ledger.",
 } as const;
 
 /** What an Undo says when there is nothing to put back (it never existed, or has run out). */
@@ -947,6 +948,48 @@ export function ledgerPrivateCheck(
 			undoName: `Undo saving ${entry.note}`,
 		},
 	};
+}
+
+/** Why a line can't be fixed in bulk, in the words the results list shows next to it (MR-180). */
+export const BULK_REASONS = {
+	notAdmin: "Only the admin can fix envelopes here.",
+	notLocked: "Not locked yet. Change it on the Ledger.",
+	unlocked: "It is unlocked. Lock it again, or change it on the Ledger.",
+	moneyIn: "Money in has no envelope.",
+	movement: "A money movement has no envelope.",
+	split: "It is split across envelopes. Change it on the Ledger.",
+	recurring: "A recurring item's line has no envelope on purpose.",
+} as const;
+
+/** Whether one line can have its envelope fixed in bulk, and the envelopes that covered its day when it can. */
+export type LockedEnvelopeFix =
+	| { readonly ok: true; readonly envelopeIds: readonly string[] }
+	| { readonly ok: false; readonly reason: string };
+
+/**
+ * Whether the admin can put one locked line in another envelope without the edit form (MR-141, MR-180), and which envelopes
+ * covered its own day (closed ones too, never an archived one: `envelopeOptionsOn`). The same rule as the edit form's open
+ * envelope: a locked (Posted and confirmed) line that is money out, not split, not a money movement and not a recurring
+ * item's typed line. `""` in the list is "No envelope".
+ */
+export function lockedEnvelopeFix(snapshot: LedgerSnapshot, entryId: string, now: Date): LockedEnvelopeFix {
+	const entry = findEntry(snapshot, entryId);
+	if (entry === undefined) return { ok: false, reason: NOT_THERE };
+	if (!viewerIsAdmin(snapshot)) return { ok: false, reason: BULK_REASONS.notAdmin };
+	const facts = factsOf(snapshot, entryId);
+	const rules = entryOf(entry, facts);
+	if (!isLocked(rules)) {
+		return { ok: false, reason: isUnlocked(rules) ? BULK_REASONS.unlocked : BULK_REASONS.notLocked };
+	}
+	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
+	if (direction === "in") return { ok: false, reason: BULK_REASONS.moneyIn };
+	if (facts.movement === true) return { ok: false, reason: BULK_REASONS.movement };
+	const { id, split } = envelopeOf(entry);
+	if (split) return { ok: false, reason: BULK_REASONS.split };
+	if (!lockedEnvelopeOpen(facts, direction, id, split, entry.recurring !== undefined, true)) {
+		return { ok: false, reason: BULK_REASONS.recurring };
+	}
+	return { ok: true, envelopeIds: envelopeOptionsOn(snapshot, entry.date, now).map((o) => o.value) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
