@@ -11,7 +11,7 @@ import { lowestLine } from "./lowest-line.ts";
 export function CheckingCard({ view }: { view: LedgerView }) {
 	const { header } = view;
 	const tone = header.checking.tone;
-	const lowest = lowestLine(header.lowest.text);
+	const lowest = lowestLine(header.lowest.parts);
 	return (
 		<div class="card ledger-checking">
 			<p class="ledger-label" aria-hidden="true">
@@ -28,7 +28,7 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 			<p class="ledger-small ledger-lowest">
 				<span class="ledger-lowest-label">{lowest.label}</span>{" "}
 				<span class="ledger-lowest-part ledger-lowest-amount">
-					{lowest.amount === "" ? "" : <Money cents={header.lowest.cents} />}
+					{lowest.amount !== undefined && <MoneyParts parts={[lowest.amount]} />}
 				</span>{" "}
 				<span class="ledger-lowest-part ledger-lowest-day">{lowest.day}</span>
 			</p>

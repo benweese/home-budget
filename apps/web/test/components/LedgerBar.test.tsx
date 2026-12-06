@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
-import { mount, visibleText } from "./render.tsx";
+import { mount } from "./render.tsx";
 
 // The Lynx Ledger's week bar (Last week, the range, Next week, Back to today, and the day picker with its Show button):
 // from 60rem every part sits on ONE bottom edge, the bottom of the date box. These are real layout measurements in
@@ -318,9 +318,7 @@ describe("on a phone 'Lowest day ahead' puts its label on its own line, then the
 		await page.viewport(390, 844);
 		const root = await open("red");
 		const { label, amount, day } = parts(root);
-		const figure = root.querySelector(".ledger-lowest-amount .hb-money");
-		expect(figure?.classList.contains("hb-money--out")).toBe(true);
-		expect(figure && visibleText(figure)).toMatch(/^\u2212\$/);
+		expect(root.querySelector(".ledger-lowest-amount")?.textContent).toMatch(/^\u2212minus \$/);
 		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
 		expect(Math.abs(amount.top - day.top)).toBeLessThan(1);
 	});
