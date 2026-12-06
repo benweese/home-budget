@@ -40,8 +40,8 @@ describe("the route table lists every route, and only real ones", () => {
 				action,
 			).toBe(true);
 		}
-		// The things the plan names that are still stubs, each with a guarded write path too (aliases and cards are built: see aliases.test.ts and cards.test.ts).
-		for (const action of ["settings", "recurring", "simplefin", "unlock", "weeklyAmounts"] as const) {
+		// The things the plan names that are still stubs, each with a guarded write path too (aliases, Settings and cards are built: see aliases.test.ts, settings.test.ts and cards.test.ts).
+		for (const action of ["recurring", "simplefin", "unlock", "weeklyAmounts"] as const) {
 			expect(
 				adminRoutes.some((r) => r.action === action && r.stub === true),
 				action,
