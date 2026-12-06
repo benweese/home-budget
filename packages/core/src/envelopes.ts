@@ -9,6 +9,7 @@
  */
 
 import { addDays, compareDates, weekday, type IsoDate } from "./dates.ts";
+import type { EntryStatus } from "./entries.ts";
 import { envelopeWeek } from "./weeks.ts";
 
 /** Funded from the household's own cash flow, or by money someone gave the household for a purpose. */
@@ -54,11 +55,26 @@ export interface EnvelopePart {
 	readonly cents: number;
 }
 
-/** An entry as the envelope rules see it: its date, amount (integer cents, negative = money out) and parts. */
+/**
+ * An entry as the envelope rules see it: its date, amount (integer cents, negative = money out) and parts. `status`
+ * and `spentOn` are optional; without them an entry counts on its own date (see {@link spendDay}).
+ */
 export interface EnvelopeEntry {
 	readonly date: IsoDate;
 	readonly amountCents: number;
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * A fund's "check back": money out that goes back to the giver. It is not spending, so a fund counts it as Returned. Only
+	 * a fund reads it; on any other envelope it is ignored (MR-135).
+	 */
+	readonly fundReturn?: true;
+	readonly status?: EntryStatus;
+	/**
+	 * The day the money was spent, for a line the bank pull has rolled forward since (the roll state's origin): a
+	 * Charged or Pending line counts in the period holding this day, not the one holding its current date. Absent =
+	 * the line never rolled, or the day isn't known.
+	 */
+	readonly spentOn?: IsoDate;
 }
 
 /** Money moved between two envelopes within one period, by a person, on a day. */
@@ -71,7 +87,18 @@ export interface EnvelopeMove {
 	readonly madeOn: IsoDate;
 }
 
-/** One envelope's numbers for one period. `budget` and `left` are undefined when no amount is in force. */
+/** What a fund holds, in three parts (MR-135): money put in, spent out of it, and given back. All whole cents, never negative. */
+export interface FundFigures {
+	readonly putIn: number;
+	readonly spent: number;
+	readonly returned: number;
+}
+
+/**
+ * One envelope's numbers for one period. `budget` and `left` are undefined when no amount is in force.
+ * A fund (MR-135) reads the same shape: `budget` is what was put in, `spent` everything that went out (spending and
+ * what was given back), `left` the tally, and `fund` splits the two kinds of money out.
+ */
 export interface EnvelopeSummary {
 	readonly envelopeId: string;
 	readonly period: EnvelopePeriod;
@@ -80,6 +107,7 @@ export interface EnvelopeSummary {
 	readonly moved: number;
 	readonly left: number | undefined;
 	readonly over: boolean;
+	readonly fund?: FundFigures;
 }
 
 /** A weekly period's reserve stays open through the first Wednesday after it ends (late posts), then is 0. */
@@ -93,6 +121,21 @@ function assertCents(cents: number, what: string): void {
 
 const within = (date: IsoDate, period: EnvelopePeriod): boolean =>
 	compareDates(period.start, date) <= 0 && compareDates(date, period.end) <= 0;
+
+/** Friday, as {@link weekday} numbers days (Sunday = 0). */
+const FRIDAY = 5;
+
+/**
+ * The day an entry's spend counts on. A Charged or Pending line is money already spent: when the bank pull rolled it
+ * forward (`spentOn`, before its current date), it keeps counting on the day it was spent, so a Friday charge rolled
+ * to Monday stays in the week it was spent in. Everything else counts on its own date: a Planned line is a plan, not
+ * spending, and a Posted one is where the bank put it. A `spentOn` that isn't before the date (the line was moved
+ * earlier by hand since) is stale and ignored.
+ */
+export function spendDay(entry: EnvelopeEntry): IsoDate {
+	const spent = entry.status === "charged" || entry.status === "pending" ? entry.spentOn : undefined;
+	return spent !== undefined && compareDates(spent, entry.date) < 0 ? spent : entry.date;
+}
 
 /** The envelope's period holding `date`, or undefined when a custom envelope doesn't cover it. */
 export function envelopePeriod(envelope: Envelope, date: IsoDate): EnvelopePeriod | undefined {
@@ -197,6 +240,26 @@ export function moveProblems(move: EnvelopeMove, envelopes: readonly Envelope[])
 	return problems;
 }
 
+/**
+ * The last day a closed envelope can still be reopened: the last day of the envelope week (Tuesday to Monday) its closing day
+ * falls in (MR-136). The day after, it is archived.
+ */
+export const reopenableThrough = (closedOn: IsoDate): IsoDate => envelopeWeek(closedOn).end;
+
+/**
+ * True when a closed custom envelope has been archived by the passing of its closing week (MR-136): its closing day's week has
+ * ended. An archived envelope is hidden from every list and picker; it stays in the history with its entries, and nothing is
+ * deleted. It is worked out from the closing day and the date, never stored, so no job has to run for it to be true. The
+ * standing weekly envelopes are never closed, so never archived.
+ */
+export function isArchived(envelope: Pick<Envelope, "closedOn" | "builtIn">, today: IsoDate): boolean {
+	return (
+		!envelope.builtIn &&
+		envelope.closedOn !== undefined &&
+		compareDates(reopenableThrough(envelope.closedOn), today) < 0
+	);
+}
+
 /** True when the envelope is open on `date` (closed from its `closedOn` day). */
 export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
 	return envelope.closedOn === undefined || compareDates(date, envelope.closedOn) < 0;
@@ -204,10 +267,11 @@ export function isOpenOn(envelope: Envelope, date: IsoDate): boolean {
 
 /**
  * An envelope's numbers for the period holding `date`. Entries count up to `today` (planned ones from their day;
- * pending ones count).
- * - Weekly: spent = the envelope's parts of charges (money out) dated in the week; refunds and money in are
+ * pending ones count), each on its {@link spendDay}: its own date, except that a Charged or Pending line the bank
+ * pull rolled forward counts on the day it was spent, even when it now sits after today.
+ * - Weekly: spent = the envelope's parts of charges (money out) whose day is in the week; refunds and money in are
  *   ignored.
- * - Custom: spent = its parts of charges minus refunds dated on or after its start, including late ones after its
+ * - Custom: spent = its parts of charges minus refunds on or after its start, including late ones after its
  *   end or after it closed (they stay in its history).
  *
  * Moved = net of this period's valid moves made by `today`. Left = budget − spent + moved.
@@ -230,27 +294,28 @@ export function envelopeSummary(
 }
 
 /**
- * Entries in date order (the same day keeps its order), for reading the ones in a date range without a full scan.
- * Only {@link entriesByDate} may make one: a hand-built list that isn't in date order gives wrong numbers.
+ * Entries in the order of the day each counts on ({@link spendDay}; the same day keeps its order), for reading the
+ * ones in a date range without a full scan. Only {@link entriesByDate} may make one: a hand-built list that isn't in
+ * that order gives wrong numbers.
  */
 export interface EntriesByDate {
 	readonly sorted: readonly EnvelopeEntry[];
 }
 
-/** Puts `entries` in date order once; throws on an amount that isn't whole cents, as {@link envelopeSummary} does. */
+/** Puts `entries` in spend-day order once; throws on an amount that isn't whole cents, as {@link envelopeSummary} does. */
 export function entriesByDate(entries: readonly EnvelopeEntry[]): EntriesByDate {
 	for (const entry of entries) assertCents(entry.amountCents, "amountCents");
-	return { sorted: entries.toSorted((a, b) => compareDates(a.date, b.date)) };
+	return { sorted: entries.toSorted((a, b) => compareDates(spendDay(a), spendDay(b))) };
 }
 
-/** The index of the first entry dated on or after `date` (the length when there is none). */
+/** The index of the first entry whose spend day is on or after `date` (the length when there is none). */
 function firstOnOrAfter(sorted: readonly EnvelopeEntry[], date: IsoDate): number {
 	let low = 0;
 	let high = sorted.length;
 	while (low < high) {
 		const mid = (low + high) >>> 1;
 		const found = sorted.at(mid);
-		if (found !== undefined && compareDates(found.date, date) < 0) low = mid + 1;
+		if (found !== undefined && compareDates(spendDay(found), date) < 0) low = mid + 1;
 		else high = mid;
 	}
 	return low;
@@ -258,7 +323,7 @@ function firstOnOrAfter(sorted: readonly EnvelopeEntry[], date: IsoDate): number
 
 /**
  * {@link envelopeSummary} over an index: the same numbers, reading only the entries that can count for the period
- * (from its start up to its end and `today`) instead of all of them.
+ * (by spend day, from its start up to its end and `today`) instead of all of them.
  */
 export function envelopeSummaryIn(
 	envelope: Envelope,
@@ -287,10 +352,12 @@ function summarise(
 	envelopes: readonly Envelope[],
 ): EnvelopeSummary {
 	const custom = envelope.cadence.kind === "custom";
+	if (custom && envelope.kind === "fund") return summariseFund(envelope, period, today, entries);
 	let spent = 0;
 	for (const entry of entries) {
-		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
-		const inRange = custom ? compareDates(period.start, entry.date) <= 0 : within(entry.date, period);
+		const day = spendDay(entry);
+		if (compareDates(day, today) > 0 || entry.amountCents === 0) continue;
+		const inRange = custom ? compareDates(period.start, day) <= 0 : within(day, period);
 		if (!inRange || (!custom && entry.amountCents > 0)) continue;
 		const sign = entry.amountCents < 0 ? 1 : -1;
 		for (const part of entry.parts) {
@@ -319,6 +386,47 @@ function summarise(
 	};
 }
 
+/**
+ * A fund's numbers (MR-135): the tally is money in, less what was spent, less what was returned. Money in is any entry that
+ * brings money into the household with a part for the fund (a deposit typed by hand, or a refund of something the fund paid
+ * for); money out with a part is spent, or returned when it is marked as a return. Entries count from the fund's first day up
+ * to `today`, late ones included. A reimbursement from savings is a money movement with no envelope, so it never reaches the
+ * fund: it is internal and leaves the tally as it is. The fund draws nothing from cash flow by itself: the cash is in the
+ * account, and the forecast holds back what the fund still has (MR-054).
+ */
+function summariseFund(
+	envelope: Envelope,
+	period: EnvelopePeriod,
+	today: IsoDate,
+	entries: readonly EnvelopeEntry[],
+): EnvelopeSummary {
+	let putIn = 0;
+	let spent = 0;
+	let returned = 0;
+	for (const entry of entries) {
+		if (compareDates(entry.date, today) > 0 || entry.amountCents === 0) continue;
+		if (compareDates(period.start, entry.date) > 0) continue;
+		for (const part of entry.parts) {
+			assertCents(part.cents, "part cents");
+			if (part.envelopeId !== envelope.id) continue;
+			if (entry.amountCents > 0) putIn += part.cents;
+			else if (entry.fundReturn === true) returned += part.cents;
+			else spent += part.cents;
+		}
+	}
+	const left = putIn - spent - returned;
+	return {
+		envelopeId: envelope.id,
+		period,
+		budget: putIn,
+		spent: spent + returned,
+		moved: 0,
+		left,
+		over: left < 0,
+		fund: { putIn, spent, returned },
+	};
+}
+
 /** The last day a weekly period's reserve is open: the first Wednesday after the period ends. */
 export function reserveOpenThrough(period: EnvelopePeriod): IsoDate {
 	const after = addDays(period.end, 1);
@@ -326,9 +434,10 @@ export function reserveOpenThrough(period: EnvelopePeriod): IsoDate {
 }
 
 /**
- * The envelope reserve the forecast holds back for a period, on the period's first day: the full amount before it
- * starts; what's left (0 when over) while it's open; 0 once it's closed. A weekly period stays open through the
- * first Wednesday after it ends; a custom one until the envelope is closed.
+ * The envelope reserve for a period: the full amount before it starts; what's left (0 when over) while it's open;
+ * 0 once it's closed. A weekly period stays open through the first Wednesday after it ends; a custom one until the
+ * envelope is closed. This is the amount; {@link reserveHoldDay} is the day the forecast holds it on, and the
+ * Open total reads it as is.
  */
 export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, today: IsoDate): number {
 	if (!isOpenOn(envelope, today) || summary.budget === undefined) return 0;
@@ -339,12 +448,34 @@ export function envelopeReserve(envelope: Envelope, summary: EnvelopeSummary, to
 }
 
 /**
- * True when an open custom envelope should close by itself: nothing left. Reopening one at 0 left closes it again
- * unless its total is raised.
+ * The day the forecast holds a period's reserve on, or undefined when it holds nothing.
+ * - A weekly period's money sits on the period's first Friday (the Sheet's "Recurring ENVELOPE" placeholders do), or
+ *   on its last day when no Friday falls inside it. When that day is before `today` there is nothing to hold: the
+ *   week's money is spent or gone, and what is left of it is no longer the forecast's to hold.
+ * - A custom or fund envelope sits on its start day, or on today once that has passed.
+ */
+export function reserveHoldDay(
+	envelope: Envelope,
+	period: EnvelopePeriod,
+	today: IsoDate,
+): IsoDate | undefined {
+	if (envelope.cadence.kind === "custom") return compareDates(period.start, today) < 0 ? today : period.start;
+	const friday = addDays(period.start, (FRIDAY - weekday(period.start) + 7) % 7);
+	// The clamp to the period's end is for a period no Friday falls in; every real weekly period (seven days, or the
+	// eight-day bridge) holds one, so it is a guard for hand-made periods, never reached from the calendar.
+	const day = compareDates(friday, period.end) > 0 ? period.end : friday;
+	return compareDates(day, today) < 0 ? undefined : day;
+}
+
+/**
+ * True when an open custom budget envelope should close by itself: nothing left. Reopening one at 0 left closes it again
+ * unless its total is raised. A fund never closes by itself: at 0 it only means nothing has come in yet, or it is all spent,
+ * and more can still be put in (MR-135).
  */
 export function shouldAutoClose(envelope: Envelope, summary: EnvelopeSummary): boolean {
 	return (
 		envelope.cadence.kind === "custom" &&
+		envelope.kind !== "fund" &&
 		!envelope.builtIn &&
 		envelope.closedOn === undefined &&
 		summary.left !== undefined &&

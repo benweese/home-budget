@@ -50,6 +50,7 @@ export default defineConfig({
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "The Recurring items page", link: "/recurring-page" },
+					{ text: "The Envelopes page", link: "/envelopes-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 				],

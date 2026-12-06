@@ -76,8 +76,8 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   A bank-sourced entry's Amount is read-only (the bank sets it). Income has no envelope, with the reason beside it.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
-- **Locked (Posted and confirmed by the bank):** read-only, with the reason and who can unlock it. **Private** is always
-  open, with its own Save. The note stays open only when the entry needed one (a bare Venmo), and stays open after it is
+- **Locked (Posted and confirmed by the bank):** read-only, with the reason (nothing in the app unlocks it yet; the banner says so). **Private** is always
+  open, with its own Save. The note stays open only when the entry needed one (a bare Venmo) or has no name, and stays open after it is
   filled in, in case you got it wrong.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with

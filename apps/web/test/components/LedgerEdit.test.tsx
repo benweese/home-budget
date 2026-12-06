@@ -126,7 +126,7 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 	expect(text).toContain("Posted, locked");
 	expect(text).toContain("Locked.");
 	expect(text).toContain("The note stays open because it needed one, in case you get it wrong.");
-	expect(text).toContain("Only Sample 1 can unlock it.");
+	expect(text).toContain("Nothing in the app unlocks it yet.");
 	expect(page.getByRole("textbox", { name: "Amount" }).elements().length).toBe(0);
 	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toHaveValue("Venmo");
 	expect(text).toContain('Add a few words about what it was, like "Venmo - dinner".');

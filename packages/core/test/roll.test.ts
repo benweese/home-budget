@@ -235,7 +235,99 @@ describe("rollPlan: pending", () => {
 			"2026-12-08",
 		);
 		expect(moves(r)).toEqual([["e1", "2026-12-08", "pending"]]);
+	});
+
+	it("keeps the day it was spent while it rolls as pending: the first move records it, a later run keeps it", () => {
+		const first = roll(
+			[postedOn("2026-12-07"), bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-06", -500, "Coffee")],
+			"2026-12-08",
+		);
+		expect(moves(first)).toEqual([["e1", "2026-12-08", "pending"]]);
+		expect(first.nextState).toEqual(new Map([["e1", { origin: "2026-12-06" }]]));
+		// Next run: the line now sits on Dec 8 and is still pending; its origin stays the day it was spent.
+		const later = roll(
+			[postedOn("2026-12-08"), bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-08", -500, "Coffee", { status: "pending" })],
+			"2026-12-09",
+			first.nextState,
+		);
+		expect(moves(later)).toEqual([["e1", "2026-12-09", "pending"]]);
+		expect(later.nextState).toEqual(new Map([["e1", { origin: "2026-12-06" }]]));
+		expect(later.didntPost).toEqual([]);
+	});
+
+	it("keeps an origin from rolling as unmatched when the line then shows as pending, though it doesn't move", () => {
+		const state = new Map([["e1", { origin: d("2026-12-04") }]]);
+		const r = roll(
+			[postedOn("2026-12-07"), bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-08", -500, "Coffee")],
+			"2026-12-08",
+			state,
+		);
+		expect(r.moves).toEqual([]);
+		expect(r.nextState).toEqual(new Map([["e1", { origin: "2026-12-04" }]]));
+		expect(r.didntPost).toEqual([]);
+	});
+
+	it("a pending match that doesn't move and has no origin records none", () => {
+		const r = roll(
+			[postedOn("2026-12-07"), bank("b1", -500, "Coffee")],
+			[entry("e1", "2026-12-08", -500, "Coffee")],
+			"2026-12-08",
+		);
 		expect(r.nextState).toEqual(new Map());
+	});
+
+	it("clears an old vanish when the line is matched pending again, but keeps its origin", () => {
+		const state = new Map([["e1", { origin: d("2026-12-04"), vanishedOn: d("2026-12-06") }]]);
+		const r = roll(
+			[postedOn("2026-12-07"), bank("b2", -500, "Coffee")],
+			[entry("e1", "2026-12-08", -500, "Coffee")],
+			"2026-12-08",
+			state,
+		);
+		expect(r.nextState).toEqual(new Map([["e1", { origin: "2026-12-04" }]]));
+	});
+
+	it("drops the origin when the line matches a posted item, or is Posted", () => {
+		const state = new Map([
+			["e1", { origin: d("2026-12-04") }],
+			["e2", { origin: d("2026-12-04") }],
+		]);
+		const r = roll(
+			[postedOn("2026-12-08"), bank("b1", -500, "Coffee", "2026-12-08"), bank("b2", -900, "Tea")],
+			[
+				entry("e1", "2026-12-08", -500, "Coffee", { status: "pending" }),
+				entry("e2", "2026-12-08", -900, "Tea", { status: "posted" }),
+			],
+			"2026-12-09",
+			state,
+		);
+		expect(r.nextState).toEqual(new Map());
+	});
+
+	it("drops the origin when the bank posted a different amount than the entry's", () => {
+		const r = roll(
+			[postedOn("2026-12-08"), bank("b1", -3_180, "Ravens Roost", "2026-12-08")],
+			[entry("e1", "2026-12-08", -2_650, "Ravens Roost")],
+			"2026-12-09",
+			new Map([["e1", { origin: d("2026-12-04") }]]),
+		);
+		expect(r.nextState).toEqual(new Map());
+	});
+
+	it("a split with one posted part and one pending part keeps the origin", () => {
+		const r = roll(
+			[
+				postedOn("2026-12-07"),
+				bank("s1", 200_000, "NIGHTSHADE DIVIDEND", "2026-12-07"),
+				bank("s2", 100_000, "NIGHTSHADE DIVIDEND"),
+			],
+			[entry("e1", "2026-12-06", 300_000, "dividends")],
+			"2026-12-08",
+		);
+		expect(r.nextState).toEqual(new Map([["e1", { origin: "2026-12-06" }]]));
 	});
 
 	it("moves an amount-differs entry with a pending item the same way", () => {

@@ -1,0 +1,353 @@
+/**
+ * The mock of the Envelopes page's data (dev, the demo and tests only: nothing here is real, and nothing is stored anywhere but
+ * memory). It answers what the Worker answers, with the same core checks on its own rows: a save is checked again by
+ * `envelopeFormCheck` (a form that isn't good comes back `refused` with core's words), an envelope that isn't there is `gone`,
+ * another person's private one or a weekly one is `blocked`, a save made from an older version is `stale`, and a close keeps the row
+ * (it sets the closed day; nothing is deleted). The same request id answers the same and writes once; the same id for something
+ * else rejects with a 409. An open custom budget envelope with nothing left closes by itself after each write, as the Worker does
+ * (a fund never does). A closed envelope whose closing week has passed is archived: the page doesn't list it and every write
+ * for it answers `blocked` in plain words (MR-136). A fund takes money in and a check back (MR-135): the same checks as the Worker.
+ * The household starts as `?envelopes=list|empty` says; both people use the page.
+ */
+
+import {
+	amountText,
+	dateInZone,
+	envelopeFormCheck,
+	fundMoneyCheck,
+	hiddenEnvelopeWords,
+	isArchived,
+	isEnvelopeLocked,
+	reopenCheck,
+	type EnvelopeFacts,
+	type EnvelopeRecord,
+	type EnvelopesSnapshot,
+	type TakenTag,
+} from "@home-budget/core";
+import {
+	ENVELOPE_ARCHIVED_WORDS,
+	ENVELOPE_GONE_WORDS,
+	ENVELOPE_STALE_WORDS,
+	FUND_ONLY_WORDS,
+	type EnvelopeChangeBody,
+	type EnvelopeChangeResult,
+	type EnvelopeSaveBody,
+	type EnvelopeSaveResult,
+	type FundMoneyBody,
+	type FundMoneyResult,
+} from "@home-budget/core/wire";
+import { WEEKLY_LOCKED } from "@home-budget/core";
+import {
+	envelopeFacts,
+	envelopeReservedWords,
+	envelopesSnapshotFromFacts,
+	people,
+	settings,
+	shiftDay,
+	type EnvelopesScenario,
+} from "@home-budget/mocks";
+import { DataSourceError } from "./data-source.ts";
+
+export interface MockEnvelopeEditor {
+	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
+	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
+	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/** What the Worker would write in the audit log, in order: who did what to which envelope (never what it held). */
+	envelopeAudit(): readonly string[];
+}
+
+/** A call that throws (a reused request id) rejects instead, as a call to the Worker does. */
+const attempt = <T>(run: () => Promise<T>): Promise<T> => {
+	try {
+		return run();
+	} catch (error) {
+		return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+	}
+};
+
+const USED = "That request id was already used for something else. Make a new request.";
+
+export function createMockEnvelopeEditor(options: {
+	readonly personId: string;
+	readonly start: EnvelopesScenario | undefined;
+	readonly clock: Date;
+	/** Whole days the public demo follows today by (0 for a scenario). */
+	readonly days: number;
+	/** The mock's own failure switch (the `error` scenario rejects everything). */
+	readonly fail: () => Promise<never> | undefined;
+}): MockEnvelopeEditor {
+	const { personId, fail } = options;
+	const today = dateInZone(options.clock, settings.timeZone);
+	let facts: readonly EnvelopeFacts[] = envelopeFacts(options.start ?? "list").map((f) => ({
+		...f,
+		...(f.start === undefined ? {} : { start: shiftDay(f.start, options.days) }),
+		...(f.end === undefined ? {} : { end: shiftDay(f.end, options.days) }),
+		...(f.closedOn === undefined ? {} : { closedOn: shiftDay(f.closedOn, options.days) }),
+	}));
+	const audit: string[] = [];
+	const seenSaves = new Map<string, { readonly request: string; readonly result: EnvelopeSaveResult }>();
+	const seenChanges = new Map<string, { readonly request: string; readonly result: EnvelopeChangeResult }>();
+	const seenMoney = new Map<string, FundMoneyResult>();
+	const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? id;
+
+	const snapshot = (): EnvelopesSnapshot => envelopesSnapshotFromFacts(personId, facts, today);
+	const allTaken = (): TakenTag[] => [
+		...facts.map((f) => ({ tag: f.tag, ...(f.private && f.createdBy !== personId ? {} : { by: f.name }) })),
+		...envelopeReservedWords().filter((w) => !facts.some((f) => f.tag === w.tag)),
+	];
+	const replace = (id: string, next: (f: EnvelopeFacts) => EnvelopeFacts): void => {
+		facts = facts.map((f) => (f.id === id ? { ...next(f), version: f.version + 1 } : f));
+	};
+	/** Closes each open custom envelope with nothing left, by itself. */
+	const closeUsedUp = (): void => {
+		for (const f of facts) {
+			if (
+				f.cadence === "custom" &&
+				f.kind === "budget" &&
+				!f.builtIn &&
+				f.closedOn === undefined &&
+				f.leftCents !== null &&
+				f.leftCents <= 0
+			) {
+				replace(f.id, (g) => ({ ...g, closedOn: today }));
+				audit.push(`system: close ${f.id}`);
+			}
+		}
+	};
+
+	/**
+	 * The numbers an envelope shows after a save: a budget's total and what is left of it; a fund's tally from what was put in,
+	 * spent and given back (its Total is only what is expected). The Worker reads them back from the entries.
+	 */
+	const numbersOf = (
+		kind: EnvelopeFacts["kind"],
+		cents: number,
+		before: EnvelopeFacts | undefined,
+	): Pick<EnvelopeFacts, "amountCents" | "spentCents" | "leftCents" | "fund"> => {
+		const spent = before?.spentCents ?? 0;
+		if (kind === "budget") {
+			return { amountCents: cents, spentCents: spent, leftCents: cents - spent, fund: undefined };
+		}
+		const fund = {
+			putInCents: before?.fund?.putInCents ?? 0,
+			spentCents: before?.fund?.spentCents ?? spent,
+			returnedCents: before?.fund?.returnedCents ?? 0,
+			expectedCents: cents,
+		};
+		return {
+			amountCents: fund.putInCents,
+			spentCents: fund.spentCents + fund.returnedCents,
+			leftCents: fund.putInCents - fund.spentCents - fund.returnedCents,
+			fund,
+		};
+	};
+
+	/** The envelope a request names, as this person may change it. */
+	const target = (
+		id: string,
+		version: number | undefined,
+	):
+		| { readonly kind: "ok"; readonly record: EnvelopeRecord }
+		| { readonly kind: "gone" | "stale" | "blocked"; readonly message: string } => {
+		const raw = facts.find((f) => f.id === id);
+		if (raw === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+		if (raw.private && raw.createdBy !== personId)
+			return { kind: "blocked", message: hiddenEnvelopeWords(nameOf(raw.createdBy)) };
+		if (
+			isArchived(
+				{ builtIn: raw.builtIn, ...(raw.closedOn === undefined ? {} : { closedOn: raw.closedOn }) },
+				today,
+			)
+		)
+			return { kind: "blocked", message: ENVELOPE_ARCHIVED_WORDS };
+		const record = snapshot().envelopes.find((e) => e.id === id);
+		if (record === undefined) return { kind: "gone", message: ENVELOPE_GONE_WORDS };
+		if (isEnvelopeLocked(record)) return { kind: "blocked", message: WEEKLY_LOCKED };
+		if (version !== undefined && raw.version !== version)
+			return { kind: "stale", message: ENVELOPE_STALE_WORDS };
+		return { kind: "ok", record };
+	};
+
+	/** The answer a request id got before, for the same request; the same id for another request is a 409. */
+	const replay = <T>(
+		seen: ReadonlyMap<string, { readonly request: string; readonly result: T }>,
+		other: ReadonlyMap<string, unknown>,
+		requestId: string,
+		request: string,
+	): T | undefined => {
+		// One id belongs to one press, whichever kind of write it was (the Worker keeps them in one audit log).
+		if (other.has(requestId)) throw new DataSourceError(USED, { status: 409 });
+		const first = seen.get(requestId);
+		if (first === undefined) return undefined;
+		if (first.request !== request) throw new DataSourceError(USED, { status: 409 });
+		return first.result;
+	};
+
+	return {
+		envelopesEditorSnapshot: () => fail() ?? Promise.resolve(snapshot()),
+
+		saveEnvelope: (body) =>
+			attempt(() => {
+				const blocked = fail();
+				if (blocked !== undefined) return blocked;
+				const request = JSON.stringify([
+					body.id ?? null,
+					body.version ?? null,
+					body.name,
+					body.tag,
+					body.kind,
+					body.start,
+					body.end,
+					body.cents,
+					body.private,
+				]);
+				const again = replay(seenSaves, seenChanges, body.requestId, request);
+				if (again !== undefined) return Promise.resolve(again);
+				let current: EnvelopeRecord | undefined;
+				if (body.id !== undefined) {
+					const found = target(body.id, body.version ?? 0);
+					if (found.kind !== "ok") return Promise.resolve({ kind: found.kind, message: found.message });
+					current = found.record;
+				}
+				const checked = envelopeFormCheck(
+					{ today, taken: allTaken(), ...(current === undefined ? {} : { current }) },
+					{
+						...(body.id === undefined ? {} : { id: body.id }),
+						name: body.name,
+						tag: body.tag,
+						kind: body.kind,
+						start: body.start,
+						end: body.end,
+						amountText: amountText(body.cents),
+						private: body.private,
+					},
+				);
+				if (!checked.ok)
+					return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+				const r = checked.request;
+				let id: string;
+				if (current === undefined) {
+					id = `env-req-${body.requestId}`;
+					facts = [
+						...facts,
+						{
+							id,
+							name: r.name,
+							tag: r.tag,
+							kind: r.kind,
+							cadence: "custom",
+							start: r.start,
+							end: r.end,
+							...numbersOf(r.kind, r.cents, undefined),
+							private: r.private,
+							createdBy: personId,
+							builtIn: false,
+							version: 1,
+						},
+					];
+					audit.push(`${personId}: create ${id}`);
+				} else {
+					id = current.id;
+					replace(id, (f) => ({
+						...f,
+						name: r.name,
+						kind: r.kind,
+						start: r.start,
+						end: r.end,
+						...numbersOf(r.kind, r.cents, f),
+						private: r.private,
+					}));
+					audit.push(`${personId}: update ${id}`);
+				}
+				closeUsedUp();
+				const result: EnvelopeSaveResult = { kind: "saved", id };
+				seenSaves.set(body.requestId, { request, result });
+				return Promise.resolve(result);
+			}),
+
+		fundMoney: (id, body) =>
+			attempt(() => {
+				const blocked = fail();
+				if (blocked !== undefined) return blocked;
+				const first = seenMoney.get(body.requestId);
+				if (first !== undefined) return Promise.resolve(first);
+				const found = target(id, undefined);
+				if (found.kind !== "ok")
+					return Promise.resolve({
+						kind: found.kind === "gone" ? "gone" : "blocked",
+						message: found.message,
+					});
+				const raw = facts.find((f) => f.id === id);
+				if (raw?.fund === undefined || raw.start === undefined)
+					return Promise.resolve({ kind: "blocked", message: FUND_ONLY_WORDS });
+				const checked = fundMoneyCheck(
+					body.kind,
+					{ today, start: raw.start, tallyCents: raw.leftCents ?? 0 },
+					{ amountText: amountText(body.cents), day: body.day, note: body.note },
+				);
+				if (!checked.ok)
+					return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+				const { fund } = raw;
+				const deposit = body.kind === "deposit";
+				const next = deposit
+					? { ...fund, putInCents: fund.putInCents + body.cents }
+					: { ...fund, returnedCents: fund.returnedCents + body.cents };
+				// The version counts the envelope's own history; an entry added to it doesn't move it (as in the Worker).
+				facts = facts.map((f) =>
+					f.id === id
+						? {
+								...f,
+								fund: next,
+								amountCents: next.putInCents,
+								spentCents: next.spentCents + next.returnedCents,
+								leftCents: next.putInCents - next.spentCents - next.returnedCents,
+							}
+						: f,
+				);
+				audit.push(`${personId}: ${deposit ? "deposit" : "check back"} ${id}`);
+				const result: FundMoneyResult = { kind: "recorded", entryId: `fund-${body.requestId}` };
+				seenMoney.set(body.requestId, result);
+				return Promise.resolve(result);
+			}),
+
+		closeEnvelope: (id, body) => attempt(() => change("close", id, body)),
+		reopenEnvelope: (id, body) => attempt(() => change("reopen", id, body)),
+		envelopeAudit: () => audit,
+	};
+
+	function change(
+		action: "close" | "reopen",
+		id: string,
+		body: EnvelopeChangeBody,
+	): Promise<EnvelopeChangeResult> {
+		const blocked = fail();
+		if (blocked !== undefined) return blocked;
+		const request = `${action}|${id}|${String(body.version)}`;
+		const again = replay(seenChanges, seenSaves, body.requestId, request);
+		if (again !== undefined) return Promise.resolve(again);
+		const found = target(id, body.version);
+		if (found.kind !== "ok") return Promise.resolve({ kind: found.kind, message: found.message });
+		if (action === "close") {
+			if (found.record.closedOn !== null) {
+				return Promise.resolve({
+					kind: "blocked",
+					message: "It is already closed. The list has been read again.",
+				});
+			}
+			replace(id, (f) => ({ ...f, closedOn: today }));
+		} else {
+			const allowed = reopenCheck(found.record, today);
+			if (!allowed.ok) return Promise.resolve({ kind: "blocked", message: allowed.message });
+			replace(id, (f) => {
+				return { ...f, closedOn: undefined };
+			});
+		}
+		audit.push(`${personId}: ${action} ${id}`);
+		closeUsedUp();
+		const result: EnvelopeChangeResult = { kind: action === "close" ? "closed" : "reopened" };
+		seenChanges.set(body.requestId, { request, result });
+		return Promise.resolve(result);
+	}
+}

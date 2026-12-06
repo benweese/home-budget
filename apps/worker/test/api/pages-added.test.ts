@@ -247,7 +247,7 @@ describe("the snapshot's added facts", () => {
 	test("the list is an array even when nothing was added lately, and the seed's typed entries are in it", async () => {
 		expect(await factsOf("gomez", eraOf(40))).toEqual([]);
 		const seededFacts = await factsOf("gomez", eraOf(0));
-		expect(seededFacts.map((f) => f.entryId).sort()).toEqual(["entry-002", "entry-004"]);
+		expect(seededFacts.map((f) => f.entryId).sort()).toEqual(["entry-002", "entry-004", "entry-007"]);
 	});
 
 	test("recentlyAdded reads it: the person who added it may undo, the admin may, another Member may not", async () => {

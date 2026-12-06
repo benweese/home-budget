@@ -112,6 +112,7 @@ import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
+import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
 /** What a write left in the store, for tests to look at. */
@@ -137,6 +138,8 @@ export interface MockDataSource extends DataSource {
 	archivedAliases: MockAliases["archivedAliases"];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
 	archivedRecurring: MockRecurring["archivedRecurring"];
+	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
+	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	/**
 	 * What the Worker would write in the audit log for each Lynx Ledger edit, Private change, remove and Undo, in order: the
 	 * kind of change and nothing about what it held (core's `LEDGER_AUDIT_NOTES`).
@@ -865,6 +868,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
 		...createMockRecurring(role, options.recurring, () => (broken ? unreachable() : undefined)),
+		...createMockEnvelopeEditor({
+			personId,
+			start: options.envelopes,
+			clock,
+			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

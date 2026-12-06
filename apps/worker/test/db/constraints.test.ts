@@ -109,6 +109,27 @@ describe("entries", () => {
 		).toMatch(/CHECK|constraint/i);
 	});
 
+	test("a fund's check back is money out only, marked 1 or not at all", async () => {
+		for (const fundReturn of [0, 2, -1]) {
+			expect(await failure(() => insertEntry({ amountCents: -500, fundReturn })), String(fundReturn)).toMatch(
+				/CHECK|constraint/i,
+			);
+		}
+		// Money in can't be a check back, and neither can a zero amount.
+		expect(await failure(() => insertEntry({ amountCents: 500, fundReturn: 1 }))).toMatch(
+			/CHECK|constraint/i,
+		);
+		expect(await failure(() => insertEntry({ amountCents: 0, fundReturn: 1 }))).toMatch(/CHECK|constraint/i);
+		const row = entry({ amountCents: -500, fundReturn: 1 });
+		await db.insert(t.entries).values(row);
+		expect(
+			(await db.select().from(t.entries).where(eq(t.entries.id, row.id))).map((r) => r.fundReturn),
+		).toEqual([1]);
+		expect(
+			await failure(() => sqlRun(`UPDATE entries SET amount_cents = 500 WHERE id = '${row.id}'`)),
+		).toMatch(/CHECK|constraint/i);
+	});
+
 	test("refuse timestamps that aren't ISO UTC, in each timestamp column", async () => {
 		for (const stamp of [
 			"2026-12-04 09:00:00",

@@ -9,10 +9,13 @@ import {
 	envelopeReserve,
 	envelopeSummary,
 	envelopeSummaryIn,
+	isArchived,
 	isOpenOn,
 	moveProblems,
 	parseIsoDate,
 	pullCandidates,
+	reopenableThrough,
+	reserveHoldDay,
 	reserveOpenThrough,
 	resolveSplit,
 	shouldAutoClose,
@@ -230,6 +233,142 @@ describe("envelopeSummary", () => {
 	it("has no budget or left when no amount is in force", () => {
 		const s = envelopeSummary(snacks, d("2026-11-20"), d("2026-11-20"), [], [], all);
 		expect(s).toMatchObject({ budget: undefined, left: undefined, over: false });
+	});
+});
+
+describe("a Charged or Pending line that rolled forward", () => {
+	// Spent on Fri Dec 4 (the original day); the bank pull rolled it to Mon Dec 7. Week: Tue Dec 1 - Mon Dec 7.
+	const rolled = (
+		status: EnvelopeEntry["status"],
+		date: string,
+		spentOn: string | undefined,
+		cents = 4_000,
+		envelopeId = "snacks",
+	): EnvelopeEntry => ({
+		...charge(date, cents, envelopeId),
+		...(status === undefined ? {} : { status }),
+		...(spentOn === undefined ? {} : { spentOn: d(spentOn) }),
+	});
+	const spent = (entry: EnvelopeEntry, week: string, today: string, envelope = snacks): number | undefined =>
+		envelopeSummary(envelope, d(week), d(today), [entry], [], all)?.spent;
+
+	it("counts a Charged line in the week of its original day on the Saturday, though its date is Monday", () => {
+		const entry = rolled("charged", "2026-12-07", "2026-12-04", 17_000);
+		expect(envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), [entry], [], all)).toMatchObject({
+			spent: 17_000,
+			left: -2_000,
+			over: true,
+		});
+		// Without the original day (or with it unknown) the line is after today and counts for nothing yet.
+		expect(spent(rolled("charged", "2026-12-07", undefined, 17_000), "2026-12-05", "2026-12-05")).toBe(0);
+	});
+
+	it("counts a Pending line that crossed the week boundary in its original week, not the one it sits in", () => {
+		const entry = rolled("pending", "2026-12-08", "2026-12-07"); // Mon Dec 7 -> Tue Dec 8
+		expect(spent(entry, "2026-12-05", "2026-12-09")).toBe(4_000);
+		expect(spent(entry, "2026-12-09", "2026-12-09")).toBe(0);
+		// Today is still in the original week: counted there although the line sits after today.
+		expect(spent(entry, "2026-12-05", "2026-12-07")).toBe(4_000);
+	});
+
+	it("keeps counting it in the original week when its date has caught up with today", () => {
+		const entry = rolled("charged", "2026-12-08", "2026-12-04");
+		expect(spent(entry, "2026-12-05", "2026-12-08")).toBe(4_000);
+		expect(spent(entry, "2026-12-08", "2026-12-08")).toBe(0);
+	});
+
+	it("counts nothing before the original day itself has come", () => {
+		const entry = rolled("charged", "2026-12-10", "2026-12-08");
+		expect(spent(entry, "2026-12-08", "2026-12-05")).toBe(0);
+		expect(spent(entry, "2026-12-08", "2026-12-08")).toBe(4_000);
+	});
+
+	it("never moves a Planned line: it counts on its own day, up to today only", () => {
+		const entry = rolled("planned", "2026-12-07", "2026-12-04");
+		expect(spent(entry, "2026-12-05", "2026-12-05")).toBe(0);
+		expect(spent(entry, "2026-12-05", "2026-12-07")).toBe(4_000);
+		const early = rolled("planned", "2026-12-03", "2026-12-01");
+		expect(spent(early, "2026-12-05", "2026-12-05")).toBe(4_000);
+		// A Planned line in the next week counts there, from its own date, not in the original week.
+		const crossing = rolled("planned", "2026-12-08", "2026-12-07");
+		expect(spent(crossing, "2026-12-05", "2026-12-09")).toBe(0);
+		expect(spent(crossing, "2026-12-09", "2026-12-09")).toBe(4_000);
+	});
+
+	it("never moves a Posted line, or one with no status", () => {
+		const posted = rolled("posted", "2026-12-08", "2026-12-04");
+		expect(spent(posted, "2026-12-05", "2026-12-09")).toBe(0);
+		expect(spent(posted, "2026-12-09", "2026-12-09")).toBe(4_000);
+		const bare = rolled(undefined, "2026-12-08", "2026-12-04");
+		expect(spent(bare, "2026-12-05", "2026-12-09")).toBe(0);
+		expect(spent(bare, "2026-12-09", "2026-12-09")).toBe(4_000);
+	});
+
+	it("falls back to the line's own date when the original day isn't before it", () => {
+		// Moved earlier by hand after it rolled: the stale original day is ignored.
+		const earlier = rolled("charged", "2026-12-03", "2026-12-04");
+		expect(spent(earlier, "2026-12-01", "2026-12-03")).toBe(4_000);
+		const same = rolled("charged", "2026-12-04", "2026-12-04");
+		expect(spent(same, "2026-12-01", "2026-12-04")).toBe(4_000);
+		expect(spent(rolled("charged", "2026-12-03", undefined), "2026-12-01", "2026-12-03")).toBe(4_000);
+	});
+
+	it("counts each split part, and a refund, by the original day too", () => {
+		const split: EnvelopeEntry = {
+			date: d("2026-12-07"),
+			spentOn: d("2026-12-04"),
+			status: "charged",
+			amountCents: -5_000,
+			parts: [
+				{ envelopeId: "snacks", cents: 3_000 },
+				{ envelopeId: "games", cents: 2_000 },
+			],
+		};
+		expect(envelopeSummary(games, d("2026-12-05"), d("2026-12-05"), [split], [], all)?.spent).toBe(2_000);
+		expect(envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), [split], [], all)?.spent).toBe(3_000);
+		const refund: EnvelopeEntry = { ...split, amountCents: 5_000 };
+		// Weekly envelopes ignore refunds, rolled or not.
+		expect(envelopeSummary(snacks, d("2026-12-05"), d("2026-12-05"), [refund], [], all)?.spent).toBe(0);
+	});
+
+	it("reads a custom envelope by the original day: before its start is not its charge", () => {
+		const late = rolled("charged", "2026-12-02", "2026-11-30", 4_000, "party");
+		expect(spent(late, "2026-12-01", "2026-12-02", party)).toBe(0);
+		const inside = rolled("charged", "2026-12-22", "2026-12-19", 4_000, "party");
+		expect(spent(inside, "2026-12-01", "2026-12-21", party)).toBe(4_000);
+		const unknown = rolled("charged", "2026-12-22", undefined, 4_000, "party");
+		expect(spent(unknown, "2026-12-01", "2026-12-21", party)).toBe(0);
+	});
+
+	it("is the same through the index, whatever the day, week and today", () => {
+		const entries = [
+			rolled("charged", "2026-12-07", "2026-12-04"),
+			rolled("pending", "2026-12-08", "2026-12-07", 1_000),
+			rolled("planned", "2026-12-09", "2026-12-04", 700),
+			rolled("charged", "2026-12-16", "2026-12-01", 300),
+			rolled("charged", "2026-12-03", "2026-12-04", 90),
+			charge("2026-12-06", 20, "snacks"),
+		];
+		const index = entriesByDate(entries);
+		for (const date of ["2026-11-30", "2026-12-01", "2026-12-05", "2026-12-08", "2026-12-15"].map(d)) {
+			for (const today of ["2026-12-03", "2026-12-05", "2026-12-07", "2026-12-08", "2026-12-20"].map(d)) {
+				expect(envelopeSummaryIn(snacks, date, today, index, [], all)).toEqual(
+					envelopeSummary(snacks, date, today, entries, [], all),
+				);
+			}
+		}
+		// A line dated past the week's end and past today is still found for the original week:
+		// 4,000 (rolled from Fri) + 300 (rolled from Tue Dec 1) + 90 (its own day, Dec 3).
+		expect(envelopeSummaryIn(snacks, d("2026-12-05"), d("2026-12-05"), index, [], all)?.spent).toBe(4_390);
+	});
+
+	it("orders the index by the day each line counts on", () => {
+		const entries = [
+			rolled("charged", "2026-12-09", "2026-12-02", 100),
+			rolled("charged", "2026-12-04", undefined, 200),
+			rolled("charged", "2026-12-03", "2026-12-04", 300), // original day not before its date: its date
+		];
+		expect(entriesByDate(entries).sorted.map((e) => e.parts.at(0)?.cents)).toEqual([100, 300, 200]);
 	});
 });
 
@@ -511,6 +650,39 @@ describe("envelopeReserve", () => {
 	});
 });
 
+describe("reserveHoldDay: where the forecast puts a period's money", () => {
+	const week = (start: string, end: string) => ({ start: d(start), end: d(end) });
+	const tue = week("2026-12-01", "2026-12-07");
+
+	it("is the first Friday of a Tuesday week (start + 3), a Monday week (start + 4) and the bridge week", () => {
+		expect(reserveHoldDay(snacks, tue, d("2026-11-25"))).toBe("2026-12-04");
+		expect(reserveHoldDay(snacks, week("2026-11-09", "2026-11-15"), d("2026-11-01"))).toBe("2026-11-13");
+		expect(reserveHoldDay(snacks, week("2026-11-16", "2026-11-23"), d("2026-11-01"))).toBe("2026-11-20");
+	});
+
+	it("is the Friday itself for a period that starts on one, and the last day when no Friday falls inside", () => {
+		expect(reserveHoldDay(snacks, week("2026-12-04", "2026-12-10"), d("2026-12-01"))).toBe("2026-12-04");
+		expect(reserveHoldDay(snacks, week("2026-12-05", "2026-12-06"), d("2026-12-01"))).toBe("2026-12-06");
+		expect(reserveHoldDay(snacks, week("2026-12-07", "2026-12-10"), d("2026-12-01"))).toBe("2026-12-10");
+		expect(reserveHoldDay(snacks, week("2026-12-05", "2026-12-11"), d("2026-12-01"))).toBe("2026-12-11");
+	});
+
+	it("is the Friday through the Friday itself, and nothing from the day after", () => {
+		expect(reserveHoldDay(snacks, tue, d("2026-12-03"))).toBe("2026-12-04");
+		expect(reserveHoldDay(snacks, tue, d("2026-12-04"))).toBe("2026-12-04");
+		expect(reserveHoldDay(snacks, tue, d("2026-12-05"))).toBeUndefined();
+		expect(reserveHoldDay(snacks, tue, d("2026-12-30"))).toBeUndefined();
+	});
+
+	it("leaves a custom envelope on its start day, or today once that has passed", () => {
+		const range = week("2026-12-01", "2026-12-20");
+		expect(reserveHoldDay(party, range, d("2026-11-20"))).toBe("2026-12-01");
+		expect(reserveHoldDay(party, range, d("2026-12-01"))).toBe("2026-12-01");
+		expect(reserveHoldDay(party, range, d("2026-12-05"))).toBe("2026-12-05");
+		expect(reserveHoldDay(party, range, d("2027-01-05"))).toBe("2027-01-05");
+	});
+});
+
 describe("closing, pulls, problems and privacy", () => {
 	it("auto-closes a custom envelope at 0 left, never a weekly one", () => {
 		const s = envelopeSummary(
@@ -596,5 +768,197 @@ describe("closing, pulls, problems and privacy", () => {
 		expect(envelopeNameFor(secret, "sam")).toBe("Block party");
 		expect(envelopeNameFor(secret, "pat")).toBeUndefined();
 		expect(envelopeNameFor(party, "pat")).toBe("Block party");
+	});
+});
+
+describe("a fund's tally (MR-135)", () => {
+	const fund: Envelope = {
+		...party,
+		id: "gift",
+		name: "Gift fund",
+		tag: "gift",
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 25_000 },
+	};
+	const money = (
+		date: string,
+		amountCents: number,
+		cents: number,
+		extra: Partial<EnvelopeEntry> = {},
+	): EnvelopeEntry => ({
+		date: d(date),
+		amountCents,
+		parts: [{ envelopeId: "gift", cents }],
+		...extra,
+	});
+	const today = d("2026-12-10");
+	const tally = (entries: readonly EnvelopeEntry[]) =>
+		envelopeSummary(
+			fund,
+			fund.cadence.kind === "custom" ? fund.cadence.start : today,
+			today,
+			entries,
+			[],
+			[fund],
+		);
+
+	it("is money in, less spent, less given back", () => {
+		const s = tally([
+			money("2026-12-02", 25_000, 25_000),
+			money("2026-12-05", -4_000, 4_000),
+			money("2026-12-06", -1_500, 1_500),
+			money("2026-12-09", -5_000, 5_000, { fundReturn: true }),
+		]);
+		expect(s).toMatchObject({
+			budget: 25_000,
+			spent: 10_500,
+			left: 14_500,
+			over: false,
+			moved: 0,
+			fund: { putIn: 25_000, spent: 5_500, returned: 5_000 },
+		});
+	});
+
+	it("counts money dated today, and a single cent put in", () => {
+		expect(tally([money("2026-12-10", 1, 1)])).toMatchObject({
+			budget: 1,
+			left: 1,
+			fund: { putIn: 1, spent: 0, returned: 0 },
+		});
+		expect(tally([money("2026-12-10", 25_000, 25_000), money("2026-12-10", -100, 100)])).toMatchObject({
+			left: 24_900,
+			fund: { putIn: 25_000, spent: 100, returned: 0 },
+		});
+		// Tomorrow's is not counted yet.
+		expect(tally([money("2026-12-11", 25_000, 25_000)])).toMatchObject({ budget: 0, left: 0 });
+	});
+
+	it("an empty fund holds nothing and is not over", () => {
+		expect(tally([])).toMatchObject({
+			budget: 0,
+			spent: 0,
+			left: 0,
+			over: false,
+			fund: { putIn: 0, spent: 0, returned: 0 },
+		});
+	});
+
+	it("is over when more went out than came in", () => {
+		expect(tally([money("2026-12-02", 1_000, 1_000), money("2026-12-03", -1_001, 1_001)])).toMatchObject({
+			left: -1,
+			over: true,
+		});
+	});
+
+	it("a refund of something the fund paid for is money in", () => {
+		expect(
+			tally([
+				money("2026-12-02", 5_000, 5_000),
+				money("2026-12-03", -2_000, 2_000),
+				money("2026-12-04", 2_000, 2_000),
+			]),
+		).toMatchObject({
+			left: 5_000,
+			fund: { putIn: 7_000, spent: 2_000, returned: 0 },
+		});
+	});
+
+	it("counts only its own part of an entry, and only from its first day up to today", () => {
+		const split: EnvelopeEntry = {
+			date: d("2026-12-04"),
+			amountCents: -3_000,
+			parts: [
+				{ envelopeId: "gift", cents: 1_000 },
+				{ envelopeId: "snacks", cents: 2_000 },
+			],
+		};
+		const s = tally([
+			money("2026-12-02", 10_000, 10_000),
+			split,
+			money("2026-11-30", 9_000, 9_000),
+			money("2026-12-11", 7_000, 7_000),
+			{ date: d("2026-12-05"), amountCents: 0, parts: [{ envelopeId: "gift", cents: 500 }] },
+		]);
+		expect(s).toMatchObject({ budget: 10_000, spent: 1_000, left: 9_000 });
+	});
+
+	it("an entry with no part for the fund, like a reimbursement from savings, leaves it alone", () => {
+		const pull: EnvelopeEntry = { date: d("2026-12-06"), amountCents: 6_000, parts: [] };
+		expect(tally([money("2026-12-02", 10_000, 10_000), pull])).toMatchObject({ left: 10_000 });
+	});
+
+	it("late spending after its last day still counts", () => {
+		const late = envelopeSummary(
+			fund,
+			d("2026-12-01"),
+			d("2027-02-10"),
+			[money("2027-02-05", -700, 700)],
+			[],
+			[fund],
+		);
+		expect(late).toMatchObject({ spent: 700, left: -700 });
+	});
+
+	it("holds back what it still holds in the forecast, 0 when over or closed", () => {
+		const s = tally([money("2026-12-02", 10_000, 10_000), money("2026-12-03", -4_000, 4_000)]);
+		if (s === undefined) throw new Error("no summary");
+		expect(envelopeReserve(fund, s, today)).toBe(6_000);
+		expect(envelopeReserve({ ...fund, closedOn: d("2026-12-09") }, s, today)).toBe(0);
+		const over = tally([money("2026-12-03", -4_000, 4_000)]);
+		if (over === undefined) throw new Error("no summary");
+		expect(envelopeReserve(fund, over, today)).toBe(0);
+	});
+
+	it("never closes by itself, even at 0", () => {
+		const s = tally([]);
+		if (s === undefined) throw new Error("no summary");
+		expect(shouldAutoClose(fund, s)).toBe(false);
+		expect(shouldAutoClose({ ...fund, kind: "budget" }, { ...s, left: 0 })).toBe(true);
+	});
+
+	it("the indexed read gives the same numbers", () => {
+		const entries = [
+			money("2026-12-02", 25_000, 25_000),
+			money("2026-12-09", -5_000, 5_000, { fundReturn: true }),
+		];
+		expect(envelopeSummaryIn(fund, d("2026-12-01"), today, entriesByDate(entries), [], [fund])).toEqual(
+			tally(entries),
+		);
+	});
+
+	it("a return mark on a budget envelope means nothing", () => {
+		const s = envelopeSummary(
+			party,
+			d("2026-12-01"),
+			today,
+			[charge("2026-12-02", 1_000, "party")].map((e) => ({ ...e, fundReturn: true as const })),
+			[],
+			all,
+		);
+		expect(s).toMatchObject({ spent: 1_000 });
+		expect(s?.fund).toBeUndefined();
+	});
+});
+
+describe("archiving a closed envelope when its closing week has passed (MR-136)", () => {
+	// Tue 2026-12-01 to Mon 2026-12-07 is one envelope week.
+	const closed = (closedOn: string, builtIn = false) => ({ closedOn: d(closedOn), builtIn });
+
+	it("can be reopened through the Monday that ends the week it closed in", () => {
+		expect(reopenableThrough(d("2026-12-01"))).toBe("2026-12-07");
+		expect(reopenableThrough(d("2026-12-07"))).toBe("2026-12-07");
+		expect(reopenableThrough(d("2026-12-08"))).toBe("2026-12-14");
+	});
+
+	it("is archived from the day after that Monday, not before", () => {
+		expect(isArchived(closed("2026-12-02"), d("2026-12-07"))).toBe(false);
+		expect(isArchived(closed("2026-12-02"), d("2026-12-08"))).toBe(true);
+		expect(isArchived(closed("2026-12-07"), d("2026-12-07"))).toBe(false);
+		expect(isArchived(closed("2026-12-07"), d("2026-12-08"))).toBe(true);
+	});
+
+	it("an open envelope and a built-in one are never archived", () => {
+		expect(isArchived({ builtIn: false }, d("2027-12-01"))).toBe(false);
+		expect(isArchived(closed("2026-01-06", true), d("2027-12-01"))).toBe(false);
 	});
 });

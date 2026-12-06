@@ -18,6 +18,10 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	envelopeChangeResultSchema,
+	envelopeSaveResultSchema,
+	envelopesSnapshotSchema,
+	fundMoneyResultSchema,
 	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
@@ -45,6 +49,12 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	ReconcileActionResult,
 	RecurringEndResult,
 	RecurringRemoveResult,
@@ -55,6 +65,7 @@ import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	AliasesSnapshot,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	IsoDate,
 	RecurringSnapshot,
@@ -204,6 +215,22 @@ function recurringSaveJson(body: RecurringSaveBody): Record<string, unknown> {
 			...(s.end === undefined ? {} : { end: s.end }),
 			shift: s.shift,
 		},
+	};
+}
+
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function envelopeSaveJson(body: EnvelopeSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.version === undefined ? {} : { version: body.version }),
+		name: body.name,
+		tag: body.tag,
+		kind: body.kind,
+		start: body.start,
+		end: body.end,
+		cents: body.cents,
+		private: body.private,
 	};
 }
 /** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
@@ -520,6 +547,54 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/remove`, { requestId, basis }),
 					recurringRemoveResultSchema,
+				),
+			),
+
+		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).
+		envelopesEditorSnapshot: (): Promise<EnvelopesSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/envelope-editor`), envelopesSnapshotSchema)),
+
+		saveEnvelope: (body: EnvelopeSaveBody): Promise<EnvelopeSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor`, envelopeSaveJson(body)),
+					envelopeSaveResultSchema,
+				),
+			),
+
+		closeEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/close`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/reopen`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/fund-money`, {
+						requestId: body.requestId,
+						kind: body.kind,
+						cents: body.cents,
+						day: body.day,
+						note: body.note,
+					}),
+					fundMoneyResultSchema,
 				),
 			),
 		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
