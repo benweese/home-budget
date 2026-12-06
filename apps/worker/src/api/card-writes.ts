@@ -7,8 +7,12 @@
  * A write goes through only while the row is still as the person read it: the audit line is written only when every field of the
  * row matches what core checked (`rowIs`) and no line has this request id, and the UPDATE only when that line exists. A page that
  * went stale between the check and the write therefore writes nothing, and the route answers "stale". A new row's id is made from
- * the request id, so two copies of one press can only insert once (the guard trigger refuses the second insert, and the whole
- * batch with it).
+ * the request id, so two copies of one press can only insert once.
+ *
+ * Overlapping days for one card are refused by core's check, and again here, in the same statements (`noClash`): a write whose
+ * row would overlap another row for the card, as the database holds it at that moment, writes neither the row nor its audit line,
+ * so two admin tabs saving at once cannot leave two rows both ignored by reconcile. There is no database constraint or trigger
+ * for it (it would need a migration); the guard is in every statement that can make an overlap (a new row, an edit, an end day).
  */
 
 import type { CardRecordFields, IsoDate } from "@home-budget/core";
@@ -87,6 +91,19 @@ const rowIs = (id: string, f: CardRecordFields) =>
 		AND last4 IS ${f.last4} AND owner IS ${f.owner} AND from_date IS ${f.from ?? null} AND to_date IS ${f.to ?? null}
 		AND notes IS ${f.notes})`;
 
+/**
+ * No other active row for the same card overlaps these days (the rule of core's `cardRowProblems`: open ends overlap anything,
+ * days are `YYYY-MM-DD` text so they compare as text). `exceptId` is the row being changed.
+ */
+const noClash = (
+	days: { last4: string; fromDate: string | null; toDate: string | null },
+	exceptId?: string,
+) =>
+	sql`NOT EXISTS (SELECT 1 FROM cards AS other WHERE other.archived_at IS NULL AND other.last4 = ${days.last4}
+		AND (${exceptId ?? null} IS NULL OR other.id <> ${exceptId ?? null})
+		AND (${days.fromDate} IS NULL OR other.to_date IS NULL OR ${days.fromDate} <= other.to_date)
+		AND (other.from_date IS NULL OR ${days.toDate} IS NULL OR other.from_date <= ${days.toDate}))`;
+
 interface Common {
 	readonly requestId: string;
 	/** What was asked, as `replayCard` compares it. */
@@ -109,25 +126,33 @@ export interface NewCardWrite extends Common {
 	readonly fields: CardRecordFields;
 }
 
-/** Inserts a new row and its audit line. Returns the new id. A second copy of the request throws (the id is taken). */
-export async function persistNewCard(db: Db, write: NewCardWrite): Promise<string> {
+/**
+ * Inserts a new row and its audit line, in one batch, only while no line has this request id and no other row for the card
+ * overlaps its days. Returns the new id, or undefined when nothing was written (a copy of the same press already wrote it, or
+ * another tab's row now overlaps).
+ */
+export async function persistNewCard(db: Db, write: NewCardWrite): Promise<string | undefined> {
 	const { requestId, request, viewer, clock, fields, answer } = write;
 	const id = cardIdFor(requestId);
 	const at = clock.now.toISOString();
-	await db.batch([
-		db.insert(t.cards).values({ id, ...columnsOf(fields), createdAt: at, archivedAt: null }),
-		db.insert(t.auditLog).values({
-			at,
-			actorKind: "person",
-			actorId: viewer.id,
-			action: "create",
-			tableName: "cards",
-			recordId: id,
-			before: null,
-			after: JSON.stringify({ ...auditFieldsOf(fields), requestId, request, answer }),
-		}),
+	const f = columnsOf(fields);
+	const results: unknown[] = await db.batch([
+		db
+			.insert(t.cards)
+			.select(
+				sql`SELECT ${id}, ${f.last4}, ${f.owner}, ${f.fromDate}, ${f.toDate}, ${f.notes}, ${at}, NULL
+					WHERE ${requestUnseen(requestId)} AND ${noClash(f)}`,
+			)
+			.returning({ id: t.cards.id }),
+		// The audit line of a create has no `before` (a real NULL, not the text "null"), so it is written here rather than by `auditWhen`.
+		db.insert(t.auditLog).select(
+			sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'create', 'cards', ${id}, NULL,
+				${JSON.stringify({ ...auditFieldsOf(fields), requestId, request, answer })}, NULL
+				WHERE EXISTS (SELECT 1 FROM cards WHERE id = ${id} AND created_at = ${at}) AND ${requestUnseen(requestId)}`,
+		),
 	]);
-	return id;
+	const inserted = results.at(0);
+	return Array.isArray(inserted) && inserted.length > 0 ? id : undefined;
 }
 
 export interface EditCardWrite extends Common {
@@ -152,7 +177,7 @@ export async function persistCardEdit(db: Db, write: EditCardWrite): Promise<boo
 				before: auditFieldsOf(before),
 				after: { ...auditFieldsOf(fields), requestId, request, answer },
 			},
-			sql`${rowIs(id, before)} AND ${requestUnseen(requestId)}`,
+			sql`${rowIs(id, before)} AND ${requestUnseen(requestId)} AND ${noClash(columnsOf(fields), id)}`,
 		),
 		db
 			.update(t.cards)
@@ -188,7 +213,7 @@ export async function persistCardEnd(db: Db, write: EndCardWrite): Promise<boole
 				before: { to: before.to ?? null },
 				after: { to: endOn, requestId, request, answer },
 			},
-			sql`${rowIs(id, before)} AND ${requestUnseen(requestId)}`,
+			sql`${rowIs(id, before)} AND ${requestUnseen(requestId)} AND ${noClash({ ...columnsOf(before), toDate: endOn }, id)}`,
 		),
 		db
 			.update(t.cards)

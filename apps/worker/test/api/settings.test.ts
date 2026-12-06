@@ -35,6 +35,13 @@ const PHONE_SEED = ["+1", "555", "010", "0199"].join("");
 
 const rows = async (query: string): Promise<Record<string, unknown>[]> =>
 	(await env.DB.prepare(query).all()).results;
+/** The settings rows as the reader the app uses takes them (a typed read, no cast). */
+const settingRowsWhere = async (where = "1 = 1"): Promise<SettingRow[]> =>
+	(
+		await env.DB.prepare(
+			`SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings WHERE ${where}`,
+		).all<SettingRow>()
+	).results;
 const count = async (table: string, where = "1 = 1"): Promise<number> => {
 	const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).first<{
 		n: number;
@@ -179,9 +186,7 @@ describe("PUT /api/settings/:key", () => {
 		]);
 		expect(await counts()).toEqual({ settings: before.settings + 1, audit: before.audit + 1 });
 		// The reader the app uses sees it from today, and the old value before.
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		expect(householdSettings(stored, parseIsoDate(TODAY)).escrowCents).toBe(160_000);
 		expect(householdSettings(stored, parseIsoDate("2026-12-02")).escrowCents).toBe(150_000);
 	});
@@ -195,9 +200,7 @@ describe("PUT /api/settings/:key", () => {
 			["2026-01-01", "1300000"],
 			["2027-01-15", "1200000"],
 		]);
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		expect(householdSettings(stored, parseIsoDate(TODAY)).familyLoanOwedCents).toBe(1_300_000);
 		expect(householdSettings(stored, parseIsoDate("2027-01-15")).familyLoanOwedCents).toBe(1_200_000);
 	});
@@ -287,9 +290,7 @@ describe("PUT /api/settings/:key", () => {
 	test("the hours are stored the way the hourly dispatcher reads them", async () => {
 		expect(await save("job_pull_hours", "21, 3, 15 9")).toMatchObject({ kind: "saved" });
 		expect(await save("backup_hour", "02")).toMatchObject({ kind: "saved" });
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		const bad: string[] = [];
 		const schedule = jobScheduleFrom(stored, parseIsoDate(TODAY), (key) => bad.push(key));
 		expect(schedule.pullHours).toEqual([3, 9, 15, 21]);
@@ -323,9 +324,7 @@ describe("PUT /api/settings/:key", () => {
 		expect(await save("tag_aliases", '{ "groceries": ["grocery", "grocer", "foods"] }')).toMatchObject({
 			kind: "saved",
 		});
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		const read = householdSettings(stored, parseIsoDate(TODAY));
 		expect(read.mortgageWords).toEqual(["Mortgage", "mortage", "escrow"]);
 		expect(read.tagAliases).toEqual({ groceries: ["grocery", "grocer", "foods"] });
@@ -350,9 +349,7 @@ describe("going live", () => {
 		const id = requestId();
 		const result = await save("reconcile_mode", "live", { confirmed: true, requestId: id });
 		expect(result).toMatchObject({ kind: "saved", key: "reconcile_mode" });
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		expect(householdSettings(stored, parseIsoDate(TODAY)).reconcileMode).toBe("live");
 		const [line] = await rows(
 			`SELECT before, after FROM audit_log WHERE json_extract(after, '$.requestId') = '${id}'`,
@@ -527,9 +524,7 @@ describe("the admin's phone number", () => {
 	});
 
 	test("Text link still builds from the newest number the Worker holds", async () => {
-		const stored = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings",
-		)) as SettingRow[];
+		const stored = await settingRowsWhere();
 		expect(householdSettings(stored, parseIsoDate("2026-12-12")).adminSmsLink).toBe(
 			`sms:${PHONE_DIGITS}?&body=`,
 		);

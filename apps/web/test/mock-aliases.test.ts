@@ -330,6 +330,21 @@ describe("also apply to earlier entries", () => {
 		expect(source.aliasEntries().find((e) => e.id === "bank-0007")?.merchant).toBeUndefined();
 	});
 
+	it("the window is cut first (the newest entries the question showed), then a changed entry is dropped from it", async () => {
+		const source = admin();
+		const preview = await source.previewAliasApply(FORM);
+		if (preview.kind !== "preview") throw new Error("no preview");
+		// The question showed the newest two (bank-0008 and bank-0007); bank-0007 changes meanwhile.
+		source.changeAliasEntryMeanwhile("bank-0007");
+		const saved = await source.saveAlias({ ...NEW, apply: { asOf: preview.asOf, count: 2 } });
+		expect(saved).toMatchObject({ kind: "saved", applied: { applied: 1, skipped: 1, rest: 1 } });
+		const byId = (id: string) => source.aliasEntries().find((e) => e.id === id)?.merchant;
+		expect(byId("bank-0008")).toBe(NEW.merchant);
+		expect(byId("bank-0007")).toBeUndefined();
+		// The oldest was never in the window, so it is not pulled in behind the changed one.
+		expect(byId("bank-0006")).toBeUndefined();
+	});
+
 	it("a Member's question is a 403, and the error scenario is the server's words", async () => {
 		await expect(createMockDataSource({ as: "member" }).previewAliasApply(FORM)).rejects.toMatchObject({
 			status: 403,
