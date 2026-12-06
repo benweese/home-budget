@@ -35,6 +35,13 @@ const PHONE_B = ["(555)", " 010-", "0166"].join("");
 
 const rows = async (query: string): Promise<Record<string, unknown>[]> =>
 	(await env.DB.prepare(query).all()).results;
+/** The settings rows as the reader the app uses takes them (a typed read, no cast). */
+const settingRowsWhere = async (where = "1 = 1"): Promise<SettingRow[]> =>
+	(
+		await env.DB.prepare(
+			`SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings WHERE ${where}`,
+		).all<SettingRow>()
+	).results;
 const count = async (table: string): Promise<number> =>
 	(await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())?.n ?? -1;
 const settingRows = (key: string) =>
@@ -171,9 +178,7 @@ describe("turning an optional key off", () => {
 		expect(await counts()).toEqual({ settings: before.settings + 1, audit: before.audit + 1 });
 		const [line] = await auditFor(id);
 		expect(line).toMatchObject({ action: "create", record_id: `add_sanity_cap@${TODAY}` });
-		const all = (await rows(
-			"SELECT key, effective_from AS effectiveFrom, value, label, notes FROM settings WHERE key != 'simplefin_access'",
-		)) as SettingRow[];
+		const all = await settingRowsWhere("key != 'simplefin_access'");
 		expect(householdSettings(all, parseIsoDate(TODAY))).not.toHaveProperty("sanityCapCents");
 		const row = (await snapshot()).settings.find((s) => s.key === "add_sanity_cap");
 		expect(row?.rows.at(-1)).toMatchObject({ effectiveFrom: TODAY, value: "" });

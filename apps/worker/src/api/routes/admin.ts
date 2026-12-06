@@ -839,15 +839,17 @@ export const adminRoutes = new Hono<AppEnv>()
 				shownAt,
 				cap: Number.MAX_SAFE_INTEGER,
 			});
-			// An entry changed since the question was asked is left alone, and said so in the answer.
-			const untouched = reading.plan.changes.flatMap((change) => {
+			// The window is cut first (the newest `count`, the ones the question was about), then an entry changed since the
+			// question was asked is dropped from it and said so in the answer (`skipped`), so a changed entry never lets
+			// one the admin was not shown slip in behind it.
+			const window = reading.plan.changes.slice(0, body.apply.count);
+			const chosen = window.flatMap((change) => {
 				const stored = reading.stored.get(change.entryId);
 				return stored === undefined || Date.parse(stored.updatedAt) > shownAt ? [] : [{ change, stored }];
 			});
-			const chosen = untouched.slice(0, body.apply.count);
 			apply = {
 				expected: body.apply.count,
-				rest: untouched.length - chosen.length,
+				rest: reading.plan.changes.length - window.length,
 				entries: chosen.map(({ change, stored }) => ({
 					entryId: stored.id,
 					updatedAt: stored.updatedAt,
