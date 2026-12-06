@@ -205,11 +205,17 @@ export interface SearchableLine {
 /** A tag as it is compared: no `#`, no `:amount`, lower case, without `_` and `-` (so `#eating-out` = `#eatingout`). */
 const normalizeTag = (name: string): string => name.toLowerCase().replace(/[_-]/g, "");
 
+/** Everything before the first `:` (a plain slice, not a regular expression, so a long run of colons costs nothing extra). */
+const beforeColon = (word: string): string => {
+	const at = word.indexOf(":");
+	return at < 0 ? word : word.slice(0, at);
+};
+
 /** The tags typed in the form: `#bfund #xmas`, `bfund, xmas` or `#bfund:12.50`. Any of them matches. */
 export function searchTagsOf(text: string): readonly string[] {
 	const names = text
 		.split(/[\s,]+/)
-		.map((word) => normalizeTag(word.replace(/^#+/, "").replace(/:.*$/, "")))
+		.map((word) => normalizeTag(beforeColon(word.replace(/^#+/, ""))))
 		.filter((word) => word !== "");
 	return [...new Set(names)];
 }

@@ -141,6 +141,8 @@ describe("tags typed in the form", () => {
 	it("reads #tags, words, commas, an amount part and case, once each", () => {
 		expect(searchTagsOf("#bfund, #XMAS bfund #eating-out:12.50")).toEqual(["bfund", "xmas", "eatingout"]);
 		expect(searchTagsOf("  ")).toEqual([]);
+		expect(searchTagsOf("#a:b:c :x #:")).toEqual(["a"]);
+		expect(searchTagsOf(":".repeat(5000))).toEqual([]);
 		expect(searchTagsOf("##a")).toEqual(["a"]);
 	});
 });
