@@ -33,6 +33,8 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	AliasApplyPreviewBody,
+	AliasApplyPreviewResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -271,6 +273,12 @@ export interface DataSource {
 	 * is no longer there as `gone` (both are answers, not errors). Hand in the `requestId` of the press so a retry writes once.
 	 */
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
+	/**
+	 * The question before a save (admin only): how many earlier entries the alias would change ("Also apply to N earlier
+	 * entries?"), a few of them in words and what was left alone. Writes nothing. Hand the answer's `asOf` and `count` back
+	 * as the save's `apply` to say Yes. A form that isn't good comes back `refused`, a row that is gone `gone`.
+	 */
+	previewAliasApply(body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult>;
 	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.

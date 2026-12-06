@@ -280,11 +280,14 @@ describe("saving", () => {
 		);
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		expect(ctrl.errors.value).toEqual({ notes: "Server words." });
 		const second = ctrl.save();
 		expect(ctrl.errors.value).toEqual({});
+		await vi.waitFor(() => {
+			expect(sent).toHaveLength(2);
+		});
 		hold({ kind: "saved", id: "alias-new-1" });
 		await second;
 		expect(sent.map((b) => b.requestId)).toEqual(["request-0001", "request-0002"]);
@@ -301,7 +304,7 @@ describe("saving", () => {
 		expect(ctrl.errors.value).toEqual(expected.errors);
 		expect(ctrl.notice.value).toBeUndefined();
 		expect(ctrl.focusTarget.value.id).toBe("field:match");
-		fill(ctrl, "Cobweb", "");
+		fill(ctrl, "Hearse", "");
 		await ctrl.save();
 		expect(ctrl.focusTarget.value.id).toBe("field:merchant");
 		expect(Object.keys(ctrl.errors.value)).toEqual(["merchant"]);
@@ -313,21 +316,25 @@ describe("saving", () => {
 		const { ctrl, source } = await ready();
 		const send = vi.spyOn(source, "saveAlias");
 		ctrl.openAdd();
-		fill(ctrl, "  Cobweb ", " Cobweb Subscription Box ");
+		fill(ctrl, "  Hearse ", " Hearse Rental ");
 		await ctrl.save();
 		expect(send).toHaveBeenCalledExactlyOnceWith({
 			requestId: "request-0001",
-			match: "Cobweb",
-			merchant: "Cobweb Subscription Box",
+			match: "Hearse",
+			merchant: "Hearse Rental",
 			cardPayment: false,
 			notes: "",
 		});
 		expect(ctrl.editing.value).toBeUndefined();
 		expect(ctrl.form.value).toEqual(BLANK_FORM);
-		expect(ctrl.notice.value).toEqual({ kind: "saved", title: "Saved Cobweb Subscription Box.", lines: [] });
+		expect(ctrl.notice.value).toEqual({
+			kind: "saved",
+			title: "Saved Hearse Rental.",
+			lines: [W.nothingEarlier],
+		});
 		expect(ctrl.focusTarget.value.id).toBe("status");
 		expect(ctrl.saving.value).toBe(false);
-		expect(titles(ctrl)).toContain("Cobweb");
+		expect(titles(ctrl)).toContain("Hearse");
 		expect(ctrl.staleList.value).toBe(false);
 	});
 
@@ -338,7 +345,10 @@ describe("saving", () => {
 		await ctrl.save();
 		expect(ctrl.notice.value).toMatchObject({
 			kind: "saved",
-			lines: ["A money movement uses these same words, so it wins for every line that fits both."],
+			lines: [
+				"A money movement uses these same words, so it wins for every line that fits both.",
+				W.nothingEarlier,
+			],
 		});
 	});
 
@@ -348,6 +358,7 @@ describe("saving", () => {
 		ctrl.openEdit("alias-1");
 		ctrl.setField("merchant", "Graveside Grocery");
 		await ctrl.save();
+		await ctrl.answerNo();
 		expect(send.mock.calls.at(0)?.at(0)).toMatchObject({ id: "alias-1", merchant: "Graveside Grocery" });
 	});
 
@@ -358,15 +369,23 @@ describe("saving", () => {
 		const ctrl = createAliasesController({ ...good, saveAlias: send });
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		const first = ctrl.save();
+		// First the earlier entries are looked at ...
 		expect(ctrl.saving.value).toBe(true);
+		expect(ctrl.notice.value).toEqual({ kind: "working", title: W.workingCheck, lines: [] });
+		await vi.waitFor(() => {
+			expect(send).toHaveBeenCalledTimes(1);
+		});
+		// ... then the save is on its way, and a second press does nothing.
+		expect(ctrl.applying.value).toBe(true);
 		expect(ctrl.notice.value).toEqual({ kind: "working", title: W.workingSave, lines: [] });
 		await ctrl.save();
 		expect(send).toHaveBeenCalledTimes(1);
 		release({ kind: "saved", id: "alias-new-1" });
 		await first;
 		expect(ctrl.saving.value).toBe(false);
+		expect(ctrl.applying.value).toBe(false);
 	});
 
 	it("a refusal puts the server's words on its fields (and the form stays), reads the table again, and goes to the field it names", async () => {
@@ -387,11 +406,11 @@ describe("saving", () => {
 		});
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		expect(ctrl.errors.value).toEqual({ merchant: "Server words.", owner: "More words." });
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
-		expect(ctrl.form.value.match).toBe("Cobweb");
+		expect(ctrl.form.value.match).toBe("Hearse");
 		expect(ctrl.notice.value).toEqual({ kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] });
 		expect(ctrl.focusTarget.value.id).toBe("field:owner");
 		expect(reads).toBe(2);
@@ -433,7 +452,7 @@ describe("saving", () => {
 		);
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		expect(ctrl.notice.value).toEqual({
 			kind: "problem",
@@ -441,7 +460,7 @@ describe("saving", () => {
 			lines: ["The server refused that request."],
 		});
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
-		expect(ctrl.form.value.match).toBe("Cobweb");
+		expect(ctrl.form.value.match).toBe("Hearse");
 		expect(ctrl.focusTarget.value.id).toBe("status");
 		expect(ctrl.saving.value).toBe(false);
 		await ctrl.save();
@@ -473,7 +492,7 @@ describe("saving", () => {
 		);
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		ctrl.setField("notes", "Monthly");
 		await ctrl.save();
@@ -491,15 +510,18 @@ describe("saving", () => {
 		});
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		const sent = ctrl.save();
+		await vi.waitFor(() => {
+			expect(ctrl.applying.value).toBe(true);
+		});
 		ctrl.cancel();
 		ctrl.openAdd();
 		ctrl.openEdit("alias-1");
 		ctrl.setField("merchant", "Changed");
 		ctrl.askRemove("alias-1");
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
-		expect(ctrl.form.value).toMatchObject({ match: "Cobweb", merchant: "Cobweb Subscription Box" });
+		expect(ctrl.form.value).toMatchObject({ match: "Hearse", merchant: "Hearse Rental" });
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
 		release({ kind: "saved", id: "alias-new-1" });
 		await sent;
@@ -511,12 +533,12 @@ describe("saving", () => {
 		const { ctrl, source } = await ready();
 		const send = vi.spyOn(source, "saveAlias");
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "");
+		fill(ctrl, "Hearse", "");
 		await ctrl.save();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		ctrl.openAdd();
-		fill(ctrl, "Hearse", "Hearse Rental");
+		fill(ctrl, "Coffin", "Coffin Rental");
 		await ctrl.save();
 		expect(send.mock.calls.map((c) => c.at(0)?.requestId)).toEqual(["request-0001", "request-0002"]);
 	});
@@ -530,11 +552,499 @@ describe("saving", () => {
 		});
 		await ctrl.start();
 		ctrl.openAdd();
-		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		fill(ctrl, "Hearse", "Hearse Rental");
 		await ctrl.save();
 		expect(ctrl.notice.value?.kind).toBe("saved");
 		expect(ctrl.staleList.value).toBe(true);
 		expect(titles(ctrl)).toHaveLength(7);
+	});
+});
+
+describe("also apply to earlier entries", () => {
+	const ids = (): (() => string) => {
+		let n = 0;
+		return () => `request-${String((n += 1)).padStart(4, "0")}`;
+	};
+	/** A controller on a mock source we can look inside (its earlier entries). */
+	async function mocked() {
+		const mock = createMockDataSource({ as: "admin" });
+		const ctrl = createAliasesController(mock, ids());
+		await ctrl.start();
+		return { ctrl, mock };
+	}
+	const merchants = (mock: ReturnType<typeof createMockDataSource>): (string | undefined)[] =>
+		mock.aliasEntries().map((e) => e.merchant);
+
+	it("asks first: nothing is saved, the question has the count, a sample and what is left alone, and focus goes to it", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		expect(send).not.toHaveBeenCalled();
+		const ask = ctrl.ask.value;
+		expect(ask?.preview.question).toBe("Also apply to 3 earlier entries?");
+		expect(ask?.preview.count).toBe(3);
+		expect(ask?.preview.sample).toHaveLength(3);
+		expect(ask?.rest).toBe(false);
+		expect(ctrl.notice.value).toBeUndefined();
+		expect(ctrl.saving.value).toBe(false);
+		expect(ctrl.focusTarget.value.id).toBe("ask");
+		// What is typed stays, and the form can't change under the question.
+		expect(ctrl.editing.value).toEqual({ kind: "new" });
+		ctrl.setField("merchant", "Changed");
+		ctrl.cancel();
+		ctrl.openAdd();
+		ctrl.openEdit("alias-1");
+		ctrl.askRemove("alias-1");
+		await ctrl.save();
+		expect(ctrl.form.value.merchant).toBe("Cobweb Subscription Box");
+		expect(ctrl.editing.value).toEqual({ kind: "new" });
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		expect(ctrl.ask.value).toBe(ask);
+	});
+
+	it("Yes saves the alias and applies it in the same press, and says what was applied", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		const preview = ctrl.ask.value?.preview;
+		const pending = ctrl.answerYes();
+		expect(ctrl.applying.value).toBe(true);
+		expect(ctrl.notice.value).toEqual({ kind: "working", title: W.workingApply, lines: [] });
+		await pending;
+		expect(send).toHaveBeenCalledExactlyOnceWith({
+			requestId: "request-0001",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			cardPayment: false,
+			notes: "",
+			apply: { asOf: preview?.asOf ?? "", count: 3 },
+		});
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.applying.value).toBe(false);
+		expect(ctrl.notice.value).toEqual({
+			kind: "saved",
+			title: "Saved Cobweb Subscription Box.",
+			lines: ["Applied to 3 entries."],
+		});
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		expect(ctrl.restOffer.value).toBeUndefined();
+		expect(merchants(mock).filter((m) => m === "Cobweb Subscription Box")).toHaveLength(3);
+	});
+
+	it("No saves only the alias: the entries stay as they were and the status says so", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		const before = mock.aliasEntries();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		await ctrl.answerNo();
+		expect(send.mock.calls.at(0)?.at(0)).not.toHaveProperty("apply");
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.notice.value).toEqual({
+			kind: "saved",
+			title: "Saved Cobweb Subscription Box.",
+			lines: [W.savedAlone],
+		});
+		expect(mock.aliasEntries()).toEqual(before);
+		expect(titles(ctrl)).toContain("Cobweb");
+	});
+
+	it("Back to the form closes the question, sends nothing and puts focus on Save with the form as it was", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		ctrl.cancelAsk();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("save");
+		expect(ctrl.form.value.match).toBe("Cobweb");
+		expect(send).not.toHaveBeenCalled();
+		// The form can be changed again and asked again.
+		ctrl.setField("merchant", "Cobweb Box");
+		await ctrl.save();
+		expect(ctrl.ask.value?.request.merchant).toBe("Cobweb Box");
+	});
+
+	it("with nothing to change it doesn't ask: it saves at once and says no earlier entries needed changing", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		ctrl.openAdd();
+		fill(ctrl, "Hearse", "Hearse Rental");
+		await ctrl.save();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls.at(0)?.at(0)).not.toHaveProperty("apply");
+		expect(ctrl.notice.value).toEqual({
+			kind: "saved",
+			title: "Saved Hearse Rental.",
+			lines: [W.nothingEarlier],
+		});
+	});
+
+	it("an edit that changes nothing an entry keeps doesn't ask either", async () => {
+		const { ctrl } = await mocked();
+		ctrl.openEdit("alias-1");
+		ctrl.setField("notes", "A new note");
+		await ctrl.save();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.notice.value?.kind).toBe("saved");
+	});
+
+	it("an entry that changed after the question was asked is skipped, and the status is a caution that says so", async () => {
+		const { ctrl, mock } = await mocked();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		mock.changeAliasEntryMeanwhile("bank-0007");
+		await ctrl.answerYes();
+		expect(ctrl.notice.value).toEqual({
+			kind: "partial",
+			title: "Saved Cobweb Subscription Box.",
+			lines: ["2 applied, 1 changed meanwhile and was skipped."],
+		});
+		expect(mock.aliasEntries().find((e) => e.id === "bank-0007")?.merchant).toBeUndefined();
+	});
+
+	it("the warnings of the form are kept for the status after the answer", async () => {
+		const { ctrl } = await mocked();
+		ctrl.openAdd();
+		fill(ctrl, "to trust", "Cobweb Subscription Box");
+		await ctrl.save();
+		await ctrl.answerNo();
+		expect(ctrl.notice.value?.lines.at(0)).toBe(
+			"A money movement uses these same words, so it wins for every line that fits both.",
+		);
+	});
+
+	it("the question is checked by the server's words: a refusal goes on the fields, a gone row closes the form", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const ctrl = createAliasesController(
+			{
+				...good,
+				previewAliasApply: () =>
+					Promise.resolve({ kind: "refused", errors: { owner: "Server words." }, first: "owner" }),
+			},
+			ids(),
+		);
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		expect(ctrl.errors.value).toEqual({ owner: "Server words." });
+		expect(ctrl.notice.value).toEqual({ kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] });
+		expect(ctrl.focusTarget.value.id).toBe("field:owner");
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.saving.value).toBe(false);
+
+		const gone = createAliasesController(
+			{ ...good, previewAliasApply: () => Promise.resolve({ kind: "gone", message: "Gone words." }) },
+			ids(),
+		);
+		await gone.start();
+		gone.openEdit("alias-1");
+		await gone.save();
+		expect(gone.editing.value).toBeUndefined();
+		expect(gone.notice.value).toMatchObject({ kind: "gone", lines: ["Gone words."] });
+	});
+
+	it("a question that can't be asked says nothing changed, keeps the form and lets the same press try again", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		let down = true;
+		const ctrl = createAliasesController(
+			{
+				...good,
+				previewAliasApply: (body) =>
+					down ? Promise.reject(new DataSourceError("Words from the server.")) : good.previewAliasApply(body),
+			},
+			ids(),
+		);
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		expect(ctrl.notice.value).toEqual({
+			kind: "problem",
+			title: W.problemTitle,
+			lines: ["Words from the server."],
+		});
+		expect(ctrl.saving.value).toBe(false);
+		expect(ctrl.editing.value).toEqual({ kind: "new" });
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		down = false;
+		await ctrl.save();
+		expect(ctrl.ask.value?.preview.count).toBe(3);
+	});
+
+	it("a Yes that is lost keeps the question and its request id for a retry; an answer from the server ends the press", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const sent: string[] = [];
+		const failures = [new Error("lost"), new DataSourceError("Server said no.", { status: 500 })];
+		const ctrl = createAliasesController(
+			{
+				...good,
+				saveAlias: (body) => {
+					sent.push(body.requestId);
+					const failure = failures.shift();
+					return failure === undefined ? good.saveAlias(body) : Promise.reject(failure);
+				},
+			},
+			ids(),
+		);
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		await ctrl.answerYes();
+		expect(ctrl.notice.value).toEqual({ kind: "problem", title: W.problemTitle, lines: [W.unreachable] });
+		expect(ctrl.ask.value).toBeDefined();
+		expect(ctrl.applying.value).toBe(false);
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		await ctrl.answerYes();
+		await ctrl.answerYes();
+		expect(sent).toEqual(["request-0001", "request-0001", "request-0002"]);
+		expect(ctrl.notice.value?.kind).toBe("saved");
+		expect(ctrl.ask.value).toBeUndefined();
+	});
+
+	it("the answers do nothing without a question, and while one is on its way", async () => {
+		const { ctrl, mock } = await mocked();
+		const send = vi.spyOn(mock, "saveAlias");
+		await ctrl.answerYes();
+		await ctrl.answerNo();
+		ctrl.cancelAsk();
+		await ctrl.askRest();
+		expect(send).not.toHaveBeenCalled();
+		expect(ctrl.focusTarget.value.seq).toBe(0);
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		const first = ctrl.answerYes();
+		await ctrl.answerYes();
+		await ctrl.answerNo();
+		ctrl.cancelAsk();
+		await first;
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	it("a Yes the server refuses puts its words on the fields and closes the question; a row gone meanwhile closes the form", async () => {
+		const good = createMockDataSource({ as: "admin" });
+		const answers: AliasSaveResult[] = [
+			{ kind: "refused", errors: { merchant: "Server words." }, first: "merchant" },
+			{ kind: "gone", message: "Gone words." },
+		];
+		const ctrl = createAliasesController(
+			{
+				...good,
+				saveAlias: (body) => Promise.resolve(answers.shift() ?? { kind: "saved", id: body.id ?? "x" }),
+			},
+			ids(),
+		);
+		await ctrl.start();
+		ctrl.openAdd();
+		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+		await ctrl.save();
+		await ctrl.answerYes();
+		expect(ctrl.ask.value).toBeUndefined();
+		expect(ctrl.errors.value).toEqual({ merchant: "Server words." });
+		expect(ctrl.focusTarget.value.id).toBe("field:merchant");
+		expect(ctrl.editing.value).toEqual({ kind: "new" });
+		await ctrl.save();
+		await ctrl.answerYes();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "gone", lines: ["Gone words."] });
+	});
+
+	describe("Apply the rest", () => {
+		const preview = (count: number, rest: number) => ({
+			kind: "preview" as const,
+			asOf: "2026-12-03T15:00:00.000Z",
+			count,
+			total: count + rest,
+			rest,
+			question: `Also apply to ${String(count)} earlier entries?`,
+			sample: ["A line."],
+			sampleMore: "",
+			heldWords: [],
+			capWords: rest > 0 ? "Only some." : "",
+		});
+		/** A source whose first save applied some and left some waiting. */
+		async function waiting(options: { second?: AliasSaveResult; again?: ReturnType<typeof preview> } = {}) {
+			const good = createMockDataSource({ as: "admin" });
+			const questions: unknown[] = [];
+			const saves: unknown[] = [];
+			const ctrl = createAliasesController(
+				{
+					...good,
+					previewAliasApply: (body) => {
+						questions.push(body);
+						return Promise.resolve(questions.length === 1 ? preview(2, 3) : (options.again ?? preview(3, 0)));
+					},
+					saveAlias: (body) => {
+						saves.push(body);
+						return Promise.resolve(
+							saves.length === 1
+								? {
+										kind: "saved",
+										id: "alias-new-1",
+										applied: {
+											applied: 2,
+											skipped: 0,
+											rest: 3,
+											words: "Applied to 2 entries. 3 more entries are still waiting.",
+										},
+									}
+								: (options.second ?? {
+										kind: "saved",
+										id: "alias-new-1",
+										applied: { applied: 3, skipped: 0, rest: 0, words: "Applied to 3 entries." },
+									}),
+						);
+					},
+				},
+				ids(),
+			);
+			await ctrl.start();
+			ctrl.openAdd();
+			fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+			await ctrl.save();
+			await ctrl.answerYes();
+			return { ctrl, questions, saves };
+		}
+
+		it("after a capped apply it offers the rest, with the count", async () => {
+			const { ctrl } = await waiting();
+			expect(ctrl.notice.value).toEqual({
+				kind: "saved",
+				title: "Saved Cobweb Subscription Box.",
+				lines: ["Applied to 2 entries. 3 more entries are still waiting.", "Only some."],
+			});
+			expect(ctrl.restOffer.value).toMatchObject({
+				count: 3,
+				request: { id: "alias-new-1", match: "Cobweb" },
+			});
+		});
+
+		it("asks again for the saved alias (with no 'No'), and Yes applies the rest under the alias's id", async () => {
+			const { ctrl, questions, saves } = await waiting();
+			await ctrl.askRest();
+			expect(questions.at(1)).toMatchObject({ id: "alias-new-1", again: true });
+			expect(ctrl.ask.value?.rest).toBe(true);
+			expect(ctrl.focusTarget.value.id).toBe("ask");
+			await ctrl.answerNo();
+			expect(saves).toHaveLength(1);
+			await ctrl.answerYes();
+			expect(saves.at(1)).toMatchObject({ id: "alias-new-1", apply: { count: 3 } });
+			expect(ctrl.notice.value).toEqual({
+				kind: "saved",
+				title: "Saved Cobweb Subscription Box.",
+				lines: ["Applied to 3 entries."],
+			});
+			expect(ctrl.restOffer.value).toBeUndefined();
+		});
+
+		it("Not now goes back to the button that asked and keeps the offer", async () => {
+			const { ctrl } = await waiting();
+			await ctrl.askRest();
+			ctrl.cancelAsk();
+			expect(ctrl.ask.value).toBeUndefined();
+			expect(ctrl.focusTarget.value.id).toBe("rest");
+			expect(ctrl.restOffer.value?.count).toBe(3);
+		});
+
+		it("says there is nothing more when nothing is left, and the offer goes", async () => {
+			const { ctrl } = await waiting({ again: preview(0, 0) });
+			await ctrl.askRest();
+			expect(ctrl.notice.value).toEqual({ kind: "saved", title: W.nothingMoreTitle, lines: [] });
+			expect(ctrl.restOffer.value).toBeUndefined();
+			expect(ctrl.focusTarget.value.id).toBe("status");
+		});
+
+		it("a refused or gone question is said in words, and a lost one keeps the offer", async () => {
+			const good = createMockDataSource({ as: "admin" });
+			const answers = [
+				{ kind: "refused" as const, errors: {}, first: "match" as const },
+				{ kind: "gone" as const, message: "Gone words." },
+			];
+			let first = true;
+			let lost = false;
+			const ctrl = createAliasesController(
+				{
+					...good,
+					previewAliasApply: () => {
+						if (first) {
+							first = false;
+							return Promise.resolve(preview(1, 1));
+						}
+						return lost
+							? Promise.reject(new Error("lost"))
+							: Promise.resolve(answers.shift() ?? preview(0, 0));
+					},
+					saveAlias: () =>
+						Promise.resolve({
+							kind: "saved",
+							id: "alias-new-1",
+							applied: { applied: 1, skipped: 0, rest: 1, words: "x" },
+						}),
+				},
+				ids(),
+			);
+			await ctrl.start();
+			ctrl.openAdd();
+			fill(ctrl, "Cobweb", "Cobweb Subscription Box");
+			await ctrl.save();
+			await ctrl.answerYes();
+			lost = true;
+			await ctrl.askRest();
+			expect(ctrl.notice.value).toEqual({ kind: "problem", title: W.problemTitle, lines: [W.unreachable] });
+			expect(ctrl.restOffer.value).toBeDefined();
+			expect(ctrl.focusTarget.value.id).toBe("rest");
+			expect(ctrl.saving.value).toBe(false);
+			lost = false;
+			await ctrl.askRest();
+			expect(ctrl.notice.value).toEqual({ kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] });
+			ctrl.restOffer.value = {
+				request: { match: "Cobweb", merchant: "x", cardPayment: false, notes: "" },
+				count: 1,
+			};
+			await ctrl.askRest();
+			expect(ctrl.notice.value).toMatchObject({ kind: "gone", lines: ["Gone words."] });
+			expect(ctrl.restOffer.value).toBeUndefined();
+		});
+
+		it("a rest that the server then refuses says so in the status (there is no form to show it on)", async () => {
+			const { ctrl } = await waiting({
+				second: { kind: "refused", errors: { match: "No." }, first: "match" },
+			});
+			await ctrl.askRest();
+			await ctrl.answerYes();
+			expect(ctrl.notice.value).toEqual({ kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] });
+			expect(ctrl.errors.value).toEqual({});
+			expect(ctrl.ask.value).toBeUndefined();
+			expect(ctrl.focusTarget.value.id).toBe("status");
+		});
+
+		it("starting another form clears the offer", async () => {
+			const { ctrl } = await waiting();
+			ctrl.openAdd();
+			expect(ctrl.restOffer.value).toBeUndefined();
+			const again = await waiting();
+			again.ctrl.openEdit("alias-1");
+			expect(again.ctrl.restOffer.value).toBeUndefined();
+		});
+
+		it("the offer can't be used while something else is on its way or asked", async () => {
+			const { ctrl, questions } = await waiting();
+			await ctrl.askRest();
+			await ctrl.askRest();
+			expect(questions).toHaveLength(2);
+		});
 	});
 });
 
@@ -672,6 +1182,8 @@ describe("Try a bank line", () => {
 		ctrl.openAdd();
 		fill(ctrl, "Cobweb", "Cobweb Subscription Box");
 		await ctrl.save();
+		// The earlier entries are asked about; either answer saves the alias.
+		await ctrl.answerNo();
 		expect(ctrl.tryResult()).toMatchObject({ kind: "alias", merchant: "Cobweb Subscription Box" });
 	});
 

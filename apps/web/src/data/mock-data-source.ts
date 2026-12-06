@@ -134,6 +134,9 @@ export interface MockDataSource extends DataSource {
 	reconcileWrites(): readonly MockReconcileWrite[];
 	/** The aliases the Aliases page removed (archived, not deleted), oldest first. */
 	archivedAliases: MockAliases["archivedAliases"];
+	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
+	aliasEntries: MockAliases["aliasEntries"];
+	changeAliasEntryMeanwhile: MockAliases["changeAliasEntryMeanwhile"];
 	/**
 	 * What the Worker would write in the audit log for each Lynx Ledger edit, Private change, remove and Undo, in order: the
 	 * kind of change and nothing about what it held (core's `LEDGER_AUDIT_NOTES`).

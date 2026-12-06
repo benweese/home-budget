@@ -76,6 +76,23 @@ export const ALIASES_WORDS = {
 	tryButton: "Try it",
 	tryResultLabel: "What the aliases make of it",
 
+	// Also apply to earlier entries
+	workingCheck: "Checking the earlier entries…",
+	workingApply: "Saving and applying…",
+	askHeading: "What would change",
+	askIntro:
+		"Entries keep what the alias said when they were added. Yes changes the earlier ones to match. Locked entries and anything set by hand stay as they are.",
+	askSampleLabel: "A few of the changes",
+	yesApply: (count: number): string => `Yes, apply to ${String(count)}`,
+	noSaveAlone: "No, save only the alias",
+	backToForm: "Back to the form",
+	notNow: "Not now",
+	savedAlone: "The earlier entries were not changed.",
+	nothingEarlier: "No earlier entries needed changing.",
+	nothingMoreTitle: "Nothing more to apply.",
+	applyTheRest: (count: number): string => `Apply the rest (${String(count)} more)`,
+	restHint: "The most that is applied at once is the newest entries. The rest wait for this.",
+
 	// What a press says (in the status box)
 	workingSave: "Saving…",
 	refusedTitle: "Nothing was saved",

@@ -629,14 +629,27 @@ interactions.push(
 		),
 	},
 	{
-		name: "aliases: a saved alias",
+		name: "aliases: the question Also apply to 3 earlier entries?",
 		path: ALIASES,
 		forced: true,
 		run: onAliases(
 			press("Add an alias"),
 			typeAlias("Cobweb", "Cobweb Subscription Box"),
 			press("Save alias"),
+			(p) => p.getByText("Also apply to 3 earlier entries?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Yes, apply to 3, then the saved alias says what was applied",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			press("Add an alias"),
+			typeAlias("Cobweb", "Cobweb Subscription Box"),
+			press("Save alias"),
+			press("Yes, apply to 3"),
 			(p) => p.getByText("Saved Cobweb Subscription Box.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Applied to 3 entries.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

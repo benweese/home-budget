@@ -15,6 +15,7 @@
 
 import {
 	addChargeResultSchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
@@ -38,6 +39,8 @@ import {
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import type {
+	AliasApplyPreviewBody,
+	AliasApplyPreviewResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -172,6 +175,21 @@ function aliasSaveJson(body: AliasSaveBody): Record<string, unknown> {
 		...(body.owner === undefined ? {} : { owner: body.owner }),
 		cardPayment: body.cardPayment,
 		notes: body.notes,
+		...(body.apply === undefined ? {} : { apply: { asOf: body.apply.asOf, count: body.apply.count } }),
+	};
+}
+
+/** The question's body with exactly the fields the Worker's strict schema takes. */
+function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> {
+	return {
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		merchant: body.merchant,
+		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
+		...(body.owner === undefined ? {} : { owner: body.owner }),
+		cardPayment: body.cardPayment,
+		notes: body.notes,
+		...(body.again === undefined ? {} : { again: body.again }),
 	};
 }
 
@@ -450,6 +468,14 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 		saveAlias: (body: AliasSaveBody): Promise<AliasSaveResult> =>
 			call(async () =>
 				parsed(await sendJson(`${base}/api/aliases`, aliasSaveJson(body)), aliasSaveResultSchema),
+			),
+
+		previewAliasApply: (body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/apply-preview`, aliasPreviewJson(body)),
+					aliasApplyPreviewResultSchema,
+				),
 			),
 
 		removeAlias: (id: string, requestId: string): Promise<AliasRemoveResult> =>

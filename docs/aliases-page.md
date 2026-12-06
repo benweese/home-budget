@@ -5,7 +5,8 @@ only** (`/aliases`) and fits a phone. It is in the admin's "Switch page" menu on
 sees "This page is for the admin" and none of the data.
 
 It reads one thing, the Aliases snapshot (`GET /api/aliases/snapshot`), and core's view models word it
-([MR-118](./money-rules)). The page decides nothing: the words, the checks and what a Match catches all come from core.
+([MR-118](./money-rules)). The page decides nothing: the words, the checks, what a Match catches and which earlier entries an alias
+would change ([MR-123](./money-rules)) all come from core.
 
 ## In plain words
 
@@ -14,8 +15,9 @@ alias says "when you see the words **Graveside**, the merchant is **Graveside Gr
 it belongs to the household." Reconcile uses the aliases to name each bank line, and to guess the envelope and owner of a line
 nobody has typed in yet.
 
-This page is where the admin keeps that list. Nothing here moves money. **Saving an alias does not rewrite earlier entries**:
-it changes how later bank lines are read.
+This page is where the admin keeps that list. Nothing here moves money. An alias's results (the merchant, the usual envelope
+and owner) are **saved on each entry when it is created or imported**, so a saved alias changes how later bank lines are read.
+It changes earlier entries only when the admin says so: saving asks **"Also apply to N earlier entries?"** (below).
 
 ## What is on it
 
@@ -43,7 +45,19 @@ it changes how later bank lines are read.
 
 5. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the alias: it
    leaves the list and **stops matching anything**, and the row is kept in the history, not deleted.
-6. **Try a bank line.** Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the
+6. **Also apply to N earlier entries?** Pressing **Save alias** on a new alias, or on one whose Match, merchant, envelope or
+   owner changed, first asks the server what the alias would change on the entries that are already there. If nothing would
+   change, the alias is saved at once ("No earlier entries needed changing."). Otherwise the form steps aside and the question
+   takes focus: the count, up to five of the changes in words ("Tue, Dec 1: ... Merchant becomes Graveside Grocer. Envelope
+   becomes Groceries (was No envelope)."), and what is left alone ("1 locked entry keeps what the bank confirmed."). The
+   answers are three native buttons: **Yes, apply to N** (saves the alias and applies it, in one write), **No, save only the
+   alias** and **Back to the form** (nothing is saved, what was typed is kept, focus returns to Save alias). Locked entries,
+   anything a person set by hand (a `#tag`, a change on the Ledger), entries a longer alias wins, money movements, entries
+   dated after today, typed and archived entries are never changed, and another person's Private entries are never read. At
+   most **200 entries** are applied at once, the newest first. When more wait, the answer says so and **Apply the rest (N
+   more)** asks again. The result is announced in the status box: "Applied to 12 entries.", or "10 applied, 2 changed meanwhile
+   and were skipped." (shown as a caution) when someone changed an entry after the question was asked.
+7. **Try a bank line.** Paste one line from the bank, say if it was money coming in, and press **Try it**. The page says what the
    aliases make of it, the way reconcile reads it: the alias that wins (with its envelope and owner), the money movement, two
    aliases that tie, or that no alias fits and what reconcile would call it. The answer follows the list: save an alias and the
    same line reads differently.
@@ -62,6 +76,28 @@ the list is read again.
 Nothing of the data. A member who opens the address sees "This page is for the admin", the page never asks for its data, and the
 server refuses their request before it reads anything. The Aliases link is not in their menu.
 
+## What "Yes" does on the server
+
+`apply` carries the moment the question was worked out (`asOf`) and the count it showed. The Worker reads the entries again, works
+out the changes with core's `aliasApplyPlan` (the same function that wrote the question), and keeps only the entries untouched
+since `asOf` (an entry changed after it, or created after it, is not part of the answer), at most the shown count and 200. Then it
+writes **one atomic batch**: the alias, each entry's update guarded on the `updated_at` it was read with (and not locked or
+archived), the entry's parts where the envelope moves, one audit line per entry (marked as an alias apply) and the alias's own
+audit line. An entry that changed between the read and the write is skipped by its guard, and the answer counts it ("N applied, M
+changed meanwhile and were skipped"). A repeat of the same request id answers the same and writes nothing; its numbers come from
+the audit lines. The same id with another asOf or count is refused as a conflict. A "hand-set" test reads the audit log: any
+person's edit after the entry was created, other than an apply, holds the envelope and owner.
+
+**Known limits** (MR-123):
+
+- The card-payment flag is stored on no entry, so it applies to nothing; clearing an alias's usual owner leaves entries as they are.
+- A `#tag` holds both the envelope and the owner, and any edit by a person holds the envelope (the audit line doesn't say which
+  field changed), so a few entries that could change are left alone and counted as set by hand.
+- There is no apply for typed entries, and none for another person's Private entries (they are never read).
+- One apply is one batch of up to about 600 statements (200 entries, up to three each). That is within the Worker's own limits
+  and tested with 205 entries, but not measured against production D1; lower the cap if it ever times out.
+- "Changed meanwhile" means `updated_at` is later than the moment of the question, to the millisecond.
+
 ## Where the recent lines come from
 
 "Recent lines" are what the page compares an alias against (how many a Match wins, what a new Match would catch). The Worker
@@ -71,7 +107,7 @@ an alias was matched on. A line that belongs to another person's private envelop
 
 ## What the server does with a save
 
-A save or a removal is **admin only**: a Member is refused before the request is read. The Worker reads the table fresh and
+A save, a removal or the question before a save is **admin only**: a Member is refused before the request is read. The Worker reads the table fresh and
 runs core's form check again on its own rows, so the words are the page's words: a refusal (same words as another row, an
 envelope or person that isn't offered, text too long) comes back as an answer, with nothing written. An edit or a removal of a row
 that is already gone says so (`gone`). A removal **archives** the row: it leaves the list and stops matching, and stays in the
@@ -82,11 +118,12 @@ gets the first answer and writes nothing more; the same id used for other change
 admin tabs saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and
 both are in the audit lines). The list marks a repeated Match as needing a fix. With one admin this is not worth a rule yet.
 
-| Call                           | What it does                                                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/aliases/snapshot`    | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
-| `POST /api/aliases`            | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`.                                                |
-| `POST /api/aliases/:id/remove` | Archive a row. Answers `removed` or `gone`.                                                                                           |
+| Call                              | What it does                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/aliases/snapshot`       | The page's data (the active rows, the envelopes and people an alias may name, the money movements, the bank words, the recent lines). |
+| `POST /api/aliases`               | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`. With `apply` it also applies the alias.        |
+| `POST /api/aliases/apply-preview` | The question before a save: how many earlier entries it would change, a sample in words, what is left alone. Writes nothing.          |
+| `POST /api/aliases/:id/remove`    | Archive a row. Answers `removed` or `gone`.                                                                                           |
 
 ## In the demo
 
