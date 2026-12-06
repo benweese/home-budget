@@ -89,7 +89,7 @@ test("a Member sees 'This page is for the admin' and the page never asks for its
 	expect(read).not.toHaveBeenCalled();
 	expect(root.querySelector(".crd")).toBeNull();
 	expect(root.querySelectorAll("button, input, select")).toHaveLength(0);
-	await expect.element(page.getByRole("link", { name: W.openSpend })).toBeVisible();
+	expect(root.querySelectorAll("a")).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

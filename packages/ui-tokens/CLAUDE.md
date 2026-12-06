@@ -13,6 +13,7 @@ Design tokens (colours, type scale, spacing, radii, focus, target size) and base
   pair whenever a new combination appears; the tests check it in both the default and Increase Contrast
   palettes.
 - Status colours (good / tight / bad) are always paired with an icon and words, never colour alone.
+- `.hb-money--out` (bad) and `.hb-money--in` (good) colour a figure (MR-160). The minus sign carries the meaning, so forced colours set both to `inherit`; `test/contrast.test.ts` holds each at 4.5:1 or more on the page, the card and the inner card, in both palettes.
 - `avatar1` to `avatar6` are the people's badge colours (decoration; the glyph is `onBrand` on them, 4.5:1, and the
   badge is 3:1 on both surfaces). They are not status colours: a name is always written beside a badge.
 - `surfaceInner` is the third surface (one step above a card): the dashboard's At-a-glance tiles and verdict card. Its text and verdict-bar pairs are in `pairs.ts`; nothing else uses it yet.

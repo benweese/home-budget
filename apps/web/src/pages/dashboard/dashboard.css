@@ -149,7 +149,8 @@
 	color: var(--hb-color-text-muted);
 }
 /* Dimmed = the numbers may be out of date: the muted colour (still 4.5:1), plus "As of …" in words above. */
-.dash-tile--dimmed .dash-tile-value {
+.dash-tile--dimmed .dash-tile-value,
+.dash-tile--dimmed .hb-money--in {
 	color: var(--hb-color-text-muted);
 }
 

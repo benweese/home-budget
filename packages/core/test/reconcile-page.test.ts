@@ -375,7 +375,8 @@ describe("items that need the admin", () => {
 			entryId: "e1",
 			dayText: "Mon, Nov 23",
 			label: "Manicure",
-			amountText: "$35.00",
+			amountText: "−$35.00",
+			amountCents: -3_500,
 			reason: "It was expected Mon, Nov 23 and has not shown up at the bank.",
 			ageText: "Waiting 6 business days.",
 			actions: [
@@ -398,7 +399,7 @@ describe("items that need the admin", () => {
 
 	it("a paycheck says it gets one business day, and money in shows with a plus", () => {
 		const item = page.needs.groups[0]?.items[1];
-		expect(item?.amountText).toBe("+$1,250.00");
+		expect(item?.amountText).toBe("$1,250.00");
 		expect(item?.reason).toBe(
 			"Money in that should have come Mon, Nov 23. A paycheck gets one business day, and it has not shown up at the bank.",
 		);
@@ -444,9 +445,9 @@ describe("items that need the admin", () => {
 		const item = page.info.groups[1]?.items[0];
 		expect(item).toMatchObject({
 			id: "amount-differs:e5",
-			amountText: "$142.18",
-			amounts: { nowText: "$142.18", wasText: "$140.00" },
-			reason: "Reconcile set the bank's amount: now $142.18, was $140.00.",
+			amountText: "−$142.18",
+			amounts: { nowText: "−$142.18", wasText: "−$140.00", nowCents: -14_218, wasCents: -14_000 },
+			reason: "Reconcile set the bank's amount: now −$142.18, was −$140.00.",
 			ageText: "Dated 1 day ago.",
 			actions: [],
 		});

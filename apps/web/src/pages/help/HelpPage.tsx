@@ -20,10 +20,10 @@ export function Lines({ lines }: { lines: readonly string[] }) {
 	);
 }
 
-export function HelpBody({ help, role }: { help: PartnerHelp; role: Role | undefined }) {
+export function HelpBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = helpWords(facts);
-	const links = linkWords(role);
+	const links = linkWords();
 	return (
 		<>
 			<p class="help-intro">{words.intro}</p>
@@ -84,9 +84,6 @@ export function HelpBody({ help, role }: { help: PartnerHelp; role: Role | undef
 			<nav class="help-more" aria-label={links.moreLabel}>
 				<AppLink href="/emergency" class="hb-footer-link">
 					{links.emergency}
-				</AppLink>
-				<AppLink href={links.backHref} class="hb-footer-link">
-					{links.back}
 				</AppLink>
 			</nav>
 		</>

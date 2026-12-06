@@ -159,13 +159,13 @@ test("the Member sees another person's private envelope with its numbers and no 
 	expect(hidden.querySelectorAll("button")).toHaveLength(0);
 	expect(hidden.querySelector("dl")?.textContent).toContain("left");
 	expect(hidden.querySelector(".env-muted")?.textContent).toBe("Only Gomez can change a private envelope.");
-	await expect.element(page.getByRole("link", { name: W.backToSpend })).toBeVisible();
+	expect(root.querySelectorAll("a")).toHaveLength(0);
 });
 
-test("the admin's back link goes to the dashboard", async () => {
-	await open();
+test("the page has no Back link: the menu is the way between pages", async () => {
+	const { root } = await open();
 	await ready();
-	await expect.element(page.getByRole("link", { name: W.backToDashboard })).toBeVisible();
+	expect(root.querySelectorAll("a")).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

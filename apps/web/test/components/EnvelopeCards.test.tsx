@@ -186,7 +186,7 @@ test("over-spent: the red amount and alert icon show when open, and the Open tot
 	const root = widget("over");
 	await expectOpen("$395.00");
 	await toggle().click();
-	await expect.element(page.getByText("$55.00 over")).toBeVisible();
+	await expect.element(page.getByText("−$55.00 over")).toBeVisible();
 	expect(root.querySelector(".spend-envelope--over svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 

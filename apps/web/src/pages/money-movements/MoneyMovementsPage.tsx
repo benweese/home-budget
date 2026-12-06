@@ -7,7 +7,6 @@ import {
 	type MovementTryResult,
 	type MovementsPage as MovementsPageView,
 } from "@home-budget/core";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -17,7 +16,6 @@ import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createMovementsController,
 	type Editing,
@@ -538,9 +536,6 @@ export function MoneyMovementsPage({ role, source }: { role: Role; source: DataS
 			<div class="route-note">
 				<h1 class="page-title">{W.forAdminTitle}</h1>
 				<p>{W.forAdminBody}</p>
-				<AppLink href={PATHS.spend} class="hb-footer-link">
-					{W.openSpend}
-				</AppLink>
 			</div>
 		);
 	}
@@ -555,9 +550,6 @@ function AdminMovements({ source }: { source: DataSource }) {
 	return (
 		<div class="mov">
 			<h1 class="page-title">{W.title}</h1>
-			<AppLink href={PATHS.dashboard} class="hb-footer-link">
-				{W.backToDashboard}
-			</AppLink>
 			<MovementsBody ctrl={ctrl} />
 		</div>
 	);

@@ -1,7 +1,6 @@
 import {
 	ARRANGE_WORDS,
 	formatMoment,
-	formatMoney,
 	isMovableWidget,
 	widgetPlace,
 	widgetTitle,
@@ -15,9 +14,9 @@ import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { HelpLinks } from "../../components/HelpLinks.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { LayoutLink } from "../../components/LayoutLink.tsx";
 import { LinkButton } from "../../components/LinkButton.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money, MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { DataSource } from "../../data/data-source.ts";
 import { handleProps, placeProps, stepOfKey } from "../../move/drag-move.ts";
@@ -102,9 +101,13 @@ function Tiles({ home }: { home: DashboardHome }) {
 						<dt>{tile.label}</dt>
 						<dd class="hb-amount dash-tile-value">
 							{tile.icon === "lock" && <Icon name="lock" />}
-							{tile.value}
+							<MoneyParts parts={tile.valueParts} />
 						</dd>
-						{tile.sub !== "" && <dd class="dash-tile-sub hb-amount">{tile.sub}</dd>}
+						{tile.sub !== "" && (
+							<dd class="dash-tile-sub hb-amount">
+								<MoneyParts parts={tile.subParts} />
+							</dd>
+						)}
 					</div>
 				))}
 			</dl>
@@ -121,7 +124,9 @@ function Savings({ home }: { home: DashboardHome }) {
 				<p>Not set up yet.</p>
 			) : (
 				<>
-					<p class="hb-amount dash-widget-value">{formatMoney(savings.cents)}</p>
+					<p class="dash-widget-value">
+						<Money cents={savings.cents} />
+					</p>
 					<p class="dash-widget-sub">As of {formatMoment(savings.asOf)}</p>
 				</>
 			)}
@@ -133,11 +138,13 @@ function Owed({ home }: { home: DashboardHome }) {
 	const { owedToFamily } = home;
 	return (
 		<section class="card dash-owed">
-			<h2>Owed to family</h2>
-			{owedToFamily.cents === undefined ? (
+			<h2>{owedToFamily.title}</h2>
+			{owedToFamily.balanceCents === undefined ? (
 				<p>Not set up yet.</p>
 			) : (
-				<p class="hb-amount dash-widget-value">{formatMoney(owedToFamily.cents)}</p>
+				<p class="dash-widget-value">
+					<Money cents={owedToFamily.balanceCents} />
+				</p>
 			)}
 		</section>
 	);
@@ -246,7 +253,7 @@ function ArrangeSlot({
 	wide: boolean;
 	children: ComponentChild;
 }) {
-	const title = widgetTitle(id);
+	const title = id === "owed-to-family" ? home.owedToFamily.title : widgetTitle(id);
 	const place = widgetPlace(home.layout, id, wide);
 	const held = ctrl.drag.dragging.value === id;
 	const over = ctrl.drag.over.value === id;
@@ -362,7 +369,6 @@ export function DashboardReady({
 	}, [focus]);
 	return (
 		<>
-			<LayoutLink href={PATHS.spend}>Open Can I spend this?</LayoutLink>
 			{home.banner !== undefined && (
 				<Banner tone="caution" title={home.banner.text}>
 					<p>The numbers below show the last ones we have.</p>

@@ -2,25 +2,25 @@
 
 The page that answers "are we okay for the next three months?" at a glance. It is built for the admin, and the
 member can open it too (what changes for them is in [What a Member sees](#what-a-member-sees)). It lives at
-`/dashboard` and is in the **Menu** (the button at the top of every page). The admin also gets an "Open the dashboard" link on Partner's page.
+`/dashboard` and is in the **Menu** (the button at the top of every page).
+There are no links to and from Partner's page: the Menu is the one way between pages.
 
 Everything on it is worked out by the app's money rules (see [Money rules](./money-rules)) from the same snapshot the
 other pages read. The page decides nothing: it only shows the answer, in words and an icon, never in colour alone.
 
 ## From the top
 
-1. **A link to Partner's page.** "Open Can I spend this?" jumps to the page the member uses.
-2. **An amber notice, only when the numbers may be old.** It says "Numbers may be out of date." and "The numbers below show
+1. **An amber notice, only when the numbers may be old.** It says "Numbers may be out of date." and "The numbers below show
    the last ones we have." The tiles are dimmed while it shows.
-3. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
-4. **The verdict.** One headline with an icon and a sentence of why.
-5. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
+2. **The "Updated" line.** When the app last read the bank, such as "Updated today, 9:02 AM" or "Not updated yet".
+3. **The verdict.** One headline with an icon and a sentence of why.
+4. **One status card:** the bank line with the Reconcile button and, under it, a line about payments that need a
    note (only when there are some).
-6. **At a glance:** one outlined card holding the four tiles (below).
-7. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
+5. **At a glance:** one outlined card holding the four tiles (below).
+6. **Savings** and **Owed to family** (two outlined cards side by side on a wide screen), then **the balance chart** and
    **Envelopes this week**, each its own outlined card.
-8. **Add a charge,** a card that stops at 40rem wide.
-9. **Help and Emergency links** at the very end.
+7. **Add a charge,** a card that stops at 40rem wide.
+8. **Help and Emergency links** at the very end.
 
 On a phone every part is there except **Owed to family**, which needs a wider screen, and everything runs in one column.
 The look is the Lynx Ledger's: dark outlined cards with a one-step lighter tile inside At a glance (two by two on a
@@ -82,7 +82,7 @@ amount) isn't in Settings, the tile says so.
 
 - **Savings** is the savings account's balance and when the bank last updated it. "Not set up yet" until the account is
   connected.
-- **Owed to family** is a number typed into Settings by hand. Desktop width only.
+- **Owed to family** is a number typed into Settings by hand, shown as money owed: red with a minus ("−$13,000.00", MR-160). The card says "Owed to <name>" when Settings has the optional `family_lender_name` (the Addams household's is "Uncle Fester"), and "Owed to family" when it does not. Desktop width only.
 - **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week. On a phone the cards start closed: a button named "Envelopes this week" shows "Open $X", the total the envelopes still hold back, and opens them. On a wide screen (60rem and up) there is no button and the cards are always shown, in a row. Each card is a dark card with a thin outline; on a phone they stack one per row.
 
 ## The balance chart

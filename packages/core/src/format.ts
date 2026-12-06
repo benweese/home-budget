@@ -19,6 +19,53 @@ export function formatMoney(cents: number): string {
 	return `${cents < 0 ? "-" : ""}$${dollars}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+/** The minus sign money out wears (U+2212, not a hyphen): VoiceOver and NVDA read it as "minus". */
+export const MINUS = "\u2212";
+
+/** Which way money goes: out (below zero), in (above zero), or neither (exactly zero, and -0). */
+export type MoneyDirection = "out" | "in" | "zero";
+
+/** The one rule's answer for a number of cents (MR-160). */
+export interface SignedMoney {
+	/** "−$12.50" for money out, "$12.50" for money in and "$0.00" for zero: out carries the sign, in carries none. */
+	readonly text: string;
+	readonly direction: MoneyDirection;
+	/** For a screen reader beside a flow: "Money out", "Money in", and nothing for zero. */
+	readonly words: string;
+}
+
+/** Below zero is out, above zero is in, zero (and -0) is neither. Throws on a non-integer. */
+export function moneyDirection(cents: number): MoneyDirection {
+	if (!Number.isSafeInteger(cents)) throw new RangeError(`cents must be a whole number: ${String(cents)}`);
+	return cents < 0 ? "out" : cents > 0 ? "in" : "zero";
+}
+
+/**
+ * The money-display rule (MR-160), once: money OUT is "−$12.50" (red in the app), money IN is "$12.50" (green, no sign),
+ * zero is "$0.00" (neutral, no sign). Colour never carries it alone: the minus does. Whole cents only.
+ */
+export function signedMoney(cents: number): SignedMoney {
+	const direction = moneyDirection(cents);
+	const plain = formatMoney(Math.abs(cents));
+	return {
+		text: direction === "out" ? `${MINUS}${plain}` : plain,
+		direction,
+		words: direction === "out" ? "Money out" : direction === "in" ? "Money in" : "",
+	};
+}
+
+/**
+ * A line that holds figures: words as they are, and `{ cents }` for an amount the page draws with the one money rule
+ * (green or red, MR-160). A view model sends the parts beside the sentence made from them ({@link partsText}), so a
+ * page can colour the figures and a test can still read the whole line.
+ */
+export type MoneyPart = string | { readonly cents: number };
+
+/** The parts as one line of plain text: each amount as {@link signedMoney} writes it. */
+export function partsText(parts: readonly MoneyPart[]): string {
+	return parts.map((part) => (typeof part === "string" ? part : signedMoney(part.cents).text)).join("");
+}
+
 /** '2026-12-15' → "Tue, Dec 15". */
 export function formatDay(date: IsoDate): string {
 	const month = MONTHS.at(Number(date.slice(5, 7)) - 1) ?? "";

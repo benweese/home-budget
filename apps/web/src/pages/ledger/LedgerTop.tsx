@@ -1,7 +1,8 @@
-import { formatMoney, type LedgerView } from "@home-budget/core";
+import type { LedgerView } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
+import { Money, MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 
@@ -14,15 +15,17 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 			<p class="ledger-label" aria-hidden="true">
 				{header.label}
 			</p>
-			<p class="ledger-checking-amount hb-amount">
+			<p class="ledger-checking-amount">
 				<span class="visually-hidden">{header.label} </span>
-				{header.checking.text}
+				<Money cents={header.checking.cents} />
 			</p>
 			<p class={`ledger-status ledger-tone--${tone}`}>
 				<Icon name={header.checking.icon} />
 				{header.statusText}
 			</p>
-			<p class="ledger-small">{header.lowest.text}</p>
+			<p class="ledger-small">
+				<MoneyParts parts={header.lowest.parts} />
+			</p>
 			<p class="ledger-small ledger-muted">{header.updatedText}</p>
 		</div>
 	);
@@ -89,7 +92,9 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef 
 			)}
 			<p class="ledger-line ledger-muted">
 				<Icon name="info" />
-				<span>{view.header.paydayLine}</span>
+				<span>
+					<MoneyParts parts={view.header.paydayParts} />
+				</span>
 			</p>
 		</div>
 	);
@@ -104,7 +109,7 @@ export function EnvelopesCard({ view, adminName }: { view: LedgerView; adminName
 	const labelledBy = useLabelledBy(titleId);
 	const { envelopes } = view;
 	const home = {
-		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: formatMoney(envelopes.open.cents) },
+		envelopes: { cards: envelopes.cards, more: envelopes.more, openCents: envelopes.open.cents },
 		admin: { name: adminName },
 		freshness: {},
 	};

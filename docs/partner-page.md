@@ -11,14 +11,13 @@ through. Expect the answers' wording, the button names and the messages to chang
 
 ## From the top
 
-1. **"Open the dashboard"** (the admin only) jumps to [the dashboard](./dashboard).
-2. **An amber notice, only when the numbers may be old:** "Numbers may be out of date" and "The cards below show the last
+1. **An amber notice, only when the numbers may be old:** "Numbers may be out of date" and "The cards below show the last
    numbers we have." See [When the numbers are old](#when-the-numbers-are-old).
-3. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
-4. **Next payday** and **Envelopes this week**. Each envelope is a dark card with a thin outline, inside the outlined Envelopes card, saying what is left ("$X left of $Y"); an envelope spent past its amount says "$X over" in red with a warning icon. On a phone the cards start open and stack one per row, full width, and the "Envelopes this week" button closes them to a single "Open $X" line; on a wide screen (60rem and up) there is no button, the cards sit in a row, and Next payday (narrow, left) and Envelopes (wide, right) share the top row. The dashboard shows the same cards.
-5. **The question form,** then the answer, then the "Added" message and **Recently added** (one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button). On a wide screen they fill the left column; the form card stops at a readable width.
-6. **Move money** and **Needs a note**, in the right column on a wide screen (below the rest on a phone, in this order).
-7. **Help and Emergency** links at the very end. They are there even when the page can't load.
+2. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
+3. **Next payday** and **Envelopes this week**. Each envelope is a dark card with a thin outline, inside the outlined Envelopes card, saying what is left ("$X left of $Y"); an envelope spent past its amount says "−$X over" in red with a warning icon (MR-160). On a phone the cards start open and stack one per row, full width, and the "Envelopes this week" button closes them to a single "Open $X" line; on a wide screen (60rem and up) there is no button, the cards sit in a row, and Next payday (narrow, left) and Envelopes (wide, right) share the top row. The dashboard shows the same cards.
+4. **The question form,** then the answer, then the "Added" message and **Recently added** (one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button). On a wide screen they fill the left column; the form card stops at a readable width.
+5. **Move money** and **Needs a note**, in the right column on a wide screen (below the rest on a phone, in this order).
+6. **Help and Emergency** links at the very end. They are there even when the page can't load.
 
 ## Asking
 
@@ -136,7 +135,7 @@ reads how old the last pull on record is. Wait for the numbers to catch up, or a
 
 ## What the admin sees differently
 
-The same page, plus the "Open the dashboard" link. The admin never gets a Text link or a Copy message (there is no one to
+The same page. The admin never gets a Text link or a Copy message (there is no one to
 ask), and no Needs a note list. Check, Add it, Undo and Move money work the same, and the admin can undo anyone's entry.
 
 ## Accessibility

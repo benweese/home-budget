@@ -104,7 +104,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   People carry `avatar` (`AVATAR_KEYS` in `avatars.ts`; `avatarOf` turns a stored value into a key or null = initials).
   The admin's number is never in a snapshot: `adminSmsLink` is `smsLinkFor(phone)`, `sms:<number>?&body=`, and `smsHref`
   puts the encoded message on the end. `format.ts` has `formatMoney` / `formatDay` / `parseAmountText`
-  (no `Intl`, no floats).
+  (no `Intl`, no floats) and the money-display rule, once (MR-160): `signedMoney(cents)` gives `{ text, direction, words }` (out is "−$12.50" with U+2212, in has no sign, zero none), `moneyDirection`, and `MoneyPart` / `partsText` for a line that holds figures. A view model never writes a sign or a plus by hand: figures come from `signedMoney`, and a sentence a page should colour sends `parts` beside its text. Plain `formatMoney` is for prose about a size ("$15.00 under the cushion").
 - **The admin's dashboard** (`dashboard.ts`): `dashboardHome(snapshot, now)` (verdict (good / tight / bad, or neutral "Nothing to judge yet" with `noVerdict` = `never-read` / `no-live-pull` / `no-paycheck` when the bank was never read, only dry-run pulls have worked, or no payday is in the forecast and the account is not below zero today: `NO_VERDICT`, `noVerdictReason`; MR-101), tiles, the balance chart as data,
   job-health line (a Member's is only "up to date / a little late / may be out of date"; the Admin's also lists
   `settingsProblems`: the set-aside must be filled in), needs-a-note line, Savings and Owed to family, envelope cards, the Add a charge form),

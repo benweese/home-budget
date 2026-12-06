@@ -255,6 +255,7 @@ const dashboardFields = {
 	escrow: z.array(setAsideAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
+	familyLenderName: opt(z.string().max(80)),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
 };

@@ -91,10 +91,12 @@ const WITHOUT_SAVINGS: DashboardSnapshot = {
 	},
 };
 
-/** Savings are connected: $8,400.00, as of three hours ago. */
+/** Savings are connected: $8,400.00, as of three hours ago, and the Settings row names who the family loan is owed to. */
+const SAVINGS = { cents: 840_000, asOfAt: GALLERY_NOW.getTime() - 3 * HOUR };
 const BASE: DashboardSnapshot = {
 	...WITHOUT_SAVINGS,
-	savings: { cents: 840_000, asOfAt: GALLERY_NOW.getTime() - 3 * HOUR },
+	familyLenderName: "Uncle Fester",
+	savings: SAVINGS,
 };
 
 export type GalleryDashboard =
@@ -110,6 +112,7 @@ export type GalleryDashboard =
 	| "stale"
 	| "member"
 	| "dry-run"
+	| "no-lender"
 	| "not-set-up";
 
 function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
@@ -182,6 +185,9 @@ function snapshotFor(which: GalleryDashboard): DashboardSnapshot {
 				...BASE,
 				freshness: { ...fresh, mode: "dry-run", lastFailedAt: GALLERY_NOW.getTime() - 2 * HOUR },
 			};
+		case "no-lender":
+			// The optional Settings row isn't filled in: the card says "Owed to family".
+			return { ...WITHOUT_SAVINGS, savings: SAVINGS };
 		case "not-set-up":
 			return { ...WITHOUT_SAVINGS, familyLoanOwed: [], escrow: [] };
 	}

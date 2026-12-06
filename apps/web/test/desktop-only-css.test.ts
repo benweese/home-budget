@@ -29,10 +29,6 @@ describe("the desktop-only card", () => {
 	it("has no animation or transition anywhere in the shell's styles", () => {
 		expect(css).not.toMatch(/\b(transition|animation|@keyframes)\b/);
 	});
-
-	it("the layout link spans the page grid", () => {
-		expect(body(css, ".layout-link")).toContain("grid-column: 1 / -1");
-	});
 });
 
 /** Every rule whose selector list has exactly `selector`, joined (a selector may have a rule more than once). */

@@ -8,8 +8,6 @@ export const ENVELOPES_WORDS = {
 	title: "Envelopes",
 	intro:
 		"Envelopes for one purpose, like a trip or a gift fund. Both of you can make, change and close them. The three weekly envelopes are fixed.",
-	backToDashboard: "Back to the dashboard",
-	backToSpend: "Back to Can I spend this?",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Envelopes page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",

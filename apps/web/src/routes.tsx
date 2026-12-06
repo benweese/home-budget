@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect } from "preact/hooks";
 import { APP_NAME } from "./app-name.ts";
-import { ADMIN_PHONE_LINKS, DesktopOnly } from "./components/DesktopOnly.tsx";
+import { DesktopOnly } from "./components/DesktopOnly.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
 import { getDataSource, MOCK_MODE } from "./data/index.ts";
 import { personOfSession } from "./data/signed-in.ts";
@@ -121,14 +121,10 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 		const { source, role } = state.value;
 		const page = <ReconcilePage role={role} source={source} />;
 		if (role !== "admin") return page;
-		return (
-			<DesktopOnly title="Reconcile" links={ADMIN_PHONE_LINKS}>
-				{page}
-			</DesktopOnly>
-		);
+		return <DesktopOnly title="Reconcile">{page}</DesktopOnly>;
 	}
 	// While the role is read (or can't be) the phone already shows the card, not a "Loading…" that the card then
-	// replaces. It offers no links until the role is known (they are the admin's), and when the read failed it says so
+	// replaces. When the read failed it says so
 	// and has its own Try again, so the phone's half is never left without a way on. A wide screen gets the page's
 	// heading and the same status. (If the role then isn't the admin's, the card gives way to "This page is for the
 	// admin".)
@@ -136,7 +132,6 @@ export function ReconcileRoute({ load = getDataSource }: { load?: () => Promise<
 	return (
 		<DesktopOnly
 			title="Reconcile"
-			links={[]}
 			note={
 				failed ? (
 					<LoadStatus

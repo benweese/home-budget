@@ -51,7 +51,7 @@ test("the links are 44px targets", async () => {
 		expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
-test("in the app: Help from Partner's page opens Help with the admin's name, Emergency from there, and Back returns", async () => {
+test("in the app: Help from Partner's page opens Help with the admin's name, and Emergency from there (no Back link: the menu is the way between pages)", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend");
 	navigate("/spend", { replace: true });
@@ -64,8 +64,7 @@ test("in the app: Help from Partner's page opens Help with the admin's name, Eme
 	await page.getByRole("navigation", { name: "More help" }).getByRole("link", { name: "Emergency" }).click();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Emergency" })).toBeVisible();
 	await expect.poll(() => document.title).toBe("Emergency – Budget Bob");
-	await page.getByRole("link", { name: "Back to Can I spend this?" }).click();
-	await expect.element(page.getByRole("heading", { level: 1, name: "Can I spend this?" })).toBeVisible();
+	expect(document.body.textContent).not.toContain("Back to");
 });
 
 test("Help and Emergency stay out of the Switch page menu", async () => {

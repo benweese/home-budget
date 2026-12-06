@@ -6,7 +6,7 @@ import { AppLink } from "./AppLink.tsx";
  * the page, even when the page itself couldn't load (that is when someone needs them most).
  */
 export function HelpLinks() {
-	const words = linkWords("member");
+	const words = linkWords();
 	return (
 		<nav class="help-links" aria-label={words.footerLabel}>
 			<ul role="list">

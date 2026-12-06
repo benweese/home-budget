@@ -64,8 +64,8 @@ data (core's `partnerHelp`):
   be read at all they keep "the admin" and add a "Try again" button. A help page that needs the app to work would help
   nobody.
 - Who is looking comes from the session, read apart from the name (it needs no snapshot). An admin whose name is
-  still loading, or failed, already gets the admin's words and the Back link to the dashboard. If neither can be read,
-  the words are the member's and Back goes to the start ("/"), which sends each person to their own page.
+  still loading, or failed, already gets the admin's words. If neither can be read, the words are the member's. There
+  is no Back link on either page: the Menu is the way between pages.
 - The admin is the first person with the admin role (trimmed name), the same person Partner's page names. The words also
   depend on who is looking (member or admin) and how they can reach the admin: a Text button (a number is set), a
   message to copy (no number), or neither (no admin named). A second admin counts as an admin and, like the first, has no one to text: no

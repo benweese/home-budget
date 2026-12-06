@@ -67,7 +67,7 @@ test("home: the title, the verdict, the tiles, the job-health line, Savings, the
 	expect(tiles).toEqual([
 		"Checking today$5,447.50In the bank: $6,124.00",
 		"Scariest day$5,447.50Thu, Dec 3",
-		"Next payday  Fri, Dec 4+$3,100.00".replace("  ", ""),
+		"Next payday  Fri, Dec 4$3,100.00".replace("  ", ""),
 		"MortgageLocked until Fri, Dec 4",
 	]);
 	await expect.element(page.getByText(/^Bank: last good pull today, /)).toBeVisible();
@@ -203,7 +203,7 @@ test("verdict tones: good, tight and bad each say it in words with an icon", asy
 test("the verdict's reason comes from the view model (days below zero, the lowest day)", async () => {
 	await open({ as: "admin", scenario: "bad" });
 	await expect
-		.element(page.getByText("Below zero 15 days from today on. Lowest is -$3,552.50 on Thu, Dec 3."))
+		.element(page.getByText("Below zero 15 days from today on. Lowest is −$3,552.50 on Thu, Dec 3."))
 		.toBeVisible();
 });
 
@@ -346,7 +346,7 @@ test("savings and owed to family not set up say so instead of an amount", async 
 	mount(<DashboardPage source={source} />);
 	await expect.element(page.getByRole("button", { name: "Add charge" })).toBeVisible();
 	await expect.element(heading("Savings")).toBeVisible();
-	await expect.element(heading("Owed to family")).toBeVisible();
+	await expect.element(heading("Owed to Uncle Fester")).toBeVisible();
 	expect(document.body.textContent.match(/Not set up yet\./g)?.length).toBe(2);
 });
 
@@ -430,11 +430,11 @@ test("the reserved flags and Ask Bob spots are hidden, empty, unnamed, unfocusab
 test("Owed to family shows at desktop width only", async () => {
 	await page.viewport(1280, 900);
 	await open();
-	await expect.element(heading("Owed to family")).toBeVisible();
-	await expect.element(page.getByText("$13,000.00")).toBeVisible();
+	await expect.element(heading("Owed to Uncle Fester")).toBeVisible();
+	await expect.element(page.getByText("−$13,000.00")).toBeVisible();
 	await page.viewport(390, 844);
-	await expect.element(heading("Owed to family")).not.toBeInTheDocument();
-	await expect.element(page.getByText("$13,000.00")).not.toBeVisible();
+	await expect.element(heading("Owed to Uncle Fester")).not.toBeInTheDocument();
+	await expect.element(page.getByText("−$13,000.00")).not.toBeVisible();
 });
 
 test("the widget order follows the view model's layout (desktop and phone)", async () => {
@@ -1059,7 +1059,6 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
 	expect(stops.slice(0, 10)).toEqual([
-		"Open Can I spend this?",
 		"Rearrange the cards",
 		"Reconcile",
 		"Show the numbers",
@@ -1069,6 +1068,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		"Which day?",
 		"Which envelope?",
 		"Add charge",
+		"Help",
 	]);
 });
 

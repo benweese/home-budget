@@ -1,8 +1,9 @@
-import type { RecentlyAdded as RecentData, RecentRow } from "@home-budget/core";
+import { formatMoney, type RecentlyAdded as RecentData, type RecentRow } from "@home-budget/core";
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { AvatarName } from "../../components/Avatar.tsx";
 import { Banner } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
+import { Money } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import type { Notice, SpendController } from "./spend-controller.ts";
 
@@ -29,7 +30,9 @@ function Row({ row, busy, onUndo }: { row: RecentRow; busy: boolean; onUndo: (en
 		<li class="spend-recent-row">
 			<p class="spend-recent-main">
 				<span class="spend-recent-label">{row.label}</span>
-				<span class="spend-recent-amount hb-amount">{row.amountText}</span>
+				<span class="spend-recent-amount">
+					<Money cents={row.amountCents} flow />
+				</span>
 			</p>
 			<p class="spend-recent-meta">
 				{row.dayText}
@@ -44,7 +47,7 @@ function Row({ row, busy, onUndo }: { row: RecentRow; busy: boolean; onUndo: (en
 				<Button
 					variant="secondary"
 					busy={busy}
-					label={`${busy ? "Undoing" : "Undo"} ${row.label}, ${row.amountText}`}
+					label={`${busy ? "Undoing" : "Undo"} ${row.label}, ${formatMoney(Math.abs(row.amountCents))}`}
 					onPress={() => {
 						onUndo(row.entryId);
 					}}

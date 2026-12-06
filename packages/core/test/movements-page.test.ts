@@ -366,7 +366,8 @@ describe("movementCatches", () => {
 		expect(report.lines).toEqual([
 			{
 				text: "Graveside Grocer",
-				amountText: "-$40.00",
+				amountText: "−$40.00",
+				amountCents: -4_000,
 				outcome: "wins",
 				outcomeText: "Becomes Savings out.",
 				changes: true,
@@ -400,7 +401,7 @@ describe("movementCatches", () => {
 			outcomeText: "These words fit, but this row has no kind for money coming in.",
 		});
 		const out = movementCatches(snapshot(), form({ match: "to mortgage", moneyIn: "savings in" }));
-		expect(out.lines.find((l) => l.amountText === "-$725.00")?.outcomeText).toBe(
+		expect(out.lines.find((l) => l.amountText === "−$725.00")?.outcomeText).toBe(
 			"These words fit, but this row has no kind for money going out.",
 		);
 	});

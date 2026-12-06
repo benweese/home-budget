@@ -34,7 +34,7 @@ history and is never touched.
    When the form is good, "If you save" says what will happen, in words, before anything is sent.
 4. **Required settings with no value.** A banner names them. A required key with no value in force yet must start today.
 5. **Turn off.** An optional key (the Add it limit, the mortgage set-aside, the pull, job-health and backup hours, the admin's
-   phone number, the tag spellings) also has **Turn off**. It opens a form with only the day it stops. A required key never has
+   phone number, the tag spellings, who the family loan is owed to) also has **Turn off**. It opens a form with only the day it stops. A required key never has
    the button. A key that is off says "Turned off" and what the app does instead (for example "Add it has no spending limit.").
 6. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
    ("Edit cushion change on Sun, Dec 20, 2026"). Edit opens the form with the row's value; its day is written out and can't change

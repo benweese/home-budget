@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
-import { PATHS } from "../paths.ts";
 import { useMatchMedia, WIDE_SCREEN } from "../use-match-media.ts";
 import { AppLink } from "./AppLink.tsx";
 import { Icon } from "./Icon.tsx";
@@ -11,12 +10,6 @@ export interface DesktopOnlyLink {
 	readonly label: string;
 }
 
-/** The two layouts' front pages, for the admin (the only person who is ever shown the card). */
-export const ADMIN_PHONE_LINKS: readonly DesktopOnlyLink[] = [
-	{ path: PATHS.dashboard, label: "Open the dashboard" },
-	{ path: PATHS.spend, label: "Open Can I spend this?" },
-];
-
 /**
  * A page that needs a wide screen. Below 56rem (the width the app switches layouts at, in rem so large text
  * counts) only the card is shown: what is going on in plain words and where to go instead. From 56rem the page itself is
@@ -26,14 +19,14 @@ export const ADMIN_PHONE_LINKS: readonly DesktopOnlyLink[] = [
  */
 export function DesktopOnly({
 	title,
-	links,
+	links = [],
 	showCard = false,
 	note,
 	children,
 }: {
 	/** The page's name: its heading, on the phone as well as on a wide screen. */
 	title: string;
-	links: readonly DesktopOnlyLink[];
+	links?: readonly DesktopOnlyLink[];
 	/** Always show the card, whatever the width, and leave out the page heading (the gallery has its own: it checks the card on a wide screen too). */
 	showCard?: boolean;
 	/** Something to say on the card after its words, e.g. a Try again button when the role couldn't be read. */

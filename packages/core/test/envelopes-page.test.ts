@@ -214,9 +214,9 @@ describe("envelopesPage (MR-130)", () => {
 			status: "Starts on Dec 10, 2026.",
 			facts: [
 				{ term: "Dates", text: "Dec 10, 2026 to Dec 20, 2026" },
-				{ term: "Total", text: "$500.00" },
-				{ term: "Spent", text: "$100.00" },
-				{ term: "Left", text: "$400.00 left" },
+				{ term: "Total", text: "$500.00", parts: [{ cents: 50_000 }] },
+				{ term: "Spent", text: "−$100.00", parts: [{ cents: -10_000 }] },
+				{ term: "Left", text: "$400.00 left", parts: [{ cents: 40_000 }, " left"] },
 				{ term: "Tag", text: "#reunion" },
 				{ term: "Made by", text: "Gomez" },
 			],
@@ -256,7 +256,7 @@ describe("envelopesPage (MR-130)", () => {
 	it("over is said as over, and no amount as no amount", () => {
 		const left = (over: Partial<EnvelopeRecord>) =>
 			envelopeRow(record(over), TODAY).facts.find((f) => f.term === "Left")?.text;
-		expect(left({ leftCents: -1_250 })).toBe("$12.50 over");
+		expect(left({ leftCents: -1_250 })).toBe("−$12.50 over");
 		expect(left({ leftCents: 0 })).toBe("$0.00 left");
 		expect(left({ leftCents: null, amountCents: null })).toBe("No amount set");
 		expect(
@@ -273,9 +273,9 @@ describe("envelopesPage (MR-130)", () => {
 			chips: ["Private"],
 			status: "Open.",
 			facts: [
-				{ term: "Total", text: "$400.00" },
-				{ term: "Spent", text: "$129.00" },
-				{ term: "Left", text: "$271.00 left" },
+				{ term: "Total", text: "$400.00", parts: [{ cents: 40_000 }] },
+				{ term: "Spent", text: "−$129.00", parts: [{ cents: -12_900 }] },
+				{ term: "Left", text: "$271.00 left", parts: [{ cents: 27_100 }, " left"] },
 			],
 			canEdit: false,
 			canClose: false,
@@ -621,8 +621,8 @@ describe("a fund on the page (MR-135)", () => {
 			"Dates: Dec 10, 2026 to Dec 20, 2026",
 			"Expected: $300.00",
 			"Put in: $250.00",
-			"Spent: $55.00",
-			"Given back: $50.00",
+			"Spent: −$55.00",
+			"Given back: −$50.00",
 			"Left: $145.00 left",
 			"Tag: #gift",
 			"Made by: Gomez",

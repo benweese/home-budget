@@ -29,7 +29,7 @@ import { buildForecast, nextPayday, type Forecast, type ForecastInput } from "./
 import { judgeFreshness, type Freshness, type FreshnessInput, type UpdatedAt } from "./freshness.ts";
 import type { AvatarKey } from "./avatars.ts";
 import type { AddedFact } from "./recently-added.ts";
-import { formatDay, formatMoney } from "./format.ts";
+import { formatDay, formatMoney, partsText, signedMoney, type MoneyPart } from "./format.ts";
 import {
 	needsNoteRows,
 	NOTE_MAX_LENGTH,
@@ -251,8 +251,10 @@ export interface EnvelopeCard {
 	readonly overCents?: number;
 	/** The amount it started with plus what was moved in or out. */
 	readonly ofCents?: number;
-	/** "$127.60 left", "$20.00 over" or "Not set up". */
+	/** "$127.60 left", "−$20.00 over" or "Not set up" (MR-160: over wears the minus). */
 	readonly big: string;
+	/** `big` in parts, so a page draws the amount red or green: `[{ cents }, " left"]`. */
+	readonly bigParts: readonly MoneyPart[];
 	/** "of $245.00", or who to ask when no amount is set. */
 	readonly small: string;
 	/** The numbers may be out of date: dim the card (the muted colour still reads ≥ 4.5:1). */
@@ -290,8 +292,10 @@ export interface PartnerHome {
 	readonly admin: { readonly id: string; readonly name: string };
 	/** The first payday after today and what its paychecks add up to; none when no payday is set up. */
 	readonly nextPayday?: { readonly date: IsoDate; readonly cents: number };
-	/** "Next payday: Fri, Dec 4 (+$3,100.00)". */
+	/** "Next payday: Fri, Dec 4 ($3,100.00)". */
 	readonly paydayLine: string;
+	/** `paydayLine` in parts, so a page draws the amount green. */
+	readonly paydayParts: readonly MoneyPart[];
 	readonly freshness: {
 		readonly stale: boolean;
 		readonly reasons: Freshness["reasons"];
@@ -332,6 +336,8 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 	if (summary === undefined) return undefined;
 	const { left, budget } = summary;
 	const over = left !== undefined && left < 0;
+	const bigParts: readonly MoneyPart[] =
+		left === undefined ? ["Not set up"] : over ? [{ cents: left }, " over"] : [{ cents: left }, " left"];
 	return {
 		id: envelope.id,
 		name: nameOf(ctx, envelope),
@@ -343,8 +349,8 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 		...(left === undefined ? {} : { leftCents: Math.max(left, 0) }),
 		...(left === undefined || !over ? {} : { overCents: -left }),
 		...(budget === undefined ? {} : { ofCents: budget + summary.moved }),
-		big:
-			left === undefined ? "Not set up" : over ? `${formatMoney(-left)} over` : `${formatMoney(left)} left`,
+		big: partsText(bigParts),
+		bigParts,
 		small:
 			budget === undefined
 				? `Ask ${ctx.admin.name} to set the weekly amount`
@@ -379,6 +385,10 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 			: `As of ${formatDay(freshness.asOf)}`
 		: undefined;
 	const cards = ctx.open.flatMap((e) => cardOf(ctx, e, asOfText) ?? []);
+	const paydayParts: readonly MoneyPart[] =
+		pay === undefined
+			? ["Next payday: not set up yet"]
+			: [`Next payday: ${formatDay(pay.date)} (`, { cents: pay.cents }, ")"];
 	const openCents = openTotal(ctx);
 	const usable = new Set(ctx.open.filter((e) => !isForeignPrivate(ctx, e)).map((e) => e.id));
 	return {
@@ -386,10 +396,8 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		viewer: { id: viewer.id, name: viewer.name, isAdmin: viewer.id === admin.id },
 		admin: { id: admin.id, name: admin.name },
 		...(pay === undefined ? {} : { nextPayday: pay }),
-		paydayLine:
-			pay === undefined
-				? "Next payday: not set up yet"
-				: `Next payday: ${formatDay(pay.date)} (+${formatMoney(pay.cents)})`,
+		paydayLine: partsText(paydayParts),
+		paydayParts,
 		freshness: {
 			stale: freshness.stale,
 			reasons: freshness.reasons,
@@ -823,7 +831,7 @@ function envelopeSentence(ctx: Context, e: Evaluated["envelope"]): string {
 function yesReason(ctx: Context, cash: CashFlowResult, e: Evaluated["envelope"]): string {
 	const lowest =
 		cash.status === "yes" && cash.lowest !== undefined
-			? `Lowest it gets is ${formatMoney(cash.lowest.cents)} on ${formatDay(cash.lowest.date)}, checked through ${formatDay(cash.horizon)}.`
+			? `Lowest it gets is ${signedMoney(cash.lowest.cents).text} on ${formatDay(cash.lowest.date)}, checked through ${formatDay(cash.horizon)}.`
 			: "";
 	return [lowest, envelopeSentence(ctx, e)].filter((s) => s !== "").join(" ");
 }

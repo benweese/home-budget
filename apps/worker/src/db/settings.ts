@@ -126,6 +126,7 @@ export const SETTING_KEYS = {
 	escrow: "escrow",
 	setAside: "set_aside",
 	familyLoanOwed: "family_loan_owed",
+	familyLenderName: "family_lender_name",
 	mortgageWords: "mortgage_words",
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
@@ -154,6 +155,8 @@ export interface HouseholdSettings {
 	/** The mortgage set-aside amount in force; left out when no row is in force (the dashboard's check reports it). */
 	readonly setAsideCents?: number;
 	readonly familyLoanOwedCents: number;
+	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
+	readonly familyLenderName?: string;
 	readonly mortgageWords: readonly string[];
 	readonly paycheckWords: readonly string[];
 	readonly virtualCardOwner: string;
@@ -187,12 +190,14 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
 	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
+	const lender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
 		...(setAside === undefined ? {} : { setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day) }),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
+		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
 		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),

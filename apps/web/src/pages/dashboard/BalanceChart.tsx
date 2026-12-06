@@ -10,6 +10,7 @@ import {
 	round2,
 	type Frame,
 } from "./chart-geometry.ts";
+import { Money } from "../../components/Money.tsx";
 import { layoutOf } from "./chart-layout.ts";
 import { dayRows } from "./chart-rows.ts";
 
@@ -337,7 +338,9 @@ export function ChartNumbers({ chart }: { chart: ChartData }) {
 					{rows.map((row) => (
 						<tr key={row.date} class={row.belowZero ? "dash-row--below" : undefined}>
 							<th scope="row">{row.day}</th>
-							<td class="hb-amount">{row.balance}</td>
+							<td>
+								<Money cents={row.balanceCents} />
+							</td>
 							<td>{row.notes.join(", ")}</td>
 						</tr>
 					))}

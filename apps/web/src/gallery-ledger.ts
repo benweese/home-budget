@@ -465,7 +465,7 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 					...ui,
 					notice: {
 						kind: "saved",
-						text: "Saved. Sample hardware, -$32.10, Charged.",
+						text: "Saved. Sample hardware, −$32.10, Charged.",
 						undoId: "gallery-undo-1",
 						undoName: "Undo editing Sample hardware",
 					},

@@ -9,10 +9,10 @@ import { emergencyWords, factsOf, linkWords, loadWords } from "./help-words.ts";
 import { Lines } from "./HelpPage.tsx";
 import { useHelp } from "./use-help.ts";
 
-export function EmergencyBody({ help, role }: { help: PartnerHelp; role: Role | undefined }) {
+export function EmergencyBody({ help }: { help: PartnerHelp; role: Role | undefined }) {
 	const facts = factsOf(help, APP_NAME);
 	const words = emergencyWords(facts);
-	const links = linkWords(role);
+	const links = linkWords();
 	return (
 		<>
 			<p class="help-intro">{words.intro}</p>
@@ -43,9 +43,6 @@ export function EmergencyBody({ help, role }: { help: PartnerHelp; role: Role | 
 			<nav class="help-more" aria-label={links.moreLabel}>
 				<AppLink href="/help" class="hb-footer-link">
 					{links.help}
-				</AppLink>
-				<AppLink href={links.backHref} class="hb-footer-link">
-					{links.back}
 				</AppLink>
 			</nav>
 		</>

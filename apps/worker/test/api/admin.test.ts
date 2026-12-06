@@ -22,6 +22,7 @@ describe("GET /api/settings (Admin)", () => {
 			"bank_virtual_card_start",
 			"cushion",
 			"escrow",
+			"family_lender_name",
 			"family_loan_owed",
 			"mortgage_words",
 			"paycheck_words",

@@ -208,6 +208,9 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 			? {}
 			: { savings: { cents: savings.balanceCents, asOfAt: savedAt } }),
 		familyLoanOwed: settingCentsHistory(household.settingRows, SETTING_KEYS.familyLoanOwed),
+		...(input.settings.familyLenderName === undefined
+			? {}
+			: { familyLenderName: input.settings.familyLenderName }),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 		...(order.length === 0 ? {} : { dashboardOrder: order }),
 	};
