@@ -545,6 +545,7 @@ export {
 	type AliasApplyInput,
 	type AliasApplyPlan,
 } from "./aliases-apply.ts";
+export {
 	blankEnvelopeForm,
 	amountText,
 	EDITOR_KINDS,
