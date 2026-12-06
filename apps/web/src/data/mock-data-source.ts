@@ -111,6 +111,7 @@ import {
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
+import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockMovements, type MockMovements } from "./mock-movements.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
@@ -135,6 +136,8 @@ export interface MockDataSource extends DataSource {
 	reconcileWrites(): readonly MockReconcileWrite[];
 	/** The aliases the Aliases page removed (archived, not deleted), oldest first. */
 	archivedAliases: MockAliases["archivedAliases"];
+	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
+	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	/** The money movements the Money movements page removed (archived, not deleted), oldest first. */
 	archivedMovements: MockMovements["archivedMovements"];
 	/**
@@ -864,6 +867,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		},
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockEnvelopeEditor({
+			personId,
+			start: options.envelopes,
+			clock,
+			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		...createMockMovements(role, options.movements, () => (broken ? unreachable() : undefined)),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),

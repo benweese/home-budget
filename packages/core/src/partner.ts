@@ -355,8 +355,9 @@ function cardOf(ctx: Context, envelope: Envelope, asOfText: string | undefined):
 
 /**
  * The Open total: the forecast's reserve (`envelopeReserve`) for each envelope that has a card, in this period. It is
- * this period's own, so last week's leftover (which the forecast keeps holding until Wednesday) is not in it, and an
- * over-spent envelope adds $0, never less.
+ * this period's own, so last week's leftover (it has no card) is not in it, and an over-spent envelope adds $0, never
+ * less. It is the reserve itself: where the forecast places it (a weekly one on its Friday, none once that has passed)
+ * doesn't change it.
  */
 function openTotal(ctx: Context): number {
 	let total = 0;

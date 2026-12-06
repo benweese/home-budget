@@ -60,6 +60,7 @@ test("the real app's Menu ends with Log out, a plain link to the address the ses
 		"Dashboard",
 		"Can I spend this?",
 		"The Lynx Ledger",
+		"Envelopes",
 		"Account",
 		"Log out",
 	]);
@@ -72,7 +73,7 @@ test("no sign-out address (a local setup): no Log out in the Menu, and the page 
 	const root = mount(<App />);
 	await expect.element(page.getByText("Signed in as").first()).toBeVisible();
 	await page.getByText("Menu", { exact: true }).click();
-	await expect.poll(() => menuLinks(root).length).toBe(4);
+	await expect.poll(() => menuLinks(root).length).toBe(5);
 	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
 	await expect.element(page.getByText("Logging out isn't available in this setup.")).toBeVisible();
 });
