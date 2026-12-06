@@ -43,8 +43,8 @@ describe("the Addams ledger is believable", () => {
 	const forecast = forecastOf(gomez);
 	const cents = forecast.days.map((day) => day.endingCents);
 
-	it("rises and falls around the paydays between about $240 and $5,000 and never goes below zero", () => {
-		expect(Math.min(...cents)).toBe(26_685);
+	it("rises and falls around the paydays between about $360 and $4,250 and never goes below zero", () => {
+		expect(Math.min(...cents)).toBe(36_495);
 		expect(Math.max(...cents)).toBe(424_305);
 		expect(cents.every((c) => c > 0)).toBe(true);
 	});
@@ -59,11 +59,13 @@ describe("the Addams ledger is believable", () => {
 		expect((peaks.at(-1) ?? 0) - (peaks.at(0) ?? 0)).toBeLessThan(100_000);
 	});
 
-	it("dips under the cushion on a few days", () => {
+	it("dips under the cushion on a day", () => {
 		const under = forecast.days.filter((day) => day.endingCents < gomez.cushionCents).map((day) => day.date);
-		expect(under).toEqual(["2026-12-14", "2027-01-14", "2027-02-11"]);
-		// The dashboard counts the same three days under the cushion.
-		expect(dashboardHome(gomez, demoNow).verdict.underCushionDays).toBe(3);
+		// The other two mid-month dips (Thu Jan 14, Thu Feb 11) sit just before a Friday, when the week's envelope money
+		// is held, so the balance stays above the cushion there.
+		expect(under).toEqual(["2026-12-14"]);
+		// The dashboard counts the same day under the cushion.
+		expect(dashboardHome(gomez, demoNow).verdict.underCushionDays).toBe(1);
 	});
 
 	it("has one small purchase every day ahead, bills spread through the month", () => {
@@ -335,25 +337,19 @@ describe("a ledger that goes below zero", () => {
 
 	it("lists the red days in a red button", () => {
 		expect(v.danger.tone).toBe("red");
-		expect(v.danger.headline).toBe("17 days under the $500.00 cushion, at least one below zero");
+		expect(v.danger.headline).toBe("11 days under the $500.00 cushion, at least one below zero");
 		expect(v.danger.items.map((i) => [i.text, i.tone])).toEqual([
 			["Fri Dec 11: $297.05 (under the cushion)", "under"],
 			["Sat Dec 12: $273.15 (under the cushion)", "under"],
 			["Sun Dec 13: $145.80 (under the cushion)", "under"],
 			["Mon Dec 14: -$335.05 (below zero)", "below"],
-			["Tue Dec 15: $403.75 (under the cushion)", "under"],
-			["Wed Dec 16: $385.80 (under the cushion)", "under"],
-			["Thu Dec 17: $368.75 (under the cushion)", "under"],
 			["Mon Dec 28: $353.40 (under the cushion)", "under"],
-			["Tue Dec 29: -$79.65 (below zero)", "below"],
-			["Wed Dec 30: -$113.75 (below zero)", "below"],
-			["Thu Jan 7: $283.35 (under the cushion)", "under"],
-			["Tue Jan 12: $150.25 (under the cushion)", "under"],
-			["Wed Jan 13: $54.25 (under the cushion)", "under"],
-			["Thu Jan 14: -$433.15 (below zero)", "below"],
-			["Thu Jan 28: $202.85 (under the cushion)", "under"],
-			["Wed Feb 10: $21.75 (under the cushion)", "under"],
-			["Thu Feb 11: -$226.25 (below zero)", "below"],
+			["Tue Dec 29: $310.35 (under the cushion)", "under"],
+			["Wed Dec 30: $276.25 (under the cushion)", "under"],
+			["Wed Jan 13: $444.25 (under the cushion)", "under"],
+			["Thu Jan 14: -$43.15 (below zero)", "below"],
+			["Wed Feb 10: $411.75 (under the cushion)", "under"],
+			["Thu Feb 11: $163.75 (under the cushion)", "under"],
 		]);
 	});
 
@@ -366,7 +362,7 @@ describe("a ledger that goes below zero", () => {
 			words: "Below zero",
 		});
 		expect(monday.bar).toBe("below");
-		expect(v.header.lowest.text).toBe("Lowest day ahead: -$433.15 on Thu Jan 14");
+		expect(v.header.lowest.text).toBe("Lowest day ahead: -$335.05 on Mon Dec 14");
 	});
 });
 

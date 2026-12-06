@@ -258,6 +258,11 @@ export interface StoredEntry extends Entry {
 	readonly fundReturn?: true;
 	/** Envelope parts in order; empty = no envelope. */
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * The day the bank pull first rolled this entry forward from (the roll state's origin, `loadHousehold` fills it
+	 * in): where an unposted charge's spend counts for its envelope. Not a column of `entries`: `entryRows` ignores it.
+	 */
+	readonly spentOn?: IsoDate;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 	readonly archivedAt?: string;

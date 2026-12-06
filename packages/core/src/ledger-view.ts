@@ -205,8 +205,7 @@ export interface LedgerEnvelopes {
  * (this week for a weekly envelope, its own range for a custom one). That is what is left on each (0 when over or when no
  * amount is set), so while the week is open it equals the sum of the cards' "left". It counts exactly the cards the
  * viewer sees, another person's private envelope included (its card shows as "Private" with its amount), and never
- * an envelope that isn't on a card. The previous week's reserve, which the forecast keeps through its first Wednesday for
- * late posts, has no card and is not in it.
+ * an envelope that isn't on a card. The previous week's leftover has no card and is not in it.
  */
 function openTotal(ctx: LedgerContext, cards: readonly EnvelopeCard[]): number {
 	const shown = new Set(cards.map((c) => c.id));

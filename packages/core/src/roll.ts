@@ -56,8 +56,9 @@ export interface RollPlan {
 	readonly didntPost: DidntPost[];
 	readonly dropAsk: DropAsk[];
 	/**
-	 * The state to keep for the next run: every entry's state from this run, less entries that matched or are Posted,
-	 * plus what changed. An entry moved past today keeps its state though the run can't see it.
+	 * The state to keep for the next run: every entry's state from this run, less entries that matched a posted item or
+	 * are Posted, plus what changed. An entry that matches a pending item keeps (or, when this run moves it, starts) its
+	 * origin and loses a vanish. An entry moved past today keeps its state though the run can't see it.
 	 */
 	readonly nextState: Map<string, RollState>;
 }
@@ -75,7 +76,8 @@ const rolls = (e: ReconcileEntry): boolean => e.status !== "posted";
  * - **Not posted:** any other unmatched entry (not Posted) on or before the posted-through day moves to the next
  *   business day after it, while that's within the cap in business days from where it started (`rollCapDays`; a
  *   paycheck, money in with a paycheck word in its note, gets 1). Past the cap it stays and is listed as "Didn't post".
- * With no posted-through day nothing rolls. State for entries that matched again or are Posted is dropped. Apply the
+ * With no posted-through day nothing rolls. State for entries that matched a posted item or are Posted is dropped; one
+ * matched to a pending item keeps its origin (the day it was spent) and loses any vanish. Apply the
  * write plan's updates before these moves: an update carries the entry's day from before the run.
  *
  * @param bankItems The run's bank items.
@@ -99,15 +101,22 @@ export function rollPlan<T extends ReconcileEntry>(
 	const afterThrough = addDays(through, 1);
 	const yesterday = addDays(today, -1);
 	const keepUp = daysBetween(afterThrough, yesterday) > 0 ? yesterday : afterThrough;
-	const moveUp = (e: T, reason: RollMove["reason"]): void => {
-		if (daysBetween(e.date, keepUp) > 0) plan.moves.push({ entryId: e.id, to: keepUp, reason });
+	const moveUp = (e: T, reason: RollMove["reason"]): boolean => {
+		if (daysBetween(e.date, keepUp) <= 0) return false;
+		plan.moves.push({ entryId: e.id, to: keepUp, reason });
+		return true;
 	};
 
 	const seen = new Set<string>();
 	for (const p of [...match.matched, ...match.amountDiffers]) {
 		if (!p.bank.pending || seen.has(p.entry.id) || !rolls(p.entry)) continue;
 		seen.add(p.entry.id);
-		moveUp(p.entry, "pending");
+		// Still waiting on the bank, so the day it was spent stays on record (a Charged line that rolled keeps counting
+		// in the week it was spent in): the roll's own start, or the day this move takes it from. Not "Didn't post": the
+		// bank has it, and the Reconcile lists skip a Pending entry.
+		const moved = moveUp(p.entry, "pending");
+		const origin = state.get(p.entry.id)?.origin ?? (moved ? p.entry.date : undefined);
+		if (origin !== undefined) plan.nextState.set(p.entry.id, { origin });
 	}
 
 	const next = nextBusinessDay(through);

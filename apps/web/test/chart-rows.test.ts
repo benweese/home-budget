@@ -13,7 +13,7 @@ describe("dayRows", () => {
 		const chart = await chartFor();
 		const rows = dayRows(chart);
 		expect(rows).toHaveLength(chart.points.length);
-		expect(rows.at(0)).toMatchObject({ date: "2026-12-03", day: "Thu, Dec 3", balance: "$5,213.40" });
+		expect(rows.at(0)).toMatchObject({ date: "2026-12-03", day: "Thu, Dec 3", balance: "$5,447.50" });
 		expect(rows.map((r) => r.date)).toEqual(chart.points.map((p) => p.date));
 	});
 
