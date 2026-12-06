@@ -356,6 +356,40 @@ describe("the Lynx Ledger", () => {
 		]);
 	});
 
+	it("a reorder posts the day, what the page drew and the new order, and reads every kind of answer", async () => {
+		const answers = [
+			{ ok: true, day: "2026-12-04", usual: false, confirmation: "Reordered Fri Dec 4." },
+			{ ok: false, kind: "same" },
+			{
+				ok: false,
+				kind: "stale",
+				message: "That day changed while you were moving a line. It has been read again.",
+			},
+			{ ok: false, kind: "refused", message: "Not reordered. That day isn't on the ledger." },
+		];
+		const server = fakeServer(() => json(answers.shift()));
+		const source = await server.open();
+		const base = { day: "2026-12-04", expected: ["a", "b"], requestId: "press-order-0001" };
+		// The day is in the address; the body holds the rest.
+		const body = { expected: ["a", "b"], requestId: "press-order-0001" };
+		expect(await source.reorderLedgerDay({ ...base, order: ["b", "a"] })).toMatchObject({
+			ok: true,
+			usual: false,
+		});
+		expect(await source.reorderLedgerDay(base)).toEqual({ ok: false, kind: "same" });
+		expect(await source.reorderLedgerDay({ ...base, order: ["b", "a"] })).toMatchObject({ kind: "stale" });
+		expect(await source.reorderLedgerDay({ ...base, order: undefined })).toMatchObject({ kind: "refused" });
+		expect(server.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+			["POST", "/api/ledger/days/2026-12-04/order", { ...body, order: ["b", "a"] }],
+			["POST", "/api/ledger/days/2026-12-04/order", body],
+			["POST", "/api/ledger/days/2026-12-04/order", { ...body, order: ["b", "a"] }],
+			// No order is sent as none (the usual order), never as an empty list.
+			["POST", "/api/ledger/days/2026-12-04/order", body],
+		]);
+		const odd = await fakeServer(() => json({ ok: true })).open();
+		await expect(odd.reorderLedgerDay(base)).rejects.toBeInstanceOf(DataSourceError);
+	});
+
 	it("an odd answer, a reused request id and no connection are DataSourceErrors in words", async () => {
 		const odd = await fakeServer(() => json({ ok: true })).open();
 		await expect(odd.addTransaction(asked)).rejects.toMatchObject({
