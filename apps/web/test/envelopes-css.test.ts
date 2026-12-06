@@ -15,9 +15,9 @@ function body(selector: string): string {
 }
 
 describe("the Envelopes page sheet", () => {
-	it("lays an envelope's facts out in as many 9rem columns as fit: two on a phone, one at 300% zoom", () => {
+	it("lays an envelope's facts out in as many 7rem columns as fit: two on any phone from 320px up, one at 300% zoom", () => {
 		expect(body(".env-facts")).toContain(
-			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr))",
+			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr))",
 		);
 		// No fixed two-column rule behind a width query: a query in rem does not follow the reader's text size.
 		expect(css).not.toMatch(/@media[^{]*\{\s*\.env-facts/);

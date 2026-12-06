@@ -120,10 +120,10 @@
 .env-status {
 	font-weight: 700;
 }
-/* As many columns as fit at 9rem each: two on a phone (an envelope's ten facts read in half the height), one at 300% zoom or the largest text. rem, so the columns follow the text size. */
+/* As many columns as fit at 7rem each: two on any phone from 320px up (an envelope's ten facts read in half the height), one at 200% or 300% zoom or the largest text. rem, so the columns follow the text size. */
 .env-facts {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
 	gap: var(--hb-space-2) var(--hb-space-4);
 	margin: 0;
 }
