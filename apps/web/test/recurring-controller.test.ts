@@ -117,7 +117,7 @@ describe("the form", () => {
 		expect(ctrl.form.value).toMatchObject({ name: "", direction: "out", unit: "month", start: "2026-12-03" });
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value).toBeUndefined();
-		expect(ctrl.focusTarget.value).toEqual({ id: "field:name", seq: 1 });
+		expect(ctrl.focusTarget.value).toEqual({ id: "form", seq: 1 });
 		expect(ctrl.startedEdit()).toBe(false);
 	});
 
@@ -139,7 +139,7 @@ describe("the form", () => {
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
 		expect(ctrl.ending.value).toBeUndefined();
 		expect(ctrl.startedEdit()).toBe(true);
-		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		expect(ctrl.focusTarget.value.id).toBe("form");
 	});
 
 	it("opening for an item that isn't there, or before the page has loaded, does nothing", async () => {
@@ -231,7 +231,8 @@ describe("saving", () => {
 		await ctrl.save();
 		expect(ctrl.saving.value).toBe(false);
 		expect(Object.keys(ctrl.errors.value)).toContain("name");
-		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		// Two or more mistakes: focus goes to the error summary.
+		expect(ctrl.focusTarget.value.id).toBe("summary");
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
 		ctrl.setField("name", "Cobweb dusting");
 		ctrl.setField("amount", "45.00");
@@ -810,5 +811,79 @@ describe("Remove", () => {
 		release();
 		await first;
 		expect(ids(ctrl)).toContain("recurring-007");
+	});
+});
+
+describe("Show, the groups and the buttons that vanish", () => {
+	it("Show starts at All; Needs fixing narrows the rows and never the whole-table counts", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.list()?.rowCount).toBe(10);
+		ctrl.setShow("fixing");
+		expect(ctrl.list()?.rowCount).toBe(3);
+		expect(ctrl.list()?.countText).toBe("Showing 3 of 10.");
+		expect(ctrl.page()?.problemText).toBe("3 need fixing.");
+	});
+
+	it("Ended turns Show ended items on, and unticking that box puts Show back to All", async () => {
+		const { ctrl } = await ready({ recurring: "history" });
+		expect(ctrl.list()?.rowCount).toBe(7);
+		ctrl.setShow("ended");
+		expect(ctrl.showEnded.value).toBe(true);
+		expect(ctrl.list()?.groups.map((g) => g.group.id)).toEqual(["ended"]);
+		expect(ctrl.list()?.rowCount).toBe(1);
+		ctrl.setShowEnded(false);
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.list()?.rowCount).toBe(7);
+		// Ticking the box alone leaves Show alone.
+		ctrl.setShowEnded(true);
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.list()?.rowCount).toBe(8);
+	});
+
+	it("keeps the groups, the summary and the list in step with the table, and none before it has loaded", async () => {
+		const ctrl = createRecurringController(createMockDataSource({ as: "admin" }));
+		expect(ctrl.list()).toBeUndefined();
+		expect(ctrl.summary()).toBeUndefined();
+		await ctrl.start();
+		const first = ctrl.summary();
+		expect(ctrl.summary()).toBe(first);
+		expect(first?.groups.map((g) => g.heading)).toEqual(["Money out", "Money in", "Transfers"]);
+		await ctrl.refresh();
+		expect(ctrl.summary()).not.toBe(first);
+	});
+
+	it("'Show the ones that need fixing' focuses Show; 'Clear the search' focuses Find and shows every row; 'Show all' focuses Show", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		ctrl.showProblems();
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value.id).toBe("show");
+		ctrl.setFilter("zzzz");
+		expect(ctrl.list()?.kind).toBe("no-match");
+		ctrl.clearSearch();
+		expect(ctrl.filter.value).toBe("");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.focusTarget.value.id).toBe("find");
+		ctrl.setShow("fixing");
+		ctrl.setFilter("crypt");
+		expect(ctrl.list()?.kind).toBe("none-fixing");
+		ctrl.showAll();
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.filter.value).toBe("crypt");
+		expect(ctrl.focusTarget.value.id).toBe("show");
+	});
+
+	it("a link in the error summary focuses its field, and one mistake focuses that field without a summary", async () => {
+		const { ctrl } = await ready();
+		ctrl.openAdd();
+		ctrl.goToField("amount");
+		expect(ctrl.focusTarget.value.id).toBe("field:amount");
+		ctrl.setField("name", "Cobweb dusting");
+		ctrl.setField("amount", "45.00");
+		ctrl.setField("day", "12");
+		ctrl.setField("amount", "");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(["amount"]);
+		expect(ctrl.focusTarget.value.id).toBe("field:amount");
 	});
 });
