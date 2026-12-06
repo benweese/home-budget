@@ -55,7 +55,7 @@ test("with no login at all (a local setup) it says Log out isn't available, and 
 
 test("the sections are named, and the person is named in words (the avatar is decoration)", async () => {
 	const root = mount(<AccountPage facts={real} />);
-	await expect.element(page.getByRole("region", { name: "Your name and role" })).toBeVisible();
+	await expect.element(page.getByRole("region", { name: "Name and role" })).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Switch person" })).toBeVisible();
 	expect(root.querySelector(".acct-row svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(root.querySelectorAll("h1")).toHaveLength(1);
@@ -150,7 +150,7 @@ test("the route says it couldn't load, with Try again, when the session can't be
 	await expect.element(page.getByText("Couldn't load your account")).toBeVisible();
 	broken = false;
 	await page.getByRole("button", { name: "Try again" }).click();
-	await expect.element(page.getByRole("region", { name: "Your name and role" })).toBeVisible();
+	await expect.element(page.getByRole("region", { name: "Name and role" })).toBeVisible();
 });
 
 test("the avatar menu ends with Log out when the real app gives an address, and has none otherwise", () => {

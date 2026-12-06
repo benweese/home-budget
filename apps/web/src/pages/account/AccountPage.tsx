@@ -34,12 +34,18 @@ export function AccountPage({
 		signOut: facts.signOutUrl !== undefined,
 		demo: facts.demo,
 	});
+	const whoId = useId();
 	const outId = useId();
+	const whoLabelled = useLabelledBy(whoId);
 	const outLabelled = useLabelledBy(outId);
 	return (
 		<div class="acct">
 			<h1 class="page-title">{view.title}</h1>
-			<section class="card acct-card" aria-label="Your name and role">
+			<section class="card acct-card" aria-labelledby={whoLabelled}>
+				{/* Not drawn (the header already shows who is signed in), but still a heading, so heading navigation and the landmark list keep this card, and a page that shows it more than once (the gallery) names each copy. */}
+				<h2 id={whoId} class="visually-hidden">
+					Name and role
+				</h2>
 				<dl class="acct-rows">
 					{view.rows.map((row) => (
 						<div class="acct-row" key={row.label}>
