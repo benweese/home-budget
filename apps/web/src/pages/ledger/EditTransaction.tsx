@@ -364,7 +364,7 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						role="group"
 						aria-label={form.lock.question}
 						aria-describedby={unlockId}
-						class="ledger-confirm"
+						class="ledger-confirm ledger-confirm--unlock"
 					>
 						<p id={unlockId}>
 							<strong>{form.lock.question}</strong> {form.lock.consequence}

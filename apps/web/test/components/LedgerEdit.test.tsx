@@ -827,3 +827,24 @@ test("a server that can't be reached says the lock was not changed and keeps the
 	expect(failing).toHaveBeenCalledTimes(1);
 	expect(source.ledgerAudit()).toEqual([]);
 });
+
+test("the unlock confirm box is described by its sentence, and is not drawn in the red of a delete", async () => {
+	await page.viewport(1280, 900);
+	const { root } = await open();
+	await vi.waitFor(async () => {
+		await expect.element(graveside()).toBeVisible();
+	});
+	await userEvent.click(graveside());
+	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
+	const group = root.querySelector<HTMLElement>(".ledger-confirm");
+	expect(group?.classList.contains("ledger-confirm--unlock")).toBe(true);
+	const sentence = document.getElementById(group?.getAttribute("aria-describedby") ?? "");
+	expect(sentence?.textContent).toContain("Unlock this line? Graveside Grocer, -$87.40, opens for editing");
+	expect(group?.contains(sentence)).toBe(true);
+	const border = getComputedStyle(group ?? document.body).borderTopColor;
+	const probe = document.createElement("div");
+	probe.style.borderTop = "2px solid var(--hb-color-bad)";
+	root.append(probe);
+	expect(border).not.toBe(getComputedStyle(probe).borderTopColor);
+	probe.remove();
+});
