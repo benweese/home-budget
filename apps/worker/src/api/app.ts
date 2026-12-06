@@ -6,8 +6,11 @@
  */
 
 import { Hono } from "hono";
+import { createDb } from "../db/index.ts";
+import { checkPullOverdue } from "../jobs/overdue.ts";
 import { authenticate } from "./auth.ts";
-import { readClock, readNowHeader } from "./clock.ts";
+import { readClock, readNowHeader, realNow } from "./clock.ts";
+import { ApiError } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { accountRoutes } from "./routes/account.ts";
 import { adminRoutes } from "./routes/admin.ts";
@@ -18,8 +21,24 @@ import { pageRoutes } from "./routes/pages.ts";
 import { readRoutes } from "./routes/read.ts";
 
 export const api = new Hono<AppEnv>()
-	/** Liveness check for the shell and the e2e smoke tests. No login, and it ignores `X-Now`. */
-	.get("/health", (c) => c.json({ status: "ok" }))
+	/**
+	 * Liveness check for the shell and the e2e smoke tests. No login, and it ignores `X-Now`. Plain, it touches nothing.
+	 * `?check=pull` also runs the missed-run check (MR-170) at the real time, for an outside uptime monitor: 200 `ok`, or 503
+	 * `pull-overdue` when a pull is overdue. That is the net for a dead hourly trigger, which nothing inside the Worker can see.
+	 */
+	.get("/health", async (c) => {
+		const check = c.req.query("check");
+		if (check === undefined) return c.json({ status: "ok" as const });
+		if (check !== "pull") {
+			throw new ApiError(400, "invalid_request", "The check must be pull, or left out.");
+		}
+		const result = await checkPullOverdue(createDb(c.env.DB), realNow());
+		if (!result.overdue) return c.json({ status: "ok" as const });
+		return c.json(
+			{ status: "pull-overdue" as const, slot: result.latest.slot, missed: result.missed.length },
+			503,
+		);
+	})
 	.use("*", readNowHeader)
 	// Before the login, on purpose: where the dev routes are off they are a 404 for everyone, so a deployment check can
 	// see it without a login. That reveals only that the prefix is special, never data; every other path still fails

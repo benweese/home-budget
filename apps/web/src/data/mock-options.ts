@@ -4,7 +4,14 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario, EnvelopesScenario, SettingsScenario } from "@home-budget/mocks";
+import type {
+	AliasesScenario,
+	CardsScenario,
+	EnvelopesScenario,
+	RecurringScenario,
+	MovementsScenario,
+	SettingsScenario,
+} from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -47,12 +54,25 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
+	readonly cards?: CardsScenario;
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
+	readonly movements?: MovementsScenario;
 }
 
+/** The tables the mock Recurring items page can start with (`?recurring=...`). */
+export const MOCK_RECURRING_STARTS = [
+	"list",
+	"empty",
+	"problems",
+	"history",
+] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [
 	"list",
@@ -71,6 +91,15 @@ export const MOCK_ALIASES_STARTS = [
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
 
+/** The tables the mock Cards page can start with (`?cards=...`). */
+export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
+/** The tables the mock Money movements page can start with (`?movements=...`). */
+export const MOCK_MOVEMENTS_STARTS = [
+	"list",
+	"empty",
+	"problems",
+] as const satisfies readonly MovementsScenario[];
+
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
 export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
@@ -83,8 +112,11 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
+	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -94,7 +126,10 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cards === undefined ? {} : { cards }),
+		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(movements === undefined ? {} : { movements }),
 	};
 }

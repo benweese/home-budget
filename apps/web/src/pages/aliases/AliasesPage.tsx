@@ -21,10 +21,12 @@ import {
 	createAliasesController,
 	type AliasFormValues,
 	type AliasesController,
+	type Ask,
 	type Editing,
 	type FocusTarget,
 	type FormErrors,
 	type Notice,
+	type RestOffer,
 } from "./aliases-controller.ts";
 import { ALIASES_WORDS as W, sentence } from "./aliases-words.ts";
 
@@ -39,7 +41,12 @@ export interface AliasesUi {
 	readonly warnings: readonly string[];
 	/** What the form's Match would catch, read as it is typed; none while the form is closed. */
 	readonly catches: CatchReport | undefined;
+	/** A save is on its way (checking the earlier entries, or writing). */
 	readonly saving: boolean;
+	/** "Also apply to N earlier entries?", while it waits for an answer. */
+	readonly ask: Ask | undefined;
+	/** After a save that left entries waiting: "Apply the rest". */
+	readonly restOffer: RestOffer | undefined;
 	/** The row asking "Remove?" before it goes through. */
 	readonly confirmingRemove: string | undefined;
 	/** The row whose removal is on its way. */
@@ -55,6 +62,10 @@ export interface AliasesUi {
 	readonly onEdit: (id: string) => void;
 	readonly onField: <K extends keyof AliasFormValues>(field: K, value: AliasFormValues[K]) => void;
 	readonly onSave: () => void;
+	readonly onYes: () => void;
+	readonly onNo: () => void;
+	readonly onCancelAsk: () => void;
+	readonly onApplyRest: () => void;
 	readonly onCancel: () => void;
 	readonly onAskRemove: (id: string) => void;
 	readonly onCancelRemove: (id: string) => void;
@@ -68,6 +79,7 @@ export interface AliasesUi {
 const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	working: undefined,
 	saved: "good",
+	partial: "caution",
 	removed: "good",
 	refused: "caution",
 	gone: "caution",
@@ -244,6 +256,50 @@ export function CatchesPanel({ report }: { report: CatchReport }) {
 	);
 }
 
+/**
+ * "Also apply to N earlier entries?": a few of the changes in words, what is left alone, and the answer. Focus lands on the
+ * question when it appears. "Apply the rest" asks the same thing again, so it has no "No": the alias is already saved.
+ */
+export function AskPanel({ ask, ui }: { ask: Ask; ui: AliasesUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const { preview } = ask;
+	return (
+		<div class="ali-ask" role="group" aria-labelledby={labelledBy} tabIndex={-1} data-ali-focus="ask">
+			<h3 id={titleId}>{preview.question}</h3>
+			<p class="ali-muted">{W.askIntro}</p>
+			<h4 class="ali-ask-label">{W.askSampleLabel}</h4>
+			<ul class="ali-ask-list">
+				{preview.sample.map((line, index) => (
+					<li key={`${String(index)}:${line}`}>{line}</li>
+				))}
+			</ul>
+			{preview.sampleMore !== "" && <p class="ali-muted">{preview.sampleMore}</p>}
+			{preview.heldWords.length > 0 && (
+				<ul class="ali-ask-held">
+					{preview.heldWords.map((line) => (
+						<li key={line}>{line}</li>
+					))}
+				</ul>
+			)}
+			{preview.capWords !== "" && <p>{preview.capWords}</p>}
+			<div class="ali-actions">
+				<Button onPress={ui.onYes} variant="primary" busy={ui.saving}>
+					{W.yesApply(preview.count)}
+				</Button>
+				{!ask.rest && (
+					<Button onPress={ui.onNo} variant="secondary" busy={ui.saving}>
+						{W.noSaveAlone}
+					</Button>
+				)}
+				<Button onPress={ui.onCancelAsk} variant="secondary" busy={ui.saving}>
+					{ask.rest ? W.notNow : W.backToForm}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
@@ -333,9 +389,11 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					</Banner>
 				)}
 				<div class="ali-actions">
-					<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : W.save}>
-						{ui.saving ? W.saving : W.save}
-					</Button>
+					<span data-ali-focus="save">
+						<Button submit busy={ui.saving} label={ui.saving ? W.savingLabel : W.save}>
+							{ui.saving ? W.saving : W.save}
+						</Button>
+					</span>
 					<Button onPress={ui.onCancel} variant="secondary" busy={ui.saving}>
 						{W.cancel}
 					</Button>
@@ -434,7 +492,16 @@ function ListCard({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 				</Banner>
 			)}
-			{ui.editing !== undefined && <AliasForm view={view} ui={ui} />}
+			{ui.restOffer !== undefined && ui.ask === undefined && (
+				<div class="ali-rest" data-ali-focus="rest">
+					<p class="ali-muted">{W.restHint}</p>
+					<Button onPress={ui.onApplyRest} variant="secondary" busy={ui.saving}>
+						{W.applyTheRest(ui.restOffer.count)}
+					</Button>
+				</div>
+			)}
+			{ui.ask !== undefined && <AskPanel ask={ui.ask} ui={ui} />}
+			{ui.ask === undefined && ui.editing !== undefined && <AliasForm view={view} ui={ui} />}
 			{view.empty && (
 				<div class="ali-empty">
 					<h3>{W.emptyTitle}</h3>
@@ -485,7 +552,7 @@ export function AliasesView({ state, message, view, ui, focus, onRetry }: Aliase
 			(el) => el.dataset["aliFocus"] === focus.id,
 		);
 		// The status box takes focus itself; a wrapper hands it to the field or button inside.
-		(focus.id === "status"
+		(focus.id === "status" || focus.id === "ask"
 			? target
 			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
 		)?.focus();
@@ -523,7 +590,9 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				errors: ctrl.errors.value,
 				warnings: ctrl.warnings(),
 				catches: ctrl.catches(),
-				saving: ctrl.saving.value,
+				saving: ctrl.saving.value || ctrl.applying.value,
+				ask: ctrl.ask.value,
+				restOffer: ctrl.restOffer.value,
 				confirmingRemove: ctrl.confirmingRemove.value,
 				removing: ctrl.removing.value,
 				notice: ctrl.notice.value,
@@ -537,6 +606,16 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				onField: ctrl.setField,
 				onSave: () => {
 					void ctrl.save();
+				},
+				onYes: () => {
+					void ctrl.answerYes();
+				},
+				onNo: () => {
+					void ctrl.answerNo();
+				},
+				onCancelAsk: ctrl.cancelAsk,
+				onApplyRest: () => {
+					void ctrl.askRest();
 				},
 				onCancel: ctrl.cancel,
 				onAskRemove: ctrl.askRemove,

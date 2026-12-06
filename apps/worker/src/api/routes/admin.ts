@@ -7,11 +7,22 @@
  */
 
 import {
+	RECURRING_STALE_WORDS,
+	ALIAS_APPLY_CAP,
 	aliasFormCheck,
+	cardEndCheck,
+	cardRemoveCheck,
+	cardSaveCheck,
+	CARD_STALE_WORDS,
 	isLocked,
+	movementFormCheck,
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
+	recurringEndCheck,
+	recurringRemoveCheck,
+	recurringSaveCheck,
+	type RecurringSaveRequest,
 	maskedSettingValue,
 	settingFormCheck,
 	settingSpec,
@@ -22,13 +33,35 @@ import {
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
+	aliasApplyPreviewBodySchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	cardEndBodySchema,
+	cardEndResultSchema,
+	cardRemoveBodySchema,
+	cardRemoveResultSchema,
+	cardSaveBodySchema,
+	cardSaveResultSchema,
+	cardsSnapshotSchema,
+	MOVEMENT_GONE_WORDS,
+	movementRemoveBodySchema,
+	movementRemoveResultSchema,
+	movementSaveBodySchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	recurringEndBodySchema,
+	recurringEndResultSchema,
+	recurringRemoveBodySchema,
+	recurringRemoveResultSchema,
+	recurringSaveBodySchema,
+	recurringSaveResultSchema,
+	recurringSnapshotSchema,
 	settingEditBodySchema,
 	settingOffBodySchema,
 	settingRemoveBodySchema,
@@ -37,9 +70,18 @@ import {
 	settingsSnapshotSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
+	type AliasApplyPreviewResult,
 	type AliasRemoveResult,
 	type AliasSaveResult,
+	type CardEndResult,
+	type CardRemoveResult,
+	type CardSaveResult,
+	type MovementRemoveResult,
+	type MovementSaveResult,
 	type ReconcileActionResult,
+	type RecurringEndResult,
+	type RecurringRemoveResult,
+	type RecurringSaveResult,
 	type SettingSaveResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
@@ -49,16 +91,46 @@ import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
-import { loadAliasesSnapshot } from "../aliases-data.ts";
+import { loadAliasesSnapshot, readApply, recordOfRequest } from "../aliases-data.ts";
 import {
 	aliasIdFor,
+	appliedFor,
 	fieldsOf,
 	persistAliasChange,
 	persistAliasRemove,
 	persistNewAlias,
 	replayAlias,
+	type AliasApplyWrite,
 } from "../alias-writes.ts";
+import {
+	movementFieldsOf,
+	movementIdFor,
+	persistMovementChange,
+	persistMovementRemove,
+	persistNewMovement,
+	replayMovement,
+} from "../movement-writes.ts";
+import { loadMovementsSnapshot } from "../movements-data.ts";
 import { requireAdmin } from "../auth.ts";
+import {
+	cardIdFor,
+	persistCardEdit,
+	persistCardEnd,
+	persistCardRemove,
+	persistNewCard,
+	replayCard,
+} from "../card-writes.ts";
+import { loadCardsSnapshot } from "../cards-data.ts";
+import { loadRecurringSnapshot } from "../recurring-data.ts";
+import {
+	persistItemEdit,
+	persistItemEnd,
+	persistItemRemove,
+	persistNewItem,
+	persistRuleChange,
+	recurringIdFor,
+	replayRecurring,
+} from "../recurring-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
@@ -474,6 +546,204 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 	})
 
+	// The Recurring items page's data (MR-124): today and the active items, each with the entries tied to it and whether it is the
+	// mortgage set-aside. Checked on the way out against the wire schema the page parses.
+	.get("/recurring/snapshot", requireAdmin("recurring"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadRecurringSnapshot(c.get("db"), c.get("clock"));
+		return c.json(recurringSnapshotSchema.parse(snapshot));
+	})
+
+	// Save an item (no `id` = a new one). Admin only (checked before the body is read). Core's check runs again on the Worker's own
+	// rows: a refusal is a 200 answer with core's words and writes nothing; an item that isn't there is `gone`, and one that changed
+	// since the page read it is `stale`. A new amount, schedule or paycheck flag on a running item ends the old row the day before
+	// and starts a new one; a name, kind or end day is edited in place. A repeat of the request id gets the first answer and writes
+	// once; the same id with other changes is a 409.
+	.post(
+		"/recurring",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("json", recurringSaveBodySchema),
+		async (c) => {
+			const { requestId, ...body } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const s = body.schedule;
+			// What was asked, in a fixed field order: a repeat must match it exactly.
+			const request = JSON.stringify([
+				"save",
+				body.id ?? null,
+				body.basis ?? null,
+				body.name,
+				body.amountCents,
+				body.kind,
+				body.paycheck ?? null,
+				s.unit,
+				s.every,
+				s.unit === "week" ? s.weekday : s.day,
+				s.start,
+				s.end ?? null,
+				s.shift,
+			]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringSaveResultSchema);
+			if (first !== undefined) return c.json(first);
+
+			const snapshot = await loadRecurringSnapshot(db, clock);
+			const asked: RecurringSaveRequest = body;
+			const checked = recurringSaveCheck(snapshot, asked);
+			if (!checked.ok) {
+				const answer: RecurringSaveResult =
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const { plan } = checked;
+			const write = { requestId, request, viewer, clock };
+			const again = async () => {
+				const raced = await replayRecurring(db, requestId, viewer, request, recurringSaveResultSchema);
+				return raced === undefined ? undefined : c.json(raced);
+			};
+			const changedUnderYou = async () => {
+				const raced = await again();
+				if (raced !== undefined) return raced;
+				const stale: RecurringSaveResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+				return c.json(stale);
+			};
+
+			if (plan.kind === "same") {
+				const same: RecurringSaveResult = { kind: "saved", id: plan.id, change: "same" };
+				return c.json(same);
+			}
+			if (plan.kind === "create") {
+				const created: RecurringSaveResult = {
+					kind: "saved",
+					id: recurringIdFor(requestId),
+					change: "created",
+				};
+				try {
+					await persistNewItem(db, { ...write, fields: plan.fields, answer: created });
+					return c.json(created);
+				} catch (error) {
+					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+					const raced = await again();
+					if (raced === undefined) throw error;
+					return raced;
+				}
+			}
+			if (plan.kind === "edit") {
+				const edited: RecurringSaveResult = { kind: "saved", id: plan.id, change: "edited" };
+				const done = await persistItemEdit(db, {
+					...write,
+					id: plan.id,
+					before: plan.before,
+					fields: plan.fields,
+					answer: edited,
+				});
+				return done ? c.json(edited) : changedUnderYou();
+			}
+			const changed: RecurringSaveResult = {
+				kind: "saved",
+				id: recurringIdFor(requestId),
+				change: "changed",
+				endedOn: plan.endOn,
+			};
+			try {
+				const done = await persistRuleChange(db, {
+					...write,
+					id: plan.id,
+					before: plan.before,
+					endOn: plan.endOn,
+					fields: plan.fields,
+					answer: changed,
+				});
+				return done ? c.json(changed) : await changedUnderYou();
+			} catch (error) {
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+		},
+	)
+
+	// End an item on a day: the row stays (the past keeps its rule), and nothing after that day falls. Same request-id rules as a save.
+	.post(
+		"/recurring/:id/end",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", recurringEndBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, on } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["end", id, basis, on]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringEndResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = recurringEndCheck(await loadRecurringSnapshot(db, clock), { id, basis, on });
+			if (!checked.ok) {
+				const answer: RecurringEndResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const ended: RecurringEndResult = { kind: "ended", on, same: checked.same };
+			if (checked.same) return c.json(ended);
+			const done = await persistItemEnd(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.plan.before,
+				endOn: on,
+				answer: ended,
+			});
+			if (done) return c.json(ended);
+			const raced = await replayRecurring(db, requestId, viewer, request, recurringEndResultSchema);
+			const stale: RecurringEndResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Remove an item: it is archived (it leaves the list and the forecast), never deleted. Same request-id rules as a save.
+	.post(
+		"/recurring/:id/remove",
+		requireAdmin("recurring"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", recurringRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["remove", id, basis]);
+			const first = await replayRecurring(db, requestId, viewer, request, recurringRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = recurringRemoveCheck(await loadRecurringSnapshot(db, clock), { id, basis });
+			if (!checked.ok) {
+				const answer: RecurringRemoveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const removed: RecurringRemoveResult = { kind: "removed" };
+			const done = await persistItemRemove(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.before,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayRecurring(db, requestId, viewer, request, recurringRemoveResultSchema);
+			const stale: RecurringRemoveResult = { kind: "stale", message: RECURRING_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
 	.get("/aliases", requireAdmin("aliases"), validate("query", emptyQuery), async (c) => {
 		const rows = await c
 			.get("db")
@@ -518,9 +788,17 @@ export const adminRoutes = new Hono<AppEnv>()
 			body.owner ?? null,
 			body.cardPayment,
 			body.notes,
+			// An apply is part of what was asked; a save without one reads as it always did.
+			...(body.apply === undefined ? [] : [body.apply.asOf, body.apply.count]),
 		]);
+		// An apply's numbers are worked out from the audit log, so a repeat says what the first answer did.
+		const withApplied = async (saved: AliasSaveResult): Promise<AliasSaveResult> => {
+			if (saved.kind !== "saved" || body.apply === undefined) return saved;
+			const applied = await appliedFor(db, saved.id, body.requestId);
+			return applied === undefined ? saved : { ...saved, applied };
+		};
 		const first = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
-		if (first !== undefined) return c.json(first);
+		if (first !== undefined) return c.json(await withApplied(first));
 
 		const snapshot = await loadAliasesSnapshot(db, clock, viewer);
 		const current = body.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === body.id);
@@ -545,8 +823,46 @@ export const adminRoutes = new Hono<AppEnv>()
 		const write = { requestId: body.requestId, request, viewer, clock };
 		const again = async () => {
 			const raced = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
-			return raced === undefined ? undefined : c.json(raced);
+			return raced === undefined ? undefined : c.json(await withApplied(raced));
 		};
+
+		// "Yes, also apply it to the earlier entries": the entries the question was about and that are still untouched.
+		let apply: AliasApplyWrite | undefined;
+		if (body.apply !== undefined) {
+			const shownAt = Math.min(Date.parse(body.apply.asOf), clock.now.getTime());
+			if (Number.isNaN(shownAt)) throw new ApiError(400, "invalid_request", "That moment isn't a real time.");
+			const id = current?.id ?? aliasIdFor(body.requestId);
+			const reading = await readApply(db, clock, viewer, snapshot, {
+				...(current === undefined ? {} : { before: current }),
+				after: recordOfRequest(id, checked.request),
+				again: true,
+				shownAt,
+				cap: Number.MAX_SAFE_INTEGER,
+			});
+			// An entry changed since the question was asked is left alone, and said so in the answer.
+			const untouched = reading.plan.changes.flatMap((change) => {
+				const stored = reading.stored.get(change.entryId);
+				return stored === undefined || Date.parse(stored.updatedAt) > shownAt ? [] : [{ change, stored }];
+			});
+			const chosen = untouched.slice(0, body.apply.count);
+			apply = {
+				expected: body.apply.count,
+				rest: untouched.length - chosen.length,
+				entries: chosen.map(({ change, stored }) => ({
+					entryId: stored.id,
+					updatedAt: stored.updatedAt,
+					amountCents: stored.amountCents,
+					before: {
+						merchant: stored.merchant ?? null,
+						owner: stored.owner,
+						envelopeId: stored.parts.at(0)?.envelopeId ?? null,
+					},
+					...(change.merchant === undefined ? {} : { merchant: change.merchant }),
+					...(change.owner === undefined ? {} : { owner: change.owner }),
+					...(change.envelopeId === undefined ? {} : { envelopeId: change.envelopeId }),
+				})),
+			};
+		}
 
 		if (current === undefined) {
 			try {
@@ -554,9 +870,10 @@ export const adminRoutes = new Hono<AppEnv>()
 					...write,
 					fields,
 					answer: { kind: "saved", id: aliasIdFor(body.requestId) },
+					...(apply === undefined ? {} : { apply }),
 				});
 				const saved: AliasSaveResult = { kind: "saved", id };
-				return c.json(saved);
+				return c.json(await withApplied(saved));
 			} catch (error) {
 				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
 				const raced = await again();
@@ -571,13 +888,73 @@ export const adminRoutes = new Hono<AppEnv>()
 			before: fieldsOf(current),
 			fields,
 			answer: saved,
+			...(apply === undefined ? {} : { apply }),
 		});
-		if (changed) return c.json(saved);
+		if (changed) return c.json(await withApplied(saved));
 		const raced = await again();
 		if (raced !== undefined) return raced;
 		const gone: AliasSaveResult = { kind: "gone", message: ALIAS_GONE_WORDS };
 		return c.json(gone);
 	})
+
+	// The question before a save (MR-123): how many earlier entries the alias would change, and a few in words. Admin only, 403 before
+	// the body is read. It writes nothing. The same form check as a save runs first, so a refusal reads the same.
+	.post(
+		"/aliases/apply-preview",
+		requireAdmin("aliases"),
+		smallBody,
+		validate("json", aliasApplyPreviewBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const snapshot = await loadAliasesSnapshot(db, clock, viewer);
+			const current = body.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === body.id);
+			if (body.id !== undefined && current === undefined) {
+				const gone: AliasApplyPreviewResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+				return c.json(gone);
+			}
+			const checked = aliasFormCheck(snapshot, {
+				...(body.id === undefined ? {} : { id: body.id }),
+				match: body.match,
+				merchant: body.merchant,
+				envelopeId: body.envelopeId ?? "",
+				owner: body.owner ?? "",
+				cardPayment: body.cardPayment,
+				notes: body.notes,
+			});
+			if (!checked.ok) {
+				const refused: AliasApplyPreviewResult = {
+					kind: "refused",
+					errors: checked.errors,
+					first: checked.first,
+				};
+				return c.json(refused);
+			}
+			const asOf = clock.now.toISOString();
+			const { plan } = await readApply(db, clock, viewer, snapshot, {
+				...(current === undefined ? {} : { before: current }),
+				after: recordOfRequest(current?.id ?? "draft", checked.request),
+				again: body.again === true,
+				shownAt: clock.now.getTime(),
+				cap: ALIAS_APPLY_CAP,
+			});
+			const preview: AliasApplyPreviewResult = {
+				kind: "preview",
+				asOf,
+				count: plan.count,
+				total: plan.total,
+				rest: plan.rest,
+				question: plan.question,
+				sample: plan.sample,
+				sampleMore: plan.sampleMore,
+				heldWords: plan.heldWords,
+				capWords: plan.capWords,
+			};
+			return c.json(aliasApplyPreviewResultSchema.parse(preview));
+		},
+	)
 
 	// Remove a row: it is archived (it leaves the list and stops matching), never deleted. Same request-id rules as a save.
 	.post(
@@ -630,6 +1007,161 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 	})
 
+	// The Cards page's data (MR-126): the active rows, the people a card may belong to, and what reconcile reads a bank line with
+	// (so the page's look-up reads a pasted line the same way; the line itself never reaches the Worker). Checked on the way out
+	// against the wire schema the page parses.
+	.get("/cards/snapshot", requireAdmin("cards"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadCardsSnapshot(c.get("db"), c.get("clock"));
+		return c.json(cardsSnapshotSchema.parse(snapshot));
+	})
+
+	// Save a row (no `id` = a new one). Admin only (checked before the body is read). Core's check runs again on the Worker's own
+	// rows: a refusal is a 200 answer with core's words and writes nothing; a row that isn't there is `gone`, and one that changed
+	// since the page read it is `stale`. A repeat of the request id gets the first answer and writes once; the same id with other
+	// changes is a 409.
+	.post("/cards", requireAdmin("cards"), smallBody, validate("json", cardSaveBodySchema), async (c) => {
+		const { requestId, ...body } = c.req.valid("json");
+		const db = c.get("db");
+		const viewer = c.get("viewer");
+		const clock = c.get("clock");
+		// What was asked, in a fixed field order: a repeat must match it exactly.
+		const request = JSON.stringify([
+			"save",
+			body.id ?? null,
+			body.basis ?? null,
+			body.last4,
+			body.owner,
+			body.from ?? null,
+			body.to ?? null,
+			body.notes,
+		]);
+		const first = await replayCard(db, requestId, viewer, request, cardSaveResultSchema);
+		if (first !== undefined) return c.json(first);
+
+		const checked = cardSaveCheck(await loadCardsSnapshot(db, clock), body);
+		if (!checked.ok) {
+			const answer: CardSaveResult =
+				checked.kind === "refused"
+					? { kind: "refused", errors: checked.errors, first: checked.first }
+					: { kind: checked.kind, message: checked.message };
+			return c.json(answer);
+		}
+		const { plan } = checked;
+		const write = { requestId, request, viewer, clock };
+		const again = async () => {
+			const raced = await replayCard(db, requestId, viewer, request, cardSaveResultSchema);
+			return raced === undefined ? undefined : c.json(raced);
+		};
+		if (plan.kind === "same") {
+			const same: CardSaveResult = { kind: "saved", id: plan.id, change: "same" };
+			return c.json(same);
+		}
+		if (plan.kind === "create") {
+			const created: CardSaveResult = { kind: "saved", id: cardIdFor(requestId), change: "created" };
+			try {
+				await persistNewCard(db, { ...write, fields: plan.fields, answer: created });
+				return c.json(created);
+			} catch (error) {
+				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+		}
+		const edited: CardSaveResult = { kind: "saved", id: plan.id, change: "edited" };
+		const done = await persistCardEdit(db, {
+			...write,
+			id: plan.id,
+			before: plan.before,
+			fields: plan.fields,
+			answer: edited,
+		});
+		if (done) return c.json(edited);
+		const raced = await again();
+		if (raced !== undefined) return raced;
+		const stale: CardSaveResult = { kind: "stale", message: CARD_STALE_WORDS };
+		return c.json(stale);
+	})
+
+	// End a row on a day (or, with `on: null`, give it no last day): the row stays (the past keeps its owner). Same request-id rules
+	// as a save.
+	.post(
+		"/cards/:id/end",
+		requireAdmin("cards"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", cardEndBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis, on } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["end", id, basis, on]);
+			const first = await replayCard(db, requestId, viewer, request, cardEndResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = cardEndCheck(await loadCardsSnapshot(db, clock), { id, basis, on });
+			if (!checked.ok) {
+				const answer: CardEndResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const ended: CardEndResult = { kind: "ended", on, same: checked.same };
+			if (checked.same) return c.json(ended);
+			const done = await persistCardEnd(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.plan.before,
+				endOn: on,
+				answer: ended,
+			});
+			if (done) return c.json(ended);
+			const raced = await replayCard(db, requestId, viewer, request, cardEndResultSchema);
+			const stale: CardEndResult = { kind: "stale", message: CARD_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
+	// Remove a row: it is archived (it leaves the list and stops mapping its card), never deleted. Same request-id rules as a save.
+	.post(
+		"/cards/:id/remove",
+		requireAdmin("cards"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", cardRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId, basis } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const request = JSON.stringify(["remove", id, basis]);
+			const first = await replayCard(db, requestId, viewer, request, cardRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const checked = cardRemoveCheck(await loadCardsSnapshot(db, clock), { id, basis });
+			if (!checked.ok) {
+				const answer: CardRemoveResult = { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			const removed: CardRemoveResult = { kind: "removed" };
+			const done = await persistCardRemove(db, {
+				id,
+				requestId,
+				request,
+				viewer,
+				clock,
+				before: checked.before,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayCard(db, requestId, viewer, request, cardRemoveResultSchema);
+			const stale: CardRemoveResult = { kind: "stale", message: CARD_STALE_WORDS };
+			return c.json(raced ?? stale);
+		},
+	)
+
 	.get("/money-movements", requireAdmin("movements"), validate("query", emptyQuery), async (c) => {
 		const rows = await c
 			.get("db")
@@ -647,6 +1179,121 @@ export const adminRoutes = new Hono<AppEnv>()
 			})),
 		});
 	})
+
+	// The Money movements page's data (MR-122): the active rows with their ids, everyone an allowance may be for, the aliases (to
+	// warn about shared words), the bank words and the recent bank lines. Checked on the way out against the wire schema.
+	.get("/money-movements/snapshot", requireAdmin("movements"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadMovementsSnapshot(c.get("db"), c.get("clock"), c.get("viewer"));
+		return c.json(movementsSnapshotSchema.parse(snapshot));
+	})
+
+	// Save a row (no `id` = a new one). Admin only (checked before the body is read). The form is checked again by core on the
+	// Worker's own rows: a refusal is a 200 answer with core's words and writes nothing; a row that isn't there is `gone`. A
+	// repeat of the request id gets the first answer and writes once; the same id with other changes is a 409.
+	.post(
+		"/money-movements",
+		requireAdmin("movements"),
+		smallBody,
+		validate("json", movementSaveBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			// What was asked, in a fixed field order: a repeat must match it exactly.
+			const request = JSON.stringify([
+				body.id ?? null,
+				body.match,
+				body.moneyIn ?? null,
+				body.moneyOut ?? null,
+				body.personId ?? null,
+			]);
+			const first = await replayMovement(db, body.requestId, viewer, request, movementSaveResultSchema);
+			if (first !== undefined) return c.json(first);
+
+			const snapshot = await loadMovementsSnapshot(db, clock, viewer);
+			const current = body.id === undefined ? undefined : snapshot.movements.find((m) => m.id === body.id);
+			const gone: MovementSaveResult = { kind: "gone", message: MOVEMENT_GONE_WORDS };
+			if (body.id !== undefined && current === undefined) return c.json(gone);
+			const checked = movementFormCheck(snapshot, {
+				...(body.id === undefined ? {} : { id: body.id }),
+				match: body.match,
+				moneyIn: body.moneyIn ?? "",
+				moneyOut: body.moneyOut ?? "",
+				personId: body.personId ?? "",
+			});
+			if (!checked.ok) {
+				const refused: MovementSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
+				return c.json(refused);
+			}
+			const fields = movementFieldsOf(checked.request);
+			const write = { requestId: body.requestId, request, viewer, clock };
+			const again = async () => {
+				const raced = await replayMovement(db, body.requestId, viewer, request, movementSaveResultSchema);
+				return raced === undefined ? undefined : c.json(raced);
+			};
+
+			if (current === undefined) {
+				try {
+					const id = await persistNewMovement(db, {
+						...write,
+						fields,
+						answer: { kind: "saved", id: movementIdFor(body.requestId) },
+					});
+					const saved: MovementSaveResult = { kind: "saved", id };
+					return c.json(saved);
+				} catch (error) {
+					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+					const raced = await again();
+					if (raced === undefined) throw error;
+					return raced;
+				}
+			}
+			const saved: MovementSaveResult = { kind: "saved", id: current.id };
+			const changed = await persistMovementChange(db, {
+				...write,
+				id: current.id,
+				before: movementFieldsOf(current),
+				fields,
+				answer: saved,
+			});
+			if (changed) return c.json(saved);
+			const raced = await again();
+			return raced ?? c.json(gone);
+		},
+	)
+
+	// Remove a row: it is archived (it leaves the list and stops matching), never deleted. Same request-id rules as a save.
+	.post(
+		"/money-movements/:id/remove",
+		requireAdmin("movements"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", movementRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayMovement(db, requestId, viewer, id, movementRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const removed: MovementRemoveResult = { kind: "removed" };
+			const done = await persistMovementRemove(db, {
+				id,
+				requestId,
+				request: id,
+				viewer,
+				clock,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayMovement(db, requestId, viewer, id, movementRemoveResultSchema);
+			// Not written: the row isn't active (never was, or already removed), unless a copy of this very press just wrote it.
+			const gone: MovementRemoveResult = { kind: "gone", message: MOVEMENT_GONE_WORDS };
+			return c.json(raced ?? gone);
+		},
+	)
 
 	// "Pull now": the same pull and reconcile as the schedule, on demand, in the mode Settings say. One at a time (see
 	// `pull/now.ts`); every outcome is a 200 with plain words, so the page can show it.

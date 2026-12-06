@@ -1,12 +1,26 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { recentlyAdded, UNDO_MESSAGES, parseIsoDate } from "@home-budget/core";
+import {
+	CARD_GONE_WORDS,
+	cardBasis,
+	parseIsoDate,
+	recentlyAdded,
+	recurringBasis,
+	recurringFormCheck,
+	recurringFormFor,
+	UNDO_MESSAGES,
+} from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
 	ENVELOPE_GONE_WORDS,
+	MOVEMENT_GONE_WORDS,
 	aliasesSnapshotSchema,
+	cardsSnapshotSchema,
 	dashboardSnapshotSchema,
 	envelopesSnapshotSchema,
+	recurringSnapshotSchema,
+	type RecurringSaveBody,
+	movementsSnapshotSchema,
 	settingsSnapshotSchema,
 } from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
@@ -603,6 +617,39 @@ describe("the API source: the Aliases page", () => {
 		});
 	});
 
+	it("asks 'Also apply to N earlier entries?' and applies on Yes: the same request id is the same answer, a Member is 403", async () => {
+		const at = "2026-11-20T12:00:00.000Z";
+		for (const id of ["contract-apply-a", "contract-apply-b"]) {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+				 VALUES ('${id}', '2026-11-21', -1500, 'posted', 'bank', 0, 'QUILL AND INK SUPPLY ${id}', 'household', '${at}', '${at}')`,
+			);
+		}
+		const form = { match: "Quill And Ink", merchant: "Quill And Ink Supply", cardPayment: false, notes: "" };
+		const source = await open("gomez");
+		const question = await source.previewAliasApply(form);
+		expect(question).toMatchObject({
+			kind: "preview",
+			count: 2,
+			question: "Also apply to 2 earlier entries?",
+		});
+		if (question.kind !== "preview") throw new Error("no preview");
+		expect(await source.previewAliasApply({ ...form, match: " " })).toMatchObject({ kind: "refused" });
+		expect(await source.previewAliasApply({ ...form, id: "alias-404" })).toEqual({
+			kind: "gone",
+			message: ALIAS_GONE_WORDS,
+		});
+		const apply = { asOf: question.asOf, count: question.count };
+		const yes = await source.saveAlias({ ...form, requestId: "contract-apply-0001", apply });
+		expect(yes).toMatchObject({ kind: "saved", applied: { applied: 2, skipped: 0, rest: 0 } });
+		expect(await source.saveAlias({ ...form, requestId: "contract-apply-0001", apply })).toEqual(yes);
+		expect((await source.previewAliasApply({ ...form, id: yes.kind === "saved" ? yes.id : "" })).kind).toBe(
+			"preview",
+		);
+		const member = await open("morticia");
+		expect((await failure(() => member.previewAliasApply(form))).status).toBe(403);
+	});
+
 	it("removes (archives) a row once; another request finds it gone, and an edit of it is gone too", async () => {
 		const source = await open("gomez");
 		expect(await source.removeAlias("alias-002", "contract-remove-0001")).toEqual({ kind: "removed" });
@@ -620,6 +667,295 @@ describe("the API source: the Aliases page", () => {
 				requestId: "contract-gone-0002",
 			}),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Cards page's four calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-cards.test.ts`), so the two answer alike.
+describe("the API source: the Cards page", () => {
+	const NEW = { last4: "8642", owner: "gomez", notes: "" } as const;
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+	const rowOf = async (source: DataSource, id: string) => {
+		const found = (await source.cardsSnapshot()).cards.find((c) => c.id === id);
+		if (found === undefined) throw new Error(`no row ${id}`);
+		return found;
+	};
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.cardsSnapshot();
+		expect(cardsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.cards.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		const body = { requestId: "contract-card-member-0003", basis: "x" };
+		for (const call of [
+			() => member.cardsSnapshot(),
+			() => member.saveCard({ ...NEW, requestId: "contract-card-member-0001" }),
+			() => member.endCard("card-001", { ...body, on: null }),
+			() => member.removeCard("card-001", body),
+		]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("saves a new row (the same request id is the same answer and writes once), then changes it", async () => {
+		const source = await open("gomez");
+		const first = await source.saveCard({ ...NEW, requestId: "contract-card-save-0001" });
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await source.saveCard({ ...NEW, requestId: "contract-card-save-0001" })).toEqual(first);
+		expect((await source.cardsSnapshot()).cards.filter((c) => c.last4 === "8642")).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const row = await rowOf(source, id);
+		const edited = await source.saveCard({
+			...NEW,
+			id,
+			basis: cardBasis(row),
+			notes: "Spare",
+			requestId: "contract-card-save-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id, change: "edited" });
+		expect((await rowOf(source, id)).notes).toBe("Spare");
+		const stale = await source.saveCard({
+			...NEW,
+			id,
+			basis: cardBasis(row),
+			notes: "Late",
+			requestId: "contract-card-save-0003",
+		});
+		expect(stale.kind).toBe("stale");
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for a row that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.cardsSnapshot();
+		const refusal = await source.saveCard({ ...NEW, last4: "12", requestId: "contract-card-refuse-0001" });
+		expect(refusal).toMatchObject({ kind: "refused", first: "last4" });
+		expect(await source.cardsSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveCard({ ...NEW, id: "card-404", basis: "x", requestId: "contract-card-gone-0001" }),
+		).toEqual({ kind: "gone", message: CARD_GONE_WORDS });
+	});
+
+	it("ends a row on a day and clears it again, refuses a day before the first, and answers the same for the same request id", async () => {
+		const source = await open("gomez");
+		const made = await source.saveCard({
+			...NEW,
+			last4: "8643",
+			from: parseIsoDate("2026-11-01"),
+			requestId: "contract-card-end-0001",
+		});
+		const id = made.kind === "saved" ? made.id : "";
+		const row = await rowOf(source, id);
+		const before = await source.endCard(id, {
+			requestId: "contract-card-end-0002",
+			basis: cardBasis(row),
+			on: parseIsoDate("2026-10-01"),
+		});
+		expect(before).toMatchObject({ kind: "refused" });
+		const body = {
+			requestId: "contract-card-end-0003",
+			basis: cardBasis(row),
+			on: parseIsoDate("2026-12-31"),
+		} as const;
+		const ended = await source.endCard(id, body);
+		expect(ended).toEqual({ kind: "ended", on: parseIsoDate("2026-12-31"), same: false });
+		expect(await source.endCard(id, body)).toEqual(ended);
+		const endedRow = await rowOf(source, id);
+		expect(endedRow.to).toBe("2026-12-31");
+		const cleared = await source.endCard(id, {
+			requestId: "contract-card-end-0004",
+			basis: cardBasis(endedRow),
+			on: null,
+		});
+		expect(cleared).toEqual({ kind: "ended", on: null, same: false });
+		expect((await rowOf(source, id)).to).toBeUndefined();
+	});
+
+	it("removes (archives) a row once; another request finds it gone, and an end or edit of it is gone too", async () => {
+		const source = await open("gomez");
+		const made = await source.saveCard({ ...NEW, last4: "8644", requestId: "contract-card-remove-0001" });
+		const id = made.kind === "saved" ? made.id : "";
+		const basis = cardBasis(await rowOf(source, id));
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0002", basis })).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0002", basis })).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeCard(id, { requestId: "contract-card-remove-0003", basis })).toEqual({
+			kind: "gone",
+			message: CARD_GONE_WORDS,
+		});
+		expect((await source.cardsSnapshot()).cards.map((c) => c.id)).not.toContain(id);
+		expect(
+			await source.endCard(id, { requestId: "contract-card-remove-0004", basis, on: null }),
+		).toMatchObject({ kind: "gone" });
+		expect(
+			await source.saveCard({ ...NEW, id, basis, requestId: "contract-card-remove-0005" }),
+		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Recurring items page's four calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-recurring.test.ts`), so the two answer alike.
+describe("the API source: the Recurring items page", () => {
+	const NEW: RecurringSaveBody = {
+		requestId: "contract-rec-0001",
+		name: "Cobweb dusting",
+		amountCents: -4_500,
+		kind: "flex",
+		schedule: { unit: "month", every: 1, day: 12, start: parseIsoDate("2026-12-03"), shift: "none" },
+	};
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+	/** The body a form for `id` would send once `change` has been typed. */
+	const bodyFor = async (
+		source: DataSource,
+		id: string,
+		requestId: string,
+		change: Partial<Record<"name" | "amount" | "effective", string>>,
+	): Promise<RecurringSaveBody> => {
+		const snapshot = await source.recurringSnapshot();
+		const row = snapshot.items.find((i) => i.id === id);
+		if (row === undefined) throw new Error(`no ${id}`);
+		const checked = recurringFormCheck(snapshot, { ...recurringFormFor(row, snapshot.today), ...change });
+		if (!checked.ok) throw new Error("form not good");
+		return { ...checked.request, requestId };
+	};
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.recurringSnapshot();
+		expect(recurringSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.items.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		for (const call of [
+			() => member.recurringSnapshot(),
+			() => member.saveRecurring(NEW),
+			() => member.endRecurring("recurring-005", "contract-rec-m2", "basis", parseIsoDate("2026-12-31")),
+			() => member.endRecurring("recurring-005", "contract-rec-m3", "basis", null),
+			() => member.removeRecurring("recurring-005", "contract-rec-m3", "basis"),
+		]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("saves a new item (the same request id is the same answer and writes once), then renames it where it is", async () => {
+		const source = await open("gomez");
+		const first = await source.saveRecurring(NEW);
+		expect(first).toMatchObject({ kind: "saved", change: "created" });
+		expect(await source.saveRecurring(NEW)).toEqual(first);
+		expect((await source.recurringSnapshot()).items.filter((i) => i.name === "Cobweb dusting")).toHaveLength(
+			1,
+		);
+		const id = first.kind === "saved" ? first.id : "";
+		const edited = await source.saveRecurring(
+			await bodyFor(source, id, "contract-rec-0002", { name: "Cobweb dusting weekly" }),
+		);
+		expect(edited).toEqual({ kind: "saved", id, change: "edited" });
+		expect((await source.recurringSnapshot()).items.find((i) => i.id === id)?.name).toBe(
+			"Cobweb dusting weekly",
+		);
+	});
+
+	it("a new amount on a running item ends the old row the day before and starts a new one", async () => {
+		const source = await open("gomez");
+		const result = await source.saveRecurring(
+			await bodyFor(source, "recurring-005", "contract-rec-0003", {
+				amount: "105.00",
+				effective: "2026-12-14",
+			}),
+		);
+		expect(result).toMatchObject({ kind: "saved", change: "changed", endedOn: "2026-12-13" });
+		const items = (await source.recurringSnapshot()).items;
+		expect(items.find((i) => i.id === "recurring-005")?.schedule.end).toBe("2026-12-13");
+		expect(items.filter((i) => i.name === "Crypt insurance")).toHaveLength(2);
+	});
+
+	it("refuses a form that isn't good with core's words, says stale for a changed item and gone for one that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.recurringSnapshot();
+		const refusal = await source.saveRecurring({ ...NEW, requestId: "contract-rec-0004", name: "  " });
+		expect(refusal).toMatchObject({ kind: "refused", first: "name" });
+		expect(await source.recurringSnapshot()).toEqual(snapshot);
+		const stale = await source.saveRecurring({
+			...NEW,
+			requestId: "contract-rec-0005",
+			id: "recurring-006",
+			basis: "an old basis",
+		});
+		expect(stale.kind).toBe("stale");
+		const gone = await source.saveRecurring({
+			...NEW,
+			requestId: "contract-rec-0006",
+			id: "recurring-404",
+			basis: "x",
+		});
+		expect(gone.kind).toBe("gone");
+	});
+
+	it("End sets the last day once; Remove archives an item once, and another request finds it gone", async () => {
+		const source = await open("gomez");
+		const row = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-007");
+		if (row === undefined) throw new Error("no row");
+		const basis = recurringBasis(row);
+		const ended = await source.endRecurring(
+			"recurring-007",
+			"contract-rec-0007",
+			basis,
+			parseIsoDate("2026-12-31"),
+		);
+		expect(ended).toEqual({ kind: "ended", on: "2026-12-31", same: false });
+		expect(
+			await source.endRecurring("recurring-007", "contract-rec-0007", basis, parseIsoDate("2026-12-31")),
+		).toEqual(ended);
+		// No end undoes it: the same answers from the real Worker as from the mock.
+		const withEnd = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-007");
+		if (withEnd === undefined) throw new Error("no row");
+		expect(withEnd.schedule.end).toBe("2026-12-31");
+		const clearBasis = recurringBasis(withEnd);
+		const cleared = await source.endRecurring("recurring-007", "contract-rec-0010", clearBasis, null);
+		expect(cleared).toEqual({ kind: "ended", on: null, same: false });
+		expect(await source.endRecurring("recurring-007", "contract-rec-0010", clearBasis, null)).toEqual(
+			cleared,
+		);
+		const now = (await source.recurringSnapshot()).items.find((i) => i.id === "recurring-007");
+		if (now === undefined) throw new Error("no row");
+		expect(now.schedule.end).toBeUndefined();
+		expect(
+			await source.endRecurring("recurring-007", "contract-rec-0011", recurringBasis(now), null),
+		).toEqual({
+			kind: "ended",
+			on: null,
+			same: true,
+		});
+		expect(await source.endRecurring("recurring-007", "contract-rec-0012", "old basis", null)).toMatchObject({
+			kind: "stale",
+		});
+		const removeBasis = recurringBasis(now);
+		expect(await source.removeRecurring("recurring-007", "contract-rec-0008", removeBasis)).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeRecurring("recurring-007", "contract-rec-0008", removeBasis)).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeRecurring("recurring-007", "contract-rec-0009", removeBasis)).toMatchObject({
+			kind: "gone",
+		});
+		expect((await source.recurringSnapshot()).items.map((i) => i.id)).not.toContain("recurring-007");
 	});
 });
 
@@ -949,5 +1285,103 @@ describe("the API source: turn off, edit and remove", () => {
 				expected: await stamp(source, "escrow"),
 			}),
 		).toMatchObject({ kind: "saved" });
+	});
+});
+
+// The Money movements page's three calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-movements.test.ts`), so the two answer alike.
+describe("the API source: the Money movements page", () => {
+	const NEW = { match: "Weekly treat", moneyOut: "savings out" } as const;
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.movementsSnapshot();
+		expect(movementsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.movements.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		for (const call of [
+			() => member.movementsSnapshot(),
+			() => member.saveMovement({ ...NEW, requestId: "contract-mm-member-0001" }),
+			() => member.removeMovement("movement-001", "contract-mm-member-0002"),
+		]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("saves a new row (the same request id is the same answer and writes once), then changes it", async () => {
+		const source = await open("gomez");
+		const first = await source.saveMovement({ ...NEW, requestId: "contract-mm-save-0001" });
+		expect(first.kind).toBe("saved");
+		expect(await source.saveMovement({ ...NEW, requestId: "contract-mm-save-0001" })).toEqual(first);
+		const rows = (await source.movementsSnapshot()).movements.filter((m) => m.match === "Weekly treat");
+		expect(rows).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const edited = await source.saveMovement({
+			...NEW,
+			id,
+			moneyOut: "allowance",
+			personId: "wednesday",
+			requestId: "contract-mm-save-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id });
+		expect((await source.movementsSnapshot()).movements.find((m) => m.id === id)).toEqual({
+			id,
+			match: "Weekly treat",
+			moneyOut: "allowance",
+			personId: "wednesday",
+		});
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for a row that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.movementsSnapshot();
+		const refusal = await source.saveMovement({
+			...NEW,
+			match: "to mortgage",
+			requestId: "contract-mm-refuse-0001",
+		});
+		expect(refusal).toMatchObject({ kind: "refused", first: "match" });
+		expect(
+			await source.saveMovement({
+				match: "pocket",
+				moneyOut: "allowance",
+				requestId: "contract-mm-refuse-0002",
+			}),
+		).toMatchObject({ kind: "refused", first: "person" });
+		expect(await source.movementsSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveMovement({ ...NEW, id: "movement-404", requestId: "contract-mm-gone-0001" }),
+		).toEqual({ kind: "gone", message: MOVEMENT_GONE_WORDS });
+	});
+
+	it("removes (archives) a row once; another request finds it gone, and an edit of it is gone too", async () => {
+		const source = await open("gomez");
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0001")).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0001")).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0002")).toEqual({
+			kind: "gone",
+			message: MOVEMENT_GONE_WORDS,
+		});
+		expect((await source.movementsSnapshot()).movements.map((m) => m.id)).not.toContain("movement-002");
+		expect(
+			await source.saveMovement({
+				...NEW,
+				id: "movement-002",
+				match: "to mortgage",
+				requestId: "contract-mm-gone-0002",
+			}),
+		).toMatchObject({ kind: "gone" });
 	});
 });

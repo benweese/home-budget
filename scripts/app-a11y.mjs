@@ -760,14 +760,27 @@ interactions.push(
 		),
 	},
 	{
-		name: "aliases: a saved alias",
+		name: "aliases: the question Also apply to 3 earlier entries?",
 		path: ALIASES,
 		forced: true,
 		run: onAliases(
 			press("Add an alias"),
 			typeAlias("Cobweb", "Cobweb Subscription Box"),
 			press("Save alias"),
+			(p) => p.getByText("Also apply to 3 earlier entries?").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "aliases: Yes, apply to 3, then the saved alias says what was applied",
+		path: ALIASES,
+		forced: true,
+		run: onAliases(
+			press("Add an alias"),
+			typeAlias("Cobweb", "Cobweb Subscription Box"),
+			press("Save alias"),
+			press("Yes, apply to 3"),
 			(p) => p.getByText("Saved Cobweb Subscription Box.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("Applied to 3 entries.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -810,6 +823,243 @@ interactions.push(
 		run: onAliases(async (p) => {
 			await p.getByText("Menu", { exact: true }).click();
 			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
+		}),
+	},
+);
+
+// Cards: the form, the End box, Remove's two steps, the look-up box, and the menu.
+const CARDS = "cards?as=admin";
+const onCards =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a card" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeCard = (last4, owner) => async (page) => {
+	await page.getByLabel("Last 4 digits", { exact: true }).fill(last4);
+	await page.getByLabel("Belongs to", { exact: true }).selectOption({ label: owner });
+};
+interactions.push(
+	{
+		name: "cards: the add form open",
+		path: CARDS,
+		forced: true,
+		run: onCards(press("Add a card"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New card" }).waitFor(),
+		),
+	},
+	{
+		name: "cards: a blank form saved (every mistake on its field)",
+		path: CARDS,
+		run: onCards(press("Add a card"), press("Save card"), (p) =>
+			p.getByText("Enter the last 4 digits of the card.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: a saved card",
+		path: CARDS,
+		forced: true,
+		run: onCards(press("Add a card"), typeCard("2468", "Gomez"), press("Save card"), (p) =>
+			p.getByText("Saved Card ending 2468.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: the End box",
+		path: CARDS,
+		forced: true,
+		run: onCards(press(/^End Card ending 1313,/), (p) => p.getByLabel("Last day", { exact: true }).waitFor()),
+	},
+	{
+		name: "cards: a card ended on a day",
+		path: CARDS,
+		run: onCards(
+			press(/^End Card ending 1313,/),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			press("End on this day"),
+			(p) => p.getByText(/^Ended Card ending 1313\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: Remove asks first",
+		path: CARDS,
+		forced: true,
+		run: onCards(press(/^Remove Card ending 1313,/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "cards: Remove then Yes, remove it",
+		path: CARDS,
+		run: onCards(press(/^Remove Card ending 1031,/), press("Yes, remove it"), (p) =>
+			p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: a filter that finds nothing",
+		path: CARDS,
+		run: onCards(
+			(p) => p.getByLabel("Find a card").fill("zzzz"),
+			(p) => p.getByText("No card has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: Look up (a card in use, then a card nobody listed)",
+		path: CARDS,
+		forced: true,
+		run: onCards(
+			(p) =>
+				p
+					.getByLabel("Bank line", { exact: true })
+					.fill("Purchase authorized on 12/03 CORNER SHOP NJ Card 1313"),
+			press("Look it up"),
+			(p) => p.getByText("Card ending 1313 belongs to Gomez.").first().waitFor({ timeout: 5_000 }),
+			(p) =>
+				p
+					.getByLabel("Bank line", { exact: true })
+					.fill("Purchase authorized on 12/03 CORNER SHOP NJ Card 3333"),
+			press("Look it up"),
+			(p) =>
+				p
+					.getByText(/reconcile flags it/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: the Menu lists Cards for the admin",
+		path: CARDS,
+		run: onCards(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Cards" }).first().waitFor();
+		}),
+	},
+);
+
+// Recurring items: the form (new, and a new rule on a running item), the preview, End's day box, Remove's two steps, and the menu.
+const RECURRING = "recurring?as=admin";
+const onRecurring =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeItem = (name, amount) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Amount", { exact: true }).fill(amount);
+	await page.getByLabel("On this day of the month").selectOption("12");
+};
+interactions.push(
+	{
+		name: "recurring: the add form open (with the preview)",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), (p) =>
+			p.getByRole("heading", { level: 3, name: "When it falls" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a blank form saved (every mistake on its field)",
+		path: RECURRING,
+		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
+			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a good form says what saving does",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), typeItem("Cobweb dusting", "45.00"), (p) =>
+			p.getByText("What saving does.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a new amount on a running item (entries already placed)",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^Edit Mortgage set-aside$/),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("800.00"),
+			(p) => p.getByText("Heads up").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a saved item",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), typeItem("Cobweb dusting", "45.00"), press("Save item"), (p) =>
+			p.getByText("Saved Cobweb dusting.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: End asks for a day",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press(/^End Crypt insurance$/), (p) => p.getByLabel("Last day").waitFor()),
+	},
+	{
+		name: "recurring: End on a good day",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the End box offers No end for an item with a last day",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			(p) => p.getByRole("button", { name: /^No end for Crypt insurance$/ }).waitFor(),
+		),
+	},
+	{
+		name: "recurring: No end clears the last day",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			press(/^No end for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance no longer has a last day.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Remove asks first",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press(/^Remove Crypt insurance$/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "recurring: Remove then Yes, remove it",
+		path: RECURRING,
+		run: onRecurring(press(/^Remove Crypt insurance$/), press("Yes, remove it"), (p) =>
+			p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a filter that finds nothing",
+		path: RECURRING,
+		run: onRecurring(
+			(p) => p.getByLabel("Find an item").fill("zzzz"),
+			(p) => p.getByText("No item has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the Menu lists Recurring for the admin",
+		path: RECURRING,
+		run: onRecurring(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
 		}),
 	},
 );
@@ -1060,6 +1310,89 @@ interactions.push(
 		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
 			p.getByRole("group", { name: "Remove this change?" }).waitFor({ timeout: 5_000 }),
 		),
+	},
+);
+
+// Money movements: the form, the catches panel and its warnings, Remove's two steps, Try a bank line, and the menu.
+const MOVEMENTS = "money-movements?as=admin";
+const onMovements =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a money movement" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeMovement = (match, moneyOut) => async (page) => {
+	await page.getByLabel("Match", { exact: true }).fill(match);
+	await page.getByLabel("When the money goes out, it is").selectOption(moneyOut);
+};
+interactions.push(
+	{
+		name: "money movements: the add form open",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New money movement" }).waitFor(),
+		),
+	},
+	{
+		name: "money movements: a blank form saved (every mistake on its field)",
+		path: MOVEMENTS,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.locator("[aria-invalid='true']").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: what a Match would catch (an alias names it today)",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), typeMovement("Graveside", "savings out"), (p) =>
+			p.getByText("Becomes Savings out.").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Remove asks first",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Remove to trust"), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "money movements: Remove then Yes, remove it",
+		path: MOVEMENTS,
+		run: onMovements(press("Remove to trust"), press("Yes, remove it"), (p) =>
+			p.getByText("It no longer matches anything.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: a filter that finds nothing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
+			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Try a bank line",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(
+			(p) => p.getByLabel("Bank line", { exact: true }).fill("Online transfer to mortgage escrow"),
+			press("Try it"),
+			(p) =>
+				p
+					.getByText(/Mortgage payback/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: the Menu lists Money movements for the admin",
+		path: MOVEMENTS,
+		run: onMovements(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
+		}),
 	},
 );
 
@@ -1384,6 +1717,11 @@ interactions.push(
 	},
 );
 
+// An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
+// rule reads that as "partially obscured" for a button the Menu happens to cross (it moves with every link added).
+// The Menu's own links keep the 44px check below, which does not depend on what is behind them.
+for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -1430,12 +1768,31 @@ const result = await runA11yChecks({
 		"aliases?as=admin&mock=loading",
 		"aliases?as=admin&mock=error",
 		"aliases",
+		"cards?as=admin",
+		"cards?as=admin&cards=empty",
+		"cards?as=admin&cards=problems",
+		"cards?as=admin&mock=loading",
+		"cards?as=admin&mock=error",
+		"cards",
+		"recurring?as=admin",
+		"recurring?as=admin&recurring=empty",
+		"recurring?as=admin&recurring=problems",
+		"recurring?as=admin&recurring=history",
+		"recurring?as=admin&mock=loading",
+		"recurring?as=admin&mock=error",
+		"recurring",
 		"envelopes?as=admin",
 		"envelopes?as=admin&envelopes=empty",
 		"envelopes?as=admin&mock=loading",
 		"envelopes?as=admin&mock=error",
 		"envelopes?as=member",
 		"envelopes",
+		"money-movements?as=admin",
+		"money-movements?as=admin&movements=empty",
+		"money-movements?as=admin&movements=problems",
+		"money-movements?as=admin&mock=loading",
+		"money-movements?as=admin&mock=error",
+		"money-movements",
 		"account?as=admin",
 		"account?as=member",
 		"account?mock=error",
@@ -1465,6 +1822,10 @@ const result = await runA11yChecks({
 		"settings?as=admin&settings=scheduled",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=problems",
+		"cards?as=admin",
+		"cards?as=admin&cards=problems",
+		"recurring?as=admin",
+		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
 		"account?as=admin",

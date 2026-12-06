@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
-import { aliasesSnapshot, demoNow, envelopesSnapshot, settingsSnapshot } from "@home-budget/mocks";
+import type { RecurringSaveBody } from "@home-budget/core/wire";
+import {
+	aliasesSnapshot,
+	cardsSnapshot,
+	demoNow,
+	envelopesSnapshot,
+	recurringSnapshot,
+	movementsSnapshot,
+	settingsSnapshot,
+} from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
@@ -721,6 +730,73 @@ describe("the Aliases page", () => {
 		});
 	});
 
+	it("a save that applies posts the moment and count of the question with it, and reads what was applied", async () => {
+		const applied = {
+			applied: 2,
+			skipped: 1,
+			rest: 0,
+			words: "2 applied, 1 changed meanwhile and was skipped.",
+		};
+		const server = admin(() => json({ kind: "saved", id: "alias-9", applied }));
+		const source = await server.open();
+		const result = await source.saveAlias({
+			...body,
+			apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+		});
+		expect(result).toEqual({ kind: "saved", id: "alias-9", applied });
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-alias-0001",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			cardPayment: false,
+			notes: "",
+			apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+		});
+	});
+
+	it("the question posts the form's fields (and again) to /api/aliases/apply-preview and reads the preview", async () => {
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 3,
+			total: 3,
+			rest: 0,
+			question: "Also apply to 3 earlier entries?",
+			sample: ["Tue, Dec 1: Cobweb. Merchant becomes Cobweb Subscription Box."],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		const server = admin(() => json(preview));
+		const source = await server.open();
+		const form = { match: body.match, merchant: body.merchant, cardPayment: false, notes: "" };
+		const withStray = { ...form, id: "alias-9", again: true, stray: "x" };
+		expect(await source.previewAliasApply(withStray)).toEqual(preview);
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases/apply-preview",
+				body: {
+					id: "alias-9",
+					match: "Cobweb",
+					merchant: "Cobweb Subscription Box",
+					cardPayment: false,
+					notes: "",
+					again: true,
+				},
+			},
+		]);
+		const refused = { kind: "refused", errors: { match: "Enter the words." }, first: "match" };
+		expect(await (await admin(() => json(refused)).open()).previewAliasApply(form)).toEqual(refused);
+		await expect(
+			(await admin(() => json({ kind: "preview", count: "many" })).open()).previewAliasApply(form),
+		).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
+		).open();
+		await expect(forbidden.previewAliasApply(form)).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
 		const refused = {
 			kind: "refused",
@@ -796,6 +872,409 @@ describe("the Aliases page", () => {
 			() => down.aliasesSnapshot(),
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Cards page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = cardsSnapshot("list");
+	const body = { requestId: "press-card-0001", last4: "2468", owner: "gomez", notes: "" } as const;
+
+	it("reads GET /api/cards/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).cardsSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/cards/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Cards snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ cards: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.cardsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id to /api/cards, and reads saved", async () => {
+		const server = admin(() => json({ kind: "saved", id: "card-9", change: "edited" }));
+		const source = await server.open();
+		const result = await source.saveCard({
+			...body,
+			id: "card-9",
+			basis: "what it was",
+			from: parseIsoDate("2026-10-01"),
+			to: parseIsoDate("2026-12-31"),
+			notes: "spare",
+		});
+		expect(result).toEqual({ kind: "saved", id: "card-9", change: "edited" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/cards",
+				body: {
+					requestId: "press-card-0001",
+					id: "card-9",
+					basis: "what it was",
+					last4: "2468",
+					owner: "gomez",
+					from: parseIsoDate("2026-10-01"),
+					to: parseIsoDate("2026-12-31"),
+					notes: "spare",
+				},
+			},
+		]);
+	});
+
+	it("a new row sends no id, basis or days, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "card-10", change: "created" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveCard(withStray);
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-card-0001",
+			last4: "2468",
+			owner: "gomez",
+			notes: "",
+		});
+	});
+
+	it("an end posts the day (or null) with the basis and request id to the row's own route, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "ended", on: null, same: false }));
+		const source = await server.open();
+		const cleared = await source.endCard("card/../me", {
+			requestId: "press-card-0002",
+			basis: "b",
+			on: null,
+		});
+		expect(cleared).toEqual({ kind: "ended", on: null, same: false });
+		await source.endCard("card-1", {
+			requestId: "press-card-0003",
+			basis: "b",
+			on: parseIsoDate("2026-12-31"),
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/cards/card%2F..%2Fme/end",
+				body: { requestId: "press-card-0002", basis: "b", on: null },
+			},
+			{
+				method: "POST",
+				path: "/api/cards/card-1/end",
+				body: { requestId: "press-card-0003", basis: "b", on: parseIsoDate("2026-12-31") },
+			},
+		]);
+	});
+
+	it("a removal posts the request id and basis to the row's own route, with the id URL-encoded, and reads removed", async () => {
+		const server = admin(() => json({ kind: "removed" }));
+		const source = await server.open();
+		expect(await source.removeCard("card/../me", { requestId: "press-card-0004", basis: "b" })).toEqual({
+			kind: "removed",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/cards/card%2F..%2Fme/remove",
+				body: { requestId: "press-card-0004", basis: "b" },
+			},
+		]);
+	});
+
+	it("a refusal, a changed row and a gone row are answers with the server's words, not errors", async () => {
+		const refused = {
+			kind: "refused",
+			errors: { last4: "Use exactly 4 digits, 0 to 9. Keep a zero at the start if the card has one." },
+			first: "last4",
+		};
+		expect(await (await admin(() => json(refused)).open()).saveCard(body)).toEqual(refused);
+		const stale = { kind: "stale", message: "That card changed since you opened it." };
+		const gone = { kind: "gone", message: "That card is already gone." };
+		for (const answer of [stale, gone]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.saveCard({ ...body, id: "card-9", basis: "b" })).toEqual(answer);
+			expect(await source.endCard("card-9", { requestId: "press-card-0005", basis: "b", on: null })).toEqual(
+				answer,
+			);
+			expect(await source.removeCard("card-9", { requestId: "press-card-0006", basis: "b" })).toEqual(answer);
+		}
+		const endRefused = { kind: "refused", message: "It can't end before it starts (Oct 1, 2026)." };
+		const source = await admin(() => json(endRefused)).open();
+		expect(
+			await source.endCard("card-9", {
+				requestId: "press-card-0007",
+				basis: "b",
+				on: parseIsoDate("2026-09-01"),
+			}),
+		).toEqual(endRefused);
+	});
+
+	it("an odd answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "last4" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveCard(body)).rejects.toThrow("wasn't what this page expects");
+			await expect(
+				source.endCard("card-1", { requestId: "press-card-0008", basis: "b", on: null }),
+			).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Cards page." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.cardsSnapshot(),
+			() => source.saveCard(body),
+			() => source.endCard("card-1", { requestId: "press-card-0009", basis: "b", on: null }),
+			() => source.removeCard("card-1", { requestId: "press-card-0010", basis: "b" }),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can use the Cards page.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "request-id-reused", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveCard(body)).rejects.toMatchObject({ status: 409, code: "request-id-reused" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.cardsSnapshot(),
+			() => down.saveCard(body),
+			() => down.endCard("card-1", { requestId: "press-card-0011", basis: "b", on: null }),
+			() => down.removeCard("card-1", { requestId: "press-card-0012", basis: "b" }),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Recurring items page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = recurringSnapshot("history");
+	const day = parseIsoDate;
+	const body = {
+		requestId: "press-rec-0001",
+		name: "Cobweb dusting",
+		amountCents: -4_500,
+		kind: "flex",
+		schedule: { unit: "month", every: 1, day: 12, start: day("2026-12-03"), shift: "none" },
+	} as const;
+
+	it("reads GET /api/recurring/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).recurringSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/recurring/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Recurring items snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ items: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.recurringSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a new item posts exactly its fields and the press's request id to /api/recurring, and reads saved", async () => {
+		const server = admin(() => json({ kind: "saved", id: "recurring-new-1", change: "created" }));
+		const source = await server.open();
+		const result = await source.saveRecurring(body);
+		expect(result).toEqual({ kind: "saved", id: "recurring-new-1", change: "created" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/recurring",
+				body: {
+					requestId: "press-rec-0001",
+					name: "Cobweb dusting",
+					amountCents: -4_500,
+					kind: "flex",
+					schedule: { unit: "month", every: 1, day: 12, start: "2026-12-03", shift: "none" },
+				},
+			},
+		]);
+	});
+
+	it("a change sends the item's id and what the page saw of it; a weekly item sends its weekday, an end day and a paycheck kind", async () => {
+		const server = admin(() =>
+			json({ kind: "saved", id: "recurring-9", change: "changed", endedOn: "2026-12-09" }),
+		);
+		const source = await server.open();
+		const changed: RecurringSaveBody = {
+			...body,
+			id: "recurring-4",
+			basis: "basis-text",
+			kind: "income",
+			paycheck: "paycheck",
+			schedule: {
+				unit: "week",
+				every: 2,
+				weekday: 5,
+				start: day("2026-12-10"),
+				end: day("2027-06-30"),
+				shift: "before",
+			},
+		};
+		const withStray = { ...changed, stray: "x" };
+		await source.saveRecurring(withStray);
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-rec-0001",
+			id: "recurring-4",
+			basis: "basis-text",
+			name: "Cobweb dusting",
+			amountCents: -4_500,
+			kind: "income",
+			paycheck: "paycheck",
+			schedule: {
+				unit: "week",
+				every: 2,
+				weekday: 5,
+				start: "2026-12-10",
+				end: "2027-06-30",
+				shift: "before",
+			},
+		});
+	});
+
+	it("a refusal, a stale item and a gone item are answers with the server's words, not errors", async () => {
+		const refused = { kind: "refused", errors: { name: "Enter a name for this item." }, first: "name" };
+		expect(await (await admin(() => json(refused)).open()).saveRecurring(body)).toEqual(refused);
+		const stale = { kind: "stale", message: "That item changed first. The list has been read again." };
+		expect(
+			await (await admin(() => json(stale)).open()).saveRecurring({ ...body, id: "recurring-9" }),
+		).toEqual(stale);
+		const gone = { kind: "gone", message: "That item is already gone. The list has been read again." };
+		expect(
+			await (await admin(() => json(gone)).open()).saveRecurring({ ...body, id: "recurring-9" }),
+		).toEqual(gone);
+		expect(
+			await (await admin(() => json(gone)).open()).removeRecurring("recurring-9", "press-rec-0002", "b"),
+		).toEqual(gone);
+	});
+
+	it("an odd save answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "name" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "saved", id: "recurring-9", change: "sideways" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveRecurring(body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("End posts the request id, what the page saw and the day to the item's own route, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "ended", on: "2026-12-31", same: false }));
+		const source = await server.open();
+		expect(await source.endRecurring("rec/../me", "press-rec-0003", "basis-text", day("2026-12-31"))).toEqual(
+			{
+				kind: "ended",
+				on: "2026-12-31",
+				same: false,
+			},
+		);
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/recurring/rec%2F..%2Fme/end",
+				body: { requestId: "press-rec-0003", basis: "basis-text", on: "2026-12-31" },
+			},
+		]);
+	});
+
+	it("No end posts a null day (never a missing one), and reads the answer's null day", async () => {
+		const server = admin(() => json({ kind: "ended", on: null, same: false }));
+		const source = await server.open();
+		expect(await source.endRecurring("recurring-1", "press-rec-0009", "basis-text", null)).toEqual({
+			kind: "ended",
+			on: null,
+			same: false,
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/recurring/recurring-1/end",
+				body: { requestId: "press-rec-0009", basis: "basis-text", on: null },
+			},
+		]);
+		const refused = await admin(() => json({ kind: "refused", message: "Because." })).open();
+		expect(await refused.endRecurring("recurring-1", "press-rec-0010", "b", null)).toEqual({
+			kind: "refused",
+			message: "Because.",
+		});
+	});
+
+	it("a removal posts the request id and what the page saw to the item's own route, and reads removed", async () => {
+		const server = admin(() => json({ kind: "removed" }));
+		const source = await server.open();
+		expect(await source.removeRecurring("rec/../me", "press-rec-0004", "basis-text")).toEqual({
+			kind: "removed",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/recurring/rec%2F..%2Fme/remove",
+				body: { requestId: "press-rec-0004", basis: "basis-text" },
+			},
+		]);
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Recurring items page." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.recurringSnapshot(),
+			() => source.saveRecurring(body),
+			() => source.endRecurring("recurring-1", "press-rec-0005", "b", day("2026-12-31")),
+			() => source.endRecurring("recurring-1", "press-rec-0011", "b", null),
+			() => source.removeRecurring("recurring-1", "press-rec-0006", "b"),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can use the Recurring items page.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words, and no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "request-id-reused", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveRecurring(body)).rejects.toMatchObject({
+			status: 409,
+			code: "request-id-reused",
+		});
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.recurringSnapshot(),
+			() => down.saveRecurring(body),
+			() => down.endRecurring("recurring-1", "press-rec-0007", "b", day("2026-12-31")),
+			() => down.endRecurring("recurring-1", "press-rec-0012", "b", null),
+			() => down.removeRecurring("recurring-1", "press-rec-0008", "b"),
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
@@ -1215,5 +1694,147 @@ describe("the Account page's calls", () => {
 		const lost: unknown = await offline.accountProfile().catch((e: unknown) => e);
 		expect(lost).toBeInstanceOf(DataSourceError);
 		expect(lost instanceof DataSourceError ? lost.status : 0).toBeUndefined();
+	});
+});
+
+describe("the Money movements page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = movementsSnapshot("list");
+	const body = { requestId: "press-movement-0001", match: "Weekly treat", moneyOut: "savings out" } as const;
+
+	it("reads GET /api/money-movements/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).movementsSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/money-movements/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Money movements snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ movements: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.movementsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id to /api/money-movements, and reads saved", async () => {
+		const server = admin(() => json({ kind: "saved", id: "movement-9" }));
+		const source = await server.open();
+		const result = await source.saveMovement({
+			...body,
+			id: "movement-9",
+			moneyIn: "savings in",
+			moneyOut: "allowance",
+			personId: "pugsley",
+		});
+		expect(result).toEqual({ kind: "saved", id: "movement-9" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/money-movements",
+				body: {
+					requestId: "press-movement-0001",
+					id: "movement-9",
+					match: "Weekly treat",
+					moneyIn: "savings in",
+					moneyOut: "allowance",
+					personId: "pugsley",
+				},
+			},
+		]);
+	});
+
+	it("a new row sends no id, kind or person it doesn't have, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "movement-10" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveMovement(withStray);
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-movement-0001",
+			match: "Weekly treat",
+			moneyOut: "savings out",
+		});
+	});
+
+	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
+		const refused = {
+			kind: "refused",
+			errors: {
+				match: "Enter the words the bank or the note shows for this movement.",
+				person: "Pick the person this allowance is for.",
+			},
+			first: "match",
+		};
+		expect(await (await admin(() => json(refused)).open()).saveMovement(body)).toEqual(refused);
+		const gone = {
+			kind: "gone",
+			message: "That money movement is already gone. The list has been read again.",
+		};
+		expect(await (await admin(() => json(gone)).open()).saveMovement({ ...body, id: "movement-9" })).toEqual(
+			gone,
+		);
+		expect(
+			await (await admin(() => json(gone)).open()).removeMovement("movement-9", "press-movement-0002"),
+		).toEqual(gone);
+	});
+
+	it("an odd save answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "match" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveMovement(body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a removal posts the request id to the row's own route, with the id URL-encoded, and reads removed", async () => {
+		const server = admin(() => json({ kind: "removed" }));
+		const source = await server.open();
+		expect(await source.removeMovement("movement/../me", "press-movement-0003")).toEqual({ kind: "removed" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/money-movements/movement%2F..%2Fme/remove",
+				body: { requestId: "press-movement-0003" },
+			},
+		]);
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Money movements page." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.movementsSnapshot(),
+			() => source.saveMovement(body),
+			() => source.removeMovement("movement-1", "press-movement-0004"),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can use the Money movements page.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "request-id-reused", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveMovement(body)).rejects.toMatchObject({ status: 409, code: "request-id-reused" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.movementsSnapshot(),
+			() => down.saveMovement(body),
+			() => down.removeMovement("movement-1", "press-movement-0005"),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
 	});
 });

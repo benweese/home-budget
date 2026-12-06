@@ -36,6 +36,7 @@ const VIEWPORTS = [
  * @property {string} path the page to open, under base (may carry a query)
  * @property {(page: import("playwright").Page) => Promise<void>} run gets the page to the state (type, press, wait)
  * @property {boolean} [forced] also check it in forced colours
+ * @property {string[]} [skipRules] axe rules to leave out of this state (say why where it is set)
  */
 
 const firstLine = (error) => (error instanceof Error ? error.message.split("\n")[0] : String(error));
@@ -101,10 +102,12 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 
 	async function report(where, page, skipRules = []) {
 		checks++;
-		const { violations } = await new AxeBuilder({ page })
+		const axe = new AxeBuilder({ page })
 			.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
-			.disableRules(skipRules)
-			.analyze();
+			.disableRules(skipRules);
+		// A page with no frames is scanned in one go (legacy mode). The frame-by-frame scan loses its page
+		// ("Execution context was destroyed") on a very large DOM such as /gallery, with no navigation at all.
+		const { violations } = await (page.frames().length === 1 ? axe.setLegacyMode() : axe).analyze();
 		const small = await smallTargets(page);
 		if (violations.length === 0 && small.length === 0) return console.log(`✓ ${where}`);
 		for (const v of violations) {
@@ -166,7 +169,7 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 				await page.close();
 				continue;
 			}
-			await report(where, page);
+			await report(where, page, i.skipRules ?? []);
 			const afterCsp = await page.evaluate(() => window.__cspViolations ?? []);
 			extra(`${where} CSP`, [...new Set([...csp, ...afterCsp])]);
 			await page.close();

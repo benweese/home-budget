@@ -49,6 +49,9 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/envelopes",
 		"/reconcile",
 		"/aliases",
+		"/cards",
+		"/recurring",
+		"/money-movements",
 		"/settings",
 		"/account",
 	]);
@@ -80,10 +83,13 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases and Settings, and Reconcile is the one page that needs a wide screen", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Recurring, Money movements and Settings, and Reconcile is the one page that needs a wide screen", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
+		["/cards", "admin"],
+		["/recurring", "admin"],
+		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
@@ -106,7 +112,7 @@ test("every address the app links to is a real route", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The menu, per role
 
-test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledger, Envelopes, Reconcile, Aliases and Settings; the page you are on is marked", async () => {
+test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledger, Envelopes, Reconcile, Aliases, Cards, Recurring and Settings; the page you are on is marked", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	await page.getByText("Menu", { exact: true }).click();
@@ -118,12 +124,18 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"Envelopes",
 		"Reconcile",
 		"Aliases",
+		"Cards",
+		"Recurring",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
+		null,
+		null,
 		null,
 		null,
 		null,
@@ -138,6 +150,9 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"/envelopes?as=admin",
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
+		"/cards?as=admin",
+		"/recurring?as=admin",
+		"/money-movements?as=admin",
 		"/settings?as=admin",
 		"/account?as=admin",
 	]);
@@ -171,10 +186,13 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		null,
 		null,
+		null,
+		null,
+		null,
 	]);
 });
 
-test("desktop, member: no Reconcile, Aliases or Settings in the menu, and none anywhere in the navigation", async () => {
+test("desktop, member: no Reconcile, Aliases, Cards, Recurring or Settings in the menu, and none anywhere in the navigation", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=member");
 	await page.getByText("Menu", { exact: true }).click();
@@ -191,6 +209,11 @@ test("desktop, member: no Reconcile, Aliases or Settings in the menu, and none a
 	expect(root.querySelector('nav a[href^="/settings"]')).toBeNull();
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Aliases");
 	expect(root.querySelector('nav a[href^="/aliases"]')).toBeNull();
+	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Cards");
+	expect(root.querySelector('nav a[href^="/cards"]')).toBeNull();
+	expect(root.querySelector('nav a[href^="/recurring"]')).toBeNull();
+	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Money movements");
+	expect(root.querySelector('nav a[href^="/money-movements"]')).toBeNull();
 });
 
 test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has Settings (it fits a phone), and a direct visit still gets the card", async () => {
@@ -203,11 +226,14 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Cards",
+		"Recurring",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
 	// One list: no second row of the same links.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(7);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(10);
 	expect(root.querySelector(".site-nav-row")).toBeNull();
 	await page.viewport(1280, 900);
 	await expect
@@ -219,6 +245,9 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 			"Envelopes",
 			"Reconcile",
 			"Aliases",
+			"Cards",
+			"Recurring",
+			"Money movements",
 			"Settings",
 			"Account",
 		]);
@@ -234,6 +263,9 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Cards",
+		"Recurring",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
@@ -250,7 +282,7 @@ test("menu entries are 44px tall targets with their written names", async () => 
 	await expect.element(page.getByRole("link", { name: "Reconcile" })).toBeVisible();
 });
 
-test("keyboard: Space opens the menu, Tab walks the seven links, Escape closes it and returns to the button", async () => {
+test("keyboard: Space opens the menu, Tab walks the ten links, Escape closes it and returns to the button", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const summary = root.querySelector("summary");
@@ -259,7 +291,7 @@ test("keyboard: Space opens the menu, Tab walks the seven links, Escape closes i
 	await userEvent.keyboard(" ");
 	expect(details?.open).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 7; i++) {
+	for (let i = 0; i < 10; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -270,6 +302,9 @@ test("keyboard: Space opens the menu, Tab walks the seven links, Escape closes i
 		"Envelopes",
 		"Reconcile",
 		"Aliases",
+		"Cards",
+		"Recurring",
+		"Money movements",
 		"Settings",
 	]);
 	await userEvent.keyboard("{Escape}");
