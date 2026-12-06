@@ -1,9 +1,14 @@
 import type { EnvelopeCard } from "@home-budget/core";
 import { useId, useState } from "preact/hooks";
+import { AppLink } from "../../components/AppLink.tsx";
 import { Icon } from "../../components/Icon.tsx";
+import { envelopeChargesPath } from "../../paths.ts";
 import { ENVELOPES_WIDE, useMatchMedia } from "../../use-match-media.ts";
 
-/** One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". */
+/**
+ * One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". Its name is a link to the envelope's
+ * charges; the link's box is stretched over the whole card (CSS), so the card is the target.
+ */
 function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) {
 	const over = card.status === "over";
 	const unset = card.status === "not set up";
@@ -12,7 +17,12 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 			class={`spend-envelope${card.dimmed ? " spend-envelope--dimmed" : ""}${over ? " spend-envelope--over" : ""}`}
 		>
 			<p>
-				<span class="spend-envelope-name">{card.name}</span>
+				<span class="spend-envelope-name">
+					<AppLink href={envelopeChargesPath(card.id)} class="spend-envelope-link">
+						{card.name}
+						<span class="visually-hidden">, see the charges</span>
+					</AppLink>
+				</span>
 				<span class="visually-hidden">, </span>
 				{card.private && card.name !== "Private" && <span class="spend-tag">Private</span>}
 				<span class={`spend-envelope-big hb-amount${over ? " spend-over" : ""}`}>

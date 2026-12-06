@@ -16,6 +16,7 @@ import "../../src/pages/cards/cards.css";
 import "../../src/pages/recurring/recurring.css";
 import "../../src/pages/settings/values.css";
 import "../../src/pages/envelopes/envelopes.css";
+import "../../src/pages/envelope-charges/envelope-charges.css";
 import "../../src/pages/money-movements/money-movements.css";
 import "../../src/pages/account/account.css";
 import "../../src/app.css";

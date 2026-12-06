@@ -436,6 +436,20 @@ test("Owed to family starts on the desktop layout only", async () => {
 	await expect.element(heading("Owed to family")).not.toBeInTheDocument();
 });
 
+test("each envelope on the dashboard's card grid links to its charges, on a wide screen and on a phone", async () => {
+	for (const width of [1280, 390]) {
+		await page.viewport(width, 900);
+		const { root } = await open();
+		const links = [...root.querySelectorAll<HTMLAnchorElement>(".dash-w--envelopes a.spend-envelope-link")];
+		expect(links.length).toBeGreaterThan(0);
+		for (const a of links) {
+			expect(a.getAttribute("href")).toMatch(/^\/envelopes\/[^/]+$/);
+			expect(a.textContent).toMatch(/, see the charges$/);
+		}
+		unmountAll();
+	}
+});
+
 test("the widget order follows the view model's layout, for each screen", async () => {
 	const home = await homeOf();
 	const drawn = (mode: "wide" | "phone") =>
