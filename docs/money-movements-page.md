@@ -93,7 +93,7 @@ person, is a 409.
 | `POST /api/money-movements/:id/remove` | Archive a row. Answers `removed` or `gone`.                                                        |
 
 The recent lines are the same ones the Aliases page uses (notes of bank entries from the last 90 days; a line that touches
-another person's private envelope is left out). A note that has `#tags` also carries the whole note with them, because a money
+another person's private envelope, or that another person ticked Private, is left out). A note that has `#tags` also carries the whole note with them, because a money
 movement reads a tag as the word it spells, the way reconcile does (MR-134): a Match typed as `cousin` or `#cousin` catches a
 note tagged `#cousin`, and never `#cousins`. An alias still reads the note without its tags.
 
@@ -105,6 +105,8 @@ note tagged `#cousin`, and never `#cousins`. An alias still reads the note witho
 - The duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two admin tabs
   saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and both are
   in the audit lines). The list marks a repeated Match as needing a fix.
+- A recent line whose note is only a `#tag` (no words) is not among the recent lines, so "What this would catch" never lists it
+  even when a tag Match would decide it. Reconcile still reads it that way.
 - "Also apply to earlier entries" is not built: saving only changes how later lines are read.
 
 ## In the demo
