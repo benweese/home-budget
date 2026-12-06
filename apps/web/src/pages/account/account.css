@@ -57,3 +57,98 @@
 .acct-note {
 	color: var(--hb-color-text-muted);
 }
+
+/* Your own details: four cards (name, picture, phone, cards) in the same column and the same 40rem width as the rest. */
+.acct-details {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+	width: 100%;
+	min-width: 0;
+}
+.acct-details > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.acct-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	width: 100%;
+	min-width: 0;
+}
+.acct-form > * {
+	min-width: 0;
+}
+.acct-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+/* The status box is always there (so what it says is announced) and takes up nothing while it is empty. */
+.acct-notice-box {
+	width: 100%;
+	min-width: 0;
+}
+.acct-notice-box:empty {
+	display: none;
+}
+.acct-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.acct-working {
+	color: var(--hb-color-text-muted);
+}
+.acct-phone-now {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.acct-confirm {
+	display: grid;
+	gap: var(--hb-space-2);
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.acct-confirm > * {
+	margin: 0;
+}
+.acct-card-list {
+	display: grid;
+	gap: var(--hb-space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	width: 100%;
+}
+.acct-card-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding-block: var(--hb-space-2);
+	border-top: 1px solid var(--hb-color-divider);
+}
+.acct-card-row:first-child {
+	border-top: 0;
+}
+.acct-card-text {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.acct-card-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+	}
+	/* The two-step question takes the row's whole width, under the card's words. */
+	.acct-card-row > .acct-confirm {
+		grid-column: 1 / -1;
+	}
+}

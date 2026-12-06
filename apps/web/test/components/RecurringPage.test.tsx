@@ -165,6 +165,60 @@ test("the filter narrows the list as it is typed; a filter that finds nothing sa
 	expect(typed(W.filterLabel).value).toBe("");
 });
 
+test("the Kind filter shows one kind, the subscriptions line totals the running ones, and Clear the filter resets both", async () => {
+	const { root } = await open({ recurring: "kinds" });
+	await ready();
+	await expect
+		.element(page.getByText("2 subscriptions cost about $24.24 a month ($290.88 a year)."))
+		.toBeVisible();
+	expect(chosen(W.kindFilterLabel).value).toBe("");
+	await choice(W.kindFilterLabel).selectOptions("subscription");
+	await expect.poll(() => rowTitles(root).sort()).toEqual(["Cobweb TV", "Spider times"]);
+	await expect.element(page.getByText("Showing 2 of 12.")).toBeVisible();
+	await choice(W.kindFilterLabel).selectOptions("other");
+	await expect.poll(() => rowTitles(root)).toEqual(["Cousin Itt's tip jar"]);
+	// The totals cover the whole table, not what the filter shows.
+	await expect.element(page.getByText(/^2 subscriptions cost about/)).toBeVisible();
+	await choice(W.kindFilterLabel).selectOptions("flex");
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	await page.getByRole("button", { name: W.clearFilter }).click();
+	await expect.poll(() => rows(root).length).toBe(12);
+	expect(chosen(W.kindFilterLabel).value).toBe("");
+	expect(typed(W.filterLabel).value).toBe("");
+});
+
+test("one bill that falls twice a month, once on each payday, is listed twice and is not flagged as a duplicate", async () => {
+	const { root } = await open({ recurring: "kinds" });
+	await ready();
+	await field(W.filterLabel).fill("hearse");
+	await expect.poll(() => rowTitles(root)).toEqual(["Hearse payment", "Hearse payment"]);
+	expect(root.querySelector(".rci-problem-count")).toBeNull();
+	expect(root.textContent).not.toContain("runs at the same time");
+});
+
+test("a list with no subscriptions has no subscriptions line", async () => {
+	const { root } = await open();
+	await ready();
+	expect(root.querySelector(".rci-subscriptions")).toBeNull();
+});
+
+test("the kind picker in the form offers Subscription and Other", async () => {
+	await open();
+	await ready();
+	await openAdd();
+	const labels = [...chosen(W.kindLabel).options].map((o) => o.textContent);
+	expect(labels).toEqual([
+		"Fixed bill",
+		"Variable bill",
+		"Flex spending",
+		"Subscription",
+		"Transfer",
+		"Income",
+		"Other",
+	]);
+});
+
 test("problem rows: the count says how many need fixing, each row says why in words with an icon", async () => {
 	const { root } = await open({ recurring: "problems" });
 	await ready();
@@ -218,7 +272,15 @@ test("Add an item opens the form with focus on the Name, every field labelled, a
 	}
 	await expect.element(page.getByRole("radio", { name: "Money out" })).toBeChecked();
 	const kinds = [...choice(W.kindLabel).element().querySelectorAll("option")].map((o) => o.textContent);
-	expect(kinds).toEqual(["Fixed bill", "Variable bill", "Flex spending", "Transfer", "Income"]);
+	expect(kinds).toEqual([
+		"Fixed bill",
+		"Variable bill",
+		"Flex spending",
+		"Subscription",
+		"Transfer",
+		"Income",
+		"Other",
+	]);
 	expect(dateField(W.startLabel).value).toBe("2026-12-03");
 	expect(root.querySelector("form[aria-labelledby]")).not.toBeNull();
 });

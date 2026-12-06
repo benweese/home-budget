@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	accountLinks,
 	matchRoute,
 	navLinks,
 	normalizePath,
@@ -126,5 +127,49 @@ describe("a route with a :name part", () => {
 		expect(navLinks(listed, "/envelopes/groceries").map((l) => [l.path, l.current])).toEqual([
 			["/envelopes", false],
 		]);
+	});
+});
+
+describe("the avatar menu's links", () => {
+	const listed: Route[] = [
+		{ ...page("/dashboard"), nav: "Dashboard" },
+		{ ...page("/account"), nav: "Account", accountMenu: true },
+		{ ...page("/settings"), nav: "Settings", audience: "admin", accountMenu: true },
+		page("/gallery"),
+	];
+	it("keeps the pages under the avatar out of the page menu, and the page menu's out of the avatar's", () => {
+		expect(navLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/dashboard"]);
+		expect(accountLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/account", "/settings"]);
+	});
+	it("follows the role: a member and an unknown role get Account only", () => {
+		expect(accountLinks(listed, "/", "member").map((l) => l.path)).toEqual(["/account"]);
+		expect(accountLinks(listed, "/").map((l) => l.path)).toEqual(["/account"]);
+	});
+	it("marks the page you are on", () => {
+		expect(accountLinks(listed, "/settings/", "admin").map((l) => l.current)).toEqual([false, true]);
+	});
+});
+
+describe("a page's menu group", () => {
+	const grouped: readonly Route[] = [
+		{ path: "/a", title: "A", nav: "A", render: () => null },
+		{ path: "/e1", title: "E1", nav: "E1", audience: "admin", group: "Manage", render: () => null },
+		{ path: "/b", title: "B", nav: "B", render: () => null },
+		{ path: "/e2", title: "E2", nav: "E2", audience: "admin", group: "Manage", render: () => null },
+	];
+
+	it("is carried on the link, and a page without one has none", () => {
+		expect(navLinks(grouped, "/", "admin").map((l) => [l.path, l.group])).toEqual([
+			["/a", undefined],
+			["/e1", "Manage"],
+			["/b", undefined],
+			["/e2", "Manage"],
+		]);
+		expect("group" in (navLinks(grouped, "/", "admin")[0] ?? {})).toBe(false);
+	});
+
+	it("goes with the page's audience: a member, or nobody known yet, is offered none of the group", () => {
+		expect(navLinks(grouped, "/", "member").map((l) => l.path)).toEqual(["/a", "/b"]);
+		expect(navLinks(grouped, "/").map((l) => l.path)).toEqual(["/a", "/b"]);
 	});
 });

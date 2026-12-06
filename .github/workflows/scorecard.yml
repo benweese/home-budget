@@ -6,10 +6,10 @@ name: Scorecard
 
 on:
   branch_protection_rule:
+  # Weekly only (no run per merge): the score can move without any commit here (a setting changed, a dependency's
+  # own score moved), which no pull request would catch. Branch-protection changes run it too.
   schedule:
     - cron: "23 7 * * 1" # Mondays 07:23 UTC
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions: {}

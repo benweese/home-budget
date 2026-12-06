@@ -251,18 +251,20 @@ test("a good form saves: the status box says so and takes focus, the form closes
 	expect(source.envelopeAudit()[0]).toMatch(/^gomez: create env-req-/);
 });
 
-test("a fund can be made, and a private one is marked Private on the list", async () => {
+test("a fund can be made, and it is never private: the box gives way to a note", async () => {
 	const { root } = await open();
 	await ready();
 	await openAdd();
 	await fillNew("Savings pot");
-	await page.getByRole("radio", { name: W.kindFund }).click();
 	await page.getByRole("checkbox", { name: W.privateLabel }).click();
+	await page.getByRole("radio", { name: W.kindFund }).click();
+	await expect.element(page.getByText(W.fundSharedNote)).toBeVisible();
+	expect(page.getByRole("checkbox", { name: W.privateLabel }).elements()).toHaveLength(0);
 	await page.getByRole("button", { name: W.save }).click();
 	await expect.element(page.getByText("Added Savings pot.")).toBeVisible();
 	const chips = rowOf(root, "Savings pot").querySelector(".env-chips")?.textContent ?? "";
 	expect(chips).toContain("Fund");
-	expect(chips).toContain("Private");
+	expect(chips).not.toContain("Private");
 });
 
 test("Enter in a field saves, like the button", async () => {

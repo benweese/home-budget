@@ -1610,6 +1610,93 @@ describe("the Settings editor", () => {
 	});
 });
 
+describe("the Account page's calls", () => {
+	const PROFILE = {
+		name: "Morticia",
+		avatar: "badge-2",
+		phoneEnd: "4567",
+		cards: [{ id: "card-9", last4: "1031" }],
+	};
+
+	it("reads GET /api/account and sends nothing with it", async () => {
+		const server = fakeServer(() => json(PROFILE));
+		expect(await (await server.open()).accountProfile()).toEqual(PROFILE);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/account", body: undefined }]);
+	});
+
+	it("an answer that carries more than the profile, or the wrong shape, is the app's own words, never the answer's", async () => {
+		for (const odd of [{ ...PROFILE, phoneEnd: "whole number" }, { name: 1 }, [], "text"]) {
+			const source = await fakeServer(() => json(odd)).open();
+			const error: unknown = await source.accountProfile().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(error instanceof Error ? error.message : "").not.toContain("whole number");
+		}
+	});
+
+	it("a change is PUT to /api/account with exactly its fields: the person is never sent", async () => {
+		const server = fakeServer(() => json({ kind: "saved", profile: PROFILE }));
+		const source = await server.open();
+		await source.saveAccountProfile({ field: "name", name: "Morticia Addams" });
+		await source.saveAccountProfile({ field: "avatar", avatar: "initials" });
+		await source.saveAccountProfile({ field: "phone", phone: null });
+		expect(server.calls).toEqual([
+			{ method: "PUT", path: "/api/account", body: { field: "name", name: "Morticia Addams" } },
+			{ method: "PUT", path: "/api/account", body: { field: "avatar", avatar: "initials" } },
+			{ method: "PUT", path: "/api/account", body: { field: "phone", phone: null } },
+		]);
+	});
+
+	it("a refusal is an answer with its field's words, not an error", async () => {
+		const refused = { kind: "refused", field: "name", error: "Enter your name." };
+		const source = await fakeServer(() => json(refused)).open();
+		expect(await source.saveAccountProfile({ field: "name", name: "" })).toEqual(refused);
+	});
+
+	it("a saved name and picture are in the session straight away, a refusal's are not", async () => {
+		let answer: unknown = {
+			kind: "saved",
+			profile: { ...PROFILE, name: "Morticia Addams", avatar: "badge-5" },
+		};
+		const source = await fakeServer(() => json(answer)).open();
+		expect((await source.session()).displayNames["morticia"]).toBe("Morticia");
+		await source.saveAccountProfile({ field: "name", name: "Morticia Addams" });
+		const session = await source.session();
+		expect(session.displayNames["morticia"]).toBe("Morticia Addams");
+		expect(session.avatars["morticia"]).toBe("badge-5");
+		// Gomez is untouched.
+		expect(session.displayNames["gomez"]).toBe("Gomez");
+		answer = { kind: "refused", field: "name", error: "Enter your name." };
+		await source.saveAccountProfile({ field: "name", name: "" });
+		expect((await source.session()).displayNames["morticia"]).toBe("Morticia Addams");
+	});
+
+	it("adds a card with the digits and the press's id, and removes one by its id in the body", async () => {
+		const server = fakeServer(() => json({ kind: "saved", profile: PROFILE }));
+		const source = await server.open();
+		await source.addAccountCard("1031", "press-card-0001");
+		await source.removeAccountCard("card/../9");
+		expect(server.calls).toEqual([
+			{ method: "POST", path: "/api/account/cards", body: { last4: "1031", requestId: "press-card-0001" } },
+			{ method: "POST", path: "/api/account/cards/remove", body: { id: "card/../9" } },
+		]);
+	});
+
+	it("a card that is gone is an answer; a server error and a lost connection are DataSourceErrors in words", async () => {
+		const gone = { kind: "gone", message: "That card is already gone.", profile: PROFILE };
+		expect(await (await fakeServer(() => json(gone)).open()).removeAccountCard("card-9")).toEqual(gone);
+		const broken = await fakeServer(() =>
+			json({ error: { code: "internal", message: "Something went wrong." } }, 500),
+		).open();
+		const error: unknown = await broken.addAccountCard("1031", "press-card-0002").catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error instanceof DataSourceError ? error.status : undefined).toBe(500);
+		const offline = await fakeServer(() => Promise.reject(new TypeError("offline"))).open();
+		const lost: unknown = await offline.accountProfile().catch((e: unknown) => e);
+		expect(lost).toBeInstanceOf(DataSourceError);
+		expect(lost instanceof DataSourceError ? lost.status : 0).toBeUndefined();
+	});
+});
+
 describe("the Money movements page", () => {
 	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
 	const table = movementsSnapshot("list");

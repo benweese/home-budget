@@ -1,4 +1,5 @@
-/* The Money movements page (admin). One column in reading order on a phone; the form and "what this would catch" sit side by side from 64rem.
+/* The Money movements page (admin). One column in reading order on a phone; from 56rem the list is a table and the form sits beside it
+   (the shared list kit, components/list-kit.css, draws the table, the compact rows, the toolbar and the panel).
    Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
 
 .mov {
@@ -20,7 +21,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 64rem;
+	max-width: 80rem;
 }
 .mov-body > * {
 	min-width: 0;
@@ -65,105 +66,32 @@
 	min-width: 0;
 	box-sizing: border-box;
 }
-.mov-count {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--hb-space-3);
-	font-weight: 700;
-}
-.mov-problem-count {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-}
-.mov-toolbar {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	align-items: start;
-}
-.mov-toolbar .hb-field {
-	min-width: 0;
-}
 .mov-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
-@media (min-width: 40rem) {
-	.mov-toolbar {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-}
 
-/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
-.mov-list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
-}
-.mov-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
-	min-width: 0;
-}
-.mov-row > * {
-	margin: 0;
-	min-width: 0;
-}
-.mov-row-title {
+/* Table cells and compact rows (the kit draws the frame) */
+.mov-match {
+	display: block;
 	overflow-wrap: anywhere;
 }
-.mov-term {
-	font-weight: 400;
-	color: var(--hb-color-text-muted);
+.mov-recent {
+	display: block;
 }
-.mov-facts {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-1) var(--hb-space-4);
-	margin: 0;
-}
-.mov-facts > div {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	min-width: 0;
-}
-.mov-facts dt {
-	color: var(--hb-color-text-muted);
-}
-.mov-facts dd {
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-@media (min-width: 40rem) {
-	.mov-facts {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
+.mov-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	margin-top: var(--hb-space-1);
 }
 .mov-problems {
-	border-top: 4px solid var(--hb-color-tight);
-	padding-top: var(--hb-space-2);
-}
-.mov-problems-title {
-	display: flex;
-	align-items: baseline;
-	gap: var(--hb-space-1);
-	margin: 0;
-	font-weight: 700;
-}
-.mov-problems ul {
 	margin: var(--hb-space-1) 0 0;
 	padding-inline-start: var(--hb-space-4);
+	font-weight: 400;
 }
+
 .mov-confirm {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -176,30 +104,27 @@
 .mov-confirm > * {
 	margin: 0;
 }
-.mov-empty {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-2);
-	justify-items: start;
-}
-.mov-empty > * {
-	margin: 0;
-}
 
-/* The form, and what the typed words would catch */
+/* The form, and what the typed words would catch: one column (in the page on a phone, in the panel from 56rem). */
 .mov-editor {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
-	/* A rule above and below, not a box: at the largest text a box and its padding, inside a card, leave the words too narrow a column. */
-	padding-block: var(--hb-space-3);
-	border-block: 2px solid var(--hb-color-border);
 	min-width: 0;
 }
-@media (min-width: 64rem) {
-	.mov-editor {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
+/* What the row says now: a fold, shut until asked for. */
+.mov-saved summary {
+	padding-block: var(--hb-space-3);
+	cursor: pointer;
+	font-weight: 700;
+}
+.mov-saved[open] summary {
+	margin-bottom: var(--hb-space-2);
+}
+/* On a phone the form is in the list's card: a rule above and below, not a box (words keep their width at the largest text). */
+.mov-list-card > .mov-editor {
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
 }
 .mov-form {
 	display: grid;
@@ -215,6 +140,8 @@
 	box-sizing: border-box;
 }
 .mov-form > div[data-mov-focus],
+.mov-form > .hb-error-summary,
+.mov-form > .mov-saved,
 .mov-form .hb-field {
 	width: 100%;
 }

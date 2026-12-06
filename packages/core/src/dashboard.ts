@@ -17,7 +17,19 @@
  *   Ask Bob) are in it with `shown: false`; they have no behaviour.
  */
 
-import { dashboardLayoutFor, isUsualOrder } from "./dashboard-arrange.ts";
+import {
+	USUAL_SHOW,
+	dashboardLayoutFor,
+	isUsualLayout,
+	startsHidden,
+	usualSpan,
+	isMovableWidget,
+	type ChartDays,
+	type DashboardMode,
+	type StoredLayout,
+	type WidgetShow,
+	type WidgetSpan,
+} from "./dashboard-arrange.ts";
 import { bankHolidayName, isClearingWeekend } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import {
@@ -31,6 +43,7 @@ import {
 	type Forecast,
 	type SetAsideAmount,
 } from "./forecast.ts";
+import { familyLoanOwed, type FamilyLoanMove } from "./family-loan.ts";
 import { formatDay, formatMoney, formatMoment } from "./format.ts";
 import {
 	isMemberFreshness,
@@ -88,6 +101,8 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly SetAsideAmount[];
+	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
+	readonly familyLoanMoves?: readonly FamilyLoanMove[];
 	/**
 	 * Settings problems the Worker found that core can't (a tag-spellings list it couldn't read), in plain words. The
 	 * Admin's line lists them; a Member's snapshot leaves them out.
@@ -98,6 +113,11 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	 * is read through `cleanDashboardOrder`, so an unknown or repeated id is left out. None = the app's own order.
 	 */
 	readonly dashboardOrder?: readonly string[];
+	/**
+	 * The viewer's own saved layouts, one for a wide screen and one for a phone (MR-120): only for them. What is stored is
+	 * read through `cleanDashboardLayout`, so a bad width, tile list or id is left out. A mode that isn't there is the app's own.
+	 */
+	readonly dashboardLayout?: StoredLayout;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -118,31 +138,46 @@ export type DashboardWidgetId =
 
 export interface DashboardWidget {
 	readonly id: DashboardWidgetId;
-	/** Shown on a phone; false = desktop width only. */
-	readonly mobile: boolean;
 	/** False for a reserved spot: its place is kept, nothing is drawn or announced. */
 	readonly shown: boolean;
+	/** How many of the grid's three columns it takes on a wide screen (always 1 on a phone). */
+	readonly span: WidgetSpan;
+	/** The person hid it: it isn't drawn, and is offered under "Hidden cards". */
+	readonly hidden: boolean;
+	/** What it shows (the tiles drawn, the days the chart covers); only At a glance and the chart read it. */
+	readonly show: WidgetShow;
 }
 
 /**
- * The dashboard's fixed layout for a role, top to bottom (the Sheet's page order, with Savings, Owed to family and
- * the envelopes added). Owed to family is desktop only. The hidden flags spot is the admin's; Ask Bob sits at the bottom
- * of both. Rearranging comes later.
+ * The dashboard's own layout for a role and screen, top to bottom (the Sheet's page order, with Savings, Owed to family and
+ * the envelopes added). A wide screen is a 3-column grid: the verdict, bank status, At a glance, the chart and the envelopes
+ * take a full row, and Savings, Owed to family and Add a charge share one. A phone is one column and starts without Owed to
+ * family. The hidden flags spot is the admin's; Ask Bob sits at the bottom of both. A person's saved layout is laid over this
+ * by `dashboardLayoutFor`.
  */
-export function dashboardLayout(role: "admin" | "member"): readonly DashboardWidget[] {
-	const shown = (id: DashboardWidgetId, mobile = true): DashboardWidget => ({ id, mobile, shown: true });
-	const spot = (id: DashboardWidgetId): DashboardWidget => ({ id, mobile: true, shown: false });
+export function dashboardLayout(role: "admin" | "member", mode: DashboardMode): readonly DashboardWidget[] {
+	const card = (id: DashboardWidgetId): DashboardWidget => {
+		const movable = isMovableWidget(id);
+		return {
+			id,
+			shown: true,
+			span: movable ? usualSpan(id, mode) : mode === "wide" ? 3 : 1,
+			hidden: movable && startsHidden(id, mode),
+			show: USUAL_SHOW,
+		};
+	};
+	const spot = (id: DashboardWidgetId): DashboardWidget => ({ ...card(id), shown: false, hidden: false });
+	const addCharge = card("add-charge");
+	const chart = card("chart");
 	return [
-		shown("verdict"),
-		shown("job-health"),
+		card("verdict"),
+		card("job-health"),
 		...(role === "admin" ? [spot("flags")] : []),
-		shown("needs-note"),
-		shown("tiles"),
-		shown("savings"),
-		shown("owed-to-family", false),
-		shown("chart"),
-		shown("envelopes"),
-		shown("add-charge"),
+		card("needs-note"),
+		card("tiles"),
+		card("savings"),
+		card("owed-to-family"),
+		...(mode === "wide" ? [addCharge, chart, card("envelopes")] : [chart, card("envelopes"), addCharge]),
 		spot("ask-bob"),
 	];
 }
@@ -390,8 +425,9 @@ export interface BalanceChart {
 	readonly summary: string;
 }
 
-function chartOf(forecast: Forecast, cushionCents: number): BalanceChart {
-	const { days } = forecast;
+function chartOf(whole: Forecast, cushionCents: number, count?: number): BalanceChart {
+	const days = count === undefined ? whole.days : whole.days.slice(0, count);
+	const forecast: Forecast = { ...whole, days, last: days.at(-1)?.date ?? whole.last };
 	const points = days.map((day): ChartPoint => ({
 		date: day.date,
 		cents: day.endingCents,
@@ -635,7 +671,7 @@ function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
 }
 
 function owedOf(snapshot: DashboardSnapshot, today: IsoDate): OwedToFamilyWidget {
-	const cents = amountInForce(snapshot.familyLoanOwed, today);
+	const cents = familyLoanOwed(snapshot.familyLoanOwed, snapshot.familyLoanMoves ?? [], today);
 	return cents === undefined
 		? { status: "not set up", text: "Owed to family: not set up yet", desktopOnly: true }
 		: { status: "ok", cents, text: `Owed to family: ${formatMoney(cents)}`, desktopOnly: true };
@@ -661,10 +697,10 @@ export interface DashboardHome {
 	readonly today: IsoDate;
 	readonly viewer: { readonly id: string; readonly name: string; readonly isAdmin: boolean };
 	readonly admin: { readonly id: string; readonly name: string };
-	/** Ordered widget ids for this role, each with its on-mobile flag. */
-	readonly layout: readonly DashboardWidget[];
-	/** The layout is not in the app's own order: the viewer moved a card (so "Back to the usual order" has something to do). */
-	readonly arranged: boolean;
+	/** The viewer's layout for each screen: ordered widgets with their width, whether hidden and what they show. */
+	readonly layouts: Readonly<Record<DashboardMode, readonly DashboardWidget[]>>;
+	/** A layout is not the app's own: the viewer changed it (so "Back to the usual layout" has something to do). */
+	readonly customized: Readonly<Record<DashboardMode, boolean>>;
 	readonly verdict: DashboardVerdictView;
 	readonly freshness: {
 		readonly stale: boolean;
@@ -682,7 +718,10 @@ export interface DashboardHome {
 	readonly numbers: DashboardNumbers;
 	readonly savings: SavingsWidget;
 	readonly owedToFamily: OwedToFamilyWidget;
+	/** The balance chart over the whole forecast (90 days). */
 	readonly chart: BalanceChart;
+	/** The chart for each number of days the chart card may cover. */
+	readonly charts: Readonly<Record<ChartDays, BalanceChart>>;
 	/** Partner's envelopes part as it is, with the Open total (see `PartnerHome`). */
 	readonly envelopes: PartnerHome["envelopes"];
 	readonly addCharge: AddChargeForm;
@@ -732,7 +771,10 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");
 	const role = viewer.isAdmin ? "admin" : "member";
-	const layout = dashboardLayoutFor(role, snapshot.dashboardOrder);
+	const layouts = {
+		wide: dashboardLayoutFor(role, "wide", snapshot.dashboardLayout, snapshot.dashboardOrder),
+		phone: dashboardLayoutFor(role, "phone", snapshot.dashboardLayout, snapshot.dashboardOrder),
+	};
 	const noVerdict = noVerdictOf(
 		home.freshness.updated !== undefined,
 		snapshot.freshness,
@@ -743,8 +785,11 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		today,
 		viewer,
 		admin,
-		layout,
-		arranged: !isUsualOrder(role, layout),
+		layouts,
+		customized: {
+			wide: !isUsualLayout(role, "wide", layouts.wide),
+			phone: !isUsualLayout(role, "phone", layouts.phone),
+		},
 		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
 		...(stale ? { banner: staleBanner(viewer.isAdmin, admin.name) } : {}),
@@ -759,6 +804,11 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		savings: savingsOf(snapshot, today),
 		owedToFamily: owedOf(snapshot, today),
 		chart: chartOf(forecast, snapshot.cushionCents),
+		charts: {
+			30: chartOf(forecast, snapshot.cushionCents, 30),
+			60: chartOf(forecast, snapshot.cushionCents, 60),
+			90: chartOf(forecast, snapshot.cushionCents),
+		},
 		envelopes: home.envelopes,
 		addCharge: {
 			defaultDate: today,

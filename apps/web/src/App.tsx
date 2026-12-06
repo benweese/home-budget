@@ -6,12 +6,13 @@ import { Banner } from "./components/Banner.tsx";
 import { AppLink } from "./components/AppLink.tsx";
 import { SiteHeader } from "./components/SiteHeader.tsx";
 import { demoEpoch } from "./demo-switch.ts";
+import { sessionStamp } from "./session-refresh.ts";
 import type { AvatarPerson } from "./avatar-model.ts";
 import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
-import { matchRoute, navLinks, routeParam } from "./route-match.ts";
+import { accountLinks, matchRoute, navLinks, routeParam } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -26,10 +27,13 @@ const SESSION_RETRY_MS = 2000;
  * unknown and the menu offers nothing admin-only. `failed` is true while the last try failed.
  * Everything read is stamped with the demo's person-switch count (`epoch`): after a switch the old person and role are
  * not used (not even for a moment, or if the new read fails) and the retry starts fresh.
+ * `changed` counts saves that change what the session says (the Account page's name and picture): the session is read again
+ * and swapped in when it arrives, so the header never blinks and a failed read keeps what was shown.
  */
 function useSession(
 	path: string,
 	epoch: number,
+	changed: number,
 ): {
 	person: AvatarPerson | undefined;
 	role: Role | undefined;
@@ -75,6 +79,17 @@ function useSession(
 			clearTimeout(timer);
 		};
 	}, [path, retriedNow, known, epoch]);
+	useEffect(() => {
+		if (changed === 0) return undefined;
+		let live = true;
+		void readSession().then((read) => {
+			if (!live || read === undefined) return;
+			setSession({ epoch, person: personOfSession(read), role: read.role, signOutUrl: read.signOutUrl });
+		});
+		return () => {
+			live = false;
+		};
+	}, [changed, epoch]);
 	return {
 		person: current?.person,
 		role: current?.role,
@@ -89,7 +104,7 @@ export function App() {
 	const title = route === undefined ? "Page not found" : route.title;
 
 	const epoch = demoEpoch.value;
-	const { person, role, signOutUrl, failed } = useSession(currentPath.value, epoch);
+	const { person, role, signOutUrl, failed } = useSession(currentPath.value, epoch, sessionStamp.value);
 
 	useEffect(() => {
 		void checkHealth().then((s) => (apiStatus.value = s));
@@ -107,6 +122,8 @@ export function App() {
 			</a>
 			<SiteHeader
 				links={navLinks(routes, currentPath.value, role)}
+				accountLinks={accountLinks(routes, currentPath.value, role)}
+				known={role !== undefined}
 				person={person}
 				failed={failed}
 				demo={MOCK_MODE}

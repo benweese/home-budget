@@ -234,6 +234,8 @@
 	border: 0;
 	min-width: 0;
 	display: grid;
+	/* One track that may shrink: a row of wide choices (a badge and a name) wraps at large text instead of widening the page. */
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-1);
 }
 .hb-choice-group legend {
@@ -263,6 +265,11 @@
 }
 /* The real radio covers the whole choice (so the input itself is the 44px target) and is invisible; the circle
    next to the words shows the state. */
+.hb-choice-text {
+	/* The words may break inside a long one at large text, so a pill never spills out of its own box. */
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
 .hb-choice input {
 	position: absolute;
 	/* Out over the label's 2px outline too, so the input is the whole 44px box. */

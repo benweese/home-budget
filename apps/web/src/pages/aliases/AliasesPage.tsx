@@ -1,19 +1,28 @@
+import type { ComponentChild } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type {
 	AliasRowView,
 	AliasesPage as AliasesPageView,
 	CatchOutcome,
 	CatchReport,
+	AliasFormField,
 	TryLineResult,
 } from "@home-budget/core";
 import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
+import { Chip } from "../../components/Chip.tsx";
+import { CompactRow, DataList, type ListColumn } from "../../components/DataList.tsx";
+import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
+import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
+import { ListToolbar } from "../../components/ListToolbar.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
@@ -27,12 +36,16 @@ import {
 	type FormErrors,
 	type Notice,
 	type RestOffer,
+	type Show,
 } from "./aliases-controller.ts";
+import type { AliasesList } from "./aliases-list.ts";
 import { ALIASES_WORDS as W, sentence } from "./aliases-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface AliasesUi {
 	readonly filter: string;
+	/** The "Show" choice: all rows, or only the ones that need fixing. */
+	readonly show: Show;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
 	readonly form: AliasFormValues;
@@ -58,6 +71,15 @@ export interface AliasesUi {
 	readonly tryMoneyIn: boolean;
 	readonly tryResult: TryLineResult | undefined;
 	readonly onFilter: (value: string) => void;
+	readonly onShow: (value: Show) => void;
+	/** "Show the ones that need fixing": narrows the list; focus goes to the Show choice. */
+	readonly onShowProblems: () => void;
+	/** "Clear the search": every row again; focus goes to the Find field. */
+	readonly onClearSearch: () => void;
+	/** "Show all": every row (the search stays); focus goes to the Show choice. */
+	readonly onShowAll: () => void;
+	/** A link in the error summary: focus goes to that field. */
+	readonly onGoToField: (field: AliasFormField) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
 	readonly onField: <K extends keyof AliasFormValues>(field: K, value: AliasFormValues[K]) => void;
@@ -99,69 +121,47 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 	);
 }
 
-function RowFacts({ row }: { row: AliasRowView }) {
+const EDITING_CHIP = "Editing now";
+
+/** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
+const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "ask", "summary", "form-heading", "list-heading"]);
+
+/** "Merchant · Envelope · Owner": line 2 of a compact row, and what the table's middle columns say. */
+const factsOf = (row: AliasRowView): string =>
+	`${row.merchant} \u00b7 ${row.envelopeLabel} \u00b7 ${row.ownerLabel}`;
+
+/** The row's status in words: which row the form is open on, Card payment, Needs fixing. Empty for a plain row. */
+function chipsOf(row: AliasRowView, ui: AliasesUi): ComponentChild[] {
+	const open = ui.editing?.kind === "edit" && ui.editing.id === row.id;
+	return [
+		...(open ? [<Chip key="editing">{EDITING_CHIP}</Chip>] : []),
+		...(row.cardPayment ? [<Chip key="card">{W.cardTerm}</Chip>] : []),
+		...(row.problems.length > 0
+			? [
+					<Chip key="fix" tone="caution" icon="alert">
+						{W.needsFixing}
+					</Chip>,
+				]
+			: []),
+	];
+}
+
+/** Why a row needs fixing, one sentence each (under its chips; nothing for a row that is fine). */
+function RowProblems({ row }: { row: AliasRowView }) {
+	if (row.problems.length === 0) return null;
 	return (
-		<dl class="ali-facts">
-			<div>
-				<dt>{W.merchantTerm}</dt>
-				<dd>{row.merchant}</dd>
-			</div>
-			<div>
-				<dt>{W.envelopeTerm}</dt>
-				<dd>{row.envelopeLabel}</dd>
-			</div>
-			<div>
-				<dt>{W.ownerTerm}</dt>
-				<dd>{row.ownerLabel}</dd>
-			</div>
-			<div>
-				<dt>{W.cardTerm}</dt>
-				<dd>{row.cardPayment ? W.cardYes : W.cardNo}</dd>
-			</div>
-			{row.notes !== "" && (
-				<div>
-					<dt>{W.notesTerm}</dt>
-					<dd>{row.notes}</dd>
-				</div>
-			)}
-			<div>
-				<dt>{W.recentTerm}</dt>
-				<dd>{row.catchesText}</dd>
-			</div>
-		</dl>
+		<ul class="ali-problems">
+			{row.problems.map((problem) => (
+				<li key={problem}>{sentence(problem)}</li>
+			))}
+		</ul>
 	);
 }
 
-function RowActions({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
-	if (ui.confirmingRemove === row.id) {
-		return (
-			<div class="ali-confirm" role="group" aria-label={W.removeGroup(row.match)}>
-				<p>{W.removeQuestion(row.match)}</p>
-				<div class="ali-actions">
-					<Button
-						onPress={() => {
-							ui.onRemove(row.id);
-						}}
-						variant="primary"
-					>
-						{W.yesRemove}
-					</Button>
-					<span data-ali-focus={`keep:${row.id}`}>
-						<Button
-							onPress={() => {
-								ui.onCancelRemove(row.id);
-							}}
-							variant="secondary"
-						>
-							{W.noKeep}
-						</Button>
-					</span>
-				</div>
-			</div>
-		);
-	}
+/** Edit and Remove, each named for its row. A second press of Remove is harmless (it asks again). */
+function RowButtons({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	return (
-		<div class="ali-actions">
+		<>
 			<span data-ali-focus={`edit:${row.id}`}>
 				<Button
 					onPress={() => {
@@ -185,32 +185,101 @@ function RowActions({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 					{W.remove}
 				</Button>
 			</span>
+		</>
+	);
+}
+
+/** The two-step Remove question, under the row. Focus lands on the safe answer. */
+function RemoveQuestion({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
+	return (
+		<div class="ali-confirm" role="group" aria-label={W.removeGroup(row.match)}>
+			<p>{W.removeQuestion(row.match)}</p>
+			<div class="ali-actions">
+				<Button
+					onPress={() => {
+						ui.onRemove(row.id);
+					}}
+					variant="primary"
+				>
+					{W.yesRemove}
+				</Button>
+				<span data-ali-focus={`keep:${row.id}`}>
+					<Button
+						onPress={() => {
+							ui.onCancelRemove(row.id);
+						}}
+						variant="secondary"
+					>
+						{W.noKeep}
+					</Button>
+				</span>
+			</div>
 		</div>
 	);
 }
 
-function Row({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
-	return (
-		<li class="ali-row">
-			<h3 class="ali-row-title">
-				<span class="ali-term">{W.matchTerm}:</span> {row.match}
-			</h3>
-			<RowFacts row={row} />
-			{row.problems.length > 0 && (
-				<div class="ali-problems">
-					<p class="ali-problems-title">
-						<Icon name="alert" />
-						{W.needsFixing}
-					</p>
-					<ul>
-						{row.problems.map((problem) => (
-							<li key={problem}>{sentence(problem)}</li>
-						))}
-					</ul>
+/** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the buttons. */
+function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
+	return [
+		{
+			id: "match",
+			header: W.matchTerm,
+			rowHeader: true,
+			cell: (row) => <span class="ali-match">{row.match}</span>,
+		},
+		{
+			id: "merchant",
+			header: W.merchantTerm,
+			cell: (row) => (
+				<>
+					{row.merchant}
+					{row.notes !== "" && <span class="ali-note">{row.notes}</span>}
+				</>
+			),
+		},
+		{ id: "envelope", header: W.envelopeTerm, cell: (row) => row.envelopeLabel },
+		{ id: "owner", header: W.ownerTerm, cell: (row) => row.ownerLabel },
+		{
+			id: "status",
+			header: W.statusTerm,
+			cell: (row) => {
+				const chips = chipsOf(row, ui);
+				return (
+					<>
+						<span class="ali-recent">{row.catchesText}</span>
+						{chips.length > 0 && <span class="ali-chips">{chips}</span>}
+						<RowProblems row={row} />
+					</>
+				);
+			},
+		},
+		{
+			id: "actions",
+			header: W.actionsHeader,
+			headerHidden: true,
+			cell: (row) => (
+				<div class="hb-cell-actions">
+					<RowButtons row={row} ui={ui} />
 				</div>
-			)}
-			<RowActions row={row} ui={ui} />
-		</li>
+			),
+		},
+	];
+}
+
+/** One compact row (below 56rem): the Match, then Merchant \u00b7 Envelope \u00b7 Owner, chips, and how many recent lines it wins. */
+function compactRow(row: AliasRowView, ui: AliasesUi) {
+	const chips = chipsOf(row, ui);
+	return (
+		<CompactRow
+			title={row.match}
+			facts={factsOf(row)}
+			{...(chips.length > 0 ? { chips } : {})}
+			actions={<RowButtons row={row} ui={ui} />}
+		>
+			<p class="ali-muted">{row.catchesText}</p>
+			{row.notes !== "" && <p class="ali-muted">{row.notes}</p>}
+			<RowProblems row={row} />
+		</CompactRow>
 	);
 }
 
@@ -300,10 +369,41 @@ export function AskPanel({ ask, ui }: { ask: Ask; ui: AliasesUi }) {
 	);
 }
 
+/** The order a form's fields are in, so the error summary lists them the way they are drawn. */
+const ERROR_ORDER: readonly AliasFormField[] = ["match", "merchant", "envelope", "owner", "notes"];
+
+/** What the row says now (before any typing), as a summary list under a fold: the form below it is the change. */
+function SavedNow({ row }: { row: AliasRowView }) {
+	return (
+		<details class="ali-saved">
+			<summary>{W.savedNow}</summary>
+			<SummaryList
+				items={[
+					{ term: W.matchTerm, value: row.match },
+					{ term: W.merchantTerm, value: row.merchant },
+					{ term: W.envelopeTerm, value: row.envelopeLabel },
+					{ term: W.ownerTerm, value: row.ownerLabel },
+					{ term: W.cardTerm, value: row.cardPayment ? W.cardYes : W.cardNo },
+					...(row.notes === "" ? [] : [{ term: W.notesTerm, value: row.notes }]),
+					{ term: W.recentTerm, value: row.catchesText },
+				]}
+			/>
+		</details>
+	);
+}
+
 function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
+	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
+	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const base = useId();
+	const idOf = (field: AliasFormField): string => `${base}-${field}`;
+	const mistakes = ERROR_ORDER.flatMap((field) => {
+		const message = ui.errors[field];
+		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+	});
 	return (
 		<div class="ali-editor">
 			<form
@@ -315,9 +415,21 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					ui.onSave();
 				}}
 			>
-				<h3 id={titleId}>{adding ? W.formAddHeading : W.formEditHeading}</h3>
+				<h3 id={titleId} tabIndex={-1} data-ali-focus="form-heading">
+					{adding ? W.formAddHeading : W.formEditHeading}
+				</h3>
+				{saved !== undefined && <SavedNow row={saved} />}
+				<ErrorSummary
+					items={mistakes}
+					onPick={(key) => {
+						const field = ERROR_ORDER.find((name) => name === key);
+						if (field !== undefined) ui.onGoToField(field);
+					}}
+					focusAttrs={{ "data-ali-focus": "summary" }}
+				/>
 				<div data-ali-focus="field:match">
 					<TextField
+						id={idOf("match")}
 						label={W.matchLabel}
 						hint={W.matchHint}
 						value={ui.form.match}
@@ -330,6 +442,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				</div>
 				<div data-ali-focus="field:merchant">
 					<TextField
+						id={idOf("merchant")}
 						label={W.merchantLabel}
 						hint={W.merchantHint}
 						value={ui.form.merchant}
@@ -342,6 +455,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				</div>
 				<div data-ali-focus="field:envelope">
 					<SelectField
+						id={idOf("envelope")}
 						label={W.envelopeLabel}
 						value={ui.form.envelopeId}
 						options={view.envelopeChoices}
@@ -353,6 +467,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				</div>
 				<div data-ali-focus="field:owner">
 					<SelectField
+						id={idOf("owner")}
 						label={W.ownerLabel}
 						value={ui.form.owner}
 						options={view.ownerChoices}
@@ -371,6 +486,7 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 				/>
 				<div data-ali-focus="field:notes">
 					<TextField
+						id={idOf("notes")}
 						label={W.notesLabel}
 						hint={W.notesHint}
 						value={ui.form.notes}
@@ -420,10 +536,10 @@ function TryResult({ result }: { result: TryLineResult }) {
 				{result.text}
 			</p>
 			{result.kind === "alias" && (
-				<>
-					<p>{W.tryEnvelopeOwner(result.envelopeLabel, result.ownerLabel)}</p>
-					{result.cardPayment && <p>{W.tryCardPayment}</p>}
-				</>
+				<p class="ali-muted">
+					{W.tryEnvelopeOwner(result.envelopeLabel, result.ownerLabel)}
+					{result.cardPayment && ` ${W.tryCardPayment}`}
+				</p>
 			)}
 		</>
 	);
@@ -454,38 +570,74 @@ export function TryCard({ ui }: { ui: AliasesUi }) {
 			<div role="status" class="ali-try-result">
 				{ui.tryResult !== undefined && <TryResult result={ui.tryResult} />}
 			</div>
+			<p class="ali-muted">{W.howRead}</p>
 		</section>
 	);
 }
 
-function ListCard({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+/** What sits in the page under the toolbar while the form or the question is open (below 56rem), or beside the list (from it). */
+function editorOf({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+	if (ui.ask !== undefined) return <AskPanel ask={ui.ask} ui={ui} />;
+	// Keyed on the row, so changing from one row's form to another's (or to a new alias) starts a fresh form: the "Saved now" fold is shut again.
+	if (ui.editing !== undefined) {
+		return <AliasForm key={ui.editing.kind === "edit" ? ui.editing.id : "new"} view={view} ui={ui} />;
+	}
+	return undefined;
+}
+
+function ListCard({
+	view,
+	list,
+	ui,
+	inPage,
+	table,
+}: {
+	view: AliasesPageView;
+	list: AliasesList;
+	ui: AliasesUi;
+	/** The form (or the question) is drawn here, in the page, rather than beside the list. */
+	inPage: boolean;
+	table: boolean;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	// With the form (or the question) open, the empty state's Add would only start it over.
+	const formOpen = ui.editing !== undefined || ui.ask !== undefined;
 	return (
 		<section class="card ali-list-card" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{W.listHeading}</h2>
-			<p class="ali-count" aria-live="polite">
-				<span>{view.countText}</span>
-				{view.problemText !== "" && (
-					<span class="ali-problem-count">
-						<Icon name="alert" />
-						{view.problemText}
-					</span>
-				)}
-			</p>
-			<div class="ali-toolbar">
-				<TextField
-					label={W.filterLabel}
-					hint={W.filterHint}
-					value={ui.filter}
-					onInput={ui.onFilter}
-					inputMode="search"
-					autoComplete="off"
+			<h2 id={titleId} tabIndex={-1} data-ali-focus="list-heading">
+				{W.listHeading}
+			</h2>
+			<ListCounts
+				countText={list.countText}
+				problemText={view.problemText}
+				{...(ui.show === "all" && view.problemText !== ""
+					? { problems: { label: W.showProblems, onPress: ui.onShowProblems } }
+					: {})}
+			/>
+			{list.kind !== "empty" && (
+				<ListToolbar
+					findLabel={W.filterLabel}
+					find={ui.filter}
+					onFind={ui.onFilter}
+					show={{
+						legend: W.showLegend,
+						options: [
+							{ value: "all", label: W.showAll },
+							{ value: "fixing", label: W.showFixing },
+						],
+						value: ui.show,
+						onChange: ui.onShow,
+					}}
+					addLabel={W.add}
+					onAdd={ui.onAdd}
+					attrs={{
+						find: { "data-ali-focus": "find" },
+						show: { "data-ali-focus": "show" },
+						add: { "data-ali-focus": "add" },
+					}}
 				/>
-				<div class="ali-add" data-ali-focus="add">
-					<Button onPress={ui.onAdd}>{W.add}</Button>
-				</div>
-			</div>
+			)}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
 					<p>{W.staleBody}</p>
@@ -500,33 +652,37 @@ function ListCard({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 					</Button>
 				</div>
 			)}
-			{ui.ask !== undefined && <AskPanel ask={ui.ask} ui={ui} />}
-			{ui.ask === undefined && ui.editing !== undefined && <AliasForm view={view} ui={ui} />}
-			{view.empty && (
-				<div class="ali-empty">
-					<h3>{W.emptyTitle}</h3>
-					<p>{W.emptyBody}</p>
-				</div>
+			{inPage && editorOf({ view, ui })}
+			{list.kind === "empty" && (
+				<EmptyState
+					title={W.emptyTitle}
+					{...(formOpen
+						? {}
+						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-ali-focus": "add" } } })}
+				>
+					{W.emptyBody}
+				</EmptyState>
 			)}
-			{view.noneShown && (
-				<div class="ali-empty">
-					<p>{W.noneShown}</p>
-					<Button
-						variant="secondary"
-						onPress={() => {
-							ui.onFilter("");
-						}}
-					>
-						{W.clearFilter}
-					</Button>
-				</div>
+			{list.kind === "no-match" && (
+				<NoMatch text={W.noneShown} clearLabel={W.clearFilter} onClear={ui.onClearSearch} />
 			)}
-			{view.rows.length > 0 && (
-				<ul class="ali-list">
-					{view.rows.map((row) => (
-						<Row key={row.id} row={row} ui={ui} />
-					))}
-				</ul>
+			{list.kind === "none-fixing" && (
+				<NoMatch
+					text={list.searching ? W.noneFixingMatching : W.noneFixing}
+					clearLabel={list.searching ? W.showAllMatching : W.showAllButton}
+					onClear={ui.onShowAll}
+				/>
+			)}
+			{list.rows.length > 0 && (
+				<DataList
+					rows={list.rows}
+					rowKey={(row) => row.id}
+					caption={W.listCaption}
+					columns={columnsFor(ui)}
+					compact={(row) => compactRow(row, ui)}
+					layout={table ? "table" : "list"}
+					extra={(row) => (ui.confirmingRemove === row.id ? <RemoveQuestion row={row} ui={ui} /> : undefined)}
+				/>
 			)}
 		</section>
 	);
@@ -538,36 +694,76 @@ export interface AliasesViewProps {
 	readonly message: string;
 	/** The list in words; none until it has loaded. */
 	readonly view: AliasesPageView | undefined;
+	/** The rows to draw (core's page narrowed by "Show") and how the list reads; none until it has loaded. */
+	readonly list: AliasesList | undefined;
+	/** Only for `/gallery` and tests: draw the table or the compact list at any width. The page reads the width. */
+	readonly layout?: "table" | "list";
 	readonly ui: AliasesUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
-export function AliasesView({ state, message, view, ui, focus, onRetry }: AliasesViewProps) {
+export function AliasesView({ state, message, view, list, layout, ui, focus, onRetry }: AliasesViewProps) {
 	const root = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		if (focus.seq === 0 || root.current === null) return;
-		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-ali-focus]")).find(
-			(el) => el.dataset["aliFocus"] === focus.id,
+	const wideScreen = useWideList();
+	const table = layout === undefined ? wideScreen : layout === "table";
+	/** Focus on the element marked `name`, if it is on the page: itself for the ones that take focus themselves, otherwise the control inside it. */
+	const focusOn = (name: string): boolean => {
+		const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-ali-focus]") ?? []).find(
+			(el) => el.dataset["aliFocus"] === name,
 		);
-		// The status box takes focus itself; a wrapper hands it to the field or button inside.
-		(focus.id === "status" || focus.id === "ask"
-			? target
-			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
-		)?.focus();
+		if (target === undefined) return false;
+		// The status box, the question, the summary and the headings take focus themselves; a wrapper hands it to the field or button
+		// inside (for "Show", the choice that is checked).
+		const inner =
+			name === "show"
+				? target.querySelector<HTMLElement>("input:checked")
+				: OWN_FOCUS.has(name)
+					? target
+					: target.querySelector<HTMLElement>("input, select, button");
+		(inner ?? target).focus();
+		return true;
+	};
+	/** Where the open editor's focus goes: a form's heading beside the list, its first field in the page; the question itself. */
+	const editorTarget = (): string | undefined =>
+		ui.ask !== undefined
+			? "ask"
+			: ui.editing === undefined
+				? undefined
+				: table
+					? "form-heading"
+					: "field:match";
+	useLayoutEffect(() => {
+		if (focus.seq === 0) return;
+		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
+		// A row's own button can be gone (Find or Show has hidden the row while its form was open): the Find field, then the list's heading.
+		const fallbacks = /^(edit|remove|keep):/.test(id) ? ["find", "list-heading"] : [];
+		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
+	// The form or the question moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it,
+	// it fell to the page, so it goes back to the editor.
+	const wasTable = useRef(table);
+	useLayoutEffect(() => {
+		if (wasTable.current === table) return;
+		wasTable.current = table;
+		const active = document.activeElement;
+		const target = editorTarget();
+		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+	}, [table]);
 	return (
 		<div class="ali-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
-			{state === "ready" && view !== undefined && (
+			{state === "ready" && view !== undefined && list !== undefined && (
 				<>
 					<p class="ali-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="ali-notice-box" data-ali-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
-					<ListCard view={view} ui={ui} />
 					<TryCard ui={ui} />
+					<ListSplit panel={table ? editorOf({ view, ui }) : undefined}>
+						<ListCard view={view} list={list} ui={ui} inPage={!table} table={table} />
+					</ListSplit>
 				</>
 			)}
 		</div>
@@ -582,9 +778,11 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 			state={state.kind}
 			message={state.kind === "error" ? state.message : ""}
 			view={ctrl.page()}
+			list={ctrl.list()}
 			focus={ctrl.focusTarget.value}
 			ui={{
 				filter: ctrl.filter.value,
+				show: ctrl.show.value,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
@@ -601,6 +799,11 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				tryMoneyIn: ctrl.tryMoneyIn.value,
 				tryResult: ctrl.tryResult(),
 				onFilter: ctrl.setFilter,
+				onShow: ctrl.setShow,
+				onShowProblems: ctrl.showProblems,
+				onClearSearch: ctrl.clearSearch,
+				onShowAll: ctrl.showAll,
+				onGoToField: ctrl.goToField,
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,
 				onField: ctrl.setField,

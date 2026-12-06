@@ -9,6 +9,8 @@ export interface SelectOption {
 
 export interface SelectFieldProps {
 	label: string;
+	/** The control's `id`, when a link has to point at it (the error summary's links); otherwise one is made. */
+	id?: string;
 	value: string;
 	options: readonly SelectOption[];
 	onChange: (value: string) => void;
@@ -24,6 +26,7 @@ export interface SelectFieldProps {
 /** A native select: the platform picker on iPhone, full keyboard and screen-reader support everywhere. */
 export function SelectField({
 	label,
+	id: idProp,
 	value,
 	options,
 	onChange,
@@ -32,7 +35,8 @@ export function SelectField({
 	selectRef,
 	disabled = false,
 }: SelectFieldProps) {
-	const id = useId();
+	const made = useId();
+	const id = idProp ?? made;
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
 	const describedBy = [hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;

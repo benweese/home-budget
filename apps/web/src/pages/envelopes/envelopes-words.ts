@@ -68,6 +68,7 @@ export const ENVELOPES_WORDS = {
 	privateLabel: "Make this envelope private",
 	privateHint:
 		"Only you see its name and tag. The other person sees that it exists, with its total, spent and left.",
+	fundSharedNote: "A fund is always shared: everyone sees its name and its money.",
 	privateLockedHint: (name: string): string => `Only ${name} can change whether this envelope is private.`,
 	closedNote: "This envelope is closed. Saving doesn't reopen it.",
 	save: "Save envelope",

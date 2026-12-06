@@ -111,6 +111,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "any" },
+	// The Account page (everyone, only their own details): the profile, a change to the name, picture or phone, a card added or removed. See routes/account.ts.
+	{ method: "GET", path: "/api/account", access: "any" },
+	{ method: "PUT", path: "/api/account", access: "any" },
+	{ method: "POST", path: "/api/account/cards", access: "any" },
+	{ method: "POST", path: "/api/account/cards/remove", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	// The Settings editor (MR-121): its data, and a change (a new row from today or a later day). Written for real.
 	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },
