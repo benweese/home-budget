@@ -6,6 +6,7 @@ import {
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	ledgerView,
+	ledgerWithPlaces,
 	LEDGER_ORDER_WORDS,
 	orderWithin,
 	type ForecastEntry,
@@ -450,5 +451,39 @@ describe("checking a reorder", () => {
 		const herIds = dayOf(hers).order.ids;
 		const order = ["secret", ...herIds.filter((id) => id !== "secret")];
 		expect(ledgerReorderCheck(hers, { day: DAY, expected: herIds, order }, now).ok).toBe(true);
+	});
+});
+
+describe("showing places before the server has answered", () => {
+	it("sets and takes away places and changes nothing else", () => {
+		const base = snap();
+		const placed = ledgerWithPlaces(base, [
+			{ entryId: "c", sortOrder: 0 },
+			{ entryId: "a", sortOrder: 1 },
+		]);
+		expect(idsOf(dayOf(placed))).toEqual(["c", "a", "refund", "b", "secret", "locked"]);
+		expect(placed.ledger).toBe(base.ledger);
+		expect(placed.entryFacts.find((f) => f.entryId === "b")).toEqual(
+			base.entryFacts.find((f) => f.entryId === "b"),
+		);
+		expect(placed.entryFacts.find((f) => f.entryId === "c")).toMatchObject({
+			createdBy: "gomez",
+			sortOrder: 0,
+		});
+		const cleared = ledgerWithPlaces(placed, [
+			{ entryId: "c", sortOrder: null },
+			{ entryId: "a", sortOrder: null },
+		]);
+		expect(idsOf(dayOf(cleared))).toEqual(idsOf(dayOf(base)));
+		expect(cleared.entryFacts.every((f) => f.sortOrder === undefined)).toBe(true);
+	});
+
+	it("gives a line that has no facts a fact to hold its place, and has no place to take away from one", () => {
+		const bare = { ...snap(), entryFacts: [] };
+		const placed = ledgerWithPlaces(bare, [
+			{ entryId: "b", sortOrder: 0 },
+			{ entryId: "a", sortOrder: null },
+		]);
+		expect(placed.entryFacts).toEqual([{ entryId: "b", source: "typed", confirmed: false, sortOrder: 0 }]);
 	});
 });

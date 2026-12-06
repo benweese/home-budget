@@ -24,7 +24,7 @@ import {
 	type LedgerEntryView,
 } from "./ledger-columns.ts";
 import { columnKeyOf } from "./ledger-days.ts";
-import type { LedgerSnapshot } from "./ledger.ts";
+import { defaultFacts, type LedgerEntryFacts, type LedgerSnapshot } from "./ledger.ts";
 import { LEDGER_ORDER_MAX_LINES } from "./ledger-order.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -43,6 +43,9 @@ export const LEDGER_ORDER_WORDS = {
 	saveFailed: "Couldn't reach the server, so the order wasn't saved. Try again.",
 	stale: "That day changed while you were moving a line. It has been read again.",
 } as const;
+
+/** What the activity log says for a reorder: that, never which lines or what they were. */
+export const LEDGER_REORDERED = "Reordered a day on the Lynx Ledger.";
 
 /** The shortcut a line announces while reordering is on (`aria-keyshortcuts`). */
 export const LEDGER_REORDER_SHORTCUTS = "Shift+ArrowUp Shift+ArrowDown";
@@ -246,5 +249,32 @@ export function ledgerReorderCheck(
 			usual: false,
 			confirmation,
 		},
+	};
+}
+
+/**
+ * The snapshot with these places set (`null` takes a line's place away): what the page shows at once, before the server has
+ * answered, and what a read that was answered before a save landed is put right with. Changes only each line's `sortOrder`.
+ */
+export function ledgerWithPlaces(
+	snapshot: LedgerSnapshot,
+	places: readonly { readonly entryId: string; readonly sortOrder: number | null }[],
+): LedgerSnapshot {
+	const wanted = new Map(places.map((p) => [p.entryId, p.sortOrder]));
+	const placed = (fact: LedgerEntryFacts, place: number | null | undefined): LedgerEntryFacts => {
+		const { sortOrder, ...rest } = fact;
+		void sortOrder;
+		return place === null || place === undefined ? rest : { ...rest, sortOrder: place };
+	};
+	const known = new Set(snapshot.entryFacts.map((f) => f.entryId));
+	return {
+		...snapshot,
+		entryFacts: [
+			...snapshot.entryFacts.map((f) => (wanted.has(f.entryId) ? placed(f, wanted.get(f.entryId)) : f)),
+			// A line with no facts reads as the defaults; its place needs a fact to sit on.
+			...places.flatMap((p) =>
+				known.has(p.entryId) || p.sortOrder === null ? [] : [placed(defaultFacts(p.entryId), p.sortOrder)],
+			),
+		],
 	};
 }

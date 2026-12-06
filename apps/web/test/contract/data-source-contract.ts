@@ -13,6 +13,7 @@ import {
 	dateInZone,
 	ledgerView,
 	partnerCheck,
+	parseIsoDate,
 	partnerHome,
 	recentlyAdded,
 	type LedgerAddRequest,
@@ -591,6 +592,161 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 					() => undefined,
 					(e: unknown) => e,
 				);
+				expect(error).toBeInstanceOf(DataSourceError);
+			});
+		});
+
+		describe.runIf(world.ledger === true)("The Lynx Ledger: reordering a day (MR-155)", () => {
+			const DAY = "2026-12-09";
+			const add = async (source: DataSource, note: string, over: Partial<LedgerAddRequest> = {}) => {
+				const added = await source.addTransaction({
+					direction: "out",
+					amountText: "3.10",
+					note,
+					date: DAY,
+					private: false,
+					...over,
+					requestId: requestId(),
+				});
+				if (!added.ok) throw new Error("the add should have worked");
+				return added.entryId;
+			};
+			const dayOf = async (source: DataSource) => {
+				const view = ledgerView(await source.ledgerSnapshot(), source.now(), parseIsoDate(DAY));
+				const day = view.columns.find((c) => c.key === DAY);
+				if (day === undefined) throw new Error("no such day");
+				return { day, view };
+			};
+			/** A source with three new lines on the day, and the day as drawn. */
+			const withThree = async (who: Person = "gomez") => {
+				const source = await world.open(who);
+				for (const word of ["a", "b", "c"]) await add(source, unique(`order ${word} `));
+				return { source, ...(await dayOf(source)) };
+			};
+			const sortOf = async (source: DataSource, id: string) =>
+				(await source.ledgerSnapshot()).entryFacts.find((f) => f.entryId === id)?.sortOrder;
+
+			it("saves the order, changes no balance, and a repeat of the press writes once", async () => {
+				const { source, day, view } = await withThree();
+				const ids = day.order.ids;
+				expect(ids.length).toBeGreaterThanOrEqual(3);
+				expect(day.order.custom).toBe(false);
+				const order = [...ids].reverse();
+				const request = { day: DAY, expected: ids, order, requestId: requestId() };
+				const first = await source.reorderLedgerDay(request);
+				expect(first).toMatchObject({ ok: true, day: DAY, usual: false });
+				const after = await dayOf(source);
+				expect(after.day.order.ids).toEqual(order);
+				expect(after.day.order.custom).toBe(true);
+				// Display only: the day ends with the same balance, and nothing else on the page moves.
+				expect(after.day.end).toEqual(day.end);
+				expect(after.day.totals).toEqual(day.totals);
+				expect(after.view.header).toEqual(view.header);
+				// The same press again answers the same and writes once; the same request on the changed day is stale.
+				expect(await source.reorderLedgerDay(request)).toEqual(first);
+				expect((await dayOf(source)).day.order.ids).toEqual(order);
+				expect(await source.reorderLedgerDay({ ...request, requestId: requestId() })).toMatchObject({
+					ok: false,
+					kind: "stale",
+				});
+			});
+
+			it("takes a new line after the placed ones, and the usual order can be given back", async () => {
+				const { source, day } = await withThree();
+				const ids = day.order.ids;
+				await source.reorderLedgerDay({
+					day: DAY,
+					expected: ids,
+					order: [...ids].reverse(),
+					requestId: requestId(),
+				});
+				const added = await add(source, unique("order late "));
+				const grown = await dayOf(source);
+				expect(grown.day.order.ids.at(-1)).toBe(added);
+				expect(grown.day.order.ids.slice(0, -1)).toEqual([...ids].reverse());
+				const back = await source.reorderLedgerDay({
+					day: DAY,
+					expected: grown.day.order.ids,
+					requestId: requestId(),
+				});
+				expect(back).toMatchObject({ ok: true, usual: true, confirmation: "Back in the usual order." });
+				const usual = await dayOf(source);
+				expect(usual.day.order.custom).toBe(false);
+				expect(
+					await source.reorderLedgerDay({ day: DAY, expected: usual.day.order.ids, requestId: requestId() }),
+				).toEqual({ ok: false, kind: "same" });
+			});
+
+			it("a line that changes day loses its place, and one edited in place keeps it", async () => {
+				const { source, day } = await withThree();
+				const ids = day.order.ids;
+				await source.reorderLedgerDay({
+					day: DAY,
+					expected: ids,
+					order: [...ids].reverse(),
+					requestId: requestId(),
+				});
+				const [moving = "", staying = ""] = (await dayOf(source)).day.order.ids;
+				const entries = (await source.ledgerSnapshot()).ledger.entries;
+				const edit = async (id: string, date: string, amountText: string) => {
+					const entry = entries.find((e) => e.id === id);
+					return source.editTransaction({
+						entryId: id,
+						amountText,
+						note: entry?.note ?? "",
+						date,
+						envelopeId: "",
+						status: entry?.status ?? "planned",
+						private: false,
+						requestId: requestId(),
+					});
+				};
+				const kept = await sortOf(source, staying);
+				expect(kept).toBeDefined();
+				expect((await edit(staying, DAY, "4.20")).ok).toBe(true);
+				expect(await sortOf(source, staying)).toBe(kept);
+				expect(await sortOf(source, moving)).toBeDefined();
+				expect((await edit(moving, "2026-12-10", "3.10")).ok).toBe(true);
+				expect(await sortOf(source, moving)).toBeUndefined();
+			});
+
+			it("refuses a day that isn't on the ledger, and lines that aren't the day's, in words", async () => {
+				const { source, day } = await withThree();
+				const ids = day.order.ids;
+				expect(
+					await source.reorderLedgerDay({
+						day: "2030-01-01",
+						expected: ids,
+						order: ids,
+						requestId: requestId(),
+					}),
+				).toMatchObject({ ok: false, kind: "refused" });
+				expect(
+					await source.reorderLedgerDay({
+						day: DAY,
+						expected: ids,
+						order: [...ids.slice(1), "not-a-line"],
+						requestId: requestId(),
+					}),
+				).toMatchObject({ ok: false, kind: "refused" });
+			});
+
+			it("a request id belongs to one kind of change", async () => {
+				const { source, day } = await withThree();
+				const ids = day.order.ids;
+				const used = requestId();
+				await source.reorderLedgerDay({
+					day: DAY,
+					expected: ids,
+					order: [...ids].reverse(),
+					requestId: used,
+				});
+				const error: unknown = await source
+					.removeTransaction({ entryId: ids[0] ?? "", requestId: used })
+					.then(
+						() => undefined,
+						(e: unknown) => e,
+					);
 				expect(error).toBeInstanceOf(DataSourceError);
 			});
 		});

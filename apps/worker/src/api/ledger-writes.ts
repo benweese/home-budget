@@ -21,6 +21,7 @@
 import {
 	canUndo,
 	LEDGER_AUDIT_NOTES,
+	LEDGER_REORDERED,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
 	type LedgerEntryWrite,
@@ -647,9 +648,6 @@ function safeJson(text: string): unknown {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reorder (MR-155)
-
-/** The audit line's words for a reorder: that, and how many lines, never which or what. */
-export const LEDGER_REORDERED = "Reordered a day on the Lynx Ledger.";
 
 export interface ReorderWrite {
 	readonly requestId: string;
