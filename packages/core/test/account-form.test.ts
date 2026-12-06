@@ -10,9 +10,7 @@ import {
 	accountNameCheck,
 	accountPhoneCheck,
 	avatarChoices,
-	cardText,
 	phoneEndOf,
-	phoneText,
 	type AccountProfile,
 } from "../src/index.ts";
 
@@ -107,7 +105,7 @@ describe("accountPhoneCheck", () => {
 	});
 });
 
-describe("phoneEndOf and the masked words", () => {
+describe("phoneEndOf", () => {
 	it("is the last four digits, or none", () => {
 		expect(phoneEndOf(PHONE)).toBe("4567");
 		expect(phoneEndOf(`+1${PHONE}`)).toBe("4567");
@@ -115,11 +113,6 @@ describe("phoneEndOf and the masked words", () => {
 		expect(phoneEndOf("")).toBeNull();
 		expect(phoneEndOf("123")).toBeNull();
 		expect(phoneEndOf("1234")).toBe("1234");
-	});
-	it("words the masked number and the card", () => {
-		expect(phoneText("4567")).toBe("Ends in 4567");
-		expect(phoneText(null)).toBe("No phone number saved.");
-		expect(cardText(CARD)).toBe("Card ending 1234");
 	});
 });
 

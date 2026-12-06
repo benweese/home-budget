@@ -95,13 +95,6 @@ export function phoneEndOf(stored: string | null): string | null {
 	return digits.length < 4 ? null : digits.slice(-4);
 }
 
-/** "Ends in 4567", or that none is saved. */
-export const phoneText = (phoneEnd: string | null): string =>
-	phoneEnd === null ? "No phone number saved." : `Ends in ${phoneEnd}`;
-
-/** "Card ending 1234". */
-export const cardText = (last4: string): string => `Card ending ${last4}`;
-
 export const CARD_WORDS = {
 	shape: "Type the last four digits of the card: four digits, nothing else.",
 	taken: "That card is already on an account.",

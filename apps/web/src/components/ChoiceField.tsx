@@ -1,8 +1,14 @@
+import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
 
 export interface ChoiceOption {
 	value: string;
 	label: string;
+	/**
+	 * A picture that goes with the written label (an avatar badge). Decoration only: it must hide itself from assistive tech,
+	 * because the label is what names the choice.
+	 */
+	adornment?: ComponentChildren;
 }
 
 export interface ChoiceFieldProps {
@@ -37,6 +43,7 @@ export function ChoiceField({ legend, value, options, onChange }: ChoiceFieldPro
 							}}
 						/>
 						<span class="hb-choice-mark" aria-hidden="true" />
+						{o.adornment}
 						{o.label}
 					</label>
 				))}
