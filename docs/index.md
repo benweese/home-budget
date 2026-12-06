@@ -19,6 +19,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
 - [The Recurring items page](./recurring-page): the admin's list of bills, paychecks and transfers that repeat, with add, change, End and Remove, and when each rule falls.
+- [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.
 - [Importing the history](./import): the one-time tool that loads a spreadsheet download into the local database, checks it, and compares it with the bank, and writes the checked data as a file you load into the real app. The load itself isn't run by any tool here.

@@ -117,7 +117,7 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
     injected key source; `auth-verify.test.ts` goes through the app with `fetch` stubbed for the keys. Route tests
     that need a deployed-style login pass `{ AUTH_MODE: undefined, TEAM_DOMAIN, POLICY_AUD }` as bindings. No test
     touches the network.
-- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes, the Aliases page's save / remove and the Recurring items page's save / end / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
+- **Admin-only writes:** the routes exist as stubs (except the Reconcile buttons, the SimpleFIN token / disconnect routes, the Aliases page's save / remove and the Settings editor's writes and the Recurring items page's save / end / remove, below): Member 403, Admin 501 `not_implemented`. Settings, Reconcile,
   Recurring, aliases, cards, money movements, SimpleFIN and weekly amounts are Admin-only.
 - **One clock:** `api/clock.ts` is the only file that calls `new Date()`. Every route reads `c.var.clock`
   (`today`, `now`, `timeZone`, from Settings). `X-Now: <ISO instant with zone>` overrides it, but only when
@@ -245,6 +245,15 @@ Keep it in step when the schema, `access.ts`, `auth.ts` or `clock.ts` change.
 - Tests: `test/api/recurring.test.ts`, and the API source's cases at the end of `test/api/data-source-contract.test.ts`.
 
 ## SimpleFIN connection (`src/simplefin/`, `api/routes/admin.ts`; Settings page in the app; no bank pulls yet)
+
+## Settings editor (`api/settings-data.ts`, `api/setting-writes.ts`, `api/routes/admin.ts`; `docs/settings-page.md`, MR-121)
+
+- **Routes (Admin only, 403 before the body is read):** `GET /api/settings/snapshot` → core's `SettingsSnapshot` (through `settingsSnapshotSchema`), `PUT /api/settings/:key` (body `SettingSaveBody`) → `saved` | `refused` | `stale` | `confirm` | `unknown`, plus `POST /api/settings/:key/off` (turn an OPTIONAL key off from a day: a blank row), `PUT /api/settings/:key/:day` (edit the value of a row waiting for a day AFTER today; may also answer `gone`) and `POST /api/settings/:key/:day/remove` (take it back → `removed` | `stale` | `gone` | `unknown`); logic in `api/setting-actions.ts`. The old `GET /api/settings` list keeps its shape but masks the admin's phone through core's `maskedSettingValue` ("A number ending in NN"; a blank row stays blank).
+- **One loader** (`loadSettingsSnapshot`) feeds the read and the write's re-check. It leaves out `SIMPLEFIN_KEY` (the sealed row), reads only catalog keys, and masks the admin's phone through core's `settingRecordOf`. People offered: those with a role.
+- **Writes** run core's `settingFormCheck` on the Worker's own rows. Going live answers `{ kind: "confirm" }` unless the body has `confirmed: true`. Persisting is a plain INSERT (never replace or upsert): a guarded audit line first (table `settings`, record `<key>@<day>`, carrying the request id, the request and the answer; the phone's line says only that it changed and its fingerprint leaves the value out), then the row inserted only while that line exists. Both are guarded on the key's rows, so a lost race writes nothing and answers `stale`. The version stamp is `<rows>@<newest day>#<fingerprint of every day=value>` (core's `settingVersion`), so an EDIT also moves it.
+- **Edit and remove** (`persistSettingEdit` / `persistSettingRemove`): one batch of an audit line (`update` / `archive`, guarded on `keyUnchanged` = the key's rows read as `day=value` lines still equal what the check saw, the row still waiting, the request id unseen) and then an UPDATE of `value` / a DELETE guarded on the same and on that line. **Migration 0007** relaxes `settings_no_delete` (same name): a DELETE passes only when the newest `audit_log` line is an `archive` line for that row (`<key>@<day>`) and the row isn't `simplefin_access`; every other settings DELETE still aborts. The archive line's `before` is the whole row (a phone: only `set: true`). The Worker never deletes a settings row any other way. Only a row strictly after the household's today is touched.
+- **Blank = off:** the readers of OPTIONAL keys treat a blank row in force as none (`optionalSettingOn`, `optionalCentsHistory` in `db/settings.ts` for the set-aside, `jobScheduleFrom` for the hours). A set-aside `off` entry makes the forecast use each item's own amount (core's `SetAsideAmount.off`). A repeat gets the first answer; another person or other changes under the same id is a 409.
+- Tests: `test/api/settings.test.ts`, `test/api/settings-actions.test.ts` (turn off, edit, remove, the guards and the trigger), and the API source's cases in `test/api/data-source-contract.test.ts`.
 
 ## Envelopes page (`api/envelopes-data.ts`, `api/envelope-writes.ts`, `api/fund-writes.ts`, `api/routes/envelope-editor.ts`; `docs/envelopes-page.md`, MR-130 to MR-136)
 

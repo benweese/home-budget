@@ -30,6 +30,7 @@ import type {
 	PartnerSnapshot,
 	ReconcileAction,
 	ReconcileSnapshot,
+	SettingsSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
@@ -52,6 +53,13 @@ import type {
 	RecurringSaveResult,
 	PullNowResult,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
+	SettingSaveBody,
+	SettingSaveResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
 	SimplefinStatus,
@@ -309,6 +317,33 @@ export interface DataSource {
 	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
 	/** Removes one item (admin only). It is archived, never deleted. `basis` is what the page last saw of it. */
 	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
+	/**
+	 * Everything the Settings editor reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every
+	 * key the app reads with its rows, the value in force today, what is scheduled, the history. The admin's phone number
+	 * arrives masked (its last two digits), never whole. Plain JSON; core's `settingsPage` words it.
+	 */
+	settingsSnapshot(): Promise<SettingsSnapshot>;
+	/**
+	 * Changes one setting (admin only): a NEW row from today or a later day, never an edit of an old one. The server checks the
+	 * form again on its own rows: a refusal (per field), a stale save, a question to confirm (going live) and a key the page
+	 * doesn't change all come back as answers, not errors. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveSetting(key: string, body: SettingSaveBody): Promise<SettingSaveResult>;
+	/**
+	 * Turns an OPTIONAL key off from a day (admin only): a new row whose value is blank, which the app reads as "none". A required
+	 * key, a key with no value from that day and a day that has gone by come back as `refused`. Same answers as {@link saveSetting}.
+	 */
+	turnOffSetting(key: string, body: SettingOffBody): Promise<SettingSaveResult>;
+	/**
+	 * Changes the value of a change that waits for a day AFTER today (admin only); its key and day never change. A row that
+	 * isn't waiting (started, or gone) comes back as `gone`. Same answers as {@link saveSetting} otherwise.
+	 */
+	editSetting(key: string, day: string, body: SettingEditBody): Promise<SettingEditResult>;
+	/**
+	 * Takes back a change that waits for a day AFTER today (admin only). The row is kept in the server's audit log, never just
+	 * lost, and the key carries on as it was. A row that isn't waiting comes back as `gone`.
+	 */
+	removeSetting(key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult>;
 	/**
 	 * Everything the Envelopes page reads (both roles): every envelope the person may see with its numbers. Another person's
 	 * private envelope comes as an opaque row (no name, tag, kind or dates). Plain JSON; core's `envelopesPage` words it.

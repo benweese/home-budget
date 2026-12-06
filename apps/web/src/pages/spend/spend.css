@@ -23,15 +23,23 @@
 	align-content: start;
 }
 @media (min-width: 60rem) {
+	/* Two equal columns, so every edge lines up from top to bottom: the top row (payday, envelopes) and the
+	   rows below it (the form side, the side column) share the same tracks. The page stops at 90rem (left-aligned,
+	   like the header's brand) so a wide screen never stretches a field across half a metre. */
 	.spend {
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		column-gap: var(--hb-space-5);
+		max-width: 90rem;
 	}
-	/* The top row: payday takes a third, the envelopes two thirds; each card is as tall as its own words. */
+	/* The top row is two full-width cards, one under the other: a slim Next payday strip, then Envelopes, so no card
+	   stands alone with an empty hole beside or under it. */
 	.spend-top {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-		column-gap: var(--hb-space-5);
-		align-items: start;
+		grid-template-columns: minmax(0, 1fr);
+		grid-column: 1 / -1;
+	}
+	/* The cards fill their column (the 40rem stop is for a lone form on a wide, one-card page). */
+	.spend .card--form {
+		max-width: none;
 	}
 	.spend > .page-title,
 	.spend > .hb-banner,
@@ -263,6 +271,18 @@
 
 .spend-payday-amount {
 	font-weight: 700;
+}
+/* On a wide screen Next payday is a slim strip: the heading and the day sit on one line. */
+@media (min-width: 60rem) {
+	.spend-payday {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: var(--hb-space-4);
+	}
+	.spend-payday h2 {
+		margin-bottom: 0;
+	}
 }
 
 /* Needs a note. */
