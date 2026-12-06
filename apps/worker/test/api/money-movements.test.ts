@@ -1,6 +1,12 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
-import { movementFormCheck, movementTryLine, parseIsoDate, type MovementsSnapshot } from "@home-budget/core";
+import {
+	movementCatches,
+	movementFormCheck,
+	movementTryLine,
+	parseIsoDate,
+	type MovementsSnapshot,
+} from "@home-budget/core";
 import {
 	MOVEMENT_GONE_WORDS,
 	movementRemoveResultSchema,
@@ -72,6 +78,52 @@ describe("GET /api/money-movements/snapshot", () => {
 		expect(snap.words).toEqual(bankLineWords);
 		expect(snap.aliases.map((a) => a.match)).toContain("Graveside");
 		expect(snap.aliases.every((a) => Object.keys(a).sort().join() === "match,merchant")).toBe(true);
+	});
+
+	test("a recent bank note with a #tag carries the whole note, so the words can read the tag; only this page gets it", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, created_at, updated_at)
+			 VALUES ('mm-tagged', '2026-12-01', -2000, 'posted', 'bank', 0, 'Venmo birthday gift #cousin', 'gomez', 'gomez', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:00.000Z'),
+			        ('mm-plain', '2026-12-01', -900, 'posted', 'bank', 0, 'Venmo pizza night', 'gomez', 'gomez', '2026-12-01T12:00:00.000Z', '2026-12-01T12:00:00.000Z')`,
+		);
+		const snap = await snapshot();
+		expect(snap.lines.find((l) => l.text === "Venmo birthday gift")).toEqual({
+			text: "Venmo birthday gift",
+			note: "Venmo birthday gift #cousin",
+			amountCents: -2000,
+		});
+		// A note with no tag has no separate note.
+		expect(snap.lines.find((l) => l.text === "Venmo pizza night")).toEqual({
+			text: "Venmo pizza night",
+			amountCents: -900,
+		});
+		// The page's own words then catch it, typed with or without the #.
+		for (const match of ["cousin", "#cousin"]) {
+			const caught = movementCatches(snap, {
+				id: "",
+				match,
+				moneyIn: "",
+				moneyOut: "family loan payback",
+				personId: "",
+			});
+			expect(caught.lines.map((l) => [l.text, l.outcome])).toEqual([["Venmo birthday gift", "wins"]]);
+		}
+		expect(
+			movementCatches(snap, {
+				id: "",
+				match: "cousins",
+				moneyIn: "",
+				moneyOut: "family loan payback",
+				personId: "",
+			}).caught,
+		).toBe(0);
+		// The Aliases page never gets the note with its tags.
+		const aliases = await call("/api/aliases/snapshot", { as: "gomez" });
+		expect(aliases.status).toBe(200);
+		expect(JSON.stringify(await aliases.json())).not.toContain("#cousin");
+		await sql(
+			`UPDATE entries SET archived_at = '2026-12-02T00:00:00.000Z' WHERE id IN ('mm-tagged', 'mm-plain')`,
+		);
 	});
 
 	test("an allowance may be for anyone who is not archived, a child too", async () => {

@@ -619,6 +619,7 @@ export {
 	type MovementFormCheck,
 	type MovementFormField,
 	type MovementFormInput,
+	type MovementLine,
 	type MovementRecord,
 	type MovementRowView,
 	type MovementSaveRequest,

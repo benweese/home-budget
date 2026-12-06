@@ -129,7 +129,7 @@ test("list: the heading, the intro (with the rule that a movement beats an alias
 		"Allowance for",
 		"Pugsley",
 		"Recent lines",
-		"Decides 1 of 17 recent lines.",
+		"Decides 1 of 20 recent lines.",
 	]);
 	// A row with no person has no "Allowance for" line.
 	const trust = rows(root).find((r) => r.textContent.includes("from trust"));
@@ -450,7 +450,7 @@ test("the catches panel: its summary is the live part, and typing the Match upda
 	await field(W.matchLabel).fill("Fester loan payback");
 	await select(W.moneyOutLabel).selectOptions("savings out");
 	await expect.poll(() => root.querySelector(".mov-catch-outcome")?.textContent).toBe("Becomes Savings out.");
-	expect(catchesSummary(root)).toBe("These words fit 1 of 17 recent lines; 1 would become a money movement.");
+	expect(catchesSummary(root)).toBe("These words fit 1 of 20 recent lines; 1 would become a money movement.");
 	// It says what the line reads as today when that changes.
 	expect(root.querySelector(".mov-catch")?.textContent).toContain(
 		"Today it reads as: money movement: Family loan payback.",
