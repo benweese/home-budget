@@ -771,6 +771,7 @@ export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./recurring-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
 export * from "./movements-wire.ts";

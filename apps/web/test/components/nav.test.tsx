@@ -214,7 +214,7 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Lynx Ledger and Envelopes), not Reconcile or the gallery, in the one menu (Aliases, Cards, Money movements and Settings fit a phone)", async () => {
+test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Lynx Ledger and Envelopes), not Reconcile or the gallery, in the one menu (Aliases, Cards, Recurring, Money movements and Settings fit a phone)", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
@@ -228,6 +228,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"Envelopes",
 		"Aliases",
 		"Cards",
+		"Recurring",
 		"Money movements",
 		"Settings",
 		"Account",
@@ -239,6 +240,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"/envelopes?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
+		"/recurring?as=admin",
 		"/money-movements?as=admin",
 		"/settings?as=admin",
 		"/account?as=admin",
@@ -246,6 +248,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -427,6 +430,7 @@ test("after a switch the menu follows the new person: Reconcile appears for the 
 			"Reconcile",
 			"Aliases",
 			"Cards",
+			"Recurring",
 			"Money movements",
 			"Settings",
 			"Account",

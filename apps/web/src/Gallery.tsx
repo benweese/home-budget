@@ -28,6 +28,7 @@ import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
+import { recurringStates } from "./gallery-recurring.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
@@ -1232,6 +1233,22 @@ export function Gallery() {
 					that may be out of date, every answer of the look-up, loading and an error.
 				</p>
 				{cardsStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-recurring">
+				<h2 id="g-recurring">Recurring items page states</h2>
+				<p>
+					The list (with ended items shown, none yet, rows that need fixing, a filter, none shown), the add
+					and edit form (nothing typed, every field wrong, a new amount that ends the old row and starts a new
+					one, a name-only change, an item that has not begun, entries already placed), a save on its way,
+					after saving, a refusal, the End box, Remove asking first, after removing, an item that changed
+					first or is already gone, a call that failed, a list that may be out of date, loading and an error.
+				</p>
+				{recurringStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>

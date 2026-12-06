@@ -804,6 +804,135 @@ interactions.push(
 	},
 );
 
+// Recurring items: the form (new, and a new rule on a running item), the preview, End's day box, Remove's two steps, and the menu.
+const RECURRING = "recurring?as=admin";
+const onRecurring =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeItem = (name, amount) => async (page) => {
+	await page.getByLabel("Name", { exact: true }).fill(name);
+	await page.getByLabel("Amount", { exact: true }).fill(amount);
+	await page.getByLabel("On this day of the month").selectOption("12");
+};
+interactions.push(
+	{
+		name: "recurring: the add form open (with the preview)",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), (p) =>
+			p.getByRole("heading", { level: 3, name: "When it falls" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a blank form saved (every mistake on its field)",
+		path: RECURRING,
+		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
+			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a good form says what saving does",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), typeItem("Cobweb dusting", "45.00"), (p) =>
+			p.getByText("What saving does.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a new amount on a running item (entries already placed)",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^Edit Mortgage set-aside$/),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("800.00"),
+			(p) => p.getByText("Heads up").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a saved item",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press("Add an item"), typeItem("Cobweb dusting", "45.00"), press("Save item"), (p) =>
+			p.getByText("Saved Cobweb dusting.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: End asks for a day",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press(/^End Crypt insurance$/), (p) => p.getByLabel("Last day").waitFor()),
+	},
+	{
+		name: "recurring: End on a good day",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the End box offers No end for an item with a last day",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			(p) => p.getByRole("button", { name: /^No end for Crypt insurance$/ }).waitFor(),
+		),
+	},
+	{
+		name: "recurring: No end clears the last day",
+		path: RECURRING,
+		run: onRecurring(
+			press(/^End Crypt insurance$/),
+			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			press(/^End it for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^End Crypt insurance$/),
+			press(/^No end for Crypt insurance$/),
+			(p) => p.getByText("Crypt insurance no longer has a last day.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Remove asks first",
+		path: RECURRING,
+		forced: true,
+		run: onRecurring(press(/^Remove Crypt insurance$/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "recurring: Remove then Yes, remove it",
+		path: RECURRING,
+		run: onRecurring(press(/^Remove Crypt insurance$/), press("Yes, remove it"), (p) =>
+			p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: a filter that finds nothing",
+		path: RECURRING,
+		run: onRecurring(
+			(p) => p.getByLabel("Find an item").fill("zzzz"),
+			(p) => p.getByText("No item has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the Menu lists Recurring for the admin",
+		path: RECURRING,
+		run: onRecurring(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
+		}),
+	},
+);
+
 // Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
 const ENVELOPES = "envelopes?as=admin";
 const onEnvelopes =
@@ -1509,6 +1638,13 @@ const result = await runA11yChecks({
 		"cards?as=admin&mock=loading",
 		"cards?as=admin&mock=error",
 		"cards",
+		"recurring?as=admin",
+		"recurring?as=admin&recurring=empty",
+		"recurring?as=admin&recurring=problems",
+		"recurring?as=admin&recurring=history",
+		"recurring?as=admin&mock=loading",
+		"recurring?as=admin&mock=error",
+		"recurring",
 		"envelopes?as=admin",
 		"envelopes?as=admin&envelopes=empty",
 		"envelopes?as=admin&mock=loading",
@@ -1552,6 +1688,8 @@ const result = await runA11yChecks({
 		"aliases?as=admin&aliases=problems",
 		"cards?as=admin",
 		"cards?as=admin&cards=problems",
+		"recurring?as=admin",
+		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
 		"envelopes?as=member",
 		"account?as=admin",

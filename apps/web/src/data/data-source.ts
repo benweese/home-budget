@@ -13,6 +13,8 @@ import type {
 	AliasesSnapshot,
 	AvatarKey,
 	CardsSnapshot,
+	IsoDate,
+	RecurringSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
@@ -58,6 +60,10 @@ import type {
 	MovementSaveBody,
 	MovementSaveResult,
 	PartnerAddAnswer,
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
 	PullNowResult,
 	ReconcileActionResult,
 	SettingEditBody,
@@ -334,6 +340,26 @@ export interface DataSource {
 	 * row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	removeCard(id: string, body: CardRemoveBody): Promise<CardRemoveResult>;
+	/**
+	 * Everything the Recurring items page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): today and
+	 * the active items, each with the entries tied to it. Plain JSON; core's `recurringPage`, `recurringFormCheck` and `recurringPreview`
+	 * word it.
+	 */
+	recurringSnapshot(): Promise<RecurringSnapshot>;
+	/**
+	 * Saves one recurring item (admin only): a new item, or the one named by `id`. The server checks again on its own rows: a form that
+	 * isn't good comes back `refused` with core's per-field words, an item that changed since the page read it `stale`, one that is
+	 * no longer there `gone` (all answers, not errors). A new amount, schedule or paycheck flag on a running item ends the old row
+	 * the day before and starts a new one (`saved` with `change: "changed"`). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveRecurring(body: RecurringSaveBody): Promise<RecurringSaveResult>;
+	/**
+	 * Ends one item on a day (admin only): the row stays, nothing after the day falls. `on: null` clears the last day instead
+	 * (the item has no end). `basis` is what the page last saw of it.
+	 */
+	endRecurring(id: string, requestId: string, basis: string, on: IsoDate | null): Promise<RecurringEndResult>;
+	/** Removes one item (admin only). It is archived, never deleted. `basis` is what the page last saw of it. */
+	removeRecurring(id: string, requestId: string, basis: string): Promise<RecurringRemoveResult>;
 	/**
 	 * Everything the Settings editor reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every
 	 * key the app reads with its rows, the value in force today, what is scheduled, the history. The admin's phone number

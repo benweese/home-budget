@@ -8,6 +8,7 @@ import type {
 	AliasesScenario,
 	CardsScenario,
 	EnvelopesScenario,
+	RecurringScenario,
 	MovementsScenario,
 	SettingsScenario,
 } from "@home-budget/mocks";
@@ -55,6 +56,8 @@ export interface MockOptions {
 	readonly aliases?: AliasesScenario;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
+	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
+	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
@@ -63,6 +66,13 @@ export interface MockOptions {
 	readonly movements?: MovementsScenario;
 }
 
+/** The tables the mock Recurring items page can start with (`?recurring=...`). */
+export const MOCK_RECURRING_STARTS = [
+	"list",
+	"empty",
+	"problems",
+	"history",
+] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [
 	"list",
@@ -103,6 +113,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
+	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
@@ -116,6 +127,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
 		...(cards === undefined ? {} : { cards }),
+		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
 		...(movements === undefined ? {} : { movements }),

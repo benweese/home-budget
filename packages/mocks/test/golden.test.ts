@@ -8,6 +8,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	planWords,
+	recurringBasis,
+	recurringFormCheck,
+	recurringFormFor,
+	recurringPage,
+	recurringPreview,
 	aliasApplyPlan,
 	entryMovement,
 	movementName,
@@ -128,6 +134,7 @@ import {
 	aliasRecords,
 	aliasesSnapshot,
 	cardsSnapshot,
+	recurringSnapshot,
 	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
 	demoToday,
@@ -1205,6 +1212,69 @@ describe("the Aliases page (MR-118)", () => {
 			movement: "mortgage payback",
 		});
 	});
+});
+
+describe("the Recurring items page (MR-124)", () => {
+	rule(
+		"MR-124",
+		"the Addams items list, flag problems, preview a rule and end the old row when a rule changes",
+		() => {
+			const snapshot = recurringSnapshot();
+			const page = recurringPage(snapshot);
+			expect(page.countText).toBe("7 items.");
+			expect(page.problemText).toBe("");
+			expect(page.notes).toEqual([]);
+			expect(page.rows.map((r) => [r.name, r.amountText, r.scheduleText])).toEqual([
+				["Crypt insurance", "-$98.00", "On the last day of every month"],
+				["Electric (Fester's light bulbs)", "-$213.50", "On the 20th of every month"],
+				["Gomez's dividends", "+$3,100.00", "Every 2 weeks on Friday"],
+				["Mortgage set-aside", "-$725.00", "Every 2 weeks on Friday"],
+				["Morticia's gallery", "+$1,450.00", "On the 15th of every month"],
+				["Pugsley's allowance", "-$10.00", "Every Sunday"],
+				["Thing's manicure", "-$35.00", "Every 3 weeks on Saturday"],
+			]);
+			// Rows that need fixing say so in words.
+			const bad = recurringPage(recurringSnapshot("problems"));
+			expect(bad.problemText).toBe("3 need fixing.");
+			expect(bad.rows.flatMap((r) => r.problems)).toEqual([
+				"A bill takes money out. Choose Money out.",
+				"The amount is $0.00, so this item does nothing. Enter an amount.",
+				"The end day is before the start day.",
+			]);
+			// A new amount for the insurance, from Mon Dec 14: the old row ends Sun Dec 13 and a new one starts.
+			const insurance = snapshot.items.find((i) => i.name === "Crypt insurance");
+			if (insurance === undefined) throw new Error("no Crypt insurance");
+			const form = { ...recurringFormFor(insurance, demoToday), amount: "105.00", effective: "2026-12-14" };
+			const check = recurringFormCheck(snapshot, form);
+			expect(check.ok && check.plan.kind).toBe("change");
+			expect(check.ok && planWords(check.plan)).toBe(
+				"The old rule ends Dec 13, 2026, and a new one starts Dec 14, 2026. Earlier days keep the old rule.",
+			);
+			expect(check.ok && check.request.basis).toBe(recurringBasis(insurance));
+			// A name-only fix stays one row.
+			const rename = recurringFormCheck(snapshot, {
+				...recurringFormFor(insurance, demoToday),
+				name: "Crypt cover",
+			});
+			expect(rename.ok && rename.plan.kind).toBe("edit");
+			// What the typed rule does: the last day of the month, moved to the business day before when the bank is closed.
+			const preview = recurringPreview(snapshot, { ...form, shift: "before" });
+			expect(preview.lines.map((l) => l.dayText)).toEqual([
+				"Thu, Dec 31",
+				"Fri, Jan 29",
+				"Fri, Feb 26",
+				"Wed, Mar 31",
+				"Fri, Apr 30",
+			]);
+			expect(preview.lines.at(1)?.movedText).toBe(
+				"Scheduled for Sun, Jan 31; the bank is closed, so it moves.",
+			);
+			// The electric bill's rule changed once: the old row is ended and hidden until asked for.
+			const history = recurringSnapshot("history");
+			expect(recurringPage(history).endedText).toBe("1 ended item is hidden.");
+			expect(recurringPage(history, { showEnded: true }).rows.at(-1)?.statusText).toBe("Ended Oct 31, 2026");
+		},
+	);
 });
 
 describe("Also apply to earlier entries (MR-123)", () => {
