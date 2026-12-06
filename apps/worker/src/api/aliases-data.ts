@@ -18,7 +18,7 @@ import {
 	type AliasRecord,
 	type AliasSaveRequest,
 	type AliasesSnapshot,
-	type SampleLine,
+	type MovementLine,
 } from "@home-budget/core";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
@@ -54,17 +54,32 @@ const envelopeChoices = (household: Household): AliasChoice[] =>
 const ownerChoices = (household: Household): AliasChoice[] =>
 	household.people.flatMap((p) => (p.role === null ? [] : [{ value: p.id, label: p.name }]));
 
-/** Recent bank lines as the page compares them. The household's entries come oldest first, so the newest is last. */
-function recentLines(household: Household, privacy: Privacy, today: Clock["today"]): SampleLine[] {
+/**
+ * Recent bank lines as the page compares them. The household's entries come oldest first, so the newest is last. `withNotes`
+ * (the Money movements page) also carries the whole note when it has `#tags`: a money movement reads them as words.
+ */
+function recentLines(
+	household: Household,
+	privacy: Privacy,
+	today: Clock["today"],
+	withNotes: boolean,
+): MovementLine[] {
 	const from = addDays(today, -RECENT_LINE_DAYS);
-	const lines = household.entries.flatMap((entry): SampleLine[] => {
+	const lines = household.entries.flatMap((entry): MovementLine[] => {
 		if (entry.source !== "bank" || entry.date < from) return [];
 		// Another person's private envelope, or a note that names one: the line is not sent at all.
 		if (entry.parts.some((p) => privacy.hides(p.envelopeId)) || privacy.note(entry.note) !== entry.note) {
 			return [];
 		}
 		const text = stripNoteTags(entry.note);
-		return text === "" ? [] : [{ text, amountCents: entry.amountCents }];
+		if (text === "") return [];
+		return [
+			{
+				text,
+				...(withNotes && entry.note !== text ? { note: entry.note } : {}),
+				amountCents: entry.amountCents,
+			},
+		];
 	});
 	return lines.reverse().slice(0, RECENT_LINE_LIMIT);
 }
@@ -75,21 +90,27 @@ export function aliasesSnapshotOf(
 	aliases: readonly AliasRecord[],
 	clock: Clock,
 	viewer: Viewer,
-): AliasesSnapshot {
+	withNotes = false,
+): AliasesSnapshot & { readonly lines: readonly MovementLine[] } {
 	return {
 		aliases,
 		envelopes: envelopeChoices(household),
 		people: ownerChoices(household),
 		movements: household.movementRows,
 		words: settingsOn(household, clock).bankLineWords,
-		lines: recentLines(household, privacyFor(household, viewer), clock.today),
+		lines: recentLines(household, privacyFor(household, viewer), clock.today, withNotes),
 	};
 }
 
 /** Reads everything the Aliases page needs, fresh. */
-export async function loadAliasesSnapshot(db: Db, clock: Clock, viewer: Viewer): Promise<AliasesSnapshot> {
+export async function loadAliasesSnapshot(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	withNotes = false,
+): Promise<AliasesSnapshot & { readonly lines: readonly MovementLine[] }> {
 	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
-	return aliasesSnapshotOf(household, aliases, clock, viewer);
+	return aliasesSnapshotOf(household, aliases, clock, viewer, withNotes);
 }
 
 /** The ids of the entries a person has changed since they were added: any audit line by a person that isn't an alias apply. */

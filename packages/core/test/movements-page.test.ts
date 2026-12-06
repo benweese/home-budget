@@ -454,6 +454,76 @@ describe("movementCatches", () => {
 		expect(report.summary).toContain("30 would become money movements");
 	});
 
+	describe("a note's #tag counts as the word it spells", () => {
+		const tagged = snapshot({
+			movements: [],
+			aliases: [{ match: "Venmo", merchant: "Venmo Transfer" }],
+			lines: [
+				// The plain text is the note without its tags (how aliases read it); the note keeps them.
+				{ text: "Venmo birthday", note: "Venmo birthday #cousin", amountCents: -2_000 },
+				{ text: "Venmo lunch", note: "Venmo lunch #cousins", amountCents: -1_500 },
+				{ text: "Venmo refund", note: "Venmo refund #cousin", amountCents: 3_000 },
+				{ text: "Venmo plain", amountCents: -500 },
+			],
+		});
+
+		it.each(["cousin", "#cousin", "Cousin"])("catches a #cousin note with a Match typed as %s", (match) => {
+			const report = movementCatches(tagged, form({ match, moneyOut: "family loan payback" }));
+			expect(report.lines.map((l) => [l.text, l.outcome, l.outcomeText])).toEqual([
+				["Venmo birthday", "wins", "Becomes Family loan payback."],
+				// The same tag on money coming in: the row has no kind for it.
+				["Venmo refund", "wrongWay", "These words fit, but this row has no kind for money coming in."],
+			]);
+			expect(report.caught).toBe(2);
+			expect(report.wins).toBe(1);
+			// The alias read the line without its tag today, and the movement changes it.
+			expect(report.changed).toBe(1);
+			expect(report.named).toBe(1);
+		});
+
+		it("never catches #cousins, a longer word", () => {
+			const report = movementCatches(tagged, form({ match: "#cousin", moneyOut: "family loan payback" }));
+			expect(report.lines.map((l) => l.text)).not.toContain("Venmo lunch");
+		});
+
+		it("reads money in the other way round", () => {
+			const report = movementCatches(tagged, form({ match: "#cousin", moneyIn: "savings in" }));
+			expect(report.lines.map((l) => [l.text, l.outcome])).toEqual([
+				["Venmo birthday", "wrongWay"],
+				["Venmo refund", "wins"],
+			]);
+		});
+
+		it("reads an alias from the note without its tags, as reconcile does", () => {
+			const lines = [{ text: "Venmo birthday", note: "Venmo birthday #cousin", amountCents: -2_000 }];
+			// "birthday cousin" fits only if the tag counts, so no alias names this line today.
+			const report = movementCatches(
+				snapshot({
+					movements: [],
+					aliases: [{ match: "birthday cousin", merchant: "Wrong Merchant" }],
+					lines,
+				}),
+				form({ match: "#cousin", moneyOut: "family loan payback" }),
+			);
+			expect(report.lines.at(0)).toMatchObject({ outcome: "wins", todayText: "Venmo birthday" });
+			expect(report.named).toBe(0);
+		});
+
+		it("says what the table does today with a tagged note", () => {
+			const saved = snapshot({
+				movements: [row("m-9", "#cousin", { moneyOut: "family loan payback" })],
+				aliases: [],
+				lines: [{ text: "Venmo birthday", note: "Venmo birthday #cousin", amountCents: -2_000 }],
+			});
+			const report = movementCatches(saved, form({ match: "venmo", moneyOut: "savings out" }));
+			expect(report.lines.at(0)).toMatchObject({
+				outcome: "other",
+				outcomeText: 'Another money movement wins: Family loan payback (from "#cousin").',
+				todayText: "money movement: Family loan payback",
+			});
+		});
+	});
+
 	it("leaves a row with problems out of the table it compares with", () => {
 		const report = movementCatches(
 			snapshot({
@@ -504,6 +574,55 @@ describe("movementTryLine", () => {
 		expect(result.text).toBe(
 			'Mortgage payback, from the words "to mortgage". An alias (Escrow Co) fits too, and the money movement wins.',
 		);
+	});
+
+	it("reads a pasted note's #tag as the word it spells, the way reconcile reads a note", () => {
+		const rows = snapshot({
+			movements: [row("m-9", "#cousin", { moneyOut: "family loan payback" })],
+			aliases: [{ match: "Venmo", merchant: "Venmo Transfer" }],
+		});
+		expect(movementTryLine(rows, { text: "Venmo birthday #cousin", moneyIn: false })).toEqual({
+			kind: "movement",
+			text: 'Family loan payback, from the words "#cousin". An alias (Venmo Transfer) fits too, and the money movement wins.',
+			movement: "family loan payback",
+			rowId: "m-9",
+			alias: "Venmo Transfer",
+		});
+		// Money in with the same tag is nothing, and a longer word is another word.
+		expect(movementTryLine(rows, { text: "Venmo birthday #cousin", moneyIn: true })).toMatchObject({
+			kind: "alias",
+			merchant: "Venmo Transfer",
+		});
+		expect(movementTryLine(rows, { text: "Venmo birthday #cousins", moneyIn: false })).toMatchObject({
+			kind: "alias",
+		});
+		// A Match typed without the # reads the same tag.
+		const plain = snapshot({ movements: [row("m-9", "cousin", { moneyOut: "family loan payback" })] });
+		expect(movementTryLine(plain, { text: "Venmo birthday #cousin", moneyIn: false })).toMatchObject({
+			kind: "movement",
+			rowId: "m-9",
+		});
+	});
+
+	it("says no alias fits too when only the tag would make it fit", () => {
+		const rows = snapshot({
+			movements: [row("m-9", "#cousin", { moneyOut: "family loan payback" })],
+			aliases: [{ match: "Venmo birthday cousin", merchant: "Wrong Merchant" }],
+		});
+		const result = movementTryLine(rows, { text: "Venmo birthday #cousin", moneyIn: false });
+		expect(result).toMatchObject({ kind: "movement", rowId: "m-9" });
+		expect(result).not.toHaveProperty("alias");
+	});
+
+	it("reads the alias from the line without its tags", () => {
+		const rows = snapshot({
+			movements: [],
+			aliases: [{ match: "Venmo birthday cousin", merchant: "Wrong Merchant" }],
+		});
+		// Reconcile pairs and names a note without its tags, so the tag word can't make an alias fit.
+		expect(movementTryLine(rows, { text: "Venmo birthday #cousin", moneyIn: false })).toMatchObject({
+			kind: "none",
+		});
 	});
 
 	it("says when only an alias fits", () => {
