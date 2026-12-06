@@ -274,6 +274,11 @@
 	max-width: 100%;
 }
 @media (min-width: 60rem) {
+	/* One baseline for the whole bar: the week buttons, the range and the day picker's button all sit on the bottom
+	   edge of the date box (the picker is the tallest, with its label above), instead of floating at the top. */
+	.ledger-nav {
+		align-items: flex-end;
+	}
 	.ledger-nav-wide {
 		display: flex;
 	}
@@ -283,6 +288,9 @@
 	.ledger-pick {
 		flex-wrap: nowrap;
 		align-items: flex-end;
+	}
+	.ledger-pick .hb-button-wrap {
+		align-self: flex-end;
 	}
 }
 

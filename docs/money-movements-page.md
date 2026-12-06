@@ -74,8 +74,8 @@ touches another person's private envelope is left out).
 
 ## Known limits
 
-- **Reconcile doesn't read this table yet.** The page edits the table and shows what a row would catch, but reconcile's matching
-  still uses its built-in words. Saving a row here does not change what reconcile does until that is wired up.
+- **Reconcile reads this table (MR-134), at the start of each pull.** A saved, edited or removed row changes the next pull and
+  nothing before it. Lines the earlier pulls already put in the plan are not re-read, and this page doesn't re-run a pull.
 - The duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two admin tabs
   saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and both are
   in the audit lines). The list marks a repeated Match as needing a fix.
