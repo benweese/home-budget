@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
 	RECURRING_DAY_CHOICES,
+	RECURRING_FIELD_ORDER,
 	RECURRING_DIRECTION_CHOICES,
 	RECURRING_KIND_CHOICES,
 	RECURRING_KIND_FILTER_CHOICES,
@@ -36,6 +37,7 @@ import type { DataSource, Role } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
 import {
 	createRecurringController,
+	drawnFields,
 	type Editing,
 	type Ending,
 	type FocusTarget,
@@ -275,6 +277,8 @@ const SAME_NAME_PROBLEM = /^Another item named /;
 /** Why a row needs fixing, one sentence each. A same-name problem also offers "Edit this one" and "End this one" (never a silent merge). */
 function RowProblems({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	if (row.problems.length === 0) return null;
+	// Two items with one name read the same: the amount and the schedule tell their buttons apart.
+	const detail = `${row.amountText}, ${row.scheduleText}`;
 	return (
 		<ul class="rci-problems">
 			{row.problems.map((problem) => (
@@ -289,7 +293,7 @@ function RowProblems({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 										ui.onEdit(row.id);
 									}}
 									variant="secondary"
-									label={W.sameNameEditLabel(row.name)}
+									label={W.sameNameEditLabel(row.name, detail)}
 								>
 									{W.sameNameEdit}
 								</Button>
@@ -298,7 +302,7 @@ function RowProblems({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 										ui.onEnd(row.id);
 									}}
 									variant="secondary"
-									label={W.sameNameEndLabel(row.name)}
+									label={W.sameNameEndLabel(row.name, detail)}
 								>
 									{W.sameNameEnd}
 								</Button>
@@ -311,9 +315,10 @@ function RowProblems({ row, ui }: { row: RecurringRowView; ui: RecurringUi }) {
 	);
 }
 
-/** Line 2's "when": the next day in words, or why there is none (an ended item says when it ended). */
+/** Line 2's "when": the next day in words, or why there is none ("No more times."); an ended item's chip says it ended. */
 function whenOf(row: RecurringRowView, list: RecurringList): string {
-	if (row.status === "ended") return row.statusText;
+	// An ended row says when it ended in its status chip (the table's Status column), so the line says nothing more.
+	if (row.status === "ended") return "";
 	const next = list.summary.items[row.id]?.nextText ?? "";
 	return next === "" || next === "No more times." ? next : `${W.nextTerm} ${next}`;
 }
@@ -449,22 +454,6 @@ export function PreviewPanel({ report }: { report: PreviewReport }) {
 	);
 }
 
-/** The order a form's fields are in, so the error summary lists them the way they are drawn. */
-const ERROR_ORDER: readonly RecurringFormField[] = [
-	"name",
-	"amount",
-	"kind",
-	"paycheck",
-	"unit",
-	"every",
-	"weekday",
-	"day",
-	"shift",
-	"start",
-	"effective",
-	"end",
-];
-
 /** What the row says now (before any typing), as a summary list under a fold: the form below it is the change. */
 function SavedNow({ row }: { row: RecurringRowView }) {
 	return (
@@ -494,9 +483,13 @@ function ItemForm({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
 	const base = useId();
 	const idOf = (field: RecurringFormField): string => `${base}-${field}`;
-	const mistakes = ERROR_ORDER.flatMap((field) => {
+	// Only the fields this form draws: a mistake on one it doesn't (the weekday while it repeats by month) has no field to link to.
+	const drawn = drawnFields(ui.form.unit, ui.startedEdit);
+	const mistakes = RECURRING_FIELD_ORDER.flatMap((field) => {
 		const message = ui.errors[field];
-		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+		return message === undefined || !drawn.includes(field)
+			? []
+			: [{ key: field, fieldId: idOf(field), message }];
 	});
 	const set =
 		<K extends keyof RecurringFormValues>(field: K) =>
@@ -521,7 +514,7 @@ function ItemForm({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 				<ErrorSummary
 					items={mistakes}
 					onPick={(key) => {
-						const field = ERROR_ORDER.find((name) => name === key);
+						const field = RECURRING_FIELD_ORDER.find((name) => name === key);
 						if (field !== undefined) ui.onGoToField(field);
 					}}
 					focusAttrs={{ "data-rci-focus": "summary" }}
@@ -734,6 +727,13 @@ function Group({
 	);
 }
 
+/** Why nothing matched: the words, the kind picked in "Show only", or both. */
+function noneShownWords(ui: RecurringUi): string {
+	const words = ui.filter.trim() !== "";
+	const kind = ui.kind !== "";
+	return words && kind ? W.noneShownBoth : kind ? W.noneShownKind : W.noneShown;
+}
+
 function ListCard({
 	view,
 	list,
@@ -833,7 +833,7 @@ function ListCard({
 				</EmptyState>
 			)}
 			{list.kind === "no-match" && (
-				<NoMatch text={W.noneShown} clearLabel={W.clearFilter} onClear={ui.onClearSearch} />
+				<NoMatch text={noneShownWords(ui)} clearLabel={W.clearFilter} onClear={ui.onClearSearch} />
 			)}
 			{list.kind === "none-fixing" && (
 				<NoMatch
@@ -905,22 +905,38 @@ export function RecurringView({
 	/** Where a just-opened form's focus goes: its heading beside the list, its first field in the page. */
 	const editorTarget = (): string | undefined =>
 		ui.editing === undefined ? undefined : table ? "form-heading" : "field:name";
+	/** Where focus goes when the one it asked for is gone: a row's own button can be (Find or Show has hidden the row, or the layout changed). */
+	const fallbacksFor = (id: string): readonly string[] =>
+		/^(edit|end|remove|keep|endday):/.test(id) ? ["find", "list-heading"] : [];
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
 		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
-		// A row's own button can be gone (Find or Show has hidden the row while its form was open): the Find field, then the list's heading.
-		const fallbacks = /^(edit|end|remove|keep|endday):/.test(id) ? ["find", "list-heading"] : [];
-		[id, ...fallbacks].some(focusOn);
+		[id, ...fallbacksFor(id)].some(focusOn);
 	}, [focus.id, focus.seq]);
-	// The form moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it, it fell to
-	// the page, so it goes back to the form.
+	// The list is a table from 56rem and compact rows below it, and the form is in two places in the DOM (the panel, or the page):
+	// crossing the width remounts what had focus, which then falls to the page. The marked place that had it is read while the old
+	// width is still on screen (in this render, before the DOM changes) and focused again once the new one is.
 	const wasTable = useRef(table);
+	const carried = useRef<string | undefined>(undefined);
+	if (wasTable.current !== table) {
+		const active = document.activeElement;
+		const box = root.current;
+		if (box !== null && active instanceof HTMLElement && box.contains(active)) {
+			// A control of the form with no mark of its own (the Save button, the direction choice) still means "the form".
+			carried.current =
+				active.closest<HTMLElement>("[data-rci-focus]")?.dataset["rciFocus"] ??
+				(active.closest(".rci-editor") === null ? undefined : "editor");
+		}
+	}
 	useLayoutEffect(() => {
 		if (wasTable.current === table) return;
 		wasTable.current = table;
+		const name = carried.current;
+		carried.current = undefined;
 		const active = document.activeElement;
-		const target = editorTarget();
-		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+		if (active !== null && active !== document.body) return;
+		const id = name === "editor" ? editorTarget() : name;
+		if (id !== undefined) [id, ...fallbacksFor(id)].some(focusOn);
 	}, [table]);
 	return (
 		<div class="rci-body" ref={root}>

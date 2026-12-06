@@ -222,7 +222,7 @@ test("the Kind filter shows one kind, the subscriptions line totals the running 
 	await expect.element(page.getByText(/^2 subscriptions cost about/)).toBeVisible();
 	await choice(W.kindFilterLabel).selectOptions("flex");
 	await field(W.filterLabel).fill("zzzz");
-	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
 	await page.getByRole("button", { name: W.clearFilter }).click();
 	await expect.poll(() => rows(root).length).toBe(12);
 	expect(chosen(W.kindFilterLabel).value).toBe("");
@@ -294,6 +294,8 @@ test("ended items are hidden until 'Show ended items' is ticked, and a new rule'
 	expect(endedGroup?.querySelector(".rci-group-facts")?.textContent).toBe("1 item.");
 	expect(endedGroup?.querySelector("h4")?.textContent).toBe("Electric (Fester's light bulbs)");
 	expect(endedGroup?.textContent).toContain("Ended Oct 31, 2026");
+	// The day it ended is said once: in the status chip, not again on the line under the name.
+	expect((endedGroup?.textContent ?? "").split("Ended Oct 31, 2026")).toHaveLength(2);
 });
 
 test("a list with no ended items offers no 'Show ended items' box", async () => {
@@ -1049,7 +1051,7 @@ test("Show: Needs fixing narrows the rows, keeps the whole-table counts, and 'Sh
 	await page.getByRole("button", { name: W.showProblems }).click();
 	await expect.poll(() => rows(root).length).toBe(3);
 	await expect.poll(() => document.activeElement).toBe(showRadio(W.showFixing).element());
-	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 3 of 10.");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 2 of 9.");
 	expect(root.querySelector(".hb-list-count")?.textContent).toContain("3 need fixing.");
 	// The button is gone once the rows are narrowed.
 	expect(page.getByRole("button", { name: W.showProblems }).elements()).toHaveLength(0);
@@ -1267,6 +1269,12 @@ test("the wide layout needs no sideways scrolling, with the panel open, at the w
 		expect(document.documentElement.scrollWidth, String(width)).toBeLessThanOrEqual(
 			document.documentElement.clientWidth,
 		);
+		// A table wider than its own scroll region would be clipped there without moving the page: check each one too.
+		const regions = [...root.querySelectorAll<HTMLElement>(".hb-table-wrap")];
+		expect(regions.length).toBeGreaterThan(0);
+		for (const region of regions) {
+			expect(region.scrollWidth, `${String(width)} table region`).toBeLessThanOrEqual(region.clientWidth);
+		}
 		unmountAll();
 	}
 });
@@ -1340,19 +1348,165 @@ test("a same-name problem offers 'Edit this one' and 'End this one' for that row
 		/>,
 	);
 	await expect.element(page.getByText(W.sameNameHint).first()).toBeVisible();
-	const editButtons = page.getByRole("button", { name: W.sameNameEditLabel("Crypt insurance"), exact: true });
-	expect(editButtons.elements()).toHaveLength(2);
-	await editButtons.first().click();
-	await page
-		.getByRole("button", { name: W.sameNameEndLabel("Crypt insurance"), exact: true })
-		.first()
-		.click();
+	// Twins have one name, so each button also says the amount and the schedule, and no two buttons share a name.
+	const detailOf = (id: string): string => {
+		const row = pageView.rows.find((r) => r.id === id);
+		if (row === undefined) throw new Error(`no row ${id}`);
+		return `${row.amountText}, ${row.scheduleText}`;
+	};
+	const editOf = (id: string) =>
+		page.getByRole("button", { name: W.sameNameEditLabel("Crypt insurance", detailOf(id)), exact: true });
+	const endOf = (id: string) =>
+		page.getByRole("button", { name: W.sameNameEndLabel("Crypt insurance", detailOf(id)), exact: true });
+	expect(detailOf(original.id)).not.toBe(detailOf("recurring-twin"));
+	for (const id of [original.id, "recurring-twin"]) {
+		expect(editOf(id).elements()).toHaveLength(1);
+		expect(endOf(id).elements()).toHaveLength(1);
+	}
+	await editOf("recurring-twin").click();
+	await endOf(original.id).click();
 	expect(pressed).toHaveLength(2);
-	expect(pressed.at(0)?.startsWith("edit:")).toBe(true);
-	expect(pressed.at(1)?.startsWith("end:")).toBe(true);
+	expect(pressed).toEqual(["edit:recurring-twin", `end:${original.id}`]);
 	// A row with another kind of problem offers no such buttons.
 	unmountAll();
 	const { root } = await open({ recurring: "problems" });
 	await ready();
 	expect(root.textContent).not.toContain(W.sameNameEdit);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The review pass: counts, "nothing needs fixing", Show after Add, focus across the width, no-match words, twins, transfers
+
+test("Show: Needs fixing when ended items are hidden and nothing is searched says 'Nothing needs fixing.' and counts against the open items", async () => {
+	const { root } = await open({ recurring: "history" });
+	await ready();
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7 items.");
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing, { exact: true })).toBeVisible();
+	expect(page.getByText(W.noneFixingMatching).elements()).toHaveLength(0);
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 0 of 7.");
+	await expect.element(page.getByRole("button", { name: W.showAllButton, exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: W.showAllMatching }).elements()).toHaveLength(0);
+	// Words that leave out some open items do make it "that match".
+	await field(W.filterLabel).fill("crypt");
+	await expect.element(page.getByText(W.noneFixingMatching)).toBeVisible();
+	// Show: Ended counts against the ended items.
+	await field(W.filterLabel).fill("");
+	await showRadio(W.showEndedChoice).click();
+	await expect.element(page.getByText("Showing 1 of 1 ended item.")).toBeVisible();
+});
+
+test("a new item added under Show: Needs fixing is seen: Show goes back to All and focus goes to the status", async () => {
+	const { root } = await open();
+	await ready();
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing)).toBeVisible();
+	await openAdd();
+	await fillGood();
+	await saveButton().click();
+	await expect.poll(() => rows(root).length).toBe(8);
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	expect(rowTitles(root)).toContain("Cobweb dusting");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("a search with the Show only kind alone says it is the kind; with words too, both", async () => {
+	await open();
+	await ready();
+	await choice(W.kindFilterLabel).selectOptions("subscription");
+	await expect.element(page.getByText(W.noneShownKind)).toBeVisible();
+	await field(W.filterLabel).fill("crypt");
+	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
+	await choice(W.kindFilterLabel).selectOptions("");
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown, { exact: true })).toBeVisible();
+});
+
+// Crossing 56rem swaps the table and the compact rows (and the panel and the page): what had focus is rebuilt, and focus
+// goes back to the same place.
+test("crossing the width keeps focus on the row's Edit, End or Remove button", async () => {
+	for (const name of ["Edit", "End", "Remove"] as const) {
+		const label = { Edit: W.editLabel, End: W.endLabelFor, Remove: W.removeLabel }[name]("Crypt insurance");
+		const { root } = await open();
+		await ready();
+		const phoneButton = page.getByRole("button", { name: label, exact: true });
+		phoneButton.element().focus();
+		expect(document.activeElement).toBe(phoneButton.element());
+		await page.viewport(1280, 900);
+		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(page.getByRole("button", { name: label, exact: true }).element());
+		expect(root.querySelector(".hb-table")?.contains(document.activeElement)).toBe(true);
+		await page.viewport(390, 844);
+		await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(page.getByRole("button", { name: label, exact: true }).element());
+		unmountAll();
+	}
+});
+
+test("crossing the width keeps focus on 'No, keep it' and on the End box's day", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.getByRole("button", { name: W.noKeep }).click();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
+});
+
+test("crossing the width keeps focus on the same form field, and on the Save button's form, not on the page", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	field(W.amountLabel).element().focus();
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(field(W.amountLabel).element());
+	saveButton().element().focus();
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+});
+
+test("crossing the width leaves focus alone when it was nowhere on the page", async () => {
+	const { root } = await open();
+	await ready();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	expect(document.activeElement).toBe(document.body);
+});
+
+test("a transfers group that goes both ways says what goes out and what comes in, each its own way", async () => {
+	const base = recurringSnapshot("list");
+	const allowance = base.items.find((i) => i.kind === "transfer");
+	if (allowance === undefined) throw new Error("no transfer");
+	const snapshot: RecurringSnapshot = {
+		...base,
+		items: [
+			...base.items,
+			{ ...allowance, id: "recurring-back", name: "Pocket money back", amountCents: 2_500 },
+		],
+	};
+	const { root } = await open({}, (s) => ({ ...s, recurringSnapshot: () => Promise.resolve(snapshot) }));
+	await ready();
+	const transfers = [...root.querySelectorAll<HTMLElement>(".rci-group")].find(
+		(g) => g.querySelector(".rci-group-title")?.textContent === "Transfers",
+	);
+	expect(transfers?.querySelector(".rci-group-facts")?.textContent).toBe(
+		"2 items.About $43.33 a month out and $108.33 a month in.",
+	);
 });

@@ -63,9 +63,11 @@ describe("a month's share of an item (MR-171)", () => {
 	});
 
 	it("rounds half away from zero, the same for money out and money in", () => {
-		// 1 cent a year over 12 months: 1/12 rounds to 0; 6 cents: exactly half a cent rounds away from zero
+		// 5 cents a year over 12 months is 0.42 of a cent, so it rounds to 0 (a plain 0, never -0 for money out);
+		// 6 cents is exactly half a cent and rounds away from zero
 		const yearlySchedule = yearly();
 		expect(monthlyCentsOf({ amountCents: 5, schedule: yearlySchedule })).toBe(0);
+		expect(monthlyCentsOf({ amountCents: -5, schedule: yearlySchedule })).toBe(0);
 		expect(monthlyCentsOf({ amountCents: 6, schedule: yearlySchedule })).toBe(1);
 		expect(monthlyCentsOf({ amountCents: -6, schedule: yearlySchedule })).toBe(-1);
 		expect(monthlyCentsOf({ amountCents: -7, schedule: yearlySchedule })).toBe(-1);
@@ -156,6 +158,51 @@ describe("the grouped list (MR-171)", () => {
 		expect(s.items["a"]?.nextText).toBe("Dec 3, today");
 		expect(s.items["b"]?.nextText).toBe("No more times.");
 		expect(s.items["b"]?.group).toBe("out");
+		// ... and it adds nothing to the month, because there is no time left to come
+		expect(s.items["b"]?.monthlyCents).toBe(0);
+		expect(s.groups.at(0)?.monthlyCents).toBe(-1_000);
+	});
+
+	it("counts only an item with a time to come: one that has none left adds nothing", () => {
+		const s = recurringSummary({
+			today: TODAY,
+			items: [
+				item("last", { amountCents: -2_000, schedule: monthly(1, { end: TODAY }) }),
+				item("live", { amountCents: -3_000, schedule: monthly(20) }),
+			],
+		});
+		expect(s.items["last"]?.nextText).toBe("No more times.");
+		expect(s.items["last"]?.monthlyCents).toBe(0);
+		expect(s.groups.at(0)?.monthlyCents).toBe(-3_000);
+		expect(s.groups.at(0)?.monthlyText).toBe("About $30.00 a month out.");
+		const alone = recurringSummary({
+			today: TODAY,
+			items: [item("last", { schedule: monthly(1, { end: TODAY }) })],
+		});
+		expect(alone.groups.at(0)?.monthlyText).toBe("Nothing a month yet.");
+	});
+
+	it("says what a transfers group sends and what it takes in, each way, when it goes both ways", () => {
+		const s = recurringSummary({
+			today: TODAY,
+			items: [
+				item("out", { kind: "transfer", amountCents: -4_000, schedule: monthly(5) }),
+				item("back", { kind: "transfer", amountCents: 2_500, schedule: monthly(6) }),
+			],
+		});
+		const group = s.groups.at(0);
+		expect(group?.id).toBe("transfers");
+		expect(group?.outCents).toBe(4_000);
+		expect(group?.inCents).toBe(2_500);
+		expect(group?.monthlyCents).toBe(-1_500);
+		expect(group?.monthlyText).toBe("About $40.00 a month out and $25.00 a month in.");
+		// one way only: the old words
+		const oneWay = recurringSummary({
+			today: TODAY,
+			items: [item("back", { kind: "transfer", amountCents: 2_500, schedule: monthly(6) })],
+		});
+		expect(oneWay.groups.at(0)?.monthlyText).toBe("About $25.00 a month in.");
+		expect(oneWay.groups.at(0)?.outCents).toBe(0);
 	});
 
 	it("adds a group's running items into a month, rounded per item, and leaves out one that starts later", () => {

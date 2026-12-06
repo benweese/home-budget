@@ -4,6 +4,9 @@
  * {@link RecurringSnapshot} comes in, plain words and integer cents go out. It reads the snapshot only; it never changes an item,
  * and it leaves the list's own words (`recurringPage`) as they are.
  *
+ * Only an item that is running and still has a time to come counts: one that starts later is named and left out, and one whose
+ * row says "No more times." (its last day is today or past with nothing left to fall) adds nothing.
+ *
  * A month is a twelfth of a year: an item that falls every week counts 52 times over the 12 months, every 2 weeks 26 times, a
  * monthly item 12 times, a yearly one once. Each item's share is rounded to the cent (half away from zero), and a group's total is
  * the sum of those rounded shares, so the lines a person adds up agree with the total.
@@ -42,7 +45,10 @@ export interface RecurringItemSummary {
 	readonly nextDay: IsoDate | undefined;
 	/** "Dec 20, in 2 weeks", "Dec 3, today", "No more times." for a live item with none left, and "" for an ended item. */
 	readonly nextText: string;
-	/** Its share of a month, in signed cents (money out is negative). 0 for an item that isn't running or can't fall. */
+	/**
+	 * Its share of a month, in signed cents (money out is negative). 0 for an item that isn't running, that can't fall or that has no
+	 * more times to come (its row says "No more times.", so it adds nothing to the month).
+	 */
 	readonly monthlyCents: number;
 }
 
@@ -55,9 +61,16 @@ export interface RecurringGroupSummary {
 	readonly ids: readonly string[];
 	/** "3 items" / "1 item". */
 	readonly countText: string;
-	/** The group's share of a month in signed cents: the running items only. 0 for the ended group. */
+	/** The group's share of a month in signed cents (in less out): the items running with a time to come only. 0 for the ended group. */
 	readonly monthlyCents: number;
-	/** "About $1,234.00 a month out.", "About $3,100.00 a month in.", "Nothing a month yet.", and "" for the ended group. */
+	/** What goes out in a month, as a positive number of cents: the money-out items' shares (a transfer's, when it goes out). */
+	readonly outCents: number;
+	/** What comes in in a month, in cents. A transfer group that goes both ways has both, and says so in its words. */
+	readonly inCents: number;
+	/**
+	 * "About $1,234.00 a month out.", "About $3,100.00 a month in.", "About $40.00 a month out and $25.00 a month in." (a transfers
+	 * group that goes both ways), "Nothing a month yet.", and "" for the ended group.
+	 */
 	readonly monthlyText: string;
 	/** "1 item that starts later is not counted." or "". */
 	readonly notCountedText: string;
@@ -115,7 +128,8 @@ function nextDayOf(schedule: Schedule, today: IsoDate): IsoDate | undefined {
 function roundedShare(amountCents: number, times: number, over: number): number {
 	const sign = amountCents < 0 ? -1 : 1;
 	const top = Math.abs(amountCents) * times;
-	return sign * Math.floor((2 * top + over) / (2 * over));
+	// `+ 0` turns a negative zero (a tiny negative amount that rounds away) into a plain 0.
+	return sign * Math.floor((2 * top + over) / (2 * over)) + 0;
 }
 
 /** An item's share of a month, in signed cents: a twelfth of what it comes to in a year. An item that can't fall is 0. */
@@ -133,10 +147,15 @@ function groupOf(item: RecurringRecord): Exclude<RecurringGroupId, "ended"> {
 	return item.amountCents > 0 ? "in" : "out";
 }
 
-const monthlyWords = (cents: number): string =>
-	cents === 0
-		? "Nothing a month yet."
-		: `About ${formatMoney(Math.abs(cents))} a month ${cents < 0 ? "out" : "in"}.`;
+/** The group's month in words: a group that goes both ways says each way (one net figure would hide a transfer in each direction). */
+function monthlyWords(outCents: number, inCents: number): string {
+	if (outCents > 0 && inCents > 0) {
+		return `About ${formatMoney(outCents)} a month out and ${formatMoney(inCents)} a month in.`;
+	}
+	if (outCents > 0) return `About ${formatMoney(outCents)} a month out.`;
+	if (inCents > 0) return `About ${formatMoney(inCents)} a month in.`;
+	return "Nothing a month yet.";
+}
 
 interface Placed {
 	readonly item: RecurringRecord;
@@ -163,7 +182,13 @@ export function recurringSummary(snapshot: RecurringSnapshot): RecurringSummary 
 			item,
 			group,
 			running,
-			summary: { id: item.id, group, nextDay, nextText, monthlyCents: running ? monthlyCentsOf(item) : 0 },
+			summary: {
+				id: item.id,
+				group,
+				nextDay,
+				nextText,
+				monthlyCents: running && nextDay !== undefined ? monthlyCentsOf(item) : 0,
+			},
 		};
 	});
 	const byName = (a: Placed, b: Placed): number => {
@@ -187,7 +212,10 @@ export function recurringSummary(snapshot: RecurringSnapshot): RecurringSummary 
 	const groups = RECURRING_GROUP_ORDER.flatMap((id): RecurringGroupSummary[] => {
 		const inGroup = placed.filter((p) => p.group === id).sort(id === "ended" ? byLatestEnd : bySoonest);
 		if (inGroup.length === 0) return [];
-		const monthlyCents = inGroup.reduce((sum, p) => sum + p.summary.monthlyCents, 0);
+		const shares = inGroup.map((p) => p.summary.monthlyCents);
+		const monthlyCents = shares.reduce((sum, cents) => sum + cents, 0);
+		const outCents = shares.reduce((sum, cents) => (cents < 0 ? sum - cents : sum), 0);
+		const inCents = shares.reduce((sum, cents) => (cents > 0 ? sum + cents : sum), 0);
 		const later = inGroup.filter((p) => !p.running && id !== "ended").length;
 		return [
 			{
@@ -196,7 +224,9 @@ export function recurringSummary(snapshot: RecurringSnapshot): RecurringSummary 
 				ids: inGroup.map((p) => p.item.id),
 				countText: plural(inGroup.length, "item", "items"),
 				monthlyCents,
-				monthlyText: id === "ended" ? "" : monthlyWords(monthlyCents),
+				outCents,
+				inCents,
+				monthlyText: id === "ended" ? "" : monthlyWords(outCents, inCents),
 				notCountedText:
 					later === 0
 						? ""

@@ -1,9 +1,13 @@
-import { parseIsoDate } from "@home-budget/core";
+import { parseIsoDate, type RecurringFormField } from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import { DataSourceError, type DataSource } from "../src/data/data-source.ts";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import type { MockOptions } from "../src/data/mock-options.ts";
-import { createRecurringController } from "../src/pages/recurring/recurring-controller.ts";
+import {
+	createRecurringController,
+	drawnFields,
+	type FormErrors,
+} from "../src/pages/recurring/recurring-controller.ts";
 import { RECURRING_WORDS as W } from "../src/pages/recurring/recurring-words.ts";
 
 async function ready(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -835,7 +839,8 @@ describe("Show, the groups and the buttons that vanish", () => {
 		expect(ctrl.list()?.rowCount).toBe(10);
 		ctrl.setShow("fixing");
 		expect(ctrl.list()?.rowCount).toBe(3);
-		expect(ctrl.list()?.countText).toBe("Showing 3 of 10.");
+		// Against the open items, the base of "9 items.": the ended Old gym is drawn (it has a problem) but isn't counted.
+		expect(ctrl.list()?.countText).toBe("Showing 2 of 9.");
 		expect(ctrl.page()?.problemText).toBe("3 need fixing.");
 	});
 
@@ -899,5 +904,108 @@ describe("Show, the groups and the buttons that vanish", () => {
 		await ctrl.save();
 		expect(Object.keys(ctrl.errors.value)).toEqual(["amount"]);
 		expect(ctrl.focusTarget.value.id).toBe("field:amount");
+	});
+});
+
+describe("Show after a new item and an empty table", () => {
+	it("a new item saved under Needs fixing puts Show back to All, so it can be seen, and focus goes to the status", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		ctrl.setShow("fixing");
+		ctrl.openAdd();
+		ctrl.setField("name", "Cobweb dusting");
+		ctrl.setField("amount", "45.00");
+		ctrl.setField("day", "12");
+		await ctrl.save();
+		expect(ctrl.notice.value?.kind).toBe("saved");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.page()?.rows.map((r) => r.name)).toContain("Cobweb dusting");
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("a change to an item already listed leaves Show where it was", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		ctrl.setShow("fixing");
+		ctrl.openEdit("recurring-005");
+		ctrl.setField("name", "Crypt cover");
+		await ctrl.save();
+		expect(ctrl.show.value).toBe("fixing");
+	});
+
+	it("Show goes back to All when the last item is removed, so the next one added is not hidden", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		for (const id of ids(ctrl)) await ctrl.remove(id);
+		expect(snapshotOf(ctrl).items).toHaveLength(0);
+		ctrl.setShow("fixing");
+		await ctrl.refresh();
+		expect(ctrl.show.value).toBe("all");
+	});
+});
+
+describe("the error summary counts only the fields the form draws", () => {
+	const refusing = (errors: FormErrors, first: RecurringFormField) =>
+		ready({}, (s) => ({ ...s, saveRecurring: () => Promise.resolve({ kind: "refused", errors, first }) }));
+	const fill = (ctrl: Ctrl): void => {
+		ctrl.openAdd();
+		ctrl.setField("name", "Cobweb dusting");
+		ctrl.setField("amount", "45.00");
+		ctrl.setField("day", "12");
+	};
+
+	it("a mistake on the weekday while it repeats by month is not drawn: one drawn mistake focuses its field, not a missing summary", async () => {
+		const { ctrl } = await refusing({ amount: "Server words.", weekday: "Pick a day." }, "amount");
+		fill(ctrl);
+		await ctrl.save();
+		expect(ctrl.form.value.unit).toBe("month");
+		expect(ctrl.focusTarget.value.id).toBe("field:amount");
+	});
+
+	it("two drawn mistakes still focus the summary", async () => {
+		const { ctrl } = await refusing({ amount: "Server words.", name: "More words." }, "name");
+		fill(ctrl);
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+	});
+
+	it("only mistakes on fields that aren't drawn: focus goes to the form", async () => {
+		const { ctrl } = await refusing({ weekday: "Pick a day." }, "weekday");
+		fill(ctrl);
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("form");
+	});
+
+	it("the weekday is drawn (and counts) while it repeats by week", async () => {
+		const { ctrl } = await refusing({ amount: "Server words.", weekday: "Pick a day." }, "amount");
+		fill(ctrl);
+		ctrl.setField("unit", "week");
+		ctrl.setField("weekday", "5");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+	});
+
+	it("drawnFields: weekday or day by the unit, start or effective by whether the item has begun", () => {
+		expect(drawnFields("week", false)).toEqual([
+			"name",
+			"amount",
+			"kind",
+			"paycheck",
+			"unit",
+			"every",
+			"weekday",
+			"shift",
+			"start",
+			"end",
+		]);
+		expect(drawnFields("month", true)).toEqual([
+			"name",
+			"amount",
+			"kind",
+			"paycheck",
+			"unit",
+			"every",
+			"day",
+			"shift",
+			"effective",
+			"end",
+		]);
 	});
 });

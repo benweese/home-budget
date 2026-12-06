@@ -21,6 +21,7 @@ import {
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	RECURRING_FIELD_ORDER,
 	recurringSummary,
 	type PreviewReport,
 	type RecurringEndCheck,
@@ -78,6 +79,18 @@ export interface FocusTarget {
 export interface Ending {
 	readonly id: string;
 	readonly on: string;
+}
+
+/**
+ * The form fields that are drawn: the weekday only while it repeats by week (the day of the month otherwise), and the day a new
+ * rule starts only when the item has begun (its first day otherwise). An error on any other field has no field to show it on.
+ */
+export function drawnFields(unit: string, startedEdit: boolean): readonly RecurringFormField[] {
+	return RECURRING_FIELD_ORDER.filter(
+		(field) =>
+			(field === "weekday" ? unit === "week" : field === "day" ? unit !== "week" : true) &&
+			(field === "effective" ? startedEdit : field === "start" ? !startedEdit : true),
+	);
 }
 
 const messageOf = (error: unknown, fallback: string): string =>
@@ -270,15 +283,21 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		return recurringEndCheck(snapshot, { id: item.id, basis: recurringBasis(item), on: null });
 	};
 
+	/** A table that was read: shown, and "Show" goes back to "All" when the table is empty (no choice has anything to narrow). */
+	const apply = (snapshot: RecurringSnapshot): void => {
+		batch(() => {
+			load.value = { kind: "ready", snapshot };
+			staleList.value = false;
+			if (snapshot.items.length === 0) show.value = "all";
+		});
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
 		try {
 			const snapshot = await source.recurringSnapshot();
-			batch(() => {
-				load.value = { kind: "ready", snapshot };
-				staleList.value = false;
-			});
+			apply(snapshot);
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, W.unreadable) };
 		}
@@ -287,11 +306,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	/** Reads again without hiding the page. A failure keeps what is on screen and says so by returning false. */
 	const refresh = async (): Promise<boolean> => {
 		try {
-			const snapshot = await source.recurringSnapshot();
-			batch(() => {
-				load.value = { kind: "ready", snapshot };
-				staleList.value = false;
-			});
+			apply(await source.recurringSnapshot());
 			return true;
 		} catch {
 			staleList.value = true;
@@ -353,9 +368,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		moveFocus(`field:${field}`);
 	};
 
-	/** Focus after a form was refused: with two or more mistakes the summary at the top of the form, with one the field itself. */
-	const focusMistakes = (mistakes: FormErrors, first: RecurringFormField): void => {
-		moveFocus(Object.keys(mistakes).length >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
+	/**
+	 * Focus after a form was refused: with two or more mistakes on drawn fields the summary at the top of the form, with one the
+	 * field itself. A mistake on a field the form doesn't draw (the weekday while it repeats by month) has no link and no field, so
+	 * it counts for neither.
+	 */
+	const focusMistakes = (mistakes: FormErrors): void => {
+		const drawn = drawnFields(form.value.unit, startedEdit());
+		const first = RECURRING_FIELD_ORDER.find(
+			(field) => mistakes[field] !== undefined && drawn.includes(field),
+		);
+		const count = drawn.filter((field) => mistakes[field] !== undefined).length;
+		moveFocus(first === undefined ? "form" : count >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
 	};
 
 	const closeForm = (): void => {
@@ -443,7 +467,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 				errors.value = checked.errors;
 				notice.value = undefined;
 			});
-			focusMistakes(checked.errors, checked.first);
+			focusMistakes(checked.errors);
 			return;
 		}
 		const key = `save|${JSON.stringify(checked.request)}`;
@@ -470,6 +494,8 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 								: [W.savedSame];
 				batch(() => {
 					closeForm();
+					// A new item has to be seen: under "Needs fixing" or "Ended" it would be saved and out of sight.
+					if (mode.kind === "new") show.value = "all";
 					notice.value = {
 						kind: "saved",
 						title: W.saved(checked.request.name),
@@ -482,7 +508,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 					errors.value = result.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				focusMistakes(result.errors, result.first);
+				focusMistakes(result.errors);
 			} else {
 				batch(() => {
 					closeForm();

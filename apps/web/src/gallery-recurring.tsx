@@ -144,6 +144,22 @@ const PROBLEMS: RecurringSnapshot = {
 	],
 };
 
+/** A transfers group that goes both ways: what goes out and what comes in are each said, never netted into one line. */
+const TRANSFERS_BOTH_WAYS: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		...ITEMS.slice(0, 4),
+		{
+			id: "r-10",
+			name: "Sample savings back",
+			amountCents: 25_000,
+			kind: "transfer",
+			schedule: { unit: "month", every: 1, day: 12, start: day("2026-01-12"), shift: "after" },
+			entriesAhead: 0,
+		},
+	],
+};
+
 /** Two items with one name that run at the same time: the problem offers Edit and End on the row. */
 const SAME_NAME: RecurringSnapshot = {
 	today: TODAY,
@@ -323,6 +339,7 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 	["Rows that need fixing", view(PROBLEMS)],
 	["Rows that need fixing, as a table", view(PROBLEMS, {}, "table")],
 	["Two items with one name (Edit this one, End this one)", view(SAME_NAME)],
+	["A transfers group that goes both ways", view(TRANSFERS_BOTH_WAYS)],
 	["Show: Needs fixing", view(PROBLEMS, { show: "fixing" })],
 	["Show: Needs fixing, and nothing does", view(LIST, { show: "fixing" })],
 	[

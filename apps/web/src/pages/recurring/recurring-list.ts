@@ -12,6 +12,7 @@ import type {
 	RecurringSummary,
 } from "@home-budget/core";
 import type { Show } from "./recurring-controller.ts";
+import { RECURRING_WORDS as W } from "./recurring-words.ts";
 
 /** One group that has rows to draw. */
 export interface RecurringGroupView {
@@ -26,14 +27,20 @@ export interface RecurringList {
 	readonly summary: RecurringSummary;
 	/** How many rows are drawn, all groups together. */
 	readonly rowCount: number;
-	/** "7 items." / "Showing 2 of 9." */
+	/**
+	 * "7 items." / "Showing 2 of 7." The base is the same as the whole list's: the open items (the ended ones are not in it). The
+	 * "Ended" choice counts against the ended items instead: "Showing 1 of 2 ended items."
+	 */
 	readonly countText: string;
 	/**
 	 * `rows`: draw them. `empty`: the table has no items at all. `no-match`: the search hides every row. `none-fixing`: the table
 	 * has rows and the search finds some, but none needs fixing. `none-ended`: the same for ended items.
 	 */
 	readonly kind: "rows" | "empty" | "no-match" | "none-fixing" | "none-ended";
-	/** True when a search hides some of the table's items (then "nothing needs fixing" is about the ones that match). */
+	/**
+	 * True when Find or Show only has left out some of the items the choice could show (then "nothing needs fixing" is about the ones
+	 * that match). Ended items that Show ended items hides don't count: they aren't part of the list unless asked for.
+	 */
 	readonly searching: boolean;
 }
 
@@ -44,7 +51,12 @@ export function recurringList(
 	show: Show,
 	total: number,
 ): RecurringList {
-	const searching = page.rows.length < total;
+	const open = total - page.endedCount;
+	// Find and Show only can only leave out open items (ended ones are in the page only when asked for, or when they have a problem),
+	// so a narrowed search is one that keeps fewer open rows than the table has; for "Ended", fewer ended rows than have ended.
+	const openRows = page.rows.filter((row) => row.status !== "ended").length;
+	const endedRows = page.rows.length - openRows;
+	const searching = show === "ended" ? endedRows < page.endedCount : openRows < open;
 	if (page.empty)
 		return { groups: [], summary, rowCount: 0, countText: page.countText, kind: "empty", searching };
 	if (page.noneShown)
@@ -56,11 +68,17 @@ export function recurringList(
 		const inGroup = group.ids.flatMap((id) => rows.filter((row) => row.id === id));
 		return inGroup.length === 0 ? [] : [{ group, rows: inGroup }];
 	});
+	const shown = rows.filter((row) => row.status !== "ended").length;
 	return {
 		groups,
 		summary,
 		rowCount: rows.length,
-		countText: show === "all" ? page.countText : `Showing ${String(rows.length)} of ${String(total)}.`,
+		countText:
+			show === "all"
+				? page.countText
+				: show === "ended"
+					? W.countEnded(rows.length, page.endedCount)
+					: W.countShowing(shown, open),
 		kind: rows.length > 0 ? "rows" : show === "ended" ? "none-ended" : "none-fixing",
 		searching,
 	};

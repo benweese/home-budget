@@ -32,6 +32,8 @@ export const RECURRING_WORDS = {
 	showAllMatching: "Show all that match",
 	kindFilterLabel: "Show only",
 	noneShown: "No match. No item has those words.",
+	noneShownKind: "No match. No item is of that kind.",
+	noneShownBoth: "No match. No item of that kind has those words.",
 	clearFilter: "Clear the search",
 	add: "Add an item",
 	emptyTitle: "No recurring items yet",
@@ -39,6 +41,11 @@ export const RECURRING_WORDS = {
 		"This is the list of what repeats: paychecks, bills and transfers. The forecast places each one on the days its schedule says. Add a paycheck or a bill to start.",
 	/** The table's caption for one group, which the heading above already shows. */
 	groupCaption: (heading: string): string => `${heading}, soonest first`,
+	/** The list's count while "Needs fixing" is picked: against the open items, the same base as "All". */
+	countShowing: (shown: number, of: number): string => `Showing ${String(shown)} of ${String(of)}.`,
+	/** The list's count while "Ended" is picked: against the ended items. */
+	countEnded: (shown: number, of: number): string =>
+		`Showing ${String(shown)} of ${String(of)} ended ${of === 1 ? "item" : "items"}.`,
 	groupShowing: (shown: number, of: number): string => `Showing ${String(shown)} of ${String(of)}.`,
 	nameTerm: "Name",
 	nextTerm: "Next",
@@ -48,8 +55,9 @@ export const RECURRING_WORDS = {
 	savedNow: "Saved now",
 	sameNameEdit: "Edit this one",
 	sameNameEnd: "End this one",
-	sameNameEditLabel: (name: string): string => `Edit this one: ${name}`,
-	sameNameEndLabel: (name: string): string => `End this one: ${name}`,
+	/** `detail` is what tells twins apart: the amount and the schedule. */
+	sameNameEditLabel: (name: string, detail: string): string => `Edit this one: ${name}, ${detail}`,
+	sameNameEndLabel: (name: string, detail: string): string => `End this one: ${name}, ${detail}`,
 	sameNameHint: "Change one name, or end this one.",
 	needsFixing: "Needs fixing",
 	staleTitle: "The list may be out of date",
