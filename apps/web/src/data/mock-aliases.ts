@@ -98,8 +98,9 @@ export function createMockAliases(
 	/** Applies the plan for the saved row to the entries, skipping any that changed meanwhile. */
 	const applyTo = (before: AliasRecord | undefined, row: AliasRecord, expected: number) => {
 		const plan = planFor(before, row, true, Number.MAX_SAFE_INTEGER);
-		const fresh = plan.changes.filter((c) => !changedMeanwhile.has(c.entryId));
-		const chosen = fresh.slice(0, expected);
+		// Cut to the window the question showed first, then drop what changed meanwhile (as the Worker does).
+		const window = plan.changes.slice(0, expected);
+		const chosen = window.filter((c) => !changedMeanwhile.has(c.entryId));
 		const byId = new Map(chosen.map((c) => [c.entryId, c]));
 		entries = entries.map((entry) => {
 			const change = byId.get(entry.id);
@@ -119,7 +120,7 @@ export function createMockAliases(
 			};
 		});
 		const skipped = Math.max(0, expected - chosen.length);
-		const rest = fresh.length - chosen.length;
+		const rest = plan.changes.length - window.length;
 		return {
 			applied: chosen.length,
 			skipped,

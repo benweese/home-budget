@@ -474,6 +474,51 @@
 	color: var(--hb-color-text-muted);
 	font-size: var(--hb-text-sm);
 }
+/* Putting a day's lines in order (MR-155): "Reorder lines" and its hint sit above the days; while it is on each line has a bar
+   under it: a 44px handle (a finger drags it, so the browser must not scroll: touch-action none), its place, and the two
+   buttons that do the same without dragging. The line it would land on has the brand outline; no animation. */
+.ledger-reorder {
+	display: grid;
+	justify-items: start;
+	gap: var(--hb-space-2);
+}
+.ledger-reorder .ledger-move-hint {
+	margin: 0;
+}
+.ledger-reorder-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+	padding: 0 var(--hb-space-2) var(--hb-space-2);
+}
+.ledger-grip {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--hb-target-min);
+	min-height: var(--hb-target-min);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+	color: var(--hb-color-text-muted);
+	cursor: grab;
+	touch-action: none;
+	/* A long press on a phone drags the handle, it doesn't open the browser's callout. */
+	-webkit-touch-callout: none;
+	user-select: none;
+}
+.ledger-reorder-place {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.ledger-entry--over {
+	outline: 3px solid var(--hb-color-brand);
+	outline-offset: 2px;
+}
 .ledger-entry[draggable="true"] {
 	cursor: grab;
 }
@@ -604,8 +649,13 @@
 		border-color: Highlight;
 	}
 	.ledger-day--drop,
-	.ledger-entry--held {
+	.ledger-entry--held,
+	.ledger-entry--over {
 		outline-color: Highlight;
+	}
+	.ledger-grip {
+		border-color: CanvasText;
+		color: CanvasText;
 	}
 	.ledger-tag,
 	.ledger-chip {
