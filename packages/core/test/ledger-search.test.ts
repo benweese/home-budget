@@ -3,6 +3,7 @@ import {
 	BULK_FIX_MAX,
 	BULK_REASONS,
 	bulkEnvelopeChoices,
+	bulkFixAnswer,
 	bulkFixCheck,
 	bulkFixPreview,
 	bulkFixSummary,
@@ -126,6 +127,16 @@ describe("the search form (MR-180)", () => {
 	});
 });
 
+describe("the form's length limits", () => {
+	it("takes exactly the longest words and tags, and refuses one more", () => {
+		const longest = "a".repeat(SEARCH_TEXT_MAX);
+		expect(searchFormCheck({ ...EMPTY_SEARCH_FORM, q: longest, tag: longest }).ok).toBe(true);
+		const over = searchFormCheck({ ...EMPTY_SEARCH_FORM, q: `${longest}a`, tag: `${longest}a` });
+		expect(!over.ok && over.problems.map((p) => p.field)).toEqual(["q", "tag"]);
+		expect(SEARCH_PAGE_DEFAULT).toBe(50);
+	});
+});
+
 describe("tags typed in the form", () => {
 	it("reads #tags, words, commas, an amount part and case, once each", () => {
 		expect(searchTagsOf("#bfund, #XMAS bfund #eating-out:12.50")).toEqual(["bfund", "xmas", "eatingout"]);
@@ -147,6 +158,16 @@ describe("the filter (MR-180)", () => {
 
 	it("returns everything newest first, then by id descending, with nothing asked", () => {
 		expect(ids(ledgerSearchFilter(lines, query()))).toEqual(["f", "e", "c", "b", "a", "d"]);
+	});
+
+	it("puts lines of one day in descending id order whatever order they came in", () => {
+		const same = [
+			line("a", "2026-03-05", -1, "One"),
+			line("c", "2026-03-05", -1, "Three"),
+			line("b", "2026-03-05", -1, "Two"),
+		];
+		expect(ids(ledgerSearchFilter(same, query()))).toEqual(["c", "b", "a"]);
+		expect(ids(ledgerSearchFilter([...same].reverse(), query()))).toEqual(["c", "b", "a"]);
 	});
 
 	it("matches every word against the note or the bank's merchant, in any case", () => {
@@ -353,6 +374,29 @@ describe("ledgerSearch (MR-180)", () => {
 			["unl", "Unlocked", BULK_REASONS.unlocked],
 		]);
 		expect(search().rows.find((r) => r.id === "grocer")?.stateText).toBe("Posted, locked");
+	});
+
+	it("calls a Posted line set by hand 'Posted', and gives an unlocked flag on a line that isn't Posted no meaning", () => {
+		const byHand = { ...bank("hand", "2026-11-20", -100, "By hand").entry };
+		const planned = entry("2026-12-02", -100, { id: "plan", note: "Planned one" });
+		const snap: LedgerSnapshot = {
+			...snapshotOf(),
+			ledger: { ...snapshotOf().ledger, entries: [planned, byHand] },
+			entryFacts: [
+				{ entryId: "hand", source: "typed", confirmed: false },
+				{ entryId: "plan", source: "typed", confirmed: false, unlocked: true },
+			],
+		};
+		const found = ledgerSearch(snap, [], query({}), now);
+		expect(found.rows.map((r) => [r.id, r.stateText])).toEqual([
+			["plan", "Charged"],
+			["hand", "Posted"],
+		]);
+	});
+
+	it("gives a line the server has no version for an empty one, so a press on it is skipped as stale", () => {
+		expect(ledgerSearch(snapshotOf(), [], query({}), now).rows.every((r) => r.updatedAt === "")).toBe(true);
+		expect(search().rows.find((r) => r.id === "grocer")?.updatedAt).toBe("v-grocer");
 	});
 
 	it("offers the envelope filter every visible envelope, with closed and archived said, and never her private one", () => {
@@ -584,6 +628,21 @@ describe("bulkFixCheck (MR-180)", () => {
 		).toEqual([gone("hidden"), gone("secret")]);
 	});
 
+	it("keeps a line the admin made Private Private when its envelope is fixed", () => {
+		const mine = bank("mine", "2026-11-24", -900, "My own gift");
+		const snap: LedgerSnapshot = {
+			...snapshotOf(),
+			ledger: { ...snapshotOf().ledger, entries: [...snapshotOf().ledger.entries, mine.entry] },
+			entryFacts: [...snapshotOf().entryFacts, { ...mine.facts, privateBy: "gomez" }],
+		};
+		const [outcome] = outcomes(
+			bulkFixCheck(snap, asked(["mine"], "groceries"), stamps({ mine: "v-mine" }), now),
+		);
+		expect(outcome?.kind === "fix" && outcome.write.privateBy).toBe("gomez");
+		const [open] = outcomes(bulkFixCheck(snapshotOf(), asked(["old1"], "groceries"), stamps(), now));
+		expect(open?.kind === "fix" && open.write.privateBy).toBeUndefined();
+	});
+
 	it("fixes a line named twice once", () => {
 		expect(
 			outcomes(bulkFixCheck(snapshotOf(), asked(["old1", "old1"], "groceries"), stamps(), now)),
@@ -632,6 +691,74 @@ describe("bulkFixCheck (MR-180)", () => {
 // ---------------------------------------------------------------------------------------------------------------
 // The answer
 
+describe("the answer of a press (MR-180)", () => {
+	it("lists only the lines that were skipped, with their names and why, and counts every result", () => {
+		const plan = bulkFixCheck(
+			snapshotOf(),
+			asked(["old1", "old2", "new1", "inc", "grocer"], "groceries", { old2: "changed" }),
+			stamps(),
+			now,
+		);
+		if (!plan.ok) throw new Error(plan.message);
+		const results = new Map<string, BulkLineResult>([
+			["old1", "fixed"],
+			["old2", "stale"],
+			["new1", "gone"],
+			["inc", "refused"],
+			["grocer", "same"],
+		]);
+		const answer = bulkFixAnswer({
+			batchId: "b1",
+			plan: plan.plan,
+			results,
+			nameOf: (id) => `Name of ${id}`,
+		});
+		expect(answer).toMatchObject({
+			ok: true,
+			batchId: "b1",
+			envelopeLabel: "Groceries",
+			fixed: 1,
+			same: 1,
+			stale: 1,
+			gone: 1,
+			refused: 1,
+		});
+		expect(answer.skipped).toEqual([
+			{ id: "old2", name: "Name of old2", why: "stale", message: SEARCH_WORDS.staleLine },
+			{ id: "new1", name: "(a line that is gone)", why: "gone", message: SEARCH_WORDS.notThere },
+			{ id: "inc", name: "Name of inc", why: "refused", message: BULK_REASONS.moneyIn },
+		]);
+		expect(answer.summary).toBe(
+			"1 fixed, 1 already in Groceries, 1 changed meanwhile and was skipped, 1 is gone and was skipped, 1 can't be fixed this way and was skipped.",
+		);
+	});
+
+	it("explains a line the plan fixed but the write found stale or gone (a race after the check)", () => {
+		const plan = bulkFixCheck(snapshotOf(), asked(["old1", "old2"], "groceries"), stamps(), now);
+		if (!plan.ok) throw new Error(plan.message);
+		const raced = bulkFixAnswer({
+			batchId: "b2",
+			plan: plan.plan,
+			results: new Map<string, BulkLineResult>([
+				["old1", "stale"],
+				["old2", "gone"],
+			]),
+			nameOf: (id) => id,
+		});
+		expect(raced.skipped.map((l) => [l.id, l.message])).toEqual([
+			["old1", SEARCH_WORDS.staleLine],
+			["old2", SEARCH_WORDS.notThere],
+		]);
+		const unwritten = bulkFixAnswer({
+			batchId: "b3",
+			plan: plan.plan,
+			results: new Map(),
+			nameOf: (id) => id,
+		});
+		expect(unwritten.skipped).toEqual([]);
+	});
+});
+
 describe("what a press says (MR-180)", () => {
 	const say = (results: readonly BulkLineResult[], label = "Groceries") =>
 		bulkFixSummary(tallyBulk(results), label);
@@ -647,7 +774,7 @@ describe("what a press says (MR-180)", () => {
 		});
 	});
 
-	it("says it the way Ben reads it", () => {
+	it("says it in plain words, the counts first", () => {
 		expect(say([...times(18, "fixed"), ...times(2, "stale")])).toBe(
 			"18 fixed, 2 changed meanwhile and were skipped.",
 		);
