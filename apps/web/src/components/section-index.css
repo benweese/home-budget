@@ -1,0 +1,38 @@
+/* The section index (SectionIndex): "Jump to" links above the sections on a phone, a column down the left from 56rem. Colours, sizes
+   and spacing come from the tokens; no animation; no shadow. Depth is the outline. */
+
+.hb-section-index {
+	min-width: 0;
+}
+.hb-section-index-title {
+	margin: 0 0 var(--hb-space-1);
+	font-weight: 700;
+}
+.hb-section-index ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--hb-space-3);
+}
+.hb-section-index a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	box-sizing: border-box;
+	color: var(--hb-color-brand);
+	overflow-wrap: anywhere;
+}
+@media (min-width: 56rem) {
+	/* Not sticky: a pinned column taller than a zoomed window would hide its last links. */
+	.hb-section-index ul {
+		display: grid;
+		gap: 0;
+		border-inline-start: 2px solid var(--hb-color-border);
+	}
+	.hb-section-index a {
+		padding-inline: var(--hb-space-3);
+		width: 100%;
+	}
+}

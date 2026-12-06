@@ -1,5 +1,7 @@
-/* The Settings editor (admin), the first card of the Settings page. Stacked cards at every width (never a table that forces sideways
-   scrolling); the form sits inside its row. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+/* The Settings editor (admin), the card of the Settings page: sections as native folds, each setting a summary-list row with its form
+   in place under it. A phone has a "Jump to" list above the folds; from 56rem the index is a column down the left (SectionIndex).
+   Never a table that forces sideways scrolling. Colours, sizes and spacing come from the tokens; no animation; no shadow; no inline
+   styles (the CSP). */
 
 .sv-body {
 	display: grid;
@@ -7,7 +9,7 @@
 	gap: var(--hb-space-4);
 	align-content: start;
 	width: 100%;
-	max-width: 48rem;
+	max-width: 64rem;
 }
 .sv-body > * {
 	min-width: 0;
@@ -21,22 +23,88 @@
 	align-content: start;
 }
 .sv-card > *,
-.sv-section > * {
+.sv-sections > * {
 	margin: 0;
 	min-width: 0;
 	box-sizing: border-box;
 }
-.sv-section {
+/* The index and the folds: one column on a phone (the index first), the index beside the folds from 56rem. */
+.sv-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-items: start;
+}
+.sv-layout > * {
+	min-width: 0;
+}
+.sv-sections {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	align-content: start;
 }
+@media (min-width: 56rem) {
+	.sv-layout {
+		grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+		column-gap: var(--hb-space-4);
+	}
+}
+.sv-find {
+	max-width: 40rem;
+}
+.sv-block-title {
+	margin: var(--hb-space-3) 0 0;
+	font-size: var(--hb-text-md);
+}
+.sv-slot,
+.sv-pointer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	min-width: 0;
+}
+.sv-pointer > * {
+	margin: 0;
+}
+/* The banner's links to the settings with no value: 44px targets. */
+.sv-missing-links {
+	margin: var(--hb-space-2) 0 0;
+	padding-inline-start: var(--hb-space-4);
+}
+.sv-missing-links a,
+.sv-pointer a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--hb-target-min);
+	box-sizing: border-box;
+	color: inherit;
+}
+.sv-pointer a {
+	color: var(--hb-color-brand);
+}
+/* A setting that can be turned off, in the risky section: a lighter line than a full row, with the button under it. */
+.sv-off-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	min-width: 0;
+}
+.sv-off-row > *,
+.sv-off-line {
+	margin: 0;
+	min-width: 0;
+}
+.sv-off-name {
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
 .sv-muted {
 	color: var(--hb-color-text-muted);
-}
-.sv-count {
-	font-weight: 700;
 }
 
 /* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
@@ -84,23 +152,9 @@
 .sv-row-title {
 	overflow-wrap: anywhere;
 }
+/* The summary list (the kit's) sits inside the row: a phone stacks term over value; from 40rem the term has its own column. */
 .sv-facts {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-1);
-	margin: 0;
-}
-.sv-facts > div {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
 	min-width: 0;
-}
-.sv-facts dt {
-	color: var(--hb-color-text-muted);
-}
-.sv-facts dd {
-	margin: 0;
-	overflow-wrap: anywhere;
 }
 .sv-value {
 	font-weight: 700;
@@ -175,6 +229,7 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
+	justify-items: start;
 	overflow-wrap: anywhere;
 }
 .sv-waiting-actions > span {
