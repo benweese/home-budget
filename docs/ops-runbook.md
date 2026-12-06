@@ -279,7 +279,7 @@ Discord. Nothing is sent until you set the secret, and the app, the demo and the
 codes and counts (a backup line has table, row and byte counts), and the app's own plain sentences ("The last backup is over 25 hours old."). The message also cannot
 mention anyone (`@everyone` is just text). This is on purpose: Discord is a third party, and the plan keeps personal data out
 of logs and chats. There is no household chat through it: the plan has no messaging feature (Signal or iMessage), and
-"Text <admin>" stays a link that opens your own Messages app.
+the "Text" button stays a link that opens your own Messages app.
 
 **Set it up (once, about five minutes).** Discord's menu names are from its help pages and may differ a little on your screen.
 

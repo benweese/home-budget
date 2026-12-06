@@ -17,7 +17,7 @@ anywhere, so the simplest thing that works was chosen.
   var, never in a config file, a log or an answer. It is read in two places only (the hourly trigger and the crash alert), and a
   source test says so. A value that isn't a `discord.com` webhook address is never posted to.
 - **Outbound and one-way.** Nothing in Discord can reach the app. There is no command, no reply and no household chat: the
-  plan keeps messaging out of the app (Signal or iMessage), and "Text <admin>" stays an `sms:` link.
+  plan keeps messaging out of the app (Signal or iMessage), and the "Text" button stays an `sms:` link.
 - **One message per tick.** A tick that ran something sends a single post with a line per job (so the webhook's rate
   limit, about thirty a minute, is never close); a tick that ran nothing says nothing. A crashed request is throttled to one
   alert per ten minutes per isolate.
