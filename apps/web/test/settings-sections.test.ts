@@ -61,7 +61,7 @@ describe("the sections", () => {
 		expect(keysIn("bank")).toEqual(["job_pull_hours"]);
 		expect(keysIn("jobs")).toEqual(["job_health_hour", "backup_hour", "roll_cap_days"]);
 		expect(keysIn("people")).toEqual(["admin_phone", "virtual_card_owner"]);
-		expect(keysIn("household")).toEqual(["family_lender_name", "time_zone"]);
+		expect(keysIn("household")).toEqual(["time_zone"]);
 	});
 
 	it("keep going live with the risky changes, and the bank's own wording under the words", () => {
@@ -102,7 +102,7 @@ describe("the sections", () => {
 		};
 		expect(allRows(extended).at(-1)?.key).toBe("a_new_key");
 		const household = planSections(extended).find((p) => p.id === "household");
-		expect(household?.rows.map((r) => r.key)).toEqual(["family_lender_name", "a_new_key"]);
+		expect(household?.rows.map((r) => r.key)).toEqual(["a_new_key"]);
 	});
 
 	it("list the settings in the catalog's order, not featured first", () => {

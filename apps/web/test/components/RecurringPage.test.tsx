@@ -1,12 +1,20 @@
 import { expect, test, vi } from "vitest";
-import { recurringBasis } from "@home-budget/core";
+import {
+	recurringBasis,
+	recurringBlankForm,
+	recurringPage,
+	recurringSummary,
+	type RecurringSnapshot,
+} from "@home-budget/core";
+import { recurringSnapshot } from "@home-budget/mocks";
 import { page, userEvent } from "vitest/browser";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
-import { RecurringPage } from "../../src/pages/recurring/RecurringPage.tsx";
+import { RecurringPage, RecurringView, type RecurringUi } from "../../src/pages/recurring/RecurringPage.tsx";
+import { recurringList } from "../../src/pages/recurring/recurring-list.ts";
 import { RECURRING_WORDS as W } from "../../src/pages/recurring/recurring-words.ts";
-import { mount, visibleText } from "./render.tsx";
+import { mount, spokenText, unmountAll, visibleText } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -24,11 +32,11 @@ const statusBox = (root: HTMLElement): HTMLElement => {
 	if (found === null) throw new Error("no status box");
 	return found;
 };
-const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".rci-row")];
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".hb-row")];
 const rowTitles = (root: HTMLElement): (string | undefined)[] =>
-	rows(root).map((r) => r.querySelector("h3")?.textContent);
+	rows(root).map((r) => r.querySelector("h4")?.textContent);
 const rowFor = (root: HTMLElement, name: string): HTMLElement => {
-	const found = rows(root).find((r) => r.querySelector("h3")?.textContent === name);
+	const found = rows(root).find((r) => r.querySelector("h4")?.textContent === name);
 	if (found === undefined) throw new Error(`no row for ${name}`);
 	return found;
 };
@@ -121,17 +129,47 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	await expect.element(page.getByText(W.intro)).toBeVisible();
 	expect(rows(root)).toHaveLength(7);
 	const mortgage = rowFor(root, "Mortgage set-aside");
-	for (const term of [W.amountTerm, W.kindTerm, W.repeatsTerm, W.statusTerm, W.comingTerm]) {
-		expect(mortgage.textContent, term).toContain(term);
+	// A compact row: the name, the amount and the next day, the status in words, and what it repeats as.
+	for (const words of ["Next Dec 4, tomorrow", "Running", "Fixed bill", "Every 2 weeks on Friday"]) {
+		expect(mortgage.textContent, words).toContain(words);
 	}
-	expect(mortgage.textContent).toContain("Running");
-	expect(mortgage.textContent).toContain("2");
-	expect(root.querySelector(".rci-count")?.textContent).toContain("7");
-	// The amount follows the money rule: what goes out is red with the minus (and the words still say "Money out").
-	const amount = mortgage.querySelector(".rci-facts .hb-money");
+	expect(mortgage.textContent).toContain("2 entries dated today or later are tied to it.");
+	// The amount follows the money rule: what goes out is red with the minus, and a screen reader hears "minus".
+	const amount = mortgage.querySelector(".hb-money");
 	expect(amount?.classList.contains("hb-money--out")).toBe(true);
-	expect(amount && visibleText(amount)).toMatch(/^\u2212\$/);
-	expect(mortgage.querySelector(".rci-facts dd")?.textContent).toContain("(Money out)");
+	expect(amount && visibleText(amount)).toBe("\u2212$725.00");
+	expect(amount && spokenText(amount)).toBe("minus $725.00");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7");
+	// Grouped by type, each group with its heading, count and month's share.
+	expect([...root.querySelectorAll(".rci-group-title")].map((h) => h.textContent)).toEqual([
+		"Money out",
+		"Money in",
+		"Transfers",
+	]);
+	expect([...root.querySelectorAll(".rci-group-facts")].map((p) => p.textContent)).toEqual([
+		"4 items.About $1,932.89 a month out.",
+		"2 items.About $8,166.67 a month in.",
+		"1 item.About $43.33 a month out.",
+	]);
+	// Inside a group the soonest next day comes first.
+	expect(rowTitles(root)).toEqual([
+		"Mortgage set-aside",
+		"Thing's manicure",
+		"Electric (Fester's light bulbs)",
+		"Crypt insurance",
+		"Gomez's dividends",
+		"Morticia's gallery",
+		"Pugsley's allowance",
+	]);
+	// Opening a row's form has every fact in words, as a summary list.
+	await page.getByRole("button", { name: W.editLabel("Mortgage set-aside"), exact: true }).click();
+	const saved = root.querySelector(".rci-saved");
+	for (const term of [W.amountTerm, W.kindTerm, W.repeatsTerm, W.statusTerm, W.comingTerm]) {
+		expect(saved?.textContent, term).toContain(term);
+	}
+	const savedAmount = saved?.querySelector(".hb-money");
+	expect(savedAmount?.classList.contains("hb-money--out")).toBe(true);
+	expect(saved?.textContent).toContain("(Money out)");
 	// No item says ENVELOPE: that kind is never offered.
 	expect(root.textContent).not.toMatch(/envelope placeholder/i);
 });
@@ -186,7 +224,7 @@ test("the Kind filter shows one kind, the subscriptions line totals the running 
 	await expect.element(page.getByText(/^2 subscriptions cost about/)).toBeVisible();
 	await choice(W.kindFilterLabel).selectOptions("flex");
 	await field(W.filterLabel).fill("zzzz");
-	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
 	await page.getByRole("button", { name: W.clearFilter }).click();
 	await expect.poll(() => rows(root).length).toBe(12);
 	expect(chosen(W.kindFilterLabel).value).toBe("");
@@ -228,16 +266,16 @@ test("problem rows: the count says how many need fixing, each row says why in wo
 	const { root } = await open({ recurring: "problems" });
 	await ready();
 	expect(rows(root)).toHaveLength(10);
-	expect(root.querySelector(".rci-problem-count svg[aria-hidden=true]")).not.toBeNull();
+	expect(root.querySelector(".hb-list-problem svg[aria-hidden=true]")).not.toBeNull();
 	const flagged = rows(root).filter((r) => r.querySelector(".rci-problems") !== null);
-	expect(flagged.map((r) => r.querySelector("h3")?.textContent).sort()).toEqual([
+	expect(flagged.map((r) => r.querySelector("h4")?.textContent).sort()).toEqual([
 		"Cobweb refund",
 		"Old gym",
 		"Raven feed",
 	]);
 	for (const row of flagged) {
-		expect(row.querySelector(".rci-problems svg[aria-hidden=true]")).not.toBeNull();
-		expect(row.querySelector(".rci-problems")?.textContent).toContain(W.needsFixing);
+		expect(row.querySelector(".hb-chip svg[aria-hidden=true]")).not.toBeNull();
+		expect(row.querySelector(".hb-row-chips")?.textContent).toContain(W.needsFixing);
 		for (const li of row.querySelectorAll(".rci-problems li")) {
 			expect(li.textContent).toMatch(/^[A-Z].*\.$/);
 		}
@@ -251,9 +289,15 @@ test("ended items are hidden until 'Show ended items' is ticked, and a new rule'
 	expect(rowTitles(root).filter((t) => t === "Electric (Fester's light bulbs)")).toHaveLength(1);
 	await page.getByRole("checkbox", { name: W.showEnded }).click();
 	await expect.poll(() => rows(root).length).toBe(8);
-	const ended = rows(root).filter((r) => r.classList.contains("rci-row-ended"));
-	expect(ended).toHaveLength(1);
-	expect(ended.at(0)?.textContent).toContain("Ended");
+	// Ended items are their own group, last, with no month's share.
+	const groups = [...root.querySelectorAll<HTMLElement>(".rci-group")];
+	const endedGroup = groups.at(-1);
+	expect(endedGroup?.querySelector(".rci-group-title")?.textContent).toBe("Ended");
+	expect(endedGroup?.querySelector(".rci-group-facts")?.textContent).toBe("1 item.");
+	expect(endedGroup?.querySelector("h4")?.textContent).toBe("Electric (Fester's light bulbs)");
+	expect(endedGroup?.textContent).toContain("Ended Oct 31, 2026");
+	// The day it ended is said once: in the status chip, not again on the line under the name.
+	expect((endedGroup?.textContent ?? "").split("Ended Oct 31, 2026")).toHaveLength(2);
 });
 
 test("a list with no ended items offers no 'Show ended items' box", async () => {
@@ -306,6 +350,10 @@ test("saving a blank form says what is wrong on the field itself (aria-invalid, 
 	await ready();
 	await openAdd();
 	await saveButton().click();
+	// Three mistakes: "There is a problem" at the top of the form takes focus, with a link to each field.
+	const summary = page.getByRole("group", { name: /There is a problem/ });
+	await expect.poll(() => document.activeElement).toBe(summary.element());
+	await page.getByRole("link", { name: /Enter a name/ }).click();
 	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
 	for (const label of [W.nameLabel, W.amountLabel]) {
 		const input = field(label).element();
@@ -326,6 +374,8 @@ test("saving a blank form says what is wrong on the field itself (aria-invalid, 
 	await field(W.nameLabel).fill("Cobweb dusting");
 	await expect.poll(() => field(W.nameLabel).element().getAttribute("aria-invalid")).toBeNull();
 	expect(field(W.amountLabel).element().getAttribute("aria-invalid")).toBe("true");
+	await choice(W.dayLabel).selectOptions("12");
+	// One mistake left: no summary, focus goes to the field itself.
 	await saveButton().click();
 	await expect.poll(() => document.activeElement).toBe(field(W.amountLabel).element());
 	expect(statusBox(root).textContent).toBe("");
@@ -513,7 +563,7 @@ test("a new amount on a running item ends the old row the day before and starts 
 	await expect.element(page.getByText("Saved Crypt insurance.")).toBeVisible();
 	expect(statusBox(root).textContent).toContain(W.savedChanged("Dec 9, 2026"));
 	// Both rows are listed: the old one runs through the day before, the new one starts that day.
-	const both = rows(root).filter((r) => r.querySelector("h3")?.textContent === "Crypt insurance");
+	const both = rows(root).filter((r) => r.querySelector("h4")?.textContent === "Crypt insurance");
 	expect(both.map((r) => r.textContent.includes("Runs through Dec 9, 2026"))).toContain(true);
 	expect(both.map((r) => r.textContent.includes("Starts Dec 10, 2026"))).toContain(true);
 });
@@ -950,7 +1000,7 @@ test("a phone needs no sideways scrolling, also at 200% text, with the form open
 test("words before colour: a problem, a notice and a preview each have words, and problems and notices an icon", async () => {
 	const { root } = await open({ recurring: "problems" });
 	await ready();
-	expect(root.querySelector(".rci-problem-count svg[aria-hidden=true]")).not.toBeNull();
+	expect(root.querySelector(".hb-list-problem svg[aria-hidden=true]")).not.toBeNull();
 	await openAdd();
 	await fillGood();
 	await expect.poll(() => root.querySelectorAll(".rci-preview-line").length).toBeGreaterThan(0);
@@ -971,4 +1021,502 @@ test("the data is not touched on the mock when the form is only looked at: openi
 	const after = await source.recurringSnapshot();
 	expect(after.items).toHaveLength(7);
 	expect(after.items.map((i) => i.name)).not.toContain("Cobweb dusting");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The shared list kit on this page: groups by type, the toolbar, the table from 56rem, the panel beside it
+
+const wide = async (options: MockOptions = {}) => {
+	const made = await open(options);
+	await page.viewport(1280, 900);
+	await ready();
+	await expect.poll(() => made.root.querySelector(".hb-table")).not.toBeNull();
+	return made;
+};
+const rect = (el: Element | null | undefined): DOMRect => el?.getBoundingClientRect() ?? new DOMRect();
+const showRadio = (name: string) => page.getByRole("radio", { name, exact: true });
+
+test("the toolbar is Find, then Show (All, Needs fixing, and Ended only when something has ended), then the one Add button", async () => {
+	const { root } = await open();
+	await ready();
+	const controls = [...root.querySelectorAll<HTMLElement>(".hb-toolbar input, .hb-toolbar button")].map(
+		(el) => `${el.getAttribute("type") ?? ""}:${el.getAttribute("value") ?? el.textContent}`,
+	);
+	expect(controls).toEqual(["text:", "radio:all", "radio:fixing", `button:${W.add}`]);
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	unmountAll();
+	const history = await open({ recurring: "history" });
+	await ready();
+	expect(history.root.querySelectorAll(".hb-toolbar input[type=radio]")).toHaveLength(3);
+	await expect.element(showRadio(W.showEndedChoice)).toBeVisible();
+});
+
+test("Show: Needs fixing narrows the rows, keeps the whole-table counts, and 'Show the ones that need fixing' does the same and focuses Show", async () => {
+	const { root } = await open({ recurring: "problems" });
+	await ready();
+	await page.getByRole("button", { name: W.showProblems }).click();
+	await expect.poll(() => rows(root).length).toBe(3);
+	await expect.poll(() => document.activeElement).toBe(showRadio(W.showFixing).element());
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 2 of 9.");
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("3 need fixing.");
+	// The button is gone once the rows are narrowed.
+	expect(page.getByRole("button", { name: W.showProblems }).elements()).toHaveLength(0);
+	await showRadio(W.showAll).click();
+	await expect.poll(() => rows(root).length).toBe(10);
+});
+
+test("Show: Needs fixing with nothing to fix says so and offers Show all, which focuses Show", async () => {
+	const { root } = await open();
+	await ready();
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing)).toBeVisible();
+	expect(rows(root)).toHaveLength(0);
+	await page.getByRole("button", { name: W.showAllButton }).click();
+	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => document.activeElement).toBe(showRadio(W.showAll).element());
+});
+
+test("Show: Ended lists only the ended group, with 'Show ended items' ticked for it", async () => {
+	const { root } = await open({ recurring: "history" });
+	await ready();
+	await showRadio(W.showEndedChoice).click();
+	await expect.poll(() => rows(root).length).toBe(1);
+	expect([...root.querySelectorAll(".rci-group-title")].map((h) => h.textContent)).toEqual(["Ended"]);
+	await expect.element(page.getByRole("checkbox", { name: W.showEnded })).toBeChecked();
+	await page.getByRole("checkbox", { name: W.showEnded }).click();
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+});
+
+test("a search that finds nothing says 'No match' with a Clear button that empties the search and focuses Find", async () => {
+	const { root } = await open();
+	await ready();
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	expect(rows(root)).toHaveLength(0);
+	expect(root.querySelector(".rci-group")).toBeNull();
+	await page.getByRole("button", { name: W.clearFilter }).click();
+	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("empty: says what the page is for and why it is empty, has the page's one Add button, and none while the form is open", async () => {
+	const { root } = await open({ recurring: "empty" });
+	await ready();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
+	await expect.element(page.getByText(W.emptyBody)).toBeVisible();
+	expect(root.querySelector(".hb-toolbar")).toBeNull();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
+});
+
+test("each group says its count and what it comes to in a month, whole-table, and a search narrows only the rows", async () => {
+	const { root } = await open();
+	await ready();
+	await field(W.filterLabel).fill("crypt");
+	await expect.poll(() => rows(root).length).toBe(1);
+	const facts = [...root.querySelectorAll(".rci-group-facts")].map((p) => p.textContent);
+	expect(facts).toEqual(["4 items.Showing 1 of 4.About $1,932.89 a month out."]);
+});
+
+test("from 56rem each group is a real table: a caption, column headers, the Name as each row's header; and no compact list", async () => {
+	const { root } = await wide();
+	await expect.element(page.getByRole("table", { name: W.groupCaption("Money out") })).toBeVisible();
+	expect(root.querySelector(".hb-rows")).toBeNull();
+	expect(root.querySelectorAll(".hb-table")).toHaveLength(3);
+	const headers = page
+		.getByRole("columnheader")
+		.elements()
+		.slice(0, 6)
+		.map((el) => el.textContent);
+	expect(headers).toEqual([
+		W.nameTerm,
+		W.amountTerm,
+		W.repeatsTerm,
+		W.nextTerm,
+		W.statusTerm,
+		W.actionsHeader,
+	]);
+	const insurance = page.getByRole("row", { name: /^Crypt insurance/ }).element();
+	expect(insurance.querySelector("th")?.textContent).toBe("Crypt insurance");
+	const cells = [...insurance.querySelectorAll("td")].map((td) => td.textContent.trim());
+	const amount = insurance.querySelector("td .hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount && visibleText(amount)).toBe("\u2212$98.00");
+	expect(cells.at(0)).toContain("(Money out)");
+	expect(cells.at(1)).toContain("On the last day of every month");
+	expect(cells.at(2)).toBe("Dec 31, in 4 weeks");
+	expect(cells.at(3)).toContain("Running");
+	await expect
+		.element(page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }))
+		.toBeVisible();
+	// The group heading is a level-3 heading under the list's level 2.
+	expect([...root.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+		"Money out",
+		"Money in",
+		"Transfers",
+	]);
+});
+
+test("from 56rem Edit opens the form in a panel beside the list: the table stays, focus is on the panel's heading, Cancel returns to that row's Edit", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formEditHeading });
+	await expect.element(heading).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	const panel = root.querySelector(".hb-panel");
+	expect(panel).not.toBeNull();
+	expect(rect(panel).left).toBeGreaterThan(rect(root.querySelector(".hb-table")).right - 1);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	expect(root.querySelector("[role=dialog], dialog")).toBeNull();
+	expect(typed(W.nameLabel).value).toBe("Crypt insurance");
+	// The form's "when it falls" panel sits under the form in the same panel.
+	expect(panel?.querySelector(".rci-preview")).not.toBeNull();
+	expect(page.getByRole("row", { name: /^Crypt insurance/ }).element().textContent).toContain(W.editingNow);
+	// What the row says now, as a summary list under a fold.
+	const saved = root.querySelector(".rci-saved");
+	expect(saved?.hasAttribute("open")).toBe(false);
+	await page.getByText(W.savedNow).click();
+	expect([...(saved?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent)).toEqual([
+		W.nameTerm,
+		W.amountTerm,
+		W.kindTerm,
+		W.repeatsTerm,
+		W.statusTerm,
+		W.comingTerm,
+	]);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).element());
+});
+
+test("from 56rem Add an item opens the panel with focus on its heading, and Cancel returns focus to Add", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formAddHeading });
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	await fillGood();
+	await expect.poll(() => root.querySelectorAll(".hb-panel .rci-preview-line").length).toBeGreaterThan(0);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(addButton().element());
+});
+
+test("in the panel, mistakes show 'There is a problem' with focus on it, and each link goes to its field", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	await saveButton().click();
+	await expect.poll(() => document.activeElement?.classList.contains("hb-error-summary")).toBe(true);
+	expect(root.querySelector(".hb-panel .hb-error-summary")).not.toBeNull();
+	const links = page
+		.getByRole("link")
+		.elements()
+		.filter((el) => el.closest(".hb-error-summary") !== null);
+	expect(links.length).toBeGreaterThanOrEqual(2);
+	await page.getByRole("link", { name: /Enter a name/ }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+});
+
+test("from 56rem Remove asks under its row, with focus on 'No, keep it', and the row's own Remove stays", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	const keep = page.getByRole("button", { name: W.noKeep });
+	await expect.element(keep).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(keep.element());
+	const extra = root.querySelector("tr.hb-table-extra");
+	expect(extra?.previousElementSibling?.querySelector("th")?.textContent).toBe("Crypt insurance");
+	await keep.click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).element());
+});
+
+test("the End box opens under the row on a wide screen too, and Cancel returns to that row's End", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
+	expect(root.querySelector("tr.hb-table-extra .rci-confirm")).not.toBeNull();
+	await page.getByRole("button", { name: W.endCancel }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).element());
+});
+
+test("the form follows the width: an open form moves from the panel into the page on a phone and keeps what was typed", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	await field(W.nameLabel).fill("Cobweb dusting");
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+	expect(root.querySelector(".rci-list-card > .rci-editor")).not.toBeNull();
+	expect(typed(W.nameLabel).value).toBe("Cobweb dusting");
+	expect(root.querySelector(".hb-table")).toBeNull();
+});
+
+test("a phone shows compact rows, one rendering only: no table, rows are level-4 headings under each group's level-3 heading", async () => {
+	const { root } = await open();
+	await ready();
+	expect(root.querySelector(".hb-table")).toBeNull();
+	expect(root.querySelectorAll(".hb-rows")).toHaveLength(3);
+	expect(root.querySelectorAll("h3.hb-row-title")).toHaveLength(0);
+	expect(root.querySelectorAll("h4.hb-row-title")).toHaveLength(7);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+});
+
+// A table and its panel never scroll the page sideways at the widths where the wide layout starts.
+test("the wide layout needs no sideways scrolling, with the panel open, at the widths it starts", async () => {
+	for (const width of [896, 1000, 1119, 1120, 1280]) {
+		const { root } = await open({ recurring: "problems" });
+		await page.viewport(width, 900);
+		await ready();
+		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await addButton().click();
+		await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+		expect(document.documentElement.scrollWidth, String(width)).toBeLessThanOrEqual(
+			document.documentElement.clientWidth,
+		);
+		// A table wider than its own scroll region would be clipped there without moving the page: check each one too.
+		const regions = [...root.querySelectorAll<HTMLElement>(".hb-table-wrap")];
+		expect(regions.length).toBeGreaterThan(0);
+		for (const region of regions) {
+			expect(region.scrollWidth, `${String(width)} table region`).toBeLessThanOrEqual(region.clientWidth);
+		}
+		unmountAll();
+	}
+});
+
+// The same-name problem offers Edit and End on the problem itself (never a silent merge). Drawn from the plain view, with two
+// items of one name that run at the same time.
+test("a same-name problem offers 'Edit this one' and 'End this one' for that row, which do what the row's own buttons do", async () => {
+	await page.viewport(390, 844);
+	const base = recurringSnapshot("list");
+	const original = base.items.find((i) => i.name === "Crypt insurance");
+	if (original === undefined) throw new Error("no Crypt insurance");
+	const snapshot: RecurringSnapshot = {
+		...base,
+		items: [...base.items, { ...original, id: "recurring-twin", amountCents: -9_900 }],
+	};
+	const pressed: string[] = [];
+	const pageView = recurringPage(snapshot, {});
+	const ui: RecurringUi = {
+		filter: "",
+		kind: "",
+		showEnded: false,
+		show: "all",
+		editing: undefined,
+		form: recurringBlankForm(snapshot.today),
+		errors: {},
+		startedEdit: false,
+		warnings: [],
+		plan: undefined,
+		preview: undefined,
+		saving: false,
+		ending: undefined,
+		endCheck: undefined,
+		clearCheck: undefined,
+		endingNow: undefined,
+		confirmingRemove: undefined,
+		removing: undefined,
+		notice: undefined,
+		stale: false,
+		onFilter: () => {},
+		onKind: () => {},
+		onShowEnded: () => {},
+		onShow: () => {},
+		onShowProblems: () => {},
+		onClearSearch: () => {},
+		onShowAll: () => {},
+		onGoToField: () => {},
+		onAdd: () => {},
+		onEdit: (id) => pressed.push(`edit:${id}`),
+		onField: () => {},
+		onSave: () => {},
+		onCancel: () => {},
+		onEnd: (id) => pressed.push(`end:${id}`),
+		onEndDay: () => {},
+		onConfirmEnd: () => {},
+		onClearEnd: () => {},
+		onCancelEnd: () => {},
+		onAskRemove: () => {},
+		onCancelRemove: () => {},
+		onRemove: () => {},
+		onRefresh: () => {},
+	};
+	mount(
+		<RecurringView
+			state="ready"
+			message=""
+			view={pageView}
+			list={recurringList(pageView, recurringSummary(snapshot), "all", snapshot.items.length)}
+			ui={ui}
+			focus={{ id: "status", seq: 0 }}
+			onRetry={() => {}}
+		/>,
+	);
+	await expect.element(page.getByText(W.sameNameHint).first()).toBeVisible();
+	// Twins have one name, so each button also says the amount and the schedule, and no two buttons share a name.
+	const detailOf = (id: string): string => {
+		const row = pageView.rows.find((r) => r.id === id);
+		if (row === undefined) throw new Error(`no row ${id}`);
+		return `${row.amountText}, ${row.scheduleText}`;
+	};
+	const editOf = (id: string) =>
+		page.getByRole("button", { name: W.sameNameEditLabel("Crypt insurance", detailOf(id)), exact: true });
+	const endOf = (id: string) =>
+		page.getByRole("button", { name: W.sameNameEndLabel("Crypt insurance", detailOf(id)), exact: true });
+	expect(detailOf(original.id)).not.toBe(detailOf("recurring-twin"));
+	for (const id of [original.id, "recurring-twin"]) {
+		expect(editOf(id).elements()).toHaveLength(1);
+		expect(endOf(id).elements()).toHaveLength(1);
+	}
+	await editOf("recurring-twin").click();
+	await endOf(original.id).click();
+	expect(pressed).toHaveLength(2);
+	expect(pressed).toEqual(["edit:recurring-twin", `end:${original.id}`]);
+	// A row with another kind of problem offers no such buttons.
+	unmountAll();
+	const { root } = await open({ recurring: "problems" });
+	await ready();
+	expect(root.textContent).not.toContain(W.sameNameEdit);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The review pass: counts, "nothing needs fixing", Show after Add, focus across the width, no-match words, twins, transfers
+
+test("Show: Needs fixing when ended items are hidden and nothing is searched says 'Nothing needs fixing.' and counts against the open items", async () => {
+	const { root } = await open({ recurring: "history" });
+	await ready();
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7 items.");
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing, { exact: true })).toBeVisible();
+	expect(page.getByText(W.noneFixingMatching).elements()).toHaveLength(0);
+	expect(root.querySelector(".hb-list-count")?.textContent).toContain("Showing 0 of 7.");
+	await expect.element(page.getByRole("button", { name: W.showAllButton, exact: true })).toBeVisible();
+	expect(page.getByRole("button", { name: W.showAllMatching }).elements()).toHaveLength(0);
+	// Words that leave out some open items do make it "that match".
+	await field(W.filterLabel).fill("crypt");
+	await expect.element(page.getByText(W.noneFixingMatching)).toBeVisible();
+	// Show: Ended counts against the ended items.
+	await field(W.filterLabel).fill("");
+	await showRadio(W.showEndedChoice).click();
+	await expect.element(page.getByText("Showing 1 of 1 ended item.")).toBeVisible();
+});
+
+test("a new item added under Show: Needs fixing is seen: Show goes back to All and focus goes to the status", async () => {
+	const { root } = await open();
+	await ready();
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing)).toBeVisible();
+	await openAdd();
+	await fillGood();
+	await saveButton().click();
+	await expect.poll(() => rows(root).length).toBe(8);
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	expect(rowTitles(root)).toContain("Cobweb dusting");
+	await expect.poll(() => document.activeElement).toBe(statusBox(root));
+});
+
+test("a search with the Show only kind alone says it is the kind; with words too, both", async () => {
+	await open();
+	await ready();
+	await choice(W.kindFilterLabel).selectOptions("subscription");
+	await expect.element(page.getByText(W.noneShownKind)).toBeVisible();
+	await field(W.filterLabel).fill("crypt");
+	await expect.element(page.getByText(W.noneShownBoth)).toBeVisible();
+	await choice(W.kindFilterLabel).selectOptions("");
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown, { exact: true })).toBeVisible();
+});
+
+// Crossing 56rem swaps the table and the compact rows (and the panel and the page): what had focus is rebuilt, and focus
+// goes back to the same place.
+test("crossing the width keeps focus on the row's Edit, End or Remove button", async () => {
+	for (const name of ["Edit", "End", "Remove"] as const) {
+		const label = { Edit: W.editLabel, End: W.endLabelFor, Remove: W.removeLabel }[name]("Crypt insurance");
+		const { root } = await open();
+		await ready();
+		const phoneButton = page.getByRole("button", { name: label, exact: true });
+		phoneButton.element().focus();
+		expect(document.activeElement).toBe(phoneButton.element());
+		await page.viewport(1280, 900);
+		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(page.getByRole("button", { name: label, exact: true }).element());
+		expect(root.querySelector(".hb-table")?.contains(document.activeElement)).toBe(true);
+		await page.viewport(390, 844);
+		await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(page.getByRole("button", { name: label, exact: true }).element());
+		unmountAll();
+	}
+});
+
+test("crossing the width keeps focus on 'No, keep it' and on the End box's day", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.getByRole("button", { name: W.noKeep }).click();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
+});
+
+test("crossing the width keeps focus on the same form field, and on the Save button's form, not on the page", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	field(W.amountLabel).element().focus();
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(field(W.amountLabel).element());
+	saveButton().element().focus();
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+});
+
+test("crossing the width leaves focus alone when it was nowhere on the page", async () => {
+	const { root } = await open();
+	await ready();
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	expect(document.activeElement).toBe(document.body);
+});
+
+test("a transfers group that goes both ways says what goes out and what comes in, each its own way", async () => {
+	const base = recurringSnapshot("list");
+	const allowance = base.items.find((i) => i.kind === "transfer");
+	if (allowance === undefined) throw new Error("no transfer");
+	const snapshot: RecurringSnapshot = {
+		...base,
+		items: [
+			...base.items,
+			{ ...allowance, id: "recurring-back", name: "Pocket money back", amountCents: 2_500 },
+		],
+	};
+	const { root } = await open({}, (s) => ({ ...s, recurringSnapshot: () => Promise.resolve(snapshot) }));
+	await ready();
+	const transfers = [...root.querySelectorAll<HTMLElement>(".rci-group")].find(
+		(g) => g.querySelector(".rci-group-title")?.textContent === "Transfers",
+	);
+	expect(transfers?.querySelector(".rci-group-facts")?.textContent).toBe(
+		"2 items.About $43.33 a month out and $108.33 a month in.",
+	);
 });

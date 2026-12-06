@@ -105,20 +105,25 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
  */
 export function CompactRow({
 	title,
+	level = 3,
 	facts,
 	chips,
 	children,
 	actions,
 }: {
 	title: string;
-	facts: string;
+	/** The title's heading level: 3 (the default) under the page's list heading, 4 when rows sit in groups that have their own level-3 heading. */
+	level?: 3 | 4;
+	/** Words, or words with figures in them (an amount goes through `Money`, MR-160). */
+	facts: ComponentChildren;
 	chips?: ComponentChildren;
 	children?: ComponentChildren;
 	actions?: ComponentChildren;
 }) {
+	const Title = level === 4 ? "h4" : "h3";
 	return (
 		<>
-			<h3 class="hb-row-title">{title}</h3>
+			<Title class="hb-row-title">{title}</Title>
 			<p class="hb-row-facts">{facts}</p>
 			{chips !== undefined && chips !== false && <p class="hb-row-chips">{chips}</p>}
 			{children}

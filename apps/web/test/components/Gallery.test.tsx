@@ -108,7 +108,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(45);
 	expect(count("g-cards")).toBe(35);
-	expect(count("g-recurring")).toBe(32);
+	expect(count("g-recurring")).toBe(45);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
 	expect(count("g-values")).toBe(45);
@@ -492,4 +492,35 @@ test("the dashboard states name the lender from Settings, or say family when the
 	expect(owed(16)).toBe("Owed to Uncle Fester");
 	const paidOff = states[16]?.querySelector(".dash-owed .hb-money--zero");
 	expect(paidOff && visibleText(paidOff)).toBe("$0.00");
+});
+
+test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states).toHaveLength(12);
+	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
+	expect(text(0)).toContain("Sample market");
+	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
+	expect(text(2)).toContain("$55.00 over");
+	expect(text(3)).toContain("Not counted");
+	expect(text(4)).toContain("Last week");
+	expect(text(5)).toContain("Private transaction");
+	expect(text(8)).toContain("made this envelope private");
+	expect(text(9)).toContain("That envelope isn't here");
+	expect(states.at(10)?.textContent).toContain("Loading…");
+	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
+	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
+		expect(el.textContent).toContain("−$");
+	for (const el of section?.querySelectorAll(".envc-money--in") ?? [])
+		expect(el.textContent).not.toMatch(/[-+−]/);
+	expect(section?.querySelectorAll(".envc-money--in").length).toBeGreaterThan(0);
+	// Landmarks named apart (axe landmark-unique), and no inline styles.
+	const names = [...(section?.querySelectorAll("section[aria-labelledby]") ?? [])].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+	expect(new Set(names).size).toBe(names.length);
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
 });

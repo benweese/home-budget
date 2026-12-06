@@ -188,3 +188,6 @@
 .env-form > div[data-env-focus] > .env-muted {
 	margin-top: var(--hb-space-1);
 }
+.env-charges-link {
+	margin: 0;
+}

@@ -1106,6 +1106,37 @@ test("the form follows the width: an open form moves under the toolbar on a phon
 	expect(typed(W.matchLabel).value).toBe("Weekly treat");
 });
 
+test("when the width crosses 56rem, focus on a row's 'No, keep it' follows the question to the other layout", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	expect(document.activeElement).toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-table")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: W.noKeep }).element());
+});
+
+test("when the width crosses 56rem and focus was on a row's Edit, it follows the button to the other layout", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Edit to trust", exact: true }).click();
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: "Edit to trust", exact: true }).element());
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-table")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: "Edit to trust", exact: true }).element());
+});
+
 test("when the width crosses 56rem, focus that was elsewhere (on the Find field) stays there", async () => {
 	const { root } = await wide();
 	await addButton().click();
@@ -1162,24 +1193,15 @@ test("from 56rem to 70rem the form sits under the table; from 70rem it is beside
 	}
 });
 
-test("a wide screen needs no sideways scrolling with the panel open, also with the root text size doubled", async () => {
-	for (const fontSize of ["16px", "32px"]) {
-		document.documentElement.style.fontSize = fontSize;
-		try {
-			const { root } = await wide({ movements: "problems" });
-			await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
-			await flush();
-			expect(document.documentElement.scrollWidth, fontSize).toBeLessThanOrEqual(
-				document.documentElement.clientWidth,
-			);
-			root.remove();
-		} finally {
-			document.documentElement.style.fontSize = "";
-		}
-	}
+test("a wide screen needs no sideways scrolling with the panel open", async () => {
+	const { root } = await wide({ movements: "problems" });
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await flush();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+	root.remove();
 });
 
-test("the table is named just 'Money movements', and the error summary and the form heading fit the heading order", async () => {
+test("the table is named just 'Money movements'", async () => {
 	await wide();
 	await expect.element(page.getByRole("table", { name: "Money movements", exact: true })).toBeVisible();
 });

@@ -136,6 +136,17 @@ test("a row's figures follow the money rule: what it has is green, what was spen
 	expect(left && visibleText(left)).toMatch(/ left$/);
 });
 
+test("each shown row links to its charges, named for the envelope; another person's private row has none", async () => {
+	const { root } = await open({}, (s) => s, "member");
+	await ready();
+	const fund = rowOf(root, "Uncle Fester's gift").querySelector("a");
+	expect(fund?.textContent).toBe("See the charges for Uncle Fester's gift");
+	expect(fund?.getAttribute("href")).toContain("/envelopes/fester");
+	expect(fund?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await expect.element(page.getByRole("link", { name: "See the charges for Family reunion" })).toBeVisible();
+	expect(rowOf(root, "Gomez made a private envelope").querySelector("a")).toBeNull();
+});
+
 test("each row's buttons name the envelope, so a list of buttons can be told apart", async () => {
 	await open();
 	await ready();
@@ -176,13 +187,18 @@ test("the Member sees another person's private envelope with its numbers and no 
 	expect(hidden.querySelectorAll("button")).toHaveLength(0);
 	expect(hidden.querySelector("dl")?.textContent).toContain("left");
 	expect(hidden.querySelector(".env-muted")?.textContent).toBe("Only Gomez can change a private envelope.");
-	expect(root.querySelectorAll("a")).toHaveLength(0);
+	expect(hidden.querySelector("a")).toBeNull();
+	expect(linksOutsideCharges(root)).toHaveLength(0);
 });
+
+/** Every link on the page except a row's own "See the charges" link (the page's only links). */
+const linksOutsideCharges = (root: Element) =>
+	[...root.querySelectorAll("a")].filter((a) => !a.getAttribute("href")?.startsWith("/envelopes/"));
 
 test("the page has no Back link: the menu is the way between pages", async () => {
 	const { root } = await open();
 	await ready();
-	expect(root.querySelectorAll("a")).toHaveLength(0);
+	expect(linksOutsideCharges(root)).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
