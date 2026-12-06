@@ -32,24 +32,23 @@ body {
 	padding: var(--hb-gutter);
 	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
-/* The header is a grid. Under 40rem: the app name, the Menu button and the avatar button on the first row, the demo's
-   login button full width on the second. From 40rem: the name, the Menu button, then the login and the avatar pushed to
-   the right edge. From 56rem the page links are a menu bar (SiteNav) on a row of their own under the name, the login
-   and the avatar (and after them in the page, so Tab goes the way the eye does). Tracks use minmax(0, …) so nothing
-   overlaps at 320px or at large text; the name wraps before it can push the buttons out. */
+/* The header. Under 40rem it is a wrapping row: the Menu button and the avatar button share the first row (Menu at the
+   left edge, the avatar at the right), the app mark and name come on the row under them, and the demo's login button
+   is full width on a third. The avatar's box asks only for room for the avatar (the name is a bonus that drops out by
+   a container query), so the two buttons stay on one row as long as the avatar fits beside the Menu; at the very
+   largest text sizes it doesn't, and the avatar button wraps to a row of its own instead of scrolling the page
+   sideways. `order` only draws the picture: the page order (Menu, avatar, login) is the same. From 40rem it is a grid:
+   the name, the Menu button, then the login and the avatar pushed to the right edge. From 56rem the page links are a
+   menu bar (SiteNav) on a row of their own under the name, the login and the avatar (and after them in the page, so
+   Tab goes the way the eye does). Tracks use minmax(0, ...) so nothing overlaps at 320px or at large text; the name
+   wraps before it can push the buttons out. */
 .site-header {
 	position: relative;
 	border-bottom: 1px solid var(--hb-color-divider);
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
-	grid-template-areas:
-		"title menu account"
-		"person person person";
 	align-items: center;
-	gap: var(--hb-space-2) var(--hb-space-4);
+	gap: var(--hb-space-2);
 }
 .site-header .site-brand {
-	grid-area: title;
 	display: flex;
 	align-items: center;
 	gap: var(--hb-space-2);
@@ -67,31 +66,17 @@ body {
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.site-header .site-nav {
-	grid-area: menu;
-	justify-self: end;
-}
-/* A very narrow screen, or large text on a phone (rem, so it counts the text size too): the name and the avatar on row
-   one, the Menu button on row two (its list drops under it, left-aligned), the login on row three. */
-@media (max-width: 21rem) {
-	.site-header {
-		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas:
-			"title account"
-			"menu menu"
-			"person person";
-	}
-	.site-header .site-nav {
-		justify-self: start;
-	}
-}
-.site-header .site-person {
-	grid-area: person;
-}
-/* On a phone the hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
-   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off it). */
 @media (max-width: 39.99rem) {
+	.site-header {
+		display: flex;
+		flex-wrap: wrap;
+	}
 	.site-header .site-nav {
+		order: 1;
+		flex: none;
+		/* The hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
+		   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off
+		   it). */
 		position: static;
 	}
 	.site-header .site-nav-list {
@@ -100,20 +85,57 @@ body {
 		min-width: 0;
 		max-width: none;
 	}
-}
-.site-header .site-account {
-	grid-area: account;
-	justify-self: end;
+	/* The avatar's box is the room the Menu button leaves it, so it can ask how much that is: a container (its size is
+	   the flex item's, not its content's, so the button sits at the end of it) whose drawn name drops out when there is
+	   no room for the avatar AND a name (very large text on a narrow screen). Container queries count rem from the
+	   page's own text size, which a media query doesn't. The button's written name never changes. The least it asks for
+	   is the avatar button without its name; if even that doesn't fit beside the Menu it wraps to its own row. */
+	.site-header .site-account {
+		order: 2;
+		flex: 1 1 0;
+		min-width: calc(2rem + var(--hb-space-1) + var(--hb-space-2) + 4px);
+		container-type: inline-size;
+		/* Containment makes this a stacking context: give it the panel's own level so the open panel stays above the page. */
+		z-index: 5;
+		text-align: end;
+	}
+	.site-header .site-account-panel {
+		text-align: start;
+	}
+	/* Snug on the left (a round badge in a 44px box), so the Menu button and this one still share a row at 200% text on
+	   a 320px screen. */
+	.site-header .site-account-summary {
+		padding-inline: var(--hb-space-1) var(--hb-space-2);
+	}
+	.site-header .site-brand {
+		order: 3;
+		flex: 0 0 100%;
+	}
+	.site-header .site-person {
+		order: 4;
+		flex: 0 0 100%;
+	}
 }
 @media (min-width: 40rem) {
 	.site-header {
+		display: grid;
+		column-gap: var(--hb-space-4);
 		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		grid-template-areas: "title menu . person account";
 	}
+	.site-header .site-brand {
+		grid-area: title;
+	}
 	.site-header .site-nav {
+		grid-area: menu;
 		justify-self: start;
 	}
 	.site-header .site-person {
+		grid-area: person;
+		justify-self: end;
+	}
+	.site-header .site-account {
+		grid-area: account;
 		justify-self: end;
 	}
 }
@@ -503,8 +525,8 @@ ul.gallery-row {
 	font-weight: 700;
 }
 
-/* The avatar menu: your avatar button at the right edge (with your name beside it from 40rem); the panel drops under it,
-   right-aligned, with who is signed in, then Account, Settings (admin) and Log out. */
+/* The avatar menu: your avatar and name as one button at the right edge; the panel drops under it, right-aligned,
+   with Account, Settings (admin) and Log out. */
 .site-account {
 	min-width: 0;
 	position: relative;
@@ -533,23 +555,26 @@ ul.gallery-row {
 .site-account-menu[open] > .site-account-summary {
 	border-color: var(--hb-color-brand);
 }
-/* The drawn name and the chevron come from 40rem; on a phone only the avatar is drawn. The button's name does not depend
-   on them: it is the screen-reader-only text ("<name>, account menu"). */
+/* The drawn name is always there (it wraps rather than push the Menu button out); the chevron comes from 40rem. The
+   button's name does not depend on them: it is the screen-reader-only text ("<name>, account menu"). */
 .site-account-name {
-	display: none;
+	display: inline-flex;
+	min-width: 0;
+	max-width: 12rem;
+	overflow-wrap: anywhere;
+	text-align: start;
 }
 .site-account-chevron {
 	display: none;
 }
 @media (min-width: 40rem) {
-	.site-account-name {
-		display: inline-flex;
-		min-width: 0;
-		max-width: 12rem;
-		overflow-wrap: anywhere;
-	}
 	.site-account-chevron {
 		display: inline-flex;
+	}
+}
+@container (max-width: 8.99rem) {
+	.site-account-name {
+		display: none;
 	}
 }
 .site-account-panel {
@@ -563,11 +588,6 @@ ul.gallery-row {
 	background: var(--hb-color-surface-raised);
 	border: 2px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
-}
-.site-account-panel .signed-in {
-	padding-inline: var(--hb-space-3);
-	border-bottom: 1px solid var(--hb-color-divider);
-	margin-bottom: var(--hb-space-1);
 }
 .site-account-list {
 	list-style: none;
@@ -643,23 +663,12 @@ ul.gallery-row {
 	}
 }
 
-/* Who is using the app, in the header's last grid area: the demo's login button, or the "Signed in as" line. */
+/* Who is using the app, in the header's person grid area: the demo's login button, or the "couldn't load" note. */
 .site-person {
 	min-width: 0;
 }
 .site-person-note {
 	margin: 0;
 	min-width: 0;
-	color: var(--hb-color-text-muted);
-}
-.signed-in {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--hb-space-1) var(--hb-space-2);
-	margin: 0;
-	min-height: var(--hb-target-min);
-}
-.signed-in-label {
 	color: var(--hb-color-text-muted);
 }

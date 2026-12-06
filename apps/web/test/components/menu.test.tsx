@@ -215,12 +215,13 @@ test("desktop, admin: Manage is a disclosure, not a hover menu: it opens on a pr
 	await expect.poll(() => root.querySelector(".site-menubar-group")?.hasAttribute("open")).toBe(false);
 });
 
-test("desktop, admin: the avatar menu lists Account and Settings (and no Log out on the demo), with who is signed in", async () => {
+test('desktop, admin: the avatar menu lists Account and Settings (and no Log out on the demo), and no "Signed in as" line', async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	await openAccountMenu(root);
 	const panel = root.querySelector(".site-account-panel");
-	expect(panel?.textContent).toContain("Signed in as");
+	expect(panel?.textContent).not.toContain("Signed in as");
+	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	const links = [...root.querySelectorAll('nav[aria-label="Account menu"] a')].filter(shown);
 	expect(texts(links)).toEqual(["Account", "Settings"]);
 	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/account?as=admin", "/settings?as=admin"]);

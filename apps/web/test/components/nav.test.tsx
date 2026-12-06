@@ -358,29 +358,31 @@ test("very wide screens keep the same two rows: the menu bar under the name, the
 	expect(bar.top).toBeGreaterThanOrEqual(Math.max(name.bottom, avatar.bottom) - 1);
 });
 
-test("the page order follows the picture: the hamburger comes before the login and the avatar, the menu bar after them", async () => {
+test("the page order follows the picture: on a phone the hamburger, the avatar, then the login; from 40rem the login before the avatar; the menu bar last", async () => {
 	const orderAt = async (width: number): Promise<string[]> => {
 		const root = await shell("admin", width, 900);
 		await expect.poll(() => root.querySelector(".site-account") !== null).toBe(true);
 		return [...root.querySelectorAll(".site-header > *")].map((el) => el.className.split(" ")[0] ?? "");
 	};
-	expect(await orderAt(390)).toEqual(["site-brand", "site-nav", "site-person", "site-account"]);
+	expect(await orderAt(390)).toEqual(["site-brand", "site-nav", "site-account", "site-person"]);
 	unmountAll();
 	expect(await orderAt(1280)).toEqual(["site-brand", "site-person", "site-account", "site-nav"]);
 });
 
-test("on a phone the avatar button's name is still its written name, though only the avatar is drawn", async () => {
+test("on a phone the avatar button draws the avatar and the name, and its accessible name says what it opens", async () => {
 	await shell("member", 390, 844);
 	await expect.poll(() => document.querySelector(".site-account-summary") !== null).toBe(true);
 	const summary = document.querySelector(".site-account-summary");
-	// The drawn name is not there on a phone (and is hidden from a screen reader anyway); the button's name is the
-	// screen-reader-only text, which is not display: none.
+	// The name is drawn (hidden from a screen reader so it is not read twice); the button's name is the
+	// screen-reader-only text, which holds the drawn words ("label in name").
 	const drawn = summary?.querySelector(".site-account-name");
+	expect(drawn?.textContent).toBe("Morticia");
 	expect(drawn?.getAttribute("aria-hidden")).toBe("true");
-	expect(getComputedStyle(drawn ?? document.body).display).toBe("none");
+	expect(getComputedStyle(drawn ?? document.body).display).not.toBe("none");
 	const named = summary?.querySelector(".visually-hidden");
 	expect(getComputedStyle(named ?? document.body).display).not.toBe("none");
-	expect(summary?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
+	expect(named?.textContent).toBe("Morticia, account menu");
+	expect(document.body.textContent).not.toContain("Signed in as");
 });
 
 test("the avatar menu closes on Escape, tabbing out and a press outside, and only one menu is open at a time", async () => {
@@ -448,24 +450,92 @@ test("40rem to 56rem (a tablet): the name, the Menu button, then the login and t
 	expect(Math.abs(name.top + name.height / 2 - (avatar.top + avatar.height / 2))).toBeLessThan(avatar.height);
 });
 
-test("phones: row one is the name, the Menu button and the avatar button; row two is the full-width login button", async () => {
-	const root = await shell("admin", 390, 844);
-	const header = rect(root.querySelector(".site-header"));
-	const name = rect(root.querySelector(".app-name"));
-	const menu = rect(root.querySelector(".site-nav summary"));
-	const avatar = rect(root.querySelector(".site-account-summary"));
-	const login = rect(root.querySelector(".site-person button"));
-	expect(Math.abs(name.top + name.height / 2 - (menu.top + menu.height / 2))).toBeLessThan(menu.height / 2);
-	expect(menu.right).toBeLessThanOrEqual(avatar.left);
-	expect(avatar.right).toBeGreaterThan(header.right - 40);
-	// The avatar alone (a 44px square target); the name is only in the button's accessible name.
-	expect(avatar.width).toBeGreaterThanOrEqual(44);
-	expect(login.top).toBeGreaterThanOrEqual(Math.max(name.bottom, menu.bottom, avatar.bottom) - 1);
-	// Full width: from the header's left padding to its right padding.
-	expect(login.width).toBeGreaterThan(header.width - 48);
-	expect(intersects(menu, login)).toBe(false);
-	expect(intersects(name, menu)).toBe(false);
-	expect(intersects(menu, avatar)).toBe(false);
+for (const [label, width, fontSize] of [
+	["390px", 390, ""],
+	["320px", 320, ""],
+	["320px with large text (200%)", 320, "200%"],
+] as const) {
+	test(`phones, ${label}: row one is the Menu and the avatar button, row two the mark and the name, row three the login`, async () => {
+		document.documentElement.style.fontSize = fontSize;
+		try {
+			const root = await shell("admin", width, 844);
+			const header = rect(root.querySelector(".site-header"));
+			const mark = rect(root.querySelector(".site-brand-mark"));
+			const name = rect(root.querySelector(".app-name"));
+			const menu = rect(root.querySelector(".site-nav summary"));
+			const avatar = rect(root.querySelector(".site-account-summary"));
+			const login = rect(root.querySelector(".site-person button"));
+			// Row one: the Menu at the left edge, the avatar at the right, on the same line.
+			expect(Math.abs(menu.top - avatar.top)).toBeLessThan(2);
+			expect(menu.right).toBeLessThanOrEqual(avatar.left);
+			expect(menu.left).toBeLessThan(header.left + 40);
+			expect(avatar.right).toBeGreaterThan(header.right - 40);
+			expect(avatar.right).toBeLessThanOrEqual(header.right);
+			// Row two: the mark and the name, under both buttons.
+			expect(mark.top).toBeGreaterThanOrEqual(Math.max(menu.bottom, avatar.bottom) - 1);
+			expect(name.top).toBeGreaterThanOrEqual(Math.max(menu.bottom, avatar.bottom) - 1);
+			// Row three: the demo's login, full width, under the name.
+			expect(login.top).toBeGreaterThanOrEqual(Math.max(mark.bottom, name.bottom) - 1);
+			expect(login.width).toBeGreaterThan(header.width - 48);
+			// 44px targets.
+			for (const target of [menu, avatar, login]) expect(target.height).toBeGreaterThanOrEqual(44 - 0.5);
+			expect(avatar.width).toBeGreaterThanOrEqual(44 - 0.5);
+			// The avatar button has the name beside the picture, inside its own box, unless there is no room for both
+			// (200% text at 320px): then only the avatar is drawn and the button's written name still says who.
+			const drawn = rect(root.querySelector(".site-account-name"));
+			if (fontSize === "200%") expect(drawn.width).toBe(0);
+			else {
+				expect(drawn.width).toBeGreaterThan(0);
+				expect(drawn.left).toBeGreaterThanOrEqual(avatar.left);
+				expect(drawn.right).toBeLessThanOrEqual(avatar.right);
+			}
+			for (const [i, a] of [mark, name, menu, avatar, login].entries())
+				for (const b of [mark, name, menu, avatar, login].slice(i + 1))
+					expect(intersects(a, b), `${label}: ${String(i)}`).toBe(false);
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		} finally {
+			document.documentElement.style.fontSize = "";
+		}
+	});
+}
+
+for (const width of [320, 360, 390, 430]) {
+	test(`at the largest text size (310%) the header never scrolls sideways at ${String(width)}px, and the avatar button wraps to its own row when it cannot share the Menu's`, async () => {
+		document.documentElement.style.setProperty("font-size", "310%", "important");
+		try {
+			const root = await shell("admin", width, 800);
+			const menu = rect(root.querySelector(".site-nav summary"));
+			const avatar = rect(root.querySelector(".site-account-summary"));
+			const clientWidth = document.documentElement.clientWidth;
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(clientWidth);
+			expect(avatar.left).toBeGreaterThanOrEqual(0);
+			expect(avatar.right).toBeLessThanOrEqual(clientWidth);
+			expect(intersects(menu, avatar)).toBe(false);
+			// Same row, or the avatar button on the row below: never the other way round.
+			expect(avatar.top >= menu.bottom - 1 || Math.abs(avatar.top - menu.top) < 2).toBe(true);
+		} finally {
+			document.documentElement.style.removeProperty("font-size");
+		}
+	});
+}
+
+test("on a phone Tab goes Menu, avatar, the demo login, then the page, as drawn", async () => {
+	await page.viewport(390, 844);
+	history.replaceState(null, "", "/spend?as=member");
+	navigate("/spend", { replace: true });
+	const root = mount(<App />);
+	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
+	const menu = root.querySelector(".site-nav summary");
+	const avatar = root.querySelector(".site-account-summary");
+	if (!(menu instanceof HTMLElement) || !(avatar instanceof HTMLElement)) throw new Error("buttons missing");
+	menu.focus();
+	await userEvent.tab();
+	expect(document.activeElement).toBe(avatar);
+	await userEvent.tab();
+	// Past the header: the demo login (this is the demo build) is next, drawn under the title, then the page.
+	expect(document.activeElement?.closest(".site-person")).not.toBeNull();
+	await userEvent.tab();
+	expect(document.activeElement?.closest(".site-header")).toBeNull();
 });
 
 for (const [label, width] of [
