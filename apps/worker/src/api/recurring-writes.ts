@@ -17,7 +17,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { z } from "zod";
 import type { Db } from "../db/index.ts";
-import { recurringRow, scheduleColumns } from "../db/map.ts";
+import { kindColumns, recurringRow, scheduleColumns } from "../db/map.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { ApiError } from "./errors.ts";
@@ -86,8 +86,9 @@ const requestUnseen = (requestId: string) =>
 /** The row is active and every field of it is still what core checked (`IS` so a null matches a null). */
 const rowIs = (id: string, f: RecurringFields) => {
 	const c = scheduleColumns(f.schedule);
+	const k = kindColumns(f.kind);
 	return sql`EXISTS (SELECT 1 FROM recurring WHERE id = ${id} AND archived_at IS NULL
-		AND name IS ${f.name} AND amount_cents IS ${f.amountCents} AND kind IS ${f.kind} AND paycheck IS ${f.paycheck ?? null}
+		AND name IS ${f.name} AND amount_cents IS ${f.amountCents} AND kind IS ${k.kind} AND subkind IS ${k.subkind ?? null} AND paycheck IS ${f.paycheck ?? null}
 		AND unit IS ${c.unit} AND every IS ${c.every} AND weekday IS ${c.weekday ?? null} AND day_of_month IS ${c.dayOfMonth ?? null}
 		AND last_day IS ${c.lastDay ? 1 : 0} AND start_date IS ${c.startDate} AND end_date IS ${c.endDate ?? null} AND shift IS ${c.shift})`;
 };
@@ -105,7 +106,7 @@ interface Common {
 const columnsOf = (f: RecurringFields) => ({
 	name: f.name,
 	amountCents: f.amountCents,
-	kind: f.kind,
+	...kindColumns(f.kind),
 	paycheck: f.paycheck ?? null,
 	...scheduleColumns(f.schedule),
 });
@@ -187,6 +188,7 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 	const at = clock.now.toISOString();
 	const newId = recurringIdFor(requestId);
 	const c = columnsOf(fields);
+	const subkind = kindColumns(fields.kind).subkind;
 	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		auditWhen(
 			db,
@@ -209,7 +211,7 @@ export async function persistRuleChange(db: Db, write: ChangeRuleWrite): Promise
 		// The new row, only when the old row's line was written (the columns are in the table's order).
 		db.insert(t.recurring).select(
 			sql`SELECT ${newId}, ${c.name}, ${c.amountCents}, ${c.kind}, ${c.paycheck}, ${c.unit}, ${c.every}, ${c.weekday ?? null},
-				${c.dayOfMonth ?? null}, ${c.lastDay ? 1 : 0}, ${c.startDate}, ${c.endDate ?? null}, ${c.shift}, ${at}, NULL
+				${c.dayOfMonth ?? null}, ${c.lastDay ? 1 : 0}, ${c.startDate}, ${c.endDate ?? null}, ${c.shift}, ${at}, NULL, ${subkind}
 				WHERE ${lineWritten(id, requestId, at)}`,
 		),
 		auditWhen(

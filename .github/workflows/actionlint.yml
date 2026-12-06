@@ -6,11 +6,17 @@ name: actionlint
 
 on:
   push:
+    branches: [main]
     paths: [".github/workflows/**", ".github/actionlint.yaml", ".github/docker/**"]
   pull_request:
+    branches: [main]
     paths: [".github/workflows/**", ".github/actionlint.yaml", ".github/docker/**"]
 
 permissions: {}
+
+concurrency:
+  group: actionlint-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actionlint:

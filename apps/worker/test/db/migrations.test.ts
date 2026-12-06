@@ -11,6 +11,7 @@ import {
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
+	RECURRING_SUBKINDS,
 	ROLES,
 	RUN_MODES,
 	RUN_OUTCOMES,
@@ -63,6 +64,7 @@ describe("the migrations", () => {
 		const checks: [string, string, readonly string[]][] = [
 			["people", "role", ROLES],
 			["recurring", "kind", RECURRING_KINDS],
+			["recurring", "subkind", RECURRING_SUBKINDS],
 			["recurring", "paycheck", PAYCHECK_FLAGS],
 			["recurring", "unit", SCHEDULE_UNITS],
 			["recurring", "shift", SHIFTS],

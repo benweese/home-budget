@@ -26,6 +26,8 @@ cash-flow app on Cloudflare Workers + D1 (TypeScript monorepo). Read README.md f
 - Keep PR stacks at most three deep. Squash merge rewrites each PR into a new commit, so the PR stacked on top of
   it conflicts once the one below merges. Prefer independent PRs from `main`; where a PR needs another, stack it
   and merge the lower one first, then merge `main` into the next before it is merged.
+  CI runs only on pull requests whose base is `main` (and pushes to `main`), so a stacked PR has no checks until the lower
+  one merges and GitHub retargets it: then push the merge of `main` into it, which starts them (a retarget alone doesn't).
 - Unit tests: Vitest. Worker code runs in workerd (`@cloudflare/vitest-plugin`); build-time packages in
   Node. Coverage is Istanbul (V8 isn't supported by the Workers integration). E2E lives in home-budget-e2e.
 - Claude plugins (benweese marketplace): docs, workflow, accessibility, privacy, guardrails — see README.
