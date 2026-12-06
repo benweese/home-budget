@@ -193,6 +193,40 @@ describe("pullReconcile: entries the bank doesn't show", () => {
 	});
 });
 
+describe("pullReconcile: a long record", () => {
+	const far = Array.from({ length: 40 }, (_, i) =>
+		entry(`far${String(i)}`, i % 2 === 0 ? "2026-03-10" : "2027-02-10", -1_250, "Moon Mart"),
+	);
+	const near = [
+		entry("e1", "2026-12-05", -3_500, "manicure"),
+		entry("e2", "2026-12-06", -2_000, "Moon Mart"),
+	];
+	const lines = [
+		bank("b1", -2_000, "MOON MART 123", "2026-12-06"),
+		bank("b2", -9_900, "Cobweb Cafe", "2026-12-07"),
+	];
+
+	it("gives the same answer with months of far-off entries in the record", () => {
+		const alone = run(lines, near);
+		const withFar = run(lines, [...far, ...near]);
+		expect(withFar).toEqual(alone);
+	});
+
+	it("never pairs or rolls an entry dated far from the window", () => {
+		const r = run(lines, [...far, ...near]);
+		expect(r.updates.map((u) => u.before.id)).not.toContain("far0");
+		expect(r.moves.map((m) => m.entryId).filter((id) => id.startsWith("far"))).toEqual([]);
+		expect(r.counts.extra).toBe(1);
+	});
+
+	it("keeps the roll state of an entry dated far away as it was", () => {
+		const old = entry("old", "2026-08-01", -500, "manicure", { status: "pending" });
+		const r = run(lines, [...far, ...near, old], {}, new Map([["old", { vanishedOn: d("2026-12-01") }]]));
+		expect(r.nextRollState.get("old")).toEqual({ vanishedOn: "2026-12-01" });
+		expect(r.updates.some((u) => u.before.id === "old")).toBe(false);
+	});
+});
+
 describe("pullReconcile: the day a rolled charge was spent, run after run", () => {
 	// A Charged line from Fri Dec 4 the bank hasn't shown rolls to Mon Dec 7; the next run finds it pending at the bank.
 	const friday = entry("e1", "2026-12-04", -3_500, "manicure");

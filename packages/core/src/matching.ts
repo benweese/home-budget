@@ -207,6 +207,17 @@ export function wordsMatch(match: readonly string[], text: readonly string[], tr
 	return false;
 }
 
+/** A row's Match as words, worked out once per row: the same table is searched for every line of a pull. */
+const matchWordsOf = new WeakMap<object, { readonly words: string[]; readonly length: number }>();
+function wordsOfRow(row: { readonly match: string }): { readonly words: string[]; readonly length: number } {
+	const known = matchWordsOf.get(row);
+	if (known) return known;
+	const words = matchWords(row.match);
+	const made = { words, length: words.join(" ").length };
+	matchWordsOf.set(row, made);
+	return made;
+}
+
 /** Every row whose Match occurs in the text and is as long as the longest one, in table order; none when no row fits. */
 function tiedLongest<T extends { readonly match: string }>(
 	rows: readonly T[],
@@ -217,9 +228,8 @@ function tiedLongest<T extends { readonly match: string }>(
 	let best = 0;
 	let tied: T[] = [];
 	for (const row of rows) {
-		const match = matchWords(row.match);
+		const { words: match, length } = wordsOfRow(row);
 		if (!wordsMatch(match, words, truncated)) continue;
-		const length = match.join(" ").length;
 		if (length > best) {
 			best = length;
 			tied = [row];
