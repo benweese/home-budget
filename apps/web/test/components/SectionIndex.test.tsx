@@ -17,6 +17,7 @@ test("a native nav named by its visible words, with one real link per section po
 	expect(nav?.getAttribute("aria-labelledby")).toBeTruthy();
 	expect(nav?.textContent).toContain("Jump to");
 	expect([...root.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+		"#s-short",
 		"#s-one",
 		"#s-two",
 		"#s-three",
