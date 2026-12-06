@@ -332,6 +332,7 @@ describe("saving", () => {
 			title: "Saved Hearse Rental.",
 			lines: [W.nothingEarlier],
 		});
+		expect(ctrl.restOffer.value).toBeUndefined();
 		expect(ctrl.focusTarget.value.id).toBe("status");
 		expect(ctrl.saving.value).toBe(false);
 		expect(titles(ctrl)).toContain("Hearse");
@@ -652,6 +653,7 @@ describe("also apply to earlier entries", () => {
 			lines: [W.savedAlone],
 		});
 		expect(mock.aliasEntries()).toEqual(before);
+		expect(ctrl.restOffer.value).toBeUndefined();
 		expect(titles(ctrl)).toContain("Cobweb");
 	});
 
@@ -785,7 +787,11 @@ describe("also apply to earlier entries", () => {
 	it("a Yes that is lost keeps the question and its request id for a retry; an answer from the server ends the press", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		const sent: string[] = [];
-		const failures = [new Error("lost"), new DataSourceError("Server said no.", { status: 500 })];
+		const failures = [
+			new Error("lost"),
+			new DataSourceError("Can't reach the server right now."),
+			new DataSourceError("Server said no.", { status: 500 }),
+		];
 		const ctrl = createAliasesController(
 			{
 				...good,
@@ -808,7 +814,8 @@ describe("also apply to earlier entries", () => {
 		expect(ctrl.focusTarget.value.id).toBe("status");
 		await ctrl.answerYes();
 		await ctrl.answerYes();
-		expect(sent).toEqual(["request-0001", "request-0001", "request-0002"]);
+		await ctrl.answerYes();
+		expect(sent).toEqual(["request-0001", "request-0001", "request-0001", "request-0002"]);
 		expect(ctrl.notice.value?.kind).toBe("saved");
 		expect(ctrl.ask.value).toBeUndefined();
 	});

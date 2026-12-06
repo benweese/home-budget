@@ -12,9 +12,10 @@ import { mount } from "./render.tsx";
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	await page.viewport(390, 844);
-	const source = wrap(createMockDataSource({ as: "admin", ...options }));
+	const mock = createMockDataSource({ as: "admin", ...options });
+	const source = wrap(mock);
 	const root = mount(<AliasesPage role="admin" source={source} />);
-	return { root, source };
+	return { root, source, mock };
 }
 const ready = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
@@ -965,10 +966,9 @@ test("Yes on the mock applies to the earlier entries and the answer says how man
 });
 
 test("some entries changed meanwhile: the answer says how many were skipped, as a caution with an icon", async () => {
-	const { root, source } = await open();
+	const { root, mock } = await open();
 	await ready();
 	await askCobweb();
-	const mock = source as ReturnType<typeof createMockDataSource>;
 	mock.changeAliasEntryMeanwhile("bank-0007");
 	await page.getByRole("button", { name: W.yesApply(3) }).click();
 	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();

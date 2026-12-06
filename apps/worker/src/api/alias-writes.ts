@@ -215,7 +215,7 @@ function applyStatements(
 						requestId,
 						merchant: e.merchant ?? null,
 						owner: e.owner ?? null,
-						envelopeId: e.envelopeId === undefined ? undefined : e.envelopeId,
+						envelopeId: e.envelopeId,
 					})}, NULL WHERE ${landed}`,
 			),
 		);
