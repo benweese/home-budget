@@ -5,12 +5,13 @@
  */
 
 import { z } from "zod";
-import type { AliasChoice, SampleLine } from "./aliases-page.ts";
+import type { AliasChoice } from "./aliases-page.ts";
 import { MOVEMENT_KINDS, type BankLineWords, type MovementKind } from "./matching.ts";
 import {
 	MOVEMENT_MAX_MATCH,
 	type MovementAliasWords,
 	type MovementFormField,
+	type MovementLine,
 	type MovementRecord,
 	type MovementSaveRequest,
 	type MovementsSnapshot,
@@ -45,7 +46,11 @@ const wordsSchema: z.ZodType<BankLineWords> = z.object({
 	transferWords: z.array(z.string()),
 });
 
-const lineSchema: z.ZodType<SampleLine> = z.object({ text: z.string(), amountCents: z.number().int() });
+const lineSchema: z.ZodType<MovementLine> = z.object({
+	text: z.string(),
+	note: opt(z.string()),
+	amountCents: z.number().int(),
+});
 
 export const movementsSnapshotSchema: z.ZodType<MovementsSnapshot> = z.object({
 	movements: z.array(recordSchema),

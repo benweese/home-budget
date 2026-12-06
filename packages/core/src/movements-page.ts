@@ -10,10 +10,11 @@
  */
 
 import { matchLine, matchWords, movementFor, wordsMatch, MOVEMENT_KINDS } from "./matching.ts";
-import type { AliasRow, BankLineWords, MovementKind, MovementRow } from "./matching.ts";
+import type { AliasRow, BankLineWords, MatchResult, MovementKind, MovementRow } from "./matching.ts";
 import { canonicalKey, nameProblem } from "./merchants.ts";
 import { formatMoney } from "./format.ts";
 import type { AliasChoice, SampleLine } from "./aliases-page.ts";
+import { stripNoteTags } from "./tags.ts";
 
 /** Longest Match the page takes (the Worker enforces the same). */
 export const MOVEMENT_MAX_MATCH = 80;
@@ -41,6 +42,15 @@ export interface MovementAliasWords {
 }
 
 /**
+ * A recent line as this page reads it: `text` is the note without its `#tags` (how reconcile pairs a note and reads an alias),
+ * `note` the whole note with them, when it has any. A money movement reads the whole note, so a Match typed as `#cousin` (or
+ * `cousin`) catches a note tagged `#cousin`, and never `#cousins` (MR-134).
+ */
+export interface MovementLine extends SampleLine {
+	readonly note?: string;
+}
+
+/**
  * Everything the page reads. `movements` is the active table (a removed, archived row is not in it and never matches),
  * `people` everyone an allowance may be for, `aliases` the active aliases (only to warn about shared words and to say which
  * lines an alias names today), `lines` the recent bank lines to compare.
@@ -50,7 +60,7 @@ export interface MovementsSnapshot {
 	readonly people: readonly AliasChoice[];
 	readonly aliases: readonly MovementAliasWords[];
 	readonly words: BankLineWords;
-	readonly lines: readonly SampleLine[];
+	readonly lines: readonly MovementLine[];
 }
 
 /** "Not used for money in": a movement row may leave a direction empty. */
@@ -456,14 +466,30 @@ export interface MovementCatchReport {
 
 const NOTHING_TYPED = "Type the words to see which recent lines they catch.";
 
+/**
+ * Reads a line the way reconcile reads a note: a money movement reads the whole note (its `#tags` count as words), an alias
+ * reads the text without them. Both come from core's `movementFor` / `matchLine`; nothing here decides a match.
+ */
+function readNote(
+	text: string,
+	note: string,
+	amountCents: number,
+	aliases: readonly AliasRow[],
+	rows: readonly MovementRow[],
+	words: BankLineWords,
+): MatchResult {
+	const tagged = movementFor(note, amountCents, rows);
+	return tagged ? { kind: "movement", ...tagged } : matchLine(text, amountCents, aliases, rows, words);
+}
+
 /** What a line is read as with this table: the movement, the alias's merchant, or the line's own merchant part. */
 function readAs(
 	snapshot: MovementsSnapshot,
 	rows: readonly MovementRecord[],
-	line: SampleLine,
+	line: MovementLine,
 ): { readonly text: string; readonly key: string; readonly alias: boolean } {
 	const aliases: AliasRow[] = snapshot.aliases.map((a) => ({ match: a.match, merchant: a.merchant }));
-	const read = matchLine(line.text, line.amountCents, aliases, rows, snapshot.words);
+	const read = readNote(line.text, line.note ?? line.text, line.amountCents, aliases, rows, snapshot.words);
 	if (read.kind === "movement") {
 		return {
 			text: `money movement: ${movementLabel(read.movement)}`,
@@ -494,11 +520,12 @@ export function movementCatches(snapshot: MovementsSnapshot, input: MovementForm
 	let changed = 0;
 	let named = 0;
 	for (const line of snapshot.lines) {
-		if (!wordsMatch(draftWords, matchWords(line.text), false)) continue;
+		const note = line.note ?? line.text;
+		if (!wordsMatch(draftWords, matchWords(note), false)) continue;
 		const mine = kindForLine(draft, line.amountCents);
 		let outcome: MovementCatchOutcome;
 		let outcomeText: string;
-		const found = mine === undefined ? undefined : movementFor(line.text, line.amountCents, after);
+		const found = mine === undefined ? undefined : movementFor(note, line.amountCents, after);
 		if (line.amountCents === 0) {
 			outcome = "noDirection";
 			outcomeText = "A line with no amount has no direction, so no money movement reads it.";
@@ -583,10 +610,12 @@ export function movementTryLine(snapshot: MovementsSnapshot, input: MovementTryI
 	// Only the sign matters to a money movement.
 	const cents = input.moneyIn ? 1 : -1;
 	const aliases: AliasRow[] = snapshot.aliases.map((a) => ({ match: a.match, merchant: a.merchant }));
-	const read = matchLine(text, cents, aliases, rows, snapshot.words);
+	// A pasted note may carry `#tags`: a money movement reads them as words, an alias reads the note without them.
+	const plain = stripNoteTags(text);
+	const read = readNote(plain, text, cents, aliases, rows, snapshot.words);
 	if (read.kind === "movement") {
 		const rowId = rows.find((r) => r === read.row)?.id ?? "";
-		const alsoRead = matchLine(text, cents, aliases, [], snapshot.words);
+		const alsoRead = matchLine(plain, cents, aliases, [], snapshot.words);
 		const alias =
 			alsoRead.kind === "merchant" && alsoRead.alias !== undefined ? alsoRead.alias.merchant : undefined;
 		return {

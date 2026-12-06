@@ -5,7 +5,8 @@
  * the data the page was shown.
  *
  * The aliases, the bank words and the recent lines come from the Aliases page's loader (the same rules: a line that would show
- * another person's private envelope is left out, never masked); the movement rows are read here, with their ids.
+ * another person's private envelope is left out, never masked), except that a line also carries its whole note when it has
+ * `#tags`, because a money movement reads them as words (MR-134); the movement rows are read here, with their ids.
  */
 
 import type { AliasChoice, MovementRecord, MovementsSnapshot } from "@home-budget/core";
@@ -43,7 +44,7 @@ export async function loadMovementsSnapshot(
 	viewer: Viewer,
 ): Promise<MovementsSnapshot> {
 	const [base, movements, people] = await Promise.all([
-		loadAliasesSnapshot(db, clock, viewer),
+		loadAliasesSnapshot(db, clock, viewer, true),
 		loadMovementRecords(db),
 		loadPersonChoices(db),
 	]);

@@ -4,7 +4,7 @@
  * up the way the bank words them. Every name and amount here is made up. Each call builds a fresh copy.
  */
 
-import type { AliasChoice, MovementRecord, MovementsSnapshot, SampleLine } from "@home-budget/core";
+import type { AliasChoice, MovementLine, MovementRecord, MovementsSnapshot } from "@home-budget/core";
 import { aliasSampleLines } from "./aliases.ts";
 import { aliases, bankLineWords, movementRows, people } from "./addams.ts";
 
@@ -20,7 +20,7 @@ export function movementRecords(): MovementRecord[] {
 export const movementPersonChoices = (): AliasChoice[] => people.map((p) => ({ value: p.id, label: p.name }));
 
 /** Recent lines, worded as this household's bank words them. Negative = money out. */
-export function movementSampleLines(): SampleLine[] {
+export function movementSampleLines(): MovementLine[] {
 	return [
 		...aliasSampleLines(),
 		{ text: "Online transfer from trust", amountCents: 15_000 },
@@ -28,6 +28,10 @@ export function movementSampleLines(): SampleLine[] {
 		{ text: "Overdraft protection transfer", amountCents: 5_000 },
 		{ text: "Fester loan payback", amountCents: -2_500 },
 		{ text: "Coffin Cash weekly", amountCents: -1_000 },
+		// Notes with a tag: `text` is the note without it, `note` the whole note (a Match typed as `#cousin` reads the tag).
+		{ text: "Venmo birthday gift", note: "Venmo birthday gift #cousin", amountCents: -2_000 },
+		{ text: "Venmo pizza night", note: "Venmo pizza night #cousins", amountCents: -1_500 },
+		{ text: "Venmo gift returned", note: "Venmo gift returned #cousin", amountCents: 2_000 },
 	];
 }
 
