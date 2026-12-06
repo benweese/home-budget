@@ -1018,7 +1018,7 @@ describe("envelope reserve day: the week's Friday", () => {
 		expect(reserves(bridge).at(0)).toEqual(["2026-11-27", "old", -10_000]);
 	});
 
-	it("leaves custom and fund envelopes where they were: their start day, or today when it has passed", () => {
+	it("leaves a custom envelope where it was (its start day, or today when it has passed); a fund holds back only what was put in", () => {
 		const fund: Envelope = weekly("fund", 0, {
 			kind: "fund",
 			builtIn: false,
@@ -1029,10 +1029,7 @@ describe("envelope reserve day: the week's Friday", () => {
 			cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 40_000 },
 		});
 		const f = buildForecast(input({ envelopes: [fund, running] }));
-		expect(reserves(f)).toEqual([
-			["2026-12-03", "run", -40_000],
-			["2026-12-09", "fund", -25_000],
-		]);
+		expect(reserves(f)).toEqual([["2026-12-03", "run", -40_000]]);
 	});
 });
 

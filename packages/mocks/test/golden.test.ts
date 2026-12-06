@@ -8,6 +8,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	ARCHIVED_WORDS,
+	envelopeFormCheck,
+	fundMoneyCheck,
+	fundSentence,
+	fundSettlement,
+	fundTally,
+	isArchived,
+	reopenableThrough,
+	type EnvelopeEntry,
+	envelopesPage,
+	reopenCheck,
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
@@ -118,6 +129,7 @@ import {
 	tagVocabulary,
 	tightSnapshot,
 	withDashboardFacts,
+	envelopesSnapshot,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -1602,4 +1614,236 @@ describe("money rules guard", () => {
 	});
 
 	for (const [id, why] of Object.entries(NOT_COVERED)) it.todo(`${id}: ${why}`);
+});
+
+describe("the Envelopes page (MR-130 to MR-133)", () => {
+	rule("MR-130", "the list splits open, closed and weekly, and words each envelope", () => {
+		const page = envelopesPage(envelopesSnapshot("gomez"));
+		expect(page.countText).toBe("3 open envelopes, 1 closed.");
+		expect(page.open.map((r) => r.title)).toEqual([
+			"Uncle Fester's gift",
+			"Family reunion",
+			"Gomez's train set",
+		]);
+		// Halloween closed on Nov 2 and its closing week is over (MR-136): it is archived, so the page leaves it out.
+		expect(page.closed.map((r) => [r.title, r.status])).toEqual([
+			[
+				"Science fair",
+				"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
+			],
+		]);
+		expect(page.weekly.map((r) => r.title)).toEqual(["Groceries", "Shopping", "Eating out"]);
+		const reunion = page.open.find((r) => r.title === "Family reunion");
+		expect(reunion?.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
+			"Dates: Dec 1, 2026 to Jan 3, 2027",
+			"Total: $600.00",
+			"Spent: $145.50",
+			"Left: $454.50 left",
+			"Tag: #reunion",
+			"Made by: Gomez",
+		]);
+		expect(page.open.find((r) => r.title === "Uncle Fester's gift")?.chips).toEqual(["Fund"]);
+	});
+
+	rule("MR-131", "the form checks each field, and a good one is the request to send", () => {
+		const snapshot = envelopesSnapshot("gomez");
+		const facts = { today: snapshot.today, taken: snapshot.taken };
+		const input = {
+			name: "Pumpkin patch",
+			tag: "pumpkin",
+			kind: "budget",
+			start: "2026-12-10",
+			end: "2026-12-20",
+			amountText: "75",
+			private: false,
+		};
+		expect(envelopeFormCheck(facts, input)).toMatchObject({
+			ok: true,
+			request: { tag: "pumpkin", cents: 7_500, start: "2026-12-10", end: "2026-12-20" },
+		});
+		// The reunion's tag is in use, and "none" is a word a note already uses.
+		expect(envelopeFormCheck(facts, { ...input, tag: "Reunion" })).toMatchObject({
+			ok: false,
+			errors: { tag: '"Family reunion" already uses that tag. Pick another.' },
+		});
+		expect(
+			envelopeFormCheck(facts, { ...input, tag: "none", end: "2026-12-09", amountText: "0" }),
+		).toMatchObject({
+			ok: false,
+			first: "tag",
+			errors: {
+				tag: "A note already gives that word a meaning. Pick another.",
+				end: "The last day can't be before the first day.",
+				amount: "Enter a total more than $0.",
+			},
+		});
+	});
+
+	rule("MR-132", "another person's private envelope shows only its amount, spent and left", () => {
+		const morticia = envelopesPage(envelopesSnapshot("morticia"));
+		const hidden = morticia.open.find((r) => r.hidden);
+		expect(hidden).toMatchObject({
+			title: "Gomez made a private envelope",
+			chips: ["Private"],
+			canEdit: false,
+			reason: "Only Gomez can change a private envelope.",
+		});
+		expect(hidden?.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
+			"Total: $400.00",
+			"Spent: $129.00",
+			"Left: $271.00 left",
+		]);
+		expect(JSON.stringify(envelopesSnapshot("morticia"))).not.toMatch(/train/i);
+		// Its maker reads it by name and may change it.
+		const gomez = envelopesPage(envelopesSnapshot("gomez")).open.find((r) => r.title === "Gomez's train set");
+		expect(gomez).toMatchObject({ canEdit: true, canClose: true, chips: ["Private"] });
+		// Only the maker changes whether it is private.
+		const current = envelopesSnapshot("morticia").envelopes.find((e) => e.id === "reunion");
+		const snap = envelopesSnapshot("morticia");
+		expect(
+			envelopeFormCheck(
+				{ today: snap.today, taken: snap.taken, ...(current === undefined ? {} : { current }) },
+				{
+					id: "reunion",
+					name: "Family reunion",
+					tag: "reunion",
+					kind: "budget",
+					start: "2026-12-01",
+					end: "2027-01-03",
+					amountText: "600",
+					private: true,
+				},
+			),
+		).toMatchObject({ ok: false, first: "private" });
+	});
+
+	rule("MR-133", "an envelope is closed by hand, and reopened only while something is left", () => {
+		const page = envelopesPage(envelopesSnapshot("gomez"));
+		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "science");
+		if (halloween === undefined) throw new Error("no science fair envelope");
+		// The science fair closed with its whole total unspent: $120.00 went back to cash flow, and it can be reopened.
+		expect(reopenCheck(halloween, demoToday)).toEqual({ ok: true });
+		expect(page.closed.at(0)).toMatchObject({ canReopen: true, canClose: false });
+		// Nothing left: it can't reopen until the total is raised.
+		expect(reopenCheck({ ...halloween, spentCents: 12_000, leftCents: 0 }, demoToday)).toEqual({
+			ok: false,
+			message: "It has nothing left. Raise the total first, then reopen it.",
+		});
+		// Open with nothing left: used up, it closes by itself.
+		const used = envelopesPage({
+			...envelopesSnapshot("gomez"),
+			envelopes: [{ ...halloween, closedOn: null, leftCents: 0 }],
+		});
+		expect(used.open.at(0)?.status).toBe("Used up. It closes by itself.");
+	});
+});
+
+describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
+	const fester = envelope("fester");
+	const spend = (cents: number, date: string): EnvelopeEntry => ({
+		date: d(date),
+		amountCents: -cents,
+		parts: [{ envelopeId: "fester", cents }],
+	});
+	const summaryWith = (extra: readonly EnvelopeEntry[]) => {
+		const summary = envelopeSummary(
+			fester,
+			fester.cadence.kind === "custom" ? fester.cadence.start : demoToday,
+			d("2026-12-10"),
+			[...entries, ...extra],
+			moves,
+			envelopes,
+		);
+		if (summary?.fund === undefined) throw new Error("no fund figures");
+		return summary;
+	};
+
+	rule(
+		"MR-135",
+		"a fund's tally is money in, less spent, less given back; a pull from savings changes nothing",
+		() => {
+			// The demo's fund holds Uncle Fester's $250.00 deposit and nothing else.
+			const demo = envelopesPage(envelopesSnapshot("gomez")).open.find(
+				(r) => r.title === "Uncle Fester's gift",
+			);
+			expect(demo?.facts.map((f) => `${f.term}: ${f.text}`)).toContain("Put in: $250.00");
+			// $64.00 spent on a gift, $50.00 checked back: $250.00 - $64.00 - $50.00 = $136.00 left.
+			const back: EnvelopeEntry = { ...spend(5_000, "2026-12-09"), fundReturn: true };
+			const figures = summaryWith([spend(6_400, "2026-12-08"), back]).fund;
+			expect(figures).toEqual({ putIn: 25_000, spent: 6_400, returned: 5_000 });
+			expect(figures === undefined ? 0 : fundTally(figures).tally).toBe(13_600);
+			expect(figures === undefined ? "" : fundSentence(figures)).toBe(
+				"$250.00 in, $64.00 spent, $50.00 given back: $136.00 left.",
+			);
+			// A reimbursement pull from savings is a money movement with no envelope: it is internal and the tally stays.
+			const pull: EnvelopeEntry = { date: d("2026-12-09"), amountCents: 6_400, parts: [] };
+			expect(summaryWith([spend(6_400, "2026-12-08"), back, pull]).fund).toEqual(figures);
+			// A refund of something the fund paid for is money in again.
+			const refund: EnvelopeEntry = {
+				date: d("2026-12-09"),
+				amountCents: 2_000,
+				parts: [{ envelopeId: "fester", cents: 2_000 }],
+			};
+			expect(summaryWith([spend(6_400, "2026-12-08"), refund]).fund).toEqual({
+				putIn: 27_000,
+				spent: 6_400,
+				returned: 0,
+			});
+			// A fund never closes by itself, even at nothing left.
+			const used = summaryWith([spend(25_000, "2026-12-08")]);
+			expect(used.left).toBe(0);
+			expect(shouldAutoClose(fester, used)).toBe(false);
+			// Once the fund is over: what is left goes back to the giver, or more is asked for.
+			expect(fundSettlement({ putIn: 25_000, spent: 6_400, returned: 5_000 }, true).text).toBe(
+				"Check back $136.00.",
+			);
+			expect(fundSettlement({ putIn: 25_000, spent: 26_000, returned: 0 }, true).text).toBe(
+				"Ask for $10.00 more.",
+			);
+			expect(fundSettlement({ putIn: 25_000, spent: 6_400, returned: 5_000 }, false).text).toBe("");
+			// The two forms: a check back can't be more than the fund holds, and no day comes before the fund's first day.
+			const facts = { today: d("2026-12-10"), start: d("2026-10-30"), tallyCents: 13_600 };
+			expect(
+				fundMoneyCheck("return", facts, { amountText: "136.01", day: "2026-12-10", note: "" }),
+			).toMatchObject({
+				ok: false,
+				errors: { amount: "The fund holds only $136.00. Give back that much or less." },
+			});
+			expect(
+				fundMoneyCheck("return", facts, { amountText: "136", day: "2026-12-10", note: "" }),
+			).toMatchObject({
+				ok: true,
+				request: { kind: "return", cents: 13_600 },
+			});
+			expect(
+				fundMoneyCheck("deposit", facts, { amountText: "20", day: "2026-10-29", note: "" }),
+			).toMatchObject({
+				ok: false,
+				errors: { day: "Pick Oct 30, 2026 or later: that is the fund's first day." },
+			});
+			// The cards show the same tally: "left" is the tally, "of" is what was put in.
+			const card = ledgerView(ledgerSnapshot("gomez"), demoNow).envelopes.more.find(
+				(c) => c.name === "Uncle Fester's gift",
+			);
+			expect(card).toMatchObject({ big: "$250.00 left", small: "of $250.00" });
+		},
+	);
+
+	rule("MR-136", "a closed envelope is archived once its closing week (Tue to Mon) has passed", () => {
+		// Closed Wed Dec 2: reopenable through Mon Dec 7, archived from Tue Dec 8.
+		expect(reopenableThrough(d("2026-12-02"))).toBe("2026-12-07");
+		expect(isArchived({ closedOn: d("2026-12-02"), builtIn: false }, d("2026-12-07"))).toBe(false);
+		expect(isArchived({ closedOn: d("2026-12-02"), builtIn: false }, d("2026-12-08"))).toBe(true);
+		// The weekly envelopes are never closed, so never archived.
+		expect(isArchived({ closedOn: d("2026-01-06"), builtIn: true }, d("2027-01-01"))).toBe(false);
+		// In the demo: Halloween (closed Nov 2) is archived and in no list; the science fair (closed Dec 1) is still in its week.
+		const page = envelopesPage(envelopesSnapshot("gomez"));
+		expect(page.closed.map((r) => r.title)).toEqual(["Science fair"]);
+		const halloween = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "halloween");
+		expect(halloween).toBeUndefined();
+		const science = envelopesSnapshot("gomez").envelopes.find((e) => e.id === "science");
+		if (science === undefined) throw new Error("no science fair envelope");
+		expect(reopenCheck(science, demoToday)).toEqual({ ok: true });
+		expect(reopenCheck(science, d("2026-12-08"))).toEqual({ ok: false, message: ARCHIVED_WORDS });
+	});
 });
