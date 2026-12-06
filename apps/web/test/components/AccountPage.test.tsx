@@ -169,5 +169,5 @@ test("an avatar menu with no name but a Log out address still shows (the session
 	expect([...root.querySelectorAll("nav a")].map((a) => a.textContent)).toEqual(["Log out"]);
 	// A plain "Account" button, no avatar, and no "Signed in as" line to name someone it can't.
 	expect(root.querySelector("summary")?.textContent).toBe("Account");
-	expect(root.querySelector(".signed-in")).toBeNull();
+	expect(root.textContent).not.toContain("Signed in as");
 });

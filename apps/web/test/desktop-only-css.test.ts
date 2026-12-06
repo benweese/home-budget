@@ -44,11 +44,12 @@ function bodies(source: string, selector: string): string {
 }
 
 describe("the header grid and the Menu", () => {
-	it("is a grid with two rows under 40rem (name, Menu and avatar, then the login) and one row from 40rem", () => {
+	it("is a grid with three rows under 40rem (Menu and avatar, then the name, then the login) and one row from 40rem", () => {
 		const header = bodies(css, ".site-header");
 		expect(header).toContain("display: grid");
-		expect(header).toContain('"title menu account"');
-		expect(header).toContain('"person person person"');
+		expect(header).toContain('"menu account"');
+		expect(header).toContain('"title title"');
+		expect(header).toContain('"person person"');
 		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-header")));
 		expect(body(wide, ".site-header")).toContain('"title menu . person account"');
 		expect(body(wide, ".site-header .site-person")).toContain("justify-self: end");
@@ -61,11 +62,10 @@ describe("the header grid and the Menu", () => {
 		expect(body(bar, ".site-header .site-nav")).toContain("justify-self: stretch");
 	});
 
-	it("drops the Menu to its own row on a very narrow screen or at large text (in rem)", () => {
-		const narrow = css.slice(css.indexOf("@media (max-width: 21rem)", css.indexOf(".site-header")));
-		expect(body(narrow, ".site-header")).toContain('"title account"');
-		expect(body(narrow, ".site-header")).toContain('"menu menu"');
-		expect(body(narrow, ".site-header .site-nav")).toContain("justify-self: start");
+	it("needs no narrow-screen rule of its own: the Menu and the avatar share a row at every phone width", () => {
+		expect(css).not.toContain("@media (max-width: 21rem)");
+		expect(body(css, ".site-header .site-nav")).toContain("justify-self: start");
+		expect(body(css, ".site-header .site-account")).toContain("justify-self: end");
 	});
 
 	it("keeps every header track shrinkable, so nothing overlaps at 320px or at large text", () => {
@@ -91,10 +91,22 @@ describe("the header grid and the Menu", () => {
 		expect(panel).toContain("calc(100vw - 2rem)");
 	});
 
-	it("draws the avatar button's name only from 40rem; the button's own name is screen-reader-only text, never display: none", () => {
-		expect(body(css, ".site-account-name")).toContain("display: none");
-		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-account-name")));
-		expect(body(wide, ".site-account-name")).toContain("display: inline-flex");
+	it("draws the avatar button's name at every width, dropping it only when the avatar's own box has no room (a container query, so large text counts); the chevron is from 40rem", () => {
+		expect(bodies(css, ".site-account-name")).toContain("display: inline-flex");
+		const phone = css.slice(
+			css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header .site-account {")),
+		);
+		expect(body(phone, ".site-header .site-account")).toContain("container-type: inline-size");
+		// A container is a stacking context, so it carries the open panel's z-index, or page content paints over the panel.
+		expect(body(phone, ".site-header .site-account")).toContain("z-index: 5");
+		const room = css.slice(css.indexOf("@container (max-width: 8.99rem)"));
+		expect(bodies(room, ".site-account-name")).toContain("display: none");
+		// After the rule it overrides, or the name would never drop out.
+		expect(css.indexOf("@container (max-width: 8.99rem)")).toBeGreaterThan(
+			css.indexOf(".site-account-name {"),
+		);
+		expect(body(css, ".site-account-chevron")).toContain("display: none");
+		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-account-chevron")));
 		expect(body(wide, ".site-account-chevron")).toContain("display: inline-flex");
 		expect(body(css, ".site-account-summary")).toContain("min-height: var(--hb-target-min)");
 		expect(body(css, ".site-account-summary")).toContain("min-width: var(--hb-target-min)");

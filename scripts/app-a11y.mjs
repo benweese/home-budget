@@ -504,7 +504,7 @@ interactions.push(
 			await openAvatarMenu(p);
 			await accountLink(p, "Account").waitFor();
 			await accountLink(p, "Settings").waitFor();
-			await p.getByText("Signed in as").first().waitFor();
+			await p.getByRole("button", { name: /, account menu$/ }).waitFor();
 		}),
 	},
 	{
