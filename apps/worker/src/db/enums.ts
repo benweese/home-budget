@@ -42,6 +42,14 @@ export type Role = (typeof ROLES)[number];
 export const RECURRING_KINDS = ["fixed", "variable bill", "flex", "transfer", "income"] as const;
 export type RecurringKind = (typeof RECURRING_KINDS)[number];
 
+/**
+ * What the Recurring page's Subscription and Other kinds are stored as. The `kind` column's CHECK can't take a new value without
+ * rebuilding the table (migrations never drop one), so each of the two sits on the stored kind that behaves the same and
+ * `subkind` names it: a subscription is a fixed bill, an Other item is a transfer (it may go either way). Null = just the kind.
+ */
+export const RECURRING_SUBKINDS = ["subscription", "other"] as const;
+export type RecurringSubkind = (typeof RECURRING_SUBKINDS)[number];
+
 /** Paycheck flag on a recurring item; a mortgage paycheck also moves the lock window. */
 export const PAYCHECK_FLAGS = ["paycheck", "mortgage paycheck"] as const;
 export type PaycheckFlag = (typeof PAYCHECK_FLAGS)[number];
