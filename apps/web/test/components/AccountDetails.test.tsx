@@ -377,7 +377,7 @@ test("no animation or transition runs in the sections", async () => {
 	}
 });
 
-test("the Account route shows the new name in 'Signed in as' and the header right after a save, without a reload", async () => {
+test("the Account route shows the new name in the name card and the header right after a save, without a reload", async () => {
 	history.replaceState(null, "", "/account?as=member&t=header");
 	navigate("/account", { replace: false });
 	history.replaceState(null, "", "/account?as=member&t=header");
