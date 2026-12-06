@@ -299,6 +299,12 @@ describe("ledgerSearch (MR-180)", () => {
 		expect(mine.rows.map((r) => r.id)).toContain("secret");
 	});
 
+	it("leaves out a line the server says is hidden, whatever it says", () => {
+		const hide = extras.map((e) => (e.id === "old1" ? { ...e, hidden: true as const } : e));
+		const answer = ledgerSearch(snapshotOf(), hide, query({ tag: "xmas" }), now);
+		expect(answer.rows.map((r) => r.id)).toEqual(["new1"]);
+	});
+
 	it("names each line's envelope: none, one, several, and one it no longer knows", () => {
 		const all = search().rows;
 		const label = (id: string) => all.find((r) => r.id === id)?.envelopeLabel;
@@ -571,15 +577,11 @@ describe("bulkFixCheck (MR-180)", () => {
 		]);
 	});
 
-	it("never plans another person's Private line", () => {
-		expect(outcomes(bulkFixCheck(snapshotOf(), asked(["hidden"], "groceries"), stamps(), now))).toEqual([
-			{
-				kind: "skip",
-				id: "hidden",
-				why: "refused",
-				message: "That transaction isn't there any more. Reload the page.",
-			},
-		]);
+	it("never plans another person's Private line or one in her private envelope: they are not there", () => {
+		const gone = (id: string) => ({ kind: "skip", id, why: "gone", message: SEARCH_WORDS.notThere });
+		expect(
+			outcomes(bulkFixCheck(snapshotOf(), asked(["hidden", "secret"], "groceries"), stamps(), now)),
+		).toEqual([gone("hidden"), gone("secret")]);
 	});
 
 	it("fixes a line named twice once", () => {

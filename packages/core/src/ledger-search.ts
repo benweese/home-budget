@@ -325,6 +325,11 @@ export interface SearchExtra {
 	readonly id: string;
 	readonly merchant?: string | undefined;
 	readonly updatedAt: string;
+	/**
+	 * The server says the viewer may not see what this line says (its note names someone else's private envelope's tag, say):
+	 * it is left out as if it were not there.
+	 */
+	readonly hidden?: true;
 }
 
 interface Candidate extends SearchableLine {
@@ -349,6 +354,12 @@ export function searchEnvelopeChoices(snapshot: LedgerSnapshot, now: Date): read
 		}));
 }
 
+/** The ids of the envelopes that are someone else's private ones: masked in the snapshot, but still there. */
+const hiddenEnvelopes = (snapshot: LedgerSnapshot): ReadonlySet<string> =>
+	new Set(
+		snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId).map((e) => e.id),
+	);
+
 /**
  * The search: the rows of one page, as the viewer may see them. A line of someone else's Private is never listed (not masked: left
  * out, so nothing about it leaves), nor one in someone else's private envelope. Each row says whether the admin can put it in
@@ -364,12 +375,10 @@ export function ledgerSearch(
 	const choices = searchEnvelopeChoices(snapshot, now);
 	// Another person's private envelope is masked in the snapshot but still there, so it is known and not visible; an id the
 	// snapshot has never heard of (an envelope taken out of the lists for good) is only "an earlier envelope".
-	const hidden = new Set(
-		snapshot.ledger.envelopes.filter((e) => e.private && e.createdBy !== snapshot.viewerId).map((e) => e.id),
-	);
+	const hidden = hiddenEnvelopes(snapshot);
 	const candidates: Candidate[] = snapshot.ledger.entries.flatMap((entry) => {
 		const facts = factsOf(snapshot, entry.id);
-		if (isWithheldFrom(facts, snapshot.viewerId)) return [];
+		if (isWithheldFrom(facts, snapshot.viewerId) || extra.get(entry.id)?.hidden === true) return [];
 		const ids = entry.parts.map((p) => p.envelopeId);
 		if (ids.some((id) => hidden.has(id))) return [];
 		return [
@@ -611,6 +620,7 @@ export function bulkFixCheck(
 	if (request.envelopeId !== "" && target === undefined)
 		return { ok: false, message: SEARCH_WORDS.badEnvelope };
 	const envelopeLabel = target?.label ?? SEARCH_WORDS.noEnvelope;
+	const hidden = hiddenEnvelopes(snapshot);
 	const seen = new Set<string>();
 	const outcomes = request.lines.flatMap((line): BulkLineOutcome[] => {
 		// A line named twice is fixed once.
@@ -625,8 +635,9 @@ export function bulkFixCheck(
 			return [{ kind: "skip", id: line.id, why: "stale", message: SEARCH_WORDS.staleLine }];
 		}
 		const facts = factsOf(snapshot, line.id);
-		if (isWithheldFrom(facts, snapshot.viewerId)) {
-			return [{ kind: "skip", id: line.id, why: "refused", message: NOT_THERE }];
+		// Someone else's Private line, or one in her private envelope, reads as not there.
+		if (isWithheldFrom(facts, snapshot.viewerId) || entry.parts.some((p) => hidden.has(p.envelopeId))) {
+			return [{ kind: "skip", id: line.id, why: "gone", message: SEARCH_WORDS.notThere }];
 		}
 		const fix = lockedEnvelopeFix(snapshot, line.id, now);
 		if (!fix.ok) return [{ kind: "skip", id: line.id, why: "refused", message: fix.reason }];
