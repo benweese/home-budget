@@ -81,6 +81,8 @@ page shows only connected or not connected, and a disconnect sets the column bac
 | `roll_state`              | Working data for reconcile: the day an entry started rolling forward, and the day its bank item vanished.                                                                          |
 | `ledger_work`             | The Lynx Ledger's short-lived working rows: the answer a request got (so a retry writes once) and the copy an Undo needs. Wiped after 30 minutes.                                  |
 
+- `recurring.subkind` (migration 0014) names the Subscription and Other kinds. The `kind` column's CHECK can't take a new value without rebuilding the table, so a subscription is stored as `kind = 'fixed'` and Other as `kind = 'transfer'`, each with `subkind` set (the CHECK allows no other pairing); null = the kind column says it all. `db/map.ts` (`kindColumns`, `kindFromColumns`) is the only place that knows.
+
 ### Matching words
 
 | Table             | What it holds                                                                       |

@@ -45,6 +45,8 @@ export interface PullDeps {
 	readonly settingsKey: string | undefined;
 	/** The network call (tests pass a fake). */
 	readonly send?: Fetch;
+	/** The wait before a second try after a redirect or server error (tests pass a no-op). */
+	readonly pause?: (ms: number) => Promise<void>;
 }
 
 const stamp = (iso: string): string => iso.replace(/[^0-9A-Za-z]/g, "");
@@ -121,10 +123,15 @@ export async function runPull(db: Db, mode: "live" | "dry-run", now: Date, deps:
 	}
 	const bank = await fetchBank(access.access, { from, to: today }, timeZone, {
 		...(deps.send === undefined ? {} : { send: deps.send }),
+		...(deps.pause === undefined ? {} : { pause: deps.pause }),
 	});
 	if (!bank.ok) {
 		const relogin = bank.reason === "revoked";
-		return fail(relogin ? "needs-relogin" : "error", bank.reason, BANK_FAILURE_WORDS[bank.reason], relogin);
+		const words =
+			bank.detail === undefined
+				? BANK_FAILURE_WORDS[bank.reason]
+				: `${BANK_FAILURE_WORDS[bank.reason]} (${bank.detail})`;
+		return fail(relogin ? "needs-relogin" : "error", bank.reason, words, relogin);
 	}
 	if (bank.needsRelogin) {
 		return fail(

@@ -45,16 +45,29 @@ export const PREVIEW_COUNT = 5;
  * What an item is. There is no envelope kind: an envelope's reserve is computed from the envelope itself, so nothing is
  * stored or rewritten for it, and the editor never offers it.
  */
-export const RECURRING_ITEM_KINDS = ["fixed", "variable bill", "flex", "transfer", "income"] as const;
+export const RECURRING_ITEM_KINDS = [
+	"fixed",
+	"variable bill",
+	"flex",
+	"subscription",
+	"transfer",
+	"income",
+	"other",
+] as const;
 export type RecurringItemKind = (typeof RECURRING_ITEM_KINDS)[number];
 
 const KIND_LABELS: Readonly<Record<RecurringItemKind, string>> = {
 	fixed: "Fixed bill",
 	"variable bill": "Variable bill",
 	flex: "Flex spending",
+	subscription: "Subscription",
 	transfer: "Transfer",
 	income: "Income",
+	other: "Other",
 };
+
+/** The kinds that are bills the household pays: they take money out, and a subscription is counted in the page's subscriptions line. */
+const TAKES_MONEY_OUT: readonly RecurringItemKind[] = ["fixed", "variable bill", "flex", "subscription"];
 
 const PAYCHECK_LABELS: Readonly<Record<PaycheckKind, string>> = {
 	paycheck: "Paycheck",
@@ -93,6 +106,11 @@ const choicesOf = (labels: Readonly<Record<string, string>>): RecurringChoice[] 
 	Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const RECURRING_KIND_CHOICES: readonly RecurringChoice[] = choicesOf(KIND_LABELS);
+/** The kind filter's choices: every kind, or none picked (the value is empty). */
+export const RECURRING_KIND_FILTER_CHOICES: readonly RecurringChoice[] = [
+	{ value: "", label: "All kinds" },
+	...RECURRING_KIND_CHOICES,
+];
 export const RECURRING_PAYCHECK_CHOICES: readonly RecurringChoice[] = [
 	{ value: "", label: "Not a paycheck" },
 	...choicesOf(PAYCHECK_LABELS),
@@ -276,6 +294,14 @@ function comesMonthly(schedule: Schedule): boolean {
 	return schedule.unit === "month" && schedule.every === 1;
 }
 
+/** The same schedule with no last day (what a "No end" press would leave). */
+function withoutEnd(schedule: Schedule): Schedule {
+	const { every, start, shift } = schedule;
+	return schedule.unit === "week"
+		? { unit: "week", every, weekday: schedule.weekday, start, shift }
+		: { unit: schedule.unit, every, day: schedule.day, start, shift };
+}
+
 /** The last day an item can fall on, or the end of the calendar when it has no end. */
 const lastDayOf = (schedule: Schedule): IsoDate => schedule.end ?? RECURRING_LAST_DAY;
 
@@ -298,8 +324,13 @@ function ownProblems(fields: RecurringFields): RecurringProblem[] {
 	if (!RECURRING_ITEM_KINDS.some((k) => k === kind)) add("kind", "Pick what kind of item this is.");
 	if (kind === "income" && amountCents < 0) {
 		add("amount", "Income brings money in. Choose Money in.");
-	} else if ((kind === "fixed" || kind === "variable bill" || kind === "flex") && amountCents > 0) {
-		add("amount", "A bill takes money out. Choose Money out.");
+	} else if (TAKES_MONEY_OUT.includes(kind) && amountCents > 0) {
+		add(
+			"amount",
+			kind === "subscription"
+				? "A subscription takes money out. Choose Money out."
+				: "A bill takes money out. Choose Money out.",
+		);
 	}
 	if (paycheck !== undefined) {
 		// A paycheck that goes out is already said by the income check above.
@@ -331,12 +362,28 @@ function ownProblems(fields: RecurringFields): RecurringProblem[] {
 	return out;
 }
 
-/** True when two items have days in common (an item with no end runs to the end of the calendar). */
-function overlaps(a: RecurringFields, b: RecurringFields): boolean {
-	return (
-		compareDates(a.schedule.start, lastDayOf(b.schedule)) <= 0 &&
-		compareDates(b.schedule.start, lastDayOf(a.schedule)) <= 0
+/** How far ahead of the later start the check looks for a day two items share (a rule longer than this is never compared). */
+const CLASH_YEARS = 10;
+
+/**
+ * The first day two items both fall on while they run at the same time, or undefined. Two items with one name that fall on
+ * different days (a car payment on the 1st and another on the 15th, one on each paycheck) are not a duplicate; two that land
+ * on the same day are. An item with a schedule mistake can't be placed, so it counts as sharing the day they both start running.
+ */
+function sharedDay(a: RecurringFields, b: RecurringFields): IsoDate | undefined {
+	const lastOfA = lastDayOf(a.schedule);
+	const lastOfB = lastDayOf(b.schedule);
+	if (compareDates(a.schedule.start, lastOfB) > 0 || compareDates(b.schedule.start, lastOfA) > 0)
+		return undefined;
+	const from = compareDates(a.schedule.start, b.schedule.start) >= 0 ? a.schedule.start : b.schedule.start;
+	if (scheduleProblems(a.schedule).length > 0 || scheduleProblems(b.schedule).length > 0) return from;
+	const to = [lastOfA, lastOfB, addDays(from, 366 * CLASH_YEARS)].reduce((x, y) =>
+		compareDates(x, y) <= 0 ? x : y,
 	);
+	const days = new Set(scheduledDates(a.schedule, from, to).map((o) => o.actual));
+	return scheduledDates(b.schedule, from, to)
+		.map((o) => o.actual)
+		.find((day) => days.has(day));
 }
 
 /**
@@ -353,12 +400,13 @@ export function recurringProblems(
 		const key = canonicalKey(item.name);
 		if (key !== "") {
 			const twin = items.find(
-				(other) => other.id !== item.id && canonicalKey(other.name) === key && overlaps(item, other),
+				(other) =>
+					other.id !== item.id && canonicalKey(other.name) === key && sharedDay(item, other) !== undefined,
 			);
 			if (twin !== undefined) {
 				own.push({
 					field: "name",
-					text: `Another item named "${twin.name}" runs at the same time (from ${dayWithYear(twin.schedule.start)}). End one of them, or change a name.`,
+					text: `Another item named "${twin.name}" runs at the same time (from ${dayWithYear(twin.schedule.start)}) and falls on the same day. End one of them, change a name, or move one to a different day.`,
 				});
 			}
 		}
@@ -388,6 +436,8 @@ export interface RecurringRowView {
 	/** "Money out" / "Money in", for the words beside the amount. */
 	readonly directionText: string;
 	readonly kindLabel: string;
+	/** The stored kind, for the page's kind filter. */
+	readonly kind: RecurringItemKind;
 	/** "Paycheck" / "Mortgage paycheck", or an empty string. */
 	readonly paycheckLabel: string;
 	readonly scheduleText: string;
@@ -421,11 +471,15 @@ export interface RecurringPage {
 	readonly noneShown: boolean;
 	/** How many ended items there are (the "Show ended items" box is only worth showing when there are some). */
 	readonly endedCount: number;
+	/** What the running subscriptions cost, from the whole table: "2 subscriptions cost about $23.98 a month ($287.76 a year)." Empty when there are none. */
+	readonly subscriptionText: string;
 }
 
 export interface RecurringPageOptions {
 	/** Words from the name to narrow the list to. */
 	readonly filter?: string;
+	/** Only items of this kind (a blank or unknown value shows every kind). */
+	readonly kind?: string;
 	/** Ended items are hidden unless this is true (or they have a problem). */
 	readonly showEnded?: boolean;
 }
@@ -457,6 +511,24 @@ function comingDays(
 
 const COUNT_IN_LIST = 3;
 
+/** What one money-out item costs in a year, in whole cents: a weekly one comes 52 times a year, a monthly one 12, a yearly one once. */
+function yearlyCents(item: RecurringFields): number {
+	const s = item.schedule;
+	const perYear = s.unit === "week" ? 52 : s.unit === "month" ? 12 : 1;
+	return Math.round((Math.abs(item.amountCents) * perYear) / Math.max(1, s.every));
+}
+
+/** The cost of the subscriptions running today, from the whole table: "2 subscriptions cost about $23.98 a month ($287.76 a year)." */
+export function subscriptionWords(items: readonly RecurringFields[], today: IsoDate): string {
+	const running = items.filter(
+		(i) => i.kind === "subscription" && i.amountCents < 0 && statusOf(i, today) === "running",
+	);
+	if (running.length === 0) return "";
+	const yearly = running.reduce((sum, i) => sum + yearlyCents(i), 0);
+	const monthly = Math.round(yearly / 12);
+	return `${plural(running.length, "subscription costs", "subscriptions cost")} about ${formatMoney(monthly)} a month (${formatMoney(yearly)} a year).`;
+}
+
 /** The page's list, with the table's own checks run on every row (a filter never hides a problem from the counts). */
 export function recurringPage(
 	snapshot: RecurringSnapshot,
@@ -477,6 +549,7 @@ export function recurringPage(
 			amountCents: item.amountCents,
 			directionText: item.amountCents < 0 ? "Money out" : "Money in",
 			kindLabel: KIND_LABELS[item.kind],
+			kind: item.kind,
 			paycheckLabel: item.paycheck === undefined ? "" : PAYCHECK_LABELS[item.paycheck],
 			scheduleText: scheduleWords(item.schedule),
 			shiftText: shiftWords(item.schedule.shift),
@@ -504,7 +577,9 @@ export function recurringPage(
 	);
 	const endedCount = views.filter((v) => v.status === "ended").length;
 	const words = matchWords(options.filter ?? "");
+	const kind = RECURRING_ITEM_KINDS.find((k) => k === options.kind);
 	const byName = (v: RecurringRowView): boolean => {
+		if (kind !== undefined && v.kind !== kind) return false;
 		if (words.length === 0) return true;
 		const hay = matchWords(v.name);
 		return words.every((w) => hay.some((h) => h.includes(w)));
@@ -530,7 +605,7 @@ export function recurringPage(
 		countText:
 			items.length === 0
 				? "No recurring items yet."
-				: words.length === 0
+				: words.length === 0 && kind === undefined
 					? `${plural(open, "item", "items")}.`
 					: `Showing ${String(visible.filter((v) => v.status !== "ended").length)} of ${String(open)}.`,
 		problemText: fixing === 0 ? "" : `${String(fixing)} ${fixing === 1 ? "needs" : "need"} fixing.`,
@@ -546,6 +621,7 @@ export function recurringPage(
 		empty: items.length === 0,
 		noneShown: items.length > 0 && visible.length === 0,
 		endedCount,
+		subscriptionText: subscriptionWords(items, today),
 	};
 }
 
@@ -837,7 +913,7 @@ export function recurringEndCheck(
 				other.id !== current.id &&
 				key !== "" &&
 				canonicalKey(other.name) === key &&
-				compareDates(current.schedule.start, lastDayOf(other.schedule)) <= 0,
+				sharedDay({ ...current, schedule: withoutEnd(current.schedule) }, other) !== undefined,
 		);
 		if (twin !== undefined) {
 			return {

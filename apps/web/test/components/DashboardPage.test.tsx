@@ -11,7 +11,7 @@ import type { MockOptions } from "../../src/data/mock-options.ts";
 import { boxesOverlap, lineHitsBox, type Box } from "../../src/pages/dashboard/chart-geometry.ts";
 import { galleryDashboard } from "../../src/gallery-dashboard.ts";
 import { DashboardPage, DashboardReady } from "../../src/pages/dashboard/DashboardPage.tsx";
-import { mount } from "./render.tsx";
+import { mount, unmountAll } from "./render.tsx";
 
 afterEach(async () => {
 	document.documentElement.style.removeProperty("font-size");
@@ -433,24 +433,34 @@ test("the reserved flags and Ask Bob spots are hidden, empty, unnamed, unfocusab
 // ---------------------------------------------------------------------------------------------------------------
 // Desktop-only widgets
 
-test("Owed to family shows at desktop width only", async () => {
+test("Owed to family starts on the desktop layout only", async () => {
 	await page.viewport(1280, 900);
 	await open();
 	await expect.element(heading("Owed to Uncle Fester")).toBeVisible();
 	await expect.element(page.getByText(/\$13,000\.00/)).toBeVisible();
 	await page.viewport(390, 844);
 	await expect.element(heading("Owed to Uncle Fester")).not.toBeInTheDocument();
-	await expect.element(page.getByText(/\$13,000\.00/)).not.toBeVisible();
 });
 
-test("the widget order follows the view model's layout (desktop and phone)", async () => {
+test("the widget order follows the view model's layout, for each screen", async () => {
 	const home = await homeOf();
-	const { root } = await open();
-	const ids = [...root.querySelectorAll(".dash-w")].map((w) => w.className.match(/dash-w--([a-z-]+)/)?.[1]);
-	const expected = home.layout.filter((w) => w.shown && w.id !== "needs-note").map((w) => w.id);
-	expect(ids.filter((id) => id !== "needs-note")).toEqual(expected);
-	expect(home.layout.find((w) => w.id === "owed-to-family")?.mobile).toBe(false);
-	expect(root.querySelector(".dash-w--owed-to-family")?.classList.contains("dash-desktop-only")).toBe(true);
+	const drawn = (mode: "wide" | "phone") =>
+		home.layouts[mode].filter((w) => w.shown && !w.hidden && w.id !== "needs-note").map((w) => w.id);
+	const onPage = (root: Element) =>
+		[...root.querySelectorAll(".dash-w")]
+			.map((w) => w.className.match(/dash-w--([a-z-]+)/)?.[1])
+			.filter((id) => id !== "needs-note");
+	await page.viewport(1280, 900);
+	const wide = await open();
+	expect(onPage(wide.root)).toEqual(drawn("wide"));
+	expect(home.layouts.wide.find((w) => w.id === "owed-to-family")?.hidden).toBe(false);
+	unmountAll();
+	await page.viewport(390, 844);
+	const phone = await open();
+	expect(onPage(phone.root)).toEqual(drawn("phone"));
+	// Owed to family is a card the phone starts without: it is not in the page at all, not just hidden by CSS.
+	expect(home.layouts.phone.find((w) => w.id === "owed-to-family")?.hidden).toBe(true);
+	expect(phone.root.querySelector(".dash-w--owed-to-family")).toBeNull();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -557,26 +567,36 @@ test("stale: the As of line sits above the tiles with a gap", async () => {
 	expect(tiles.top - asof.bottom).toBeGreaterThanOrEqual(7);
 });
 
-test("Savings and Owed to family sit side by side on a desktop, the same height", async () => {
+test("Savings and Owed to family sit side by side on a desktop, each as tall as its own words", async () => {
 	await page.viewport(1280, 900);
 	const { root } = await open();
 	const savings = rectOf(root.querySelector(".dash-savings"));
 	const owed = rectOf(root.querySelector(".dash-owed"));
 	expect(Math.round(savings.top)).toBe(Math.round(owed.top));
 	expect(owed.left).toBeGreaterThan(savings.right);
-	expect(Math.round(savings.height)).toBe(Math.round(owed.height));
+	// Not stretched to the tall form beside them.
+	const add = rectOf(root.querySelector(".dash-add"));
+	expect(savings.height).toBeLessThan(add.height / 2);
+	expect(owed.height).toBeLessThan(add.height / 2);
 });
 
-test("the envelopes take a full row on a desktop and Add a charge stops at 40rem under them", async () => {
+test("the chart and envelopes take a full row on a desktop, and Add a charge is a third wide beside Savings and Owed to family", async () => {
 	await page.viewport(1280, 900);
 	const { root } = await open();
 	const chart = rectOf(root.querySelector(".dash-chart-card"));
 	const envelopes = rectOf(root.querySelector(".dash-envelopes"));
 	const add = rectOf(root.querySelector(".dash-add"));
+	const savings = rectOf(root.querySelector(".dash-savings"));
+	const owed = rectOf(root.querySelector(".dash-owed"));
 	expect(Math.round(envelopes.width)).toBe(Math.round(chart.width));
-	expect(add.top).toBeGreaterThan(envelopes.bottom - 1);
-	expect(add.width).toBeLessThanOrEqual(640);
-	expect(add.left).toBe(envelopes.left);
+	expect(envelopes.top).toBeGreaterThan(chart.bottom - 1);
+	// One row of three: the same top, a third of the width each (less the gaps), nothing stranded.
+	expect(Math.round(savings.top)).toBe(Math.round(owed.top));
+	expect(Math.round(add.top)).toBe(Math.round(owed.top));
+	expect(add.width).toBeLessThan(chart.width / 2);
+	expect(Math.abs(add.width - savings.width)).toBeLessThan(2);
+	expect(add.left).toBeGreaterThan(owed.right - 1);
+	expect(chart.top).toBeGreaterThan(add.bottom - 1);
 });
 
 test("the verdict keeps its coloured left bar, one step lighter than the cards, with words and an icon", async () => {
@@ -1065,7 +1085,7 @@ test("the keyboard reaches every control in reading order, and nothing hidden", 
 		if (stops.at(-1) !== label.trim()) stops.push(label.trim());
 	}
 	expect(stops.slice(0, 10)).toEqual([
-		"Rearrange the cards",
+		"Customize the dashboard",
 		"Reconcile",
 		"Show the numbers",
 		"Envelopes this week",

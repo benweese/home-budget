@@ -88,7 +88,7 @@ export interface MockRecurringItem {
 	readonly name: string;
 	/** Negative = money out. */
 	readonly amountCents: number;
-	readonly kind: "fixed" | "variable bill" | "flex" | "transfer" | "income";
+	readonly kind: "fixed" | "variable bill" | "flex" | "subscription" | "transfer" | "income" | "other";
 	/** Paychecks drive the paydays; a mortgage paycheck also moves the lock window. */
 	readonly paycheck?: "paycheck" | "mortgage paycheck";
 	readonly schedule: Schedule;

@@ -1,8 +1,9 @@
-/* The admin's dashboard, in the Lynx Ledger prototype's look. Mobile first: one column in reading order; from 56rem
-   a two-column grid whose order is still the reading order: the verdict, the status card, At a glance, the chart, the
-   envelopes and Add a charge each take a full row, and Savings and Owed to family share one. Every box is the shared
-   outlined `.card` (app.css), except the verdict, which keeps its coloured left bar. Colours, sizes and spacing come
-   from the tokens. */
+/* The admin's dashboard, in the Lynx Ledger prototype's look. Mobile first: one column in reading order; from 56rem a
+   three-column grid whose order is still the reading order (cards flow left to right, then down, so Tab goes as drawn).
+   Each card takes 1, 2 or 3 columns (`dash-span-N`, set by the person's layout; the usual one gives the verdict, status
+   card, At a glance, chart and envelopes a full row, and Savings, Owed to family and Add a charge a third each). Every box
+   is the shared outlined `.card` (app.css), except the verdict, which keeps its coloured left bar. Colours, sizes and
+   spacing come from the tokens. */
 
 .dash {
 	grid-column: 1 / -1;
@@ -26,6 +27,9 @@
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-4);
 	align-content: start;
+	/* Cards on one row keep their own height: a short card (Savings) beside a tall one (the form) is not stretched into a box
+	   of empty space. */
+	align-items: start;
 }
 .dash-grid-widgets > * {
 	min-width: 0;
@@ -34,38 +38,29 @@
 [data-reserved] {
 	display: none;
 }
-/* Desktop width only: below 56rem the widget is display: none, so it is not read out either. */
-.dash-desktop-only {
-	display: none;
+/* A card is a size container, so what is inside can follow the card's own width (a third of the page or all of it). */
+.dash-w {
+	container-type: inline-size;
 }
 @media (min-width: 56rem) {
 	.dash-grid-widgets {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		column-gap: var(--hb-space-5);
 	}
-	.dash-desktop-only {
-		display: block;
+	.dash-span-1 {
+		grid-column: span 1;
 	}
-	.dash-w--verdict,
-	.dash-w--job-health,
-	.dash-w--tiles,
-	.dash-w--chart,
-	.dash-w--envelopes,
-	.dash-w--add-charge {
-		grid-column: 1 / -1;
+	.dash-span-2 {
+		grid-column: span 2;
+	}
+	.dash-span-3 {
+		grid-column: span 3;
 	}
 }
 /* The verdict sits one step lighter than the cards, as in the prototype (its left bar and words keep their tone). */
 .dash-w--verdict .hb-answer {
 	background: var(--hb-color-surface-inner);
 }
-/* Savings and Owed to family are the same height side by side, whatever their words. */
-.dash-w--savings > .card,
-.dash-w--owed-to-family > .card {
-	box-sizing: border-box;
-	height: 100%;
-}
-
 /* The status card: the bank line (with the Reconcile button) and, under it, the note line. */
 .dash-status {
 	display: grid;
@@ -105,8 +100,8 @@
 	color: var(--hb-color-brand);
 }
 
-/* At a glance: one outlined card (the shared .card) holding the raised tiles: two across on a phone, four from 56rem,
-   one at the largest text. */
+/* At a glance: one outlined card (the shared .card) holding the raised tiles: as many across as the card's width has room
+   for (two on a phone or a third of the page, four on a wide card), one at the largest text. */
 .dash-glance .dash-asof {
 	margin: 0 0 var(--hb-space-2);
 	color: var(--hb-color-text-muted);
@@ -116,11 +111,6 @@
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
 	gap: var(--hb-space-3);
 	margin: 0;
-}
-@media (min-width: 56rem) {
-	.dash-tiles {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
 }
 .dash-tile {
 	background: var(--hb-color-surface-inner);
@@ -508,14 +498,6 @@
 .dash-w--arranging > * {
 	min-width: 0;
 }
-.dash-w--arranging.dash-desktop-only {
-	display: none;
-}
-@media (min-width: 56rem) {
-	.dash-w--arranging.dash-desktop-only {
-		display: grid;
-	}
-}
 .dash-w--held {
 	outline: 2px dashed var(--hb-color-brand);
 	outline-offset: 2px;
@@ -548,6 +530,61 @@
 }
 .dash-bar-place {
 	font-weight: 400;
+}
+/* The width select sits in the bar with the buttons: its label above, no gap rows under it. */
+.dash-bar .hb-field {
+	margin: 0;
+	min-width: 0;
+}
+.dash-bar .hb-error {
+	display: none;
+}
+/* A card's settings: a disclosure under its bar, a tile list or a select inside. */
+.dash-settings {
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-card);
+	background: var(--hb-color-surface-inner);
+	padding: 0 var(--hb-space-3);
+}
+.dash-settings > summary {
+	min-height: 2.75rem;
+	display: flex;
+	align-items: center;
+	cursor: pointer;
+	font-weight: 600;
+}
+.dash-settings-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+	padding: 0 0 var(--hb-space-3);
+	border: 0;
+	min-width: 0;
+}
+.dash-settings-body > legend {
+	padding: 0;
+	font-weight: 600;
+}
+/* The hidden cards: each with its Add button. */
+.dash-hidden-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.dash-hidden-list > li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2) var(--hb-space-3);
+	min-width: 0;
+}
+.dash-hidden-list > li > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 @media (forced-colors: active) {
 	.dash-w--held,

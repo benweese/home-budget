@@ -21,7 +21,9 @@ import {
 	type MovementsSnapshot,
 } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
+import { ERROR_SUMMARY_FROM } from "../../components/list-kit.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
+import { movementsList, type MovementsList } from "./money-movements-list.ts";
 import { MOVEMENTS_WORDS as W } from "./money-movements-words.ts";
 
 export type LoadState =
@@ -49,7 +51,15 @@ export interface Notice {
 	readonly lines: readonly string[];
 }
 
-/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`. */
+/** Which rows the list shows: all, or only the ones that need fixing (the "Show" choice). */
+export type Show = "all" | "fixing";
+
+/**
+ * Where focus goes next. `status`, `form` (a form just opened: the first field in the page, the panel's heading beside the list),
+ * `summary` (the error summary), `add`, `find` (the Find field), `show` (the checked "Show" choice), `field:<field>`, `edit:<id>`,
+ * `remove:<id>`, `keep:<id>`. A row's own target (`edit:<id>`) can be gone (Find or Show has hidden the row): the page then
+ * falls back to `find`, then to the list's heading.
+ */
 export interface FocusTarget {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -74,6 +84,7 @@ const errorKeyOf = (field: keyof MovementFormValues): MovementFormField =>
 export function createMovementsController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
+	const show = signal<Show>("all");
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<MovementFormValues>(BLANK_FORM);
 	const errors = signal<FormErrors>({});
@@ -114,6 +125,15 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		const built = movementsPage(snapshot, text);
 		pageMemo = { snapshot, filter: text, page: built };
 		return built;
+	};
+
+	/** The rows the list shows: core's page narrowed by the "Show" choice. */
+	const list = (): MovementsList | undefined => {
+		const built = page();
+		const snapshot = snapshotOf();
+		return built === undefined || snapshot === undefined
+			? undefined
+			: movementsList(built, show.value, snapshot.movements.length);
 	};
 
 	/** The form as core's input: the row being edited carries its id. */
@@ -191,6 +211,47 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		filter.value = value;
 	};
 
+	const setShow = (value: Show): void => {
+		show.value = value;
+	};
+
+	// The three buttons below sit in the list's own states and are gone once they are pressed (the rows come back, or the
+	// problem line has done its job), so each sends focus to the control that now holds the answer.
+
+	/** "Show the ones that need fixing": narrow to them, and focus the Show choice (now "Needs fixing"). */
+	const showProblems = (): void => {
+		show.value = "fixing";
+		moveFocus("show");
+	};
+
+	/** "Clear the search" (nothing matched): empty the search and show every row again; focus goes to the Find field. */
+	const clearSearch = (): void => {
+		batch(() => {
+			filter.value = "";
+			show.value = "all";
+		});
+		moveFocus("find");
+	};
+
+	/** "Show all" (nothing needs fixing): back to every row (the search, if any, stays); focus goes to the Show choice. */
+	const showAll = (): void => {
+		show.value = "all";
+		moveFocus("show");
+	};
+
+	/**
+	 * Focus after a form was refused: with two or more mistakes the summary at the top of the form, with one the field itself.
+	 * `first` is core's first field with a mistake.
+	 */
+	const focusMistakes = (mistakes: FormErrors, first: MovementFormField): void => {
+		moveFocus(Object.keys(mistakes).length >= ERROR_SUMMARY_FROM ? "summary" : `field:${first}`);
+	};
+
+	/** A link in the error summary: focus goes to that field. */
+	const goToField = (field: MovementFormField): void => {
+		moveFocus(`field:${field}`);
+	};
+
 	const closeForm = (): void => {
 		batch(() => {
 			editing.value = undefined;
@@ -210,7 +271,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			errors.value = {};
 			notice.value = undefined;
 		});
-		moveFocus("field:match");
+		moveFocus("form");
 	};
 
 	const openEdit = (id: string): void => {
@@ -228,7 +289,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 			notice.value = undefined;
 			confirmingRemove.value = undefined;
 		});
-		moveFocus("field:match");
+		moveFocus("form");
 	};
 
 	/** Cancel: the form closes and focus goes back to the button that opened it. */
@@ -274,7 +335,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 				errors.value = check.errors;
 				notice.value = undefined;
 			});
-			moveFocus(`field:${check.first}`);
+			focusMistakes(check.errors, check.first);
 			return;
 		}
 		const key = `save|${JSON.stringify(check.request)}`;
@@ -303,7 +364,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 					errors.value = result.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(`field:${result.first}`);
+				focusMistakes(result.errors, result.first);
 			} else {
 				batch(() => {
 					closeForm();
@@ -389,6 +450,7 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 	return {
 		load,
 		filter,
+		show,
 		editing,
 		form,
 		errors,
@@ -402,12 +464,18 @@ export function createMovementsController(source: DataSource, makeRequestId: () 
 		tryMoneyIn,
 		tried,
 		page,
+		list,
 		catches,
 		warnings,
 		tryResult,
 		start,
 		refresh,
 		setFilter,
+		setShow,
+		showProblems,
+		clearSearch,
+		showAll,
+		goToField,
 		openAdd,
 		openEdit,
 		cancel,

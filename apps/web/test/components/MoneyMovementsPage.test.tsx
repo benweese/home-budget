@@ -7,7 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { MoneyMovementsPage } from "../../src/pages/money-movements/MoneyMovementsPage.tsx";
 import { MOVEMENTS_WORDS as W } from "../../src/pages/money-movements/money-movements-words.ts";
-import { mount, spokenText } from "./render.tsx";
+import { mount, spokenText, unmountAll } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -25,9 +25,10 @@ const statusBox = (root: HTMLElement): HTMLElement => {
 	if (found === null) throw new Error("no status box");
 	return found;
 };
-const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".mov-row")];
+const rows = (root: HTMLElement): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(".hb-row")];
 const rowTitles = (root: HTMLElement): (string | undefined)[] =>
-	rows(root).map((r) => r.querySelector("h3")?.textContent.replace(/^Match:\s*/, ""));
+	rows(root).map((r) => r.querySelector(".hb-row-title")?.textContent);
+const count = (root: HTMLElement): string => root.querySelector(".hb-list-count")?.textContent ?? "";
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const typed = (name: string): HTMLInputElement => {
 	const el = field(name).element();
@@ -104,12 +105,12 @@ test("opening the page doesn't move focus: it stays where it was until a press a
 	expect(root.contains(document.activeElement)).toBe(false);
 });
 
-test("list: the heading, the intro (with the rule that a movement beats an alias), the count, and each row in Match order with every fact in words", async () => {
+test("list: the heading, the intro, the count, and each row in Match order with every fact in words", async () => {
 	const { root } = await open();
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 1, name: "Money movements" })).toBeVisible();
-	expect(root.querySelector(".mov-intro")?.textContent).toContain(W.winsNote);
-	expect(root.querySelector(".mov-count")?.textContent).toBe("7 money movements.");
+	expect(root.querySelector(".mov-intro")?.textContent).toBe(W.intro);
+	expect(count(root)).toBe("7 money movements.");
 	expect(rowTitles(root)).toEqual([
 		"borrow mortgage",
 		"Coffin Cash",
@@ -119,22 +120,22 @@ test("list: the heading, the intro (with the rule that a movement beats an alias
 		"to mortgage",
 		"to trust",
 	]);
-	const coffin = rows(root).find((r) => r.textContent.includes("Coffin Cash"));
-	const facts = [...(coffin?.querySelectorAll("dt, dd") ?? [])].map((el) => el.textContent);
-	expect(facts).toEqual([
-		"Money in",
-		"Not used",
-		"Money out",
-		"Allowance",
+	// Line 2 reads "In: <side> \u00b7 Out: <side>"; an allowance names the person it is for.
+	const factsOf = (match: string): string | undefined =>
+		rows(root)
+			.find((r) => r.querySelector(".hb-row-title")?.textContent === match)
+			?.querySelector(".hb-row-facts")?.textContent;
+	expect(factsOf("Coffin Cash")).toBe("In: Not used \u00b7 Out: Allowance for Pugsley");
+	expect(factsOf("from trust")).toBe("In: Trust return \u00b7 Out: Not used");
+	expect(factsOf("overdraft protection")).toBe("In: Savings in \u00b7 Out: Savings out");
+	// A row with no person never says "Allowance for".
+	expect(rows(root).find((r) => r.textContent.includes("from trust"))?.textContent).not.toContain(
 		"Allowance for",
-		"Pugsley",
-		"Recent lines",
+	);
+	// How many recent lines it decides is on the row too.
+	expect(rows(root).find((r) => r.textContent.includes("Coffin Cash"))?.textContent).toContain(
 		"Decides 1 of 20 recent lines.",
-	]);
-	// A row with no person has no "Allowance for" line.
-	const trust = rows(root).find((r) => r.textContent.includes("from trust"));
-	expect(trust?.textContent).not.toContain("Allowance for");
-	expect(trust?.textContent).toContain("Trust return");
+	);
 });
 
 test("each row's buttons name the Match, so a list of buttons can be told apart", async () => {
@@ -145,44 +146,51 @@ test("each row's buttons name the Match, so a list of buttons can be told apart"
 	expect(page.getByRole("button", { name: /^Edit / }).elements()).toHaveLength(7);
 });
 
-test("empty: says there are no money movements yet and how to add one", async () => {
+test("empty: says there are no money movements yet, what the page is for and has one button", async () => {
 	const { root } = await open({ movements: "empty" });
 	await ready();
 	await expect.element(page.getByRole("heading", { level: 3, name: W.emptyTitle })).toBeVisible();
 	await expect.element(page.getByText(W.emptyBody)).toBeVisible();
-	expect(root.querySelector(".mov-count")?.textContent).toBe("No money movements yet.");
+	expect(count(root)).toBe("No money movements yet.");
 	expect(rows(root)).toHaveLength(0);
 	await expect.element(addButton()).toBeVisible();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	expect(root.querySelector(".hb-toolbar")).toBeNull();
 });
 
-test("the filter narrows the list as it is typed; a filter that finds nothing says so, with a way back", async () => {
+test("the filter narrows the list as it is typed; a filter that finds nothing says 'No match', with a way back", async () => {
 	const { root } = await open();
 	await ready();
 	await field(W.filterLabel).fill("pugsley");
 	await expect.poll(() => rowTitles(root)).toEqual(["Coffin Cash"]);
-	expect(root.querySelector(".mov-count")?.textContent).toBe("Showing 1 of 7.");
+	expect(count(root)).toBe("Showing 1 of 7.");
 	await field(W.filterLabel).fill("zzzz");
 	await expect.element(page.getByText(W.noneShown)).toBeVisible();
 	expect(rows(root)).toHaveLength(0);
 	await page.getByRole("button", { name: W.clearFilter }).click();
 	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+	expect(typed(W.filterLabel).value).toBe("");
 });
 
-test("problem rows: the count says how many need fixing, each row says why in words with an icon, and a filter never hides the count", async () => {
+test("problem rows: the count says how many need fixing, each row says why in words with a chip and an icon, and a filter never hides the count", async () => {
 	const { root } = await open({ movements: "problems" });
 	await ready();
-	expect(root.querySelector(".mov-problem-count")?.textContent).toBe("3 need fixing.");
+	expect(root.querySelector(".hb-list-problem")?.textContent).toBe("3 need fixing.");
 	expect(root.querySelectorAll(".mov-problems")).toHaveLength(3);
 	const text = root.textContent;
 	expect(text).toContain('Same words as "to trust".');
 	expect(text).toContain("An allowance needs the person it's for.");
 	expect(text).toContain("so this money movement wins for every line that fits both.");
-	for (const title of root.querySelectorAll(".mov-problems-title")) {
-		expect(title.querySelector("svg[aria-hidden=true]")).not.toBeNull();
+	const chips = [...root.querySelectorAll(".hb-chip--caution")];
+	expect(chips).toHaveLength(3);
+	for (const chip of chips) {
+		expect(chip.textContent).toBe(W.needsFixing);
+		expect(chip.querySelector("svg[aria-hidden=true]")).not.toBeNull();
 	}
 	await field(W.filterLabel).fill("coffin");
 	await expect.poll(() => rows(root)).toHaveLength(1);
-	expect(root.querySelector(".mov-problem-count")?.textContent).toBe("3 need fixing.");
+	expect(root.querySelector(".hb-list-problem")?.textContent).toBe("3 need fixing.");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -226,13 +234,15 @@ test("picking Allowance for money out asks which person, from everyone; picking 
 	expect(root.querySelector(".mov-form")).not.toBeNull();
 });
 
-test("saving a blank form says what is wrong on the field itself (aria-invalid, linked, icon and words), with focus on the first", async () => {
+test("saving a blank form says what is wrong on the field itself (aria-invalid, linked, icon and words), with focus on the summary of the mistakes", async () => {
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "saveMovement");
 	await ready();
 	await openAdd();
 	await saveButton().click();
-	await expect.poll(() => document.activeElement).toBe(field(W.matchLabel).element());
+	const summary = page.getByRole("group", { name: /^There is a problem/ });
+	await expect.element(summary).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(summary.element());
 	for (const [label, kind] of [
 		[W.matchLabel, "textbox"],
 		[W.moneyInLabel, "combobox"],
@@ -250,10 +260,11 @@ test("saving a blank form says what is wrong on the field itself (aria-invalid, 
 			label,
 		).toBe(true);
 	}
-	await expect
-		.element(page.getByText("Enter the words the bank or the note shows for this movement."))
-		.toBeVisible();
-	await expect.element(page.getByText("Pick a kind for money in, for money out, or for both.")).toBeVisible();
+	// Each mistake is said on its field and again as a link in the summary.
+	expect(
+		page.getByText("Enter the words the bank or the note shows for this movement.").elements(),
+	).toHaveLength(2);
+	expect(page.getByText("Pick a kind for money in, for money out, or for both.").elements()).toHaveLength(2);
 	expect(send).not.toHaveBeenCalled();
 	// Typing in a field clears just that field's mistake.
 	await field(W.matchLabel).fill("Weekly treat");
@@ -308,7 +319,7 @@ test("saving a good form: 'Saved <match>.' in the status box with focus, the for
 	expect(document.activeElement).toBe(statusBox(root));
 	expect(root.querySelector("form.mov-form[aria-labelledby]")).toBeNull();
 	expect(rowTitles(root)).toContain("Weekly treat");
-	expect(root.querySelector(".mov-count")?.textContent).toBe("8 money movements.");
+	expect(count(root)).toBe("8 money movements.");
 });
 
 test("Enter in the Match saves, like pressing Save", async () => {
@@ -339,7 +350,7 @@ test("saving on its way: the button says so and ignores presses, the box says 'S
 	await expect.poll(() => statusBox(root).textContent).toContain("Saved Weekly treat.");
 });
 
-test("a refusal from the server shows its words on each field it names, says nothing was saved, and puts focus on the first", async () => {
+test("a refusal from the server shows its words on each field it names and in a summary, says nothing was saved, and puts focus on the summary", async () => {
 	const { root } = await open({}, (source) => ({
 		...source,
 		saveMovement: () =>
@@ -354,11 +365,17 @@ test("a refusal from the server shows its words on each field it names, says not
 	await field(W.matchLabel).fill("Weekly treat");
 	await select(W.moneyOutLabel).selectOptions("savings out");
 	await saveButton().click();
-	await expect.element(page.getByText("Server words for the Match.")).toBeVisible();
-	await expect.element(page.getByText("Server words for money out.")).toBeVisible();
+	await expect.poll(() => document.activeElement?.classList.contains("hb-error-summary")).toBe(true);
+	for (const message of ["Server words for the Match.", "Server words for money out."]) {
+		// On its field and again as a link in the summary.
+		expect(page.getByText(message).elements()).toHaveLength(2);
+		expect(page.getByRole("link", { name: message }).elements()).toHaveLength(1);
+	}
 	expect(statusBox(root).textContent).toContain(W.refusedTitle);
-	await expect.poll(() => document.activeElement).toBe(field(W.matchLabel).element());
 	expect(typed(W.matchLabel).value).toBe("Weekly treat");
+	// A link takes focus to its field.
+	await page.getByRole("link", { name: "Server words for money out." }).click();
+	await expect.poll(() => document.activeElement).toBe(chosen(W.moneyOutLabel));
 });
 
 test("a failed save says nothing changed in the status box, keeps the form and what was typed, and a retry sends the same request id", async () => {
@@ -649,9 +666,7 @@ const STATES: readonly [string, MockOptions, (root: HTMLElement) => Promise<void
 		async () => {
 			await openAdd();
 			await saveButton().click();
-			await expect
-				.element(page.getByText("Pick a kind for money in, for money out, or for both."))
-				.toBeVisible();
+			await expect.element(page.getByRole("heading", { level: 4, name: "There is a problem" })).toBeVisible();
 		},
 	],
 	[
@@ -660,6 +675,16 @@ const STATES: readonly [string, MockOptions, (root: HTMLElement) => Promise<void
 		async () => {
 			await page.getByRole("button", { name: "Remove to trust" }).click();
 			await expect.element(page.getByRole("button", { name: W.yesRemove })).toBeVisible();
+		},
+	],
+	[
+		"show: needs fixing, with a form with two mistakes",
+		{ movements: "problems" },
+		async () => {
+			await page.getByRole("radio", { name: W.showFixing, exact: true }).click();
+			await openAdd();
+			await saveButton().click();
+			await expect.element(page.getByRole("heading", { level: 4, name: "There is a problem" })).toBeVisible();
 		},
 	],
 	[
@@ -769,7 +794,7 @@ test("words before colour: each outcome, problem and notice has an icon and word
 		expect(item.querySelector("svg[aria-hidden=true]")).not.toBeNull();
 		expect(item.textContent.length).toBeGreaterThan(10);
 	}
-	expect(root.querySelector(".mov-problem-count svg[aria-hidden=true]")).not.toBeNull();
+	expect(root.querySelector(".hb-list-problem svg[aria-hidden=true]")).not.toBeNull();
 });
 
 test("the data is not touched on the mock when the form is only looked at: opening, typing and cancelling write nothing", async () => {
@@ -780,4 +805,381 @@ test("the data is not touched on the mock when the form is only looked at: openi
 	await select(W.moneyOutLabel).selectOptions("savings out");
 	await page.getByRole("button", { name: W.cancel }).click();
 	expect((await source.movementsSnapshot()).movements).toEqual(movementsSnapshot("list").movements);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The list kit: Try a bank line first, the toolbar, the table from 56rem, the panel beside the list
+
+const wide = async (options: MockOptions = {}, wrap?: (source: DataSource) => DataSource) => {
+	const made = await open(options, wrap);
+	await page.viewport(1280, 900);
+	await ready();
+	await expect.poll(() => made.root.querySelector(".hb-table")).not.toBeNull();
+	return made;
+};
+const rect = (el: Element | null | undefined): DOMRect => el?.getBoundingClientRect() ?? new DOMRect();
+const showRadio = (name: string) => page.getByRole("radio", { name, exact: true });
+const focusedRadio = (): string | null => {
+	const el = document.activeElement;
+	return el instanceof HTMLInputElement && el.type === "radio" ? el.value : null;
+};
+/** No cell's words are cut off or run out of the table, and the table is inside the card. */
+const expectNoClippedCells = (root: HTMLElement, label: string): void => {
+	const table = rect(root.querySelector(".hb-table"));
+	const card = rect(root.querySelector(".mov-list-card"));
+	expect(table.right, `${label}: table inside the card`).toBeLessThanOrEqual(card.right + 1);
+	for (const cell of root.querySelectorAll<HTMLElement>(".hb-table th, .hb-table td")) {
+		const box = cell.getBoundingClientRect();
+		expect(cell.scrollWidth, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(cell.clientWidth + 1);
+		expect(box.right, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(table.right + 1);
+	}
+};
+
+test("'Try a bank line' leads the page: it comes before the list, in the page and in Tab order", async () => {
+	const { root } = await open();
+	await ready();
+	expect([...root.querySelectorAll("h2")].map((h) => h.textContent)).toEqual([W.tryHeading, W.listHeading]);
+	const bankLine = field(W.tryLabel).element();
+	const find = field(W.filterLabel).element();
+	expect(bankLine.compareDocumentPosition(find) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the precedence is written in words under 'Try a bank line': a money movement beats an alias, the longest Match wins, nothing is ordered", async () => {
+	const { root } = await open();
+	await ready();
+	await expect.element(page.getByText(W.howRead)).toBeVisible();
+	expect(root.querySelector(".mov-try")?.textContent).toContain(W.howRead);
+	expect(W.howRead).toContain("a money movement always beats an alias");
+	expect(W.howRead).toContain("longest Match");
+	expect(W.howRead).toContain("no order to arrange");
+});
+
+test("the toolbar is Find, then Show (All, Needs fixing), then the one Add button", async () => {
+	const { root } = await open();
+	await ready();
+	const controls = [...root.querySelectorAll<HTMLElement>(".hb-toolbar input, .hb-toolbar button")].map(
+		(el) => `${el.getAttribute("type") ?? ""}:${el.getAttribute("value") ?? el.textContent}`,
+	);
+	expect(controls).toEqual(["text:", "radio:all", "radio:fixing", `button:${W.add}`]);
+	await expect.element(page.getByRole("group", { name: W.showLegend })).toBeVisible();
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+});
+
+test("empty: the one Add button opens the form, and Cancel returns focus to it; while the form is open the empty state has no second Add", async () => {
+	const { root } = await open({ movements: "empty" });
+	await ready();
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(addButton().element());
+	expect(root.querySelector(".hb-empty")).not.toBeNull();
+});
+
+test("Show: Needs fixing narrows the rows and the count, and never the whole-list 'need fixing' line", async () => {
+	const { root } = await open({ movements: "problems" });
+	await ready();
+	await showRadio(W.showFixing).click();
+	await expect.poll(() => rowTitles(root)).toEqual(["Graveside", "pocket money", "To Trust"]);
+	expect(count(root)).toContain("Showing 3 of 10.");
+	expect(root.querySelector(".hb-list-problem")?.textContent).toBe("3 need fixing.");
+	// The button that shows the problems is not offered while they are the rows shown.
+	expect(page.getByRole("button", { name: W.showProblems }).elements()).toHaveLength(0);
+	await showRadio(W.showAll).click();
+	await expect.poll(() => rows(root).length).toBe(10);
+});
+
+test("'Show the ones that need fixing' links the problem line to the rows, and sends focus to the Show choice it just set", async () => {
+	const { root } = await open({ movements: "problems" });
+	await ready();
+	await page.getByRole("button", { name: W.showProblems }).click();
+	await expect.poll(() => rows(root).length).toBe(3);
+	await expect.element(showRadio(W.showFixing)).toBeChecked();
+	await expect.poll(focusedRadio).toBe("fixing");
+});
+
+test("nothing needs fixing: Show: Needs fixing says so, and 'Show all' sends focus to the checked Show choice", async () => {
+	const { root } = await open();
+	await ready();
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixing)).toBeVisible();
+	expect(rows(root)).toHaveLength(0);
+	await page.getByRole("button", { name: W.showAllButton }).click();
+	await expect.poll(() => rows(root).length).toBe(7);
+	await expect.poll(focusedRadio).toBe("all");
+});
+
+test("with a search on, nothing-needs-fixing says it is about the ones that match, and 'Show all that match' keeps the search", async () => {
+	const { root } = await open();
+	await ready();
+	await field(W.filterLabel).fill("trust");
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixingMatching)).toBeVisible();
+	await page.getByRole("button", { name: W.showAllMatching }).click();
+	await expect.poll(() => rowTitles(root)).toEqual(["from trust", "to trust"]);
+	expect(typed(W.filterLabel).value).toBe("trust");
+});
+
+test("a search that finds nothing says 'No match' and Clear the search brings back every row, also under Needs fixing", async () => {
+	const { root } = await open({ movements: "problems" });
+	await ready();
+	await showRadio(W.showFixing).click();
+	await field(W.filterLabel).fill("zzzz");
+	await expect.element(page.getByText(W.noneShown)).toBeVisible();
+	await page.getByRole("button", { name: W.clearFilter }).click();
+	await expect.poll(() => rows(root).length).toBe(10);
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	expect(document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("a phone shows the compact two-line row: the Match, then 'In: <side> · Out: <side>', chips and the recent lines", async () => {
+	const { root } = await open({ movements: "problems" });
+	await ready();
+	expect(root.querySelector("table")).toBeNull();
+	const row = rows(root).find((r) => r.querySelector(".hb-row-title")?.textContent === "pocket money");
+	expect(row?.querySelector(".hb-row-facts")?.textContent).toBe("In: Not used \u00b7 Out: Allowance");
+	expect([...(row?.querySelectorAll(".hb-chip") ?? [])].map((c) => c.textContent)).toEqual([W.needsFixing]);
+	expect(row?.textContent).toContain("An allowance needs the person it's for.");
+	// A plain row has no chip line at all.
+	expect(rows(root).at(0)?.querySelector(".hb-row-chips")).toBeNull();
+});
+
+test("a row's heading: a compact row's Match is a level-3 heading, so heading navigation still lists the money movements", async () => {
+	await open();
+	await ready();
+	const titles = page
+		.getByRole("heading", { level: 3 })
+		.elements()
+		.map((el) => el.textContent);
+	expect(titles).toEqual([
+		"borrow mortgage",
+		"Coffin Cash",
+		"Fester loan",
+		"from trust",
+		"overdraft protection",
+		"to mortgage",
+		"to trust",
+	]);
+});
+
+test("from 56rem the list is a real table: a caption, column headers, the Match as each row's header, the person in the Out column; and no compact list", async () => {
+	const { root } = await wide();
+	await expect.element(page.getByRole("table", { name: W.listCaption, exact: true })).toBeVisible();
+	expect(root.querySelector(".hb-rows")).toBeNull();
+	expect(
+		page
+			.getByRole("columnheader")
+			.elements()
+			.map((el) => el.textContent),
+	).toEqual([W.matchTerm, W.moneyInTerm, W.moneyOutTerm, W.statusTerm, W.actionsHeader]);
+	const coffin = page.getByRole("row", { name: /^Coffin Cash/ }).element();
+	expect(coffin.querySelector("th")?.textContent).toBe("Coffin Cash");
+	expect([...coffin.querySelectorAll("td")].map((td) => td.textContent.trim()).slice(0, 3)).toEqual([
+		"Not used",
+		"Allowance for Pugsley",
+		"Decides 1 of 20 recent lines.",
+	]);
+	await expect.element(page.getByRole("button", { name: "Edit Coffin Cash", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Remove Coffin Cash", exact: true })).toBeVisible();
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	// Problems read in words and an icon in the table, too.
+	unmountAll();
+	const problems = await wide({ movements: "problems" });
+	const fixing = [...problems.root.querySelectorAll("tbody tr")].filter(
+		(tr) => tr.querySelector(".mov-problems") !== null,
+	);
+	expect(fixing).toHaveLength(3);
+	for (const tr of fixing) {
+		expect(tr.querySelector(".hb-chip--caution svg[aria-hidden=true]")).not.toBeNull();
+		expect(tr.querySelector(".hb-chip--caution")?.textContent).toBe(W.needsFixing);
+	}
+});
+
+test("from 56rem Edit opens the form in a panel beside the list: the list stays, focus is on the panel's heading, Cancel returns to that row's Edit", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Edit Coffin Cash", exact: true }).click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formEditHeading });
+	await expect.element(heading).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	const panel = root.querySelector(".hb-panel");
+	expect(panel).not.toBeNull();
+	expect(rect(panel).left).toBeGreaterThan(rect(root.querySelector(".hb-table")).right - 1);
+	expect(root.querySelectorAll("tbody tr")).toHaveLength(7);
+	// A normal region of the page with a heading, not a dialog.
+	expect(root.querySelector("[role=dialog], dialog")).toBeNull();
+	expect(panel?.querySelector("form[aria-labelledby]")).not.toBeNull();
+	expect(typed(W.matchLabel).value).toBe("Coffin Cash");
+	expect(page.getByRole("row", { name: /^Coffin Cash/ }).element().textContent).toContain(W.editingNow);
+	// What the row says now, as a summary list under a fold.
+	const saved = root.querySelector(".mov-saved");
+	expect(saved?.hasAttribute("open")).toBe(false);
+	await page.getByText(W.savedNow).click();
+	expect([...(saved?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent)).toEqual([
+		W.matchTerm,
+		W.moneyInTerm,
+		W.moneyOutTerm,
+		W.personTerm,
+		W.recentTerm,
+	]);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: "Edit Coffin Cash", exact: true }).element());
+});
+
+test("from 56rem Add opens the panel with focus on its heading, and the catches panel sits under the form in it", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formAddHeading });
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	await field(W.matchLabel).fill("escrow");
+	await select(W.moneyOutLabel).selectOptions("savings out");
+	await expect.poll(() => root.querySelectorAll(".hb-panel .mov-catch").length).toBe(1);
+	expect(rect(root.querySelector(".hb-panel .mov-catches")).top).toBeGreaterThan(
+		rect(root.querySelector(".hb-panel .mov-form")).bottom - 1,
+	);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(addButton().element());
+});
+
+test("in the panel, two mistakes show 'There is a problem' with focus on it; each link goes to its field", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	await saveButton().click();
+	await expect.poll(() => document.activeElement?.classList.contains("hb-error-summary")).toBe(true);
+	expect(root.querySelector(".hb-panel .hb-error-summary")).not.toBeNull();
+	expect(
+		page
+			.getByRole("link")
+			.elements()
+			.filter((el) => el.closest(".hb-error-summary") !== null),
+	).toHaveLength(2);
+	await page.getByRole("link", { name: "Pick a kind for money in, for money out, or for both." }).click();
+	await expect.poll(() => document.activeElement).toBe(chosen(W.moneyInLabel));
+});
+
+test("the error summary's links point at their fields (href) and its name says how many need fixing", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	await saveButton().click();
+	await expect.poll(() => document.activeElement?.classList.contains("hb-error-summary")).toBe(true);
+	await expect
+		.element(page.getByRole("group", { name: /^There is a problem 2 fields need fixing\./ }))
+		.toBeVisible();
+	for (const link of root.querySelectorAll<HTMLAnchorElement>(".hb-error-summary a")) {
+		const id = link.getAttribute("href")?.slice(1) ?? "";
+		expect(id.length, link.textContent).toBeGreaterThan(0);
+		expect(document.getElementById(id)?.matches("input, select"), link.textContent).toBe(true);
+	}
+});
+
+test("from 56rem Remove asks under its row, with focus on 'No, keep it', and the row's own Remove stays for a way back", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Remove to trust", exact: true }).click();
+	await expect.element(page.getByRole("group", { name: "Remove to trust?" })).toBeVisible();
+	expect(document.activeElement).toBe(page.getByRole("button", { name: W.noKeep }).element());
+	expect(root.querySelector(".hb-table-extra")).not.toBeNull();
+	await page.getByRole("button", { name: W.noKeep }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: "Remove to trust", exact: true }).element());
+	expect(root.querySelector(".hb-table-extra")).toBeNull();
+});
+
+test("the form follows the width: an open form moves under the toolbar on a phone and keeps what was typed; focus follows it", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formAddHeading });
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	await field(W.matchLabel).fill("Weekly treat");
+	field(W.matchLabel).element().blur();
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	expect(root.querySelector(".hb-table")).toBeNull();
+	expect(root.querySelector(".mov-list-card > .mov-editor")).not.toBeNull();
+	expect(typed(W.matchLabel).value).toBe("Weekly treat");
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-panel .mov-editor")).not.toBeNull();
+	expect(typed(W.matchLabel).value).toBe("Weekly treat");
+});
+
+test("when the width crosses 56rem, focus that was elsewhere (on the Find field) stays there", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	await field(W.filterLabel).click();
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	expect(document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("on a phone the form is in the page, under the toolbar and counts, with focus on the Match", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	expect(root.querySelector(".hb-panel")).toBeNull();
+	expect(document.activeElement).toBe(field(W.matchLabel).element());
+	expect(rect(root.querySelector(".mov-editor")).top).toBeGreaterThan(
+		rect(root.querySelector(".hb-toolbar")).bottom - 1,
+	);
+});
+
+test("Cancel with the row's Edit hidden by Find sends focus to the Find field instead of losing it", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Edit Coffin Cash", exact: true }).click();
+	await field(W.filterLabel).fill("zzzz");
+	await expect.poll(() => rows(root).length).toBe(0);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("from 56rem to 70rem the form sits under the table; from 70rem it is beside it: no clipped cells and no sideways scroll", async () => {
+	const { root } = await open({ movements: "problems" });
+	for (const width of [896, 900, 1000, 1119, 1120, 1280]) {
+		await page.viewport(width, 900);
+		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+		await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+		await flush();
+		const label = `${String(width)}px`;
+		expect(document.documentElement.scrollWidth, label).toBeLessThanOrEqual(
+			document.documentElement.clientWidth,
+		);
+		expectNoClippedCells(root, label);
+		const wrap = root.querySelector<HTMLElement>(".hb-table-wrap");
+		expect(wrap?.scrollWidth, `${label}: table inside its region`).toBeLessThanOrEqual(
+			wrap?.clientWidth ?? 0,
+		);
+		const panel = rect(root.querySelector(".hb-panel"));
+		const list = rect(root.querySelector(".hb-table"));
+		if (width < 1120) expect(panel.top, `${label}: panel under the table`).toBeGreaterThan(list.bottom - 1);
+		else expect(panel.left, `${label}: panel beside the table`).toBeGreaterThan(list.right - 1);
+		await page.getByRole("button", { name: W.cancel }).click();
+		await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	}
+});
+
+test("a wide screen needs no sideways scrolling with the panel open, also with the root text size doubled", async () => {
+	for (const fontSize of ["16px", "32px"]) {
+		document.documentElement.style.fontSize = fontSize;
+		try {
+			const { root } = await wide({ movements: "problems" });
+			await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+			await flush();
+			expect(document.documentElement.scrollWidth, fontSize).toBeLessThanOrEqual(
+				document.documentElement.clientWidth,
+			);
+			root.remove();
+		} finally {
+			document.documentElement.style.fontSize = "";
+		}
+	}
+});
+
+test("the table is named just 'Money movements', and the error summary and the form heading fit the heading order", async () => {
+	await wide();
+	await expect.element(page.getByRole("table", { name: "Money movements", exact: true })).toBeVisible();
 });
