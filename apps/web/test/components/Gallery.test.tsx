@@ -100,6 +100,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-account")).toBe(5);
 	expect(count("g-aliases")).toBe(28);
 	expect(count("g-envelopes-page")).toBe(35);
+	expect(count("g-values")).toBe(36);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -279,5 +280,33 @@ test("showing the Envelopes states moves no focus into them, though several have
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Settings editor states show the form, every kind of mistake, going live and each answer, in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-values']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"Turn on live bank writes?",
+		"Yes, turn on live",
+		"No, go back",
+		"A number ending in",
+		"If you save",
+		"Nothing was saved",
+		"Someone changed this setting",
+		"That isn't a setting you can change",
+		"The settings may be out of date",
+		"Starting later",
+	]) {
+		expect(text, words).toContain(words);
+	}
+});
+
+test("showing the Settings editor states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-values']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });

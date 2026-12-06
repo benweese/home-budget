@@ -10,6 +10,7 @@ import {
 	smsLinkFor,
 	type BankLineWords,
 	type IsoDate,
+	type SetAsideAmount,
 	type TagAliases,
 } from "@home-budget/core";
 import type { settingColumns } from "./schema.ts";
@@ -27,6 +28,19 @@ export function settingOn(rows: readonly SettingRow[], key: string, day: IsoDate
 		if (found === undefined || row.effectiveFrom > found.effectiveFrom) found = row;
 	}
 	return found;
+}
+
+/**
+ * The row in force for an OPTIONAL key, or undefined when none is in force or it was turned off (the Settings editor's "Turn
+ * off" stores a blank row). A blank means "none": the same as no row at all. Required keys never read through here.
+ */
+export function optionalSettingOn(
+	rows: readonly SettingRow[],
+	key: string,
+	day: IsoDate,
+): SettingRow | undefined {
+	const row = settingOn(rows, key, day);
+	return row === undefined || row.value === "" ? undefined : row;
 }
 
 function requireSetting(rows: readonly SettingRow[], key: string, day: IsoDate): SettingRow {
@@ -58,6 +72,22 @@ export function settingCentsHistory(
 			}
 			return { from: parseIsoDate(row.effectiveFrom), cents: Number(row.value) };
 		});
+}
+
+/**
+ * Every value an OPTIONAL money setting has had, like {@link settingCentsHistory}, and a blank (turned off) row becomes an
+ * `off` entry: from that day nothing is in force, so the forecast's item keeps its own amount.
+ */
+export function optionalCentsHistory(rows: readonly SettingRow[], key: string): SetAsideAmount[] {
+	const own = rows.filter((row) => row.key === key);
+	const live = settingCentsHistory(
+		own.filter((row) => row.value !== ""),
+		key,
+	);
+	const off = own
+		.filter((row) => row.value === "")
+		.map((row): SetAsideAmount => ({ from: parseIsoDate(row.effectiveFrom), cents: 0, off: true }));
+	return [...live, ...off].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
 }
 
 /** A whole-number setting, 0 or more (a count of days). */
@@ -152,11 +182,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 			`Setting "${SETTING_KEYS.reconcileMode}" must be live, dry-run or off, got ${JSON.stringify(mode)}`,
 		);
 	}
-	const phone = settingOn(rows, SETTING_KEYS.adminPhone, day);
+	const phone = optionalSettingOn(rows, SETTING_KEYS.adminPhone, day);
 	const adminSmsLink = phone === undefined ? undefined : smsLinkFor(phone.value);
-	const aliasRow = settingOn(rows, SETTING_KEYS.tagAliases, day);
+	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
-	const setAside = settingOn(rows, SETTING_KEYS.setAside, day);
+	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
@@ -168,7 +198,7 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
 		reconcileMode,
 		rollCapDays: settingCount(rows, SETTING_KEYS.rollCapDays, day),
-		...(settingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
+		...(optionalSettingOn(rows, SETTING_KEYS.sanityCap, day) === undefined
 			? {}
 			: { sanityCapCents: settingCents(rows, SETTING_KEYS.sanityCap, day) }),
 		...(adminSmsLink === undefined ? {} : { adminSmsLink }),
