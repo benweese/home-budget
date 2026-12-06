@@ -134,8 +134,9 @@ export function createAccountController(
 		}
 	};
 
+	// Typing is never swallowed, even while a save is on its way (the characters would snap back). The buttons say they are
+	// waiting instead, and an answer only resets a field that hasn't been touched since the press.
 	const setField = (field: keyof AccountForm, value: string): void => {
-		if (inFlight()) return;
 		batch(() => {
 			form.value = { ...form.value, [field]: value };
 			// A mistake is cleared as soon as its field is touched; the form is checked again at the next save.
@@ -148,6 +149,8 @@ export function createAccountController(
 		section: AccountField,
 		result: AccountResult,
 		saved: (profile: AccountProfile) => string,
+		/** The fields to start again from the saved profile: by default the section's own. A field typed in since the press is not. */
+		reset: readonly ("name" | "avatar")[] = section === "name" || section === "avatar" ? [section] : [],
 	): void => {
 		if (result.kind === "refused") {
 			batch(() => {
@@ -163,7 +166,7 @@ export function createAccountController(
 			moveFocus("status:card");
 			return;
 		}
-		adopt(result.profile, section === "name" || section === "avatar" ? [section] : []);
+		adopt(result.profile, reset);
 		say(section, { kind: "saved", title: saved(result.profile), lines: [] });
 		moveFocus(`status:${section}`);
 	};
@@ -185,15 +188,15 @@ export function createAccountController(
 			moveFocus("field:name");
 			return;
 		}
+		const sentRaw = form.value.name;
 		batch(() => {
 			clearError("name");
 			busy.value = "name";
 			say("name", { kind: "working", title: W.nameSaving, lines: [] });
 		});
 		try {
-			settle("name", await source.saveAccountProfile({ field: "name", name: check.value }), (p) =>
-				W.nameSaved(p.name),
-			);
+			const result = await source.saveAccountProfile({ field: "name", name: check.value });
+			settle("name", result, (p) => W.nameSaved(p.name), form.value.name === sentRaw ? ["name"] : []);
 		} catch (error) {
 			problem("name", error);
 		} finally {
@@ -205,19 +208,28 @@ export function createAccountController(
 		if (profileOf() === undefined || inFlight()) return;
 		const check = accountAvatarCheck(form.value.avatar);
 		if (!check.ok) {
-			errors.value = { ...errors.value, avatar: check.error };
+			batch(() => {
+				errors.value = { ...errors.value, avatar: check.error };
+				say("avatar", undefined);
+			});
 			moveFocus("field:avatar");
 			return;
 		}
+		const sentChoice = form.value.avatar;
 		batch(() => {
 			clearError("avatar");
 			busy.value = "avatar";
 			say("avatar", { kind: "working", title: W.saving, lines: [] });
 		});
 		try {
-			const result = await source.saveAccountProfile({ field: "avatar", avatar: form.value.avatar });
+			const result = await source.saveAccountProfile({ field: "avatar", avatar: sentChoice });
 			const label = avatarChoices().find((c) => c.key === check.value)?.label ?? "";
-			settle("avatar", result, () => W.pictureSaved(label));
+			settle(
+				"avatar",
+				result,
+				() => W.pictureSaved(label),
+				form.value.avatar === sentChoice ? ["avatar"] : [],
+			);
 		} catch (error) {
 			problem("avatar", error);
 		} finally {
@@ -236,6 +248,7 @@ export function createAccountController(
 			moveFocus("field:phone");
 			return;
 		}
+		const sentPhone = form.value.phone;
 		batch(() => {
 			clearError("phone");
 			busy.value = "phone";
@@ -244,8 +257,10 @@ export function createAccountController(
 		});
 		try {
 			// What was typed travels once, in this request. The answer holds only the last four digits.
-			const result = await source.saveAccountProfile({ field: "phone", phone: form.value.phone });
-			if (result.kind === "saved") form.value = { ...form.value, phone: "" };
+			const result = await source.saveAccountProfile({ field: "phone", phone: sentPhone });
+			// Emptied once it is saved, unless more was typed since the press.
+			if (result.kind === "saved" && form.value.phone === sentPhone)
+				form.value = { ...form.value, phone: "" };
 			settle("phone", result, (p) => W.phoneSaved(p.phoneEnd ?? ""));
 		} catch (error) {
 			// The typed number stays, so the person can press again.
@@ -305,6 +320,7 @@ export function createAccountController(
 			moveFocus("field:card");
 			return;
 		}
+		const sentCard = form.value.card;
 		const key = `add|${check.value}`;
 		// Only the press being retried keeps its id: other digits are a new press.
 		for (const known of [...requestIds.keys()]) if (known !== key) requestIds.delete(known);
@@ -319,7 +335,7 @@ export function createAccountController(
 			const result = await source.addAccountCard(check.value, requestId);
 			// The press was answered (saved or refused): the next press is a new one.
 			requestIds.delete(key);
-			if (result.kind === "saved") form.value = { ...form.value, card: "" };
+			if (result.kind === "saved" && form.value.card === sentCard) form.value = { ...form.value, card: "" };
 			settle("card", result, () => W.cardAdded(check.value));
 		} catch (error) {
 			// A lost connection keeps the request id, so a retry of the same press writes once; an answer from the server ends it.

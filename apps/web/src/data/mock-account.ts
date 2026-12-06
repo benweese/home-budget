@@ -21,6 +21,7 @@ import {
 } from "@home-budget/core";
 import { ACCOUNT_CARD_GONE_WORDS, type AccountChangeBody, type AccountResult } from "@home-budget/core/wire";
 import { cards as addamsCards, people as addamsPeople } from "@home-budget/mocks";
+import { DataSourceError } from "./data-source.ts";
 
 /** A person as the session shows them. */
 export interface MockAccountPerson {
@@ -75,7 +76,7 @@ export function createMockAccount(
 		archived: false,
 	}));
 	const audit: string[] = [];
-	/** The cards a press made, by its request id, so a retry writes once. */
+	/** The last four a press added, by its request id, so a retry writes once (other digits under the same id are a clash). */
 	const made = new Map<string, string>();
 	let counter = 0;
 
@@ -142,7 +143,18 @@ export function createMockAccount(
 		addAccountCard: (last4, requestId) => {
 			const blocked = fail();
 			if (blocked !== undefined) return blocked;
-			if (made.has(requestId)) return saved();
+			const before = made.get(requestId);
+			if (before !== undefined) {
+				if (before !== last4.trim()) {
+					return Promise.reject(
+						new DataSourceError("That request id was already used for something else. Make a new request.", {
+							status: 409,
+							code: "conflict",
+						}),
+					);
+				}
+				return saved();
+			}
 			const checked = accountCardCheck(
 				last4,
 				cards.filter((c) => !c.archived).map((c) => c.last4),
@@ -152,7 +164,7 @@ export function createMockAccount(
 			counter += 1;
 			const id = `card-new-${String(counter)}`;
 			cards = [...cards, { id, last4: checked.value, owner: personId, archived: false }];
-			made.set(requestId, id);
+			made.set(requestId, checked.value);
 			audit.push(ACCOUNT_AUDIT_NOTES.cardAdded);
 			return saved();
 		},
@@ -160,14 +172,13 @@ export function createMockAccount(
 		removeAccountCard: (id) => {
 			const blocked = fail();
 			if (blocked !== undefined) return blocked;
-			const row = cards.find((c) => c.id === id && c.owner === personId);
+			// Not hers, not there, already removed and ended (the page doesn't list it) are all just "gone", as the Worker says.
+			const row = mine().find((c) => c.id === id);
 			if (row === undefined) {
 				return Promise.resolve({ kind: "gone", message: ACCOUNT_CARD_GONE_WORDS, profile: profile() });
 			}
-			if (!row.archived) {
-				cards = cards.map((c) => (c.id === id ? { ...c, archived: true } : c));
-				audit.push(ACCOUNT_AUDIT_NOTES.cardRemoved);
-			}
+			cards = cards.map((c) => (c.id === id ? { ...c, archived: true } : c));
+			audit.push(ACCOUNT_AUDIT_NOTES.cardRemoved);
 			return saved();
 		},
 

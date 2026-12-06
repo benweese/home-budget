@@ -225,6 +225,70 @@ test("a card already on an account is refused without saying whose; anything but
 		.toBeVisible();
 });
 
+test("a long number pasted into the card field is refused whole on the field, never cut to its first four digits", async () => {
+	const sent: string[] = [];
+	const { root } = await open({}, (s) => ({
+		...s,
+		addAccountCard: (last4, requestId) => {
+			sent.push(last4);
+			return s.addAccountCard(last4, requestId);
+		},
+	}));
+	const long = ["4111", "1111", "1111", "1111"].join(" ");
+	await field("Last four digits of a card").fill(long);
+	// Nothing is cut off while typing or pasting: what was pasted is what is there.
+	expect(typed("Last four digits of a card").value).toBe(long);
+	expect(typed("Last four digits of a card").getAttribute("maxlength")).toBeNull();
+	await button("Add card").click();
+	await expect
+		.element(page.getByText("Type the last four digits of the card: four digits, nothing else."))
+		.toBeVisible();
+	expect(typed("Last four digits of a card").getAttribute("aria-invalid")).toBe("true");
+	expect(sent).toEqual([]);
+	expect(root.textContent).not.toContain("Added the card");
+	expect(typed("Last four digits of a card").value).toBe(long);
+});
+
+test("while a save is on its way typing is kept, and every other save button says it is waiting", async () => {
+	let release: () => void = () => {};
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const sent: string[] = [];
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAccountProfile: async (change) => {
+			sent.push(change.field);
+			await gate;
+			return s.saveAccountProfile(change);
+		},
+	}));
+	await field("Name").fill("Morticia Addams");
+	await button("Save name").click();
+	await expect.element(button("Saving…")).toBeVisible();
+	await field("Name").fill("Morticia Addamses");
+	expect(typed("Name").value).toBe("Morticia Addamses");
+	// The pressed button and the other sections' buttons are aria-disabled, and the others say why.
+	expect(button("Saving…").element().getAttribute("aria-disabled")).toBe("true");
+	const picture = button("Save picture").element();
+	expect(picture.getAttribute("aria-disabled")).toBe("true");
+	expect(root.textContent).toContain(W.waitForSave);
+	const describedBy = picture.getAttribute("aria-describedby") ?? "";
+	expect(describedBy).not.toBe("");
+	expect(document.getElementById(describedBy.split(" ")[0] ?? "")?.textContent).toBe(W.waitForSave);
+	// Pressing a waiting button does nothing.
+	picture.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+	release();
+	await expect
+		.poll(() => statusBox(root, "name").textContent)
+		.toContain("Saved. You are now Morticia Addams.");
+	expect(typed("Name").value).toBe("Morticia Addamses");
+	expect(root.textContent).not.toContain(W.waitForSave);
+	expect(button("Save picture").element().getAttribute("aria-disabled")).toBeNull();
+	expect(sent).toEqual(["name"]);
+	expect(statusBox(root, "avatar").textContent).toBe("");
+});
+
 test("Remove card is two steps with a name that says which card; Yes removes it, and the row is kept on the server", async () => {
 	const { root, source } = await open();
 	await button("Remove card ending 1031").click();

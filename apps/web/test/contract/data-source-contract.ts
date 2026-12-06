@@ -1035,8 +1035,25 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const id = listed.at(0)?.id ?? "";
 				expect(await source.removeAccountCard(id)).toMatchObject({ kind: "saved" });
 				expect((await source.accountProfile()).cards.map((c) => c.last4)).not.toContain(last4);
-				// Removing it twice is fine.
-				expect(await source.removeAccountCard(id)).toMatchObject({ kind: "saved" });
+				// Removing it twice changes nothing and says it is gone.
+				expect(await source.removeAccountCard(id)).toMatchObject({ kind: "gone" });
+			});
+
+			it("a request id used again with other digits is a clash, not a quiet 'saved'", async () => {
+				const source = await world.open("morticia");
+				const press = requestId();
+				const first = freshCard();
+				expect((await source.addAccountCard(first, press)).kind).toBe("saved");
+				const other = freshCard();
+				const error: unknown = await source.addAccountCard(other, press).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				if (error instanceof DataSourceError) expect(error.status).toBe(409);
+				expect((await source.accountProfile()).cards.map((c) => c.last4)).not.toContain(other);
+				// The same digits again (spaces and all) are still the same press.
+				expect((await source.addAccountCard(` ${first} `, press)).kind).toBe("saved");
 			});
 
 			it("refuses a last four already on an active card of anyone, in words that never say whose", async () => {

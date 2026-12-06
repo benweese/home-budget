@@ -134,7 +134,7 @@ describe("the name", () => {
 		expect(ctrl.notices.value.name?.lines).toEqual([W.unreachable]);
 	});
 
-	it("while a save is on its way a second press and any typing are ignored", async () => {
+	it("while a save is on its way a second press is ignored, but typing is kept (never snapped back)", async () => {
 		const { ctrl, mock } = await ready();
 		const send = vi.spyOn(mock, "saveAccountProfile");
 		ctrl.setField("name", "Morticia Addams");
@@ -142,10 +142,26 @@ describe("the name", () => {
 		expect(ctrl.busy.value).toBe("name");
 		expect(ctrl.notices.value.name?.kind).toBe("working");
 		const second = ctrl.saveName();
-		ctrl.setField("name", "Other");
+		ctrl.setField("name", "Morticia Addamses");
+		expect(ctrl.form.value.name).toBe("Morticia Addamses");
 		await Promise.all([first, second]);
 		expect(send).toHaveBeenCalledOnce();
-		expect(ctrl.form.value.name).toBe("Morticia Addams");
+		expect(send).toHaveBeenCalledWith({ field: "name", name: "Morticia Addams" });
+		// What was typed after the press is still there once the answer comes: the saved name doesn't overwrite it.
+		expect(ctrl.form.value.name).toBe("Morticia Addamses");
+		expect(profileOf(ctrl).name).toBe("Morticia Addams");
+	});
+
+	it("typing in another section during a save is kept too, and a phone typed after the press isn't emptied by the answer", async () => {
+		const { ctrl } = await ready();
+		ctrl.setField("phone", PHONE);
+		const saving = ctrl.savePhone();
+		ctrl.setField("phone", `${PHONE}9`);
+		ctrl.setField("card", CARD);
+		await saving;
+		expect(ctrl.form.value.phone).toBe(`${PHONE}9`);
+		expect(ctrl.form.value.card).toBe(CARD);
+		expect(profileOf(ctrl).phoneEnd).toBe("4567");
 	});
 });
 
@@ -174,6 +190,17 @@ describe("the picture", () => {
 		expect(ctrl.errors.value.avatar).toBe("Pick one of the pictures, or Initials.");
 		expect(ctrl.focusTarget.value.id).toBe("field:avatar");
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	it("a mistake clears what the section said last (its old 'Saved' is not left beside the mistake)", async () => {
+		const { ctrl } = await ready();
+		ctrl.setField("avatar", "badge-5");
+		await ctrl.saveAvatar();
+		expect(ctrl.notices.value.avatar?.kind).toBe("saved");
+		ctrl.setField("avatar", "https://example.com/me.png");
+		await ctrl.saveAvatar();
+		expect(ctrl.errors.value.avatar).toBe("Pick one of the pictures, or Initials.");
+		expect(ctrl.notices.value.avatar).toBeUndefined();
 	});
 });
 

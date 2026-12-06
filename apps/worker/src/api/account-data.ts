@@ -4,7 +4,10 @@
  * feeds the page's read and each write's re-check, so a save is checked against the rows as they are now.
  *
  * Privacy: the stored phone number is read here and goes no further than `phoneEndOf` (its last four digits). A card's
- * last four are shown only to the person who owns it.
+ * last four are listed only on its owner's own page and never with a name. They are not secret from everyone, though: the
+ * "already on an account" answer tells a signed-in person that four digits are in use (a yes or no about 10,000
+ * possibilities), and a member could register a last four before its real owner does. Both are accepted and written down in
+ * docs/security/threat-model.md; the admin frees a card (docs/data-model.md).
  */
 
 import { avatarOf, phoneEndOf, type AccountProfile, type IsoDate } from "@home-budget/core";

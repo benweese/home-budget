@@ -47,7 +47,21 @@ initials), **phone** and **cards**. The person always comes from the session, ne
   The Worker refuses a last four that is on any non-archived card of anyone, so two rows can never claim one bank line.
   The refusal says only "That card is already on an account".
 - The audit line for each change is fixed words (`changed name`, `added a card` and so on): it never holds the name, number or card.
-- A name is trimmed, 1 to 40 characters, with no control characters, and not another active person's name (capitals don't count).
+- A name is trimmed, with any run of spaces inside it made one space, 1 to 40 characters, plain text only (no control,
+  invisible or direction-changing characters, no line or paragraph separators), and not another active person's name.
+  Capitals, spacing and look-alike forms (full-width letters, for example) don't count when names are compared.
+- Adding a card checks and inserts in one statement: the last four is on no other non-archived card, the person has fewer
+  than eight cards still in use, and the press's request id made no card before. Two presses at once cannot both get in.
+
+**Known limits.**
+
+- A card's last four digits belong to whoever registered them first. "That card is already on an account" is an honest
+  answer, but it tells a signed-in person that those four digits are in use, so someone could try the 10,000 possibilities
+  one by one (each try is a signed-in write, and the answer never says whose). A member could also register a last four
+  before the person who really has that card does. Both are accepted for a household of a few trusted people
+  (see the [threat model](./security/threat-model)). Whoever holds a card they shouldn't is freed by the admin: the admin,
+  directly in the database for now (set `archived_at` on that row), because the admin's Cards page is not built yet.
+  The person then adds their own.
 
 One Settings row, `simplefin_access`, is not a household fact: its `value` is empty and its `sealed_value` column holds the
 SimpleFIN connection, **encrypted** (migration 0004; no new table). It is never listed or returned: the Admin's Settings

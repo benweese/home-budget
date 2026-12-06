@@ -593,6 +593,12 @@ const onAccount =
 		await page.getByRole("heading", { level: 2, name: "Your name" }).waitFor({ timeout: 10_000 });
 		for (const step of steps) await step(page);
 	};
+const largestText = (page) =>
+	page.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+const fitsTheScreen = async (page) => {
+	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+	if (wide > 1) throw new Error(`the page scrolls sideways by ${String(wide)}px at the largest text`);
+};
 const fillIn = (label, value) => (page) =>
 	page.getByRole("textbox", { name: label, exact: true }).fill(value);
 interactions.push(
@@ -675,6 +681,34 @@ interactions.push(
 			(p) => p.getByRole("button", { name: "No, keep it" }).waitFor({ timeout: 5_000 }),
 			press("Yes, remove it"),
 			(p) => p.getByText(`Removed the card ending ${ACCOUNT_CARD}.`).waitFor({ timeout: 5_000 }),
+		),
+	},
+	// The two-step questions at the largest text size (310%): the question, its two buttons and the status box must all fit
+	// the screen (no sideways scroll) and pass the same scan as the rest.
+	{
+		name: "account: Remove my phone asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("New phone number", ACCOUNT_PHONE),
+			press("Save phone"),
+			(p) => p.getByRole("button", { name: "Remove my phone" }).waitFor({ timeout: 5_000 }),
+			largestText,
+			press("Remove my phone"),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
+		),
+	},
+	{
+		name: "account: Remove a card asks first, at the largest text",
+		path: ACCOUNT,
+		run: onAccount(
+			fillIn("Last four digits of a card", ACCOUNT_CARD),
+			press("Add card"),
+			(p) => p.getByText(`Card ending ${ACCOUNT_CARD}`).first().waitFor({ timeout: 5_000 }),
+			largestText,
+			press(`Remove card ending ${ACCOUNT_CARD}`),
+			(p) => p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
+			fitsTheScreen,
 		),
 	},
 );

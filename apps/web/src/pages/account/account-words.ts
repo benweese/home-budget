@@ -57,6 +57,7 @@ export const ACCOUNT_WORDS = {
 	cardRemoved: (last4: string): string => `Removed the card ending ${last4}.`,
 
 	// Shared
+	waitForSave: "Another save is on its way. Wait a moment.",
 	yesRemove: "Yes, remove it",
 	noKeep: "No, keep it",
 	removing: "Removing…",

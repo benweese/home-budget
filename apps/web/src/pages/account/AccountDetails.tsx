@@ -45,6 +45,16 @@ export interface AccountUi {
 	readonly onRemoveCard: (id: string) => void;
 }
 
+/** True while any save or removal is on its way. */
+const saving = (ui: AccountUi): boolean => ui.busy !== undefined || ui.removingCard !== undefined;
+
+/**
+ * A button of a section other than the one that is saving says it is waiting (aria-disabled, with its reason), so a press
+ * isn't lost without a word. The saving section's own button says "Saving…" and is aria-disabled by `busy`.
+ */
+const waiting = (ui: AccountUi, own: boolean): { readonly unavailableReason?: string } =>
+	saving(ui) && !own ? { unavailableReason: W.waitForSave } : {};
+
 const NOTICE_TONE: Readonly<Record<Notice["kind"], BannerTone | undefined>> = {
 	working: undefined,
 	saved: "good",
@@ -112,7 +122,7 @@ function NameSection({ ui }: { ui: AccountUi }) {
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy}>
+					<Button submit busy={busy} {...waiting(ui, busy)}>
 						{busy ? W.nameSaving : W.nameSave}
 					</Button>
 				</div>
@@ -151,7 +161,7 @@ function PictureSection({ ui, person }: { ui: AccountUi; person: AvatarPerson })
 					{ui.errors.avatar !== undefined && <Banner tone="caution" title={ui.errors.avatar} />}
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy}>
+					<Button submit busy={busy} {...waiting(ui, busy)}>
 						{busy ? W.saving : W.pictureSave}
 					</Button>
 				</div>
@@ -185,7 +195,7 @@ function PhoneSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 					</div>
 				) : (
 					<div class="acct-actions" data-acct-focus="remove:phone">
-						<Button onPress={ui.onAskRemovePhone} variant="secondary" busy={busy}>
+						<Button onPress={ui.onAskRemovePhone} variant="secondary" busy={busy} {...waiting(ui, busy)}>
 							{W.phoneRemove}
 						</Button>
 					</div>
@@ -212,7 +222,7 @@ function PhoneSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy}>
+					<Button submit busy={busy} {...waiting(ui, busy)}>
 						{busy ? W.saving : W.phoneSave}
 					</Button>
 				</div>
@@ -259,6 +269,7 @@ function CardRow({ id, last4, ui }: { id: string; last4: string; ui: AccountUi }
 						}}
 						variant="secondary"
 						busy={ui.removingCard === id}
+						{...waiting(ui, ui.removingCard === id)}
 						label={W.cardRemoveLabel(last4)}
 					>
 						{W.cardRemove}
@@ -300,12 +311,11 @@ function CardsSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 						}}
 						inputMode="numeric"
 						autoComplete="off"
-						maxLength={4}
 						error={ui.errors.card}
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy}>
+					<Button submit busy={busy} {...waiting(ui, busy)}>
 						{busy ? W.adding : W.cardAdd}
 					</Button>
 				</div>
