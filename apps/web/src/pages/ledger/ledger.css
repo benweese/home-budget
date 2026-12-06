@@ -43,6 +43,10 @@
 .ledger-small {
 	margin: 0;
 }
+/* The amount and the day are kept whole when the line wraps (a break falls between them, never inside one). */
+.ledger-lowest-part {
+	white-space: nowrap;
+}
 .ledger-note {
 	font-size: var(--hb-text-sm);
 }
@@ -239,6 +243,7 @@
 	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: var(--hb-space-3);
+	container: ledger-nav / inline-size;
 }
 .ledger-nav-wide,
 .ledger-nav-narrow {
@@ -252,8 +257,33 @@
 	flex: 1 1 auto;
 	justify-content: space-between;
 }
+/* Three equal columns, so Day after can't drop under the other two when the screen narrows: a button's words wrap
+   inside it instead. (Columns, not a wrapping row: a row breaks wherever the third button no longer fits.) When even
+   that is too tight (large text on a small screen) they stack, one full-width button each, rather than break words.
+   The bar's own width is asked in rem in a container query, which follows the page's text size (a media query's rem
+   does not), so it is the room the words really have. */
 .ledger-nav-narrow {
 	flex: 1 1 100%;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	align-items: stretch;
+}
+.ledger-nav-narrow .hb-button-wrap {
+	display: flex;
+	align-items: stretch;
+	min-width: 0;
+}
+.ledger-nav-narrow .hb-button {
+	flex: 1 1 auto;
+	padding-inline: var(--hb-space-1);
+	text-align: center;
+	justify-content: center;
+	overflow-wrap: break-word;
+}
+@container ledger-nav (max-width: 19.5rem) {
+	.ledger-nav-narrow {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 .ledger-range {
 	margin: 0;
@@ -276,6 +306,53 @@
 }
 .ledger-pick .hb-label + .hb-input {
 	max-width: 100%;
+}
+@media (max-width: 59.9375rem) {
+	/* "Lowest day ahead:" on a line of its own, then the amount and the day (a phone's card is too narrow for one line). */
+	.ledger-lowest-label {
+		display: block;
+	}
+	/* A phone's picker: its label on its own line, then the date box with Show this day level with it (the button sits on
+	   the box's row, not up beside the label). The label, box and button are the form's own flex items; the hint and the
+	   error go on the line under. The box and the button grow to fill the row, and the button drops under the box (full
+	   width) only when the two can't share a row (rem, so large text moves it too). */
+	.ledger-pick {
+		align-items: stretch;
+		row-gap: var(--hb-space-2);
+	}
+	.ledger-pick .hb-field {
+		display: contents;
+	}
+	.ledger-pick .hb-label {
+		flex: 1 0 100%;
+		margin-bottom: calc(var(--hb-space-1) - var(--hb-space-2));
+	}
+	.ledger-pick .hb-input {
+		flex: 1 1 9rem;
+		width: auto;
+	}
+	.ledger-pick .hb-button-wrap {
+		display: flex;
+		flex: 1 1 auto;
+		align-self: stretch;
+		align-items: stretch;
+	}
+	.ledger-pick .hb-button {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+	.ledger-pick .hb-hint,
+	.ledger-pick .hb-error {
+		order: 1;
+		flex: 1 0 100%;
+	}
+	/* The empty error line stays in the page (it is the live region) but out of the layout, so it adds no line and no gap. */
+	.ledger-pick {
+		position: relative;
+	}
+	.ledger-pick .hb-error:empty {
+		position: absolute;
+	}
 }
 @media (min-width: 60rem) {
 	/* One baseline for the whole bar: the week buttons, the range and the day picker's button all sit on the bottom
@@ -478,6 +555,51 @@
 	color: var(--hb-color-text-muted);
 	font-size: var(--hb-text-sm);
 }
+/* Putting a day's lines in order (MR-155): "Reorder lines" and its hint sit above the days; while it is on each line has a bar
+   under it: a 44px handle (a finger drags it, so the browser must not scroll: touch-action none), its place, and the two
+   buttons that do the same without dragging. The line it would land on has the brand outline; no animation. */
+.ledger-reorder {
+	display: grid;
+	justify-items: start;
+	gap: var(--hb-space-2);
+}
+.ledger-reorder .ledger-move-hint {
+	margin: 0;
+}
+.ledger-reorder-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--hb-space-2);
+	padding: 0 var(--hb-space-2) var(--hb-space-2);
+}
+.ledger-grip {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--hb-target-min);
+	min-height: var(--hb-target-min);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+	color: var(--hb-color-text-muted);
+	cursor: grab;
+	touch-action: none;
+	/* A long press on a phone drags the handle, it doesn't open the browser's callout. */
+	-webkit-touch-callout: none;
+	user-select: none;
+}
+.ledger-reorder-place {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.ledger-entry--over {
+	outline: 3px solid var(--hb-color-brand);
+	outline-offset: 2px;
+}
 .ledger-entry[draggable="true"] {
 	cursor: grab;
 }
@@ -608,8 +730,13 @@
 		border-color: Highlight;
 	}
 	.ledger-day--drop,
-	.ledger-entry--held {
+	.ledger-entry--held,
+	.ledger-entry--over {
 		outline-color: Highlight;
+	}
+	.ledger-grip {
+		border-color: CanvasText;
+		color: CanvasText;
 	}
 	.ledger-tag,
 	.ledger-chip {

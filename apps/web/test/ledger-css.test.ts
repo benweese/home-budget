@@ -61,3 +61,46 @@ describe("the Lynx Ledger week bar", () => {
 		expect(rules(wide, ".ledger-nav-narrow")).toContain("display: none");
 	});
 });
+
+// The phone's day buttons and day picker (the real measurements are in `components/LedgerBar.test.tsx`).
+describe("the Lynx Ledger phone bar", () => {
+	const phone = mediaWith("(max-width: 59.9375rem)", ".ledger-pick");
+
+	it("keeps the three day buttons in three equal columns, so the third can't wrap under the others", () => {
+		const narrow = rules(css, ".ledger-nav-narrow");
+		expect(narrow).toContain("display: grid");
+		expect(narrow).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+	});
+
+	it("stacks them when the bar is too narrow, asked of the bar itself in rem (so large text counts, unlike a media query)", () => {
+		expect(rules(css, ".ledger-nav")).toContain("container: ledger-nav / inline-size");
+		const query = /@container ledger-nav \(max-width: ([\d.]+)rem\)\s*\{([\s\S]*?\})\s*\}/.exec(css);
+		expect(query).not.toBeNull();
+		expect(Number(query?.[1])).toBeGreaterThanOrEqual(19.5);
+		expect(query?.[2]).toContain("grid-template-columns: minmax(0, 1fr)");
+	});
+
+	it("lets a word break only as a last resort in the day buttons (stacking is what keeps words whole)", () => {
+		expect(rules(css, ".ledger-nav-narrow .hb-button")).toContain("overflow-wrap: break-word");
+	});
+
+	it("puts the picker's label on its own line, the box and Show this day on one row that wraps in rem", () => {
+		expect(phone).not.toBe("");
+		expect(rules(phone, ".ledger-pick .hb-field")).toContain("display: contents");
+		expect(rules(phone, ".ledger-pick .hb-label")).toContain("flex: 1 0 100%");
+		expect(rules(phone, ".ledger-pick .hb-input")).toMatch(/flex: 1 1 [\d.]+rem/);
+		expect(rules(phone, ".ledger-pick")).toContain("align-items: stretch");
+		expect(rules(phone, ".ledger-pick .hb-button-wrap")).toContain("align-self: stretch");
+	});
+
+	it("keeps the hint and error under the box and the button", () => {
+		expect(rules(phone, ".ledger-pick .hb-error")).toContain("order: 1");
+		expect(rules(phone, ".ledger-pick .hb-error")).toContain("flex: 1 0 100%");
+		expect(rules(phone, ".ledger-pick .hb-error:empty")).toContain("position: absolute");
+	});
+
+	it("draws 'Lowest day ahead:' as a block on a phone only, and keeps the amount and the day whole everywhere", () => {
+		expect(rules(phone, ".ledger-lowest-label")).toContain("display: block");
+		expect(rules(css, ".ledger-lowest-part")).toContain("white-space: nowrap");
+	});
+});

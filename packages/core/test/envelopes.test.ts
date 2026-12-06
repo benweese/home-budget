@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	addDays,
 	entriesByDate,
+	entryEffect,
 	envelopeAmount,
 	envelopeNameFor,
 	envelopePeriod,
@@ -960,5 +961,84 @@ describe("archiving a closed envelope when its closing week has passed (MR-136)"
 	it("an open envelope and a built-in one are never archived", () => {
 		expect(isArchived({ builtIn: false }, d("2027-12-01"))).toBe(false);
 		expect(isArchived(closed("2026-01-06", true), d("2027-12-01"))).toBe(false);
+	});
+});
+
+describe("entryEffect (the one rule the totals and the charge list both read)", () => {
+	const week = { start: d("2026-12-01"), end: d("2026-12-07") };
+	const today = d("2026-12-03");
+	const e = (date: string, cents: number, extra: Partial<EnvelopeEntry> = {}): EnvelopeEntry => ({
+		date: d(date),
+		amountCents: cents,
+		parts: [{ envelopeId: "snacks", cents: Math.abs(cents) }],
+		...extra,
+	});
+
+	it("counts a charge in the week as spent, summing this envelope's parts", () => {
+		expect(entryEffect(snacks, week, today, e("2026-12-02", -500))).toEqual({ kind: "spent", cents: 500 });
+		const split = e("2026-12-02", -900, {
+			parts: [
+				{ envelopeId: "snacks", cents: 300 },
+				{ envelopeId: "other", cents: 400 },
+				{ envelopeId: "snacks", cents: 200 },
+			],
+		});
+		expect(entryEffect(snacks, week, today, split)).toEqual({ kind: "spent", cents: 500 });
+	});
+
+	it("counts nothing outside the week, after today, for nothing, or for another envelope", () => {
+		expect(entryEffect(snacks, week, today, e("2026-11-30", -500))).toBeUndefined();
+		expect(entryEffect(snacks, week, today, e("2026-12-04", -500))).toBeUndefined();
+		expect(entryEffect(snacks, week, today, e("2026-12-08", -500))).toBeUndefined();
+		expect(entryEffect(snacks, week, today, e("2026-12-02", 0))).toBeUndefined();
+		expect(
+			entryEffect(snacks, week, today, e("2026-12-02", -500, { parts: [{ envelopeId: "x", cents: 500 }] })),
+		).toBe(undefined);
+	});
+
+	it("a weekly envelope ignores a refund, a custom one counts it", () => {
+		expect(entryEffect(snacks, week, today, e("2026-12-02", 500))).toBeUndefined();
+		const range = { start: d("2026-11-20"), end: d("2026-11-30") };
+		const trip = weekly("snacks", 0, { cadence: { kind: "custom", ...range, cents: 10_000 } });
+		expect(entryEffect(trip, range, today, e("2026-12-02", 500))).toEqual({ kind: "refund", cents: 500 });
+	});
+
+	it("counts a rolled Charged line on the day it was spent", () => {
+		const rolled = e("2026-12-02", -500, { status: "charged", spentOn: d("2026-11-30") });
+		expect(entryEffect(snacks, week, today, rolled)).toBeUndefined();
+		expect(entryEffect(snacks, { start: d("2026-11-24"), end: d("2026-11-30") }, today, rolled)).toEqual({
+			kind: "spent",
+			cents: 500,
+		});
+	});
+
+	it("a fund reads money in as put in, money out as spent, a marked return as given back", () => {
+		const fund = weekly("snacks", 0, {
+			kind: "fund",
+			cadence: { kind: "custom", start: d("2026-11-01"), end: d("2026-12-31"), cents: 10_000 },
+		});
+		const range = { start: d("2026-11-01"), end: d("2026-12-31") };
+		expect(entryEffect(fund, range, today, e("2026-11-05", 700))).toEqual({ kind: "putIn", cents: 700 });
+		expect(entryEffect(fund, range, today, e("2026-11-05", -300))).toEqual({ kind: "spent", cents: 300 });
+		expect(entryEffect(fund, range, today, e("2026-11-05", -300, { fundReturn: true }))).toEqual({
+			kind: "returned",
+			cents: 300,
+		});
+		expect(entryEffect(fund, range, today, e("2026-10-31", -300))).toBeUndefined();
+		// A fund counts a line on its own date, never on the day a rolled line was spent.
+		const rolled = e("2026-11-05", -300, { status: "charged", spentOn: d("2026-10-30") });
+		expect(entryEffect(fund, range, today, rolled)).toEqual({ kind: "spent", cents: 300 });
+		expect(entryEffect(fund, range, today, e("2026-12-04", -300))).toBeUndefined();
+	});
+
+	it("refuses a part that isn't whole cents", () => {
+		expect(() =>
+			entryEffect(
+				snacks,
+				week,
+				today,
+				e("2026-12-02", -500, { parts: [{ envelopeId: "snacks", cents: 1.5 }] }),
+			),
+		).toThrow(RangeError);
 	});
 });

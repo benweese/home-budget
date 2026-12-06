@@ -5,7 +5,8 @@
 # which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
 # CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
 # from skips the shards (and "app" still passes). A push to main skips them too: the pull request just ran them, so
-# main runs only "ci" and "docs" on the merged result. A manual run ("Run workflow") runs everything.
+# main runs only "ci" and "docs" on the merged result. A manual run ("Run workflow") runs everything. The full unsharded
+# run and the whole /gallery page run every night on main (app-a11y-nightly.yml).
 name: CI
 
 on:
@@ -97,7 +98,7 @@ jobs:
           fi
           files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
           echo "$files"
-          if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
+          if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|tsconfig[^/]*\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"

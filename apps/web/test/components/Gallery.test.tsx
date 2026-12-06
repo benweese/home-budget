@@ -1,6 +1,8 @@
+import { render } from "preact";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
+import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
 import { mount } from "./render.tsx";
 
 /** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
@@ -100,12 +102,12 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-account")).toBe(28);
 	expect(count("g-aliases")).toBe(45);
 	expect(count("g-cards")).toBe(35);
-	expect(count("g-recurring")).toBe(32);
+	expect(count("g-recurring")).toBe(45);
 	expect(count("g-envelopes-page")).toBe(35);
-	expect(count("g-movements")).toBe(27);
-	expect(count("g-values")).toBe(36);
+	expect(count("g-movements")).toBe(36);
+	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(13);
-	expect(count("g-ledger")).toBe(35);
+	expect(count("g-ledger")).toBe(39);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -152,6 +154,35 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	expect(edits[10]).toContain("posted and locked, so nothing can be moved onto it");
 	expect(edits[12]).toContain("Undo");
 	expect(edits[13]).toContain("deleted for good");
+	// The admin's unlock (MR-140): asks first, busy, unlocked, and a locked line seen by a member and by the admin.
+	const locks = states.slice(27, 32).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
+	expect(locks.filter((f) => f !== "").length).toBe(5);
+	expect(locks[2]).toContain("Lock it again");
+	expect(locks[3]).not.toContain("Unlock");
+	// Reorder lines: off, on, a day in its own order, a move that couldn't be saved.
+	const reorder = states.slice(32, 36);
+	expect(reorder.map((s) => s.querySelector(".gallery-state-title")?.textContent.split(":")[0])).toEqual([
+		"Reorder lines",
+		"Reorder lines",
+		"Reorder lines",
+		"Reorder lines",
+	]);
+	expect(reorder.map((s) => s.querySelectorAll("[data-reorder-bar]").length > 0)).toEqual([
+		false,
+		true,
+		true,
+		true,
+	]);
+	expect(reorder[0]?.textContent).toContain("Reorder lines");
+	expect(reorder[1]?.textContent).toContain("Done reordering");
+	// Only a day in its own order can go back to the usual one.
+	const reset = (s: Element | undefined) =>
+		[...(s?.querySelectorAll("button") ?? [])]
+			.filter((b) => b.textContent === "Back to the usual order")
+			.map((b) => b.getAttribute("aria-disabled") === "true");
+	expect(reset(reorder[1]).every(Boolean)).toBe(true);
+	expect(reset(reorder[2]).some((disabled) => !disabled)).toBe(true);
+	expect(reorder[3]?.textContent).toContain("Couldn't reach the server, so the order wasn't saved.");
 });
 
 test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {
@@ -387,6 +418,13 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"That isn't a setting you can change",
 		"The settings may be out of date",
 		"Starting later",
+		"Jump to",
+		"Risky changes",
+		"Disconnect the bank",
+		"There is a problem",
+		"No setting matches that.",
+		"Showing 1 of 22.",
+		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
 	}
@@ -417,9 +455,23 @@ test("the Money movements states show every kind of catch and every answer of Tr
 		"Needs fixing",
 		"No money movements yet",
 		"Only an allowance is for a person.",
+		"There is a problem",
+		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
+		"No match. No money movement has those words.",
+		"Saved now",
+		"Editing now",
+		"In: Savings in \u00b7 Out: Savings out",
+		"Out: Allowance for Sam",
+		"a money movement always beats an alias",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(5);
+	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(2);
 	expect(text).toContain("It stops matching lines.");
 	expect(text).toContain("the list may be out of date");
 });
@@ -429,4 +481,80 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+/** The section ids drawn on a gallery (full, or one part). */
+const sectionIds = (root: HTMLElement) =>
+	[...root.querySelectorAll("main section.gallery-section, section.gallery-section")].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+
+test("every gallery section is in exactly one part, and a part draws only its own sections", async () => {
+	const full = sectionIds(mount(<Gallery />));
+	expect(full.length).toBeGreaterThan(20);
+	const listed = Object.values(GALLERY_PARTS).flatMap((p) => p.sections);
+	// Exactly once each: none missing from every part, none in two parts, none that the gallery doesn't draw.
+	expect([...listed].sort()).toEqual([...full].sort());
+	for (const [name, part] of Object.entries(GALLERY_PARTS)) {
+		const root = mount(<Gallery part={galleryPartFrom(`?part=${name}`)} />);
+		await expect
+			.element(page.getByRole("heading", { level: 1, name: `Component gallery: ${part.title}` }))
+			.toBeVisible();
+		expect(sectionIds(root), name).toEqual(full.filter((id) => part.sections.some((s) => s === id)));
+	}
+	// It draws the whole gallery and every part: about 12s alone, so it timed out at the default 15s on a busy machine.
+}, 60_000);
+
+test("a part is read from ?part=, and anything else is the whole gallery", () => {
+	expect(galleryPartFrom("?part=ledger")).toBe("ledger");
+	expect(galleryPartFrom("?as=admin&part=cards")).toBe("cards");
+	expect(galleryPartFrom("")).toBeUndefined();
+	expect(galleryPartFrom("?part=nope")).toBeUndefined();
+	expect(galleryPartFrom("?part=")).toBeUndefined();
+});
+
+test("a part keeps every landmark name and id unique, as the whole gallery does", () => {
+	for (const name of Object.keys(GALLERY_PARTS)) {
+		const root = mount(<Gallery part={galleryPartFrom(`?part=${name}`)} />);
+		const names = [...root.querySelectorAll(LANDMARKS)].map(
+			(el) => `${el.tagName.toLowerCase()}:${nameOf(el, document)}`,
+		);
+		expect(new Set(names).size, name).toBe(names.length);
+		const ids = [...root.querySelectorAll("[id]")].map((el) => el.id);
+		expect(new Set(ids).size, name).toBe(ids.length);
+		// Take it out again: the next part's names are looked up by id in the same document.
+		render(null, root);
+		root.remove();
+	}
+});
+
+test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states).toHaveLength(12);
+	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
+	expect(text(0)).toContain("Sample market");
+	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
+	expect(text(2)).toContain("$55.00 over");
+	expect(text(3)).toContain("Not counted");
+	expect(text(4)).toContain("Last week");
+	expect(text(5)).toContain("Private transaction");
+	expect(text(8)).toContain("made this envelope private");
+	expect(text(9)).toContain("That envelope isn't here");
+	expect(states.at(10)?.textContent).toContain("Loading…");
+	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
+	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
+		expect(el.textContent).toContain("−$");
+	for (const el of section?.querySelectorAll(".envc-money--in") ?? [])
+		expect(el.textContent).not.toMatch(/[-+−]/);
+	expect(section?.querySelectorAll(".envc-money--in").length).toBeGreaterThan(0);
+	// Landmarks named apart (axe landmark-unique), and no inline styles.
+	const names = [...(section?.querySelectorAll("section[aria-labelledby]") ?? [])].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+	expect(new Set(names).size).toBe(names.length);
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
 });

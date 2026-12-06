@@ -21,6 +21,9 @@ import {
 	ledgerRelockCheck,
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
+	ledgerReorderCheck,
+	withSortOrder,
+	LEDGER_REORDERED,
 	LEDGER_AUDIT_NOTES,
 	NOT_THERE,
 	parseIsoDate,
@@ -106,6 +109,8 @@ import {
 	type LedgerChangeUndoResult,
 	type LockTransactionRequest,
 	type LockTransactionResult,
+	type ReorderDayRequest,
+	type ReorderDayResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
 	type SetPrivateRequest,
@@ -286,7 +291,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	const seenRemoves = new Map<string, RemoveTransactionResult>();
 	const seenLocks = new Map<string, LockTransactionResult>();
 	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
-	const claims = new Map<string, "edit" | "private" | "remove" | "undo" | "unlock" | "relock">();
+	const claims = new Map<string, "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock">();
+	/** The household's order of each day's lines (MR-155): a place per entry, `null` once the day went back to the usual order. */
+	const places = new Map<string, number | null>();
+	const seenReorders = new Map<string, ReorderDayResult>();
 	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
@@ -438,6 +446,12 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		}
 	};
 
+	/** A fact with the household's saved place on it (or without the one it started with, once the day went back to the usual order). */
+	const withPlace = (fact: LedgerEntryFacts): LedgerEntryFacts => {
+		if (!places.has(fact.entryId)) return fact;
+		return withSortOrder(fact, places.get(fact.entryId));
+	};
+
 	/**
 	 * What the Lynx Ledger reads: the ledger household with everything written through any page on top (a transaction added
 	 * on the dashboard shows here, and the other way round), without the rows Undo took back. Another person's Private
@@ -464,7 +478,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 					...start.entryFacts.filter((f) => kept(f.entryId) && !editedSeeds.has(f.entryId)),
 					...[...editedSeeds.values()].filter((st) => kept(st.entry.id)).map((st) => st.facts),
 					...mine.map((w) => w.facts),
-				],
+				].map(withPlace),
 			},
 			personId,
 		);
@@ -509,7 +523,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
 	const claim = (
 		requestId: string,
-		kind: "edit" | "private" | "remove" | "undo" | "unlock" | "relock",
+		kind: "edit" | "private" | "remove" | "undo" | "reorder" | "unlock" | "relock",
 	): DataSourceError | undefined => {
 		const first = claims.get(requestId);
 		if (first !== undefined && first !== kind) {
@@ -528,6 +542,8 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		const before = rawState(plan.write.entryId);
 		if (before === undefined) return { ok: false, kind: "refused", message: NOT_THERE };
 		const fact = writtenRow(plan.write.entryId)?.fact;
+		// A line saved with another day is a new line there: it loses its place among its old day's lines (MR-155).
+		if (before.entry.date !== plan.write.date) places.set(plan.write.entryId, null);
 		put(plan.write.entryId, applyLedgerWrite(before, plan.write));
 		audit.push(audited);
 		return {
@@ -769,6 +785,26 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			usedLedgerUndos.add(undoId);
 			audit.push(LEDGER_AUDIT_NOTES.restore);
 			return answer({ kind: "undone", message: record.undone });
+		},
+		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {
+			if (broken) return unreachable();
+			const { requestId, ...asked } = request;
+			const mixed = claim(requestId, "reorder");
+			if (mixed !== undefined) return Promise.reject(mixed);
+			const first = seenReorders.get(requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			const checked = ledgerReorderCheck(readLedger(), asked, clock);
+			if (!checked.ok) return Promise.resolve(checked);
+			for (const place of checked.plan.places) places.set(place.entryId, place.sortOrder);
+			audit.push(LEDGER_REORDERED);
+			const done: ReorderDayResult = {
+				ok: true,
+				day: checked.plan.day,
+				usual: checked.plan.usual,
+				confirmation: checked.plan.confirmation,
+			};
+			seenReorders.set(requestId, done);
+			return Promise.resolve(done);
 		},
 		addCharge: (request: AddChargeRequest): Promise<AddChargeResult> => {
 			if (broken) return unreachable();

@@ -16,11 +16,16 @@ import {
 	ledgerDangerJump,
 	ledgerEditCheck,
 	ledgerEditForm,
+	ledgerOrderOnto,
+	ledgerOrderStep,
 	ledgerPrivateCheck,
 	ledgerRelockCheck,
 	ledgerRemoveCheck,
 	ledgerUnlockCheck,
+	ledgerReorderCheck,
 	ledgerView,
+	ledgerWithPlaces,
+	LEDGER_ORDER_WORDS,
 	NOT_THERE,
 	shortDay,
 	type AddField,
@@ -28,6 +33,7 @@ import {
 	type IsoDate,
 	type LedgerAddForm,
 	type LedgerAddRequest,
+	type LedgerDay,
 	type LedgerDirection,
 	ledgerMoveCheck,
 	NOT_MOVED,
@@ -193,6 +199,32 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	let editRequestId = makeRequestId();
 	const pendingEditUndos = new Map<string, string>();
 
+	// Reordering the lines of a day (MR-155): a move shows at once and is saved behind it, one write at a time. A save that
+	// fails (or a day that changed meanwhile) puts the screen back to what the server has and says so; the saves queued behind
+	// it are dropped. A read that comes back while a save is out must not put the old order back, so it is laid over with the
+	// places the saves have reached (the same counters as the dashboard's cards).
+	type Place = { readonly entryId: string; readonly sortOrder: number | null };
+	/** Reorder mode: every line shows a handle and Move up / Move down. Off until the person turns it on; never saved. */
+	const reordering = signal(false);
+	/** After a move by button or key: where focus goes back to (a new `seq` each time, so it moves again). */
+	const reorderFocus = signal<
+		{ readonly entryId: string; readonly target: "up" | "down" | "entry"; readonly seq: number } | undefined
+	>(undefined);
+	let reorderFocusSeq = 0;
+	/** What the server last said (the newest read), the base a failed save is put back to. */
+	let base: LedgerSnapshot | undefined;
+	/** The places saves have written since that read. */
+	const confirmedPlaces = new Map<string, number | null>();
+	/** The places of the saves still queued or out, oldest first. */
+	let pendingSaves: (readonly Place[])[] = [];
+	let orderQueue: Promise<void> = Promise.resolve();
+	let epoch = 0;
+	let inFlight = 0;
+	/** Counts the moves made, so a read can tell whether one happened while it was out. */
+	let moves = 0;
+	/** Whether the live region holds a failure (Done reordering leaves that one up). */
+	let sayIsFailure = false;
+
 	const readyData = (): Extract<LoadState, { kind: "ready" }> | undefined => {
 		const state = load.value;
 		return state.kind === "ready" ? state : undefined;
@@ -211,11 +243,28 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		};
 	};
 
+	/**
+	 * What a read brings: the server's snapshot, unless a move was made while it was out or a save is still going: then the read
+	 * may have been answered before that save landed, so the places the saves have reached are laid over it.
+	 */
+	const adopt = (snapshot: LedgerSnapshot, movesBefore: number): LedgerSnapshot => {
+		base = snapshot;
+		if (inFlight === 0 && moves === movesBefore) {
+			confirmedPlaces.clear();
+			return snapshot;
+		}
+		const confirmed = [...confirmedPlaces].map(([entryId, sortOrder]) => ({ entryId, sortOrder }));
+		return ledgerWithPlaces(ledgerWithPlaces(snapshot, confirmed), pendingSaves.flat());
+	};
+
 	/** Reads the page's data. On a first load or a retry the page shows "Loading…" until it arrives. */
 	const start = async (): Promise<void> => {
 		load.value = { kind: "loading" };
 		try {
-			const snapshot = await source.ledgerSnapshot();
+			// A save of a day's order still going lands first, so the read can't bring back the order from before it.
+			if (inFlight > 0) await orderQueue;
+			const before = moves;
+			const snapshot = adopt(await source.ledgerSnapshot(), before);
 			load.value = make(snapshot, focusDate.value);
 		} catch (error) {
 			load.value = { kind: "error", message: messageOf(error, UNREADABLE) };
@@ -229,8 +278,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	 */
 	const refresh = async (keepForm = false): Promise<boolean> => {
 		try {
+			if (inFlight > 0) await orderQueue;
+			const movesBefore = moves;
 			const before = load.value;
-			const next = make(await source.ledgerSnapshot(), focusDate.value);
+			const next = make(adopt(await source.ledgerSnapshot(), movesBefore), focusDate.value);
 			if (keepForm) {
 				const form = before.kind === "ready" ? before.edit : undefined;
 				load.value = next.edit === undefined && form !== undefined ? { ...next, edit: form } : next;
@@ -892,9 +943,177 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		void moveEntry(entryId, to);
 	};
 
+	// ---------------------------------------------------------------------------------------------------------------
+	// Reordering the lines inside a day (MR-155): by drag, by Move up and Move down, or by Shift and the up or down arrow.
+	// Core says what a move does (`ledgerOrderStep`, `ledgerOrderOnto`) and checks it (`ledgerReorderCheck`); the source saves.
+
+	/** Says something in the live region; the same words twice in a row still announce (a trailing no-break space changes the text). */
+	const orderWords = (text: string, failure = false): void => {
+		sayIsFailure = failure;
+		announcement.value = announcement.value === text ? `${text}\u00a0` : text;
+	};
+
+	/** A refused or failed reorder: written on the status line and said by the live region, with focus left where it was. */
+	const refusedOrder = (text: string): void => {
+		batch(() => {
+			eSay({ kind: "problem", text, quiet: true });
+			orderWords(text, true);
+		});
+	};
+
+	/** Shows a snapshot without asking the server (the edit form that is open stays open on it). */
+	const show = (snapshot: LedgerSnapshot): void => {
+		if (readyData() !== undefined) load.value = make(snapshot, focusDate.value);
+	};
+
+	/** After a save that did not go through: the screen goes back to what the server has, the words say why, then it reads again. */
+	const recover = async (words: string, reread: boolean): Promise<void> => {
+		epoch += 1;
+		pendingSaves = [];
+		batch(() => {
+			if (base !== undefined)
+				show(
+					ledgerWithPlaces(
+						base,
+						[...confirmedPlaces].map(([entryId, sortOrder]) => ({ entryId, sortOrder })),
+					),
+				);
+			refusedOrder(words);
+		});
+		if (!reread) return;
+		try {
+			const before = moves;
+			const fresh = await source.ledgerSnapshot();
+			confirmedPlaces.clear();
+			show(adopt(fresh, before));
+		} catch {
+			// Nothing to read: the screen stays on what the server last confirmed.
+		}
+	};
+
+	/** Queues one save behind the ones before it. */
+	const queueSave = (
+		dayKey: IsoDate,
+		expected: readonly string[],
+		order: readonly string[] | undefined,
+		places: readonly Place[],
+	): void => {
+		const mine = epoch;
+		const requestId = makeRequestId();
+		pendingSaves.push(places);
+		moves += 1;
+		inFlight += 1;
+		orderQueue = orderQueue.then(async () => {
+			try {
+				if (mine !== epoch) return;
+				try {
+					const answer = await source.reorderLedgerDay({
+						day: dayKey,
+						expected,
+						requestId,
+						...(order === undefined ? {} : { order }),
+					});
+					if (answer.ok || answer.kind === "same") {
+						for (const place of places) confirmedPlaces.set(place.entryId, place.sortOrder);
+					} else {
+						await recover(answer.message, true);
+					}
+				} catch (error) {
+					await recover(messageOf(error, LEDGER_ORDER_WORDS.saveFailed), true);
+				}
+			} finally {
+				pendingSaves = pendingSaves.filter((saved) => saved !== places);
+				inFlight -= 1;
+			}
+		});
+	};
+
+	/** Shows a new order of one day at once and saves it behind; `order` none is the usual order. */
+	const commitOrder = (
+		current: Extract<LoadState, { kind: "ready" }>,
+		day: LedgerDay,
+		order: readonly string[] | undefined,
+		words: string,
+		focus?: { readonly entryId: string; readonly target: "up" | "down" | "entry" },
+	): void => {
+		const expected = day.order.ids;
+		const checked = ledgerReorderCheck(
+			current.snapshot,
+			{ day: day.key, expected, ...(order === undefined ? {} : { order }) },
+			source.now(),
+		);
+		if (!checked.ok) {
+			if (checked.kind !== "same") refusedOrder(checked.message);
+			return;
+		}
+		batch(() => {
+			show(ledgerWithPlaces(current.snapshot, checked.plan.places));
+			orderWords(words);
+			if (focus !== undefined) {
+				reorderFocusSeq += 1;
+				reorderFocus.value = { ...focus, seq: reorderFocusSeq };
+			}
+		});
+		queueSave(day.key, expected, order, checked.plan.places);
+	};
+
+	const dayOf = (current: Extract<LoadState, { kind: "ready" }>, entryId: string): LedgerDay | undefined =>
+		current.view.columns.find((c) => c.entries.some((e) => e.id === entryId));
+
+	/** Move up (-1) or down (1) one place in the day. `target` is what gets focus afterwards: the button pressed, or the line. */
+	const reorderStep = (entryId: string, step: -1 | 1, target: "up" | "down" | "entry"): void => {
+		const current = readyData();
+		if (current === undefined) return;
+		const day = dayOf(current, entryId);
+		if (day === undefined) return;
+		const move = ledgerOrderStep(day, entryId, step);
+		if (!move.ok) {
+			if (move.kind === "end") orderWords(move.words);
+			return;
+		}
+		commitOrder(current, day, move.order, move.words, { entryId, target });
+	};
+
+	/** A line dropped onto another line's place in the same day. */
+	const reorderOnto = (entryId: string, ontoId: string): void => {
+		const current = readyData();
+		if (current === undefined) return;
+		const day = dayOf(current, entryId);
+		if (day === undefined || dayOf(current, ontoId) !== day) return;
+		const move = ledgerOrderOnto(day, entryId, ontoId);
+		if (move.ok) commitOrder(current, day, move.order, move.words);
+	};
+
+	/** "Back to the usual order" for one day (saved as no places). */
+	const resetOrder = (dayKey: IsoDate): void => {
+		const current = readyData();
+		const day = current?.view.columns.find((c) => c.key === dayKey);
+		if (current === undefined || day === undefined || !day.order.custom) return;
+		commitOrder(current, day, undefined, LEDGER_ORDER_WORDS.resetDone);
+	};
+
+	const toggleReordering = (): void => {
+		const on = !reordering.value;
+		batch(() => {
+			reordering.value = on;
+			drag.dragging.value = undefined;
+			drag.over.value = undefined;
+			reorderFocus.value = undefined;
+			// Said as the handles appear (the hint is not live); on Done the old line goes, unless it is a failure.
+			if (on) orderWords(`Reordering. ${LEDGER_ORDER_WORDS.on}`);
+			else if (!sayIsFailure) announcement.value = "";
+		});
+	};
+
 	return {
 		load,
 		start,
+		reordering,
+		reorderFocus,
+		reorderStep,
+		reorderOnto,
+		resetOrder,
+		toggleReordering,
 		focusDate,
 		moved,
 		announcement,

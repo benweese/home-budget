@@ -12,6 +12,7 @@ these pages record the rules and why the app is built the way it is.
 
 - [Supported devices](./devices): where the app has to work and look right.
 - [Accessibility](./accessibility): the WCAG target and the rules every page follows.
+- [Design research](./design-research): what good budgeting, admin-page, menu and dashboard design looks like, with sources, and what it means for the page redesigns.
 - [Help and Emergency](./help-and-emergency): the plain-language pages for the people who use the app, and how they are built.
 - [Partner's page](./partner-page): "Can I spend this?" for the member: the answers, Add it, Undo, Move money and the message to the admin.
 - [The dashboard](./dashboard): the admin's page, from the verdict at the top to Add a charge, and what a member sees of it.

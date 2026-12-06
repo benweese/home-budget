@@ -133,6 +133,15 @@ describe("entries", () => {
 		await db.update(t.entries).set({ confirmed: true, unlocked: false }).where(eq(t.entries.id, row.id));
 	});
 
+	test("a line's place among its day's lines (MR-155) is a small whole number or none", async () => {
+		await insertEntry({ sortOrder: 0 });
+		await insertEntry({ sortOrder: 999 });
+		await insertEntry({ sortOrder: null });
+		for (const sortOrder of [-1, 1000, 1.5]) {
+			expect(await failure(() => insertEntry({ sortOrder })), String(sortOrder)).toMatch(/CHECK|constraint/i);
+		}
+	});
+
 	test("a fund's check back is money out only, marked 1 or not at all", async () => {
 		for (const fundReturn of [0, 2, -1]) {
 			expect(await failure(() => insertEntry({ amountCents: -500, fundReturn })), String(fundReturn)).toMatch(

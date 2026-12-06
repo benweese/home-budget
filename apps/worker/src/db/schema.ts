@@ -319,6 +319,12 @@ export const entries = sqliteTable(
 		 * status, confirms it or takes the bank's amount sets it back to 0.
 		 */
 		unlocked: bool("unlocked").notNull().default(false),
+		/**
+		 * Where the household put this line among its day's lines (MR-155): 0, 1, 2 ... Null = no place (the usual order). Display
+		 * only: no rule reads it. Writing it never moves `updated_at` (an Undo of an edit stays good); a line that changes day, or
+		 * that a pull rolls to another day, loses it.
+		 */
+		sortOrder: integer("sort_order"),
 		createdAt: text("created_at").notNull(),
 		updatedAt: text("updated_at").notNull(),
 		archivedAt: text("archived_at"),
@@ -344,6 +350,10 @@ export const entries = sqliteTable(
 		check(
 			"entries_unlocked",
 			sql`${t.unlocked} IN (0, 1) AND (${t.unlocked} = 0 OR (${t.status} = 'posted' AND ${t.confirmed} = 0))`,
+		),
+		check(
+			"entries_sort_order",
+			sql`${t.sortOrder} IS NULL OR (typeof(${t.sortOrder}) = 'integer' AND ${t.sortOrder} >= 0 AND ${t.sortOrder} < 1000)`,
 		),
 		check("entries_owner", sql`length(${t.owner}) > 0`),
 		check("entries_expected_final", sql`${t.expectedFinalCents} IS NULL OR ${t.status} = 'pending'`),

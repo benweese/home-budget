@@ -2,10 +2,20 @@
 // for apps/worker (Workers Static Assets serves apps/web/dist with its _headers, the Worker answers /api/*),
 // waits for /api/health, runs the shared checks (scripts/a11y-check.mjs) including the CSP header, then
 // stops wrangler. Run after `npm run app:build`.
+//
+// Fast by design (it was one 15-minute sequential run): the gallery is checked as its parts (`/gallery?part=<name>`,
+// apps/web/src/gallery-parts.ts), page states are checked APP_A11Y_CONCURRENCY at a time (default 3), and CI splits the
+// run over A11Y_SHARD=<n>/<count> jobs (scripts/a11y-shard-lib.ts: every page state is in exactly one shard; each
+// shard also runs the few-second shell checks). The whole /gallery page (about 70,000 nodes) is checked on its own by `--gallery`
+// (`npm run app:a11y:gallery`, nightly). A11Y_TIMING=1 prints where the time went.
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
+import { GALLERY_PARTS } from "../apps/web/src/gallery-parts.ts";
+
+const fullGallery = process.argv.includes("--gallery");
+const concurrency = Number(process.env.APP_A11Y_CONCURRENCY ?? 3);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 // APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
@@ -41,75 +51,80 @@ if (!ready) {
 	process.exit(1);
 }
 
-// The SPA fallback must serve the shell for an unknown, non-API path.
-const fallback = await fetch(`${origin}/some/unknown/page`);
-const fallbackOk = fallback.ok && (await fallback.text()).includes('id="app"');
-console.log(
-	fallbackOk
-		? "✓ unknown paths get the app shell (SPA fallback)"
-		: `✗ unknown path returned HTTP ${fallback.status} without the shell`,
-);
-
-// The shell must reach the Worker: its status line turns to "Connected".
-const { chromium } = await import("playwright");
-const smoke = await chromium.launch();
-const smokePage = await smoke.newPage();
-await smokePage.goto(`${origin}/`);
-const connected = await smokePage
-	.locator('[data-api-status="ok"]')
-	.waitFor({ timeout: 10_000 })
-	.then(() => true)
-	.catch(() => false);
-console.log(
-	connected ? "✓ the shell reaches the API (status: Connected)" : "✗ the shell never showed Connected",
-);
-
-// Installable. Chromium must find and parse the manifest (DevTools Page.getAppManifest: URL found, no parse
-// errors), and the parsed manifest must meet Chrome's install criteria: a name, start_url, a standalone-type
-// display, and 192px + 512px "any" icons that load. (Page.getInstallabilityErrors isn't usable: in headless
-// Chromium it returns no errors even with no manifest. Lighthouse dropped its PWA audit in v12.)
-const installProblems = [];
-try {
-	const cdp = await smokePage.context().newCDPSession(smokePage);
-	const appManifest = await cdp.send("Page.getAppManifest");
-	if (!appManifest.url) installProblems.push("Chromium found no manifest link on the page");
-	for (const e of appManifest.errors ?? []) installProblems.push(`manifest parse error: ${e.message}`);
-	let parsed = {};
-	if (appManifest.url) {
-		try {
-			parsed = JSON.parse(appManifest.data);
-		} catch {
-			installProblems.push("manifest isn't valid JSON");
-		}
-	}
-	const manifestRes = appManifest.url ? await fetch(appManifest.url) : undefined;
-	const manifestType = manifestRes?.headers.get("content-type") ?? "";
-	if (manifestRes && !/json/.test(manifestType)) installProblems.push(`manifest served as "${manifestType}"`);
-	if (!parsed.name && !parsed.short_name) installProblems.push("manifest has no name");
-	if (!parsed.start_url) installProblems.push("manifest has no start_url");
-	if (!["standalone", "fullscreen", "minimal-ui"].includes(parsed.display))
-		installProblems.push(`display is "${parsed.display}", not standalone`);
-	const icons = Array.isArray(parsed.icons) ? parsed.icons : [];
-	for (const size of ["192x192", "512x512"]) {
-		const icon = icons.find((i) => i.sizes === size && (i.purpose ?? "any").split(" ").includes("any"));
-		if (!icon) installProblems.push(`no ${size} icon with purpose "any"`);
-	}
-	for (const icon of icons) {
-		const res = await fetch(new URL(icon.src, appManifest.url || origin));
-		if (!res.ok) installProblems.push(`icon ${icon.src}: HTTP ${res.status}`);
-	}
-} catch (error) {
-	installProblems.push(
-		`install check couldn't finish: ${error instanceof Error ? error.message : String(error)}`,
+/** The checks on the running app that need no page list (every shard runs them): SPA fallback, the shell reaches the API, installable. */
+async function shellChecks() {
+	// The SPA fallback must serve the shell for an unknown, non-API path.
+	const fallback = await fetch(`${origin}/some/unknown/page`);
+	const fallbackOk = fallback.ok && (await fallback.text()).includes('id="app"');
+	console.log(
+		fallbackOk
+			? "✓ unknown paths get the app shell (SPA fallback)"
+			: `✗ unknown path returned HTTP ${fallback.status} without the shell`,
 	);
-} finally {
-	await smoke.close();
+
+	// The shell must reach the Worker: its status line turns to "Connected".
+	const { chromium } = await import("playwright");
+	const smoke = await chromium.launch();
+	const smokePage = await smoke.newPage();
+	await smokePage.goto(`${origin}/`);
+	const connected = await smokePage
+		.locator('[data-api-status="ok"]')
+		.waitFor({ timeout: 10_000 })
+		.then(() => true)
+		.catch(() => false);
+	console.log(
+		connected ? "✓ the shell reaches the API (status: Connected)" : "✗ the shell never showed Connected",
+	);
+
+	// Installable. Chromium must find and parse the manifest (DevTools Page.getAppManifest: URL found, no parse
+	// errors), and the parsed manifest must meet Chrome's install criteria: a name, start_url, a standalone-type
+	// display, and 192px + 512px "any" icons that load. (Page.getInstallabilityErrors isn't usable: in headless
+	// Chromium it returns no errors even with no manifest. Lighthouse dropped its PWA audit in v12.)
+	const installProblems = [];
+	try {
+		const cdp = await smokePage.context().newCDPSession(smokePage);
+		const appManifest = await cdp.send("Page.getAppManifest");
+		if (!appManifest.url) installProblems.push("Chromium found no manifest link on the page");
+		for (const e of appManifest.errors ?? []) installProblems.push(`manifest parse error: ${e.message}`);
+		let parsed = {};
+		if (appManifest.url) {
+			try {
+				parsed = JSON.parse(appManifest.data);
+			} catch {
+				installProblems.push("manifest isn't valid JSON");
+			}
+		}
+		const manifestRes = appManifest.url ? await fetch(appManifest.url) : undefined;
+		const manifestType = manifestRes?.headers.get("content-type") ?? "";
+		if (manifestRes && !/json/.test(manifestType))
+			installProblems.push(`manifest served as "${manifestType}"`);
+		if (!parsed.name && !parsed.short_name) installProblems.push("manifest has no name");
+		if (!parsed.start_url) installProblems.push("manifest has no start_url");
+		if (!["standalone", "fullscreen", "minimal-ui"].includes(parsed.display))
+			installProblems.push(`display is "${parsed.display}", not standalone`);
+		const icons = Array.isArray(parsed.icons) ? parsed.icons : [];
+		for (const size of ["192x192", "512x512"]) {
+			const icon = icons.find((i) => i.sizes === size && (i.purpose ?? "any").split(" ").includes("any"));
+			if (!icon) installProblems.push(`no ${size} icon with purpose "any"`);
+		}
+		for (const icon of icons) {
+			const res = await fetch(new URL(icon.src, appManifest.url || origin));
+			if (!res.ok) installProblems.push(`icon ${icon.src}: HTTP ${res.status}`);
+		}
+	} catch (error) {
+		installProblems.push(
+			`install check couldn't finish: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	} finally {
+		await smoke.close();
+	}
+	console.log(
+		installProblems.length === 0
+			? "✓ installable (Chromium finds and parses the manifest; name, start_url, standalone, 192 + 512 icons load)"
+			: `✗ not installable:\n    ${installProblems.join("\n    ")}`,
+	);
+	return { fallbackOk, connected, installProblems };
 }
-console.log(
-	installProblems.length === 0
-		? "✓ installable (Chromium finds and parses the manifest; name, start_url, standalone, 192 + 512 icons load)"
-		: `✗ not installable:\n    ${installProblems.join("\n    ")}`,
-);
 
 // Partner's page (/spend) in every state it can show. The ?mock= / ?as= switches work because the app runs on the
 // mock data source (apps/web/src/data/index.ts). Pages are checked as loaded; "interactions" are states reached by
@@ -1061,7 +1076,7 @@ interactions.push(
 		name: "recurring: a blank form saved (every mistake on its field)",
 		path: RECURRING,
 		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1300,12 +1315,81 @@ interactions.push(
 	},
 );
 
+// One envelope's charges (/envelopes/<id>): reached from an envelope card, the week buttons, a card link by keyboard, and every state of the page.
+const CHARGES = "envelopes/groceries?as=admin";
+const onCharges =
+	(...steps) =>
+	async (page) => {
+		await page
+			.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+			.waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "envelope charges: the week before",
+		path: CHARGES,
+		forced: true,
+		run: onCharges(press("Previous week"), (p) =>
+			p.getByRole("heading", { level: 2, name: /Last week/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: back to this week, the next-week button says why it is held",
+		path: CHARGES,
+		run: onCharges(press("Previous week"), press("Next week"), (p) =>
+			p.getByText("This is the latest week.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelope charges: opened from a card on Partner's page",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a card by the keyboard",
+		path: "spend?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Check" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: /^Groceries.*see the charges$/ }).focus();
+			await page.keyboard.press("Enter");
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+	{
+		name: "envelope charges: opened from a row on the Envelopes page",
+		path: "envelopes?as=admin",
+		run: async (page) => {
+			await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+			await page
+				.getByRole("link", { name: /^See the charges.*Groceries/ })
+				.first()
+				.click();
+			await page
+				.getByRole("heading", { level: 1, name: "Groceries", exact: true })
+				.waitFor({ timeout: 5_000 });
+		},
+	},
+);
+
 // Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+		// The sections are folds with only the first open: the buttons these steps press are in the others.
+		await page.evaluate(() => {
+			for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+		});
 		for (const step of steps) await step(page);
 	};
 const typeValue = (text) => async (page) => {
@@ -1367,6 +1451,43 @@ interactions.push(
 		run: onValues(press("Change admin's phone number"), (p) =>
 			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		name: "settings editor: Find a setting narrows the list and says how many",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: Find a setting with no match, then Clear",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("zzzz"),
+			press("Clear the search"),
+			(p) => p.getByRole("heading", { level: 3, name: "Cushion" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: two mistakes at once show There is a problem",
+		path: VALUES,
+		run: onValues(
+			press("Change cushion"),
+			typeValue("abc"),
+			(p) => p.locator("form.sv-form input[type=date]").fill("2026-01-01"),
+			press("Save change"),
+			(p) => p.getByRole("group", { name: /^There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a jump link opens its section",
+		path: VALUES,
+		run: async (page) => {
+			await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "Risky changes" }).click();
+			await page.getByRole("heading", { level: 3, name: "Turn off a setting" }).waitFor({ timeout: 5_000 });
+		},
 	},
 	{
 		name: "settings editor: changes waiting for a day",
@@ -1469,7 +1590,23 @@ interactions.push(
 		path: MOVEMENTS,
 		run: onMovements(
 			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
-			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: two mistakes make a summary with a link for each field",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Show Needs fixing, with nothing that needs fixing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1585,6 +1722,10 @@ const pressEntry =
 		}
 		await entry.click();
 	};
+const showDay = (day) => async (page) => {
+	await page.getByLabel("Pick a day").fill(day);
+	await page.getByRole("button", { name: "Show this day" }).click();
+};
 const formTitle = (title) => (page) =>
 	page.getByRole("heading", { level: 2, name: title }).waitFor({ timeout: 5_000 });
 const seeText = (text) => (page) => page.getByText(text).first().waitFor({ timeout: 5_000 });
@@ -1639,6 +1780,66 @@ const ledgerEdits = () => [
 			},
 			seeText("Moved Lurch Hardware to Fri Dec 4."),
 			(p) => p.getByRole("button", { name: "Undo moving Lurch Hardware" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Reorder lines on, a handle and Move up / Move down on every line",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			(p) => p.getByRole("button", { name: "Done reordering" }).waitFor({ timeout: 5_000 }),
+			(p) => p.getByRole("button", { name: "Move down, Hearse insurance" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: reorder a line with Move down (said, and focus stays on the button)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			press("Move down, Hearse insurance"),
+			seeText("Moved Hearse insurance down. It is now 2 of 3."),
+			// Focus is still on the button that was pressed (its name now says its new place).
+			(p) =>
+				p.waitForFunction(
+					() => document.activeElement?.getAttribute("aria-label") === "Move down, Hearse insurance, 2 of 3",
+					null,
+					{ timeout: 5_000 },
+				),
+			(p) =>
+				p.getByRole("button", { name: "Back to the usual order, Wed Dec 2" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: reorder a line with Shift and the up arrow, then Back to the usual order",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			async (p) => {
+				// More than one day has a Nevermore Pharmacy: take the one on Wed Dec 2.
+				await p
+					.getByRole("region", { name: "Wed Dec 2" })
+					.getByRole("button", { name: /^View Nevermore Pharmacy/ })
+					.focus();
+				await p.keyboard.press("Shift+ArrowUp");
+			},
+			seeText("Moved Nevermore Pharmacy up. It is now 1 of 3."),
+			press("Back to the usual order, Wed Dec 2"),
+			seeText("Back in the usual order."),
+		),
+	},
+	{
+		name: "ledger: a line at the top can't go higher, said in words",
+		path: LEDGER,
+		run: onLedger(
+			showDay("2026-12-02"),
+			press("Reorder lines"),
+			press("Move up, Hearse insurance"),
+			seeText("Hearse insurance can't go any higher."),
 		),
 	},
 	{
@@ -1876,132 +2077,153 @@ interactions.push(
 // The Menu's own links keep the 44px check below, which does not depend on what is behind them.
 for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
 
+const shell = await shellChecks();
+
+// The gallery as pages: every part (the same sections as /gallery, in pieces a scan reads in seconds).
+const galleryParts = Object.keys(GALLERY_PARTS).map((name) => `gallery?part=${name}`);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
-	pages: [
-		"",
-		"gallery",
-		"spend",
-		"spend?mock=stale",
-		"spend?mock=empty",
-		"spend?mock=over",
-		"spend?mock=recent",
-		"spend?mock=recent&as=admin",
-		"spend?mock=loading",
-		"spend?mock=error",
-		"spend?as=admin",
-		DASH,
-		`${DASH}&mock=tight`,
-		`${DASH}&mock=bad`,
-		`${DASH}&mock=stale`,
-		`${DASH}&mock=empty`,
-		`${DASH}&mock=locked`,
-		`${DASH}&mock=unlocked`,
-		`${DASH}&mock=loading`,
-		`${DASH}&mock=error`,
-		"dashboard",
-		"dashboard?mock=stale",
-		"reconcile?as=admin",
-		"reconcile?as=admin&mock=noruns",
-		"reconcile?as=admin&mock=cleanrun",
-		"reconcile?as=admin&mock=failedpull",
-		"reconcile?as=admin&mock=loading",
-		"reconcile?as=admin&mock=error",
-		"reconcile",
-		"settings?as=admin",
-		"settings?as=admin&simplefin=connected",
-		"settings?as=admin&simplefin=nokey",
-		"settings?as=admin&mock=error",
-		"settings?as=admin&settings=scheduled",
-		"settings?as=admin&settings=bare",
-		"settings",
-		"aliases?as=admin",
-		"aliases?as=admin&aliases=empty",
-		"aliases?as=admin&aliases=problems",
-		"aliases?as=admin&mock=loading",
-		"aliases?as=admin&mock=error",
-		"aliases",
-		"cards?as=admin",
-		"cards?as=admin&cards=empty",
-		"cards?as=admin&cards=problems",
-		"cards?as=admin&mock=loading",
-		"cards?as=admin&mock=error",
-		"cards",
-		"recurring?as=admin",
-		"recurring?as=admin&recurring=empty",
-		"recurring?as=admin&recurring=problems",
-		"recurring?as=admin&recurring=history",
-		"recurring?as=admin&mock=loading",
-		"recurring?as=admin&mock=error",
-		"recurring",
-		"envelopes?as=admin",
-		"envelopes?as=admin&envelopes=empty",
-		"envelopes?as=admin&mock=loading",
-		"envelopes?as=admin&mock=error",
-		"envelopes?as=member",
-		"envelopes",
-		"money-movements?as=admin",
-		"money-movements?as=admin&movements=empty",
-		"money-movements?as=admin&movements=problems",
-		"money-movements?as=admin&mock=loading",
-		"money-movements?as=admin&mock=error",
-		"money-movements",
-		"account?as=admin",
-		"account?as=member",
-		"account?mock=error",
-		"account?mock=loading",
-		"help",
-		"help?as=admin",
-		"help?mock=error",
-		"help?mock=loading",
-		"emergency",
-		"emergency?as=admin",
-		"emergency?mock=error",
-		"emergency?mock=loading",
-		LEDGER,
-		`${LEDGER}&mock=red`,
-		`${LEDGER}&mock=clear`,
-		`${LEDGER}&mock=stale`,
-		`${LEDGER}&mock=empty`,
-		`${LEDGER}&mock=loading`,
-		`${LEDGER}&mock=error`,
-		"ledger",
-		"some/unknown/page",
-	],
-	forcedPages: [
-		"",
-		"gallery",
-		"settings?as=admin&simplefin=connected",
-		"settings?as=admin&settings=scheduled",
-		"aliases?as=admin",
-		"aliases?as=admin&aliases=problems",
-		"cards?as=admin",
-		"cards?as=admin&cards=problems",
-		"recurring?as=admin",
-		"recurring?as=admin&recurring=problems",
-		"envelopes?as=admin",
-		"envelopes?as=member",
-		"account?as=admin",
-		"spend",
-		"spend?mock=stale",
-		"spend?mock=error",
-		DASH,
-		`${DASH}&mock=bad`,
-		`${DASH}&mock=stale`,
-		"dashboard",
-		"reconcile?as=admin",
-		"reconcile?as=admin&mock=failedpull",
-		"reconcile",
-		"help",
-		"help?mock=error",
-		"emergency",
-		LEDGER,
-		`${LEDGER}&mock=red`,
-		`${LEDGER}&mock=stale`,
-		"ledger",
-	],
-	interactions,
+	concurrency,
+	pages: fullGallery
+		? ["gallery"]
+		: [
+				"",
+				...galleryParts,
+				"spend",
+				"spend?mock=stale",
+				"spend?mock=empty",
+				"spend?mock=over",
+				"spend?mock=recent",
+				"spend?mock=recent&as=admin",
+				"spend?mock=loading",
+				"spend?mock=error",
+				"spend?as=admin",
+				DASH,
+				`${DASH}&mock=tight`,
+				`${DASH}&mock=bad`,
+				`${DASH}&mock=stale`,
+				`${DASH}&mock=empty`,
+				`${DASH}&mock=locked`,
+				`${DASH}&mock=unlocked`,
+				`${DASH}&mock=loading`,
+				`${DASH}&mock=error`,
+				"dashboard",
+				"dashboard?mock=stale",
+				"reconcile?as=admin",
+				"reconcile?as=admin&mock=noruns",
+				"reconcile?as=admin&mock=cleanrun",
+				"reconcile?as=admin&mock=failedpull",
+				"reconcile?as=admin&mock=loading",
+				"reconcile?as=admin&mock=error",
+				"reconcile",
+				"settings?as=admin",
+				"settings?as=admin&simplefin=connected",
+				"settings?as=admin&simplefin=nokey",
+				"settings?as=admin&mock=error",
+				"settings?as=admin&settings=scheduled",
+				"settings?as=admin&settings=bare",
+				"settings",
+				"aliases?as=admin",
+				"aliases?as=admin&aliases=empty",
+				"aliases?as=admin&aliases=problems",
+				"aliases?as=admin&mock=loading",
+				"aliases?as=admin&mock=error",
+				"aliases",
+				"cards?as=admin",
+				"cards?as=admin&cards=empty",
+				"cards?as=admin&cards=problems",
+				"cards?as=admin&mock=loading",
+				"cards?as=admin&mock=error",
+				"cards",
+				"recurring?as=admin",
+				"recurring?as=admin&recurring=empty",
+				"recurring?as=admin&recurring=problems",
+				"recurring?as=admin&recurring=history",
+				"recurring?as=admin&mock=loading",
+				"recurring?as=admin&mock=error",
+				"recurring",
+				"envelopes?as=admin",
+				"envelopes?as=admin&envelopes=empty",
+				"envelopes?as=admin&mock=loading",
+				"envelopes?as=admin&mock=error",
+				"envelopes?as=member",
+				"envelopes",
+				"envelopes/groceries?as=admin",
+				"envelopes/groceries?as=member",
+				"envelopes/groceries?as=admin&mock=over",
+				"envelopes/shopping?as=admin",
+				"envelopes/fester?as=admin",
+				"envelopes/private-1?as=member",
+				"envelopes/nope?as=admin",
+				"envelopes/groceries?as=admin&mock=loading",
+				"envelopes/groceries?as=admin&mock=error",
+				"money-movements?as=admin",
+				"money-movements?as=admin&movements=empty",
+				"money-movements?as=admin&movements=problems",
+				"money-movements?as=admin&mock=loading",
+				"money-movements?as=admin&mock=error",
+				"money-movements",
+				"account?as=admin",
+				"account?as=member",
+				"account?mock=error",
+				"account?mock=loading",
+				"help",
+				"help?as=admin",
+				"help?mock=error",
+				"help?mock=loading",
+				"emergency",
+				"emergency?as=admin",
+				"emergency?mock=error",
+				"emergency?mock=loading",
+				LEDGER,
+				`${LEDGER}&mock=red`,
+				`${LEDGER}&mock=clear`,
+				`${LEDGER}&mock=stale`,
+				`${LEDGER}&mock=empty`,
+				`${LEDGER}&mock=loading`,
+				`${LEDGER}&mock=error`,
+				"ledger",
+				"some/unknown/page",
+			],
+	forcedPages: fullGallery
+		? ["gallery"]
+		: [
+				"",
+				...galleryParts,
+				"settings?as=admin&simplefin=connected",
+				"settings?as=admin&settings=scheduled",
+				"aliases?as=admin",
+				"aliases?as=admin&aliases=problems",
+				"cards?as=admin",
+				"cards?as=admin&cards=problems",
+				"recurring?as=admin",
+				"recurring?as=admin&recurring=problems",
+				"envelopes?as=admin",
+				"envelopes?as=member",
+				"envelopes/groceries?as=admin",
+				"envelopes/fester?as=admin",
+				"account?as=admin",
+				"spend",
+				"spend?mock=stale",
+				"spend?mock=error",
+				DASH,
+				`${DASH}&mock=bad`,
+				`${DASH}&mock=stale`,
+				"dashboard",
+				"reconcile?as=admin",
+				"reconcile?as=admin&mock=failedpull",
+				"reconcile",
+				"help",
+				"help?mock=error",
+				"emergency",
+				LEDGER,
+				`${LEDGER}&mock=red`,
+				`${LEDGER}&mock=stale`,
+				"ledger",
+			],
+	interactions: fullGallery ? [] : interactions,
 	inlineLinks: "main p",
 	exemptTargets: ".skip-link",
 	textSelector:
@@ -2015,8 +2237,11 @@ stop();
 finish(
 	{
 		failures:
-			result.failures + (fallbackOk ? 0 : 1) + (connected ? 0 : 1) + (installProblems.length === 0 ? 0 : 1),
+			result.failures +
+			(shell.fallbackOk ? 0 : 1) +
+			(shell.connected ? 0 : 1) +
+			(shell.installProblems.length === 0 ? 0 : 1),
 		checks: result.checks + 3,
 	},
-	"app shell under wrangler dev × desktop + iPhone widths",
+	`app shell under wrangler dev × desktop + iPhone widths${process.env.A11Y_SHARD ? `, shard ${process.env.A11Y_SHARD}` : ""}${fullGallery ? ", the whole /gallery page" : ""}`,
 );

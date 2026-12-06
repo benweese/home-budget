@@ -5,7 +5,9 @@ import {
 	MOVE_TYPE,
 	neighbour,
 	placeProps,
+	pointerHandleProps,
 	stepOfKey,
+	type PointerLike,
 	type DragData,
 	type DragLike,
 } from "../src/move/drag-move.ts";
@@ -197,5 +199,113 @@ describe("a place that takes things", () => {
 		expect(picky.dropped).toEqual([]);
 		expect(seen.prevented).toBe(0);
 		expect(picky.state.dragging.value).toBeUndefined();
+	});
+});
+
+describe("pointerHandleProps (a finger, a pen or a mouse)", () => {
+	/** A pointer event that remembers what was captured and released on its target. */
+	const pointer = (
+		over: Partial<Pick<PointerLike, "pointerType" | "button" | "clientX" | "clientY">> = {},
+		captured = new Set<number>(),
+	): PointerLike => ({
+		pointerId: 7,
+		pointerType: "touch",
+		button: 0,
+		clientX: 10,
+		clientY: 20,
+		...over,
+		currentTarget: {
+			setPointerCapture: (id) => captured.add(id),
+			hasPointerCapture: (id) => captured.has(id),
+			releasePointerCapture: (id) => captured.delete(id),
+		},
+	});
+	const setup = (enabled = true, accepted = true) => {
+		const state = createDragState();
+		const drops: [string, string][] = [];
+		const handle = pointerHandleProps(
+			state,
+			"a",
+			enabled,
+			(x, y) => (y > 100 ? undefined : x < 50 ? "b" : "a"),
+			() => accepted,
+			(held, place) => drops.push([held, place]),
+		);
+		return { state, drops, handle };
+	};
+
+	it("holds the thing on a press, follows the pointer over places, and drops where it is let go", () => {
+		const { state, drops, handle } = setup();
+		const captured = new Set<number>();
+		handle.onPointerDown(pointer({}, captured));
+		expect(state.dragging.value).toBe("a");
+		expect(captured.has(7)).toBe(true);
+		handle.onPointerMove(pointer({ clientX: 10 }, captured));
+		expect(state.over.value).toBe("b");
+		handle.onPointerMove(pointer({ clientX: 80 }, captured));
+		// Over itself it is over nothing.
+		expect(state.over.value).toBeUndefined();
+		handle.onPointerMove(pointer({ clientX: 10 }, captured));
+		handle.onPointerUp(pointer({ clientX: 10 }, captured));
+		expect(drops).toEqual([["a", "b"]]);
+		expect(state.dragging.value).toBeUndefined();
+		expect(state.over.value).toBeUndefined();
+		expect(captured.size).toBe(0);
+	});
+
+	it("drops nothing when let go over no place, or over one that doesn't accept it", () => {
+		const none = setup();
+		none.handle.onPointerDown(pointer());
+		none.handle.onPointerMove(pointer({ clientY: 500 }));
+		none.handle.onPointerUp(pointer({ clientY: 500 }));
+		expect(none.drops).toEqual([]);
+		const refusing = setup(true, false);
+		refusing.handle.onPointerDown(pointer());
+		refusing.handle.onPointerMove(pointer({ clientX: 10 }));
+		expect(refusing.state.over.value).toBeUndefined();
+		refusing.handle.onPointerUp(pointer({ clientX: 10 }));
+		expect(refusing.drops).toEqual([]);
+	});
+
+	it("lets go on a cancelled pointer without dropping", () => {
+		const { state, drops, handle } = setup();
+		handle.onPointerDown(pointer());
+		handle.onPointerMove(pointer({ clientX: 10 }));
+		handle.onPointerCancel(pointer());
+		expect(drops).toEqual([]);
+		expect(state.dragging.value).toBeUndefined();
+		expect(state.over.value).toBeUndefined();
+	});
+
+	it("does nothing while it is off, for a mouse's other buttons, or for a pointer that never pressed", () => {
+		const off = setup(false);
+		off.handle.onPointerDown(pointer());
+		expect(off.state.dragging.value).toBeUndefined();
+		const right = setup();
+		right.handle.onPointerDown(pointer({ pointerType: "mouse", button: 2 }));
+		expect(right.state.dragging.value).toBeUndefined();
+		const left = setup();
+		left.handle.onPointerDown(pointer({ pointerType: "mouse", button: 0 }));
+		expect(left.state.dragging.value).toBe("a");
+		const loose = setup();
+		loose.handle.onPointerMove(pointer({ clientX: 10 }));
+		loose.handle.onPointerUp(pointer({ clientX: 10 }));
+		loose.handle.onPointerCancel(pointer());
+		expect(loose.state.over.value).toBeUndefined();
+		expect(loose.drops).toEqual([]);
+	});
+
+	it("a pen counts as a finger, a held other thing is not ours to move", () => {
+		const { state, handle } = setup();
+		state.dragging.value = "z";
+		handle.onPointerMove(pointer({ clientX: 10 }));
+		expect(state.over.value).toBeUndefined();
+		handle.onPointerUp(pointer());
+		expect(state.dragging.value).toBe("z");
+		handle.onPointerCancel(pointer());
+		expect(state.dragging.value).toBe("z");
+		state.dragging.value = undefined;
+		handle.onPointerDown(pointer({ pointerType: "pen" }));
+		expect(state.dragging.value).toBe("a");
 	});
 });

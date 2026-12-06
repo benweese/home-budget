@@ -11,6 +11,8 @@ import {
 	ledgerEditForm,
 	ledgerUnlockCheck,
 	ledgerView,
+	ledgerWithPlaces,
+	LEDGER_ORDER_WORDS,
 	parseIsoDate,
 	type Envelope,
 	type ForecastEntry,
@@ -264,7 +266,25 @@ const UNLOCKED_SET: LedgerSnapshot = {
 };
 
 export type GalleryLedger =
-	"default" | "hand-set" | "red" | "clear" | "locked-day" | "stale" | "empty" | "member";
+	| "default"
+	| "hand-set"
+	| "red"
+	| "clear"
+	| "locked-day"
+	| "stale"
+	| "empty"
+	| "member"
+	/** The first day with two lines to move, in its own order (the lines the other way round). */
+	| "reordered";
+
+/** The sample ledger with the first day that has two or more lines to move put in the reverse of the usual order. */
+const REORDERED: LedgerSnapshot = ((): LedgerSnapshot => {
+	const day = ledgerView(BASE, GALLERY_NOW).columns.find((c) => c.order.movable.length >= 2);
+	const places = [...(day?.order.movable ?? [])]
+		.reverse()
+		.map((entryId, sortOrder) => ({ entryId, sortOrder }));
+	return ledgerWithPlaces(BASE, places);
+})();
 
 function snapshotFor(which: GalleryLedger): LedgerSnapshot {
 	switch (which) {
@@ -287,6 +307,8 @@ function snapshotFor(which: GalleryLedger): LedgerSnapshot {
 			};
 		case "member":
 			return { ...BASE, viewerId: "sample-b" };
+		case "reordered":
+			return REORDERED;
 	}
 }
 
@@ -554,14 +576,25 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 }
 
 /** The page's own state around the view: the forms open or shut, nothing said yet. */
-export function galleryLedgerUi(add?: AddTransactionUi, edit?: GalleryEditPage): LedgerUi {
+export function galleryLedgerUi(
+	add?: AddTransactionUi,
+	edit?: GalleryEditPage,
+	reorder?: "on" | "failed",
+): LedgerUi {
+	// A move that could not be saved is said on the status line (quietly: focus stays where it was).
+	const failed: EditTransactionUi = {
+		...galleryEditIdle,
+		notice: { kind: "problem", text: LEDGER_ORDER_WORDS.saveFailed, quiet: true },
+		noticeSeq: 1,
+	};
 	return {
 		addOpen: add !== undefined,
 		add: add ?? galleryAddUi("empty"),
-		edit: edit?.ui ?? galleryEditIdle,
+		edit: edit?.ui ?? (reorder === "failed" ? failed : galleryEditIdle),
 		editOpenId: edit?.openId,
 		moved: 0,
 		announcement: "",
+		reordering: reorder !== undefined,
 	};
 }
 

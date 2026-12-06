@@ -275,6 +275,8 @@ export interface StoredEntry extends Entry {
 	readonly neededNote?: boolean;
 	/** A fund's "check back": money out that goes back to the giver, not spending (MR-135). */
 	readonly fundReturn?: true;
+	/** Where the household put the line among its day's lines (MR-155); none = the usual order. Display only. */
+	readonly sortOrder?: number;
 	/** Envelope parts in order; empty = no envelope. */
 	readonly parts: readonly EnvelopePart[];
 	/**
@@ -315,6 +317,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			neededNote: stored.neededNote ?? false,
 			unlocked: stored.unlocked === true,
 			fundReturn: stored.fundReturn === true ? 1 : null,
+			sortOrder: stored.sortOrder ?? null,
 			createdAt: stored.createdAt,
 			updatedAt: stored.updatedAt,
 			archivedAt: stored.archivedAt ?? null,
@@ -357,6 +360,7 @@ export function entryFromRows(
 		...(row.neededNote ? { neededNote: true } : {}),
 		...(row.unlocked ? { unlocked: true as const } : {}),
 		...(row.fundReturn === 1 ? { fundReturn: true as const } : {}),
+		...(row.sortOrder === null ? {} : { sortOrder: row.sortOrder }),
 		parts: partRows
 			.filter((p) => p.entryId === row.id)
 			.sort((a, b) => a.position - b.position)
