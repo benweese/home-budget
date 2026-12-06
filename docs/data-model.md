@@ -73,7 +73,7 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### What is computed, never stored
 
-- **Locks.** An entry stores whether reconcile confirmed it, and `entries.unlocked` (migration 0010, 0 or 1, only with Posted and not confirmed): the one mark an admin's unlock leaves (MR-140). A Posted, confirmed entry is locked; a day locks from
+- **Locks.** An entry stores whether reconcile confirmed it, and `entries.unlocked` (migration 0011, 0 or 1, only with Posted and not confirmed): the one mark an admin's unlock leaves (MR-140). A Posted, confirmed entry is locked; a day locks from
   its entries and the bank's balance. Both are worked out when asked. Reconcile clears `unlocked` on every update of the entry it matches.
 - **The bank's posted day.** An entry's day is where it sits (a weekend's posts spread over the closed days, an older entry typed on another day). `entries.posted_on` keeps the day the bank itself posted it, set by reconcile when it adds or posts an entry, and
   `GET /api/entries` sends it as `postedOn` (null until then, and for entries written before it was kept). It is a fact for words only: it changes no balance, lock or placement.

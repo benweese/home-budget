@@ -73,10 +73,10 @@
       "breakpoints": true
     },
     {
-      "idx": 10,
+      "idx": 11,
       "version": "6",
       "when": 1796527804720,
-      "tag": "0010_entries_unlocked",
+      "tag": "0011_entries_unlocked",
       "breakpoints": true
     }
   ]
