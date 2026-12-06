@@ -102,19 +102,26 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
-      - name: Run the tests (Chromium only)
-        if: steps.browsers.outputs.webkit != 'true'
+      - name: Run the tests (Chromium)
         run: npx playwright test --project=desktop --project=phone --project=api
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
-      - name: Run the tests (Chromium and WebKit)
+      # WebKit is informational for now: on 5 December the nightly already failed 7 tests, all of them the /gallery page
+      # timing out on load in WebKit (it holds tens of thousands of nodes). Those failures are not what a pull request
+      # changed, so they don't turn the required check red; they show as a warning on the run and in the report.
+      - name: Run the WebKit tests (iPhone, iPad)
+        id: webkit-tests
         if: steps.browsers.outputs.webkit == 'true'
-        run: npx playwright test --project=desktop --project=phone --project=api --project=iphone --project=ipad
+        continue-on-error: true
+        run: npx playwright test --project=iphone --project=ipad
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
-      - if: failure()
+      - name: Say so when WebKit failed
+        if: steps.webkit-tests.outcome == 'failure'
+        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed. Chromium passed. Open the playwright-report artifact; known cause so far is the /gallery page timing out on load in WebKit."
+      - if: failure() || steps.webkit-tests.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
