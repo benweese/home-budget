@@ -28,7 +28,7 @@ part of WCAG, so nothing here is described as "compliant".
   the browser's font size and zoom.
 - Self-hosted Atkinson Hyperlegible; tabular numerals for amounts.
 - Always dark, with low-glare whites; every text and UI colour pair meets AA contrast.
-- iOS settings honoured: Increase Contrast (muted text goes full white, borders get stronger), Smart Invert
+- iOS settings honoured: Increase Contrast (muted text goes full white, borders get stronger, and the link, focus, red and green colours are paler so every text colour is 7:1 or better on the page, the card and the inner tile; a test holds it), Smart Invert
   and forced colours.
 - Amounts and cards wrap at the largest text sizes; nothing truncates. Cards have a 1px outline in the `border` colour (3:1 on the page and on the card, stronger under Increase Contrast, system colours in forced colours), so a card's edge is never a fill difference alone.
 - Icons are decoration (`aria-hidden`, drawn in the text's own colour, so forced colours give them the system text colour): the state is always in the words beside them. The careful and note icons have a shape of their own (a triangle with a bar, a ring with an "i" or "?"), so they stay readable where colour is replaced, and every icon sits just below the text's baseline, whether inline or in a row.

@@ -48,7 +48,11 @@
 @media (prefers-contrast: more) {
 	:root {
 		--hb-color-text-muted: #efece6;
+		--hb-color-brand: #a9b6f7;
+		--hb-color-good: #8bc599;
+		--hb-color-bad: #eaa79f;
 		--hb-color-border: #9aa3ad;
 		--hb-color-divider: #6b7280;
+		--hb-color-focus: #a9b6f7;
 	}
 }
