@@ -137,6 +137,7 @@ describe("moving a transaction to another day", () => {
 			status: "planned",
 			parts: [{ envelopeId: "groceries", cents: 4_500 }],
 			confirmed: false,
+			unlocked: false,
 			neededNote: false,
 		});
 		expect(plan.confirmation).toBe("Moved Raven Eats to Thu Dec 10.");

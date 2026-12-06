@@ -34,9 +34,12 @@ export const LEDGER_MOVE_HINT_REORDERING =
 /** The shortcut the entry buttons announce (`aria-keyshortcuts`). */
 export const LEDGER_MOVE_SHORTCUTS = "Shift+ArrowLeft Shift+ArrowRight";
 
-/** Whether an entry can be picked up: open for editing, not locked, not someone else's Private, a real row. */
+/**
+ * Whether an entry can be picked up: open for editing, not locked, not unlocked by the admin (it stays the bank's, on the bank's
+ * day: MR-140), not someone else's Private, a real row.
+ */
 export function ledgerCanMove(entry: LedgerEntryView): boolean {
-	return !entry.virtual && !entry.lock && !entry.withheld;
+	return !entry.virtual && !entry.lock && !entry.unlocked && !entry.withheld;
 }
 
 export interface LedgerMoveRequest {

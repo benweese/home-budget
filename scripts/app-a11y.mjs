@@ -1900,6 +1900,20 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: a locked bank charge, envelope and note fixed with one Save (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			formTitle("Graveside Grocer"),
+			seeText(/You can still fix its envelope and note here/),
+			(p) => p.getByLabel("What is it?").fill("Graveside Grocer - cake supplies"),
+			(p) => p.getByLabel("Which envelope?").selectOption({ index: 1 }),
+			(p) => p.getByRole("button", { name: "Save", exact: true }).click(),
+			(p) => p.getByRole("button", { name: /^Undo/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
 		name: "ledger: a Friday purchase the bank posted on Wednesday says so, in the entry and in its form",
 		path: LEDGER,
 		forced: true,
@@ -1942,6 +1956,46 @@ const ledgerEdits = () => [
 			formTitle("Private transaction"),
 			seeText(/Only Morticia can undo it/),
 		),
+	},
+	{
+		name: "ledger: Unlock this line asks first (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			seeText(/Unlock it with the button below only to change its amount or day/),
+			press("Unlock this line"),
+			(p) => p.getByRole("group", { name: "Unlock this line?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: an unlocked line is open, with its amount and day read-only and Lock it again (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			press("Unlock this line"),
+			press("Yes, unlock it"),
+			seeText(/Its amount and day stay the bank's/),
+			(p) => p.getByRole("button", { name: "Lock it again" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: locked again after an unlock (the admin)",
+		path: LEDGER,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			press("Unlock this line"),
+			press("Yes, unlock it"),
+			press("Lock it again"),
+			seeText(/Locked again\./),
+			(p) => p.getByRole("button", { name: "Unlock this line" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a locked line says who can unlock it, and has no button (the member)",
+		path: LEDGER_MEMBER,
+		run: onLedger(pressEntry("Graveside Grocer", "back"), seeText(/Only Gomez can unlock it\./)),
 	},
 	{
 		name: "ledger: Remove asks first",

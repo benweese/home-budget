@@ -584,7 +584,8 @@ describe("nothing else is writable from these pages", () => {
 		}
 		const stub = await call("/api/settings/cushion", { as: "morticia", method: "PUT", body: {} });
 		expect(stub.status).toBe(403);
-		const admin = await call("/api/entries/entry-001/unlock", { as: "gomez", method: "POST" });
+		// The day's unlock isn't built: still an Admin-only 501.
+		const admin = await call("/api/days/2026-12-01/unlock", { as: "gomez", method: "POST" });
 		expect(admin.status).toBe(501);
 	});
 });

@@ -132,6 +132,44 @@ test("a date input fits its box: no native look, text at the start, never wider 
 	expect(style.minWidth).toBe("0px");
 });
 
+test("a day that can't change is read-only text, never a date input (iOS Safari ignores readonly on one)", () => {
+	const root = mount(
+		<DateField
+			label="Which day?"
+			hint="The bank's day stays."
+			value="2026-12-01"
+			readOnly
+			onInput={() => {}}
+			error="Nope."
+		/>,
+	);
+	const input = root.querySelector("input");
+	if (!input) throw new Error("the field is not there");
+	expect(root.querySelector('input[type="date"]')).toBeNull();
+	expect(input.type).toBe("text");
+	expect(input.value).toBe("Dec 1, 2026");
+	expect(input.readOnly).toBe(true);
+	expect(input.getAttribute("aria-readonly")).toBe("true");
+	expect(input.getAttribute("aria-invalid")).toBe("true");
+	// Named by its label, described by the hint and the error, in that order.
+	expect(root.querySelector("label")?.getAttribute("for")).toBe(input.id);
+	expect(input.getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+	// Typing changes nothing (the box is read-only), and a value that is not a day is shown as it came.
+	const odd = mount(<DateField label="Day" value="soon" readOnly onInput={() => {}} />);
+	expect(odd.querySelector("input")?.value).toBe("soon");
+});
+
+test("a day that can change is a date input with its picker's limits", () => {
+	const root = mount(
+		<DateField label="Day" value="2026-12-01" min="2026-11-01" max="2027-01-01" onInput={() => {}} />,
+	);
+	const input = root.querySelector("input");
+	expect(input?.type).toBe("date");
+	expect(input?.readOnly).toBe(false);
+	expect(input?.min).toBe("2026-11-01");
+	expect(input?.max).toBe("2027-01-01");
+});
+
 test("a muted line that is not a field's hint (a warning in an answer) keeps the body size", () => {
 	const root = mount(
 		<div>

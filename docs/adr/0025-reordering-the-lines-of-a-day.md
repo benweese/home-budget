@@ -51,7 +51,7 @@ mean two people looking at "the same day" and seeing different lists when they t
   growing the request without bound. No real day comes close.
 - The migration is hand-written (a nullable column with a CHECK, `ALTER TABLE`), and its journal time sits after the other open
   migrations'. It is number 17, the highest, because drizzle takes the highest name as the latest and several migration PRs are open
-  at once (0015 is the dashboard widgets, already on `main`; 0016 is `entries.unlocked`, renumbered from 0011; this one adds
+  at once (0015 is the dashboard widgets, already on `main`; 0018 is `entries.unlocked`; this one adds
   `entries.sort_order`), each with a snapshot that chains to the last one on `main`. They can't all be right at the moment they are
   written: **whichever of them merges later must (a) re-point its snapshot's `prevId` at the id of the snapshot before it in the
   journal, and (b) fold the earlier one's new column into its own snapshot** (otherwise the next `db:generate` would try to add

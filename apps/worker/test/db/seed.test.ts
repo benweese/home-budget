@@ -86,11 +86,13 @@ describe("seeding the Addams household", () => {
 			source: "bank",
 			confirmed: true,
 		});
-		// Locks are computed, never stored: there is no lock column anywhere.
+		// Locks are computed, never stored: there is no lock column anywhere (`unlocked` is only the mark of an admin's unlock, MR-140).
 		for (const table of ["entries", "entry_parts"]) {
 			const cols = await env.DB.prepare(`PRAGMA table_info("${table}")`).all<{ name: string }>();
 			expect(
-				cols.results.map((c) => c.name).filter((n) => /lock|layout|row_index|position_in_day/i.test(n)),
+				cols.results
+					.map((c) => c.name)
+					.filter((n) => /lock|layout|row_index|position_in_day/i.test(n) && n !== "unlocked"),
 			).toEqual([]);
 		}
 	});

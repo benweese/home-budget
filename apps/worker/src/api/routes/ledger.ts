@@ -1,6 +1,8 @@
 /**
  * The Lynx Ledger's own routes, for anyone signed in (Member and Admin): its snapshot and its writes (add, edit, the
- * Private box, Remove, and the Undo of each). Core decides every one (`ledgerAddCheck`, `ledgerEditCheck`,
+ * Private box, Remove, and the Undo of each), and, for the Admin alone, unlock and lock again of one line (MR-140; the
+ * `requireAdmin("unlock")` guard comes first, so a Member is refused before anything is read). Core decides every one
+ * (`ledgerUnlockCheck`, `ledgerRelockCheck`, `ledgerAddCheck`, `ledgerEditCheck`,
  * `ledgerPrivateCheck`, `ledgerRemoveCheck`) on the viewer's own masked snapshot, so the words, the limits and the lock rules are
  * the mock's; `ledger-writes.ts` persists only a plan that passed. A check that doesn't pass is 200 data (`ok: false`) and
  * writes nothing. Every write is idempotent on its `requestId`.
@@ -12,7 +14,9 @@ import {
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerPrivateCheck,
+	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	ledgerUnlockCheck,
 	ledgerReorderCheck,
 	LEDGER_AUDIT_NOTES,
 	LEDGER_ORDER_WORDS,
@@ -21,6 +25,7 @@ import {
 	type LedgerAddResult,
 	type LedgerEditPlan,
 	type LedgerEditResult,
+	type LedgerLockResult,
 	type LedgerRemoveResult,
 } from "@home-budget/core";
 import {
@@ -29,6 +34,7 @@ import {
 	ledgerChangeUndoAnswerSchema,
 	ledgerEditAnswerSchema,
 	ledgerEditBodySchema,
+	ledgerLockAnswerSchema,
 	ledgerPrivateBodySchema,
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
@@ -38,6 +44,7 @@ import {
 	undoResultSchema,
 	type LedgerAddAnswer,
 	type LedgerEditAnswer,
+	type LedgerLockAnswer,
 	type LedgerRemoveAnswer,
 	type LedgerReorderAnswer,
 	type UndoResult,
@@ -46,6 +53,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import type { Db } from "../../db/index.ts";
+import { requireAdmin } from "../auth.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import type { Household } from "../load.ts";
 import { privacyFor } from "../privacy.ts";
@@ -57,6 +65,7 @@ import {
 	notYours,
 	persistAdd,
 	persistChange,
+	persistLock,
 	persistRemove,
 	persistReorder,
 	persistUndoAdd,
@@ -320,6 +329,32 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		},
 	)
 
+	// Unlock one locked line, and lock one unlocked line again (MR-140): the Admin only, and only the lock changes.
+	.post(
+		"/entries/:id/unlock",
+		requireAdmin("unlock"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			return c.json(await changeLock(c.get("db"), c.get("viewer"), c.get("clock"), "unlock", id, requestId));
+		},
+	)
+	.post(
+		"/entries/:id/relock",
+		requireAdmin("unlock"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", undoBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			return c.json(await changeLock(c.get("db"), c.get("viewer"), c.get("clock"), "relock", id, requestId));
+		},
+	)
+
 	// Undo of a transaction just added: the same rule as Partner's Undo (who, and untouched), but it deletes for good.
 	.post(
 		"/ledger/transactions/:id/undo-add",
@@ -505,6 +540,38 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		},
 	);
 
+/** An envelope as the audit line names it: its tag, or "none", "split" or "private" (a private envelope's tag is not the log's to keep). */
+function envelopeAuditName(household: Household, parts: readonly { readonly envelopeId: string }[]): string {
+	if (parts.length === 0) return "none";
+	if (parts.length > 1) return "split";
+	const envelope = household.envelopes.find((e) => e.id === parts.at(0)?.envelopeId);
+	return envelope === undefined ? "unknown" : envelope.private ? "private" : envelope.tag;
+}
+
+/**
+ * What a save changed on a locked line (MR-141): when the line was locked and its envelope or its note is not what it was, the
+ * audit line's states (the envelope's tag before and after, and that the note changed, never what it said). None when it is not
+ * a locked line or neither changed (a Private tick keeps its own words).
+ */
+function lockedFix(
+	household: Household,
+	before: {
+		readonly row: { readonly confirmed: boolean; readonly note: string };
+		readonly parts: readonly { readonly envelopeId: string }[];
+	},
+	write: LedgerEditPlan["write"],
+):
+	| { readonly before: Readonly<Record<string, string>>; readonly after: Readonly<Record<string, string>> }
+	| undefined {
+	// Confirmed means Posted (the database holds the two together), so this is the locked state.
+	if (!before.row.confirmed) return undefined;
+	const was = envelopeAuditName(household, before.parts);
+	const now = envelopeAuditName(household, write.parts);
+	const noteChanged = write.note !== before.row.note;
+	if (was === now && !noteChanged) return undefined;
+	return { before: { envelope: was }, after: { envelope: now, note: noteChanged ? "changed" : "same" } };
+}
+
 /**
  * Saves a passed edit or Private check: the same write either way. The page only knows an opaque id for another person's private
  * envelope, and a note that names its tag reads `#private`, so a write that would carry either back would corrupt the stored
@@ -536,13 +603,22 @@ async function saveChange(
 	if (unknownEnvelope(household, parts)) return oneProblem("envelope", NOT_AVAILABLE, "saved");
 	const undoId = undoIdFor(requestId);
 	const answer: LedgerEditAnswer = { ok: true, plan, undoId };
+	const fixed = lockedFix(household, before, plan.write);
 	const done = await persistChange(db, {
 		requestId,
 		viewer,
 		clock,
 		before,
 		write: { ...plan.write, parts },
-		auditWords: kind === "edit" ? LEDGER_AUDIT_NOTES.edit : LEDGER_AUDIT_NOTES.private,
+		// "Fixed" is the admin's own words (MR-141): a member's note on a line that needed one (MR-116) keeps the plain words,
+		// and still carries the before and after states below.
+		auditWords:
+			fixed !== undefined && viewer.role === "admin"
+				? LEDGER_AUDIT_NOTES.fix
+				: kind === "edit"
+					? LEDGER_AUDIT_NOTES.edit
+					: LEDGER_AUDIT_NOTES.private,
+		...(fixed === undefined ? {} : { auditStates: fixed }),
 		undone: plan.undone,
 		answer,
 		kind,
@@ -552,6 +628,41 @@ async function saveChange(
 	if (done) return answer;
 	// The same request arriving twice at once gets the first answer; anything else changed first.
 	const raced = await replayLedger(db, requestId, kind, viewer, clock, ledgerEditAnswerSchema);
+	if (raced !== undefined) return raced;
+	throw CHANGED;
+}
+
+/**
+ * An unlock or a lock again. Core checks it on the Admin's own snapshot (a locked line, an unlocked one, a line that is there),
+ * then the line is read again: gone or archived is an answer, one that changed since the check is a 409, and one in someone
+ * else's private envelope is refused as everywhere else. A repeat of the same request id gets the first answer and writes once.
+ */
+async function changeLock(
+	db: Db,
+	viewer: Viewer,
+	clock: Clock,
+	kind: "unlock" | "relock",
+	id: string,
+	requestId: string,
+): Promise<LedgerLockAnswer> {
+	const first = await replayLedger(db, requestId, kind, viewer, clock, ledgerLockAnswerSchema);
+	if (first !== undefined) return first;
+	if (await usedElsewhere(db, requestId)) throw USED;
+	const input = await readInput(db, clock, viewer);
+	const snapshot = ledgerSnapshotOf(input);
+	const checked: LedgerLockResult =
+		kind === "unlock" ? ledgerUnlockCheck(snapshot, id) : ledgerRelockCheck(snapshot, id);
+	if (!checked.ok) return checked;
+	const before = await loadEntry(db, id);
+	if (before === undefined || before.row.archivedAt !== null) return { ok: false, message: NOT_THERE };
+	if (changedSinceRead(input.household, before.row)) throw CHANGED;
+	if (inPrivateEnvelope(privacyFor(input.household, viewer), before)) {
+		return { ok: false, message: IN_PRIVATE_ENVELOPE };
+	}
+	const answer: LedgerLockAnswer = { ok: true, plan: checked.plan };
+	const done = await persistLock(db, { requestId, viewer, clock, before, kind, answer });
+	if (done) return answer;
+	const raced = await replayLedger(db, requestId, kind, viewer, clock, ledgerLockAnswerSchema);
 	if (raced !== undefined) return raced;
 	throw CHANGED;
 }

@@ -14,7 +14,7 @@ export const ADMIN_ACTIONS = {
 	cards: "see or change the cards",
 	movements: "see or change the money movements",
 	simplefin: "see or change the SimpleFIN connection",
-	unlock: "unlock an entry or a day",
+	unlock: "unlock or lock again an entry, or unlock a day",
 	weeklyAmounts: "see or change weekly envelope amounts",
 } as const;
 
@@ -113,6 +113,9 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "any" },
+	// Unlock one locked line and lock it again (MR-140): the Admin only, written for real; see routes/ledger.ts.
+	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock" },
+	{ method: "POST", path: "/api/entries/:id/relock", access: "admin", action: "unlock" },
 	// The Account page (everyone, only their own details): the profile, a change to the name, picture or phone, a card added or removed. See routes/account.ts.
 	{ method: "GET", path: "/api/account", access: "any" },
 	{ method: "PUT", path: "/api/account", access: "any" },
@@ -165,7 +168,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
-	{ method: "POST", path: "/api/entries/:id/unlock", access: "admin", action: "unlock", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
 	{
 		method: "PUT",

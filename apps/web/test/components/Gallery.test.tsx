@@ -115,7 +115,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-movements")).toBe(36);
 	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(17);
-	expect(count("g-ledger")).toBe(34);
+	expect(count("g-ledger")).toBe(39);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
@@ -162,8 +162,13 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 	expect(edits[10]).toContain("posted and locked, so nothing can be moved onto it");
 	expect(edits[12]).toContain("Undo");
 	expect(edits[13]).toContain("deleted for good");
+	// The admin's unlock (MR-140): asks first, busy, unlocked, and a locked line seen by a member and by the admin.
+	const locks = states.slice(27, 32).map((s) => s.querySelector(".ledger-edit")?.textContent ?? "");
+	expect(locks.filter((f) => f !== "").length).toBe(5);
+	expect(locks[2]).toContain("Lock it again");
+	expect(locks[3]).not.toContain("Unlock");
 	// Reorder lines: off, on, a day in its own order, a move that couldn't be saved.
-	const reorder = states.slice(27, 31);
+	const reorder = states.slice(32, 36);
 	expect(reorder.map((s) => s.querySelector(".gallery-state-title")?.textContent.split(":")[0])).toEqual([
 		"Reorder lines",
 		"Reorder lines",

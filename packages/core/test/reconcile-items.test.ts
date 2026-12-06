@@ -234,6 +234,14 @@ describe("Not at bank", () => {
 		];
 		expect(lists(rows, {}, { lastLiveRun: run }).notAtBank).toEqual([]);
 	});
+
+	it("leaves out a typed entry the admin unlocked: the bank had it, it is waiting to be locked again (MR-140)", () => {
+		const rows = [
+			posted("unlocked", { date: d("2026-12-01"), unlocked: true }),
+			posted("plain", { date: d("2026-12-01") }),
+		];
+		expect(lists(rows, {}, { lastLiveRun: run }).notAtBank.map((i) => i.entryId)).toEqual(["plain"]);
+	});
 });
 
 describe("what a button does", () => {

@@ -249,6 +249,7 @@ export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
 		...(e.createdBy === undefined ? {} : { createdBy: e.createdBy }),
 		...(e.privateBy === undefined ? {} : { privateBy: e.privateBy }),
 		...(e.neededNote === true ? { neededNote: true } : {}),
+		...(e.unlocked === true ? { unlocked: true } : {}),
 		...(e.movementKind === undefined ? {} : { movement: true }),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 		...(e.sortOrder === undefined ? {} : { sortOrder: e.sortOrder }),

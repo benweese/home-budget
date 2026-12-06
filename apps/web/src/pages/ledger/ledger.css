@@ -214,6 +214,10 @@
 .ledger-confirm {
 	border-color: var(--hb-color-bad);
 }
+/* Unlock asks first too, but nothing is lost by it: the plain outline of the lock banner, not the red of a delete. */
+.ledger-confirm--unlock {
+	border-color: var(--hb-color-border);
+}
 .ledger-reason p,
 .ledger-confirm p {
 	margin: 0 0 var(--hb-space-2);

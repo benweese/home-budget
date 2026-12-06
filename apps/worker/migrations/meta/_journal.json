@@ -99,6 +99,13 @@
       "when": 1796580000000,
       "tag": "0017_entries_sort_order",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796590000000,
+      "tag": "0018_entries_unlocked",
+      "breakpoints": true
     }
   ]
 }

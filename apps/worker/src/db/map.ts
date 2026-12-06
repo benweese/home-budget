@@ -315,6 +315,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			createdBy: stored.createdBy ?? null,
 			privateBy: stored.privateBy ?? null,
 			neededNote: stored.neededNote ?? false,
+			unlocked: stored.unlocked === true,
 			fundReturn: stored.fundReturn === true ? 1 : null,
 			sortOrder: stored.sortOrder ?? null,
 			createdAt: stored.createdAt,
@@ -357,6 +358,7 @@ export function entryFromRows(
 		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
 		...(row.privateBy === null ? {} : { privateBy: row.privateBy }),
 		...(row.neededNote ? { neededNote: true } : {}),
+		...(row.unlocked ? { unlocked: true as const } : {}),
 		...(row.fundReturn === 1 ? { fundReturn: true as const } : {}),
 		...(row.sortOrder === null ? {} : { sortOrder: row.sortOrder }),
 		parts: partRows
@@ -377,6 +379,7 @@ export function coreEntry(stored: StoredEntry): Entry {
 		status: stored.status,
 		source: stored.source,
 		confirmed: stored.confirmed,
+		...(stored.unlocked === true ? { unlocked: true as const } : {}),
 		...(stored.previousAmountCents === undefined ? {} : { previousAmountCents: stored.previousAmountCents }),
 	};
 }
