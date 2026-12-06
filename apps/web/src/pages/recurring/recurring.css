@@ -218,6 +218,10 @@
 	/* At the largest text a money amount may drop under the day, but is never cut off or pushed past the edge. */
 	overflow-wrap: anywhere;
 }
+/* In the table an amount stays on one line ("-$725.00" never breaks before its cents). */
+.hb-table .rci-amount {
+	white-space: nowrap;
+}
 .rci-preview-day {
 	display: flex;
 	flex-wrap: wrap;
