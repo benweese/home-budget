@@ -8,12 +8,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	envelopeCharges,
+	partnerHome,
+	MINUS,
 	planWords,
 	recurringBasis,
 	recurringFormCheck,
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	recurringSummary,
 	aliasApplyPlan,
 	familyLoanMove,
 	familyLoanOwed,
@@ -1335,6 +1339,36 @@ describe("the Recurring items page (MR-124)", () => {
 	);
 });
 
+describe("the Recurring list by type (MR-171)", () => {
+	rule("MR-171", "the Addams items by type, each group's month, and the next day in words", () => {
+		const summary = recurringSummary(recurringSnapshot());
+		expect(summary.groups.map((g) => [g.heading, g.countText, g.monthlyText])).toEqual([
+			["Money out", "4 items", "About $1,932.89 a month out."],
+			["Money in", "2 items", "About $8,166.67 a month in."],
+			["Transfers", "1 item", "About $43.33 a month out."],
+		]);
+		const snapshot = recurringSnapshot();
+		const nameOf = (id: string): string | undefined => snapshot.items.find((i) => i.id === id)?.name;
+		expect(summary.groups.at(0)?.ids.map(nameOf)).toEqual([
+			"Mortgage set-aside",
+			"Thing's manicure",
+			"Electric (Fester's light bulbs)",
+			"Crypt insurance",
+		]);
+		const next = (name: string): string | undefined => {
+			const id = snapshot.items.find((i) => i.name === name)?.id;
+			return id === undefined ? undefined : summary.items[id]?.nextText;
+		};
+		expect(next("Mortgage set-aside")).toBe("Dec 4, tomorrow");
+		expect(next("Thing's manicure")).toBe("Dec 5, in 2 days");
+		expect(next("Electric (Fester's light bulbs)")).toBe("Dec 20, in 2 weeks");
+		expect(next("Morticia's gallery")).toBe("Dec 15, in 1 week");
+		// An old row ended: its own group, no total.
+		const history = recurringSummary(recurringSnapshot("history"));
+		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
+	});
+});
+
 describe("Also apply to earlier entries (MR-123)", () => {
 	const snapshot = aliasesSnapshot();
 	const today = ALIAS_APPLY_TODAY;
@@ -2093,6 +2127,59 @@ describe("Reconcile reads the Money movements table", () => {
 			),
 		).toBeUndefined();
 		expect(line("Fester loan", -2_500, []).kind).toBe("merchant");
+	});
+});
+
+describe("Envelope charges (MR-150)", () => {
+	const summary = (r: ReturnType<typeof envelopeCharges>) => {
+		if (r.kind !== "ready") throw new Error("not found");
+		return r;
+	};
+	rule("MR-150", "an envelope's charges are the lines its card's totals count, and nothing else", () => {
+		const gomez = ledgerSnapshot("gomez");
+		const groceries = summary(envelopeCharges(gomez, demoNow, "groceries"));
+		expect(groceries.periodText).toBe("Tue Dec 1 to Mon Dec 7");
+		expect(
+			groceries.lines.map((l) => [l.dayText, l.name, l.amountText, l.statusWord, l.owner?.name]),
+		).toEqual([["Tue Dec 1", "Graveside Grocer", `${MINUS}$87.40`, "Posted", "Morticia"]]);
+		expect(groceries.leftText).toBe("$137.60 left");
+		const shopping = summary(envelopeCharges(gomez, demoNow, "shopping"));
+		expect(shopping.lines.map((l) => [l.name, l.amountText, l.statusWord])).toEqual([
+			["Lurch Hardware", `${MINUS}$32.10`, "Charged"],
+			["Hemlock & Co.", `${MINUS}$42.00`, "Posted"],
+		]);
+		expect(shopping.figures.at(-1)).toEqual({ label: "Spent", text: `${MINUS}$74.10`, flow: "out" });
+		expect(shopping.leftText).toBe("$15.90 left");
+		// Morticia's Private planned gift is not counted yet; Gomez sees only that it is private, she sees what it is.
+		expect(shopping.notCounted.map((l) => [l.name, l.notCountedWhy])).toEqual([
+			["Private transaction", "Not counted yet: it is dated after today."],
+		]);
+		const hers = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "shopping"));
+		expect(hers.notCounted.map((l) => l.name)).toEqual(["Birthday present for Gomez"]);
+		// A fund: its deposit is money in, with no sign.
+		const fund = summary(envelopeCharges(gomez, demoNow, "fester"));
+		expect(fund.lines.map((l) => [l.amountText, l.kindWord])).toEqual([["$250.00", "Put in"]]);
+		expect(fund.leftText).toBe("$250.00 left");
+		// Another person's private envelope: the totals only.
+		const secret = summary(envelopeCharges(ledgerSnapshot("morticia"), demoNow, "private-1"));
+		expect([secret.name, secret.linesHidden, secret.lines, secret.leftText]).toEqual([
+			"Private",
+			true,
+			[],
+			"$400.00 left",
+		]);
+		// An archived envelope (Halloween, closed Nov 2) is not found.
+		expect(envelopeCharges(gomez, demoNow, "halloween")).toEqual({ kind: "not-found" });
+		// Every card's words are the list's words, for both people.
+		for (const who of ["gomez", "morticia"] as const) {
+			const snapshot = ledgerSnapshot(who);
+			for (const card of [
+				...partnerHome(snapshot, demoNow).envelopes.cards,
+				...partnerHome(snapshot, demoNow).envelopes.more,
+			]) {
+				expect(summary(envelopeCharges(snapshot, demoNow, card.id)).leftText).toBe(card.big);
+			}
+		}
 	});
 });
 

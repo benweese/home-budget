@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
 	movementFacts,
 	movementsList,
+	outCell,
 	outSideOf,
+	personFact,
 } from "../src/pages/money-movements/money-movements-list.ts";
 
 const withProblems = (): MovementsSnapshot => movementsSnapshot("problems");
@@ -101,5 +103,30 @@ describe("a row's facts", () => {
 	it("says just 'Allowance' while no person is named, and names no person for another kind", () => {
 		expect(outSideOf(row({ moneyOutLabel: "Allowance", allowance: true }))).toBe("Allowance");
 		expect(outSideOf(row({ personLabel: "Pugsley" }))).toBe("Hobby transfer");
+	});
+
+	it("does not call an allowance on the IN side an out-going allowance, and still shows the person", () => {
+		const inSide = row({
+			moneyInLabel: "Allowance",
+			moneyOutLabel: "Savings out",
+			allowance: true,
+			personLabel: "Pugsley",
+		});
+		expect(outSideOf(inSide)).toBe("Savings out");
+		expect(personFact(inSide)).toBe("For: Pugsley");
+		expect(movementFacts(inSide)).toBe("In: Allowance · Out: Savings out · For: Pugsley");
+	});
+
+	it("shows a person on a row that has no allowance, so a row that needs fixing says who it names", () => {
+		const stray = row({ personLabel: "Pugsley" });
+		expect(personFact(stray)).toBe("For: Pugsley");
+		expect(outCell(stray)).toBe("Hobby transfer · For: Pugsley");
+		expect(movementFacts(stray)).toBe("In: Not used · Out: Hobby transfer · For: Pugsley");
+	});
+
+	it("says the person once for an out-going allowance", () => {
+		const allowance = row({ moneyOutLabel: "Allowance", allowance: true, personLabel: "Pugsley" });
+		expect(personFact(allowance)).toBe("");
+		expect(outCell(allowance)).toBe("Allowance for Pugsley");
 	});
 });

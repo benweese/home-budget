@@ -179,6 +179,33 @@
 .spend-envelope-name {
 	font-weight: 700;
 }
+/* The name is a link to the envelope's charges; its box covers the whole card, so the card is the target (44px or more) and
+   the keyboard's ring is drawn around the card. The link keeps its underline and the card's colour. */
+.spend-envelope {
+	position: relative;
+}
+.spend-envelope-link {
+	display: inline-flex;
+	align-items: center;
+	min-width: var(--hb-target-min);
+	min-height: var(--hb-target-min);
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+.spend-envelope-link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--hb-radius-control);
+}
+.spend-envelope-link:focus-visible {
+	outline: none;
+}
+.spend-envelope-link:focus-visible::after {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
 .spend-envelope-big {
 	font-size: var(--hb-text-lg);
 	font-weight: 700;

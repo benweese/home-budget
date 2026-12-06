@@ -4,7 +4,7 @@
  * so it lives here. The whole-list counts (`problemText`) are never narrowed. Also the one line of facts a row reads as.
  */
 
-import type { MovementRowView, MovementsPage } from "@home-budget/core";
+import { ALLOWANCE, movementLabel, type MovementRowView, type MovementsPage } from "@home-budget/core";
 import type { Show } from "./money-movements-controller.ts";
 
 export interface MovementsList {
@@ -35,14 +35,30 @@ export function movementsList(page: MovementsPage, show: Show, total: number): M
 	};
 }
 
+/** True when the row's money OUT is an allowance (core's `allowance` is also true when the allowance is on the in side). */
+function outIsAllowance(row: MovementRowView): boolean {
+	return row.moneyOutLabel === movementLabel(ALLOWANCE);
+}
+
 /** What a row does with money going out, in words: an allowance says who it is for ("Allowance for Pugsley"). */
 export function outSideOf(row: MovementRowView): string {
-	return row.allowance && row.personLabel !== ""
+	return outIsAllowance(row) && row.personLabel !== ""
 		? `${row.moneyOutLabel} for ${row.personLabel}`
 		: row.moneyOutLabel;
 }
 
-/** "In: Savings in · Out: Savings out": line 2 of a compact row. */
+/** A person the row names that the out side doesn't already say (a row that needs fixing): "For: Pugsley", or "" when there is none. */
+export function personFact(row: MovementRowView): string {
+	return row.personLabel !== "" && !outIsAllowance(row) ? `For: ${row.personLabel}` : "";
+}
+
+/** The Out cell of the table: the out side, plus the person when the row names one the out side doesn't. */
+export function outCell(row: MovementRowView): string {
+	const person = personFact(row);
+	return person === "" ? outSideOf(row) : `${outSideOf(row)} · ${person}`;
+}
+
+/** "In: Savings in · Out: Savings out": line 2 of a compact row (with "· For: Pugsley" when the row names a person the out side doesn't). */
 export function movementFacts(row: MovementRowView): string {
-	return `In: ${row.moneyInLabel} · Out: ${outSideOf(row)}`;
+	return `In: ${row.moneyInLabel} · Out: ${outCell(row)}`;
 }

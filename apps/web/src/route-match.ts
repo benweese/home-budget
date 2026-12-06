@@ -4,7 +4,10 @@ import type { ComponentChild } from "preact";
 import type { Role } from "./data/data-source.ts";
 
 export interface Route {
-	/** Exact path, no trailing slash (except "/"). */
+	/**
+	 * Exact path, no trailing slash (except "/"). The last segment may be a named part, `/envelopes/:id`: it matches any one
+	 * segment (never an empty one, never a slash) and `render` is given it, decoded.
+	 */
 	readonly path: string;
 	/** The page title (the tab and the screen-reader page name), before the app name. */
 	readonly title: string;
@@ -26,7 +29,8 @@ export interface Route {
 	 * draws the group as one dropdown on a wide screen and a labelled section on a phone. Group pages keep `audience`.
 	 */
 	readonly group?: string;
-	readonly render: () => ComponentChild;
+	/** The page. `param` is the decoded value of the path's `:name` part, undefined for a route without one. */
+	readonly render: (param: string | undefined) => ComponentChild;
 }
 
 /** "/spend/" → "/spend", "" → "/". Query and hash are not part of a path. */
@@ -35,10 +39,48 @@ export function normalizePath(path: string): string {
 	return trimmed === "" ? "/" : trimmed;
 }
 
-/** The route for a path, or undefined (the app shows its "not found" page). */
+/** The `:name` part a route's path ends with: the path before it, with its trailing slash. None for an exact route. */
+function paramPrefix(route: Route): string | undefined {
+	const at = route.path.lastIndexOf("/:");
+	return at < 0 || route.path.indexOf("/", at + 1) >= 0 ? undefined : route.path.slice(0, at + 1);
+}
+
+/** The one segment after `prefix` in `path`, or undefined when there is none, or more than one. */
+function segmentAfter(prefix: string, path: string): string | undefined {
+	if (!path.startsWith(prefix)) return undefined;
+	const rest = path.slice(prefix.length);
+	return rest === "" || rest.includes("/") ? undefined : rest;
+}
+
+/**
+ * The route for a path, or undefined (the app shows its "not found" page). An exact route wins over one with a `:name`
+ * part, so `/envelopes` is the Envelopes page and `/envelopes/groceries` is one envelope.
+ */
 export function matchRoute(routes: readonly Route[], path: string): Route | undefined {
 	const wanted = normalizePath(path);
-	return routes.find((r) => r.path === wanted);
+	return (
+		routes.find((r) => r.path === wanted) ??
+		routes.find((r) => {
+			const prefix = paramPrefix(r);
+			return prefix !== undefined && segmentAfter(prefix, wanted) !== undefined;
+		})
+	);
+}
+
+/**
+ * The decoded value of the route's `:name` part in `path`: undefined for an exact route. A part that is not valid
+ * percent-encoding reads as the empty string, which no envelope or other record is called.
+ */
+export function routeParam(route: Route, path: string): string | undefined {
+	const prefix = paramPrefix(route);
+	if (prefix === undefined) return undefined;
+	const raw = segmentAfter(prefix, normalizePath(path));
+	if (raw === undefined) return undefined;
+	try {
+		return decodeURIComponent(raw);
+	} catch {
+		return "";
+	}
 }
 
 /** One entry of the "Switch page" navigation. */
