@@ -335,7 +335,7 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The add form beside the list (from 56rem)", editor(LIST, recurringBlankForm(TODAY), {}, "table")],
 	[
 		"The edit form beside the table (from 56rem)",
-		editor(LIST, editOf("r-2", { amount: "1250.00", effective: "2027-01-01" }), {}, "table"),
+		editor(LIST, editOf("r-3", { amount: "95.00", effective: "2027-01-01" }), {}, "table"),
 	],
 	["The add form, a good monthly item", editor(LIST, newForm(NEW_RENT))],
 	["The add form, every field wrong", wrongForm()],
