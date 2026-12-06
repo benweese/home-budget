@@ -428,7 +428,7 @@ export interface BalanceChart {
 }
 
 /**
- * One fact about the chart: "Lowest -$87.60 Wed, Dec 9" or "Below zero 3 days". Money is kept as cents for the page to
+ * One fact about the chart: "Lowest −$87.60 Wed, Dec 9" or "Days below zero 3 days". Money is kept as cents for the page to
  * draw in the app's money colours; a count is words ("3 days", "None") because there is nothing to sign.
  */
 export type ChartStat =

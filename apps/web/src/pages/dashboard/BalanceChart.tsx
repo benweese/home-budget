@@ -1,4 +1,4 @@
-import { formatMoney, type BalanceChart as ChartData, type ChartStat } from "@home-budget/core";
+import { formatMoney, MINUS, type BalanceChart as ChartData, type ChartStat } from "@home-budget/core";
 import type { RefObject } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
@@ -246,9 +246,6 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 		</>
 	);
 }
-
-/** U+2212, the drawn minus: the app's money rule shows money out with it (a hyphen is too short beside digits). */
-const MINUS = "\u2212";
 
 /**
  * A balance in the money colours: below zero red with a minus, above zero green with no sign, zero plain. The sign and the
