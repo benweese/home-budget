@@ -42,6 +42,8 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			saving: ctrl.saving.value,
 			confirmRemove: ctrl.confirmRemove.value,
 			removing: ctrl.removing.value,
+			confirmUnlock: ctrl.confirmUnlock.value,
+			locking: ctrl.locking.value,
 			notice: ctrl.eNotice.value,
 			noticeSeq: ctrl.eNoticeSeq.value,
 			undoing: ctrl.eUndoing.value,
@@ -52,6 +54,7 @@ function uiOf(ctrl: LedgerController): LedgerUi {
 			ctrl.adding.value ||
 			ctrl.saving.value ||
 			ctrl.removing.value ||
+			ctrl.locking.value ||
 			ctrl.eUndoing.value !== undefined,
 		reordering: ctrl.reordering.value,
 		reorderFocus: ctrl.reorderFocus.value,
@@ -109,6 +112,14 @@ const actionsOf = (ctrl: LedgerController): LedgerActions => ({
 		keepIt: ctrl.keepIt,
 		removeIt: () => {
 			void ctrl.removeIt();
+		},
+		askUnlock: ctrl.askUnlock,
+		keepLocked: ctrl.keepLocked,
+		unlockIt: () => {
+			void ctrl.unlockIt();
+		},
+		relockIt: () => {
+			void ctrl.relockIt();
 		},
 		close: ctrl.closeEdit,
 		undo: (undoId) => {

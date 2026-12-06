@@ -316,7 +316,6 @@ describe("the writes that aren't built yet", () => {
 			`SELECT (SELECT count(*) FROM settings) AS s, (SELECT count(*) FROM audit_log) AS a`,
 		).first();
 		for (const [method, path] of [
-			["POST", "/api/entries/entry-001/unlock"],
 			["POST", "/api/days/2026-12-01/unlock"],
 			["POST", "/api/simplefin/test"],
 		] as const) {

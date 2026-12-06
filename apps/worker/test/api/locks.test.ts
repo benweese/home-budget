@@ -34,11 +34,11 @@ describe("locks, computed on the seeded household", () => {
 		}
 	});
 
-	test("the locks are never stored: the table has no lock column", async () => {
+	test("the locks are never stored: the table has no lock column (only the admin's unlock mark, MR-140)", async () => {
 		const columns = await env.DB.prepare(`SELECT name FROM pragma_table_info('entries')`).all<{
 			name: string;
 		}>();
-		expect(columns.results.map((c) => c.name).filter((n) => /lock/i.test(n))).toEqual([]);
+		expect(columns.results.map((c) => c.name).filter((n) => /lock/i.test(n))).toEqual(["unlocked"]);
 	});
 });
 

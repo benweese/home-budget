@@ -11,6 +11,10 @@
  *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
  * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
  *   name (it stays open after it is filled in, in case it was filled in wrong), and the envelope of a money-out line with none.
+ *   The admin can unlock it (MR-140): see {@link ledgerUnlockCheck}.
+ * - **Unlocked** (an admin unlocked a locked line, MR-140): open like the others, except that it stays the bank's line: its
+ *   amount and day are kept (to change them, set the status to Charged first), so the next bank check that still sees it finds it and
+ *   locks it again where it sits (an old line outside the bank check's window stays unlocked until the admin locks it again). The admin can lock it again by hand ({@link ledgerRelockCheck}).
  * - **Withheld** (Private, and ticked by someone else): read-only. Only the person who ticked Private can untick it.
  *
  * The add form's own rules do the field checks (`checkLedgerFields`), so an add and an edit can't drift. A day that is posted
@@ -19,7 +23,15 @@
 
 import type { IsoDate } from "./dates.ts";
 import type { EnvelopePart } from "./envelopes.ts";
-import { changeStatus, isLocked, type EntryStatus } from "./entries.ts";
+import {
+	changeStatus,
+	isLocked,
+	isUnlocked,
+	relockEntry,
+	unlockEntry,
+	type Entry,
+	type EntryStatus,
+} from "./entries.ts";
 import type { ForecastEntry } from "./forecast.ts";
 import { signedMoney } from "./format.ts";
 import { checkLedgerFields, ledgerAddForm, type LedgerDirection } from "./ledger-add.ts";
@@ -33,8 +45,14 @@ import {
 	type LedgerSnapshot,
 } from "./ledger.ts";
 import { needsPaymentNote, NOTE_MAX_LENGTH } from "./payment-notes.ts";
-import type { AddField, AddProblem, EnvelopeOption } from "./partner.ts";
-import { noteTags } from "./tags.ts";
+import {
+	ADMIN_FALLBACK_NAME,
+	envelopeOptionsOn,
+	type AddField,
+	type AddProblem,
+	type EnvelopeOption,
+} from "./partner.ts";
+import { noteTags, readNoteTags } from "./tags.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Words
@@ -49,8 +67,36 @@ export const REMOVE_NO = "Keep it";
 /** Under the buttons of a Pending or Posted entry, which has no Remove. */
 export const REMOVE_NOT_OFFERED =
 	"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.";
-/** Said under every lock: there is no unlock in the app yet (the Worker's unlock routes are stubs), so it promises none. */
-export const UNLOCK_WORDS = "Nothing in the app unlocks it yet.";
+/** What the lock banner says to the admin (MR-140): the button is right below. */
+export const UNLOCK_WORDS_ADMIN = "Unlock it with the button below only to change its amount or day.";
+/** What the lock banner says to everyone else: who can, by name. */
+export const unlockWordsFor = (adminName: string): string => `Only ${adminName} can unlock it.`;
+/** What the lock banner tells the admin about the fields that stay open (MR-141): no unlock step to fix a label. */
+const ADMIN_FIX_WORDS =
+	"You can still fix its envelope and note here and press Save: that only relabels the spending, so no balance, day or lock changes.";
+const ADMIN_FIX_NOTE_WORDS =
+	"You can still fix its note here and press Save: that changes no balance, day or lock.";
+/** The admin's unlock button, and the question it asks first (MR-140). */
+export const UNLOCK_LABEL = "Unlock this line";
+export const UNLOCK_QUESTION = "Unlock this line?";
+export const UNLOCK_YES = "Yes, unlock it";
+export const UNLOCK_NO = "Keep it locked";
+/** The button that puts the lock back on an unlocked line. */
+export const RELOCK_LABEL = "Lock it again";
+export const RELOCK_HINT =
+	"Locking drops anything you haven't saved, so save your changes first. The next bank check locks it again only if it still sees this line, so an older one stays open until you lock it here.";
+/** What a Member (or anyone not the admin) is told when they try to unlock or lock again. */
+export const onlyAdminWords = (adminName: string): string => `Only ${adminName} can do that.`;
+/** An unlocked line keeps the bank's amount and day, so the next bank check still finds it. */
+export const UNLOCKED_AMOUNT_HINT =
+	"The bank's amount stays while this line is matched. To change it, set the status to Charged first.";
+export const UNLOCKED_DAY_HINT =
+	"The bank's day stays while this line is matched. To change it, set the status to Charged first.";
+export const UNLOCKED_STATUS_HINT =
+	"Leave it Posted to keep it the bank's line. Set it to Charged to change its amount or day: the bank then matches it again.";
+/** The reason a day change on an unlocked line is refused (it sits on its field). */
+export const UNLOCKED_DAY_REFUSED =
+	"This line is the bank's, so its day stays. Set the status to Charged first to change the day.";
 
 /** What the status note says on every entry that isn't locked. */
 export const STATUS_HINT =
@@ -75,6 +121,9 @@ export const LEDGER_AUDIT_NOTES = {
 	private: "Private changed on the Lynx Ledger.",
 	remove: "Deleted on the Lynx Ledger.",
 	restore: "Put back with Undo on the Lynx Ledger.",
+	unlock: "Unlocked on the Lynx Ledger.",
+	relock: "Locked again on the Lynx Ledger.",
+	fix: "Envelope or note fixed on a locked line on the Lynx Ledger.",
 } as const;
 
 /** What an Undo says when there is nothing to put back (it never existed, or has run out). */
@@ -117,6 +166,23 @@ export const canRemoveStatus = (status: EntryStatus): boolean => status === "pla
 
 export type LedgerEditMode = "open" | "locked" | "withheld";
 
+/**
+ * The admin's lock controls on an edit form (MR-140). An unlock asks first (a question with what changes, a button to go on and
+ * one to keep it locked); locking again is one press, with a line about saving first.
+ */
+export type LedgerLockPanel =
+	| {
+			readonly kind: "unlock";
+			readonly label: string;
+			/** "Unlock this line?" */
+			readonly question: string;
+			/** "Gloom Coffee, -$6.40, opens for editing: ..." */
+			readonly consequence: string;
+			readonly yesLabel: string;
+			readonly noLabel: string;
+	  }
+	| { readonly kind: "relock"; readonly label: string; readonly hint: string };
+
 /** One read-only line under the title of a locked or withheld transaction. */
 export interface LedgerEditFact {
 	readonly label: string;
@@ -144,10 +210,20 @@ export interface LedgerEditForm {
 	/** The lines a locked or withheld transaction shows in place of fields (empty when it is open). */
 	readonly facts: readonly LedgerEditFact[];
 	/** The reason in words, in a box: why it is locked, or whose Private it is. */
-	readonly banner?: { readonly icon: "lock" | "eye-off"; readonly lead: string; readonly text: string };
+	readonly banner?: {
+		readonly icon: "lock" | "unlock" | "eye-off";
+		readonly lead: string;
+		readonly text: string;
+	};
 	readonly amount: { readonly editable: boolean; readonly hint: string };
 	readonly note: { readonly editable: boolean; readonly hint: string; readonly maxLength: number };
-	readonly day: { readonly editable: boolean; readonly min: IsoDate; readonly max: IsoDate };
+	readonly day: {
+		readonly editable: boolean;
+		readonly min: IsoDate;
+		readonly max: IsoDate;
+		/** Why the day can't change (an unlocked line keeps the bank's). */
+		readonly hint?: string;
+	};
 	readonly envelope: {
 		readonly editable: boolean;
 		readonly options: readonly EnvelopeOption[];
@@ -161,6 +237,8 @@ export interface LedgerEditForm {
 	};
 	/** The Private checkbox; none when it is someone else's Private. */
 	readonly private?: { readonly label: string; readonly hint: string };
+	/** The admin's Unlock this line (on a locked line) or Lock it again (on an unlocked one); none for everyone else. */
+	readonly lock?: LedgerLockPanel;
 	/** The save button's words; none when there is nothing to save (withheld). */
 	readonly saveLabel?: string;
 	readonly closeLabel: string;
@@ -182,6 +260,19 @@ const personName = (snapshot: LedgerSnapshot, id: string | undefined): string | 
 
 const findEntry = (snapshot: LedgerSnapshot, entryId: string): ForecastEntry | undefined =>
 	snapshot.ledger.entries.find((e) => e.id === entryId);
+
+/**
+ * The household's admin's name, trimmed: the first person with the admin role, the same one Partner's page and the Help pages
+ * name, or "the admin" when there is none (or the name is blank).
+ */
+const adminName = (snapshot: LedgerSnapshot): string => {
+	const name = snapshot.people.find((p) => p.role === "admin")?.name.trim();
+	return name === undefined || name === "" ? ADMIN_FALLBACK_NAME : name;
+};
+
+/** Whether the person using the snapshot is the admin: the only one who unlocks (MR-140). */
+const viewerIsAdmin = (snapshot: LedgerSnapshot): boolean =>
+	snapshot.people.find((p) => p.id === snapshot.viewerId)?.role === "admin";
 
 /** The one envelope an entry draws on, or none; an entry split across envelopes has `split`. */
 function envelopeOf(entry: ForecastEntry): { readonly id: string; readonly split: boolean } {
@@ -206,19 +297,27 @@ export function ledgerEditForm(
 	const facts = factsOf(snapshot, entryId);
 	const viewerId = snapshot.viewerId;
 	const withheld = isWithheldFrom(facts, viewerId);
-	const locked = isLocked(entryOf(entry, facts));
+	const rules = entryOf(entry, facts);
+	const locked = isLocked(rules);
+	const unlocked = isUnlocked(rules);
 	const mode: LedgerEditMode = withheld ? "withheld" : locked ? "locked" : "open";
 	const view = entryView(ctx, entry, facts, columnKeyOf(entry.date, ctx.range.rules));
 	const add = ledgerAddForm(snapshot, now);
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 	const hints = add.directions.find((d) => d.value === direction);
 	const { id: envelopeId, split } = envelopeOf(entry);
+	const isAdmin = viewerIsAdmin(snapshot);
+	// The admin fixes a locked line's envelope and note directly (MR-141); everyone else only where MR-116 opens them.
+	const adminFix = mode === "locked" && isAdmin;
 	const noteOpen =
-		mode === "locked" && (view.needsNote || facts.neededNote === true || isNameless(entry.note));
+		mode === "locked" && (adminFix || view.needsNote || facts.neededNote === true || isNameless(entry.note));
 	const bank = facts.source === "bank";
 	const envelopeOpen =
 		mode === "locked" &&
-		lockedEnvelopeOpen(facts, direction, envelopeId, split, entry.recurring !== undefined);
+		lockedEnvelopeOpen(facts, direction, envelopeId, split, entry.recurring !== undefined, adminFix);
+	// A line whose day can't change (locked, or unlocked and still the bank's) is offered what covered its own day (MR-141).
+	const dayOptions =
+		mode === "locked" || unlocked ? envelopeOptionsOn(snapshot, entry.date, now) : add.envelopeOptions;
 
 	const values: LedgerEditValues = {
 		amountText: centsText(entry.amountCents),
@@ -265,16 +364,45 @@ export function ledgerEditForm(
 				? {
 						icon: "lock",
 						lead: "Locked.",
-						text:
-							`The bank confirmed it as posted, so the ${fixedWords(noteOpen, envelopeOpen)} can't change and it can't be removed.` +
-							(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
-							(envelopeOpen ? ENVELOPE_OPEN_WORDS : "") +
-							` ${UNLOCK_WORDS} Private is always available.`,
+						text: adminFix
+							? `The bank confirmed it as posted, so its ${fixedWords(true, envelopeOpen)} can't change and it can't be removed. ` +
+								(envelopeOpen ? ADMIN_FIX_WORDS : ADMIN_FIX_NOTE_WORDS) +
+								` ${UNLOCK_WORDS_ADMIN} Private is always available.`
+							: `The bank confirmed it as posted, so the ${fixedWords(noteOpen, envelopeOpen)} can't change and it can't be removed.` +
+								(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
+								(envelopeOpen ? ENVELOPE_OPEN_WORDS : "") +
+								` ${unlockWordsFor(adminName(snapshot))} Private is always available.`,
 					}
-				: undefined;
+				: unlocked
+					? {
+							icon: "unlock",
+							lead: "Unlocked.",
+							text:
+								"The bank confirmed this line, then the admin unlocked it. It is still the bank's line, so its amount and day stay. The next bank check locks it again if it still sees this line; an older one stays unlocked until it is locked again here." +
+								(isAdmin ? ` ${RELOCK_LABEL} below puts the lock back now.` : ""),
+						}
+					: undefined;
 
 	const removable = mode === "open" && canRemoveStatus(entry.status);
 	const name = view.name;
+	const lock: LedgerLockPanel | undefined =
+		!isAdmin || mode === "withheld"
+			? undefined
+			: mode === "locked"
+				? {
+						kind: "unlock",
+						label: UNLOCK_LABEL,
+						question: UNLOCK_QUESTION,
+						consequence:
+							`${name}, ${view.amountText}, opens for editing: its note, envelope, status and Private. ` +
+							"Its amount and day stay the bank's, and the day stops counting as posted and locked. " +
+							"The next bank check locks it again if it still sees this line; an older line stays unlocked until you lock it again here. The audit log records who unlocked it.",
+						yesLabel: UNLOCK_YES,
+						noLabel: UNLOCK_NO,
+					}
+				: unlocked
+					? { kind: "relock", label: RELOCK_LABEL, hint: RELOCK_HINT }
+					: undefined;
 	return {
 		entryId,
 		mode,
@@ -284,8 +412,14 @@ export function ledgerEditForm(
 		facts: readOnlyFacts,
 		...(banner === undefined ? {} : { banner }),
 		amount: {
-			editable: mode === "open" && !bank && !split,
-			hint: bank ? BANK_AMOUNT_HINT : split ? SPLIT_HINT : (hints?.amountHint ?? ""),
+			editable: mode === "open" && !bank && !split && !unlocked,
+			hint: unlocked
+				? UNLOCKED_AMOUNT_HINT
+				: bank
+					? BANK_AMOUNT_HINT
+					: split
+						? SPLIT_HINT
+						: (hints?.amountHint ?? ""),
 		},
 		note: {
 			editable: mode === "open" || noteOpen,
@@ -293,29 +427,39 @@ export function ledgerEditForm(
 				mode === "locked"
 					? view.needsNote || isNameless(entry.note)
 						? NEEDS_NOTE_HINT
-						: FIX_NOTE_HINT
+						: adminFix
+							? ADMIN_NOTE_HINT
+							: FIX_NOTE_HINT
 					: view.recurring
 						? RECURRING_NOTE_HINT
 						: (hints?.noteHint ?? ""),
 			maxLength: add.noteMaxLength,
 		},
-		day: { editable: mode === "open", min: add.pickDay.min, max: add.pickDay.max },
+		day: {
+			editable: mode === "open" && !unlocked,
+			min: add.pickDay.min,
+			max: add.pickDay.max,
+			...(unlocked ? { hint: UNLOCKED_DAY_HINT } : {}),
+		},
 		envelope: {
 			editable: (mode === "open" && direction === "out" && !split) || envelopeOpen,
-			options: withCurrent(add.envelopeOptions, envelopeId, view.envelope),
+			options: withCurrent(dayOptions, envelopeId, view.envelope),
 			...(direction === "in"
 				? { hint: "Income has no envelope." }
 				: split
 					? { hint: SPLIT_HINT }
 					: envelopeOpen
-						? { hint: ENVELOPE_OPEN_HINT }
+						? { hint: adminFix ? ADMIN_ENVELOPE_HINT : ENVELOPE_OPEN_HINT }
 						: {}),
 		},
 		status: {
 			editable: mode === "open",
 			options: STATUS_OPTIONS,
-			hint: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
+			hint: unlocked
+				? UNLOCKED_STATUS_HINT
+				: STATUS_HINT + (entry.status === "pending" && bank ? PENDING_BANK_HINT : ""),
 		},
+		...(lock === undefined ? {} : { lock }),
 		...(mode === "withheld" ? {} : { private: { label: add.private.label, hint: add.private.hint } }),
 		...(mode === "withheld" ? {} : { saveLabel: mode === "locked" ? EDIT_SAVE_LOCKED : EDIT_SAVE }),
 		closeLabel: EDIT_CLOSE,
@@ -335,16 +479,18 @@ export function ledgerEditForm(
 }
 
 /** "in Groceries": the envelope a locked line was just given (its option's label). */
-function envelopeLabel(snapshot: LedgerSnapshot, now: Date, parts: readonly EnvelopePart[]): string {
+function envelopeLabel(options: readonly EnvelopeOption[], parts: readonly EnvelopePart[]): string {
 	const id = parts.at(0)?.envelopeId;
-	const label =
-		ledgerAddForm(snapshot, now).envelopeOptions.find((o) => o.value === id)?.label ?? "an envelope";
-	return `in ${label}`;
+	if (id === undefined) return "no envelope";
+	return `in ${options.find((o) => o.value === id)?.label ?? "an envelope"}`;
 }
 
 /** What the banner says is still open on a locked line with no envelope: an envelope is a label, never money. */
 const ENVELOPE_OPEN_WORDS = " The envelope stays open: it only labels the spending, it does not move money.";
 const ENVELOPE_OPEN_HINT = "The bank confirmed it, but you can still say which envelope it was for.";
+const ADMIN_ENVELOPE_HINT =
+	"Lists the envelopes that covered this day. Changing it only relabels the spending: no balance or day changes.";
+const ADMIN_NOTE_HINT = "Fix the words if they are wrong. A #tag in the note has to agree with the envelope.";
 
 /** The words for what a locked entry fixes: "amount, day, envelope, status and note", less what stays open. */
 function fixedWords(noteOpen: boolean, envelopeOpen: boolean): string {
@@ -375,15 +521,17 @@ function lockedEnvelopeOpen(
 	envelopeId: string,
 	split: boolean,
 	recurring: boolean,
+	admin = false,
 ): boolean {
 	// A typed line that stands for a recurring item (a set-aside, a bill) has no envelope on purpose; only a bank line's
 	// own flags can open it, so such a line is never offered one by its lock alone.
 	if (recurring && facts.source !== "bank" && facts.neededNote !== true) return false;
+	// The admin fixes any money-out line's envelope (MR-141); a member only one that has none or needed filling in (MR-116).
 	return (
 		facts.movement !== true &&
 		direction === "out" &&
 		!split &&
-		(envelopeId === "" || facts.neededNote === true)
+		(admin || envelopeId === "" || facts.neededNote === true)
 	);
 }
 
@@ -410,6 +558,8 @@ export interface LedgerEntryWrite {
 	readonly parts: readonly EnvelopePart[];
 	/** The bank confirmed it. A hand edit never sets this: a hand-set Posted is stored unconfirmed ("Awaiting the bank"). */
 	readonly confirmed: boolean;
+	/** An admin unlocked it and it is still Posted, unconfirmed (MR-140). Cleared by moving it off Posted, and by locking it again. */
+	readonly unlocked: boolean;
 	/** The person who ticked Private; none = not private. */
 	readonly privateBy?: string;
 	/** The entry needed a note once: its note stays open after it locks. */
@@ -449,6 +599,7 @@ export function applyLedgerWrite(state: LedgerEntryState, write: LedgerEntryWrit
 			...(createdBy === undefined ? {} : { createdBy }),
 			...(postedOn === undefined ? {} : { postedOn }),
 			confirmed: write.confirmed,
+			...(write.unlocked ? { unlocked: true } : {}),
 			...(write.privateBy === undefined ? {} : { privateBy: write.privateBy }),
 			...(write.neededNote ? { neededNote: true } : {}),
 		},
@@ -564,12 +715,16 @@ export function ledgerEditCheck(
 			"That one is locked: the bank confirmed it. Only Private, and a note that was needed, can change.",
 		);
 	}
+	// An unlocked line is still the bank's (MR-140): its amount is kept like a bank line's, and its day is not moved.
+	const unlocked = isUnlocked(rules);
+	if (unlocked && request.date !== entry.date)
+		return fieldsFailed([{ field: "day", message: UNLOCKED_DAY_REFUSED }]);
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 	const { id: currentEnvelope, split } = envelopeOf(entry);
 	const ctx = ledgerContext(snapshot, now);
 	const bank = facts.source === "bank";
 	// The bank's amount and a split are kept as they are; everything else is the person's to change.
-	const keepAmount = bank || split;
+	const keepAmount = bank || split || unlocked;
 	const pickable = ctx.home.envelopeOptions.some((o) => o.value === currentEnvelope);
 	const keepEnvelope =
 		split || (currentEnvelope !== "" && request.envelopeId === currentEnvelope && !pickable);
@@ -582,6 +737,8 @@ export function ledgerEditCheck(
 			date: request.date,
 			...(!keepEnvelope && request.envelopeId !== undefined ? { envelopeId: request.envelopeId } : {}),
 			unchangedCents: Math.abs(entry.amountCents),
+			// An unlocked line keeps its day (checked above), so an old one is not refused as too far back.
+			...(unlocked ? { unchangedDay: entry.date, envelopeOnDay: true } : {}),
 		},
 		now,
 		"moved",
@@ -589,12 +746,13 @@ export function ledgerEditCheck(
 	if (!checked.ok) return fieldsFailed(checked.problems);
 	const drafted = checked.plan.entry;
 	// A status change is a hand move: it is refused for a locked entry (already handled) and never confirms.
-	let confirmed = facts.confirmed;
+	let after: Entry = rules;
 	if (request.status !== entry.status) {
 		const moved = changeStatus(rules, request.status, "hand");
 		if (!moved.ok) return refused(moved.reason);
-		confirmed = moved.entry.confirmed;
+		after = moved.entry;
 	}
+	const confirmed = after.confirmed;
 	const parts: readonly EnvelopePart[] =
 		split || keepEnvelope
 			? entry.parts.map((p) => ({ ...p, cents: split ? p.cents : Math.abs(drafted.amountCents) }))
@@ -608,13 +766,18 @@ export function ledgerEditCheck(
 		status: request.status,
 		parts,
 		confirmed,
+		unlocked: after.unlocked === true,
 		...(privateBy === undefined ? {} : { privateBy }),
 		neededNote: facts.neededNote === true || needsPaymentNote(entry.note),
 	};
 	const status = STATUS_WORDS[write.status];
 	const moved = write.date === entry.date ? "" : ` Moved to ${shortDay(write.date)}.`;
 	const awaiting =
-		write.status === "posted" && !write.confirmed ? " It locks once the bank confirms it." : "";
+		write.status === "posted" && !write.confirmed
+			? write.unlocked
+				? " It stays unlocked until a bank check sees it again, or until it is locked again."
+				: " It locks once the bank confirms it."
+			: "";
 	return {
 		ok: true,
 		plan: {
@@ -629,12 +792,35 @@ export function ledgerEditCheck(
 /** What Undo says once an entry is back as it was. */
 export const undoneWords = (name: string): string => `Undone. ${name} is back as it was.`;
 
+/** What the admin's save says when a note's #tag and the envelope on a locked line differ. */
+export const TAG_ENVELOPE_MISMATCH =
+	"The note's #tag and the envelope you picked don't match. Change one of them so they agree.";
+/** What the admin's save says when the note would change a locked line's owner tag. */
+export const OWNER_TAG_LOCKED = "A locked transaction's owner tag can't change. Keep it as it is.";
+
+const sameTagList = (a: string, b: string): boolean => {
+	const list = (note: string): string =>
+		noteTags(note)
+			.map((t) => t.text)
+			.sort()
+			.join(" ");
+	return list(a) === list(b);
+};
+
 /**
- * Checks the Private tick, and the note on a locked transaction that needed one, and plans the write (MR-116). Anyone may tick
- * Private; only the person who ticked it may untick it. The note is open only on a locked entry that needed one or has no name (it stays
- * open after it is filled in): it can't be blank, can't still say nothing (a bare Venmo), can't pass the length and can't add
- * or drop a #tag. The envelope is open only on a locked line (not a recurring item's typed one) that is money out, not split, and has none (or was given
- * one here): it is a label on spending the bank already took, so no balance or day changes. Nothing else on the entry changes.
+ * Checks the Private tick, and the note and envelope of a locked transaction, and plans the write (MR-116, MR-141). Anyone may
+ * tick Private; only the person who ticked it may untick it.
+ *
+ * - **The note** is open to a member only on a locked entry that needed one or has no name (it stays open after it is filled in);
+ *   it can't be blank, can't still say nothing (a bare Venmo), can't pass the length and can't add or drop a #tag. **The admin**
+ *   can fix the note of any locked line (same blank, length and bare-Venmo rules), and may change its #tags when they still
+ *   agree with the envelope and keep the same owner tag.
+ * - **The envelope** is open to a member only on a locked line (not a recurring item's typed one) that is money out, not split,
+ *   and has none (or was given one here); **the admin** can change it on any such line, and set it back to none. The list is the
+ *   envelopes that covered the line's own day, closed ones included (MR-141). It is a label on spending the bank already took,
+ *   so no balance or day changes.
+ *
+ * Nothing else on the entry changes: the amount, day, status and lock are the bank's.
  */
 export function ledgerPrivateCheck(
 	snapshot: LedgerSnapshot,
@@ -647,9 +833,10 @@ export function ledgerPrivateCheck(
 	const viewerId = snapshot.viewerId;
 	if (!canChangePrivate(facts, viewerId)) return refused(privateWords(snapshot, facts));
 	const locked = isLocked(entryOf(entry, facts));
+	const adminFix = locked && viewerIsAdmin(snapshot);
 	const wasNeeded = needsPaymentNote(entry.note);
 	const wasNameless = locked && isNameless(entry.note);
-	const noteOpen = locked && (wasNeeded || wasNameless || facts.neededNote === true);
+	const noteOpen = locked && (adminFix || wasNeeded || wasNameless || facts.neededNote === true);
 	let note = entry.note;
 	if (request.note !== undefined) {
 		const typed = request.note.replace(/\s+/g, " ").trim();
@@ -661,15 +848,6 @@ export function ledgerPrivateCheck(
 						: "Use Save changes on the edit form to change the note.",
 				);
 			}
-			const sameTags = (a: string, b: string): boolean =>
-				noteTags(a)
-					.map((t) => t.text)
-					.sort()
-					.join(" ") ===
-				noteTags(b)
-					.map((t) => t.text)
-					.sort()
-					.join(" ");
 			const problems: AddProblem[] = [];
 			if (typed === "")
 				problems.push({ field: "note", message: "Add a short note first, so you know what it was." });
@@ -679,7 +857,7 @@ export function ledgerPrivateCheck(
 					message: `Keep the note under ${String(NOTE_MAX_LENGTH)} characters.`,
 				});
 			} else if (needsPaymentNote(typed)) problems.push({ field: "note", message: STILL_NEEDS_NOTE });
-			else if (!sameTags(typed, entry.note)) {
+			else if (!adminFix && !sameTagList(typed, entry.note)) {
 				problems.push({
 					field: "note",
 					message: "A locked transaction's #tags can't change. Keep the tags as they are.",
@@ -690,19 +868,54 @@ export function ledgerPrivateCheck(
 		}
 	}
 	let parts = entry.parts;
-	let filledEnvelope = false;
+	let envelopeChanged = false;
 	const current = envelopeOf(entry);
+	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
+	const options = envelopeOptionsOn(snapshot, entry.date, now);
+	// What a member could do alone (MR-116): decides whether this save marks the line as one that needed filling in.
+	const openToMember = lockedEnvelopeOpen(
+		facts,
+		direction,
+		current.id,
+		current.split,
+		entry.recurring !== undefined,
+	);
 	if (request.envelopeId !== undefined && request.envelopeId !== current.id) {
-		const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 		if (!locked) return refused("Use Save changes on the edit form to change the envelope.");
-		if (!lockedEnvelopeOpen(facts, direction, current.id, current.split, entry.recurring !== undefined))
+		if (
+			!lockedEnvelopeOpen(
+				facts,
+				direction,
+				current.id,
+				current.split,
+				entry.recurring !== undefined,
+				adminFix,
+			)
+		)
 			return refused(ENVELOPE_LOCKED);
-		const options = ledgerAddForm(snapshot, now).envelopeOptions;
-		if (request.envelopeId === "" || !options.some((o) => o.value === request.envelopeId)) {
+		if ((request.envelopeId === "" && !adminFix) || !options.some((o) => o.value === request.envelopeId)) {
 			return fieldsFailed([{ field: "envelope", message: ENVELOPE_NOT_AVAILABLE }]);
 		}
-		parts = [{ envelopeId: request.envelopeId, cents: Math.abs(entry.amountCents) }];
-		filledEnvelope = true;
+		parts =
+			request.envelopeId === ""
+				? []
+				: [{ envelopeId: request.envelopeId, cents: Math.abs(entry.amountCents) }];
+		envelopeChanged = true;
+	}
+	// The admin may change a #tag, but the tags still have to say what the line says (MR-141).
+	if (adminFix && (envelopeChanged || !sameTagList(note, entry.note))) {
+		const now0 = readNoteTags(entry.note, Math.abs(entry.amountCents), snapshot.tagVocabulary);
+		const tags = readNoteTags(note, Math.abs(entry.amountCents), snapshot.tagVocabulary);
+		const tagProblems = [...tags.splitProblems, ...tags.ownerProblems].map((p) => `The note's tags: ${p}.`);
+		if (tagProblems.length > 0) {
+			return fieldsFailed(tagProblems.map((message) => ({ field: "note" as const, message })));
+		}
+		if (tags.owner !== now0.owner) return fieldsFailed([{ field: "note", message: OWNER_TAG_LOCKED }]);
+		const finalId = parts.at(0)?.envelopeId;
+		const typedParts = tags.envelopeParts;
+		if (typedParts !== undefined && !(typedParts.length === 1 && typedParts.at(0)?.envelopeId === finalId)) {
+			return fieldsFailed([{ field: envelopeChanged ? "envelope" : "note", message: TAG_ENVELOPE_MISMATCH }]);
+		}
 	}
 	const privateBy = privateByAfter(facts, viewerId, request.private);
 	const write: LedgerEntryWrite = {
@@ -713,16 +926,22 @@ export function ledgerPrivateCheck(
 		status: entry.status,
 		parts,
 		confirmed: facts.confirmed,
+		unlocked: facts.unlocked === true,
 		...(privateBy === undefined ? {} : { privateBy }),
-		// A bank line that was filled in here stays fixable afterwards, like a note that needed one.
-		neededNote: facts.neededNote === true || wasNeeded || wasNameless || filledEnvelope,
+		// A bank line a member could fill in stays fixable afterwards, like a note that needed one; the admin's own fix of a line
+		// that never needed it does not open it to everyone.
+		neededNote:
+			facts.neededNote === true ||
+			wasNeeded ||
+			wasNameless ||
+			(envelopeChanged && (!adminFix || openToMember)),
 	};
 	return {
 		ok: true,
 		plan: {
 			write,
 			confirmation:
-				`Saved. ${note}${privateBy === undefined ? "" : ", private"}${filledEnvelope ? `, ${envelopeLabel(snapshot, now, parts)}` : ""}.` +
+				`Saved. ${note}${privateBy === undefined ? "" : ", private"}${envelopeChanged ? `, ${envelopeLabel(options, parts)}` : ""}.` +
 				(wasNeeded && !needsPaymentNote(note) ? " It no longer needs a note." : ""),
 			undone: undoneWords(entry.note),
 			undoName: `Undo saving ${entry.note}`,
@@ -768,6 +987,106 @@ export function ledgerRemoveCheck(snapshot: LedgerSnapshot, entryId: string): Le
 			confirmation: `Removed. ${entry.note} is out of the balance. It is deleted for good.`,
 			undoName: `Undo removing ${entry.note}`,
 			undone: `Undone. ${entry.note} is back.`,
+		},
+	};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Unlock and lock again (MR-140)
+
+export interface LedgerLockPlan {
+	readonly kind: "unlock" | "relock";
+	/** The whole entry as it is after: only `confirmed` and `unlocked` differ from what is stored, nothing else is touched. */
+	readonly write: LedgerEntryWrite;
+	/** After the write: "Unlocked. Hemlock & Co., -$45.00 is open to edit. ..." */
+	readonly confirmation: string;
+}
+
+export type LedgerLockResult =
+	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
+
+/** What an unlock says when the line isn't locked: it never was, or it is open already. */
+export const NOT_LOCKED = "That line isn't locked, so there is nothing to unlock.";
+export const ALREADY_UNLOCKED = "That line is already unlocked.";
+/** What a lock again says when the line isn't one the admin unlocked. */
+export const NOT_UNLOCKED = "That line isn't unlocked, so there is nothing to lock again.";
+
+/** The write that changes only the lock: everything else of the entry is kept exactly. */
+function lockWrite(entry: ForecastEntry, facts: LedgerEntryFacts, next: Entry): LedgerEntryWrite {
+	return {
+		entryId: entry.id,
+		date: entry.date,
+		amountCents: entry.amountCents,
+		note: entry.note,
+		status: next.status,
+		parts: entry.parts,
+		confirmed: next.confirmed,
+		unlocked: next.unlocked === true,
+		...(facts.privateBy === undefined ? {} : { privateBy: facts.privateBy }),
+		neededNote: facts.neededNote === true,
+	};
+}
+
+/** The shared front of both checks: only the admin, only a real line, never one whose description is another person's Private. */
+function lockGate(
+	snapshot: LedgerSnapshot,
+	entryId: string,
+):
+	| { readonly ok: true; readonly entry: ForecastEntry; readonly facts: LedgerEntryFacts }
+	| { readonly ok: false; readonly message: string } {
+	if (!viewerIsAdmin(snapshot)) {
+		return { ok: false, message: onlyAdminWords(adminName(snapshot)) };
+	}
+	const entry = findEntry(snapshot, entryId);
+	if (entry === undefined) return { ok: false, message: NOT_THERE };
+	const facts = factsOf(snapshot, entryId);
+	if (!canChangePrivate(facts, snapshot.viewerId))
+		return { ok: false, message: privateWords(snapshot, facts) };
+	return { ok: true, entry, facts };
+}
+
+/**
+ * Checks an unlock of one line and plans its write (MR-140). Only the admin; only a locked line (Posted and confirmed). Nothing
+ * but the lock changes: the line keeps its status (Posted), amount, day, note, envelope, owner, who made it, the day the bank
+ * posted it and its source, so it is still the bank's line and a later reconcile finds it where it sits (no second line, no
+ * move). It is marked unlocked: open to edit, and locked again by the next bank check that matches it (or by the admin).
+ */
+export function ledgerUnlockCheck(snapshot: LedgerSnapshot, entryId: string): LedgerLockResult {
+	const gate = lockGate(snapshot, entryId);
+	if (!gate.ok) return gate;
+	const { entry, facts } = gate;
+	const rules = entryOf(entry, facts);
+	if (isUnlocked(rules)) return { ok: false, message: ALREADY_UNLOCKED };
+	const next = unlockEntry(rules);
+	if (!next.ok) return { ok: false, message: NOT_LOCKED };
+	return {
+		ok: true,
+		plan: {
+			kind: "unlock",
+			write: lockWrite(entry, facts, next.entry),
+			confirmation: `Unlocked. ${entry.note}, ${signed(entry.amountCents)} is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.`,
+		},
+	};
+}
+
+/**
+ * Checks a lock again of one line and plans its write (MR-140). Only the admin; only a line that is unlocked (Posted, not
+ * confirmed, marked unlocked): a line the admin never unlocked is never locked by hand, because only the bank confirms a line.
+ * The amount can't differ from the bank's here, because an unlocked line keeps the bank's amount (a status moved off Posted ends
+ * the unlock first). If the bank changed the amount since, the next check sets it and says so (MR-031), as for any line.
+ */
+export function ledgerRelockCheck(snapshot: LedgerSnapshot, entryId: string): LedgerLockResult {
+	const gate = lockGate(snapshot, entryId);
+	if (!gate.ok) return gate;
+	const { entry, facts } = gate;
+	const next = relockEntry(entryOf(entry, facts));
+	if (!next.ok) return { ok: false, message: NOT_UNLOCKED };
+	return {
+		ok: true,
+		plan: {
+			kind: "relock",
+			write: lockWrite(entry, facts, next.entry),
+			confirmation: `Locked again. ${entry.note}, ${signed(entry.amountCents)} is the bank's and fixed once more.`,
 		},
 	};
 }

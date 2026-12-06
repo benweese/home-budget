@@ -37,6 +37,7 @@ import {
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
 	ledgerEditAnswerSchema,
+	ledgerLockAnswerSchema,
 	ledgerRemoveAnswerSchema,
 	ledgerReorderAnswerSchema,
 	ledgerSnapshotSchema,
@@ -130,6 +131,8 @@ import {
 	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
+	type LockTransactionRequest,
+	type LockTransactionResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
 	type ReorderDayRequest,
@@ -491,6 +494,28 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: { requestId: request.requestId },
 					}),
 					ledgerRemoveAnswerSchema,
+				),
+			),
+
+		unlockTransaction: (request: LockTransactionRequest): Promise<LockTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].unlock.$post({
+						param: { id: encodeURIComponent(request.entryId) },
+						json: { requestId: request.requestId },
+					}),
+					ledgerLockAnswerSchema,
+				),
+			),
+
+		relockTransaction: (request: LockTransactionRequest): Promise<LockTransactionResult> =>
+			call(async () =>
+				parsed(
+					await client.api.entries[":id"].relock.$post({
+						param: { id: encodeURIComponent(request.entryId) },
+						json: { requestId: request.requestId },
+					}),
+					ledgerLockAnswerSchema,
 				),
 			),
 

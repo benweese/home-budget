@@ -220,6 +220,9 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						previousAmountCents: after.previousAmountCents,
 						status: after.status,
 						confirmed: after.confirmed,
+						// Whatever the bank did to an entry an admin had unlocked (locked it again, took its amount, moved its
+						// status), the unlock is over (MR-140).
+						unlocked: false,
 						postedOn: after.postedOn,
 						// A line rolled to another day is a new line there: it loses its place among its old day's lines (MR-155).
 						...(after.date === before.date ? {} : { sortOrder: null }),

@@ -602,6 +602,110 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				);
 				expect(error).toBeInstanceOf(DataSourceError);
 			});
+
+			// Unlock and lock again (MR-140): the admin only, one line, only the lock changes.
+			const lockedLine = async (source: DataSource) => {
+				const snapshot = await source.ledgerSnapshot();
+				const fact = snapshot.entryFacts.find(
+					(f) => f.confirmed && f.privateBy === undefined && f.unlocked !== true,
+				);
+				const entry = snapshot.ledger.entries.find((e) => e.id === fact?.entryId);
+				if (fact === undefined || entry === undefined) throw new Error("the household has no locked line");
+				return entry;
+			};
+
+			it("the admin unlocks a locked line and locks it again: only the lock changes, and a repeat of the press answers the same", async () => {
+				const source = await world.open("gomez");
+				const line = await lockedLine(source);
+				const before = await rowOf(source, line.id);
+				const press = { entryId: line.id, requestId: requestId() };
+				const first = await source.unlockTransaction(press);
+				expect(first.ok).toBe(true);
+				if (!first.ok) return;
+				expect(first.plan.confirmation).toContain("Unlocked.");
+				expect(await source.unlockTransaction(press)).toEqual(first);
+				const open = await rowOf(source, line.id);
+				expect(open.facts).toMatchObject({ confirmed: false, unlocked: true });
+				expect(open.entry).toEqual(before.entry);
+				// A new press on a line that is open already is refused in words.
+				const twice = await source.unlockTransaction({ entryId: line.id, requestId: requestId() });
+				expect(twice).toMatchObject({ ok: false });
+				const back = await source.relockTransaction({ entryId: line.id, requestId: requestId() });
+				expect(back.ok).toBe(true);
+				expect(back.ok ? back.plan.confirmation : "").toContain("Locked again.");
+				const locked = await rowOf(source, line.id);
+				expect(locked.facts?.confirmed).toBe(true);
+				expect(locked.facts?.unlocked).not.toBe(true);
+				expect(locked.entry).toEqual(before.entry);
+				// And it is locked, so it can't be locked again.
+				expect(await source.relockTransaction({ entryId: line.id, requestId: requestId() })).toMatchObject({
+					ok: false,
+				});
+			});
+
+			it("an unlocked line takes a new note and keeps the bank's amount and day; a line that is not locked can't be unlocked", async () => {
+				const source = await world.open("gomez");
+				const line = await lockedLine(source);
+				expect((await source.unlockTransaction({ entryId: line.id, requestId: requestId() })).ok).toBe(true);
+				const edited = await source.editTransaction({
+					entryId: line.id,
+					amountText: "1.00",
+					note: `${line.note} ok`,
+					date: line.date,
+					envelopeId: "",
+					status: "posted",
+					private: false,
+					requestId: requestId(),
+				});
+				expect(edited.ok).toBe(true);
+				const after = await rowOf(source, line.id);
+				expect(after.entry).toMatchObject({
+					note: `${line.note} ok`,
+					amountCents: line.amountCents,
+					date: line.date,
+				});
+				expect(after.facts?.unlocked).toBe(true);
+				expect((await source.relockTransaction({ entryId: line.id, requestId: requestId() })).ok).toBe(true);
+				const planned = await add(source, unique("ledger unlock open "));
+				expect(await source.unlockTransaction({ entryId: planned, requestId: requestId() })).toMatchObject({
+					ok: false,
+				});
+				expect(
+					await source.unlockTransaction({ entryId: "not-there", requestId: requestId() }),
+				).toMatchObject({ ok: false });
+			});
+
+			it("a Member can't unlock or lock again: a 403, and nothing is written", async () => {
+				const admin = await world.open("gomez");
+				const line = await lockedLine(admin);
+				const before = await rowOf(admin, line.id);
+				const member = await world.open("morticia");
+				for (const press of [
+					() => member.unlockTransaction({ entryId: line.id, requestId: requestId() }),
+					() => member.relockTransaction({ entryId: line.id, requestId: requestId() }),
+				]) {
+					const error: unknown = await press().then(
+						() => undefined,
+						(e: unknown) => e,
+					);
+					expect(error).toBeInstanceOf(DataSourceError);
+					expect(error).toMatchObject({ status: 403 });
+				}
+				expect(await rowOf(admin, line.id)).toEqual(before);
+			});
+
+			it("the request id of an unlock can't be used for a lock again", async () => {
+				const source = await world.open("gomez");
+				const line = await lockedLine(source);
+				const used = requestId();
+				expect((await source.unlockTransaction({ entryId: line.id, requestId: used })).ok).toBe(true);
+				const error: unknown = await source.relockTransaction({ entryId: line.id, requestId: used }).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				expect((await source.relockTransaction({ entryId: line.id, requestId: requestId() })).ok).toBe(true);
+			});
 		});
 
 		describe.runIf(world.ledger === true)("The Lynx Ledger: reordering a day (MR-155)", () => {

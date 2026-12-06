@@ -1,4 +1,5 @@
 import type { Ref } from "preact";
+import { envelopeDay, isIsoDate } from "@home-budget/core";
 import { useId } from "preact/hooks";
 import { Icon } from "./Icon.tsx";
 
@@ -12,6 +13,11 @@ export interface DateFieldProps {
 	/** The earliest and latest day the browser's picker allows (`YYYY-MM-DD`). */
 	min?: string;
 	max?: string;
+	/**
+	 * Shown but not changeable (an unlocked bank line keeps its day): the hint says why. iOS Safari ignores `readonly` on a date
+	 * input, so a day that can't change is drawn as read-only text ("Dec 1, 2026"), never as a picker.
+	 */
+	readOnly?: boolean;
 	hint?: string;
 	error?: string | undefined;
 	inputRef?: Ref<HTMLInputElement> | undefined;
@@ -25,6 +31,7 @@ export function DateField({
 	onInput,
 	min,
 	max,
+	readOnly,
 	hint,
 	error,
 	inputRef,
@@ -39,20 +46,36 @@ export function DateField({
 			<label class="hb-label" for={id}>
 				{label}
 			</label>
-			<input
-				id={id}
-				{...(inputRef === undefined ? {} : { ref: inputRef })}
-				class="hb-input hb-date"
-				type="date"
-				value={value}
-				min={min}
-				max={max}
-				onInput={(e) => {
-					onInput(e.currentTarget.value);
-				}}
-				aria-invalid={error ? "true" : undefined}
-				aria-describedby={describedBy}
-			/>
+			{readOnly === true ? (
+				<input
+					key="read-only"
+					id={id}
+					{...(inputRef === undefined ? {} : { ref: inputRef })}
+					class="hb-input"
+					type="text"
+					value={isIsoDate(value) ? envelopeDay(value) : value}
+					readOnly
+					aria-readonly="true"
+					aria-invalid={error ? "true" : undefined}
+					aria-describedby={describedBy}
+				/>
+			) : (
+				<input
+					key="picker"
+					id={id}
+					{...(inputRef === undefined ? {} : { ref: inputRef })}
+					class="hb-input hb-date"
+					type="date"
+					value={value}
+					min={min}
+					max={max}
+					onInput={(e) => {
+						onInput(e.currentTarget.value);
+					}}
+					aria-invalid={error ? "true" : undefined}
+					aria-describedby={describedBy}
+				/>
+			)}
 			{hint && (
 				<p id={hintId} class="hb-hint">
 					{hint}
