@@ -57,7 +57,7 @@ export interface RunFacts {
 	/** What a live run wrote; a dry run writes nothing. */
 	readonly added: number;
 	readonly updated: number;
-	/** Bank minus record at the posted-through day; none when the check couldn't run. */
+	/** Bank minus record at the posted-through day; none while the check isn't turned on. */
 	readonly balanceDiffCents: number | null;
 }
 
@@ -370,7 +370,7 @@ export interface ReconcilePageView {
 
 const balanceWords = (diffCents: number | null): string =>
 	diffCents === null
-		? "The balance check couldn't run."
+		? "The balance check isn't turned on yet."
 		: diffCents === 0
 			? "The bank's balance and the record match."
 			: `The bank is ${formatMoney(Math.abs(diffCents))} ${diffCents > 0 ? "higher" : "lower"} than the record.`;
