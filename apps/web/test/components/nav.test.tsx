@@ -499,6 +499,26 @@ for (const [label, width, fontSize] of [
 	});
 }
 
+for (const width of [320, 360, 390, 430]) {
+	test(`at the largest text size (310%) the header never scrolls sideways at ${String(width)}px, and the avatar button wraps to its own row when it cannot share the Menu's`, async () => {
+		document.documentElement.style.setProperty("font-size", "310%", "important");
+		try {
+			const root = await shell("admin", width, 800);
+			const menu = rect(root.querySelector(".site-nav summary"));
+			const avatar = rect(root.querySelector(".site-account-summary"));
+			const clientWidth = document.documentElement.clientWidth;
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(clientWidth);
+			expect(avatar.left).toBeGreaterThanOrEqual(0);
+			expect(avatar.right).toBeLessThanOrEqual(clientWidth);
+			expect(intersects(menu, avatar)).toBe(false);
+			// Same row, or the avatar button on the row below: never the other way round.
+			expect(avatar.top >= menu.bottom - 1 || Math.abs(avatar.top - menu.top) < 2).toBe(true);
+		} finally {
+			document.documentElement.style.removeProperty("font-size");
+		}
+	});
+}
+
 test("on a phone Tab goes Menu, avatar, the demo login, then the page, as drawn", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=member");

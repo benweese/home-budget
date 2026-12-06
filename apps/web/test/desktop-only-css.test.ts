@@ -44,13 +44,19 @@ function bodies(source: string, selector: string): string {
 }
 
 describe("the header grid and the Menu", () => {
-	it("is a grid with three rows under 40rem (Menu and avatar, then the name, then the login) and one row from 40rem", () => {
-		const header = bodies(css, ".site-header");
-		expect(header).toContain("display: grid");
-		expect(header).toContain('"menu account"');
-		expect(header).toContain('"title title"');
-		expect(header).toContain('"person person"');
-		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-header")));
+	it("is a wrapping row under 40rem (Menu and avatar, then the name, then the login) and a one-row grid from 40rem", () => {
+		const phone = css.slice(css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header {")));
+		expect(body(phone, ".site-header")).toContain("display: flex");
+		expect(body(phone, ".site-header")).toContain("flex-wrap: wrap");
+		// The picture: Menu, avatar, then the name and mark on a full row, then the login. The page order is unchanged.
+		expect(body(phone, ".site-header .site-nav")).toContain("order: 1");
+		expect(body(phone, ".site-header .site-account")).toContain("order: 2");
+		expect(body(phone, ".site-header .site-brand")).toContain("order: 3");
+		expect(body(phone, ".site-header .site-person")).toContain("order: 4");
+		expect(body(phone, ".site-header .site-brand")).toContain("flex: 0 0 100%");
+		expect(body(phone, ".site-header .site-person")).toContain("flex: 0 0 100%");
+		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-header {")));
+		expect(body(wide, ".site-header")).toContain("display: grid");
 		expect(body(wide, ".site-header")).toContain('"title menu . person account"');
 		expect(body(wide, ".site-header .site-person")).toContain("justify-self: end");
 	});
@@ -62,14 +68,18 @@ describe("the header grid and the Menu", () => {
 		expect(body(bar, ".site-header .site-nav")).toContain("justify-self: stretch");
 	});
 
-	it("needs no narrow-screen rule of its own: the Menu and the avatar share a row at every phone width", () => {
+	it("asks the avatar only for its own box (the name is a bonus), so the Menu and the avatar share a row at every phone width and wrap only when even that does not fit", () => {
 		expect(css).not.toContain("@media (max-width: 21rem)");
-		expect(body(css, ".site-header .site-nav")).toContain("justify-self: start");
-		expect(body(css, ".site-header .site-account")).toContain("justify-self: end");
+		const phone = css.slice(css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header {")));
+		const account = body(phone, ".site-header .site-account");
+		expect(account).toContain("flex: 1 1 0");
+		expect(account).toContain("min-width: calc(2rem + var(--hb-space-1) + var(--hb-space-2) + 4px)");
+		expect(body(phone, ".site-header .site-nav")).toContain("flex: none");
 	});
 
 	it("keeps every header track shrinkable, so nothing overlaps at 320px or at large text", () => {
-		expect(bodies(css, ".site-header")).toContain("minmax(0, 1fr)");
+		expect(css).toContain("grid-template-columns: auto auto minmax(0, 1fr) auto auto");
+		expect(css).toContain("grid-template-columns: minmax(0, 1fr) auto auto");
 		expect(body(css, ".site-nav")).toContain("min-width: 0");
 	});
 
@@ -93,9 +103,7 @@ describe("the header grid and the Menu", () => {
 
 	it("draws the avatar button's name at every width, dropping it only when the avatar's own box has no room (a container query, so large text counts); the chevron is from 40rem", () => {
 		expect(bodies(css, ".site-account-name")).toContain("display: inline-flex");
-		const phone = css.slice(
-			css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header .site-account {")),
-		);
+		const phone = css.slice(css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header {")));
 		expect(body(phone, ".site-header .site-account")).toContain("container-type: inline-size");
 		// A container is a stacking context, so it carries the open panel's z-index, or page content paints over the panel.
 		expect(body(phone, ".site-header .site-account")).toContain("z-index: 5");

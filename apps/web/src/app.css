@@ -32,26 +32,23 @@ body {
 	padding: var(--hb-gutter);
 	padding-inline: max(var(--hb-gutter), env(safe-area-inset-left), env(safe-area-inset-right));
 }
-/* The header is a grid. Under 40rem: the Menu button and the avatar button share the first row (Menu at the left edge,
-   the avatar at the right), the app name and its mark sit on the row under them, and the demo's login button is full
-   width on a third. From 40rem: the name, the Menu button, then the login and the avatar pushed to the right edge. From
-   56rem the page links are a menu bar (SiteNav) on a row of their own under the name, the login and the avatar (and
-   after them in the page, so Tab goes the way the eye does). Tracks use minmax(0, ...) so nothing overlaps at 320px or
-   at large text; the name wraps before it can push the buttons out. */
+/* The header. Under 40rem it is a wrapping row: the Menu button and the avatar button share the first row (Menu at the
+   left edge, the avatar at the right), the app mark and name come on the row under them, and the demo's login button
+   is full width on a third. The avatar's box asks only for room for the avatar (the name is a bonus that drops out by
+   a container query), so the two buttons stay on one row as long as the avatar fits beside the Menu; at the very
+   largest text sizes it doesn't, and the avatar button wraps to a row of its own instead of scrolling the page
+   sideways. `order` only draws the picture: the page order (Menu, avatar, login) is the same. From 40rem it is a grid:
+   the name, the Menu button, then the login and the avatar pushed to the right edge. From 56rem the page links are a
+   menu bar (SiteNav) on a row of their own under the name, the login and the avatar (and after them in the page, so
+   Tab goes the way the eye does). Tracks use minmax(0, ...) so nothing overlaps at 320px or at large text; the name
+   wraps before it can push the buttons out. */
 .site-header {
 	position: relative;
 	border-bottom: 1px solid var(--hb-color-divider);
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	grid-template-areas:
-		"menu account"
-		"title title"
-		"person person";
 	align-items: center;
 	gap: var(--hb-space-2);
 }
 .site-header .site-brand {
-	grid-area: title;
 	display: flex;
 	align-items: center;
 	gap: var(--hb-space-2);
@@ -69,17 +66,17 @@ body {
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.site-header .site-nav {
-	grid-area: menu;
-	justify-self: start;
-}
-.site-header .site-person {
-	grid-area: person;
-}
-/* On a phone the hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
-   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off it). */
 @media (max-width: 39.99rem) {
+	.site-header {
+		display: flex;
+		flex-wrap: wrap;
+	}
 	.site-header .site-nav {
+		order: 1;
+		flex: none;
+		/* The hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
+		   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off
+		   it). */
 		position: static;
 	}
 	.site-header .site-nav-list {
@@ -88,21 +85,18 @@ body {
 		min-width: 0;
 		max-width: none;
 	}
-}
-.site-header .site-account {
-	grid-area: account;
-	justify-self: end;
-}
-/* On a phone the avatar's box is the room the Menu button leaves it, so it can ask how much that is: a container (its
-   size is the track's, so the button sits at the end of it) whose drawn name drops out when there is no room for
-   the avatar AND a name (very large text on a narrow screen). Container queries count rem from the page's own text
-   size, which a media query doesn't. The button's written name never changes. */
-@media (max-width: 39.99rem) {
+	/* The avatar's box is the room the Menu button leaves it, so it can ask how much that is: a container (its size is
+	   the flex item's, not its content's, so the button sits at the end of it) whose drawn name drops out when there is
+	   no room for the avatar AND a name (very large text on a narrow screen). Container queries count rem from the
+	   page's own text size, which a media query doesn't. The button's written name never changes. The least it asks for
+	   is the avatar button without its name; if even that doesn't fit beside the Menu it wraps to its own row. */
 	.site-header .site-account {
+		order: 2;
+		flex: 1 1 0;
+		min-width: calc(2rem + var(--hb-space-1) + var(--hb-space-2) + 4px);
 		container-type: inline-size;
 		/* Containment makes this a stacking context: give it the panel's own level so the open panel stays above the page. */
 		z-index: 5;
-		justify-self: stretch;
 		text-align: end;
 	}
 	.site-header .site-account-panel {
@@ -113,14 +107,35 @@ body {
 	.site-header .site-account-summary {
 		padding-inline: var(--hb-space-1) var(--hb-space-2);
 	}
+	.site-header .site-brand {
+		order: 3;
+		flex: 0 0 100%;
+	}
+	.site-header .site-person {
+		order: 4;
+		flex: 0 0 100%;
+	}
 }
 @media (min-width: 40rem) {
 	.site-header {
+		display: grid;
 		column-gap: var(--hb-space-4);
 		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		grid-template-areas: "title menu . person account";
 	}
+	.site-header .site-brand {
+		grid-area: title;
+	}
+	.site-header .site-nav {
+		grid-area: menu;
+		justify-self: start;
+	}
 	.site-header .site-person {
+		grid-area: person;
+		justify-self: end;
+	}
+	.site-header .site-account {
+		grid-area: account;
 		justify-self: end;
 	}
 }
