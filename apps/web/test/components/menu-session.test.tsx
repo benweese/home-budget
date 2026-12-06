@@ -80,6 +80,7 @@ const ADMIN_MENU = [
 	"Envelopes",
 	"Reconcile",
 	"Aliases",
+	"Money movements",
 	"Settings",
 	"Account",
 ];

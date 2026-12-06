@@ -4,9 +4,11 @@ import { recentlyAdded, UNDO_MESSAGES, parseIsoDate } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
 	ENVELOPE_GONE_WORDS,
+	MOVEMENT_GONE_WORDS,
 	aliasesSnapshotSchema,
 	dashboardSnapshotSchema,
 	envelopesSnapshotSchema,
+	movementsSnapshotSchema,
 	settingsSnapshotSchema,
 } from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
@@ -949,5 +951,103 @@ describe("the API source: turn off, edit and remove", () => {
 				expected: await stamp(source, "escrow"),
 			}),
 		).toMatchObject({ kind: "saved" });
+	});
+});
+
+// The Money movements page's three calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-movements.test.ts`), so the two answer alike.
+describe("the API source: the Money movements page", () => {
+	const NEW = { match: "Weekly treat", moneyOut: "savings out" } as const;
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.movementsSnapshot();
+		expect(movementsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(snapshot.movements.length).toBeGreaterThan(0);
+		const member = await open("morticia");
+		for (const call of [
+			() => member.movementsSnapshot(),
+			() => member.saveMovement({ ...NEW, requestId: "contract-mm-member-0001" }),
+			() => member.removeMovement("movement-001", "contract-mm-member-0002"),
+		]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("saves a new row (the same request id is the same answer and writes once), then changes it", async () => {
+		const source = await open("gomez");
+		const first = await source.saveMovement({ ...NEW, requestId: "contract-mm-save-0001" });
+		expect(first.kind).toBe("saved");
+		expect(await source.saveMovement({ ...NEW, requestId: "contract-mm-save-0001" })).toEqual(first);
+		const rows = (await source.movementsSnapshot()).movements.filter((m) => m.match === "Weekly treat");
+		expect(rows).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const edited = await source.saveMovement({
+			...NEW,
+			id,
+			moneyOut: "allowance",
+			personId: "wednesday",
+			requestId: "contract-mm-save-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id });
+		expect((await source.movementsSnapshot()).movements.find((m) => m.id === id)).toEqual({
+			id,
+			match: "Weekly treat",
+			moneyOut: "allowance",
+			personId: "wednesday",
+		});
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for a row that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.movementsSnapshot();
+		const refusal = await source.saveMovement({
+			...NEW,
+			match: "to mortgage",
+			requestId: "contract-mm-refuse-0001",
+		});
+		expect(refusal).toMatchObject({ kind: "refused", first: "match" });
+		expect(
+			await source.saveMovement({
+				match: "pocket",
+				moneyOut: "allowance",
+				requestId: "contract-mm-refuse-0002",
+			}),
+		).toMatchObject({ kind: "refused", first: "person" });
+		expect(await source.movementsSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveMovement({ ...NEW, id: "movement-404", requestId: "contract-mm-gone-0001" }),
+		).toEqual({ kind: "gone", message: MOVEMENT_GONE_WORDS });
+	});
+
+	it("removes (archives) a row once; another request finds it gone, and an edit of it is gone too", async () => {
+		const source = await open("gomez");
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0001")).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0001")).toEqual({
+			kind: "removed",
+		});
+		expect(await source.removeMovement("movement-002", "contract-mm-remove-0002")).toEqual({
+			kind: "gone",
+			message: MOVEMENT_GONE_WORDS,
+		});
+		expect((await source.movementsSnapshot()).movements.map((m) => m.id)).not.toContain("movement-002");
+		expect(
+			await source.saveMovement({
+				...NEW,
+				id: "movement-002",
+				match: "to mortgage",
+				requestId: "contract-mm-gone-0002",
+			}),
+		).toMatchObject({ kind: "gone" });
 	});
 });

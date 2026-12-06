@@ -24,6 +24,7 @@ import type {
 	LedgerSnapshot,
 	MoveRequest,
 	MoveResult,
+	MovementsSnapshot,
 	PartnerAddRequest,
 	PartnerSnapshot,
 	ReconcileAction,
@@ -44,6 +45,9 @@ import type {
 	EnvelopeSaveResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	MovementRemoveResult,
+	MovementSaveBody,
+	MovementSaveResult,
 	PartnerAddAnswer,
 	PullNowResult,
 	ReconcileActionResult,
@@ -341,6 +345,23 @@ export interface DataSource {
 	 * in the `requestId` of the press so a retry writes once.
 	 */
 	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
+	/**
+	 * Everything the Money movements page reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): the
+	 * active rows, everyone an allowance may be for, the aliases (to warn about shared words), the bank's words and some recent
+	 * lines. Plain JSON; core's `movementsPage`, `movementCatches` and `movementTryLine` word it.
+	 */
+	movementsSnapshot(): Promise<MovementsSnapshot>;
+	/**
+	 * Saves one money movement (admin only): a new row, or the row named by `id`. The server checks the fields again on its own
+	 * rows: a form that isn't good comes back as `refused` with the same per-field words as core's `movementFormCheck`, and a row
+	 * that is no longer there as `gone` (both are answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveMovement(body: MovementSaveBody): Promise<MovementSaveResult>;
+	/**
+	 * Removes one money movement (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is
+	 * no longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	removeMovement(id: string, requestId: string): Promise<MovementRemoveResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }
