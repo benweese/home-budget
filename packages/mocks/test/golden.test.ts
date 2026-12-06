@@ -70,6 +70,7 @@ import {
 	isLockedDay,
 	isOpenOn,
 	judgeFreshness,
+	pullOverdue,
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEditForm,
@@ -923,6 +924,48 @@ describe("reconcile items and undo (MR-103, MR-104)", () => {
 			rollCapDays: 3,
 			paycheckWords: settings.paycheckWords,
 		});
+
+	rule(
+		"MR-170",
+		"a pull slot is missed 90 minutes after its hour, and an old good pull, mode off or no bank say nothing",
+		() => {
+			const input = (now: string, over: Partial<Parameters<typeof pullOverdue>[0]> = {}) => ({
+				now: new Date(now),
+				timeZone: settings.timeZone,
+				mode: "live" as const,
+				pullHours: [3, 9, 15, 21],
+				// 3:00 AM on Thu Dec 3 in New York (UTC-5).
+				lastGoodPullAt: new Date("2026-12-03T08:00:00Z"),
+				...over,
+			});
+			// 9:00 AM is 14:00Z: at 10:30 AM (the grace's end) nothing is overdue, a minute after it the 9:00 AM pull is.
+			expect(pullOverdue(input("2026-12-03T15:30:00Z"))).toEqual({ overdue: false });
+			expect(pullOverdue(input("2026-12-03T15:31:00Z"))).toMatchObject({
+				overdue: true,
+				latest: { slot: "2026-12-03T09" },
+			});
+			// By midnight three have gone by, and the newest is the 9:00 PM one.
+			const midnight = pullOverdue(input("2026-12-04T05:00:00Z"));
+			expect(midnight.overdue && midnight.missed.map((m) => m.slot)).toEqual([
+				"2026-12-03T09",
+				"2026-12-03T15",
+				"2026-12-03T21",
+			]);
+			expect(midnight.overdue && midnight.latest.slot).toBe("2026-12-03T21");
+			// A pull that worked at 9:05 AM clears the 9:00 AM slot; the 3:00 PM one is next.
+			const later = input("2026-12-03T20:00:00Z", { lastGoodPullAt: new Date("2026-12-03T14:05:00Z") });
+			expect(pullOverdue(later)).toEqual({ overdue: false });
+			expect(pullOverdue({ ...later, now: new Date("2026-12-03T21:31:00Z") })).toMatchObject({
+				overdue: true,
+				latest: { slot: "2026-12-03T15" },
+			});
+			// Nothing is expected with reconcile off, or when no pull has ever worked.
+			expect(pullOverdue(input("2026-12-10T12:00:00Z", { mode: "off" }))).toEqual({ overdue: false });
+			expect(pullOverdue(input("2026-12-10T12:00:00Z", { lastGoodPullAt: undefined }))).toEqual({
+				overdue: false,
+			});
+		},
+	);
 
 	rule(
 		"MR-103",

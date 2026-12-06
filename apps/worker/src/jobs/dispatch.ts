@@ -107,7 +107,11 @@ export function jobScheduleFrom(
 }
 
 /** `reconcile_mode` in force, or `off` (no pulls) when it is missing or not live / dry-run / off; `onBad` hears it. */
-function modeOrOff(rows: readonly SettingRow[], day: IsoDate, onBad: (key: string) => void): ReconcileMode {
+export function modeOrOff(
+	rows: readonly SettingRow[],
+	day: IsoDate,
+	onBad: (key: string) => void,
+): ReconcileMode {
 	const row = settingOn(rows, SETTING_KEYS.reconcileMode, day);
 	const mode = RECONCILE_MODES.find((m) => m === row?.value);
 	if (mode === undefined) {
@@ -181,7 +185,13 @@ export interface RanJob {
  * Appends a system line for `recordId`, unless a line for it exists. True when this call wrote it. Lines are append-only:
  * a claim, a failure or a config error is never changed or removed.
  */
-async function record(db: Db, recordId: string, action: string, after: string, at: string): Promise<boolean> {
+export async function record(
+	db: Db,
+	recordId: string,
+	action: string,
+	after: string,
+	at: string,
+): Promise<boolean> {
 	const inserted = await db
 		.insert(t.auditLog)
 		.select(

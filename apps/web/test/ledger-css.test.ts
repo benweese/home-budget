@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync(new URL("../src/pages/ledger/ledger.css", import.meta.url), "utf8").replace(
+	/\/\*[\s\S]*?\*\//g,
+	"",
+);
+
+/** The text inside the first `@media <query> { ... }` block (nested braces counted) that holds a rule for `selector`. */
+function mediaWith(query: string, selector: string): string {
+	for (let at = css.indexOf(`@media ${query}`); at !== -1; at = css.indexOf(`@media ${query}`, at + 1)) {
+		const open = css.indexOf("{", at);
+		let depth = 1;
+		let i = open + 1;
+		while (depth > 0 && i < css.length) {
+			if (css[i] === "{") depth++;
+			if (css[i] === "}") depth--;
+			i++;
+		}
+		const block = css.slice(open + 1, i - 1);
+		if (block.includes(selector)) return block;
+	}
+	return "";
+}
+/** The declarations of the rules whose selector list holds exactly `selector`, in a source text. */
+function rules(source: string, selector: string): string {
+	return [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+		.filter((m) => (m[1] ?? "").split(",").some((s) => s.trim() === selector))
+		.map((m) => m[2] ?? "")
+		.join("\n");
+}
+const wide = mediaWith("(min-width: 60rem)", ".ledger-nav-wide");
+
+// The week bar's single bottom edge (the real measurements are in `components/LedgerBar.test.tsx`).
+describe("the Lynx Ledger week bar", () => {
+	it("changes at 60rem, in rem, so large text (which widens rem) keeps the narrow bar", () => {
+		expect(wide).not.toBe("");
+		expect(css).not.toMatch(/min-width:\s*\d+px/);
+	});
+
+	it("is a wrapping flex row that starts at the top on a phone", () => {
+		const nav = rules(css, ".ledger-nav");
+		expect(nav).toContain("display: flex");
+		expect(nav).toContain("flex-wrap: wrap");
+		expect(nav).toContain("align-items: flex-start");
+	});
+
+	it("from 60rem the bar's parts sit on the bottom edge: the bar, the picker row and the Show button", () => {
+		expect(rules(wide, ".ledger-nav")).toContain("align-items: flex-end");
+		expect(rules(wide, ".ledger-pick")).toContain("align-items: flex-end");
+		expect(rules(wide, ".ledger-pick .hb-button-wrap")).toContain("align-self: flex-end");
+	});
+
+	it("from 60rem the picker stays on one row (its label above the date box, the button beside the box)", () => {
+		expect(rules(wide, ".ledger-pick")).toContain("flex-wrap: nowrap");
+	});
+
+	it("shows one of the two bars at a time (the other is display: none, so a screen reader meets one)", () => {
+		expect(rules(css, ".ledger-nav-wide")).toContain("display: none");
+		expect(rules(wide, ".ledger-nav-wide")).toContain("display: flex");
+		expect(rules(wide, ".ledger-nav-narrow")).toContain("display: none");
+	});
+});
