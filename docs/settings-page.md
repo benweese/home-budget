@@ -36,7 +36,7 @@ history and is never touched.
    open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the field).
 4. **Each setting** is a summary list: the name, **Now** (the value and since when), what the app does meanwhile (an optional key with
    no value), and **Starting later**: a "Starts Sun, Dec 20, 2026: $600.00" badge for each change that waits, with its Edit and
-   Remove. Under it: what it does in plain words, **History (n)** and **Change <name>**. A key that has no row yet says "Not set".
+   Remove. Under it: what it does in plain words, **History (n)** and **`Change <name>`**. A key that has no row yet says "Not set".
 5. **The form** opens in place, under its row, on every screen width (no side panel: the folds already keep the page short). Only one
    is open at a time. The value field fits the key: dollars for money, a native list for the reconcile mode (live, dry run, off) and
    for a person, a number for hours, a text field for words and the phone number. **Starts on** is a native date field that starts
@@ -46,8 +46,8 @@ history and is never touched.
 6. **Required settings with no value.** A banner at the top names them, with a link to each row that opens its fold and puts focus on
    the row's Change button. A required key with no value in force yet must start today.
 7. **Risky changes** (the last fold) holds what changes what the app does with the bank, or switches something off, each in two steps:
-   **Live bank writes** (the reconcile mode, with the question before going live), **Turn off a setting** (a line and a **Turn off
-   <name>** button for each optional key that has a value, which opens a form with only the day it stops) and **Disconnect the bank**
+   **Live bank writes** (the reconcile mode, with the question before going live), **Turn off a setting** (a line and a **Turn off `<name>`**
+   button for each optional key that has a value, which opens a form with only the day it stops) and **Disconnect the bank**
    (the SimpleFIN connection's two-step question). A required key never has Turn off. A key that is off says "Turned off" and what the
    app does instead (for example "Add it has no spending limit.").
 8. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
