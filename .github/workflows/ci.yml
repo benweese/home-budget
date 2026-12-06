@@ -1,7 +1,10 @@
 # Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every PR and push to
 # main. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
-# AA rules) on every page; it's required too. The "app" job builds the front end, runs the Worker under
+# AA rules) on every page; it's required too. The "app" check builds the front end, runs the Worker under
 # `wrangler dev` and checks the shell: accessibility, CSP (header + no violations), SPA fallback, API reachable.
+# It is required too, and it is an aggregate: the accessibility run is split over the "app a11y" shard jobs (every
+# page state is in exactly one), the landing page is checked by "landing", and "app" passes only when all of them did.
+# Keep the name "app" (the required check); the shard and landing jobs don't need to be required themselves.
 name: CI
 
 on:
@@ -53,13 +56,18 @@ jobs:
       - run: npm run docs:build
       - run: npm run docs:a11y
 
-  app:
-    name: app
+  # The accessibility run of the app shell, in APP_A11Y_SHARD=<n>/4 pieces that run side by side (about 2 minutes
+  # each; it was one 15-minute run). Add a shard here (and to the count below) if a shard passes ~8 minutes.
+  app-a11y:
+    name: app a11y (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # The accessibility run is one check per page state at four widths and grows with each page; 15 minutes was already the edge.
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,5 +80,46 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run app:build
       - run: npm run app:a11y
+        env:
+          APP_A11Y_SHARD: ${{ matrix.shard }}/4
+
+  landing:
+    name: landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run landing:build
       - run: npm run landing:a11y
+
+  # The one required name for all of the above. `always()` so a failed, cancelled or skipped shard fails this check
+  # instead of leaving it skipped (a skipped required check counts as passed).
+  app:
+    name: app
+    if: ${{ always() }}
+    needs: [app-a11y, landing]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every shard and the landing page passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "app a11y shards and landing: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::at least one of the app accessibility shards or the landing check did not pass"
+              exit 1
+            fi
+          done

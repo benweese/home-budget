@@ -2,10 +2,26 @@
 // for apps/worker (Workers Static Assets serves apps/web/dist with its _headers, the Worker answers /api/*),
 // waits for /api/health, runs the shared checks (scripts/a11y-check.mjs) including the CSP header, then
 // stops wrangler. Run after `npm run app:build`.
+//
+// Fast by design (it was one 15-minute sequential run): the gallery is checked as its parts (`/gallery?part=<name>`,
+// apps/web/src/gallery-parts.ts), page states are checked APP_A11Y_CONCURRENCY at a time (default 3), and CI splits the
+// run over APP_A11Y_SHARD=<n>/<count> jobs (every page state is in exactly one shard; shard 1 also runs the once-only
+// shell checks). The whole /gallery page (about 70,000 nodes) is checked on its own by `--gallery`
+// (`npm run app:a11y:gallery`, nightly). A11Y_TIMING=1 prints where the time went.
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { finish, runA11yChecks } from "./a11y-check.mjs";
+import { GALLERY_PARTS } from "../apps/web/src/gallery-parts.ts";
+
+const shardMatch = /^(\d+)\/(\d+)$/.exec(process.env.APP_A11Y_SHARD ?? "1/1");
+const shard = { index: Number(shardMatch?.[1]), count: Number(shardMatch?.[2]) };
+if (!shardMatch || shard.index < 1 || shard.index > shard.count) {
+	console.log(`✗ APP_A11Y_SHARD must look like 2/4 (shard 2 of 4), not "${process.env.APP_A11Y_SHARD}"`);
+	process.exit(1);
+}
+const fullGallery = process.argv.includes("--gallery");
+const concurrency = Number(process.env.APP_A11Y_CONCURRENCY ?? 3);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 // APP_A11Y_PORT lets a second run sit beside something else that already holds the default port.
@@ -41,75 +57,80 @@ if (!ready) {
 	process.exit(1);
 }
 
-// The SPA fallback must serve the shell for an unknown, non-API path.
-const fallback = await fetch(`${origin}/some/unknown/page`);
-const fallbackOk = fallback.ok && (await fallback.text()).includes('id="app"');
-console.log(
-	fallbackOk
-		? "✓ unknown paths get the app shell (SPA fallback)"
-		: `✗ unknown path returned HTTP ${fallback.status} without the shell`,
-);
-
-// The shell must reach the Worker: its status line turns to "Connected".
-const { chromium } = await import("playwright");
-const smoke = await chromium.launch();
-const smokePage = await smoke.newPage();
-await smokePage.goto(`${origin}/`);
-const connected = await smokePage
-	.locator('[data-api-status="ok"]')
-	.waitFor({ timeout: 10_000 })
-	.then(() => true)
-	.catch(() => false);
-console.log(
-	connected ? "✓ the shell reaches the API (status: Connected)" : "✗ the shell never showed Connected",
-);
-
-// Installable. Chromium must find and parse the manifest (DevTools Page.getAppManifest: URL found, no parse
-// errors), and the parsed manifest must meet Chrome's install criteria: a name, start_url, a standalone-type
-// display, and 192px + 512px "any" icons that load. (Page.getInstallabilityErrors isn't usable: in headless
-// Chromium it returns no errors even with no manifest. Lighthouse dropped its PWA audit in v12.)
-const installProblems = [];
-try {
-	const cdp = await smokePage.context().newCDPSession(smokePage);
-	const appManifest = await cdp.send("Page.getAppManifest");
-	if (!appManifest.url) installProblems.push("Chromium found no manifest link on the page");
-	for (const e of appManifest.errors ?? []) installProblems.push(`manifest parse error: ${e.message}`);
-	let parsed = {};
-	if (appManifest.url) {
-		try {
-			parsed = JSON.parse(appManifest.data);
-		} catch {
-			installProblems.push("manifest isn't valid JSON");
-		}
-	}
-	const manifestRes = appManifest.url ? await fetch(appManifest.url) : undefined;
-	const manifestType = manifestRes?.headers.get("content-type") ?? "";
-	if (manifestRes && !/json/.test(manifestType)) installProblems.push(`manifest served as "${manifestType}"`);
-	if (!parsed.name && !parsed.short_name) installProblems.push("manifest has no name");
-	if (!parsed.start_url) installProblems.push("manifest has no start_url");
-	if (!["standalone", "fullscreen", "minimal-ui"].includes(parsed.display))
-		installProblems.push(`display is "${parsed.display}", not standalone`);
-	const icons = Array.isArray(parsed.icons) ? parsed.icons : [];
-	for (const size of ["192x192", "512x512"]) {
-		const icon = icons.find((i) => i.sizes === size && (i.purpose ?? "any").split(" ").includes("any"));
-		if (!icon) installProblems.push(`no ${size} icon with purpose "any"`);
-	}
-	for (const icon of icons) {
-		const res = await fetch(new URL(icon.src, appManifest.url || origin));
-		if (!res.ok) installProblems.push(`icon ${icon.src}: HTTP ${res.status}`);
-	}
-} catch (error) {
-	installProblems.push(
-		`install check couldn't finish: ${error instanceof Error ? error.message : String(error)}`,
+/** The once-only checks on the running app (shard 1 only): SPA fallback, the shell reaches the API, installable. */
+async function shellChecks() {
+	// The SPA fallback must serve the shell for an unknown, non-API path.
+	const fallback = await fetch(`${origin}/some/unknown/page`);
+	const fallbackOk = fallback.ok && (await fallback.text()).includes('id="app"');
+	console.log(
+		fallbackOk
+			? "✓ unknown paths get the app shell (SPA fallback)"
+			: `✗ unknown path returned HTTP ${fallback.status} without the shell`,
 	);
-} finally {
-	await smoke.close();
+
+	// The shell must reach the Worker: its status line turns to "Connected".
+	const { chromium } = await import("playwright");
+	const smoke = await chromium.launch();
+	const smokePage = await smoke.newPage();
+	await smokePage.goto(`${origin}/`);
+	const connected = await smokePage
+		.locator('[data-api-status="ok"]')
+		.waitFor({ timeout: 10_000 })
+		.then(() => true)
+		.catch(() => false);
+	console.log(
+		connected ? "✓ the shell reaches the API (status: Connected)" : "✗ the shell never showed Connected",
+	);
+
+	// Installable. Chromium must find and parse the manifest (DevTools Page.getAppManifest: URL found, no parse
+	// errors), and the parsed manifest must meet Chrome's install criteria: a name, start_url, a standalone-type
+	// display, and 192px + 512px "any" icons that load. (Page.getInstallabilityErrors isn't usable: in headless
+	// Chromium it returns no errors even with no manifest. Lighthouse dropped its PWA audit in v12.)
+	const installProblems = [];
+	try {
+		const cdp = await smokePage.context().newCDPSession(smokePage);
+		const appManifest = await cdp.send("Page.getAppManifest");
+		if (!appManifest.url) installProblems.push("Chromium found no manifest link on the page");
+		for (const e of appManifest.errors ?? []) installProblems.push(`manifest parse error: ${e.message}`);
+		let parsed = {};
+		if (appManifest.url) {
+			try {
+				parsed = JSON.parse(appManifest.data);
+			} catch {
+				installProblems.push("manifest isn't valid JSON");
+			}
+		}
+		const manifestRes = appManifest.url ? await fetch(appManifest.url) : undefined;
+		const manifestType = manifestRes?.headers.get("content-type") ?? "";
+		if (manifestRes && !/json/.test(manifestType))
+			installProblems.push(`manifest served as "${manifestType}"`);
+		if (!parsed.name && !parsed.short_name) installProblems.push("manifest has no name");
+		if (!parsed.start_url) installProblems.push("manifest has no start_url");
+		if (!["standalone", "fullscreen", "minimal-ui"].includes(parsed.display))
+			installProblems.push(`display is "${parsed.display}", not standalone`);
+		const icons = Array.isArray(parsed.icons) ? parsed.icons : [];
+		for (const size of ["192x192", "512x512"]) {
+			const icon = icons.find((i) => i.sizes === size && (i.purpose ?? "any").split(" ").includes("any"));
+			if (!icon) installProblems.push(`no ${size} icon with purpose "any"`);
+		}
+		for (const icon of icons) {
+			const res = await fetch(new URL(icon.src, appManifest.url || origin));
+			if (!res.ok) installProblems.push(`icon ${icon.src}: HTTP ${res.status}`);
+		}
+	} catch (error) {
+		installProblems.push(
+			`install check couldn't finish: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	} finally {
+		await smoke.close();
+	}
+	console.log(
+		installProblems.length === 0
+			? "✓ installable (Chromium finds and parses the manifest; name, start_url, standalone, 192 + 512 icons load)"
+			: `✗ not installable:\n    ${installProblems.join("\n    ")}`,
+	);
+	return { fallbackOk, connected, installProblems };
 }
-console.log(
-	installProblems.length === 0
-		? "✓ installable (Chromium finds and parses the manifest; name, start_url, standalone, 192 + 512 icons load)"
-		: `✗ not installable:\n    ${installProblems.join("\n    ")}`,
-);
 
 // Partner's page (/spend) in every state it can show. The ?mock= / ?as= switches work because the app runs on the
 // mock data source (apps/web/src/data/index.ts). Pages are checked as loaded; "interactions" are states reached by
@@ -1591,132 +1612,147 @@ interactions.push(
 // The Menu's own links keep the 44px check below, which does not depend on what is behind them.
 for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
 
+// The once-only shell checks run in shard 1 (the other shards only need the app to answer, which every page load shows).
+const shell =
+	shard.index === 1
+		? await shellChecks()
+		: { fallbackOk: true, connected: true, installProblems: /** @type {string[]} */ ([]) };
+
+// The gallery as pages: every part (the same sections as /gallery, in pieces a scan reads in seconds).
+const galleryParts = Object.keys(GALLERY_PARTS).map((name) => `gallery?part=${name}`);
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
-	pages: [
-		"",
-		"gallery",
-		"spend",
-		"spend?mock=stale",
-		"spend?mock=empty",
-		"spend?mock=over",
-		"spend?mock=recent",
-		"spend?mock=recent&as=admin",
-		"spend?mock=loading",
-		"spend?mock=error",
-		"spend?as=admin",
-		DASH,
-		`${DASH}&mock=tight`,
-		`${DASH}&mock=bad`,
-		`${DASH}&mock=stale`,
-		`${DASH}&mock=empty`,
-		`${DASH}&mock=locked`,
-		`${DASH}&mock=unlocked`,
-		`${DASH}&mock=loading`,
-		`${DASH}&mock=error`,
-		"dashboard",
-		"dashboard?mock=stale",
-		"reconcile?as=admin",
-		"reconcile?as=admin&mock=noruns",
-		"reconcile?as=admin&mock=cleanrun",
-		"reconcile?as=admin&mock=failedpull",
-		"reconcile?as=admin&mock=loading",
-		"reconcile?as=admin&mock=error",
-		"reconcile",
-		"settings?as=admin",
-		"settings?as=admin&simplefin=connected",
-		"settings?as=admin&simplefin=nokey",
-		"settings?as=admin&mock=error",
-		"settings?as=admin&settings=scheduled",
-		"settings?as=admin&settings=bare",
-		"settings",
-		"aliases?as=admin",
-		"aliases?as=admin&aliases=empty",
-		"aliases?as=admin&aliases=problems",
-		"aliases?as=admin&mock=loading",
-		"aliases?as=admin&mock=error",
-		"aliases",
-		"cards?as=admin",
-		"cards?as=admin&cards=empty",
-		"cards?as=admin&cards=problems",
-		"cards?as=admin&mock=loading",
-		"cards?as=admin&mock=error",
-		"cards",
-		"recurring?as=admin",
-		"recurring?as=admin&recurring=empty",
-		"recurring?as=admin&recurring=problems",
-		"recurring?as=admin&recurring=history",
-		"recurring?as=admin&mock=loading",
-		"recurring?as=admin&mock=error",
-		"recurring",
-		"envelopes?as=admin",
-		"envelopes?as=admin&envelopes=empty",
-		"envelopes?as=admin&mock=loading",
-		"envelopes?as=admin&mock=error",
-		"envelopes?as=member",
-		"envelopes",
-		"money-movements?as=admin",
-		"money-movements?as=admin&movements=empty",
-		"money-movements?as=admin&movements=problems",
-		"money-movements?as=admin&mock=loading",
-		"money-movements?as=admin&mock=error",
-		"money-movements",
-		"account?as=admin",
-		"account?as=member",
-		"account?mock=error",
-		"account?mock=loading",
-		"help",
-		"help?as=admin",
-		"help?mock=error",
-		"help?mock=loading",
-		"emergency",
-		"emergency?as=admin",
-		"emergency?mock=error",
-		"emergency?mock=loading",
-		LEDGER,
-		`${LEDGER}&mock=red`,
-		`${LEDGER}&mock=clear`,
-		`${LEDGER}&mock=stale`,
-		`${LEDGER}&mock=empty`,
-		`${LEDGER}&mock=loading`,
-		`${LEDGER}&mock=error`,
-		"ledger",
-		"some/unknown/page",
-	],
-	forcedPages: [
-		"",
-		"gallery",
-		"settings?as=admin&simplefin=connected",
-		"settings?as=admin&settings=scheduled",
-		"aliases?as=admin",
-		"aliases?as=admin&aliases=problems",
-		"cards?as=admin",
-		"cards?as=admin&cards=problems",
-		"recurring?as=admin",
-		"recurring?as=admin&recurring=problems",
-		"envelopes?as=admin",
-		"envelopes?as=member",
-		"account?as=admin",
-		"spend",
-		"spend?mock=stale",
-		"spend?mock=error",
-		DASH,
-		`${DASH}&mock=bad`,
-		`${DASH}&mock=stale`,
-		"dashboard",
-		"reconcile?as=admin",
-		"reconcile?as=admin&mock=failedpull",
-		"reconcile",
-		"help",
-		"help?mock=error",
-		"emergency",
-		LEDGER,
-		`${LEDGER}&mock=red`,
-		`${LEDGER}&mock=stale`,
-		"ledger",
-	],
-	interactions,
+	concurrency,
+	shard,
+	pages: fullGallery
+		? ["gallery"]
+		: [
+				"",
+				...galleryParts,
+				"spend",
+				"spend?mock=stale",
+				"spend?mock=empty",
+				"spend?mock=over",
+				"spend?mock=recent",
+				"spend?mock=recent&as=admin",
+				"spend?mock=loading",
+				"spend?mock=error",
+				"spend?as=admin",
+				DASH,
+				`${DASH}&mock=tight`,
+				`${DASH}&mock=bad`,
+				`${DASH}&mock=stale`,
+				`${DASH}&mock=empty`,
+				`${DASH}&mock=locked`,
+				`${DASH}&mock=unlocked`,
+				`${DASH}&mock=loading`,
+				`${DASH}&mock=error`,
+				"dashboard",
+				"dashboard?mock=stale",
+				"reconcile?as=admin",
+				"reconcile?as=admin&mock=noruns",
+				"reconcile?as=admin&mock=cleanrun",
+				"reconcile?as=admin&mock=failedpull",
+				"reconcile?as=admin&mock=loading",
+				"reconcile?as=admin&mock=error",
+				"reconcile",
+				"settings?as=admin",
+				"settings?as=admin&simplefin=connected",
+				"settings?as=admin&simplefin=nokey",
+				"settings?as=admin&mock=error",
+				"settings?as=admin&settings=scheduled",
+				"settings?as=admin&settings=bare",
+				"settings",
+				"aliases?as=admin",
+				"aliases?as=admin&aliases=empty",
+				"aliases?as=admin&aliases=problems",
+				"aliases?as=admin&mock=loading",
+				"aliases?as=admin&mock=error",
+				"aliases",
+				"cards?as=admin",
+				"cards?as=admin&cards=empty",
+				"cards?as=admin&cards=problems",
+				"cards?as=admin&mock=loading",
+				"cards?as=admin&mock=error",
+				"cards",
+				"recurring?as=admin",
+				"recurring?as=admin&recurring=empty",
+				"recurring?as=admin&recurring=problems",
+				"recurring?as=admin&recurring=history",
+				"recurring?as=admin&mock=loading",
+				"recurring?as=admin&mock=error",
+				"recurring",
+				"envelopes?as=admin",
+				"envelopes?as=admin&envelopes=empty",
+				"envelopes?as=admin&mock=loading",
+				"envelopes?as=admin&mock=error",
+				"envelopes?as=member",
+				"envelopes",
+				"money-movements?as=admin",
+				"money-movements?as=admin&movements=empty",
+				"money-movements?as=admin&movements=problems",
+				"money-movements?as=admin&mock=loading",
+				"money-movements?as=admin&mock=error",
+				"money-movements",
+				"account?as=admin",
+				"account?as=member",
+				"account?mock=error",
+				"account?mock=loading",
+				"help",
+				"help?as=admin",
+				"help?mock=error",
+				"help?mock=loading",
+				"emergency",
+				"emergency?as=admin",
+				"emergency?mock=error",
+				"emergency?mock=loading",
+				LEDGER,
+				`${LEDGER}&mock=red`,
+				`${LEDGER}&mock=clear`,
+				`${LEDGER}&mock=stale`,
+				`${LEDGER}&mock=empty`,
+				`${LEDGER}&mock=loading`,
+				`${LEDGER}&mock=error`,
+				"ledger",
+				"some/unknown/page",
+			],
+	forcedPages: fullGallery
+		? ["gallery"]
+		: [
+				"",
+				...galleryParts,
+				"settings?as=admin&simplefin=connected",
+				"settings?as=admin&settings=scheduled",
+				"aliases?as=admin",
+				"aliases?as=admin&aliases=problems",
+				"cards?as=admin",
+				"cards?as=admin&cards=problems",
+				"recurring?as=admin",
+				"recurring?as=admin&recurring=problems",
+				"envelopes?as=admin",
+				"envelopes?as=member",
+				"account?as=admin",
+				"spend",
+				"spend?mock=stale",
+				"spend?mock=error",
+				DASH,
+				`${DASH}&mock=bad`,
+				`${DASH}&mock=stale`,
+				"dashboard",
+				"reconcile?as=admin",
+				"reconcile?as=admin&mock=failedpull",
+				"reconcile",
+				"help",
+				"help?mock=error",
+				"emergency",
+				LEDGER,
+				`${LEDGER}&mock=red`,
+				`${LEDGER}&mock=stale`,
+				"ledger",
+			],
+	interactions: fullGallery ? [] : interactions,
 	inlineLinks: "main p",
 	exemptTargets: ".skip-link",
 	textSelector:
@@ -1730,8 +1766,11 @@ stop();
 finish(
 	{
 		failures:
-			result.failures + (fallbackOk ? 0 : 1) + (connected ? 0 : 1) + (installProblems.length === 0 ? 0 : 1),
-		checks: result.checks + 3,
+			result.failures +
+			(shell.fallbackOk ? 0 : 1) +
+			(shell.connected ? 0 : 1) +
+			(shell.installProblems.length === 0 ? 0 : 1),
+		checks: result.checks + (shard.index === 1 ? 3 : 0),
 	},
-	"app shell under wrangler dev × desktop + iPhone widths",
+	`app shell under wrangler dev × desktop + iPhone widths${shard.count > 1 ? `, shard ${shard.index} of ${shard.count}` : ""}${fullGallery ? ", the whole /gallery page" : ""}`,
 );

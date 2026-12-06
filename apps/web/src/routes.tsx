@@ -11,6 +11,7 @@ import { getDataSource, MOCK_MODE } from "./data/index.ts";
 import { personOfSession } from "./data/signed-in.ts";
 import type { DataSource, Role } from "./data/data-source.ts";
 import { Gallery } from "./Gallery.tsx";
+import { galleryPartFrom } from "./gallery-parts.ts";
 import { EmergencyPage } from "./pages/help/EmergencyPage.tsx";
 import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
@@ -448,6 +449,6 @@ export const routes: readonly Route[] = [
 		path: PATHS.gallery,
 		title: "Component gallery",
 		navExcluded: "A developer page: not for the household",
-		render: () => <Gallery />,
+		render: () => <Gallery part={galleryPartFrom(location.search)} />,
 	},
 ];
