@@ -29,7 +29,7 @@ import type { StoredEntry } from "../db/map.ts";
 import { householdSettings, type HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
-import { checkingOpeningCents, lockedDays, mortgagePaydays } from "./model.ts";
+import { checkingOpeningCents, lockedDays, mortgagePaydays, owedToFamilyCents } from "./model.ts";
 import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -335,7 +335,7 @@ export function balancesResponse(
 				availableCents: a.availableCents,
 				asOf: a.asOf,
 			})),
-		owedToFamilyCents: settings.familyLoanOwedCents,
+		owedToFamilyCents: owedToFamilyCents(household, clock.today, settings.familyLoanOwedCents),
 	};
 }
 

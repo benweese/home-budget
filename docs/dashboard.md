@@ -82,7 +82,7 @@ amount) isn't in Settings, the tile says so.
 
 - **Savings** is the savings account's balance and when the bank last updated it. "Not set up yet" until the account is
   connected.
-- **Owed to family** is a number typed into Settings by hand. Desktop width only.
+- **Owed to family** starts from the number typed into Settings, then entries the Money movements table reads as a family loan in or payback add and take off (MR-137). Desktop width only.
 - **Envelopes this week** is the same set of cards Partner's page shows: what each weekly envelope has left this week. On a phone the cards start closed: a button named "Envelopes this week" shows "Open $X", the total the envelopes still hold back, and opens them. On a wide screen (60rem and up) there is no button and the cards are always shown, in a row. Each card is a dark card with a thin outline; on a phone they stack one per row.
 
 ## The balance chart
@@ -117,13 +117,26 @@ the page are read again.
 "2 Venmo payments need a note — Morticia can add them on their own page." The line only counts the payments still
 waiting for a note. The member writes the notes on their own page, so there is nothing for the admin to press here.
 
-## Rearranging the cards
+## Customizing the dashboard
 
-"Rearrange the cards" (above the cards) puts a bar over each card with its name, where it sits ("3 of 7") and Move up and
-Move down buttons. The bar is also a drag handle: drop a card on another and it takes that place. Shift with the up or down
-arrow on a button moves too. Each move is said in words and saved for that person only (the Member's page keeps its own
-order; see MR-120). "Back to the usual order" clears it. "Done rearranging" takes the bars away. A phone moves only the
-cards it draws (the desktop-only one is skipped). Nothing moves without a press, and nothing needs a drag.
+"Customize the dashboard" (above the cards) puts a bar over each card with its name, where it sits ("3 of 7") and:
+
+- **Move up** and **Move down**. The bar is also a drag handle: drop a card on another and it takes that place. Shift with
+  the up or down arrow on a button moves too.
+- **Width** (a wide screen only): 1, 2 or 3 columns. A wide screen is a grid of three columns and cards flow left to right,
+  then down. The balance chart needs at least 2.
+- **Hide**: takes the card off. It goes to **Hidden cards** above the grid, where **Add** puts it back at the end. The last
+  card left can't be hidden.
+- **Settings** (At a glance and the balance chart only): which of the four tiles show (at least one), and whether the chart
+  covers 30, 60 or 90 days.
+
+**Two layouts.** A wide screen and a phone each have their own layout for each person, and the page shows the one that fits
+the screen. "Customize" edits the one you are looking at and says which ("You are editing the phone layout"); to change the
+other, open the page on that kind of screen. The phone starts without Owed to family: Add brings it. "Back to the usual
+layout" resets only the layout you are editing. See MR-120.
+
+Each edit is said in words and saved for that person only (the Member's page keeps its own layouts). "Done customizing"
+takes the bars away. Nothing moves without a press, and nothing needs a drag.
 
 ## What a Member sees
 

@@ -23,28 +23,51 @@ Nothing here moves money. **Saving does not rewrite earlier entries**: it change
 
 ## What is on it
 
-1. **The list.** A count ("7 money movements.", or "Showing 2 of 31." when a filter is on) and, when some rows need fixing, "2 need
-   fixing." The count and that line always cover the whole list. Each row (a card, so a phone needs no sideways scrolling) shows
-   the **Match**, **Money in**, **Money out**, who an allowance is **for**, and how many of the recent lines it decides. Rows
-   are in Match order. **Find a money movement** narrows the list as you type.
-2. **Rows that need fixing.** The same words as another row, an allowance with no person, a person who is gone, or a Match that an
-   alias also uses (the movement wins, so the alias never gets those lines).
-3. **The form.** **Add a money movement** and each row's **Edit** open it: **Match**, the kind when the money comes in, the kind
-   when it goes out, and, for an allowance, the person. Each mistake is written on its own field and focus goes to the first
-   one. The server checks the form again on its own rows. **Heads up** warnings never block a save.
-4. **What this would catch.** It lists the recent lines the words fit and what each becomes once saved: "Becomes Savings out.",
-   "Another money movement wins: ...", or "These words fit, but this row has no kind for money going out." A line an alias names
-   today says so ("already uses these words and gives ..."). A summary line above is announced as it changes; the list is not.
-5. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the row: it stops
-   matching, and the row stays in the history. Nothing is deleted.
-6. **Try a bank line.** Paste a line, say if it was money coming in, and press **Try it**. The page says what the money
-   movements make of it, the way reconcile would read it: the row that wins, an alias, or nothing.
+The page is built from the shared **list kit** (see [The Aliases page](./aliases-page)), in this order:
+
+1. **Try a bank line**, first on the page. Paste a line, say if it was money coming in, and press **Try it**. The page says what the
+   money movements make of it, the way reconcile would read it: the row that wins, an alias, or nothing. Under it, the
+   precedence in words: a money movement always beats an alias when a line fits both; between money movements the longest
+   Match that fits, and has a kind for the way the money went, wins; there is no order to arrange (so nothing to drag).
+2. **The list.** A count ("7 money movements.", or "Showing 2 of 31." when a search or "Show" narrows it) and, when some rows need
+   fixing, "2 need fixing." with a button that shows just those. The count and that line always cover the whole list, so a filter
+   never hides a problem. Then the **toolbar**: **Find a money movement (Match, kind or person)** (narrows as you type), **Show**
+   (All, Needs fixing: native radio buttons) and the one **Add a money movement** button.
+   - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real
+     table in Match order: the Match is each row's header, then **Money in**, **Money out** (an allowance says who it is for:
+     "Allowance for Pugsley"), **Status** (how many recent lines it decides, the chips, why it needs fixing) and the Edit and
+     Remove buttons. Below 56rem each row is two lines: the **Match** (a level-3 heading), then "In: Savings in · Out: Savings
+     out" (an allowance: "In: Not used · Out: Allowance for Pugsley"), then chips (Needs fixing, Editing now), the recent lines
+     and why it needs fixing.
+   - **Nothing there yet** says why, what a money movement is for and has the page's one Add button (the toolbar is not drawn). **A
+     search or Show that finds nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing."
+     while a search is on) with a button that brings the rows back ("Clear the search", "Show all", "Show all that match"). Each of
+     those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked
+     Show choice.
+3. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an
+   allowance with no person, a person who is gone, or a Match that an alias also uses (the movement wins, so the alias never gets
+   those lines).
+4. **The form.** **Add a money movement** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading,
+   not a modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the
+   Find field when Find or Show has hidden that row meanwhile), under the table from 56rem to 70rem and beside it from 70rem; below
+   56rem in the page under the toolbar (focus goes to the Match). If the width changes while it is open the form moves and keeps
+   what was typed. A change to an existing row also shows **Saved now**, a fold with the row's facts as a key and value list.
+   Fields: **Match**, the kind when the money comes in, the kind when it goes out, and, for an allowance, the person. Each mistake
+   is written on its own field; with two or more, **There is a problem** at the top of the form takes focus and has a link to each
+   field, and with one focus goes to that field. The server checks the form again on its own rows. **Heads up** warnings never
+   block a save.
+5. **What this would catch.** Under the form (in the panel, or in the page on a phone). It lists the recent lines the words fit and
+   what each becomes once saved: "Becomes Savings out.", "Another money movement wins: ...", or "These words fit, but this row has
+   no kind for money going out." A line an alias names today says so ("already uses these words and gives ..."). A summary line
+   above is announced as it changes; the list is not.
+6. **Remove.** Each row's **Remove** asks first (under the row, in both looks): "Yes, remove it" or "No, keep it". Removing
+   **archives** the row: it stops matching, and the row stays in the history. Nothing is deleted.
 
 ## What a press says
 
 A status box sits above the list before it has words, so a press is announced: "Saved Coffin Cash.", "Removed to trust. It no
 longer matches anything.", or "Nothing changed" with the reason. After a save or a removal focus moves to it; a refused form
-puts focus on the first field to fix; a failed removal puts it back on that row's Remove button. A retry of the same press
+puts focus on the first field to fix (or on "There is a problem" when two or more fields are wrong); a failed removal puts it back on that row's Remove button. A retry of the same press
 writes once, because it reuses the press's request id. If the list can't be read again after a write, the rows stay with "The
 list may be out of date" and Try again.
 

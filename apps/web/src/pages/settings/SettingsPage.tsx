@@ -17,6 +17,7 @@ import {
 } from "./settings-controller.ts";
 import { SETTINGS_WORDS as W } from "./settings-words.ts";
 import { ValuesEditor } from "./ValuesEditor.tsx";
+import { PAGE_WORDS as P } from "./values-words.ts";
 
 /** Everything the SimpleFIN card needs besides the status: what is typed, what is on its way, what to say, and what a press does. */
 export interface SettingsUi {
@@ -89,6 +90,7 @@ function KeyNotices({ status }: { status: SimplefinStatus }) {
 	);
 }
 
+/** The two-step Disconnect: the button asks, "Yes, disconnect" goes through, "No, keep it" has focus first. */
 function Disconnect({ ui }: { ui: SettingsUi }) {
 	if (ui.confirming) {
 		return (
@@ -116,29 +118,49 @@ function Disconnect({ ui }: { ui: SettingsUi }) {
 	);
 }
 
-function Card({ status, ui, focus }: { status: SimplefinStatus; ui: SettingsUi; focus: FocusTarget }) {
-	const titleId = useId();
-	const labelledBy = useLabelledBy(titleId);
-	const root = useRef<HTMLElement>(null);
-	const tokenBox = useRef<HTMLInputElement>(null);
+/** Moves focus to the element of `ids` that `focus` names, inside `root` (a wrapper hands focus to the button inside it). */
+function useSetFocus(
+	root: { current: HTMLElement | null },
+	focus: FocusTarget,
+	ids: readonly string[],
+): void {
 	useLayoutEffect(() => {
-		if (focus.seq === 0 || root.current === null) return;
-		if (focus.id === "token") {
-			tokenBox.current?.focus();
-			return;
-		}
+		if (focus.seq === 0 || root.current === null || !ids.includes(focus.id)) return;
 		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-set-focus]")).find(
 			(el) => el.dataset["setFocus"] === focus.id,
 		);
 		// The status box takes focus itself; a button's wrapper hands it to the button inside.
 		(focus.id === "status" ? target : (target?.querySelector<HTMLElement>("button") ?? target))?.focus();
 	}, [focus.id, focus.seq]);
+}
 
+/**
+ * The bank connection (in the Bank section): what SimpleFIN is, whether the app is connected, the encryption key's state, the box
+ * that says what the last press did, and the form that takes a setup token. Disconnecting is a risky change and lives with the
+ * others ({@link DisconnectPanel}); its answer comes back in this box.
+ */
+export function ConnectionPanel({
+	status,
+	ui,
+	focus,
+}: {
+	status: SimplefinStatus;
+	ui: SettingsUi;
+	focus: FocusTarget;
+}) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const root = useRef<HTMLElement>(null);
+	const tokenBox = useRef<HTMLInputElement>(null);
+	useSetFocus(root, focus, ["status"]);
+	useLayoutEffect(() => {
+		if (focus.seq === 0 || focus.id !== "token") return;
+		tokenBox.current?.focus();
+	}, [focus.id, focus.seq]);
 	const keyReady = status.key === "ready";
-	const canDisconnect = status.connected || status.unreadable;
 	return (
-		<section ref={root} class="card set-card" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{W.heading}</h2>
+		<section ref={root} class="set-conn" aria-labelledby={labelledBy}>
+			<h3 id={titleId}>{P.connectionHeading}</h3>
 			<p class="set-intro">{W.intro}</p>
 			<p class={`set-status set-status--${status.connected ? "good" : "off"}`}>
 				<Icon name={status.connected ? "check" : "info"} />
@@ -151,7 +173,6 @@ function Card({ status, ui, focus }: { status: SimplefinStatus; ui: SettingsUi; 
 			<div tabIndex={-1} role="status" class="set-notice-box" data-set-focus="status">
 				{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 			</div>
-			{canDisconnect && <Disconnect ui={ui} />}
 			{!status.connected && (
 				<form
 					class="set-form"
@@ -187,6 +208,26 @@ function Card({ status, ui, focus }: { status: SimplefinStatus; ui: SettingsUi; 
 	);
 }
 
+/** Disconnect, with the risky changes: only offered while there is a connection (or one the key can't open) to erase. */
+export function DisconnectPanel({
+	status,
+	ui,
+	focus,
+}: {
+	status: SimplefinStatus;
+	ui: SettingsUi;
+	focus: FocusTarget;
+}) {
+	const root = useRef<HTMLDivElement>(null);
+	useSetFocus(root, focus, ["disconnect", "keep"]);
+	const canDisconnect = status.connected || status.unreadable;
+	return (
+		<div ref={root} class="set-disc">
+			{canDisconnect ? <Disconnect ui={ui} /> : <p class="set-help">{P.riskyNotConnected}</p>}
+		</div>
+	);
+}
+
 export interface SettingsViewProps {
 	readonly state: "loading" | "error" | "ready";
 	/** Why it couldn't load, in words. */
@@ -198,51 +239,75 @@ export interface SettingsViewProps {
 	readonly onRetry: () => void;
 }
 
-/** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
+/**
+ * The connection and Disconnect together, from plain props (so `/gallery` and the tests can show every state of them). On the page
+ * they are apart: the connection in the Bank section and Disconnect under the risky changes.
+ */
 export function SettingsView({ state, message, status, ui, focus, onRetry }: SettingsViewProps) {
 	return (
 		<div class="set-body">
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
-			{state === "ready" && status !== undefined && <Card status={status} ui={ui} focus={focus} />}
+			{state === "ready" && status !== undefined && (
+				<div class="card set-card">
+					<ConnectionPanel status={status} ui={ui} focus={focus} />
+					<DisconnectPanel status={status} ui={ui} focus={focus} />
+				</div>
+			)}
 		</div>
 	);
 }
 
-/** The view wired to the page's controller. */
-export function SettingsBody({ ctrl }: { ctrl: SettingsController }) {
+/** What the page's controller says, as the plain props the panels take. */
+function uiOf(ctrl: SettingsController): SettingsUi {
+	return {
+		token: ctrl.token.value,
+		tokenError: ctrl.tokenError.value,
+		connecting: ctrl.connecting.value,
+		disconnecting: ctrl.disconnecting.value,
+		confirming: ctrl.confirming.value,
+		notice: ctrl.notice.value,
+		onToken: ctrl.setToken,
+		onConnect: () => {
+			void ctrl.connect();
+		},
+		onAskDisconnect: ctrl.askDisconnect,
+		onCancelDisconnect: ctrl.cancelDisconnect,
+		onDisconnect: () => {
+			void ctrl.disconnect();
+		},
+	};
+}
+
+/** The connection, wired to the page's controller (it reads the status itself, so its own loading and error show in the Bank section). */
+export function ConnectionBody({ ctrl }: { ctrl: SettingsController }) {
 	const state = ctrl.load.value;
 	return (
-		<SettingsView
-			state={state.kind}
-			message={state.kind === "error" ? state.message : ""}
-			status={state.kind === "ready" ? state.status : undefined}
-			focus={ctrl.focusTarget.value}
-			ui={{
-				token: ctrl.token.value,
-				tokenError: ctrl.tokenError.value,
-				connecting: ctrl.connecting.value,
-				disconnecting: ctrl.disconnecting.value,
-				confirming: ctrl.confirming.value,
-				notice: ctrl.notice.value,
-				onToken: ctrl.setToken,
-				onConnect: () => {
-					void ctrl.connect();
-				},
-				onAskDisconnect: ctrl.askDisconnect,
-				onCancelDisconnect: ctrl.cancelDisconnect,
-				onDisconnect: () => {
-					void ctrl.disconnect();
-				},
-			}}
-			onRetry={() => {
-				void ctrl.start();
-			}}
-		/>
+		<>
+			<LoadStatus
+				state={state.kind}
+				title={W.loadErrorTitle}
+				message={state.kind === "error" ? state.message : ""}
+				onRetry={() => {
+					void ctrl.start();
+				}}
+			/>
+			{state.kind === "ready" && (
+				<ConnectionPanel status={state.status} ui={uiOf(ctrl)} focus={ctrl.focusTarget.value} />
+			)}
+		</>
 	);
 }
 
+/** Disconnect, wired to the page's controller. Nothing until the status has been read. */
+export function DisconnectBody({ ctrl }: { ctrl: SettingsController }) {
+	const state = ctrl.load.value;
+	if (state.kind !== "ready") return null;
+	return <DisconnectPanel status={state.status} ui={uiOf(ctrl)} focus={ctrl.focusTarget.value} />;
+}
+
 /**
- * Settings: today the SimpleFIN connection (paste a setup token, see connected or not, disconnect). Admin only: anyone else
+ * Settings: the household's values in sections (Money, Bank, Jobs, People, Words the app looks for, Household), the SimpleFIN
+ * connection in Bank, and the risky changes last (live bank writes, turning a setting off, Disconnect). Admin only: anyone else
  * gets a plain "not for you" note and nothing of the page; the source is never read for them.
  */
 export function SettingsPage({ role, source }: { role: Role; source: DataSource }) {
@@ -265,14 +330,25 @@ function AdminSettings({ source }: { source: DataSource }) {
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
+	// Bank holds what the connection says: after a press (Disconnect is in another section), when it can't be read, and when the
+	// key or the saved connection has a problem. A fold never hides those.
+	const connection = ctrl.load.value;
+	const bankNews =
+		ctrl.notice.value !== undefined ||
+		connection.kind === "error" ||
+		(connection.kind === "ready" && (connection.status.key !== "ready" || connection.status.unreadable));
 	return (
 		<div class="set">
 			<h1 class="page-title">{W.title}</h1>
 			<AppLink href={PATHS.dashboard} class="hb-footer-link">
 				Back to the dashboard
 			</AppLink>
-			<ValuesEditor source={source} />
-			<SettingsBody ctrl={ctrl} />
+			<ValuesEditor
+				source={source}
+				bank={<ConnectionBody ctrl={ctrl} />}
+				risky={<DisconnectBody ctrl={ctrl} />}
+				forceOpen={bankNews ? ["bank"] : []}
+			/>
 		</div>
 	);
 }

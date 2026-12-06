@@ -3,6 +3,8 @@ import "@home-budget/ui-tokens/base.css";
 // The same order as src/main.tsx: a page sheet can rely on coming after app.css (the shared .card).
 import "../../src/app.css";
 import "../../src/components/components.css";
+import "../../src/components/list-kit.css";
+import "../../src/components/section-index.css";
 import "../../src/pages/spend/spend.css";
 import "../../src/pages/dashboard/dashboard.css";
 import "../../src/pages/help/help.css";

@@ -8,8 +8,8 @@
  *   two admins, or a press while the scheduled pull is starting finds it taken and is told so; nothing runs twice. The
  *   claim is append-only (like the dispatcher's) and holds only who pressed and when.
  * - **Failures are answers, not errors.** A pull that fails is saved as a failed run by `runPull` (the page's history
- *   shows it, and the job-health row hears about it) and the press answers `failed` with its plain sentence. No bank text,
- *   address or credential is ever in an answer.
+ *   shows it, and the job-health row hears about it) and the press answers `failed` with its plain sentence. No bank text
+ *   or credential is ever in an answer; a failed read may add the HTTP status and, for a redirect, the plain host name it named.
  */
 
 import { type IsoDate } from "@home-budget/core";

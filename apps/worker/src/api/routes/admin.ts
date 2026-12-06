@@ -89,6 +89,7 @@ import {
 } from "@home-budget/core/wire";
 import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
+import { kindFromColumns } from "../../db/map.ts";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
 import { loadAliasesSnapshot, readApply, recordOfRequest } from "../aliases-data.ts";
@@ -532,7 +533,7 @@ export const adminRoutes = new Hono<AppEnv>()
 				id: r.id,
 				name: r.name,
 				amountCents: r.amountCents,
-				kind: r.kind,
+				kind: kindFromColumns(r),
 				paycheck: r.paycheck,
 				unit: r.unit,
 				every: r.every,

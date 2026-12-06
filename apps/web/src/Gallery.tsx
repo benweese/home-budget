@@ -26,11 +26,13 @@ import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
+import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { AccountMenu } from "./components/AccountMenu.tsx";
 import { movementsStates } from "./gallery-movements.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
@@ -405,11 +407,23 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
 
-/** The header's page menu, with made-up pages (the last is a desktop-only one: the list leaves it out below 56rem). */
+/** The header's page menu, with made-up pages (Reconcile is a desktop-only one: the list leaves it out below 56rem; the last two sit under "Manage"). */
 const MENU_LINKS = [
 	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
+	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
+	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
+] as const;
+
+/** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
+const MENU_PERSON: AvatarPerson = AVATAR_PEOPLE[0] ?? LONG_NAME;
+const MENU_MEMBER: AvatarPerson = INITIALS_PEOPLE[0] ?? LONG_NAME;
+
+/** The avatar menu's pages, made up like the page menu's: Account (the page you are on) and, for the admin, Settings. */
+const ACCOUNT_LINKS = [
+	{ path: "/account", label: "Account", current: true, desktopOnly: false },
+	{ path: "/settings", label: "Settings", current: false, desktopOnly: false },
 ] as const;
 
 /** The demo login as the header has it, flipping between the two people like the real one (without a page change). */
@@ -769,28 +783,67 @@ export function Gallery() {
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-header">
-				<h2 id="g-header">Header: the Menu and the demo login</h2>
+				<h2 id="g-header">Header: the page menu, the avatar menu and the demo login</h2>
 				<p>
-					The page menu is one native button, "Menu" (three lines and the word), at every width; its list of
-					pages is a navigation, with the page you are on bold and underlined. The demo login is one button,
-					"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
-					and back.
+					On a phone the page navigation is one native button, "Menu" (three lines and the word), and its list
+					of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a menu bar:
+					the pages side by side. Your avatar is a second button at the right edge: under it, who is signed
+					in, then Account, Settings (admin) and Log out (real app). The demo login is one button, "Logged in
+					as" and the name, with the avatar after the name; pressing it flips to the other person and back.
 				</p>
-				<State title="Menu, closed">
-					<SiteNav links={MENU_LINKS} label="Switch page, closed example" />
+				<State title="Menu, closed (the phone's hamburger)">
+					<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
 				</State>
 				<State title="Menu, open: the current page marked">
 					<div class="gallery-menu-room">
-						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen />
+						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
 					</div>
 				</State>
-				<State title="Menu, open on the real app: Account, then Log out last (the demo has no Log out)">
+				<State title="Menu bar (from 56rem)">
+					<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
+				</State>
+				<State title="Menu bar, the Manage group open">
 					<div class="gallery-menu-room">
-						<SiteNav
-							links={MENU_LINKS}
-							label="Switch page, open example with Log out"
-							startOpen
+						<SiteNav links={MENU_LINKS} label="Switch page, Manage group example" startGroupOpen />
+					</div>
+				</State>
+				<State title="Avatar menu, closed">
+					<AccountMenu
+						person={MENU_PERSON}
+						links={ACCOUNT_LINKS}
+						logOutHref={EXAMPLE_LOG_OUT}
+						label="Account menu, closed example"
+					/>
+				</State>
+				<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
+					<div class="gallery-menu-room">
+						<AccountMenu
+							person={MENU_PERSON}
+							links={ACCOUNT_LINKS}
 							logOutHref={EXAMPLE_LOG_OUT}
+							label="Account menu, open example"
+							startOpen
+						/>
+					</div>
+				</State>
+				<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
+					<div class="gallery-menu-room">
+						<AccountMenu
+							person={MENU_MEMBER}
+							links={ACCOUNT_LINKS.slice(0, 1)}
+							label="Account menu, member example"
+							startOpen
+						/>
+					</div>
+				</State>
+				<State title="Avatar menu when the name can't be read: a plain Account button, with Log out">
+					<div class="gallery-menu-room">
+						<AccountMenu
+							person={undefined}
+							links={ACCOUNT_LINKS.slice(0, 1)}
+							logOutHref={EXAMPLE_LOG_OUT}
+							label="Account menu, unnamed example"
+							startOpen
 						/>
 					</div>
 				</State>
@@ -1188,7 +1241,8 @@ export function Gallery() {
 				<h2 id="g-account">Account page states</h2>
 				<p>
 					Who is signed in and their role, with Log out and how to switch person on the real app (as the admin
-					and as a Member), the demo (no login, no Log out) and a setup with no login at all.
+					and as a Member), the demo (no login, no Log out) and a setup with no login at all. Then the
+					person's own details: name, picture, phone and cards, with every mistake, question and answer.
 				</p>
 				<State title="The real app, the admin">
 					<AccountPage facts={{ ...ACCOUNT_REAL, role: "admin" }} />
@@ -1205,6 +1259,11 @@ export function Gallery() {
 				<State title="A long name">
 					<AccountPage facts={{ ...ACCOUNT_REAL, person: LONG_NAME }} />
 				</State>
+				{accountStates().map(([title, node]) => (
+					<State key={title} title={`Your details: ${title}`}>
+						{node}
+					</State>
+				))}
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-aliases">
@@ -1258,11 +1317,14 @@ export function Gallery() {
 			<section class="gallery-section" aria-labelledby="g-values">
 				<h2 id="g-values">Settings editor states</h2>
 				<p>
-					Every key with its value in force, history and what waits for a day; the change form (a good change
-					from today and from a later day, every kind of mistake in words, a fixed list, the hours, the
-					admin's number that is never shown whole); going live asking first; a save on its way, after saving,
-					a refusal, someone changing it first, a key that isn't offered, a call that failed, rows that may be
-					out of date, required settings with no value, loading and an error.
+					Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the
+					risky changes) with the index to jump between them, its value in force, history and what waits for a
+					day; Find a setting (a match, no match, a missing setting that stays); the connection in Bank and
+					Disconnect with the risky changes; the change form (a good change from today and from a later day,
+					every kind of mistake in words, two mistakes at once with the error summary, a fixed list, the
+					hours, the admin's number that is never shown whole); going live asking first; a save on its way,
+					after saving, a refusal, someone changing it first, a key that isn't offered, a call that failed,
+					rows that may be out of date, required settings with no value, loading and an error.
 				</p>
 				{valuesStates().map(([title, node]) => (
 					<State key={title} title={title}>

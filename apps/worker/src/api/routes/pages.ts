@@ -14,7 +14,7 @@ import {
 	type PartnerAddResult,
 	type SpendRequest,
 } from "@home-budget/core";
-import type { DashboardOrderResult, PartnerAddAnswer } from "@home-budget/core/wire";
+import type { DashboardLayoutResult, PartnerAddAnswer } from "@home-budget/core/wire";
 import {
 	entryRequestSchema,
 	moveBodySchema,
@@ -23,13 +23,13 @@ import {
 	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
-	dashboardOrderBodySchema,
+	dashboardLayoutBodySchema,
 	dashboardSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
 	type UndoResult,
 } from "@home-budget/core/wire";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Db } from "../../db/index.ts";
@@ -123,16 +123,28 @@ export const pageRoutes = new Hono<AppEnv>()
 		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
 	})
 
-	// The viewer's own order of the dashboard's cards (MR-120): a whole replacement, so repeating it writes the same thing.
-	// Only the viewer's own row is touched (the id comes from who is signed in, never the body), and an empty list puts
-	// the app's own order back. It holds no money, so it leaves no audit line.
-	.put("/dashboard/layout", smallBody, validate("json", dashboardOrderBodySchema), async (c) => {
-		const { order } = c.req.valid("json");
-		const result: DashboardOrderResult = { kind: "saved", order };
+	// The viewer's own layout of the dashboard for one screen (MR-120): a whole replacement of that screen's list, so repeating
+	// it writes the same thing, and the other screen's list is untouched (SQLite's JSON functions set or remove one key in one
+	// statement, so two devices saving the two screens at once can't overwrite each other). Only the viewer's own row is
+	// touched (the id comes from who is signed in, never the body), and `null` puts the app's own layout back. It holds no
+	// money, so it leaves no audit line.
+	.put("/dashboard/layout", smallBody, validate("json", dashboardLayoutBodySchema), async (c) => {
+		const { mode, entries } = c.req.valid("json");
+		const result: DashboardLayoutResult = { kind: "saved", mode, entries };
+		const column = t.people.dashboardLayout;
+		// A column that is empty, isn't JSON or isn't an object starts over as an empty object.
+		const base = sql`CASE WHEN json_valid(${column}) THEN CASE WHEN json_type(${column}) = 'object' THEN ${column} ELSE '{}' END ELSE '{}' END`;
+		const path = `$.${mode}`;
+		const next =
+			entries === null
+				? sql`json_remove(${base}, ${path})`
+				: sql`json_set(${base}, ${path}, json(${JSON.stringify(entries)}))`;
 		await c
 			.get("db")
 			.update(t.people)
-			.set({ dashboardOrder: order.length === 0 ? null : JSON.stringify(order) })
+			// Saving either screen retires the older single order (migration 0007): it only ever seeded a screen nobody had
+			// customized, and "Back to the usual layout" has to be able to get rid of it.
+			.set({ dashboardLayout: sql`nullif(${next}, '{}')`, dashboardOrder: null })
 			.where(eq(t.people.id, c.get("viewer").id));
 		return c.json(result);
 	})
