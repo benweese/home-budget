@@ -5,7 +5,7 @@
  */
 
 import { readTransferLine, mortgageNoteKind, type AccountRow } from "./accounts.ts";
-import { addDays, daysBetween, type IsoDate } from "./dates.ts";
+import { addDays, daysBetween, parseIsoDate, type IsoDate } from "./dates.ts";
 import {
 	matchLine,
 	matchWords,
@@ -98,18 +98,68 @@ export interface ReconcileMatch<T extends RecordEntry> {
 /** The day a bank item counts on: when it posted, else (pending) today. */
 const bankDate = (item: BankItem, today: IsoDate): IsoDate => item.posted ?? today;
 
+/** A date as a whole-day number, so a gap is a subtraction instead of date parsing. */
+const EPOCH = parseIsoDate("1970-01-01");
+export const dayNumber = (date: IsoDate): number => daysBetween(EPOCH, date);
+
 /**
- * Days between an entry's date and the nearer of the bank item's day (posted, or today while pending) and a card
- * line's purchase date, so an entry typed on its purchase day is found however late the bank posts.
+ * The day numbers a bank item can sit on: the day it counts on (posted, or today while pending), and a card line's
+ * purchase date, so an entry typed on its purchase day is found however late the bank posts.
  */
-function gapDays(item: BankItem, date: IsoDate, today: IsoDate, words: BankLineWords): number {
-	const dates = [bankDate(item, today)];
-	const bought = purchaseDate(item.description, bankDate(item, today), words);
-	return Math.min(...[...dates, ...(bought ? [bought] : [])].map((x) => Math.abs(daysBetween(x, date))));
+export function bankDays(item: BankItem, today: IsoDate, words: BankLineWords): readonly number[] {
+	const counted = bankDate(item, today);
+	const bought = purchaseDate(item.description, counted, words);
+	return bought ? [dayNumber(counted), dayNumber(bought)] : [dayNumber(counted)];
+}
+
+/** The first index of `rows` (sorted by day) whose day is at least `day`. */
+function firstFrom(rows: readonly { readonly day: number }[], day: number): number {
+	let lo = 0;
+	let hi = rows.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if ((rows.at(mid)?.day ?? Infinity) < day) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+/**
+ * Keys worked out for one household's tables, kept while that context lives: a run asks for the same bank line's key
+ * once per entry it could pair with, and each key scans every alias.
+ */
+const keyCaches = new WeakMap<
+	MatchContext,
+	{ text: Map<string, string>; bank: Map<BankItem, string>; source: Map<BankItem, string> }
+>();
+function cachesOf(ctx: MatchContext): {
+	text: Map<string, string>;
+	bank: Map<BankItem, string>;
+	source: Map<BankItem, string>;
+} {
+	const known = keyCaches.get(ctx);
+	if (known) return known;
+	const made = {
+		text: new Map<string, string>(),
+		bank: new Map<BankItem, string>(),
+		source: new Map<BankItem, string>(),
+	};
+	keyCaches.set(ctx, made);
+	return made;
 }
 
 /** A text's merchant or money movement, as a key without spaces. A text that is a movement's name is that movement. */
 function textKey(text: string, amountCents: number, ctx: MatchContext): string {
+	const cache = cachesOf(ctx).text;
+	const id = `${String(amountCents)}|${text}`;
+	const known = cache.get(id);
+	if (known !== undefined) return known;
+	const made = readTextKey(text, amountCents, ctx);
+	cache.set(id, made);
+	return made;
+}
+
+function readTextKey(text: string, amountCents: number, ctx: MatchContext): string {
 	const named = MOVEMENT_KINDS.find((kind) => kind === matchWords(text).join(" "));
 	if (named) return named;
 	const read = matchLine(text, amountCents, ctx.aliases, ctx.movements, ctx.words);
@@ -125,6 +175,15 @@ function textKey(text: string, amountCents: number, ctx: MatchContext): string {
  * word), else as any other text.
  */
 function bankKey(item: BankItem, ctx: MatchContext): string {
+	const cache = cachesOf(ctx).bank;
+	const known = cache.get(item);
+	if (known !== undefined) return known;
+	const made = readBankKey(item, ctx);
+	cache.set(item, made);
+	return made;
+}
+
+function readBankKey(item: BankItem, ctx: MatchContext): string {
 	const transfer = readTransferLine(
 		item.description,
 		item.amountCents,
@@ -182,6 +241,15 @@ function sameMerchant(item: BankItem, entry: RecordEntry, ctx: MatchContext): bo
  * not in the list, count as one source.
  */
 function sourceKey(item: BankItem, ctx: MatchContext): string {
+	const cache = cachesOf(ctx).source;
+	const known = cache.get(item);
+	if (known !== undefined) return known;
+	const made = readSourceKey(item, ctx);
+	cache.set(item, made);
+	return made;
+}
+
+function readSourceKey(item: BankItem, ctx: MatchContext): string {
 	const transfer = readTransferLine(
 		item.description,
 		item.amountCents,
@@ -245,22 +313,45 @@ export function reconcileMatch<T extends RecordEntry>(
 ): ReconcileMatch<T> {
 	const bank = bankItems.map((item, index) => ({ item, index, used: false }));
 	const record = entries.map((entry, index) => ({ entry, index, used: false }));
-	const gap = (b: (typeof bank)[number], e: (typeof record)[number]): number =>
-		gapDays(b.item, e.entry.date, window.today, ctx.words);
+	type Bank = (typeof bank)[number];
+	type Rec = (typeof record)[number];
+	// Day numbers are worked out once. Only pairs within the tolerance can ever match, so each side keeps a list of
+	// those (the bank's order, then the record's) with its gap, instead of every pass looking at every pair.
+	const days = bank.map((b) => bankDays(b.item, window.today, ctx.words));
+	const byDay = record
+		.map((e) => ({ e, day: dayNumber(e.entry.date) }))
+		.sort((x, y) => x.day - y.day || x.e.index - y.e.index);
+	const near = new Map<Bank, { e: Rec; gap: number }[]>();
+	const nearEntry = new Map<Rec, { b: Bank; gap: number }[]>();
+	for (const b of bank) {
+		const mine = days.at(b.index) ?? [];
+		const lo = Math.min(...mine) - RECONCILE_TOLERANCE_DAYS;
+		const hi = Math.max(...mine) + RECONCILE_TOLERANCE_DAYS;
+		const list: { e: Rec; gap: number }[] = [];
+		let at = firstFrom(byDay, lo);
+		for (; at < byDay.length; at++) {
+			const row = byDay.at(at);
+			if (!row || row.day > hi) break;
+			const gap = Math.min(...mine.map((d) => Math.abs(d - row.day)));
+			if (gap > RECONCILE_TOLERANCE_DAYS) continue;
+			list.push({ e: row.e, gap });
+			nearEntry.set(row.e, [...(nearEntry.get(row.e) ?? []), { b, gap }]);
+		}
+		near.set(b, list);
+	}
+	const gapOf = (b: Bank, e: Rec): number => (near.get(b) ?? []).find((n) => n.e === e)?.gap ?? Infinity;
 	const matched: MatchedPair<T>[] = [];
 	const amountDiffers: AmountDiffers<T>[] = [];
 
 	const pass = (
 		fits: (item: BankItem, entry: T) => boolean,
-		take: (b: (typeof bank)[number], e: (typeof record)[number], gapDays: number) => void,
+		take: (b: Bank, e: Rec, gapDays: number) => void,
 	): void => {
-		const pairs: { b: (typeof bank)[number]; e: (typeof record)[number]; gapDays: number }[] = [];
+		const pairs: { b: Bank; e: Rec; gapDays: number }[] = [];
 		for (const b of bank) {
 			if (b.used) continue;
-			for (const e of record) {
-				if (e.used) continue;
-				const g = gap(b, e);
-				if (g <= RECONCILE_TOLERANCE_DAYS && fits(b.item, e.entry)) pairs.push({ b, e, gapDays: g });
+			for (const { e, gap } of near.get(b) ?? []) {
+				if (!e.used && fits(b.item, e.entry)) pairs.push({ b, e, gapDays: gap });
 			}
 		}
 		pairs.sort((x, y) => x.gapDays - y.gapDays || x.b.index - y.b.index || x.e.index - y.e.index);
@@ -282,14 +373,14 @@ export function reconcileMatch<T extends RecordEntry>(
 	);
 	for (const e of record) {
 		if (e.used) continue;
-		const bySource = new Map<string, (typeof bank)[number][]>();
-		for (const b of bank) {
+		const bySource = new Map<string, Bank[]>();
+		const close = (nearEntry.get(e) ?? []).sort((x, y) => x.b.index - y.b.index);
+		for (const { b } of close) {
 			if (b.used || Math.sign(b.item.amountCents) !== Math.sign(e.entry.amountCents)) continue;
-			if (gap(b, e) > RECONCILE_TOLERANCE_DAYS) continue;
 			const key = sourceKey(b.item, ctx);
 			bySource.set(key, [...(bySource.get(key) ?? []), b]);
 		}
-		let found: (typeof bank)[number][] | undefined;
+		let found: Bank[] | undefined;
 		for (const list of bySource.values()) {
 			found = partsAddingUp(list, e.entry.amountCents);
 			if (found) break;
@@ -298,7 +389,7 @@ export function reconcileMatch<T extends RecordEntry>(
 		e.used = true;
 		for (const b of found) {
 			b.used = true;
-			matched.push({ bank: b.item, entry: e.entry, how: "split", gapDays: gap(b, e), parts: found.length });
+			matched.push({ bank: b.item, entry: e.entry, how: "split", gapDays: gapOf(b, e), parts: found.length });
 		}
 	}
 	pass(
@@ -323,6 +414,30 @@ export function reconcileMatch<T extends RecordEntry>(
 		missing: bank.filter((b) => !b.used && inWindow(bankDate(b.item, window.today))).map((b) => b.item),
 		extra: record.filter((e) => !e.used && inWindow(e.entry.date)).map((e) => e.entry),
 	};
+}
+
+/**
+ * The entries a match can see: those dated within the tolerance of a bank item's days (or of the window), kept in
+ * their order. Matching never pairs an entry further away, and `extra` lists only entries inside the window, so the
+ * rest only cost time. A household's whole record can be thousands of entries; one run looks at a few weeks.
+ */
+export function entriesInReach<T extends RecordEntry>(
+	bankItems: readonly BankItem[],
+	entries: readonly T[],
+	window: ReconcileWindow,
+	words: BankLineWords,
+): T[] {
+	const all = [
+		dayNumber(window.from),
+		dayNumber(window.to),
+		...bankItems.flatMap((item) => bankDays(item, window.today, words)),
+	];
+	const lo = Math.min(...all) - RECONCILE_TOLERANCE_DAYS;
+	const hi = Math.max(...all) + RECONCILE_TOLERANCE_DAYS;
+	return entries.filter((e) => {
+		const day = dayNumber(e.date);
+		return day >= lo && day <= hi;
+	});
 }
 
 /** One-line counts for the run log. */
