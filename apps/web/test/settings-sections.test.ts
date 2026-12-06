@@ -84,6 +84,20 @@ describe("the sections", () => {
 		expect(sectionOf({ key: "bank_something_new", group: "bank-words" })).toBe("words");
 	});
 
+	it("show a key the catalog doesn't know last, in Household, so a new setting never disappears", () => {
+		const first = view.groups.at(0);
+		if (first === undefined) throw new Error("no group");
+		const cushion = allRows(view).find((r) => r.key === "cushion");
+		if (cushion === undefined) throw new Error("no cushion");
+		const extended = {
+			...view,
+			groups: [{ ...first, rows: [{ ...cushion, key: "a_new_key", label: "A new key" }, ...first.rows] }],
+		};
+		expect(allRows(extended).at(-1)?.key).toBe("a_new_key");
+		const household = planSections(extended).find((p) => p.id === "household");
+		expect(household?.rows.map((r) => r.key)).toEqual(["a_new_key"]);
+	});
+
 	it("list the settings in the catalog's order, not featured first", () => {
 		expect(allRows(view).map((r) => r.key)).toEqual(SETTING_SPECS.map((s) => s.key));
 	});
