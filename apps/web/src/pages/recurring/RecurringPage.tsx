@@ -23,7 +23,6 @@ import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { CompactRow, DataList, type ListColumn } from "../../components/DataList.tsx";
 import { ErrorSummary } from "../../components/ErrorSummary.tsx";
-import { Icon } from "../../components/Icon.tsx";
 import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
 import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
 import { ListToolbar } from "../../components/ListToolbar.tsx";

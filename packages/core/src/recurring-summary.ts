@@ -21,12 +21,18 @@ export type RecurringGroupId = "out" | "in" | "transfers" | "ended";
 /** The groups in the order the page draws them. */
 export const RECURRING_GROUP_ORDER: readonly RecurringGroupId[] = ["out", "in", "transfers", "ended"];
 
-const GROUP_HEADINGS: Readonly<Record<RecurringGroupId, string>> = {
-	out: "Money out",
-	in: "Money in",
-	transfers: "Transfers",
-	ended: "Ended",
-};
+function headingOf(id: RecurringGroupId): string {
+	switch (id) {
+		case "out":
+			return "Money out";
+		case "in":
+			return "Money in";
+		case "transfers":
+			return "Transfers";
+		case "ended":
+			return "Ended";
+	}
+}
 
 /** One item's place in the grouped list. */
 export interface RecurringItemSummary {
@@ -186,7 +192,7 @@ export function recurringSummary(snapshot: RecurringSnapshot): RecurringSummary 
 		return [
 			{
 				id,
-				heading: GROUP_HEADINGS[id],
+				heading: headingOf(id),
 				ids: inGroup.map((p) => p.item.id),
 				countText: plural(inGroup.length, "item", "items"),
 				monthlyCents,
