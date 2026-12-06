@@ -1445,9 +1445,10 @@ const ledgerEdits = () => [
 			showDay("2026-12-02"),
 			press("Reorder lines"),
 			async (p) => {
+				// More than one day has a Nevermore Pharmacy: take the one on Wed Dec 2.
 				await p
+					.getByRole("region", { name: "Wed Dec 2" })
 					.getByRole("button", { name: /^View Nevermore Pharmacy/ })
-					.first()
 					.focus();
 				await p.keyboard.press("Shift+ArrowUp");
 			},
