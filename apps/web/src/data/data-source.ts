@@ -13,6 +13,7 @@ import type {
 	AliasesSnapshot,
 	AvatarKey,
 	CardsSnapshot,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -43,6 +44,12 @@ import type {
 	CardRemoveResult,
 	CardSaveBody,
 	CardSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	PartnerAddAnswer,
 	PullNowResult,
 	ReconcileActionResult,
@@ -307,6 +314,29 @@ export interface DataSource {
 	 * row comes back `stale`, a missing one `gone`. Hand in the press's `requestId`.
 	 */
 	removeCard(id: string, body: CardRemoveBody): Promise<CardRemoveResult>;
+	/**
+	 * Everything the Envelopes page reads (both roles): every envelope the person may see with its numbers. Another person's
+	 * private envelope comes as an opaque row (no name, tag, kind or dates). Plain JSON; core's `envelopesPage` words it.
+	 */
+	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
+	/**
+	 * Saves one custom or fund envelope (both roles): a new one, or the one named by `id` (then with the `version` it was read
+	 * at). The server checks the fields again on its own rows: a form that isn't good comes back as `refused` with the same
+	 * per-field words as core's `envelopeFormCheck`; an envelope that is gone, changed since, or not for this person to change
+	 * comes back as `gone`, `stale` or `blocked` (all answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
+	/** Closes one envelope: what is left goes back to cash flow. Nothing is deleted. Same answers and request-id rule as a save. */
+	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
+	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/**
+	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
+	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
+	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
+	 * in the `requestId` of the press so a retry writes once.
+	 */
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

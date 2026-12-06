@@ -4,8 +4,8 @@
  * Every name, merchant and amount here is made up.
  *
  * The ledger is its own household money story, apart from the dashboard's: bills and everyday spending that rise and fall
- * around the paydays in a gentle sawtooth (about $240 to $5,000), one small purchase a day, bills spread through the month so
- * there are no cliffs. It dips under the $500 cushion on a few days and never below zero; `redLedgerSnapshot` does go below.
+ * around the paydays in a gentle sawtooth (about $360 to $4,250), one small purchase a day, bills spread through the month so
+ * there are no cliffs. It dips under the $500 cushion on a day and never below zero; `redLedgerSnapshot` does go below.
  *
  * What it holds, on purpose: twenty-eight days of history (bank rows the bank confirmed, so locked; typed rows the person
  * set to Posted that the bank hasn't confirmed yet (and a bank row it hasn't confirmed); a pending charge; an amount the bank changed; a Venmo that needs a note;
@@ -257,6 +257,17 @@ const ahead: Row[] = [
 	{ date: "2027-01-08", cents: 129_000, note: "Morticia's commission", owner: "morticia", by: "morticia" },
 	{ date: "2027-01-28", cents: -22_000, note: "Crypt Dental", owner: HOUSEHOLD, by: "gomez" },
 	{ date: "2027-02-14", cents: -9_000, note: "Dinner out", owner: HOUSEHOLD, by: "morticia" },
+	// Uncle Fester's $250.00, typed in on the first day of the history and tagged to his fund (MR-135). The balances are worked
+	// back from today's, so a deposit on the first day moves no day's balance. It is the last row so no other row's id moves.
+	{
+		date: "2026-11-05",
+		cents: 25_000,
+		note: "Fund deposit #fester",
+		status: "posted",
+		owner: HOUSEHOLD,
+		by: "gomez",
+		envelope: "fester",
+	},
 ];
 
 const rowEntries = (rows: readonly Row[]): { entries: ForecastEntry[]; facts: LedgerEntryFacts[] } => {

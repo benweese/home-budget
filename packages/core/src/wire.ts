@@ -95,6 +95,8 @@ const forecastEntry: z.ZodType<ForecastEntry> = z.object({
 	note: text,
 	recurring: opt(z.object({ itemId: id, scheduled: isoDateSchema })),
 	mortgage: opt(z.enum(["set-aside", "borrow", "payback"])),
+	fundReturn: opt(z.literal(true)),
+	spentOn: opt(isoDateSchema),
 });
 
 const weekday = z.union([
@@ -765,4 +767,5 @@ export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
 export * from "./cards-wire.ts";
+export * from "./envelopes-wire.ts";
 export * from "./pull-now-wire.ts";

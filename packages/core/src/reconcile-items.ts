@@ -158,9 +158,10 @@ const rolls = (e: ReconcileEntryFacts): boolean => e.status !== "posted";
 /**
  * What needs the admin's decision, from the entries and the roll state a live run kept (oldest first within a list).
  *
- * - **Didn't post:** not Posted, rolled (the state has an origin), its bank item never vanished, and it has waited
- *   more than the roll cap in business days since the day it started (a paycheck: more than one). The state only
- *   exists because a live run rolled it, so an entry nobody has rolled isn't listed.
+ * - **Didn't post:** not Posted and not Pending (the bank has a pending one), rolled (the state has an origin), its
+ *   bank item never vanished, and it has waited more than the roll cap in business days since the day it started
+ *   (a paycheck: more than one). The state only exists because a live run rolled it, so an entry nobody has rolled
+ *   isn't listed.
  * - **Drop this?:** the state says its bank item vanished at least {@link DROP_ASK_DAYS} days ago and the entry is
  *   still not Posted.
  * - **Not at bank:** typed, Posted, never confirmed, dated inside the last live run's window and older than the
@@ -189,7 +190,8 @@ export function reconcileLists(input: ReconcileListsInput): ReconcileLists {
 			}
 			continue;
 		}
-		if (state.origin === undefined) continue;
+		// A Pending entry is one the bank has: its origin is only the day it was spent (it rolls as pending), not a miss.
+		if (state.origin === undefined || e.status === "pending") continue;
 		const paycheck = e.amountCents > 0 && hasPaycheckWord(e.note, paycheckWords);
 		const businessDays = businessDaysBetween(state.origin, today);
 		if (businessDays > (paycheck ? 1 : rollCapDays)) {

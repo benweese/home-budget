@@ -237,7 +237,7 @@ export type TileId = "checking" | "scariest" | "next-payday" | "mortgage";
 export interface DashboardTile {
 	readonly id: TileId;
 	readonly label: string;
-	/** The big words: "$5,213.40", "Fri, Dec 4", "Locked until Fri, Dec 4". */
+	/** The big words: "$5,447.50", "Fri, Dec 4", "Locked until Fri, Dec 4". */
 	readonly value: string;
 	/** The small line under it; "" when there's nothing to add. */
 	readonly sub: string;

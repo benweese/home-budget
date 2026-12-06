@@ -44,11 +44,12 @@ describe("a locked day (Thu Dec 3)", () => {
 			belowZeroDays: 0,
 			underCushionDays: 0,
 		});
-		// The bank's posted balance is 6,124.00; today ends at 5,213.40 after what hasn't posted and the envelope reserves.
-		expect(h.numbers).toMatchObject({ checkingCents: 521_340, inBankCents: 612_400 });
+		// The bank's posted balance is 6,124.00; today ends at 5,447.50 after what hasn't posted and the custom envelopes' reserves
+		// (the weekly ones are held on Friday).
+		expect(h.numbers).toMatchObject({ checkingCents: 544_750, inBankCents: 612_400 });
 		expect(h.tiles.map((t) => [t.id, t.value, t.sub])).toEqual([
-			["checking", "$5,213.40", "In the bank: $6,124.00"],
-			["scariest", "$5,213.40", "Thu, Dec 3"],
+			["checking", "$5,447.50", "In the bank: $6,124.00"],
+			["scariest", "$5,447.50", "Thu, Dec 3"],
 			["next-payday", "Fri, Dec 4", "+$3,100.00"],
 			["mortgage", "Locked until Fri, Dec 4", ""],
 		]);
@@ -109,7 +110,7 @@ describe("an unlocked day (Tue Dec 8)", () => {
 
 	it("looks ahead from Dec 8: the next payday is Morticia's on the 15th, the scariest day is Dec 13", () => {
 		expect(tile(h, "next-payday")).toMatchObject({ value: "Tue, Dec 15", sub: "+$1,450.00" });
-		expect(tile(h, "scariest")).toMatchObject({ value: "$7,153.40", sub: "Sun, Dec 13" });
+		expect(tile(h, "scariest")).toMatchObject({ value: "$7,387.50", sub: "Sun, Dec 13" });
 	});
 
 	it("is locked again from the last December paycheck (Thu Dec 31, the Jan 1 one paid early)", () => {
@@ -137,22 +138,22 @@ describe("the verdicts", () => {
 			tone: "tight",
 			headline: "It's tight",
 			icon: "alert",
-			reason: "Below zero 1 day from today on. Lowest is -$386.60 on Thu, Dec 3.",
+			reason: "Below zero 1 day from today on. Lowest is -$152.50 on Thu, Dec 3.",
 			belowZeroDays: 1,
 			underCushionDays: 1,
 		});
-		expect(tile(h, "scariest")?.value).toBe("-$386.60");
+		expect(tile(h, "scariest")?.value).toBe("-$152.50");
 		expect(h.chart.points.filter((p) => p.belowZero).map((p) => p.date)).toEqual(["2026-12-03"]);
 	});
 
 	it("bad: below zero until the 15th is paid", () => {
 		const h = dashboardHome(as(gomez, badSnapshot), demoNow);
 		expect(h.verdict).toMatchObject({ tone: "bad", headline: "Not okay", icon: "cross", belowZeroDays: 15 });
-		expect(h.verdict.reason).toBe("Below zero 15 days from today on. Lowest is -$3,786.60 on Thu, Dec 3.");
+		expect(h.verdict.reason).toBe("Below zero 15 days from today on. Lowest is -$3,552.50 on Thu, Dec 3.");
 		const last = h.chart.points.filter((p) => p.belowZero).at(-1);
 		expect(last?.date).toBe("2026-12-17");
 		// The y-domain reaches below the lowest day.
-		expect(h.chart.yMinCents).toBeLessThan(-378_660);
+		expect(h.chart.yMinCents).toBeLessThan(-355_250);
 	});
 });
 
@@ -200,7 +201,7 @@ describe("stale numbers", () => {
 			text: "No bank pull has worked in 40 hours. The last good pull Tue, Dec 1, 6:00 PM.",
 		});
 		expect(h.tiles.every((t) => t.dimmed)).toBe(true);
-		expect(tile(h, "checking")?.value).toBe("$5,213.40");
+		expect(tile(h, "checking")?.value).toBe("$5,447.50");
 	});
 
 	it("tells Partner to ask Gomez", () => {

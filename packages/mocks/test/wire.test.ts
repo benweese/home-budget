@@ -20,6 +20,11 @@ import {
 	cardSaveBodySchema,
 	cardSaveResultSchema,
 	cardsSnapshotSchema,
+	envelopeChangeBodySchema,
+	envelopeChangeResultSchema,
+	envelopeSaveBodySchema,
+	envelopeSaveResultSchema,
+	envelopesSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -40,6 +45,7 @@ import {
 import {
 	aliasesSnapshot,
 	cardsSnapshot,
+	envelopesSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -492,5 +498,86 @@ describe("the Cards page on the wire", () => {
 		expect(ok(cardRemoveResultSchema, { kind: "removed" })).toBe(true);
 		expect(ok(cardRemoveResultSchema, { kind: "stale", message: "Old." })).toBe(true);
 		expect(ok(cardRemoveResultSchema, { kind: "unknown" })).toBe(false);
+	});
+});
+
+describe("the Envelopes page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged, for both people", () => {
+		for (const scenario of ["list", "empty"] as const) {
+			for (const who of ["gomez", "morticia"]) {
+				const snapshot = envelopesSnapshot(who, scenario);
+				expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+			}
+		}
+	});
+
+	it("refuses a row with a kind that doesn't exist or a day that isn't one", () => {
+		const good = plainObject(overTheWire(envelopesSnapshot("gomez")));
+		const rows = envelopesSnapshot("gomez").envelopes;
+		const first = rows.at(3);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, kind: "gift" }] }).success,
+		).toBe(false);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, start: "soon" }] }).success,
+		).toBe(false);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, version: -1 }] }).success,
+		).toBe(false);
+	});
+
+	it("takes a new envelope (no id, no version) or an edit (both), and nothing extra", () => {
+		const body = {
+			requestId: "r1",
+			name: "Pumpkin patch",
+			tag: "pumpkin",
+			kind: "budget",
+			start: "2026-12-10",
+			end: "2026-12-20",
+			cents: 7_500,
+			private: false,
+		};
+		expect(envelopeSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, id: "env-1", version: 2 }).success).toBe(true);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, id: "env-1" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, version: 2 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, cents: 0 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, cents: 1.5 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, kind: "weekly" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes a close or reopen with the press's id and the version, and nothing extra", () => {
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r", version: 0 }).success).toBe(true);
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r" }).success).toBe(false);
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r", version: 0, id: "x" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses one that is made up", () => {
+		for (const answer of [
+			{ kind: "saved", id: "env-1" },
+			{ kind: "refused", errors: { tag: "x" }, first: "tag" },
+			{ kind: "gone", message: "m" },
+			{ kind: "stale", message: "m" },
+			{ kind: "blocked", message: "m" },
+		]) {
+			expect(envelopeSaveResultSchema.safeParse(answer).success, answer.kind).toBe(true);
+		}
+		expect(
+			envelopeSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "x" }, first: "tag" }).success,
+		).toBe(false);
+		expect(envelopeSaveResultSchema.safeParse({ kind: "closed" }).success).toBe(false);
+		for (const answer of [
+			{ kind: "closed" },
+			{ kind: "reopened" },
+			{ kind: "gone", message: "m" },
+			{ kind: "stale", message: "m" },
+			{ kind: "blocked", message: "m" },
+		]) {
+			expect(envelopeChangeResultSchema.safeParse(answer).success, answer.kind).toBe(true);
+		}
+		expect(envelopeChangeResultSchema.safeParse({ kind: "saved", id: "x" }).success).toBe(false);
 	});
 });

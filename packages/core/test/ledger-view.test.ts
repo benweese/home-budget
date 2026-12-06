@@ -870,7 +870,19 @@ describe("a day lock", () => {
 			now,
 		);
 		expect(col(bill, "2026-12-03").locked).toBe(false);
+		// A running custom envelope holds its money on today.
+		const custom = {
+			...weekly("gift", "Uncle Fester's gift", 0),
+			cadence: { kind: "custom" as const, start: d("2026-12-01"), end: d("2026-12-31"), cents: 25_000 },
+			builtIn: false,
+		};
 		const held = ledgerView(
+			ledgerOf({ entries: [today3.entry], facts: [today3.facts], envelopes: [custom] }),
+			now,
+		);
+		expect(col(held, "2026-12-03").locked).toBe(false);
+		// A weekly envelope holds its money on the week's Friday, so today (a Thursday) stays locked.
+		const weeklyHold = ledgerView(
 			ledgerOf({
 				entries: [today3.entry],
 				facts: [today3.facts],
@@ -878,7 +890,7 @@ describe("a day lock", () => {
 			}),
 			now,
 		);
-		expect(col(held, "2026-12-03").locked).toBe(false);
+		expect(col(weeklyHold, "2026-12-03").locked).toBe(true);
 	});
 
 	it("locks a folded day when all its days' entries are locked", () => {

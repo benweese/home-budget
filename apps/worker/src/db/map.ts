@@ -254,8 +254,15 @@ export interface StoredEntry extends Entry {
 	readonly privateBy?: string;
 	/** The entry once needed a note: its note stays open after it locks. */
 	readonly neededNote?: boolean;
+	/** A fund's "check back": money out that goes back to the giver, not spending (MR-135). */
+	readonly fundReturn?: true;
 	/** Envelope parts in order; empty = no envelope. */
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * The day the bank pull first rolled this entry forward from (the roll state's origin, `loadHousehold` fills it
+	 * in): where an unposted charge's spend counts for its envelope. Not a column of `entries`: `entryRows` ignores it.
+	 */
+	readonly spentOn?: IsoDate;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 	readonly archivedAt?: string;
@@ -287,6 +294,7 @@ export function entryRows(stored: StoredEntry): EntryRows {
 			createdBy: stored.createdBy ?? null,
 			privateBy: stored.privateBy ?? null,
 			neededNote: stored.neededNote ?? false,
+			fundReturn: stored.fundReturn === true ? 1 : null,
 			createdAt: stored.createdAt,
 			updatedAt: stored.updatedAt,
 			archivedAt: stored.archivedAt ?? null,
@@ -327,6 +335,7 @@ export function entryFromRows(
 		...(row.createdBy === null ? {} : { createdBy: row.createdBy }),
 		...(row.privateBy === null ? {} : { privateBy: row.privateBy }),
 		...(row.neededNote ? { neededNote: true } : {}),
+		...(row.fundReturn === 1 ? { fundReturn: true as const } : {}),
 		parts: partRows
 			.filter((p) => p.entryId === row.id)
 			.sort((a, b) => a.position - b.position)

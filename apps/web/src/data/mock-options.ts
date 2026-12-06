@@ -4,7 +4,7 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario, CardsScenario } from "@home-budget/mocks";
+import type { AliasesScenario, CardsScenario, EnvelopesScenario } from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -49,7 +49,12 @@ export interface MockOptions {
 	readonly aliases?: AliasesScenario;
 	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
 	readonly cards?: CardsScenario;
+	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
+	readonly envelopes?: EnvelopesScenario;
 }
+
+/** The households the mock Envelopes page can start with (`?envelopes=...`). */
+export const MOCK_ENVELOPES_STARTS = ["list", "empty"] as const satisfies readonly EnvelopesScenario[];
 
 /** The tables the mock Aliases page can start with (`?aliases=...`). */
 export const MOCK_ALIASES_STARTS = [
@@ -74,6 +79,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
+	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -84,5 +90,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
 		...(cards === undefined ? {} : { cards }),
+		...(envelopes === undefined ? {} : { envelopes }),
 	};
 }
