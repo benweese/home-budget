@@ -870,6 +870,89 @@ describe("the Aliases page", () => {
 		await expect(forbidden.previewAliasApply(form)).rejects.toMatchObject({ status: 403 });
 	});
 
+	it("a merge posts the picked rows, the kept row and the one name, envelope and owner to /api/aliases/merge (and the question to merge-preview)", async () => {
+		const merged = {
+			kind: "merged",
+			id: "alias-1",
+			removed: 2,
+			changed: 1,
+			applied: { applied: 3, skipped: 0, rest: 0, words: "Applied to 3 entries." },
+		};
+		const server = admin(() => json(merged));
+		const source = await server.open();
+		const merge = {
+			ids: ["alias-1", "alias-2", "alias-3"],
+			keepId: "alias-1",
+			merchant: "Cobweb Subscription Box",
+			envelopeId: "shopping",
+			owner: "gomez",
+			removeCovered: true,
+		};
+		expect(
+			await source.mergeAliases({
+				...merge,
+				requestId: "press-alias-0006",
+				apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+			}),
+		).toEqual(merged);
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 3,
+			total: 3,
+			rest: 0,
+			question: "Also apply to 3 earlier entries?",
+			sample: [],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		const asked = admin(() => json(preview));
+		expect(await (await asked.open()).previewAliasMerge({ ...merge, again: true })).toEqual(preview);
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases/merge",
+				body: {
+					requestId: "press-alias-0006",
+					...merge,
+					apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+				},
+			},
+		]);
+		expect(asked.calls).toEqual([
+			{ method: "POST", path: "/api/aliases/merge-preview", body: { ...merge, again: true } },
+		]);
+	});
+
+	it("a merge's refusal and gone answers are read as answers; an odd answer or a 403 is an error", async () => {
+		const merge = { ids: ["alias-1", "alias-2"], keepId: "alias-1", merchant: "Cobweb", removeCovered: true };
+		const refused = { kind: "refused", errors: { merchant: "Enter the name." }, first: "merchant" };
+		const gone = { kind: "gone", message: "That alias is already gone. The list has been read again." };
+		for (const answer of [refused, gone]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.mergeAliases({ ...merge, requestId: "press-alias-0007" })).toEqual(answer);
+			expect(await source.previewAliasMerge(merge)).toEqual(answer);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(odd.mergeAliases({ ...merge, requestId: "press-alias-0008" })).rejects.toThrow(
+			"wasn't what this page expects",
+		);
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
+		).open();
+		await expect(forbidden.mergeAliases({ ...merge, requestId: "press-alias-0009" })).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(forbidden.previewAliasMerge(merge)).rejects.toMatchObject({ status: 403 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.mergeAliases({ ...merge, requestId: "press-alias-0010" })).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
+	});
+
 	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
 		const refused = {
 			kind: "refused",

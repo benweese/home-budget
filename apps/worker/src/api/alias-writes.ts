@@ -26,7 +26,9 @@ export const aliasIdFor = (requestId: string): string => `alias-req-${requestId}
 /** What the alias's audit line keeps about an apply, so a repeat of the answer can be worked out from the log. */
 const applyNoteSchema = z.object({ apply: z.object({ expected: z.number(), rest: z.number() }) });
 
-const applyNote = (apply: AliasApplyWrite | undefined): { apply?: { expected: number; rest: number } } =>
+export const applyNote = (
+	apply: AliasApplyWrite | undefined,
+): { apply?: { expected: number; rest: number } } =>
 	apply === undefined ? {} : { apply: { expected: apply.expected, rest: apply.rest } };
 
 /** The row's fields as stored: no field is ever `undefined`, a missing choice is `null`. */
@@ -89,17 +91,17 @@ export async function replayAlias<S extends z.ZodType>(
 }
 
 /** This request's audit line for the row, written at this moment. */
-const lineWritten = (id: string, requestId: string, at: string) =>
+export const lineWritten = (id: string, requestId: string, at: string) =>
 	sql`EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'aliases' AND record_id = ${id} AND at = ${at} AND json_extract(after, '$.requestId') = ${requestId})`;
 
 /** No line has this request id yet. */
-const requestUnseen = (requestId: string) =>
+export const requestUnseen = (requestId: string) =>
 	sql`NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'aliases' AND json_extract(after, '$.requestId') = ${requestId})`;
 
-const activeRow = (id: string) =>
+export const activeRow = (id: string) =>
 	sql`EXISTS (SELECT 1 FROM aliases WHERE id = ${id} AND archived_at IS NULL)`;
 
-interface Common {
+export interface Common {
 	readonly requestId: string;
 	/** What was asked, as `replayAlias` compares it. */
 	readonly request: string;
@@ -136,7 +138,7 @@ export interface AliasApplyWrite {
 	readonly entries: readonly EntryApply[];
 }
 
-interface Applies {
+export interface Applies {
 	readonly apply?: AliasApplyWrite;
 }
 
@@ -154,7 +156,7 @@ const entryTouched = (entryId: string, at: string) =>
  * line having been written; then its envelope part and its audit line, only while that UPDATE landed. An entry that changed
  * meanwhile is skipped whole, leaving nothing behind; the whole batch is atomic.
  */
-function applyStatements(
+export function applyStatements(
 	db: Db,
 	aliasId: string,
 	write: Common,

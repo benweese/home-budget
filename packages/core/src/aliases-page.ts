@@ -304,6 +304,29 @@ function matchProblemWords(problem: NameProblem): string | undefined {
 	}
 }
 
+/** What is wrong with a canonical merchant name (already trimmed), in words, or undefined when it is fine. Shared by the form and the merge. */
+export function aliasMerchantProblem(snapshot: AliasesSnapshot, merchant: string): string | undefined {
+	const problem = nameProblem(merchant, snapshot.words);
+	if (problem !== undefined) return merchantProblemWords(problem);
+	return merchant.length > ALIAS_MAX_MERCHANT
+		? `Keep the name to ${String(ALIAS_MAX_MERCHANT)} characters or fewer.`
+		: undefined;
+}
+
+/** "" is "no envelope"; anything else must be one the list offers. */
+export function aliasEnvelopeProblem(snapshot: AliasesSnapshot, envelopeId: string): string | undefined {
+	return envelopeId !== "" && !snapshot.envelopes.some((e) => e.value === envelopeId)
+		? "Pick one of the envelopes in the list."
+		: undefined;
+}
+
+/** "" is "not set"; anything else must be the household or one of the people the list offers. */
+export function aliasOwnerProblem(snapshot: AliasesSnapshot, owner: string): string | undefined {
+	return owner !== "" && owner !== HOUSEHOLD && !snapshot.people.some((p) => p.value === owner)
+		? "Pick one of the people in the list."
+		: undefined;
+}
+
 /** The table as it would be after saving `row` (replacing the one with the same id, else added at the end). */
 export function aliasTableWith(snapshot: AliasesSnapshot, row: AliasRecord): AliasRecord[] {
 	const rest = snapshot.aliases.filter((a) => a.id !== row.id);
@@ -349,22 +372,12 @@ export function aliasFormCheck(snapshot: AliasesSnapshot, input: AliasFormInput)
 		}
 	}
 
-	const merchantProblem = nameProblem(row.merchant, snapshot.words);
-	if (merchantProblem !== undefined) errors.merchant = merchantProblemWords(merchantProblem);
-	else if (row.merchant.length > ALIAS_MAX_MERCHANT) {
-		errors.merchant = `Keep the name to ${String(ALIAS_MAX_MERCHANT)} characters or fewer.`;
-	}
-
-	if (input.envelopeId !== "" && !snapshot.envelopes.some((e) => e.value === input.envelopeId)) {
-		errors.envelope = "Pick one of the envelopes in the list.";
-	}
-	if (
-		input.owner !== "" &&
-		input.owner !== HOUSEHOLD &&
-		!snapshot.people.some((p) => p.value === input.owner)
-	) {
-		errors.owner = "Pick one of the people in the list.";
-	}
+	const merchantWords = aliasMerchantProblem(snapshot, row.merchant);
+	if (merchantWords !== undefined) errors.merchant = merchantWords;
+	const envelopeWords = aliasEnvelopeProblem(snapshot, input.envelopeId);
+	if (envelopeWords !== undefined) errors.envelope = envelopeWords;
+	const ownerWords = aliasOwnerProblem(snapshot, input.owner);
+	if (ownerWords !== undefined) errors.owner = ownerWords;
 	if (row.notes.length > ALIAS_MAX_NOTES) {
 		errors.notes = `Keep the notes to ${String(ALIAS_MAX_NOTES)} characters or fewer.`;
 	}

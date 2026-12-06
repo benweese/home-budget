@@ -1,6 +1,8 @@
 import type { ComponentChild } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type {
+	AliasMergeCheck,
+	AliasMergeField,
 	AliasRowView,
 	AliasesPage as AliasesPageView,
 	CatchOutcome,
@@ -33,6 +35,9 @@ import {
 	type Editing,
 	type FocusTarget,
 	type FormErrors,
+	type MergeAsk,
+	type MergeErrors,
+	type MergeFormValues,
 	type Notice,
 	type RestOffer,
 	type Show,
@@ -59,6 +64,19 @@ export interface AliasesUi {
 	readonly ask: Ask | undefined;
 	/** After a save that left entries waiting: "Apply the rest". */
 	readonly restOffer: RestOffer | undefined;
+	/** Merge mode (MR-175): the rows show a box to pick them. */
+	readonly picking: boolean;
+	/** The ids of the picked rows. */
+	readonly picked: ReadonlySet<string>;
+	/** The picked rows, in the table's order (the merge panel's "keep these words" choices). */
+	readonly pickedRows: readonly { readonly id: string; readonly match: string }[];
+	/** The merge panel is open with these values, or none. */
+	readonly merging: MergeFormValues | undefined;
+	/** The merge as core checks it, read as it is typed; none while the panel is closed. */
+	readonly mergeCheck: AliasMergeCheck | undefined;
+	readonly mergeErrors: MergeErrors;
+	/** "Also apply to N earlier entries?" for a merge, while it waits for an answer. */
+	readonly mergeAsk: MergeAsk | undefined;
 	/** The row asking "Remove?" before it goes through. */
 	readonly confirmingRemove: string | undefined;
 	/** The row whose removal is on its way. */
@@ -80,6 +98,16 @@ export interface AliasesUi {
 	/** A link in the error summary: focus goes to that field. */
 	readonly onGoToField: (field: AliasFormField) => void;
 	readonly onAdd: () => void;
+	readonly onStartPicking: () => void;
+	readonly onStopPicking: () => void;
+	readonly onPick: (id: string, on: boolean) => void;
+	readonly onPickShown: () => void;
+	readonly onClearPicks: () => void;
+	readonly onOpenMerge: () => void;
+	readonly onCancelMerge: () => void;
+	readonly onMergeField: <K extends keyof MergeFormValues>(field: K, value: MergeFormValues[K]) => void;
+	readonly onGoToMergeField: (field: AliasMergeField) => void;
+	readonly onSaveMerge: () => void;
 	readonly onEdit: (id: string) => void;
 	readonly onField: <K extends keyof AliasFormValues>(field: K, value: AliasFormValues[K]) => void;
 	readonly onSave: () => void;
@@ -123,7 +151,16 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 const EDITING_CHIP = "Editing now";
 
 /** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
-const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "ask", "summary", "form-heading", "list-heading"]);
+const OWN_FOCUS: ReadonlySet<string> = new Set([
+	"status",
+	"ask",
+	"summary",
+	"form-heading",
+	"list-heading",
+	"pick-bar",
+	"merge-heading",
+	"merge-field:ids",
+]);
 
 /** "Merchant · Envelope · Owner": line 2 of a compact row, and what the table's middle columns say. */
 const factsOf = (row: AliasRowView): string =>
@@ -217,9 +254,37 @@ function RemoveQuestion({ row, ui }: { row: AliasRowView; ui: AliasesUi }) {
 	);
 }
 
+/** The box that picks a row for the merge. In the table its words are for a screen reader only; in a compact row they are written. */
+function PickBox({ row, ui, written }: { row: AliasRowView; ui: AliasesUi; written: boolean }) {
+	return (
+		<div class="ali-pick" data-ali-focus={`pick:${row.id}`}>
+			<CheckboxField
+				label={W.pickShort}
+				labelUnseen={row.match}
+				labelHidden={!written}
+				checked={ui.picked.has(row.id)}
+				onChange={(on) => {
+					ui.onPick(row.id, on);
+				}}
+			/>
+		</div>
+	);
+}
+
 /** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the buttons. */
 function columnsFor(ui: AliasesUi): readonly ListColumn<AliasRowView>[] {
 	return [
+		// Merge mode only: a box in front of each row.
+		...(ui.picking
+			? [
+					{
+						id: "pick",
+						header: W.pickColumn,
+						headerHidden: true,
+						cell: (row: AliasRowView) => <PickBox row={row} ui={ui} written={false} />,
+					},
+				]
+			: []),
 		{
 			id: "match",
 			header: W.matchTerm,
@@ -275,6 +340,7 @@ function compactRow(row: AliasRowView, ui: AliasesUi) {
 			{...(chips.length > 0 ? { chips } : {})}
 			actions={<RowButtons row={row} ui={ui} />}
 		>
+			{ui.picking && <PickBox row={row} ui={ui} written />}
 			<p class="ali-muted">{row.catchesText}</p>
 			{row.notes !== "" && <p class="ali-muted">{row.notes}</p>}
 			<RowProblems row={row} />
@@ -330,14 +396,23 @@ export function CatchesPanel({ report }: { report: CatchReport }) {
  * "Also apply to N earlier entries?": a few of the changes in words, what is left alone, and the answer. Focus lands on the
  * question when it appears. "Apply the rest" asks the same thing again, so it has no "No": the alias is already saved.
  */
-export function AskPanel({ ask, ui }: { ask: Ask; ui: AliasesUi }) {
+export function AskPanel({
+	ask,
+	ui,
+	merge = false,
+}: {
+	ask: Pick<Ask, "preview" | "rest">;
+	ui: AliasesUi;
+	/** The question is about a merge: the words say so. */
+	merge?: boolean;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const { preview } = ask;
 	return (
 		<div class="ali-ask" role="group" aria-labelledby={labelledBy} tabIndex={-1} data-ali-focus="ask">
 			<h3 id={titleId}>{preview.question}</h3>
-			<p class="ali-muted">{W.askIntro}</p>
+			<p class="ali-muted">{merge ? W.askMergeIntro : W.askIntro}</p>
 			<h4 class="ali-ask-label">{W.askSampleLabel}</h4>
 			<ul class="ali-ask-list">
 				{preview.sample.map((line, index) => (
@@ -359,11 +434,11 @@ export function AskPanel({ ask, ui }: { ask: Ask; ui: AliasesUi }) {
 				</Button>
 				{!ask.rest && (
 					<Button onPress={ui.onNo} variant="secondary" busy={ui.saving}>
-						{W.noSaveAlone}
+						{merge ? W.noMergeAlone : W.noSaveAlone}
 					</Button>
 				)}
 				<Button onPress={ui.onCancelAsk} variant="secondary" busy={ui.saving}>
-					{ask.rest ? W.notNow : W.backToForm}
+					{ask.rest ? W.notNow : merge ? W.backToMerge : W.backToForm}
 				</Button>
 			</div>
 		</div>
@@ -521,6 +596,214 @@ function AliasForm({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
 	);
 }
 
+/** What the merge would do to each picked row, one line each: the row's words, what happens to it, and why. */
+function MergePlanList({ check }: { check: AliasMergeCheck }) {
+	if (!check.ok) return <p class="ali-muted">{check.errors[check.first]}</p>;
+	const { plan } = check;
+	return (
+		<>
+			<p class="ali-catches-summary" aria-live="polite">
+				{plan.summary}
+			</p>
+			<ul class="ali-merge-plan">
+				{plan.rows.map((row) => (
+					<li key={row.id} class="ali-merge-row">
+						<p class="ali-merge-match">
+							<span class="ali-bank-line">{row.match}</span>{" "}
+							<Chip tone={row.fate === "removed" ? "caution" : "neutral"}>{W.mergeFate[row.fate]}</Chip>
+						</p>
+						<p class="ali-muted">{row.text}</p>
+					</li>
+				))}
+			</ul>
+		</>
+	);
+}
+
+/** The merge panel: which picked row keeps its words, the one name, envelope and owner, and what would happen to every row. */
+function MergePanel({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	const base = useId();
+	const values = ui.merging;
+	if (values === undefined) return null;
+	const idOf = (field: AliasMergeField): string => `${base}-${field}`;
+	const order: readonly AliasMergeField[] = ["ids", "keep", "merchant", "envelope", "owner"];
+	const mistakes = order.flatMap((field) => {
+		const message = ui.mergeErrors[field];
+		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+	});
+	return (
+		<div class="ali-editor">
+			<form
+				class="ali-form"
+				aria-labelledby={labelledBy}
+				noValidate
+				onSubmit={(event) => {
+					event.preventDefault();
+					ui.onSaveMerge();
+				}}
+			>
+				<h3 id={titleId} tabIndex={-1} data-ali-focus="merge-heading">
+					{W.mergeHeading(ui.picked.size)}
+				</h3>
+				<div
+					class="ali-merge-picked"
+					tabIndex={-1}
+					data-ali-focus="merge-field:ids"
+					id={idOf("ids")}
+					role="group"
+					aria-label={W.mergePickedGroup}
+				>
+					{ui.mergeErrors.ids !== undefined && (
+						<p class="hb-error" role="alert">
+							<span class="hb-error-text">
+								<Icon name="alert" />
+								{ui.mergeErrors.ids}
+							</span>
+						</p>
+					)}
+				</div>
+				<ErrorSummary
+					items={mistakes}
+					onPick={(key) => {
+						const field = order.find((name) => name === key);
+						if (field !== undefined) ui.onGoToMergeField(field);
+					}}
+					focusAttrs={{ "data-ali-focus": "summary" }}
+				/>
+				<div data-ali-focus="merge-field:keep">
+					<SelectField
+						id={idOf("keep")}
+						label={W.mergeKeepLabel}
+						hint={W.mergeKeepHint}
+						value={values.keepId}
+						options={ui.pickedRows.map((row) => ({ value: row.id, label: row.match }))}
+						onChange={(value) => {
+							ui.onMergeField("keepId", value);
+						}}
+						error={ui.mergeErrors.keep}
+					/>
+				</div>
+				<div data-ali-focus="merge-field:merchant">
+					<TextField
+						id={idOf("merchant")}
+						label={W.mergeNameLabel}
+						hint={W.mergeNameHint}
+						value={values.merchant}
+						onInput={(value) => {
+							ui.onMergeField("merchant", value);
+						}}
+						autoComplete="off"
+						error={ui.mergeErrors.merchant}
+					/>
+				</div>
+				<div data-ali-focus="merge-field:envelope">
+					<SelectField
+						id={idOf("envelope")}
+						label={W.mergeEnvelopeLabel}
+						value={values.envelopeId}
+						options={view.envelopeChoices}
+						onChange={(value) => {
+							ui.onMergeField("envelopeId", value);
+						}}
+						error={ui.mergeErrors.envelope}
+					/>
+				</div>
+				<div data-ali-focus="merge-field:owner">
+					<SelectField
+						id={idOf("owner")}
+						label={W.mergeOwnerLabel}
+						value={values.owner}
+						options={view.ownerChoices}
+						onChange={(value) => {
+							ui.onMergeField("owner", value);
+						}}
+						error={ui.mergeErrors.owner}
+					/>
+				</div>
+				<CheckboxField
+					label={W.mergeRemoveLabel}
+					hint={W.mergeRemoveHint}
+					checked={values.removeCovered}
+					onChange={(checked) => {
+						ui.onMergeField("removeCovered", checked);
+					}}
+				/>
+				<div class="ali-merge-plan-box">
+					<h4>{W.mergePlanHeading}</h4>
+					{ui.mergeCheck !== undefined && <MergePlanList check={ui.mergeCheck} />}
+				</div>
+				<div class="ali-actions">
+					<span data-ali-focus="merge-save">
+						<Button submit busy={ui.saving} label={ui.saving ? W.mergeSavingLabel : W.mergeSave}>
+							{ui.saving ? W.mergeSaving : W.mergeSave}
+						</Button>
+					</span>
+					<Button onPress={ui.onCancelMerge} variant="secondary" busy={ui.saving}>
+						{W.mergeBackToPicking}
+					</Button>
+				</div>
+			</form>
+		</div>
+	);
+}
+
+/** Under the toolbar: the button that starts a merge, or (in merge mode) the bar that says what to do and counts the picks. */
+function MergeBar({ ui, canMerge }: { ui: AliasesUi; canMerge: boolean }) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	if (!ui.picking) {
+		// Not while a form or a question is open: the merge would only take it over.
+		if (!canMerge || ui.editing !== undefined || ui.ask !== undefined) return null;
+		return (
+			<div class="ali-merge-start" data-ali-focus="merge-start">
+				<Button onPress={ui.onStartPicking} variant="secondary">
+					{W.mergeStart}
+				</Button>
+			</div>
+		);
+	}
+	const count = ui.picked.size;
+	return (
+		<div
+			class="ali-merge-bar"
+			role="group"
+			aria-labelledby={labelledBy}
+			tabIndex={-1}
+			data-ali-focus="pick-bar"
+		>
+			<h3 id={titleId}>{W.mergeBarHeading}</h3>
+			<p class="ali-muted">{W.mergeBarIntro}</p>
+			<p class="ali-picked-count" aria-live="polite">
+				{W.pickedCount(count)}
+			</p>
+			<div class="ali-actions">
+				<span data-ali-focus="merge-open">
+					<Button
+						onPress={ui.onOpenMerge}
+						busy={ui.saving}
+						{...(count < 2 ? { unavailableReason: W.mergeNeedTwo } : {})}
+					>
+						{W.mergeOpen(count)}
+					</Button>
+				</span>
+				<Button onPress={ui.onPickShown} variant="secondary" busy={ui.saving}>
+					{W.mergePickShown}
+				</Button>
+				{count > 0 && (
+					<Button onPress={ui.onClearPicks} variant="secondary" busy={ui.saving}>
+						{W.mergeClearPicks}
+					</Button>
+				)}
+				<Button onPress={ui.onStopPicking} variant="secondary" busy={ui.saving}>
+					{W.mergeCancelPicking}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 const TRY_ICON: Readonly<Record<TryLineResult["kind"], IconName>> = {
 	empty: "info",
 	alias: "check",
@@ -578,7 +861,9 @@ export function TryCard({ ui }: { ui: AliasesUi }) {
 
 /** What sits in the page under the toolbar while the form or the question is open (below 56rem), or beside the list (from it). */
 function editorOf({ view, ui }: { view: AliasesPageView; ui: AliasesUi }) {
+	if (ui.mergeAsk !== undefined) return <AskPanel ask={{ ...ui.mergeAsk, rest: false }} ui={ui} merge />;
 	if (ui.ask !== undefined) return <AskPanel ask={ui.ask} ui={ui} />;
+	if (ui.merging !== undefined) return <MergePanel view={view} ui={ui} />;
 	// Keyed on the row, so changing from one row's form to another's (or to a new alias) starts a fresh form: the "Saved now" fold is shut again.
 	if (ui.editing !== undefined) {
 		return <AliasForm key={ui.editing.kind === "edit" ? ui.editing.id : "new"} view={view} ui={ui} />;
@@ -603,7 +888,8 @@ function ListCard({
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	// With the form (or the question) open, the empty state's Add would only start it over.
-	const formOpen = ui.editing !== undefined || ui.ask !== undefined;
+	const formOpen =
+		ui.editing !== undefined || ui.ask !== undefined || ui.merging !== undefined || ui.mergeAsk !== undefined;
 	return (
 		<section class="card ali-list-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId} tabIndex={-1} data-ali-focus="list-heading">
@@ -639,6 +925,7 @@ function ListCard({
 					}}
 				/>
 			)}
+			{list.kind !== "empty" && <MergeBar ui={ui} canMerge={view.rows.length >= 2} />}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
 					<p>{W.staleBody}</p>
@@ -728,18 +1015,26 @@ export function AliasesView({ state, message, view, list, layout, ui, focus, onR
 	};
 	/** Where the open editor's focus goes: a form's heading beside the list, its first field in the page; the question itself. */
 	const editorTarget = (): string | undefined =>
-		ui.ask !== undefined
+		ui.ask !== undefined || ui.mergeAsk !== undefined
 			? "ask"
-			: ui.editing === undefined
-				? undefined
-				: table
-					? "form-heading"
-					: "field:match";
+			: ui.merging !== undefined
+				? table
+					? "merge-heading"
+					: "merge-field:merchant"
+				: ui.editing === undefined
+					? undefined
+					: table
+						? "form-heading"
+						: "field:match";
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
-		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
+		const id = focus.id === "form" || focus.id === "merge-form" ? (editorTarget() ?? "status") : focus.id;
 		// A row's own button can be gone (Find or Show has hidden the row while its form was open): the Find field, then the list's heading.
-		const fallbacks = /^(edit|remove|keep):/.test(id) ? ["find", "list-heading"] : [];
+		const fallbacks = /^(edit|remove|keep|pick):/.test(id)
+			? ["find", "list-heading"]
+			: id === "merge-start" || id === "merge-open"
+				? ["pick-bar", "merge-start", "find", "list-heading"]
+				: [];
 		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
 	// The form or the question moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it,
@@ -792,6 +1087,13 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				saving: ctrl.saving.value || ctrl.applying.value,
 				ask: ctrl.ask.value,
 				restOffer: ctrl.restOffer.value,
+				picking: ctrl.picking.value,
+				picked: ctrl.picked.value,
+				pickedRows: ctrl.pickedRows(),
+				merging: ctrl.merging.value,
+				mergeCheck: ctrl.mergeCheck(),
+				mergeErrors: ctrl.mergeErrors.value,
+				mergeAsk: ctrl.mergeAsk.value,
 				confirmingRemove: ctrl.confirmingRemove.value,
 				removing: ctrl.removing.value,
 				notice: ctrl.notice.value,
@@ -806,6 +1108,18 @@ export function AliasesBody({ ctrl }: { ctrl: AliasesController }) {
 				onShowAll: ctrl.showAll,
 				onGoToField: ctrl.goToField,
 				onAdd: ctrl.openAdd,
+				onStartPicking: ctrl.startPicking,
+				onStopPicking: ctrl.stopPicking,
+				onPick: ctrl.togglePick,
+				onPickShown: ctrl.pickShown,
+				onClearPicks: ctrl.clearPicks,
+				onOpenMerge: ctrl.openMerge,
+				onCancelMerge: ctrl.cancelMerge,
+				onMergeField: ctrl.setMergeField,
+				onGoToMergeField: ctrl.goToMergeField,
+				onSaveMerge: () => {
+					void ctrl.saveMerge();
+				},
 				onEdit: ctrl.openEdit,
 				onField: ctrl.setField,
 				onSave: () => {

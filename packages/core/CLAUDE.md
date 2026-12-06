@@ -41,6 +41,7 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   amount, a 2–3 part split from one source, then amount differs), one-to-one, closest dates first (the split
   pass goes in record order), within `RECONCILE_TOLERANCE_DAYS`. Entries are any `RecordEntry` (id, date, cents,
   note). `postedThrough`, `balanceCheck` and `reconcileWindowStart` set up a run. Nothing here writes.
+- **Merge aliases** (MR-175, `aliases-merge.ts`): `aliasMergeDefaults` (what most picked rows already say), `aliasMergeCheck` (refuses or returns the plan: the rows as saved, which are removed and why, in words) and `aliasMergeApplyPlan` (MR-123's `aliasApplyPlan` on the table as the merge leaves it; `AliasApplyInput.group` makes the other kept rows count as one alias). A row is removed only when the kept Match's words are whole inside its own, its Card payment flag is the same and its own words and every recent line it won still read as the merged name without it. The page and the Worker call the same functions.
 - **Canonical merchants** (MR-098): `resolveMerchant(text, aliases, movements, ctx)` gives one canonical name (an alias's merchant,
   or a movement kind / `set-aside`) or why not; `canonicalizeAll(bankLines, entries, aliases, movements, ctx)` does
   every line and note and returns `cleanupList` (unresolved or suspect names grouped by name: `no-match`,

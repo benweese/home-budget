@@ -635,6 +635,21 @@ export {
 	type AliasApplyPlan,
 } from "./aliases-apply.ts";
 export {
+	ALIAS_MERGE_MAX,
+	ALIAS_MERGE_MIN,
+	aliasMergeApplyPlan,
+	aliasMergeCheck,
+	aliasMergeDefaults,
+	type AliasMergeCheck,
+	type AliasMergeDefaults,
+	type AliasMergeFate,
+	type AliasMergeField,
+	type AliasMergeInput,
+	type AliasMergePlan,
+	type AliasMergeRequest,
+	type AliasMergeRow,
+} from "./aliases-merge.ts";
+export {
 	blankEnvelopeForm,
 	amountText,
 	EDITOR_KINDS,
