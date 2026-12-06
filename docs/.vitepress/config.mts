@@ -34,6 +34,7 @@ export default defineConfig({
 					{ text: "Overview", link: "/" },
 					{ text: "Supported devices", link: "/devices" },
 					{ text: "Accessibility", link: "/accessibility" },
+					{ text: "Design research", link: "/design-research" },
 					{ text: "Money rules", link: "/money-rules" },
 					{ text: "Data model and roles", link: "/data-model" },
 					{ text: "Help and Emergency", link: "/help-and-emergency" },
