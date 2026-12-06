@@ -78,6 +78,7 @@ const sameEntry = (a: Entry, b: Entry): boolean =>
 	a.status === b.status &&
 	a.previousAmountCents === b.previousAmountCents &&
 	a.confirmed === b.confirmed &&
+	a.unlocked === b.unlocked &&
 	a.postedOn === b.postedOn;
 
 /** The status fields of a reconcile entry. */
@@ -89,6 +90,7 @@ function entryOf(e: ReconcileEntry): Entry {
 		source: e.source,
 		...(e.previousAmountCents === undefined ? {} : { previousAmountCents: e.previousAmountCents }),
 		confirmed: e.confirmed,
+		...(e.unlocked === true ? { unlocked: true as const } : {}),
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 	};
 }
@@ -101,8 +103,9 @@ function entryOf(e: ReconcileEntry): Entry {
  *   A pending one has none yet; a locked one is left as it is, so an older one stays without.
  * - **Updates:** a matched entry goes to Pending while its bank item is pending (amount and day untouched), and to
  *   Posted once it posts, with the bank's amount when it differs. A posted entry moves to its placement day unless
- *   that's before the window, it's a split, or it was locked or amount-changed before this run. It's confirmed unless
- *   its amount is changed. A split updates its entry once and stays Pending while any part is pending.
+ *   that's before the window, it's a split, or it was locked, unlocked by the admin (MR-140) or amount-changed before this
+ *   run. It's confirmed unless its amount is changed (so an unlocked entry the bank still shows is locked again, where it
+ *   sits). A split updates its entry once and stays Pending while any part is pending.
  * - **Skipped:** changes the entry rules refuse (a locked entry the bank changed or shows pending, a hand-posted entry
  *   gone pending).
  *
@@ -181,7 +184,10 @@ export function reconcilePlan<T extends ReconcileEntry>(
 				after = r.entry;
 			}
 			const placed = days.get(pair.bank.id);
-			if (!pair.split && !isAmountChanged(before) && inWindow(placed)) after = { ...after, date: placed };
+			// An unlocked entry (MR-140) keeps the day it has: the admin opened it, reconcile does not re-place it.
+			if (!pair.split && !isAmountChanged(before) && before.unlocked !== true && inWindow(placed)) {
+				after = { ...after, date: placed };
+			}
 			if (!isAmountChanged(after)) {
 				const r = confirmByReconcile(after);
 				if (r.ok) after = r.entry;

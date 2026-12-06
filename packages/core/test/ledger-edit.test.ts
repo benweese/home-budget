@@ -11,9 +11,24 @@ import {
 	ENVELOPE_LOCKED,
 	ENVELOPE_NOT_AVAILABLE,
 	ledgerPrivateCheck as privateCheck,
+	ledgerView,
 	ledgerRemoveCheck,
 	LEDGER_AUDIT_NOTES,
+	ledgerRelockCheck,
+	ledgerUnlockCheck,
+	ALREADY_UNLOCKED,
+	NOT_LOCKED,
+	NOT_UNLOCKED,
 	NOT_THERE,
+	onlyAdminWords,
+	RELOCK_HINT,
+	UNLOCK_NO,
+	UNLOCK_QUESTION,
+	UNLOCK_YES,
+	UNLOCKED_AMOUNT_HINT,
+	UNLOCKED_DAY_HINT,
+	UNLOCKED_DAY_REFUSED,
+	UNLOCKED_STATUS_HINT,
 	REMOVE_LOCKED,
 	SPLIT_HINT,
 	REMOVE_NOT_OFFERED,
@@ -392,7 +407,7 @@ describe("the edit form: a locked entry", () => {
 		expect(f.banner).toEqual({
 			icon: "lock",
 			lead: "Locked.",
-			text: "The bank confirmed it as posted, so the amount, day, status and note can't change and it can't be removed. The envelope stays open: it only labels the spending, it does not move money. Nothing in the app unlocks it yet. Private is always available.",
+			text: "The bank confirmed it as posted, so the amount, day, status and note can't change and it can't be removed. The envelope stays open: it only labels the spending, it does not move money. You can unlock it with the button below. Private is always available.",
 		});
 		expect([
 			f.amount.editable,
@@ -604,6 +619,7 @@ describe("saving an edit", () => {
 			status: "charged",
 			parts: [{ envelopeId: "shopping", cents: 5_225 }],
 			confirmed: false,
+			unlocked: false,
 			neededNote: false,
 		});
 		expect(plan.confirmation).toBe("Saved. Raven Eats late, -$52.25, Charged. Moved to Fri Dec 4.");
@@ -1144,6 +1160,7 @@ describe("the envelope on a locked bank line", () => {
 			status: "posted",
 			parts: [{ envelopeId: "groceries", cents: 11_240 }],
 			confirmed: true,
+			unlocked: false,
 			neededNote: true,
 		});
 		expect(plan.confirmation).toBe("Saved. Grocer, in Groceries.");
@@ -1260,6 +1277,7 @@ describe("a locked line with no name", () => {
 			note: "Gloom Coffee",
 			parts: [{ envelopeId: "shopping", cents: 600 }],
 			confirmed: true,
+			unlocked: false,
 			status: "posted",
 			neededNote: true,
 		});
@@ -1313,6 +1331,7 @@ describe("Private (and the note) on a locked entry", () => {
 			status: "posted",
 			parts: [],
 			confirmed: true,
+			unlocked: false,
 			privateBy: "gomez",
 			neededNote: false,
 		});
@@ -1556,5 +1575,285 @@ describe("the audit notes", () => {
 describe("the page reads the same entry the form does", () => {
 	it("a day-locked entry is read-only and the form says so", () => {
 		expect(form("locked").mode).toBe("locked");
+	});
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// MR-140: unlock and lock again
+
+const unlockedOf = (id: string, s: LedgerSnapshot = snapshot): LedgerSnapshot => ({
+	...s,
+	entryFacts: s.entryFacts.map((f) => (f.entryId === id ? { ...f, confirmed: false, unlocked: true } : f)),
+});
+const lockOk = (r: ReturnType<typeof ledgerUnlockCheck>) => {
+	if (!r.ok) throw new Error(`expected a plan: ${r.message}`);
+	return r.plan;
+};
+const lockMessage = (r: ReturnType<typeof ledgerUnlockCheck>) => {
+	if (r.ok) throw new Error("expected a refusal");
+	return r.message;
+};
+
+describe("the lock banner names who can unlock", () => {
+	it("tells the admin the button is there, and a Member the admin's own name", () => {
+		expect(form("locked").banner?.text).toContain(
+			" You can unlock it with the button below. Private is always available.",
+		);
+		expect(form("locked", asMorticia).banner?.text).toContain(
+			" Only Gomez can unlock it. Private is always available.",
+		);
+	});
+
+	it("takes the name from the people the page has, never from code", () => {
+		const renamed: LedgerSnapshot = {
+			...asMorticia,
+			people: asMorticia.people.map((p) => (p.role === "admin" ? { ...p, name: "  Fester  " } : p)),
+		};
+		expect(form("locked", renamed).banner?.text).toContain("Only Fester can unlock it.");
+	});
+
+	it("says 'the admin' when the snapshot names none", () => {
+		const nobody: LedgerSnapshot = {
+			...asMorticia,
+			people: asMorticia.people.map((p) => ({ ...p, role: "member" as const })),
+		};
+		expect(lockMessage(ledgerUnlockCheck(nobody, "locked"))).toBe("Only the admin can do that.");
+	});
+});
+
+describe("the admin's lock controls on the form", () => {
+	it("offers Unlock this line on a locked line, with the question, what changes and both buttons", () => {
+		const lock = form("locked").lock;
+		expect(lock).toEqual({
+			kind: "unlock",
+			label: "Unlock this line",
+			question: UNLOCK_QUESTION,
+			consequence:
+				"Grocer, -$112.40, opens for editing: its note, envelope, status and Private. Its amount and day stay the bank's, and the day stops counting as posted and locked. The next bank check locks it again by itself, or you can lock it again here. The audit log records who unlocked it.",
+			yesLabel: UNLOCK_YES,
+			noLabel: UNLOCK_NO,
+		});
+		expect(UNLOCK_QUESTION).toBe("Unlock this line?");
+	});
+
+	it("offers nothing to a Member, on a locked line or an unlocked one", () => {
+		expect(form("locked", asMorticia).lock).toBeUndefined();
+		expect(form("locked", unlockedOf("locked", asMorticia)).lock).toBeUndefined();
+	});
+
+	it("offers nothing on an open line, or on someone else's Private one", () => {
+		expect(form("charged").lock).toBeUndefined();
+		expect(form("hand").lock).toBeUndefined();
+		expect(form("hidden").mode).toBe("withheld");
+		expect(form("hidden").lock).toBeUndefined();
+	});
+
+	it("offers Lock it again on an unlocked line, with the note about saving first", () => {
+		expect(form("locked", unlockedOf("locked")).lock).toEqual({
+			kind: "relock",
+			label: "Lock it again",
+			hint: RELOCK_HINT,
+		});
+	});
+});
+
+describe("an unlocked line's form", () => {
+	const f = form("locked", unlockedOf("locked"));
+
+	it("is open like any other, with a banner that says it is the bank's still", () => {
+		expect(f.mode).toBe("open");
+		expect(f.title).toBe("Edit transaction: Grocer");
+		expect(f.facts).toEqual([]);
+		expect(f.banner).toEqual({
+			icon: "unlock",
+			lead: "Unlocked.",
+			text: "The bank confirmed this line, then the admin unlocked it. It is still the bank's line, so its amount and day stay, and the next bank check locks it again. Lock it again below puts the lock back now.",
+		});
+		expect(form("locked", unlockedOf("locked", asMorticia)).banner?.text).not.toContain("below");
+	});
+
+	it("opens the note, envelope, status and Private, and keeps the amount and the day", () => {
+		expect([f.note.editable, f.envelope.editable, f.status.editable, f.private !== undefined]).toEqual([
+			true,
+			true,
+			true,
+			true,
+		]);
+		expect([f.amount.editable, f.day.editable]).toEqual([false, false]);
+		expect(f.amount.hint).toBe(UNLOCKED_AMOUNT_HINT);
+		expect(f.day.hint).toBe(UNLOCKED_DAY_HINT);
+		expect(f.status.hint).toBe(UNLOCKED_STATUS_HINT);
+	});
+
+	it("keeps a typed line's amount too, and has no Remove (it is Posted)", () => {
+		const typedLine = form("typed-locked", unlockedOf("typed-locked"));
+		expect(typedLine.amount.editable).toBe(false);
+		expect(typedLine.remove.available).toBe(false);
+	});
+});
+
+describe("saving an unlocked line", () => {
+	const snap = unlockedOf("locked");
+	const request = (extra: Partial<LedgerEditRequest> = {}): LedgerEditRequest => edit("locked", { ...extra });
+
+	it("saves a new note and envelope, keeps it unlocked, and says when it locks again", () => {
+		const plan = saved(
+			ledgerEditCheck(snap, request({ note: "Grocer - party", envelopeId: "groceries" }), now),
+		);
+		expect(plan.write).toMatchObject({
+			entryId: "locked",
+			note: "Grocer - party",
+			amountCents: -11_240,
+			date: "2026-12-01",
+			status: "posted",
+			confirmed: false,
+			unlocked: true,
+			parts: [{ envelopeId: "groceries", cents: 11_240 }],
+		});
+		expect(plan.confirmation).toBe(
+			"Saved. Grocer - party, -$112.40, Posted. It stays unlocked until the next bank check, or until it is locked again.",
+		);
+	});
+
+	it("ignores an amount typed over the bank's", () => {
+		const plan = saved(ledgerEditCheck(snap, request({ amountText: "1.00" }), now));
+		expect(plan.write.amountCents).toBe(-11_240);
+	});
+
+	it("refuses another day on the day field, in words", () => {
+		const problems = fields(ledgerEditCheck(snap, request({ date: "2026-12-02" }), now));
+		expect(problems.firstField).toBe("day");
+		expect(problems.problems).toEqual([{ field: "day", message: UNLOCKED_DAY_REFUSED }]);
+	});
+
+	it("setting the status to Charged ends the unlock: it is a typed Charged line, with no mark", () => {
+		const plan = saved(ledgerEditCheck(snap, request({ status: "charged" }), now));
+		expect(plan.write).toMatchObject({ status: "charged", confirmed: false, unlocked: false });
+		const after = applyLedgerWrite(ledgerEntryState(snap, "locked") ?? fail(), plan.write);
+		expect(after.facts.unlocked).toBeUndefined();
+	});
+
+	it("a Private tick keeps it unlocked", () => {
+		const plan = saved(ledgerEditCheck(snap, request({ private: true }), now));
+		expect(plan.write.unlocked).toBe(true);
+		expect(plan.write.privateBy).toBe("gomez");
+	});
+
+	it("the Private check on an unlocked line keeps the lock state as it is", () => {
+		const plan = saved(ledgerPrivateCheck(snap, { entryId: "locked", private: true }));
+		expect(plan.write).toMatchObject({ confirmed: false, unlocked: true });
+	});
+
+	it("a drag can't move it (nothing to pick up) and a keyed move is refused with the day's reason", () => {
+		const moved = ledgerEditCheck(snap, request({ date: "2026-12-03" }), now);
+		expect(moved.ok).toBe(false);
+	});
+});
+
+const fail = (): never => {
+	throw new Error("no state");
+};
+
+describe("ledgerUnlockCheck", () => {
+	it("plans the unlock of a locked line: only the lock changes", () => {
+		const plan = lockOk(ledgerUnlockCheck(snapshot, "locked"));
+		expect(plan.kind).toBe("unlock");
+		expect(plan.write).toEqual({
+			entryId: "locked",
+			date: "2026-12-01",
+			amountCents: -11_240,
+			note: "Grocer",
+			status: "posted",
+			parts: [],
+			confirmed: false,
+			unlocked: true,
+			neededNote: false,
+		});
+		expect(plan.confirmation).toBe(
+			"Unlocked. Grocer, -$112.40 is open to edit. Its amount and day stay the bank's, and the next bank check locks it again.",
+		);
+	});
+
+	it("keeps Private, the envelope and what needed a note", () => {
+		const own: LedgerSnapshot = withFacts("filled", { privateBy: "gomez" });
+		const plan = lockOk(ledgerUnlockCheck(own, "filled"));
+		expect(plan.write).toMatchObject({ neededNote: true, privateBy: "gomez", note: "Venmo - dinner" });
+		const labelled = lockOk(ledgerUnlockCheck(snapshot, "labelled"));
+		expect(labelled.write.parts).toEqual([{ envelopeId: "groceries", cents: 700 }]);
+	});
+
+	it("is for the admin only, and names the admin to anyone else", () => {
+		expect(lockMessage(ledgerUnlockCheck(asMorticia, "locked"))).toBe(onlyAdminWords("Gomez"));
+		expect(onlyAdminWords("Gomez")).toBe("Only Gomez can do that.");
+	});
+
+	it("refuses a line that isn't locked, one that is unlocked already, and one that isn't there", () => {
+		expect(lockMessage(ledgerUnlockCheck(snapshot, "hand"))).toBe(NOT_LOCKED);
+		expect(lockMessage(ledgerUnlockCheck(snapshot, "charged"))).toBe(NOT_LOCKED);
+		expect(lockMessage(ledgerUnlockCheck(unlockedOf("locked"), "locked"))).toBe(ALREADY_UNLOCKED);
+		expect(lockMessage(ledgerUnlockCheck(snapshot, "nope"))).toBe(NOT_THERE);
+	});
+
+	it("refuses someone else's Private line, in the words everything else uses", () => {
+		expect(lockMessage(ledgerUnlockCheck(snapshot, "hidden"))).toBe(
+			"That one is Private. Only Morticia can change it.",
+		);
+	});
+});
+
+describe("ledgerRelockCheck", () => {
+	const unlockedSnap = unlockedOf("locked");
+
+	it("plans the lock again of an unlocked line: confirmed, no mark, nothing else changed", () => {
+		const plan = lockOk(ledgerRelockCheck(unlockedSnap, "locked"));
+		expect(plan.kind).toBe("relock");
+		expect(plan.write).toMatchObject({
+			entryId: "locked",
+			amountCents: -11_240,
+			date: "2026-12-01",
+			status: "posted",
+			confirmed: true,
+			unlocked: false,
+		});
+		expect(plan.confirmation).toBe("Locked again. Grocer, -$112.40 is the bank's and fixed once more.");
+		const after = applyLedgerWrite(ledgerEntryState(unlockedSnap, "locked") ?? fail(), plan.write);
+		expect(after.facts.confirmed).toBe(true);
+		expect(after.facts.unlocked).toBeUndefined();
+	});
+
+	it("is for the admin only", () => {
+		expect(lockMessage(ledgerRelockCheck(unlockedOf("locked", asMorticia), "locked"))).toBe(
+			onlyAdminWords("Gomez"),
+		);
+	});
+
+	it("refuses a line that was never unlocked: only the bank confirms a line", () => {
+		expect(lockMessage(ledgerRelockCheck(snapshot, "locked"))).toBe(NOT_UNLOCKED);
+		expect(lockMessage(ledgerRelockCheck(snapshot, "hand"))).toBe(NOT_UNLOCKED);
+		expect(lockMessage(ledgerRelockCheck(snapshot, "nope"))).toBe(NOT_THERE);
+	});
+
+	it("refuses a line the admin unlocked and then moved off Posted", () => {
+		const moved: LedgerSnapshot = {
+			...unlockedSnap,
+			ledger: {
+				...unlockedSnap.ledger,
+				entries: unlockedSnap.ledger.entries.map((e) =>
+					e.id === "locked" ? { ...e, status: "charged" as const } : e,
+				),
+			},
+		};
+		expect(lockMessage(ledgerRelockCheck(moved, "locked"))).toBe(NOT_UNLOCKED);
+	});
+});
+
+describe("unlocking changes how the line reads", () => {
+	it("the lock mark goes and the line reads Unlocked, not Awaiting the bank", () => {
+		const view = ledgerView(unlockedOf("locked"), now, d("2026-12-01"));
+		const all = view.columns.flatMap((day) => day.entries);
+		const found = all.find((e) => e.id === "locked");
+		expect(found).toMatchObject({ lock: false, unlocked: true, awaitingBank: false });
+		const hand = all.find((e) => e.id === "hand");
+		expect(hand).toMatchObject({ unlocked: false, awaitingBank: true });
 	});
 });

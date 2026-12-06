@@ -112,8 +112,9 @@ describe("the refusals the plan names, one by one", () => {
 		expect((await member("DELETE", "/api/simplefin")).status).toBe(403);
 	});
 
-	test("unlocking an entry or a day", async () => {
+	test("unlocking an entry or a day, and locking an entry again", async () => {
 		expect((await member("POST", "/api/entries/entry-001/unlock")).status).toBe(403);
+		expect((await member("POST", "/api/entries/entry-001/relock")).status).toBe(403);
 		expect((await member("POST", "/api/days/2026-12-01/unlock")).status).toBe(403);
 	});
 

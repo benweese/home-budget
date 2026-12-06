@@ -40,7 +40,13 @@ import { RECONCILE_ACTIONS, RECONCILE_ITEM_KINDS, type ReconcileAction } from ".
 import type { ReconcilePageEntry, ReconcileSnapshot } from "./reconcile-page.ts";
 import type { LedgerEntryFacts, LedgerSnapshot } from "./ledger.ts";
 import type { LedgerAddPlan, LedgerAddResult, LedgerNewEntry } from "./ledger-add.ts";
-import type { LedgerEditPlan, LedgerEditResult, LedgerEntryWrite, LedgerRemovePlan } from "./ledger-edit.ts";
+import type {
+	LedgerEditPlan,
+	LedgerEditResult,
+	LedgerEntryWrite,
+	LedgerLockPlan,
+	LedgerRemovePlan,
+} from "./ledger-edit.ts";
 import type { AddedFact } from "./recently-added.ts";
 import type { Schedule } from "./schedule.ts";
 import { UNDO_REFUSALS, type UndoResult } from "./undo.ts";
@@ -306,6 +312,7 @@ const ledgerEntryFacts: z.ZodType<LedgerEntryFacts> = z.object({
 	createdBy: opt(id),
 	privateBy: opt(id),
 	neededNote: opt(z.boolean()),
+	unlocked: opt(z.boolean()),
 	movement: opt(z.boolean()),
 	postedOn: opt(isoDateSchema),
 });
@@ -719,6 +726,7 @@ const ledgerEntryWrite: z.ZodType<LedgerEntryWrite> = z.object({
 	status: entryStatus,
 	parts: z.array(envelopePart),
 	confirmed: z.boolean(),
+	unlocked: z.boolean(),
 	privateBy: opt(id),
 	neededNote: z.boolean(),
 });
@@ -755,6 +763,21 @@ export type LedgerRemoveAnswer =
 
 export const ledgerRemoveAnswerSchema: z.ZodType<LedgerRemoveAnswer> = z.union([
 	z.object({ ok: z.literal(true), plan: ledgerRemovePlan, undoId: id }),
+	z.object({ ok: z.literal(false), message: text }),
+]);
+
+const ledgerLockPlan: z.ZodType<LedgerLockPlan> = z.object({
+	kind: z.enum(["unlock", "relock"]),
+	write: ledgerEntryWrite,
+	confirmation: text,
+});
+
+/** What an unlock or a lock again answers: the plan written, or why not in words (MR-140). */
+export type LedgerLockAnswer =
+	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
+
+export const ledgerLockAnswerSchema: z.ZodType<LedgerLockAnswer> = z.union([
+	z.object({ ok: z.literal(true), plan: ledgerLockPlan }),
 	z.object({ ok: z.literal(false), message: text }),
 ]);
 

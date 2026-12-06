@@ -10,7 +10,9 @@ import {
 	parseIsoDate,
 	recordBalanceOnDay,
 	setBankAmount,
-	unlock,
+	isUnlocked,
+	relockEntry,
+	unlockEntry,
 	type Entry,
 	type EntryChange,
 	type EntryStatus,
@@ -176,9 +178,60 @@ describe("locks", () => {
 	});
 
 	it("unlocks, then relocks when reconcile matches again", () => {
-		const open = unlock(locked);
+		const open = ok(unlockEntry(locked));
 		expect(isLocked(open)).toBe(false);
 		expect(isLocked(ok(confirmByReconcile(open)))).toBe(true);
+	});
+});
+
+describe("unlock and lock again (MR-140)", () => {
+	const unlockedEntry = ok(unlockEntry(locked));
+
+	it("unlocks only a locked entry, keeping everything but the confirmation", () => {
+		expect(unlockedEntry).toEqual({ ...locked, confirmed: false, unlocked: true });
+		expect(isUnlocked(unlockedEntry)).toBe(true);
+		expect(isLocked(unlockedEntry)).toBe(false);
+		expect(unlockEntry(entry({ status: "posted" }))).toEqual({
+			ok: false,
+			reason: "Only a locked entry can be unlocked",
+		});
+		expect(unlockEntry(entry()).ok).toBe(false);
+		expect(unlockEntry(unlockedEntry).ok).toBe(false);
+	});
+
+	it("is unlocked only while Posted and unconfirmed", () => {
+		expect(isUnlocked(locked)).toBe(false);
+		expect(isUnlocked(entry({ status: "posted" }))).toBe(false);
+		expect(isUnlocked({ ...unlockedEntry, status: "charged" })).toBe(false);
+		expect(isUnlocked({ ...unlockedEntry, confirmed: true })).toBe(false);
+	});
+
+	it("locks again with the mark gone, and only an unlocked entry", () => {
+		const again = ok(relockEntry(unlockedEntry));
+		expect(again).toEqual(locked);
+		expect(isLocked(again)).toBe(true);
+		expect(again.unlocked).toBeUndefined();
+		expect(relockEntry(locked)).toEqual({ ok: false, reason: "Only an unlocked entry can be locked again" });
+		expect(relockEntry(entry({ status: "posted" })).ok).toBe(false);
+	});
+
+	it("is ended by a status move by hand, by the bank's amount and by reconcile's confirmation", () => {
+		expect(ok(changeStatus(unlockedEntry, "charged", "hand")).unlocked).toBeUndefined();
+		expect(ok(setBankAmount(unlockedEntry, -5_000)).unlocked).toBeUndefined();
+		expect(ok(setBankAmount(unlockedEntry, -5_000)).previousAmountCents).toBe(-4_250);
+		// The same amount changes nothing, so the entry stays unlocked until it is confirmed.
+		expect(ok(setBankAmount(unlockedEntry, -4_250))).toEqual(unlockedEntry);
+		expect(ok(confirmByReconcile(unlockedEntry)).unlocked).toBeUndefined();
+		// A change back to the typed amount (the mark clears) ends the unlock too.
+		const changed = ok(setBankAmount(unlockedEntry, -5_000));
+		expect(ok(setBankAmount(changed, -4_250)).unlocked).toBeUndefined();
+	});
+
+	it("keeps the bank's refusals for an unlocked entry as for any Posted one", () => {
+		expect(changeStatus(unlockedEntry, "pending", "bank")).toEqual({
+			ok: false,
+			reason: "posted → pending happens only by hand",
+		});
 	});
 });
 

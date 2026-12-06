@@ -26,6 +26,13 @@ export interface Entry {
 	/** Reconcile matched this Posted entry to the bank. Cleared when an admin unlocks it. */
 	readonly confirmed: boolean;
 	/**
+	 * An admin unlocked this bank-matched Posted entry (MR-140): it is open to edit but still the bank's line, so the bank's
+	 * amount and day stay, and the next reconcile that matches it locks it again without moving it. Only ever true while the
+	 * entry is Posted and not confirmed; any move of its status away from Posted, the bank's amount changing it, and a lock
+	 * all clear it. Absent (never `false`) on every other entry.
+	 */
+	readonly unlocked?: true;
+	/**
 	 * The day the bank posted it, kept when reconcile brings in or posts an entry. An entry can sit on another day than the
 	 * one the bank posted it (a weekend spread, an older record, a line moved by hand), so this is how the app says when the
 	 * bank actually posted it. None for an entry the bank hasn't posted or that was written before this was kept. Only
@@ -62,6 +69,18 @@ export function isLocked(entry: Entry): boolean {
 	return entry.status === "posted" && entry.confirmed;
 }
 
+/** True while an admin has unlocked a bank-matched Posted entry and it has not been locked again (MR-140). */
+export function isUnlocked(entry: Entry): boolean {
+	return entry.unlocked === true && entry.status === "posted" && !entry.confirmed;
+}
+
+/** The entry without its `unlocked` mark: what every change that ends the unlocked state returns. */
+function withoutUnlocked(entry: Entry): Entry {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
+	const { unlocked, ...rest } = entry;
+	return rest;
+}
+
 /**
  * The moves the bank makes (through reconcile): it matches a Planned or Charged entry to a bank item (Pending, or Posted),
  * moves a Pending one to Posted when the item posts, and moves a Pending one back to Charged when the item vanishes.
@@ -85,7 +104,8 @@ const BANK_MOVES: readonly (readonly [EntryStatus, EntryStatus])[] = [
 export function changeStatus(entry: Entry, to: EntryStatus, by: StatusChangeBy): EntryChange {
 	if (isLocked(entry)) return { ok: false, reason: "The entry is locked" };
 	if (entry.status === to) return { ok: false, reason: `An entry can't go from ${entry.status} to ${to}` };
-	if (by === "hand") return { ok: true, entry: { ...entry, status: to, confirmed: false } };
+	// A move by hand ends an unlock: the entry is no longer a Posted bank-matched one.
+	if (by === "hand") return { ok: true, entry: { ...withoutUnlocked(entry), status: to, confirmed: false } };
 	if (!BANK_MOVES.some(([from, next]) => from === entry.status && next === to)) {
 		return { ok: false, reason: `${entry.status} → ${to} happens only by hand` };
 	}
@@ -105,13 +125,13 @@ export function setBankAmount(entry: Entry, bankCents: number): EntryChange {
 	if (bankCents === entry.previousAmountCents) {
 		// Drop the mark, keep every other field.
 		// eslint-disable-next-line @typescript-eslint/no-unused-vars -- removed on purpose
-		const { previousAmountCents, ...rest } = entry;
+		const { previousAmountCents, ...rest } = withoutUnlocked(entry);
 		return { ok: true, entry: { ...rest, amountCents: bankCents } };
 	}
 	return {
 		ok: true,
 		entry: {
-			...entry,
+			...withoutUnlocked(entry),
 			amountCents: bankCents,
 			previousAmountCents: entry.previousAmountCents ?? entry.amountCents,
 		},
@@ -126,12 +146,23 @@ export function isAmountChanged(entry: Entry): boolean {
 /** Reconcile matched a Posted entry to the bank, which locks it. Only Posted entries can be confirmed. */
 export function confirmByReconcile(entry: Entry): EntryChange {
 	if (entry.status !== "posted") return { ok: false, reason: "Only a Posted entry can be confirmed" };
-	return { ok: true, entry: { ...entry, confirmed: true } };
+	return { ok: true, entry: { ...withoutUnlocked(entry), confirmed: true } };
 }
 
-/** An admin unlocks an entry: it can be edited again, and relocks the next time reconcile matches it. */
-export function unlock(entry: Entry): Entry {
-	return { ...entry, confirmed: false };
+/**
+ * An admin unlocks a locked entry (MR-140): the confirmation goes and the entry is marked unlocked, so it is open to edit but
+ * still the bank's line (its day and amount stay, reconcile finds it again and locks it again without moving it). Only a locked
+ * entry can be unlocked. Who may is the Worker's check (admin only), not core's.
+ */
+export function unlockEntry(entry: Entry): EntryChange {
+	if (!isLocked(entry)) return { ok: false, reason: "Only a locked entry can be unlocked" };
+	return { ok: true, entry: { ...entry, confirmed: false, unlocked: true } };
+}
+
+/** An admin locks an unlocked entry again (MR-140), without waiting for the next bank pull. Only an unlocked entry can be. */
+export function relockEntry(entry: Entry): EntryChange {
+	if (!isUnlocked(entry)) return { ok: false, reason: "Only an unlocked entry can be locked again" };
+	return confirmByReconcile(entry);
 }
 
 /**

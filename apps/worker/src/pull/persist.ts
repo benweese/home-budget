@@ -220,6 +220,9 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 						previousAmountCents: after.previousAmountCents,
 						status: after.status,
 						confirmed: after.confirmed,
+						// Whatever the bank did to an entry an admin had unlocked (locked it again, took its amount, moved its
+						// status), the unlock is over (MR-140).
+						unlocked: false,
 						postedOn: after.postedOn,
 						// A tip's expected final only lives on a Pending entry.
 						expectedFinalCents: after.status === "pending" ? (before.expectedFinalCents ?? null) : null,

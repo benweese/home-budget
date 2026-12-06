@@ -90,6 +90,8 @@ export interface ReconcileEntryFacts {
 	readonly status: EntryStatus;
 	readonly source: EntrySource;
 	readonly confirmed: boolean;
+	/** The admin unlocked it (MR-140). True or absent. */
+	readonly unlocked?: boolean;
 	/** When it was added (ISO moment): a run that came before it can't have missed it. */
 	readonly createdAt: string;
 }
@@ -164,7 +166,7 @@ const rolls = (e: ReconcileEntryFacts): boolean => e.status !== "posted";
  *   isn't listed.
  * - **Drop this?:** the state says its bank item vanished at least {@link DROP_ASK_DAYS} days ago and the entry is
  *   still not Posted.
- * - **Not at bank:** typed, Posted, never confirmed, dated inside the last live run's window and older than the
+ * - **Not at bank:** typed, Posted, never confirmed (and not one the admin unlocked: it was), dated inside the last live run's window and older than the
  *   matching tolerance (so it had every chance to pair), and added before that run started.
  */
 export function reconcileLists(input: ReconcileListsInput): ReconcileLists {
@@ -211,7 +213,9 @@ export function reconcileLists(input: ReconcileListsInput): ReconcileLists {
 		const latest = addDays(lastLiveRun.windowTo, -RECONCILE_TOLERANCE_DAYS);
 		for (const e of [...entries].sort(oldestFirst)) {
 			const inWindow = e.date >= lastLiveRun.windowFrom && e.date <= latest;
-			if (e.status !== "posted" || e.confirmed || e.source !== "typed" || !inWindow) continue;
+			// An entry the admin unlocked (MR-140) was matched to the bank before: it is waiting to be locked again, not missing.
+			if (e.status !== "posted" || e.confirmed || e.unlocked === true || e.source !== "typed" || !inWindow)
+				continue;
 			if (Date.parse(e.createdAt) >= Date.parse(lastLiveRun.startedAt)) continue;
 			notAtBank.push({
 				id: reconcileItemId("not-at-bank", e.id),

@@ -31,6 +31,11 @@ export interface LedgerEntryFacts {
 	readonly source: EntrySource;
 	/** Reconcile matched this Posted entry to the bank. With Posted, it locks. */
 	readonly confirmed: boolean;
+	/**
+	 * An admin unlocked this bank-matched Posted entry (MR-140): open to edit, not confirmed, still the bank's line. True or
+	 * absent. Only meaningful with Posted and not confirmed.
+	 */
+	readonly unlocked?: boolean;
 	/** The amount (signed cents) before reconcile set the bank's: "Amount changed". */
 	readonly previousAmountCents?: number;
 	/** Who the entry belongs to: a person id from the snapshot's people. None = the household. */
