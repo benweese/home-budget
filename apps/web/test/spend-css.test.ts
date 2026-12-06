@@ -35,16 +35,23 @@ describe("Partner's page layout", () => {
 		expect(css).not.toContain("min-width: 56rem");
 	});
 
-	it("from 60rem the form side and the side column are 3fr / 2fr", () => {
+	it("from 60rem the page is two equal columns, stopped at 90rem", () => {
 		const wide = media("(min-width: 60rem)");
-		expect(wide).toMatch(/\.spend\s*\{[^}]*grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\)/);
+		const page = [...wide.matchAll(/\.spend\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
+		expect(page).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)");
+		expect(page).toContain("max-width: 90rem");
 	});
 
-	it("from 60rem the top row is Next payday (1fr) and the Envelopes card (2fr), each as tall as its words", () => {
+	it("from 60rem the top row is two full-width cards, one under the other (a slim payday strip, then the envelopes)", () => {
 		const wide = media("(min-width: 60rem)");
 		const top = [...wide.matchAll(/\.spend-top\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
-		expect(top).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)");
-		expect(top).toContain("align-items: start");
+		expect(top).toContain("grid-template-columns: minmax(0, 1fr)");
+		expect(top).not.toContain("subgrid");
+	});
+
+	it("from 60rem the form cards fill their column (the 40rem stop is lifted)", () => {
+		const wide = media("(min-width: 60rem)");
+		expect(wide).toMatch(/\.spend \.card--form\s*\{[^}]*max-width: none/);
 	});
 
 	it("never reorders the page for sighted layout (no order, no row or column placement on the cards)", () => {
