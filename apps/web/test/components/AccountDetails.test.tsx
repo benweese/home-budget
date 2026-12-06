@@ -189,10 +189,10 @@ test("Remove my phone is two steps: focus goes to No, keep it; No puts it back o
 	await button("Remove my phone").click();
 	const group = page.getByRole("group", { name: W.phoneRemoveGroup });
 	await expect.element(group).toBeVisible();
-	await expect.poll(() => (document.activeElement as HTMLElement).textContent).toBe(W.noKeep);
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.noKeep);
 	await button(W.noKeep).click();
 	await expect.element(page.getByText("Ends in 4567")).toBeVisible();
-	await expect.poll(() => (document.activeElement as HTMLElement).textContent).toBe(W.phoneRemove);
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.phoneRemove);
 	await button("Remove my phone").click();
 	await button(W.yesRemove).click();
 	await expect.element(page.getByText("No phone number saved.")).toBeVisible();
@@ -229,18 +229,15 @@ test("Remove card is two steps with a name that says which card; Yes removes it,
 	const { root, source } = await open();
 	await button("Remove card ending 1031").click();
 	await expect.element(page.getByRole("group", { name: "Remove card ending 1031?" })).toBeVisible();
-	await expect.poll(() => (document.activeElement as HTMLElement).textContent).toBe(W.noKeep);
+	await expect.poll(() => document.activeElement?.textContent).toBe(W.noKeep);
 	await button(W.noKeep).click();
-	await expect.poll(() => (document.activeElement as HTMLElement).textContent).toBe("Remove");
+	await expect.poll(() => document.activeElement?.textContent).toBe("Remove");
 	await button("Remove card ending 1031").click();
 	await button(W.yesRemove).click();
 	await expect.element(page.getByText("No cards yet.")).toBeVisible();
 	await expect.poll(() => statusBox(root, "card").textContent).toContain("Removed the card ending 1031.");
 	expect(document.activeElement).toBe(statusBox(root, "card"));
-	expect(
-		(source as ReturnType<typeof createMockDataSource>).accountCards().find((c) => c.last4 === "1031")
-			?.archived,
-	).toBe(true);
+	expect(source.accountCards().find((c) => c.last4 === "1031")?.archived).toBe(true);
 });
 
 test("a call that fails says nothing changed in the section's status box and keeps what was typed", async () => {
@@ -307,8 +304,8 @@ test("no animation or transition runs in the sections", async () => {
 	const { root } = await open();
 	for (const el of root.querySelectorAll(".acct-details *")) {
 		const style = getComputedStyle(el);
-		expect(style.animationName, el.className.toString()).toBe("none");
-		expect(parseFloat(style.transitionDuration || "0"), el.className.toString()).toBe(0);
+		expect(style.animationName, el.className).toBe("none");
+		expect(parseFloat(style.transitionDuration || "0"), el.className).toBe(0);
 	}
 });
 

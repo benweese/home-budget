@@ -127,7 +127,10 @@ export interface AvatarChoice {
 /** Every built-in avatar by its written name, then Initials. */
 export function avatarChoices(): readonly AvatarChoice[] {
 	return [
-		...AVATAR_KEYS.map((key): AvatarChoice => ({ value: key, label: AVATAR_NAMES[key], key })),
+		...AVATAR_KEYS.map(
+			// eslint-disable-next-line security/detect-object-injection -- the key is one of AVATAR_KEYS
+			(key): AvatarChoice => ({ value: key, label: AVATAR_NAMES[key], key }),
+		),
 		{ value: AVATAR_INITIALS, label: "Initials", key: null },
 	];
 }

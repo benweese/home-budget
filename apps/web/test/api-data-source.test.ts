@@ -1150,7 +1150,7 @@ describe("the Account page's calls", () => {
 			const source = await fakeServer(() => json(odd)).open();
 			const error: unknown = await source.accountProfile().catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(DataSourceError);
-			expect(String((error as Error).message)).not.toContain("whole number");
+			expect(error instanceof Error ? error.message : "").not.toContain("whole number");
 		}
 	});
 
@@ -1210,10 +1210,10 @@ describe("the Account page's calls", () => {
 		).open();
 		const error: unknown = await broken.addAccountCard("1031", "press-card-0002").catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(DataSourceError);
-		expect((error as DataSourceError).status).toBe(500);
+		expect(error instanceof DataSourceError ? error.status : undefined).toBe(500);
 		const offline = await fakeServer(() => Promise.reject(new TypeError("offline"))).open();
 		const lost: unknown = await offline.accountProfile().catch((e: unknown) => e);
 		expect(lost).toBeInstanceOf(DataSourceError);
-		expect((lost as DataSourceError).status).toBeUndefined();
+		expect(lost instanceof DataSourceError ? lost.status : 0).toBeUndefined();
 	});
 });

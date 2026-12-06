@@ -81,7 +81,7 @@ export function createAccountController(
 	const confirming = signal<Confirming | undefined>(undefined);
 	/** The card whose removal is on its way. */
 	const removingCard = signal<string | undefined>(undefined);
-	const notices = signal<Readonly<Partial<Record<AccountField, Notice>>>>({});
+	const notices = signal<Readonly<Partial<Record<AccountField, Notice | undefined>>>>({});
 	const focusTarget = signal<FocusTarget>({ id: "status:name", seq: 0 });
 	/** The request id of each card add that hasn't been answered yet: a retry of the very same press reuses it, so it writes once. */
 	const requestIds = new Map<string, string>();
@@ -94,10 +94,7 @@ export function createAccountController(
 		return state.kind === "ready" ? state.profile : undefined;
 	};
 	const say = (section: AccountField, notice: Notice | undefined): void => {
-		const next = { ...notices.value };
-		if (notice === undefined) delete next[section];
-		else next[section] = notice;
-		notices.value = next;
+		notices.value = { ...notices.value, [section]: notice };
 	};
 	const clearError = (field: AccountField): void => {
 		if (errors.value[field] !== undefined) {

@@ -39,18 +39,18 @@ export interface MockCardRow {
 }
 
 export interface MockAccount {
-	accountProfile(): Promise<AccountProfile>;
-	saveAccountProfile(change: AccountChangeBody): Promise<AccountResult>;
-	addAccountCard(last4: string, requestId: string): Promise<AccountResult>;
-	removeAccountCard(id: string): Promise<AccountResult>;
+	accountProfile: () => Promise<AccountProfile>;
+	saveAccountProfile: (change: AccountChangeBody) => Promise<AccountResult>;
+	addAccountCard: (last4: string, requestId: string) => Promise<AccountResult>;
+	removeAccountCard: (id: string) => Promise<AccountResult>;
 	/** Everyone, as the session shows them now (a saved name or picture is in it). */
-	accountPeople(): readonly MockAccountPerson[];
+	accountPeople: () => readonly MockAccountPerson[];
 	/** The signed-in person's phone as stored, whole: for tests only; no answer carries it. */
-	storedPhone(): string | null;
+	storedPhone: () => string | null;
 	/** What the Worker would write in the audit log for each change, in order: fixed words, never the value. */
-	accountAudit(): readonly string[];
+	accountAudit: () => readonly string[];
 	/** Every card row, removed ones too, for tests to look at. */
-	accountCards(): readonly MockCardRow[];
+	accountCards: () => readonly MockCardRow[];
 }
 
 export function createMockAccount(

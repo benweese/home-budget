@@ -1004,7 +1004,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 
 			it("keeps the phone write-only: the answers carry its last four digits and never the number", async () => {
 				const source = await world.open("morticia");
-				const set = await source.saveAccountProfile({ field: "phone", phone: `(555) 010-${"4567"}` });
+				const set = await source.saveAccountProfile({ field: "phone", phone: "(555) 010-" + "4567" });
 				expect(set).toMatchObject({ kind: "saved", profile: { phoneEnd: "4567" } });
 				expect(JSON.stringify(set)).not.toContain(phone("4567"));
 				expect(JSON.stringify(await source.accountProfile())).not.toContain("555");

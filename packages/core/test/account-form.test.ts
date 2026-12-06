@@ -68,6 +68,9 @@ describe("accountNameCheck", () => {
 		}
 		expect(accountNameCheck("Gomezz", taken).ok).toBe(true);
 	});
+	it("compares against another person's name with its spaces trimmed too", () => {
+		expect(accountNameCheck("Gomez", [" Gomez "]).ok).toBe(false);
+	});
 });
 
 describe("accountPhoneCheck", () => {
@@ -94,6 +97,7 @@ describe("accountPhoneCheck", () => {
 			ok: false,
 			error: "That isn't a phone number: use 10 to 15 digits, with an optional + at the start.",
 		});
+		expect(accountPhoneCheck(`${PHONE} EXT 2`).ok).toBe(false);
 		expect(accountPhoneCheck("")).toEqual({ ok: false, error: "Type a new phone number." });
 		expect(accountPhoneCheck("   ")).toEqual({ ok: false, error: "Type a new phone number." });
 	});
@@ -112,6 +116,7 @@ describe("phoneEndOf", () => {
 		expect(phoneEndOf(null)).toBeNull();
 		expect(phoneEndOf("")).toBeNull();
 		expect(phoneEndOf("123")).toBeNull();
+		expect(phoneEndOf("+123")).toBeNull();
 		expect(phoneEndOf("1234")).toBe("1234");
 	});
 });

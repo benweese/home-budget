@@ -33,6 +33,11 @@ const removeCard = (as: Who, id: string) =>
 const result = async (res: Response) => accountResultSchema.parse(await res.json());
 const row = async (id: string) =>
 	await env.DB.prepare("SELECT name, tag, avatar, phone FROM people WHERE id = ?").bind(id).first();
+/** The parsed `after` of an audit line, as plain keys. */
+const afterOf = (line: Record<string, unknown>): Record<string, unknown> => {
+	const parsed: unknown = JSON.parse(String(line["after"]));
+	return typeof parsed === "object" && parsed !== null ? Object.fromEntries(Object.entries(parsed)) : {};
+};
 const auditLines = async (table: string, recordId: string) =>
 	(
 		await env.DB.prepare(
@@ -81,9 +86,11 @@ describe("PUT /api/account: the name", () => {
 		const res = await put("morticia", { field: "name", name: "  Morticia Addams  " });
 		expect(await result(res)).toMatchObject({ kind: "saved", profile: { name: "Morticia Addams" } });
 		expect(await row("morticia")).toMatchObject({ name: "Morticia Addams", tag: "morticia" });
-		const people = (await (await call("/api/people", { as: "gomez" })).json()) as {
+		const people = await (
+			await call("/api/people", { as: "gomez" })
+		).json<{
 			people: { id: string; name: string }[];
-		};
+		}>();
 		expect(people.people.find((p) => p.id === "morticia")?.name).toBe("Morticia Addams");
 		expect((await get("morticia")).name).toBe("Morticia Addams");
 	});
@@ -232,8 +239,7 @@ describe("the audit lines say what happened, never the value", () => {
 		await put("morticia", { field: "name", name: "Morticia" });
 		await put("morticia", { field: "avatar", avatar: "badge-2" });
 		const lines = await auditLines("people", "morticia");
-		const whats = lines.map((l) => JSON.parse(String(l["after"])) as { what: string });
-		expect(whats.map((w) => w.what)).toEqual(
+		expect(lines.map((l) => afterOf(l)["what"])).toEqual(
 			expect.arrayContaining([
 				ACCOUNT_AUDIT_NOTES.name,
 				ACCOUNT_AUDIT_NOTES.avatar,
@@ -242,7 +248,7 @@ describe("the audit lines say what happened, never the value", () => {
 			]),
 		);
 		for (const line of lines) {
-			expect(Object.keys(JSON.parse(String(line["after"])) as object)).toEqual(["what"]);
+			expect(Object.keys(afterOf(line))).toEqual(["what"]);
 			expect(line["before"] ?? null).toBeNull();
 			const text = JSON.stringify(line);
 			for (const value of ["Addams", OTHER_PHONE, "8899", "badge-"]) expect(text).not.toContain(value);
@@ -330,9 +336,11 @@ describe("cards: your own, in the Cards table", () => {
 		expect(stored?.["last4"]).toBe(NEW_CARD);
 		expect(stored?.["archived_at"]).not.toBeNull();
 		expect((await get("morticia")).cards.map((c) => c.last4)).toEqual(["1031"]);
-		const cards = (await (await call("/api/cards", { as: "gomez" })).json()) as {
+		const cards = await (
+			await call("/api/cards", { as: "gomez" })
+		).json<{
 			cards: { last4: string }[];
-		};
+		}>();
 		expect(cards.cards.map((c) => c.last4)).not.toContain(NEW_CARD);
 		const lines = await auditLines("cards", id);
 		expect(lines.map((l) => l["action"])).toEqual(["create", "archive"]);

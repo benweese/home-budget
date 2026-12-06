@@ -31,7 +31,7 @@ export interface AccountUi {
 	readonly confirming: Confirming | undefined;
 	/** The card whose removal is on its way. */
 	readonly removingCard: string | undefined;
-	readonly notices: Readonly<Partial<Record<AccountField, Notice>>>;
+	readonly notices: Readonly<Partial<Record<AccountField, Notice | undefined>>>;
 	readonly onField: (field: keyof AccountForm, value: string) => void;
 	readonly onSaveName: () => void;
 	readonly onSaveAvatar: () => void;
