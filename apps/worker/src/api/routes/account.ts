@@ -11,6 +11,7 @@ import {
 	accountCardCheck,
 	accountNameCheck,
 	accountPhoneCheck,
+	CARD_WORDS,
 	phoneEndOf,
 	type AccountProfile,
 } from "@home-budget/core";
@@ -27,7 +28,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
-import { loadAccount } from "../account-data.ts";
+import { inUse, loadAccount } from "../account-data.ts";
 import { cardIdFor, persistCardRemove, persistNewCard, persistPersonChange } from "../account-writes.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -93,55 +94,69 @@ export const accountRoutes = new Hono<AppEnv>()
 		const clock = c.get("clock");
 		const body = c.req.valid("json");
 		const id = cardIdFor(body.requestId);
+		const typed = body.last4.trim();
 
 		const answerFor = async (): Promise<AccountResult> => {
 			const state = await loadAccount(db, viewer.id, clock.today);
 			if (state === undefined) throw noPerson();
 			return { kind: "saved", profile: state.profile };
 		};
-		const existing = await db.select().from(t.cards).where(eq(t.cards.id, id)).get();
-		if (existing !== undefined) {
-			// This press was already answered. Someone else using its id is a clash, never an answer.
-			if (existing.owner !== viewer.id) {
-				throw new ApiError(
-					409,
-					"conflict",
-					"That request id was already used for something else. Make a new request.",
-				);
-			}
-			return c.json(await answerFor());
-		}
+		const clash = (): ApiError =>
+			new ApiError(
+				409,
+				"conflict",
+				"That request id was already used for something else. Make a new request.",
+			);
+		/** This press already made a card: it is the answer. Someone else's id, or other digits under the same id, is a clash. */
+		const answeredBefore = async (): Promise<AccountResult | undefined> => {
+			const existing = await db.select().from(t.cards).where(eq(t.cards.id, id)).get();
+			if (existing === undefined) return undefined;
+			if (existing.owner !== viewer.id || existing.last4 !== typed) throw clash();
+			return answerFor();
+		};
+		const before = await answeredBefore();
+		if (before !== undefined) return c.json(before);
 		const state = await loadAccount(db, viewer.id, clock.today);
 		if (state === undefined) throw noPerson();
 		const checked = accountCardCheck(body.last4, state.takenLast4, state.profile.cards.length);
 		if (!checked.ok)
 			return c.json({ kind: "refused" as const, field: "card" as const, error: checked.error });
-		try {
-			await persistNewCard(db, viewer, clock, body.requestId, checked.value);
-		} catch (error) {
-			// Two copies of one press at once: the second insert is refused, and the first one's answer is the answer.
-			const raced = await db.select().from(t.cards).where(eq(t.cards.id, id)).get();
-			if (raced?.owner !== viewer.id) throw error;
+		// The insert checks again, in the same statement: two presses at once with different ids cannot both get in.
+		if (!(await persistNewCard(db, viewer, clock, body.requestId, checked.value))) {
+			// Either this very press got in a moment ago (a double submit: its answer is the answer), or the rows changed
+			// under us, and the check, run again on the rows as they are now, says why.
+			const twice = await answeredBefore();
+			if (twice !== undefined) return c.json(twice);
+			const now = await loadAccount(db, viewer.id, clock.today);
+			if (now === undefined) throw noPerson();
+			const again = accountCardCheck(body.last4, now.takenLast4, now.profile.cards.length);
+			return c.json({
+				kind: "refused" as const,
+				field: "card" as const,
+				error: again.ok ? CARD_WORDS.taken : again.error,
+			});
 		}
 		return c.json(await answerFor());
 	})
 
-	// Remove (archive) one of the signed-in person's own cards. Another person's card, or one that isn't there, is just "gone".
+	// Remove (archive) one of the signed-in person's own cards. Another person's card, one that isn't there, one already
+	// removed and one that has ended (the page doesn't list it) are all just "gone".
 	.post("/account/cards/remove", smallBody, validate("json", accountRemoveBodySchema), async (c) => {
 		const db = c.get("db");
 		const viewer = c.get("viewer");
+		const clock = c.get("clock");
 		const { id } = c.req.valid("json");
 		const mine = await db
-			.select({ archivedAt: t.cards.archivedAt })
+			.select({ archivedAt: t.cards.archivedAt, toDate: t.cards.toDate })
 			.from(t.cards)
 			.where(and(eq(t.cards.id, id), eq(t.cards.owner, viewer.id)))
 			.get();
-		if (mine !== undefined) await persistCardRemove(db, viewer, c.get("clock"), id);
-		const state = await loadAccount(db, viewer.id, c.get("clock").today);
+		const removable = mine !== undefined && mine.archivedAt === null && inUse(mine.toDate, clock.today);
+		if (removable) await persistCardRemove(db, viewer, clock, id);
+		const state = await loadAccount(db, viewer.id, clock.today);
 		if (state === undefined) throw noPerson();
-		const answer: AccountResult =
-			mine === undefined
-				? { kind: "gone", message: ACCOUNT_CARD_GONE_WORDS, profile: state.profile }
-				: { kind: "saved", profile: state.profile };
+		const answer: AccountResult = removable
+			? { kind: "saved", profile: state.profile }
+			: { kind: "gone", message: ACCOUNT_CARD_GONE_WORDS, profile: state.profile };
 		return c.json(answer);
 	});

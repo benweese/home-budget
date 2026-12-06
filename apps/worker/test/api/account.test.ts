@@ -13,9 +13,10 @@ import {
 import { accountResultSchema, accountProfileSchema } from "@home-budget/core/wire";
 import { API_ROUTES } from "../../src/api/access.ts";
 import { cardFromRow } from "../../src/db/map.ts";
+import { persistNewCard } from "../../src/api/account-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
-import { call, refused, seedApi, type Who } from "./helpers.ts";
+import { NOW, call, refused, seedApi, type Who } from "./helpers.ts";
 
 seedApi();
 
@@ -113,6 +114,31 @@ describe("PUT /api/account: the name", () => {
 		expect((await row("morticia"))?.["name"]).toBe("Morticia Addams");
 	});
 
+	test("refuses invisible characters, separators and look-alike copies of another name, and tidies inner spaces", async () => {
+		const cases: [string, string][] = [
+			["\u200b", NAME_WORDS.control],
+			["Mor\u2028ticia", NAME_WORDS.control],
+			["Mor\u202eticia", NAME_WORDS.control],
+			["Mor\u0085ticia", NAME_WORDS.control],
+			["\uff27\uff4f\uff4d\uff45\uff5a", NAME_WORDS.taken],
+			["Gomez\u00a0", NAME_WORDS.taken],
+		];
+		for (const [name, error] of cases) {
+			expect(await result(await put("morticia", { field: "name", name }))).toEqual({
+				kind: "refused",
+				field: "name",
+				error,
+			});
+		}
+		expect((await row("morticia"))?.["name"]).toBe("Morticia Addams");
+		expect(
+			await result(await put("morticia", { field: "name", name: "Morticia \u00a0   Addams" })),
+		).toMatchObject({
+			kind: "saved",
+			profile: { name: "Morticia Addams" },
+		});
+	});
+
 	test("your own name, or just its capitals, is not 'taken'", async () => {
 		expect(await result(await put("morticia", { field: "name", name: "MORTICIA ADDAMS" }))).toMatchObject({
 			kind: "saved",
@@ -193,6 +219,43 @@ describe("PUT /api/account: the phone", () => {
 				for (const secret of [PHONE, OTHER_PHONE]) {
 					expect(body, `${r.path} as ${who}`).not.toContain(secret);
 				}
+			}
+		}
+	});
+
+	test("/api/me, /api/people and every snapshot answer, and none carries any part of the number but its last four", async () => {
+		await put("gomez", { field: "phone", phone: OTHER_PHONE });
+		await put("morticia", { field: "phone", phone: PHONE });
+		const paths = [
+			"/api/me",
+			"/api/people",
+			"/api/snapshot/partner",
+			"/api/snapshot/dashboard",
+			"/api/snapshot/ledger",
+			"/api/settings/snapshot",
+			"/api/aliases/snapshot",
+		];
+		// The whole number, its last seven digits and the typed forms. (The household's own admin text link is a separate setting.)
+		const pieces = [
+			PHONE,
+			OTHER_PHONE,
+			PHONE.slice(3),
+			OTHER_PHONE.slice(3),
+			"555-010",
+			"(555)",
+			`+1${PHONE}`,
+		];
+		for (const who of ["gomez", "morticia"] as const) {
+			for (const path of paths) {
+				const res = await call(path, { as: who });
+				// The admin's settings and aliases are the admin's only; every other answer is for both.
+				if (res.status === 403) {
+					expect(who, path).toBe("morticia");
+					continue;
+				}
+				expect(res.status, `${path} as ${who}`).toBe(200);
+				const body = await res.text();
+				for (const piece of pieces) expect(body, `${path} as ${who}`).not.toContain(piece);
 			}
 		}
 	});
@@ -345,8 +408,8 @@ describe("cards: your own, in the Cards table", () => {
 		const lines = await auditLines("cards", id);
 		expect(lines.map((l) => l["action"])).toEqual(["create", "archive"]);
 		expect(JSON.parse(String(lines.at(1)?.["after"]))).toEqual({ what: ACCOUNT_AUDIT_NOTES.cardRemoved });
-		// A second removal changes nothing and writes no line.
-		expect(await result(await removeCard("morticia", id))).toMatchObject({ kind: "saved" });
+		// A second removal changes nothing, writes no line, and is just "gone".
+		expect(await result(await removeCard("morticia", id))).toMatchObject({ kind: "gone" });
 		expect(await auditLines("cards", id)).toHaveLength(2);
 		// The digits can be added again (a new request).
 		expect((await result(await addCard("morticia", { last4: NEW_CARD, requestId: "req-card-2" }))).kind).toBe(
@@ -382,5 +445,130 @@ describe("cards: your own, in the Cards table", () => {
 			error: CARD_WORDS.tooMany,
 		});
 		expect((await db.select().from(t.cards)).length).toBeGreaterThan(ACCOUNT_CARDS_MAX);
+	});
+});
+
+describe("cards: the checks and the insert are one step", () => {
+	const RACE_CARD = ["64", "20"].join("");
+	const clock = { now: new Date(NOW), today: parseIsoDate("2026-12-03"), timeZone: "UTC", overridden: true };
+	const viewer = (id: string, name: string) => ({ id, name, role: "member" as const });
+	const rowsFor = async (last4: string) =>
+		(
+			await env.DB.prepare("SELECT id, owner FROM cards WHERE last4 = ? AND archived_at IS NULL")
+				.bind(last4)
+				.all()
+		).results;
+
+	test("two different presses for one last four insert once, even when nothing was checked first", async () => {
+		const db = createDb(env.DB);
+		const first = await persistNewCard(db, viewer("morticia", "Morticia"), clock, "req-race-a", RACE_CARD);
+		const second = await persistNewCard(db, viewer("gomez", "Gomez"), clock, "req-race-b", RACE_CARD);
+		expect([first, second]).toEqual([true, false]);
+		expect(await rowsFor(RACE_CARD)).toHaveLength(1);
+		// The refused one left no audit line either.
+		expect(await auditLines("cards", "card-req-req-race-b")).toHaveLength(0);
+		expect(await auditLines("cards", "card-req-req-race-a")).toHaveLength(1);
+		await removeCard("morticia", "card-req-req-race-a");
+	});
+
+	test("two requests sent at once with different request ids: one saved, one refused, one row", async () => {
+		const [a, b] = await Promise.all([
+			addCard("morticia", { last4: RACE_CARD, requestId: "req-race-c" }),
+			addCard("morticia", { last4: RACE_CARD, requestId: "req-race-d" }),
+		]);
+		const kinds = [(await result(a)).kind, (await result(b)).kind].sort();
+		expect(kinds).toEqual(["refused", "saved"]);
+		expect(await rowsFor(RACE_CARD)).toHaveLength(1);
+		const lines = [
+			...(await auditLines("cards", "card-req-req-race-c")),
+			...(await auditLines("cards", "card-req-req-race-d")),
+		];
+		expect(lines).toHaveLength(1);
+	});
+
+	test("the eighth card is the last one, whatever else is in flight", async () => {
+		const db = createDb(env.DB);
+		const me = viewer("wednesday", "Wednesday");
+		const activeCards = async () =>
+			(
+				await env.DB.prepare(
+					"SELECT COUNT(*) AS n FROM cards WHERE owner = 'wednesday' AND archived_at IS NULL",
+				).first()
+			)?.["n"];
+		const have = Number(await activeCards());
+		const inserted: boolean[] = [];
+		for (let i = 0; i < ACCOUNT_CARDS_MAX - have + 2; i += 1) {
+			inserted.push(await persistNewCard(db, me, clock, `req-cap-${String(i)}`, String(5100 + i)));
+		}
+		expect(inserted.filter(Boolean)).toHaveLength(ACCOUNT_CARDS_MAX - have);
+		expect(await activeCards()).toBe(ACCOUNT_CARDS_MAX);
+	});
+
+	test("the same press sent twice at once saves, never 'already on an account'", async () => {
+		const last4 = ["31", "47"].join("");
+		const [a, b] = await Promise.all([
+			addCard("morticia", { last4, requestId: "req-twice" }),
+			addCard("morticia", { last4, requestId: "req-twice" }),
+		]);
+		expect([(await result(a)).kind, (await result(b)).kind]).toEqual(["saved", "saved"]);
+		expect(await rowsFor(last4)).toHaveLength(1);
+		expect(await auditLines("cards", "card-req-req-twice")).toHaveLength(1);
+	});
+
+	test("a request id used again with other digits is a 409, and writes nothing", async () => {
+		const other = ["31", "48"].join("");
+		const res = await addCard("morticia", { last4: other, requestId: "req-twice" });
+		expect((await refused(res)).status).toBe(409);
+		expect(await rowsFor(other)).toHaveLength(0);
+		// The same digits, spaces and all, are still the same press.
+		const same = await addCard("morticia", { last4: ` ${["31", "47"].join("")} `, requestId: "req-twice" });
+		expect((await result(same)).kind).toBe("saved");
+	});
+
+	test("an ended card is not counted against the eight, as the page doesn't show it", async () => {
+		const db = createDb(env.DB);
+		const me = viewer("morticia", "Morticia");
+		// Morticia has an ended card (September); with the active ones she may still reach eight.
+		const have = (await get("morticia")).cards.length;
+		const added: boolean[] = [];
+		for (let i = 0; i < ACCOUNT_CARDS_MAX - have; i += 1) {
+			added.push(await persistNewCard(db, me, clock, `req-mort-${String(i)}`, String(4200 + i)));
+		}
+		expect(added.every(Boolean)).toBe(true);
+		expect((await get("morticia")).cards).toHaveLength(ACCOUNT_CARDS_MAX);
+	});
+
+	test("removing a card that has ended, or one already archived, is just gone", async () => {
+		const ended = await env.DB.prepare(
+			"SELECT id FROM cards WHERE owner = 'morticia' AND to_date < '2026-12-03' AND archived_at IS NULL",
+		).first();
+		expect(ended).not.toBeNull();
+		const answer = await result(await removeCard("morticia", String(ended?.["id"])));
+		expect(answer.kind).toBe("gone");
+		const stored = await env.DB.prepare("SELECT archived_at FROM cards WHERE id = ?")
+			.bind(String(ended?.["id"]))
+			.first();
+		expect(stored?.["archived_at"]).toBeNull();
+		await removeCard("morticia", "card-req-req-twice");
+		const again = await result(await removeCard("morticia", "card-req-req-twice"));
+		expect(again.kind).toBe("gone");
+		expect(await auditLines("cards", "card-req-req-twice")).toHaveLength(2);
+	});
+});
+
+describe("a body over 16 KB is a 413 on every account write", () => {
+	test("name, add a card and remove a card, before anything is read", async () => {
+		const big = "x".repeat(20_000);
+		const before = (await row("morticia"))?.["name"];
+		const cases: [string, string, unknown][] = [
+			["/api/account", "PUT", { field: "name", name: big }],
+			["/api/account/cards", "POST", { last4: big, requestId: "req-big" }],
+			["/api/account/cards/remove", "POST", { id: big }],
+		];
+		for (const [path, method, body] of cases) {
+			const res = await call(path, { as: "morticia", method, body });
+			expect(await refused(res), path).toMatchObject({ status: 413, code: "payload_too_large" });
+		}
+		expect((await row("morticia"))?.["name"]).toBe(before);
 	});
 });

@@ -56,7 +56,7 @@ describe("accountNameCheck", () => {
 		}
 		// A space is fine; so is a character just past the controls.
 		expect(accountNameCheck("Mor ticia", []).ok).toBe(true);
-		expect(accountNameCheck("Mor\u0080ticia", []).ok).toBe(true);
+		expect(accountNameCheck("Mor\u00a1ticia", []).ok).toBe(true);
 	});
 	it("refuses a name another person has, whatever the capitals", () => {
 		const taken = ["Gomez", "Wednesday"];
@@ -70,6 +70,52 @@ describe("accountNameCheck", () => {
 	});
 	it("compares against another person's name with its spaces trimmed too", () => {
 		expect(accountNameCheck("Gomez", [" Gomez "]).ok).toBe(false);
+	});
+	it("refuses invisible and direction-changing characters, line separators and unassigned code points", () => {
+		const words = { ok: false, error: "Use plain text, with no line breaks." };
+		for (const bad of [
+			"\u200b", // a zero-width space on its own is not a name
+			"Mor\u200bticia",
+			"\u200bMorticia",
+			"Mor\u2028ticia", // line separator
+			"Mor\u2029ticia", // paragraph separator
+			"Mor\u202eticia", // right-to-left override
+			"Mor\u2066ticia", // isolate
+			"Mor\u0085ticia", // next line
+			"Mor\ufeffticia", // byte-order mark
+			"Mor\u0378ticia", // unassigned
+			"Mor\ue000ticia", // private use
+		]) {
+			expect(accountNameCheck(bad, []), JSON.stringify(bad)).toEqual(words);
+		}
+	});
+	it("turns any run of spaces inside a name into one space, and counts the length after that", () => {
+		expect(accountNameCheck("Mor   ticia\u00a0\u00a0Addams", [])).toEqual({
+			ok: true,
+			value: "Mor ticia Addams",
+		});
+		expect(accountNameCheck(`${"a".repeat(20)}${" ".repeat(30)}${"b".repeat(19)}`, [])).toEqual({
+			ok: true,
+			value: `${"a".repeat(20)} ${"b".repeat(19)}`,
+		});
+		expect(accountNameCheck("\u00a0\u3000 ", [])).toEqual({ ok: false, error: "Enter your name." });
+	});
+	it("treats look-alike spellings of a taken name as taken (compatibility forms, capitals, spacing)", () => {
+		const taken = ["Gomez Addams"];
+		for (const typed of [
+			"\uff27\uff4f\uff4d\uff45\uff5a Addams",
+			"GOMEZ   ADDAMS",
+			"Gomez\u00a0Addams",
+			"\uff27omez addams",
+		]) {
+			expect(accountNameCheck(typed, taken), JSON.stringify(typed)).toEqual({
+				ok: false,
+				error: "Someone else in the household already has that name. Pick another.",
+			});
+		}
+		// Another person's name is compared the same way.
+		expect(accountNameCheck("Gomez Addams", ["\uff27omez  Addams"]).ok).toBe(false);
+		expect(accountNameCheck("Gomez Addamz", taken).ok).toBe(true);
 	});
 });
 

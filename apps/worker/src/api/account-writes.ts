@@ -9,7 +9,7 @@
  * insert once.
  */
 
-import { ACCOUNT_AUDIT_NOTES, type AvatarKey } from "@home-budget/core";
+import { ACCOUNT_AUDIT_NOTES, ACCOUNT_CARDS_MAX, type AvatarKey } from "@home-budget/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
@@ -57,21 +57,50 @@ export async function persistPersonChange(
 	]);
 }
 
-/** Adds an active card owned by the signed-in person (no dates: the card is theirs from always, like the registry's default). */
+/**
+ * Adds an active card owned by the signed-in person (no dates: the card is theirs from always, like the registry's default),
+ * if it still may be added: the insert itself says "no" when the last four is already on an active card of anyone, when the
+ * person already has the most cards the app keeps (those still in use today), or when this request id already made a card.
+ * The checks and the insert are one statement in one batch, so two presses at once cannot both pass. The audit line is
+ * written only when the card is there. Returns whether a card was added; false changes nothing.
+ */
 export async function persistNewCard(
 	db: Db,
 	viewer: Viewer,
 	clock: Clock,
 	requestId: string,
 	last4: string,
-): Promise<string> {
+): Promise<boolean> {
 	const id = cardIdFor(requestId);
 	const at = clock.now.toISOString();
-	await db.batch([
-		db.insert(t.cards).values({ id, last4, owner: viewer.id, createdAt: at }),
-		db.insert(t.auditLog).values(line(at, viewer, "create", "cards", id, ACCOUNT_AUDIT_NOTES.cardAdded)),
+	const [added] = await db.batch([
+		db
+			.insert(t.cards)
+			.select(
+				sql`SELECT ${id}, ${last4}, ${viewer.id}, NULL, NULL, '', ${at}, NULL
+					WHERE NOT EXISTS (SELECT 1 FROM cards WHERE id = ${id})
+					AND NOT EXISTS (SELECT 1 FROM cards WHERE last4 = ${last4} AND archived_at IS NULL)
+					AND (SELECT count(*) FROM cards WHERE owner = ${viewer.id} AND archived_at IS NULL
+						AND (to_date IS NULL OR to_date >= ${clock.today})) < ${ACCOUNT_CARDS_MAX}`,
+			)
+			.returning({ id: t.cards.id }),
+		// The audit line only when this request's card is there, and never twice for one card.
+		auditWhen(
+			db,
+			{
+				at,
+				actorId: viewer.id,
+				action: "create",
+				table: "cards",
+				recordId: id,
+				before: null,
+				after: { what: ACCOUNT_AUDIT_NOTES.cardAdded },
+			},
+			sql`EXISTS (SELECT 1 FROM cards WHERE id = ${id} AND owner = ${viewer.id} AND created_at = ${at})
+				AND NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'cards' AND record_id = ${id} AND action = 'create')`,
+		),
 	]);
-	return id;
+	return added.length > 0;
 }
 
 /** Archives one of the signed-in person's own active cards. Returns false when it isn't theirs, or isn't active any more. */

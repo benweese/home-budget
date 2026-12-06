@@ -43,11 +43,12 @@ export type AccountCheck<T> =
 const good = <T>(value: T): AccountCheck<T> => ({ ok: true, value });
 const bad = (error: string): AccountCheck<never> => ({ ok: false, error });
 
-const hasControl = (text: string): boolean =>
-	Array.from(text).some((char) => {
-		const code = char.charCodeAt(0);
-		return code < 32 || code === 127;
-	});
+/** Control, format (zero-width, direction overrides), private-use and unassigned code points, and the line and paragraph separators. */
+const NOT_PLAIN_TEXT = /[\p{C}\p{Zl}\p{Zp}]/u;
+
+/** How two names are compared: look-alike (compatibility) forms folded, spaces runs as one, capitals ignored. */
+const nameKey = (name: string): string =>
+	name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase("en-US");
 
 export const NAME_WORDS = {
 	blank: "Enter your name.",
@@ -57,16 +58,19 @@ export const NAME_WORDS = {
 } as const;
 
 /**
- * Your name: trimmed, 1 to 40 characters, no control characters, and not a name another active person has (capitals
- * don't count). `others` is every OTHER active person's name: never include your own.
+ * Your name: trimmed, any run of spaces inside it made one space, 1 to 40 characters, plain text only (no control, invisible
+ * or direction-changing characters, no line or paragraph separators), and not a name another active person has (capitals,
+ * spacing and look-alike forms such as full-width letters don't count). `others` is every OTHER active person's name: never
+ * include your own.
  */
 export function accountNameCheck(typed: string, others: readonly string[]): AccountCheck<string> {
-	const name = typed.trim();
+	const trimmed = typed.trim();
+	if (NOT_PLAIN_TEXT.test(trimmed)) return bad(NAME_WORDS.control);
+	const name = trimmed.replace(/\s+/gu, " ");
 	if (name === "") return bad(NAME_WORDS.blank);
-	if (hasControl(name)) return bad(NAME_WORDS.control);
 	if (Array.from(name).length > ACCOUNT_NAME_MAX) return bad(NAME_WORDS.tooLong);
-	const key = name.toLocaleLowerCase("en-US");
-	if (others.some((other) => other.trim().toLocaleLowerCase("en-US") === key)) return bad(NAME_WORDS.taken);
+	const key = nameKey(name);
+	if (others.some((other) => nameKey(other) === key)) return bad(NAME_WORDS.taken);
 	return good(name);
 }
 
