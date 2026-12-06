@@ -1317,9 +1317,12 @@ export function Gallery() {
 			<section class="gallery-section" aria-labelledby="g-values">
 				<h2 id="g-values">Settings editor states</h2>
 				<p>
-					Every key with its value in force, history and what waits for a day; the change form (a good change
-					from today and from a later day, every kind of mistake in words, a fixed list, the hours, the
-					admin's number that is never shown whole); going live asking first; a save on its way, after saving,
+					Every key in its section (Money, Bank, Jobs, People, Words the app looks for, Household, then the risky
+					changes) with the index to jump between them, its value in force, history and what waits for a day;
+					Find a setting (a match, no match, a missing setting that stays); the connection in Bank and Disconnect
+					with the risky changes; the change form (a good change from today and from a later day, every kind of
+					mistake in words, two mistakes at once with the error summary, a fixed list, the hours, the admin's
+					number that is never shown whole); going live asking first; a save on its way, after saving,
 					a refusal, someone changing it first, a key that isn't offered, a call that failed, rows that may be
 					out of date, required settings with no value, loading and an error.
 				</p>
