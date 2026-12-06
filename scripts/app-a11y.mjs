@@ -638,7 +638,7 @@ interactions.push(
 			if ((await p.getByRole("link", { name: "Open the dashboard" }).count()) > 0) {
 				throw new Error("Partner's page still has an Open the dashboard link");
 			}
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Dashboard").waitFor();
 		}),
 	},
