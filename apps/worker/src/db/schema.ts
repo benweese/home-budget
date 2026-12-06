@@ -26,6 +26,7 @@ import {
 	MOVEMENT_KINDS,
 	PAYCHECK_FLAGS,
 	RECURRING_KINDS,
+	RECURRING_SUBKINDS,
 	ROLES,
 	RUN_MODES,
 	RUN_OUTCOMES,
@@ -37,6 +38,7 @@ import type {
 	MovementKind,
 	PaycheckFlag,
 	RecurringKind,
+	RecurringSubkind,
 	Role,
 	RunMode,
 	RunOutcome,
@@ -68,6 +70,13 @@ export const people = sqliteTable(
 		 * and the list of cards can change in code alone.
 		 */
 		dashboardOrder: text("dashboard_order"),
+		/**
+		 * This person's own layouts of the dashboard (MR-120): JSON `{ "wide": [...], "phone": [...] }`, each a list of cards with
+		 * their width, whether hidden and what they show. A mode that is missing is the app's own layout. Not CHECKed on
+		 * purpose: it is read through core's `cleanDashboardLayout`, so a card or setting the app no longer knows is left out and
+		 * the list of cards can change in code alone. Written one mode at a time with SQLite's JSON functions.
+		 */
+		dashboardLayout: text("dashboard_layout"),
 		/**
 		 * This person's own phone number, normalised (digits with an optional leading +, 10 to 15 digits), set by them on the
 		 * Account page. Nullable. Not CHECKed on purpose: the one writer runs core's `accountPhoneCheck`. The whole number never
@@ -140,10 +149,16 @@ export const recurring = sqliteTable(
 		shift: text("shift").$type<Shift>().notNull(),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
+		/** Names a Subscription or Other item (migration 0014); null for the kinds the `kind` column holds itself. */
+		subkind: text("subkind").$type<RecurringSubkind>(),
 	},
 	(t) => [
 		check("recurring_amount_cents", wholeCents(t.amountCents)),
 		check("recurring_kind", oneOf(t.kind, RECURRING_KINDS)),
+		check(
+			"recurring_subkind",
+			sql`${t.subkind} IS NULL OR (${oneOf(t.subkind, RECURRING_SUBKINDS)} AND ((${t.subkind} = 'subscription' AND ${t.kind} = 'fixed') OR (${t.subkind} = 'other' AND ${t.kind} = 'transfer')))`,
+		),
 		check("recurring_paycheck", oneOf(t.paycheck, PAYCHECK_FLAGS)),
 		check("recurring_unit", oneOf(t.unit, SCHEDULE_UNITS)),
 		check("recurring_shift", oneOf(t.shift, SHIFTS)),

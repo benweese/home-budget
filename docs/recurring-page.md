@@ -23,10 +23,12 @@ says how many an item has before a change or a removal.
    needs no sideways scrolling) shows the **Amount** (money out is negative, money in has a plus), the **Kind**, the
    **Paycheck** flag, how it **Repeats** and what happens when the bank is closed, its **Status** (running, yet to start or
    ended), and **Coming up** (the next three days). Running items come first, then ones yet to start, then ended ones, by name.
-   **Find an item** narrows the list as you type. **Show ended items** only appears when there are some; an ended item with a
+   **Find an item** narrows the list as you type, and **Show only** narrows it to one kind (Fixed bill, Variable bill, Flex spending,
+   Subscription, Transfer, Income or Other). Above them, when some subscriptions are running, one line says what they cost: "2
+   subscriptions cost about $24.24 a month ($290.88 a year)." It always covers the whole table. **Show ended items** only appears when there are some; an ended item with a
    problem is always shown.
 2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
-   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time.
+   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time and falling on the same day. The same name on different days is fine: a car payment on each of two paydays is two items, "Car payment" on the 1st and on the 15th, and neither is flagged.
    The table also notes when no paycheck or no mortgage paycheck is open, because the dashboard's verdict and the day lock start
    from them.
 3. **The form.** **Add an item** and each row's **Edit** open it. Fields: **Name**, which way the money goes, **Amount**,
@@ -44,7 +46,7 @@ says how many an item has before a change or a removal.
    the rule. It does not delete anything.
    A row that has a last day also offers **No end** in the same box: it takes the last day away, so a mistaken End can be undone
    without going through Edit. The status says so ("Crypt insurance no longer has a last day."). It is refused (the
-   button says why beside it, and presses do nothing) when the row would then run at the same time as another item with its name,
+   button says why beside it, and presses do nothing) when the row would then fall on a day another item with its name falls on,
    which is the case for the old row of a rule change: end the other one, or change a name, first.
 7. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
    the list and the forecast, and the row is kept in the history, not deleted.

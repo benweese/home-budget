@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
 	PREVIEW_COUNT,
 	RECURRING_DAY_CHOICES,
+	RECURRING_KIND_CHOICES,
 	RECURRING_NAME_MAX,
 	RECURRING_STALE_WORDS,
 	parseIsoDate,
 	planWords,
 	recurringBasis,
+	RECURRING_KIND_FILTER_CHOICES,
 	recurringBlankForm,
 	recurringEndCheck,
 	recurringFormCheck,
@@ -236,6 +238,115 @@ describe("recurringPage", () => {
 	});
 });
 
+describe("kinds: Subscription and Other", () => {
+	const sub = (
+		id: string,
+		name: string,
+		cents: number,
+		schedule: Schedule,
+		over: Partial<RecurringRecord> = {},
+	) => item(id, { name, amountCents: cents, kind: "subscription", schedule, ...over });
+	const monthly = (day: number, every = 1, start = "2026-01-01"): Monthly => ({
+		unit: "month",
+		every,
+		day,
+		start: d(start),
+		shift: "none",
+	});
+	const weekly: Weekly = { unit: "week", every: 1, weekday: 5, start: d("2026-01-02"), shift: "none" };
+	const yearly: Monthly = { unit: "year", every: 1, day: 1, start: d("2026-03-01"), shift: "none" };
+	const pass = sub("s1", "Cobweb TV", -1_599, monthly(3));
+	const times = sub("s2", "Spider times", -2_000, yearly);
+	const weeks = sub("s3", "Weekly web", -100, weekly);
+	const everyTwo = sub("s4", "Two-monthly", -1_200, monthly(5, 2));
+
+	it("labels them and lets a row say its kind", () => {
+		const rows = recurringPage(snapshot([pass, { ...insurance, kind: "other" }])).rows;
+		expect(rows.map((r) => [r.kind, r.kindLabel]).sort()).toEqual([
+			["other", "Other"],
+			["subscription", "Subscription"],
+		]);
+		expect(RECURRING_KIND_CHOICES.map((c) => c.label)).toEqual([
+			"Fixed bill",
+			"Variable bill",
+			"Flex spending",
+			"Subscription",
+			"Transfer",
+			"Income",
+			"Other",
+		]);
+		expect(RECURRING_KIND_FILTER_CHOICES.at(0)).toEqual({ value: "", label: "All kinds" });
+		expect(RECURRING_KIND_FILTER_CHOICES).toHaveLength(RECURRING_KIND_CHOICES.length + 1);
+	});
+
+	it("totals what running subscriptions cost, as a month and as a year", () => {
+		expect(recurringPage(snapshot([insurance, gallery])).subscriptionText).toBe("");
+		// $15.99 a month = $191.88 a year.
+		expect(recurringPage(snapshot([pass])).subscriptionText).toBe(
+			"1 subscription costs about $15.99 a month ($191.88 a year).",
+		);
+		// 12 x 15.99 + 20.00 once a year + 52 x 1.00 weekly + 6 x 12.00 = 191.88 + 20 + 52 + 72 = 335.88 -> $27.99 a month.
+		const all = recurringPage(snapshot([pass, times, weeks, everyTwo]));
+		expect(all.subscriptionText).toBe("4 subscriptions cost about $27.99 a month ($335.88 a year).");
+	});
+
+	it("rounds to the cent: a share of a cent rounds to the nearest, in the year and in the month", () => {
+		// $2.00 every 3 weeks = 52 / 3 x $2.00 = $34.67 a year (not 34.66); $12.07 a year is $1.0058 a month, so $1.01.
+		const every3 = sub("w", "Every third", -200, { ...weekly, every: 3 });
+		expect(recurringPage(snapshot([every3])).subscriptionText).toBe(
+			"1 subscription costs about $2.89 a month ($34.67 a year).",
+		);
+		const odd = sub("y", "Odd year", -1_207, yearly);
+		expect(recurringPage(snapshot([odd])).subscriptionText).toBe(
+			"1 subscription costs about $1.01 a month ($12.07 a year).",
+		);
+	});
+
+	it("counts only subscriptions that are running, go out, and are subscriptions", () => {
+		// An amount of nothing is a problem of its own, not a cost.
+		expect(recurringPage(snapshot([sub("z", "Free", 0, monthly(3))])).subscriptionText).toBe("");
+		const ended = sub("e", "Gone", -500, { ...monthly(3), end: d("2026-11-30") });
+		const notYet = sub("n", "Soon", -500, monthly(3, 1, "2027-01-01"));
+		const coming = sub("c", "Refund", 500, monthly(3), { amountCents: 500 });
+		const bill = { ...pass, id: "b", kind: "fixed" as const };
+		expect(recurringPage(snapshot([ended, notYet, coming, bill])).subscriptionText).toBe("");
+		// Cover the whole table even when a filter hides the row.
+		expect(recurringPage(snapshot([pass]), { filter: "nothing like it" }).subscriptionText).not.toBe("");
+	});
+
+	it("narrows the list to one kind, and says so in the count", () => {
+		const items = [pass, insurance, oldRule, newRule];
+		const only = recurringPage(snapshot(items), { kind: "subscription" });
+		expect(only.rows.map((r) => r.name)).toEqual(["Cobweb TV"]);
+		expect(only.countText).toBe("Showing 1 of 3.");
+		const variable = recurringPage(snapshot(items), { kind: "variable bill" });
+		expect(variable.rows.map((r) => r.id)).toEqual(["r6"]);
+		// A blank or unknown kind shows everything.
+		expect(recurringPage(snapshot(items), { kind: "" }).rows).toHaveLength(3);
+		expect(recurringPage(snapshot(items), { kind: "nonsense" }).rows).toHaveLength(3);
+		expect(recurringPage(snapshot(items), { kind: "nonsense" }).countText).toBe("3 items.");
+		// Together with the words.
+		expect(recurringPage(snapshot(items), { kind: "subscription", filter: "crypt" }).noneShown).toBe(true);
+		expect(recurringPage(snapshot(items), { kind: "flex" }).noneShown).toBe(true);
+	});
+
+	it("saves a subscription and an other item through the form", () => {
+		const base: RecurringFormInput = {
+			...recurringBlankForm(TODAY),
+			name: "Cobweb TV",
+			amount: "15.99",
+			kind: "subscription",
+			day: "3",
+			shift: "none",
+			start: "2026-12-10",
+		};
+		const made = recurringFormCheck(snapshot([]), base);
+		expect(made.ok && made.request.kind).toBe("subscription");
+		expect(recurringFormCheck(snapshot([]), { ...base, direction: "in" }).ok).toBe(false);
+		expect(recurringFormCheck(snapshot([]), { ...base, kind: "other", direction: "in" }).ok).toBe(true);
+	});
+});
+
 describe("recurringProblems", () => {
 	const problems = (r: RecurringRecord, others: readonly RecurringRecord[] = []) =>
 		recurringProblems([r, ...others])
@@ -279,6 +390,13 @@ describe("recurringProblems", () => {
 				"amount: A bill takes money out. Choose Money out.",
 			]);
 		}
+		expect(problems({ ...insurance, kind: "subscription", amountCents: 5 })).toEqual([
+			"amount: A subscription takes money out. Choose Money out.",
+		]);
+		expect(problems({ ...insurance, kind: "subscription", amountCents: -5 })).toEqual([]);
+		// Other may go either way, like a transfer.
+		expect(problems({ ...insurance, kind: "other", amountCents: 5 })).toEqual([]);
+		expect(problems({ ...insurance, kind: "other", amountCents: -5 })).toEqual([]);
 		expect(problems({ ...insurance, kind: "transfer", amountCents: 5 })).toEqual([]);
 		expect(problems({ ...insurance, kind: "transfer", amountCents: -5 })).toEqual([]);
 	});
@@ -348,29 +466,117 @@ describe("recurringProblems", () => {
 
 	it("flags two items with the same name that run at the same time, but not a rule change", () => {
 		expect(recurringProblems([oldRule, newRule]).size).toBe(0);
-		const clash = { ...newRule, id: "r8", schedule: { ...newRule.schedule, start: d("2026-10-31") } };
+		const clash = { ...newRule, id: "r8", schedule: { ...newRule.schedule, start: d("2026-10-20") } };
 		const found = recurringProblems([oldRule, clash]);
 		expect(found.get("r5")?.at(0)?.text).toContain(
-			'Another item named "Electric" runs at the same time (from Oct 31, 2026)',
+			'Another item named "Electric" runs at the same time (from Oct 20, 2026) and falls on the same day.',
 		);
 		expect(found.get("r8")?.at(0)?.field).toBe("name");
 		// Different spelling of the same name still clashes; a different name doesn't.
 		expect(recurringProblems([insurance, { ...insurance, id: "x", name: "CRYPT  insurance!" }]).size).toBe(2);
 		expect(recurringProblems([insurance, { ...insurance, id: "x", name: "Crypt roof" }]).size).toBe(0);
 		// Touching at one day overlaps; a gap does not.
-		const ends = { ...oldRule, schedule: { ...oldRule.schedule, end: d("2026-10-31") } };
+		const ends = { ...oldRule, schedule: { ...oldRule.schedule, end: d("2026-10-20") } };
 		expect(
 			recurringProblems([
 				ends,
-				{ ...newRule, id: "n", schedule: { ...newRule.schedule, start: d("2026-11-01") } },
+				{ ...newRule, id: "n", schedule: { ...newRule.schedule, start: d("2026-10-21") } },
 			]).size,
 		).toBe(0);
 		expect(
 			recurringProblems([
 				ends,
-				{ ...newRule, id: "n", schedule: { ...newRule.schedule, start: d("2026-10-31") } },
+				{ ...newRule, id: "n", schedule: { ...newRule.schedule, start: d("2026-10-20") } },
 			]).size,
 		).toBe(2);
+	});
+
+	describe("the same name on different days", () => {
+		const car = (id: string, schedule: Schedule, amountCents = -45_000): RecurringRecord =>
+			item(id, { name: "Hearse payment", amountCents, schedule });
+		const monthly = (day: number | "last", extra: Partial<Monthly> = {}): Monthly => ({
+			unit: "month",
+			every: 1,
+			day,
+			start: d("2026-01-01"),
+			shift: "none",
+			...extra,
+		});
+
+		it("is not a duplicate: one payment on each of two paydays", () => {
+			expect(recurringProblems([car("a", monthly(1)), car("b", monthly(15))]).size).toBe(0);
+			expect(recurringProblems([car("a", monthly(15)), car("b", monthly("last"))]).size).toBe(0);
+		});
+
+		it("is still a duplicate when the days are the same, whatever the amounts", () => {
+			expect(recurringProblems([car("a", monthly(1)), car("b", monthly(1), -10_000)]).size).toBe(2);
+			// The 31st lands on the last day of a short month, so it meets "last".
+			expect(recurringProblems([car("a", monthly(31)), car("b", monthly("last"))]).size).toBe(2);
+		});
+
+		it("is a duplicate when the days only meet some of the time", () => {
+			const weekly: Weekly = { unit: "week", every: 1, weekday: 5, start: d("2026-01-02"), shift: "none" };
+			// Every Friday meets the 2-weekly Friday, and a Friday the 1st meets "monthly on the 1st".
+			expect(recurringProblems([car("a", weekly), car("b", divSchedule)]).size).toBe(2);
+			expect(recurringProblems([car("a", weekly), car("b", monthly(1))]).size).toBe(2);
+		});
+
+		it("looks years ahead for a day that two slow rules finally share", () => {
+			const every = (n: number, start: string): Monthly => ({
+				unit: "year",
+				every: n,
+				day: 1,
+				start: d(start),
+				shift: "none",
+			});
+			// 2026, 2029, 2032, 2035 and 2027, 2031, 2035: they meet only in 2035.
+			expect(
+				recurringProblems([car("a", every(3, "2026-03-01")), car("b", every(4, "2027-03-01"))]).size,
+			).toBe(2);
+			// 2026, 2030, 2034 and 2028, 2032, 2036 never do.
+			expect(
+				recurringProblems([car("a", every(4, "2026-03-01")), car("b", every(4, "2028-03-01"))]).size,
+			).toBe(0);
+		});
+
+		it("is not a duplicate for two every-other-week items on alternate weeks", () => {
+			const other: Weekly = { ...divSchedule, start: d("2026-01-09") };
+			expect(recurringProblems([car("a", divSchedule), car("b", other)]).size).toBe(0);
+		});
+
+		it("looks at where the bank shift puts each day, not where it was scheduled", () => {
+			// Sat Jan 31, 2026 and the 30th (a Friday) both land on Fri Jan 30 when shifted back; "last" and 30 differ otherwise.
+			const january = { end: d("2026-01-31") };
+			expect(
+				recurringProblems([
+					car("a", monthly("last", { shift: "before", ...january })),
+					car("b", monthly(30, { shift: "before", ...january })),
+				]).size,
+			).toBe(2);
+			// Scheduled for different days that the bank calendar does not move together: not the same day.
+			expect(
+				recurringProblems([
+					car("a", monthly("last", { shift: "none", ...january })),
+					car("b", monthly(30, { shift: "none", ...january })),
+				]).size,
+			).toBe(0);
+		});
+
+		it("still refuses a twin it can't place (a schedule with a mistake)", () => {
+			const broken = car("b", monthly(1, { every: 0 }));
+			const found = recurringProblems([car("a", monthly(15)), broken]);
+			expect(found.get("a")?.some((p) => p.field === "name")).toBe(true);
+			expect(found.get("b")?.some((p) => p.field === "name")).toBe(true);
+		});
+
+		it("lets 'No end' stand when the days differ, and refuses it when they meet", () => {
+			const first = { ...car("a", monthly(1, { end: d("2026-06-30") })), entriesAhead: 0 };
+			const second = car("b", monthly(15, { start: d("2026-07-01") }));
+			const asked = (items: readonly RecurringRecord[]) =>
+				recurringEndCheck(snapshot(items), { id: "a", basis: recurringBasis(first), on: null });
+			expect(asked([first, second]).ok).toBe(true);
+			expect(asked([first, car("b", monthly(1, { start: d("2026-07-01") }))]).ok).toBe(false);
+		});
 	});
 
 	it("lists a row's problems in the form's order", () => {
@@ -1218,7 +1424,7 @@ describe("recurringEndCheck: no last day", () => {
 				schedule: {
 					unit: "month",
 					every: 1,
-					day: 5,
+					day: "last",
 					start: d(start),
 					shift: "none",
 					...(end === undefined ? {} : { end: d(end) }),
@@ -1229,7 +1435,7 @@ describe("recurringEndCheck: no last day", () => {
 		expect(clear("r4", record, [record, twin("  crypt   INSURANCE ", "2026-02-01")]).ok).toBe(false);
 		// A twin that ended the day before this one starts never meets it; one that ends on its first day does.
 		expect(clear("r4", record, [record, twin("Crypt insurance", "2025-01-01", "2025-12-31")]).ok).toBe(true);
-		expect(clear("r4", record, [record, twin("Crypt insurance", "2025-01-01", "2026-01-01")]).ok).toBe(false);
+		expect(clear("r4", record, [record, twin("Crypt insurance", "2025-01-01", "2026-01-31")]).ok).toBe(false);
 		// A twin that starts long after this one still meets an item with no end.
 		expect(clear("r4", record, [record, twin("Crypt insurance", "2100-12-31")]).ok).toBe(false);
 		// An item is never its own twin.

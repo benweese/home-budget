@@ -121,6 +121,8 @@ import {
 	type EnvelopeSummary,
 	type Schedule,
 	movableOrder,
+	addWidget,
+	isMovableWidget,
 	moveWidgetStep,
 } from "@home-budget/core";
 import {
@@ -2013,38 +2015,52 @@ describe("the Settings editor (MR-121)", () => {
 	});
 });
 
-describe("rearranging the dashboard (MR-120)", () => {
+describe("customizing the dashboard (MR-120)", () => {
 	const gomez = dashboardSnapshot("gomez");
 	const morticia = dashboardSnapshot("morticia");
-	const idsOf = (home: ReturnType<typeof dashboardHome>) => movableOrder(home.layout);
+	const idsOf = (layout: ReturnType<typeof dashboardHome>["layouts"]["wide"]) => movableOrder(layout);
+	const drawn = (layout: ReturnType<typeof dashboardHome>["layouts"]["wide"]) =>
+		layout.filter((w) => w.shown && !w.hidden && isMovableWidget(w.id)).map((w) => w.id);
 
 	rule(
 		"MR-120",
-		"a person's saved card order moves the cards among their places, only for them, and the moves say where the card went",
+		"a person's saved layouts (one per screen) reorder, resize, hide and add the cards, only for them, and each edit says where the card went",
 		() => {
 			const usual = dashboardHome(gomez, demoNow);
-			expect(usual.arranged).toBe(false);
-			// Saved for Gomez, applied to Gomez: the chart goes first among the movable cards (a card missing from the list follows the one before it).
-			const mine = { ...gomez, dashboardOrder: ["chart", ...idsOf(usual).filter((id) => id !== "chart")] };
-			const arranged = dashboardHome(mine, demoNow);
-			expect(idsOf(arranged).at(0)).toBe("chart");
-			expect(arranged.arranged).toBe(true);
-			// The same cards, nothing lost or doubled, and the reserved places stay where they were.
-			expect([...idsOf(arranged)].sort()).toEqual([...idsOf(usual)].sort());
-			expect(arranged.layout.map((w) => w.shown)).toEqual(usual.layout.map((w) => w.shown));
+			expect(usual.customized).toEqual({ wide: false, phone: false });
+			// Saved for Gomez's wide screen: the chart first, Savings full width and Owed to family hidden.
+			const first = ["chart", ...idsOf(usual.layouts.wide).filter((id) => id !== "chart")] as const;
+			const wide = first.map((id) => ({
+				id,
+				...(id === "savings" ? { span: 3 as const } : {}),
+				...(id === "owed-to-family" ? { hidden: true as const } : {}),
+			}));
+			const mine = dashboardHome({ ...gomez, dashboardLayout: { wide } }, demoNow);
+			expect(idsOf(mine.layouts.wide).at(0)).toBe("chart");
+			expect(mine.layouts.wide.find((w) => w.id === "savings")?.span).toBe(3);
+			expect(drawn(mine.layouts.wide)).not.toContain("owed-to-family");
+			expect(mine.customized).toEqual({ wide: true, phone: false });
+			// The phone's layout is untouched, and the same cards are in both (nothing lost or doubled).
+			expect(mine.layouts.phone).toEqual(usual.layouts.phone);
+			expect([...idsOf(mine.layouts.wide)].sort()).toEqual([...idsOf(usual.layouts.wide)].sort());
+			// The reserved places stay where they were.
+			expect(mine.layouts.wide.map((w) => w.shown)).toEqual(usual.layouts.wide.map((w) => w.shown));
 			// Morticia's snapshot carries her own (here none), so her page is untouched.
-			expect(dashboardHome(morticia, demoNow).arranged).toBe(false);
-			// An unknown or repeated id is dropped.
-			expect(
-				idsOf(
-					dashboardHome({ ...gomez, dashboardOrder: ["nope", ...mine.dashboardOrder, "chart"] }, demoNow),
-				),
-			).toEqual(idsOf(arranged));
-			// A step skips the card a phone doesn't draw, and the end says so.
-			const down = moveWidgetStep(usual.layout, "savings", 1, false);
-			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now \d of 7\.$/);
-			const top = moveWidgetStep(usual.layout, "verdict", -1, true);
+			expect(dashboardHome(morticia, demoNow).customized).toEqual({ wide: false, phone: false });
+			// An unknown or repeated card is dropped, and a width under the card's minimum is the usual one.
+			const rough = dashboardHome(
+				{ ...gomez, dashboardLayout: { wide: [{ id: "chart", span: 1 }, ...wide] } },
+				demoNow,
+			);
+			expect(rough.layouts.wide.find((w) => w.id === "chart")?.span).toBe(3);
+			// A step skips a hidden card, an end says so, and the phone starts without Owed to family.
+			const down = moveWidgetStep(usual.layouts.phone, "phone", "savings", 1);
+			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now 5 of 7\.$/);
+			const top = moveWidgetStep(usual.layouts.wide, "wide", "verdict", -1);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
+			expect(drawn(usual.layouts.phone)).not.toContain("owed-to-family");
+			const added = addWidget(usual.layouts.phone, "phone", "owed-to-family");
+			expect(added.ok && added.words).toBe("Added Owed to family. It is now 8 of 8.");
 		},
 	);
 });

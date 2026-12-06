@@ -13,6 +13,7 @@
 
 import {
 	avatarOf,
+	cleanDashboardLayout,
 	cleanDashboardOrder,
 	entriesForSnapshot,
 	HOUSEHOLD,
@@ -28,6 +29,7 @@ import {
 	type MemberFreshnessFacts,
 	type PartnerPerson,
 	type PartnerSnapshot,
+	type StoredLayout,
 	type TagVocabulary,
 } from "@home-budget/core";
 import { SETTING_KEYS, settingCentsHistory, type HouseholdSettings } from "../db/settings.ts";
@@ -194,9 +196,21 @@ function dashboardOrderOf(input: SnapshotInput): readonly string[] {
 	}
 }
 
+/** The viewer's own saved layouts of the dashboard: only what core reads as usable; none when nothing is. */
+function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
+	const stored = input.household.people.find((p) => p.id === input.viewer.id)?.dashboardLayout;
+	if (stored === undefined || stored === null) return {};
+	try {
+		return cleanDashboardLayout(JSON.parse(stored));
+	} catch {
+		return {};
+	}
+}
+
 export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 	const { household } = input;
 	const order = dashboardOrderOf(input);
+	const layout = dashboardLayoutOf(input);
 	const problems = input.viewer.role === "admin" ? settingsProblemsOf(input) : [];
 	const savings = household.accounts.find((a) => a.role === "savings");
 	const savedAt = epoch(savings?.asOf);
@@ -212,6 +226,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 		...(familyLoanMoves.length === 0 ? {} : { familyLoanMoves }),
 		...(problems.length === 0 ? {} : { settingsProblems: problems }),
 		...(order.length === 0 ? {} : { dashboardOrder: order }),
+		...(layout.wide === undefined && layout.phone === undefined ? {} : { dashboardLayout: layout }),
 	};
 }
 

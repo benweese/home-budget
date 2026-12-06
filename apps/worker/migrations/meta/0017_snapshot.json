@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "fd420d24-06b5-485c-8d56-44aeb5978e25",
-  "prevId": "11f12ce5-5162-483e-a7c7-17c9f2c5602e",
+  "prevId": "6f1576e1-7aaf-418a-9c9c-d210705726d7",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -581,6 +581,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "fund_return": {
+          "name": "fund_return",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -627,13 +634,6 @@
         "archived_at": {
           "name": "archived_at",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "fund_return": {
-          "name": "fund_return",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -1545,6 +1545,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "dashboard_layout": {
+          "name": "dashboard_layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "phone": {
           "name": "phone",
           "type": "text",
@@ -2009,6 +2016,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "subkind": {
+          "name": "subkind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2023,6 +2037,10 @@
         "recurring_kind": {
           "name": "recurring_kind",
           "value": "\"recurring\".\"kind\" IN ('fixed', 'variable bill', 'flex', 'transfer', 'income')"
+        },
+        "recurring_subkind": {
+          "name": "recurring_subkind",
+          "value": "\"recurring\".\"subkind\" IS NULL OR (\"recurring\".\"subkind\" IN ('subscription', 'other') AND ((\"recurring\".\"subkind\" = 'subscription' AND \"recurring\".\"kind\" = 'fixed') OR (\"recurring\".\"subkind\" = 'other' AND \"recurring\".\"kind\" = 'transfer')))"
         },
         "recurring_paycheck": {
           "name": "recurring_paycheck",

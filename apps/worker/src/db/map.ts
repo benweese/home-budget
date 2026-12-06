@@ -16,11 +16,12 @@ import {
 	type EnvelopePart,
 	type IsoDate,
 	type MovementRow,
+	type RecurringItemKind,
 	type RollState,
 	type Schedule,
 	type Weekday,
 } from "@home-budget/core";
-import type { MovementKind, PaycheckFlag, RecurringKind } from "./enums.ts";
+import type { MovementKind, PaycheckFlag } from "./enums.ts";
 import type {
 	accounts,
 	aliases,
@@ -62,10 +63,28 @@ export interface RecurringItem {
 	readonly name: string;
 	/** Negative = money out. */
 	readonly amountCents: number;
-	readonly kind: RecurringKind;
+	/** What the page calls it: the table's kind, or the Subscription / Other kind its `subkind` names. */
+	readonly kind: RecurringItemKind;
 	readonly paycheck?: PaycheckFlag;
 	readonly schedule: Schedule;
 	readonly archivedAt?: string;
+}
+
+type KindColumns = Pick<Insert<typeof recurring>, "kind" | "subkind">;
+
+/**
+ * A kind as the table's two columns. Subscription and Other can't be values of the `kind` column (its CHECK is fixed; see
+ * migration 0014), so each is stored on the kind that behaves the same, with `subkind` naming it.
+ */
+export function kindColumns(kind: RecurringItemKind): KindColumns {
+	if (kind === "subscription") return { kind: "fixed", subkind: "subscription" };
+	if (kind === "other") return { kind: "transfer", subkind: "other" };
+	return { kind, subkind: null };
+}
+
+/** The kind a row holds: what `kindColumns` wrote. */
+export function kindFromColumns(row: Pick<Row<typeof recurring>, "kind" | "subkind">): RecurringItemKind {
+	return row.subkind ?? row.kind;
 }
 
 type ScheduleColumns = Pick<
@@ -112,7 +131,7 @@ export function recurringRow(item: RecurringItem, createdAt: string): Insert<typ
 		id: item.id,
 		name: item.name,
 		amountCents: item.amountCents,
-		kind: item.kind,
+		...kindColumns(item.kind),
 		paycheck: item.paycheck ?? null,
 		...scheduleColumns(item.schedule),
 		createdAt,
@@ -125,7 +144,7 @@ export function recurringFromRow(row: Row<typeof recurring>): RecurringItem {
 		id: row.id,
 		name: row.name,
 		amountCents: cents(row.amountCents, `Recurring ${row.id} amount`),
-		kind: row.kind,
+		kind: kindFromColumns(row),
 		...(row.paycheck === null ? {} : { paycheck: row.paycheck }),
 		schedule: scheduleFromRow(row),
 		...(row.archivedAt === null ? {} : { archivedAt: row.archivedAt }),

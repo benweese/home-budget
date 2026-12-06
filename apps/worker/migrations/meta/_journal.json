@@ -80,10 +80,24 @@
       "breakpoints": true
     },
     {
-      "idx": 12,
+      "idx": 14,
       "version": "6",
-      "when": 1796527805720,
-      "tag": "0012_entries_sort_order",
+      "when": 1796555630437,
+      "tag": "0014_recurring_subkind",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796555675478,
+      "tag": "0015_dashboard_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796580000000,
+      "tag": "0017_entries_sort_order",
       "breakpoints": true
     }
   ]

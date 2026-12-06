@@ -10,7 +10,16 @@
 
 import { z } from "zod";
 import { isIsoDate, type IsoDate } from "./dates.ts";
-import { isMovableWidget, MOVABLE_WIDGETS, type MovableWidgetId } from "./dashboard-arrange.ts";
+import {
+	isMovableWidget,
+	minSpanOf,
+	MOVABLE_WIDGETS,
+	TILE_CHOICES,
+	type DashboardMode,
+	type MovableWidgetId,
+	type StoredEntry,
+	type StoredLayout,
+} from "./dashboard-arrange.ts";
 import type { DashboardSnapshot } from "./dashboard.ts";
 import type { AddChargeResult } from "./dashboard.ts";
 import type { Envelope, EnvelopeMove, EnvelopePart } from "./envelopes.ts";
@@ -247,6 +256,40 @@ export const partnerSnapshotSchema: z.ZodType<PartnerSnapshot> = z.object({
 	freshness,
 });
 
+const movableWidgetSchema = z.custom<MovableWidgetId>(
+	(value) => typeof value === "string" && isMovableWidget(value),
+	{
+		error: "Not a card that moves.",
+	},
+);
+
+const storedEntrySchema: z.ZodType<StoredEntry> = z
+	.object({
+		id: movableWidgetSchema,
+		span: opt(z.union([z.literal(1), z.literal(2), z.literal(3)])),
+		hidden: opt(z.literal(true)),
+		tiles: opt(
+			z
+				.array(z.enum(["checking", "scariest", "next-payday", "mortgage"]))
+				.min(1)
+				.max(TILE_CHOICES.length)
+				.refine((tiles) => new Set(tiles).size === tiles.length, { error: "Each tile may be listed once." }),
+		),
+		chartDays: opt(z.union([z.literal(30), z.literal(60), z.literal(90)])),
+	})
+	.strict();
+
+const layoutEntries = z
+	.array(storedEntrySchema)
+	.min(1)
+	.max(MOVABLE_WIDGETS.length)
+	.refine((entries) => new Set(entries.map((e) => e.id)).size === entries.length, {
+		error: "Each card may be listed once.",
+	})
+	.refine((entries) => entries.every((e) => e.span === undefined || e.span >= minSpanOf(e.id)), {
+		error: "A card is too narrow.",
+	});
+
 const dashboardFields = {
 	...partnerFields,
 	freshness: z.union([
@@ -259,41 +302,37 @@ const dashboardFields = {
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),
+	dashboardLayout: opt(
+		z.strictObject({ wide: opt(layoutEntries), phone: opt(layoutEntries) }) satisfies z.ZodType<StoredLayout>,
+	),
 };
 
 /**
- * Saving the viewer's order of the dashboard's cards (MR-120): the movable ids in the order wanted, or an empty list for the
- * app's own order. A whole replacement, so repeating it writes the same thing. Anything but known movable ids is a 400.
+ * Saving the viewer's layout for one screen (MR-120): the movable cards in order, each with only what differs from the
+ * usual (width, hidden, the tiles, the chart's days), or `null` for the app's own layout. A whole replacement of that one
+ * screen's layout, so repeating it writes the same thing and the other screen's layout is untouched. Anything but known
+ * cards, a width the card can take and a tile or day count it offers is a 400.
  */
-export interface DashboardOrderBody {
-	readonly order: readonly MovableWidgetId[];
+export interface DashboardLayoutBody {
+	readonly mode: DashboardMode;
+	readonly entries: readonly StoredEntry[] | null;
 }
 
-const movableWidgetSchema = z.custom<MovableWidgetId>(
-	(value) => typeof value === "string" && isMovableWidget(value),
-	{
-		error: "Not a card that moves.",
-	},
-);
-
-export const dashboardOrderBodySchema: z.ZodType<DashboardOrderBody> = z
-	.object({
-		order: z
-			.array(movableWidgetSchema)
-			.max(MOVABLE_WIDGETS.length)
-			.refine((ids) => new Set(ids).size === ids.length, { error: "Each card may be listed once." }),
-	})
+export const dashboardLayoutBodySchema: z.ZodType<DashboardLayoutBody> = z
+	.object({ mode: z.enum(["wide", "phone"]), entries: layoutEntries.nullable() })
 	.strict();
 
-/** What a saved order answers: the order as stored (cleaned). */
-export interface DashboardOrderResult {
+/** What a saved layout answers: the layout as it was stored (a read cleans it the same way for the page). */
+export interface DashboardLayoutResult {
 	readonly kind: "saved";
-	readonly order: readonly MovableWidgetId[];
+	readonly mode: DashboardMode;
+	readonly entries: readonly StoredEntry[] | null;
 }
 
-export const dashboardOrderResultSchema: z.ZodType<DashboardOrderResult> = z.object({
+export const dashboardLayoutResultSchema: z.ZodType<DashboardLayoutResult> = z.object({
 	kind: z.literal("saved"),
-	order: z.array(movableWidgetSchema),
+	mode: z.enum(["wide", "phone"]),
+	entries: layoutEntries.nullable(),
 });
 
 /** What the dashboard reads: Partner's snapshot and the dashboard's own facts. */

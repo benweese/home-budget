@@ -12,7 +12,7 @@ mean two people looking at "the same day" and seeing different lists when they t
 
 ## Decision
 
-- **One order for the household.** It is a nullable `sort_order` on the entry (0 to 999, migration 0012), read by core's
+- **One order for the household.** It is a nullable `sort_order` on the entry (0 to 999, migration 0017), read by core's
   `orderWithin`: lines that have a place come first by place, the rest follow in the usual order. No place at all is the
   usual order, so nothing has to be backfilled and a new line lands after the placed ones.
 - **Display only** (MR-155). No balance, total, lock, forecast or envelope reads the place, and writing it does not touch the
@@ -50,13 +50,13 @@ mean two people looking at "the same day" and seeing different lists when they t
 - The place is a plain integer per line, so a day with more than 200 lines refuses to be reordered (in words) rather than
   growing the request without bound. No real day comes close.
 - The migration is hand-written (a nullable column with a CHECK, `ALTER TABLE`), and its journal time sits after the other open
-  migrations'. It is number 12 and four migration PRs are open at once (0011 adds `entries.unlocked`, this one adds
-  `entries.sort_order`, 0013 is the dashboard widgets and 0014 the recurring kinds), each with a snapshot that chains to the last one
-  on `main`. A chain of four can't all be right at the moment they are written: **whichever of them merges later must (a) re-point its
-  snapshot's `prevId` at the id of the snapshot before it in the journal, and (b) fold the earlier one's new column into its own
-  snapshot** (otherwise the next `db:generate` would try to add that column again). `apps/worker/scripts/migrations-chain.test.ts`
-  fails until both are done.
-- **Deploy order:** the Worker selects `entries.sort_order` (`api/load.ts` reads every `entries` column), so apply migration 0012 to
+  migrations'. It is number 17, the highest, because drizzle takes the highest name as the latest and several migration PRs are open
+  at once (0015 is the dashboard widgets, already on `main`; 0016 is `entries.unlocked`, renumbered from 0011; this one adds
+  `entries.sort_order`), each with a snapshot that chains to the last one on `main`. They can't all be right at the moment they are
+  written: **whichever of them merges later must (a) re-point its snapshot's `prevId` at the id of the snapshot before it in the
+  journal, and (b) fold the earlier one's new column into its own snapshot** (otherwise the next `db:generate` would try to add
+  that column again). `apps/worker/scripts/migrations-chain.test.ts` fails until both are done.
+- **Deploy order:** the Worker selects `entries.sort_order` (`api/load.ts` reads every `entries` column), so apply migration 0017 to
   the real D1 BEFORE the Worker that has it goes live. Old code ignores the column, so the other order breaks every read.
 - Unverified: Shift with the up or down arrow under every screen reader's browse mode. The Move up and Move down buttons are
   the alternative that always works.
