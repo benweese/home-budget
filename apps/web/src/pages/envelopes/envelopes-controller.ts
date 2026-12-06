@@ -222,6 +222,8 @@ export function createEnvelopesController(source: DataSource, makeRequestId: () 
 			const followsName = field === "name" && editing.value?.kind === "new" && !tagTouched.value;
 			if (followsName) next = { ...next, tag: suggestEnvelopeTag(String(value)) };
 			if (field === "tag") tagTouched.value = true;
+			// A fund is always shared, so choosing one clears the private box.
+			if (field === "kind" && value === "fund") next = { ...next, private: false };
 			form.value = next;
 			// A mistake is cleared as soon as its field is touched; the form is checked again at the next save.
 			const touched: readonly (EnvelopeFormField | undefined)[] = [
