@@ -295,6 +295,10 @@ test("at the largest text size on a phone nothing scrolls sideways", async () =>
 	try {
 		await open();
 		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+		// The two-step question for a card is the widest thing on the page.
+		await button(/^Remove card ending/).click();
+		await expect.element(button(W.yesRemove)).toBeVisible();
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
 	} finally {
 		document.documentElement.style.removeProperty("font-size");
 	}

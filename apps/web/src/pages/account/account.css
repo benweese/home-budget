@@ -110,7 +110,9 @@
 .acct-confirm {
 	display: grid;
 	gap: var(--hb-space-2);
+	box-sizing: border-box;
 	width: 100%;
+	min-width: 0;
 	padding: var(--hb-space-3);
 	border: 1px solid var(--hb-color-border);
 	border-radius: var(--hb-radius-control);
