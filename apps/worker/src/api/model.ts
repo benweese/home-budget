@@ -8,6 +8,7 @@ import {
 	dateInZone,
 	postedBalanceToday,
 	buildForecast,
+	entryMovement,
 	isLockedDay,
 	mortgageNoteKind,
 	recordBalanceOnDay,
@@ -34,15 +35,14 @@ import type { Household } from "./load.ts";
 
 /** What an entry is to the mortgage pot: its saved movement kind, else what its note says. */
 export function entryMortgageKind(
-	entry: StoredEntry,
+	entry: Pick<StoredEntry, "note" | "amountCents" | "movementKind">,
 	movements: readonly MovementRow[],
 	mortgageWords: readonly string[],
 ): MortgageKind | undefined {
-	if (entry.movementKind !== undefined) {
-		if (entry.movementKind === "mortgage borrow") return "borrow";
-		if (entry.movementKind === "mortgage payback") return "payback";
-		return undefined;
-	}
+	const movement = entryMovement(entry, movements);
+	if (movement === "mortgage borrow") return "borrow";
+	if (movement === "mortgage payback") return "payback";
+	if (movement !== undefined) return undefined;
 	return mortgageNoteKind(entry.note, entry.amountCents, movements, mortgageWords);
 }
 

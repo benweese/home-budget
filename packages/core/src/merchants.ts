@@ -12,6 +12,7 @@ import {
 	matchLine,
 	matchWords,
 	MOVEMENT_KINDS,
+	movementFor,
 	type AliasRow,
 	type BankLineWords,
 	type MovementKind,
@@ -68,6 +69,12 @@ export interface ResolveContext {
 	/** With these, a trust or savings transfer line resolves by its account, as reconcile reads it. */
 	readonly accounts?: readonly AccountRow[];
 	readonly mortgageWords?: readonly string[];
+	/**
+	 * The whole note with its `#tags`, when the text is a note without them. Only the Money movements read it: a
+	 * Match such as `#cousin` makes a Venmo charge tagged that way a movement, while the merchant still comes from
+	 * the text. Leave it out where notes are paired (reconcile compares notes without their tags).
+	 */
+	readonly note?: string;
 }
 
 /** Words that only join a name together. They never make a name. */
@@ -185,6 +192,16 @@ export function resolveMerchant(
 		}
 	}
 
+	const tagged = ctx.note === undefined ? undefined : movementFor(ctx.note, ctx.amountCents, movements);
+	if (tagged) {
+		return {
+			resolved: true,
+			canonical: tagged.movement,
+			source: "movement",
+			name,
+			movement: tagged.movement,
+		};
+	}
 	const read = matchLine(text, ctx.amountCents, aliases, movements, ctx.words);
 	if (read.kind === "movement") {
 		return { resolved: true, canonical: read.movement, source: "movement", name, movement: read.movement };
