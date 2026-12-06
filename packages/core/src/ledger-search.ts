@@ -39,8 +39,11 @@ import type { EntryStatus } from "./entries.ts";
 export const SEARCH_PAGE_DEFAULT = 50;
 /** The most lines one page of results holds. */
 export const SEARCH_PAGE_MAX = 200;
-/** The most lines one press of Fix them applies to. */
-export const BULK_FIX_MAX = 200;
+/**
+ * The most lines one press of Fix them applies to. Each line is its own guarded write (about one D1 call to fix, four to undo), and
+ * a Worker request may make only so many D1 calls, so a press and its Undo stay well inside that at 100.
+ */
+export const BULK_FIX_MAX = 100;
 /** The longest words or tags typed into the form. */
 export const SEARCH_TEXT_MAX = 100;
 /** The envelope filter's value for "lines with no envelope" (an envelope's own id is never this). */

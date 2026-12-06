@@ -327,6 +327,59 @@ describe("Find and fix: the press (MR-180)", () => {
 		expect((await auditOf("resume-a")).length).toBe(written);
 	});
 
+	test("a press sent again with the list's ORIGINAL versions still counts the lines it already fixed as fixed, with their Undo", async () => {
+		const made = ["orig-a", "orig-b", "orig-c"];
+		for (const id of made) await insert({ id, date: "2026-04-02", cents: -650, note: `Orig ${id} #xmas` });
+		// What the page listed: the lines' versions before the press.
+		const listed = Object.fromEntries(
+			(await db().select().from(t.entries))
+				.filter((e) => made.includes(e.id))
+				.map((e) => [e.id, e.updatedAt]),
+		);
+		const rid = requestId();
+		expect(await fix("shopping", made, listed, rid)).toMatchObject({ fixed: 3, stale: 0 });
+		const written = (await auditOf("orig-a")).length;
+		// The answer was lost; the retry carries the versions the page listed, which the press itself has moved on.
+		await db()
+			.delete(t.ledgerWork)
+			.where(eq(t.ledgerWork.key, `request:${rid}`));
+		const again = await fix("shopping", made, listed, rid);
+		expect(again).toMatchObject({ ok: true, fixed: 3, stale: 0, summary: "3 fixed.", skipped: [] });
+		expect((await auditOf("orig-a")).length).toBe(written);
+		// ... and the batch's Undo still has every line.
+		const undone = await call("/api/ledger/bulk-fix/undo", {
+			as: "gomez",
+			method: "POST",
+			now: NOW,
+			body: { requestId: requestId(), batchId: rid },
+		});
+		expect(bulkUndoAnswerSchema.parse(await undone.json())).toMatchObject({ kind: "undone", undone: 3 });
+		for (const id of made) expect(await envelopeOf(id)).toEqual([]);
+	});
+
+	test("a line that really changed before the press, in a resumed press, is still skipped as changed meanwhile", async () => {
+		const made = ["orig2-a", "orig2-b"];
+		for (const id of made) await insert({ id, date: "2026-04-03", cents: -650, note: `Orig ${id} #xmas` });
+		const listed = Object.fromEntries(
+			(await db().select().from(t.entries))
+				.filter((e) => made.includes(e.id))
+				.map((e) => [e.id, e.updatedAt]),
+		);
+		const rid = requestId();
+		// The first press fixed only the first line (the second was cut off); then the second changed by hand.
+		await fix("shopping", ["orig2-a"], listed, rid);
+		await db()
+			.update(t.entries)
+			.set({ updatedAt: "2026-04-04T00:00:00.000Z" })
+			.where(eq(t.entries.id, "orig2-b"));
+		await db()
+			.delete(t.ledgerWork)
+			.where(eq(t.ledgerWork.key, `request:${rid}`));
+		const again = await fix("shopping", made, listed, rid);
+		expect(again).toMatchObject({ ok: true, fixed: 1, stale: 1 });
+		expect(await envelopeOf("orig2-b")).toEqual([]);
+	});
+
 	test("a line already in the envelope is left alone and counted; a line it can't take is refused in words", async () => {
 		await fix("shopping", ["old-a"]);
 		const answer = await fix("shopping", ["old-a", "old-d"]);
@@ -426,7 +479,7 @@ describe("Find and fix: the press (MR-180)", () => {
 		expect(extra.status).toBe(400);
 	});
 
-	test("fixes the most it takes in one press (200 lines), each with its own audit line", async () => {
+	test("fixes the most it takes in one press (100 lines), each with its own audit line", async () => {
 		const many = ids(BULK_FIX_MAX, "cap-");
 		for (const [i, id] of many.entries()) {
 			await insert({
@@ -437,7 +490,11 @@ describe("Find and fix: the press (MR-180)", () => {
 			});
 		}
 		const answer = await fix("shopping", many);
-		expect(answer).toMatchObject({ ok: true, fixed: BULK_FIX_MAX, summary: "200 fixed." });
+		expect(answer).toMatchObject({
+			ok: true,
+			fixed: BULK_FIX_MAX,
+			summary: `${String(BULK_FIX_MAX)} fixed.`,
+		});
 		const logged = await db()
 			.select()
 			.from(t.auditLog)
@@ -501,6 +558,40 @@ describe("Find and fix: Undo of the whole batch (MR-180)", () => {
 		);
 		expect(await envelopeOf(b ?? "")).toEqual(["groceries"]);
 		expect(await envelopeOf(a ?? "")).toEqual([]);
+	});
+
+	test("an Undo sent again after it was cut off replays each line's own answer: what went back still counts as undone", async () => {
+		const [a, b, c] = await own("undo4-");
+		const rid = requestId();
+		await fix("groceries", [a ?? "", b ?? "", c ?? ""], {}, rid);
+		const undoId = requestId();
+		const first = bulkUndoAnswerSchema.parse(await (await undo("gomez", rid, undoId)).json());
+		expect(first).toMatchObject({ kind: "undone", undone: 3, refused: 0 });
+		// The batch's answer was lost, but each line's own request row is kept: the retry says the same thing.
+		await db()
+			.delete(t.ledgerWork)
+			.where(eq(t.ledgerWork.key, `request:${undoId}`));
+		const lines = (await auditOf(a ?? "")).length;
+		const again = bulkUndoAnswerSchema.parse(await (await undo("gomez", rid, undoId)).json());
+		expect(again).toEqual(first);
+		expect((await auditOf(a ?? "")).length).toBe(lines);
+		// A line this press had refused is replayed as refused too (it is not undone behind the person's back).
+		const [d, e] = await own("undo5-");
+		const batch = requestId();
+		await fix("groceries", [d ?? "", e ?? ""], {}, batch);
+		await call(`/api/ledger/transactions/${e ?? ""}/private`, {
+			as: "gomez",
+			method: "PATCH",
+			now: NOW,
+			body: { private: false, note: "Undo line 1 reworded again #xmas", requestId: requestId() },
+		});
+		const cut = requestId();
+		const one = bulkUndoAnswerSchema.parse(await (await undo("gomez", batch, cut)).json());
+		expect(one).toMatchObject({ undone: 1, refused: 1 });
+		await db()
+			.delete(t.ledgerWork)
+			.where(eq(t.ledgerWork.key, `request:${cut}`));
+		expect(bulkUndoAnswerSchema.parse(await (await undo("gomez", batch, cut)).json())).toEqual(one);
 	});
 
 	test("is idempotent on its request id, can't be used twice, and is refused for a batch that isn't there", async () => {

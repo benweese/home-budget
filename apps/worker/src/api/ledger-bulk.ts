@@ -22,7 +22,11 @@ import {
 	type BulkLineResult,
 	type LedgerSnapshot,
 } from "@home-budget/core";
-import type { BulkFixAnswer, BulkUndoAnswer } from "@home-budget/core/wire";
+import {
+	ledgerChangeUndoAnswerSchema,
+	type BulkFixAnswer,
+	type BulkUndoAnswer,
+} from "@home-budget/core/wire";
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
@@ -32,6 +36,7 @@ import {
 	envelopeAuditName,
 	persistChange,
 	readBatchRequest,
+	replayLedger,
 	saveBatchRequest,
 	undoIdFor,
 	undoLedgerChange,
@@ -146,30 +151,30 @@ export async function bulkFix(
 	const [rows, counts, already] = await Promise.all([
 		loadRows(db, ids),
 		auditCounts(db, ids),
-		// A line this press already fixed (it was cut off and sent again) reads as "already there" now: it still counts as fixed.
+		// A line this press already fixed (it was cut off and sent again) reads as "already there" now, or as changed (its own
+		// write moved its version past the one the page listed): asked about for EVERY position, before the version check.
 		writtenKeys(
 			db,
 			viewer,
-			positioned.filter((p) => p.o.kind !== "skip").map((p) => lineRequestId(requestId, p.position)),
+			positioned.map((p) => lineRequestId(requestId, p.position)),
 		),
 	]);
 	const results = new Map<string, BulkLineResult>();
 	const undoIds: string[] = [];
 	for (const { o, position } of positioned) {
-		if (o.kind === "skip") results.set(o.id, o.why);
-		if (o.kind !== "same") continue;
 		const lineId = lineRequestId(requestId, position);
-		results.set(o.id, already.has(lineId) ? "fixed" : "same");
-		if (already.has(lineId)) undoIds.push(undoIdFor(lineId));
+		const written = already.has(lineId);
+		// A line this press wrote skips the version check (its version has moved on because of the press itself) and is fixed.
+		if (written && (o.kind !== "skip" || o.why === "stale")) {
+			results.set(o.id, "fixed");
+			undoIds.push(undoIdFor(lineId));
+		} else if (o.kind === "skip") results.set(o.id, o.why);
+		else if (o.kind === "same") results.set(o.id, "same");
 	}
 	for (const { o, position } of fixes) {
 		if (o.kind !== "fix") continue;
 		const lineId = lineRequestId(requestId, position);
-		if (already.has(lineId)) {
-			results.set(o.id, "fixed");
-			undoIds.push(undoIdFor(lineId));
-			continue;
-		}
+		if (results.has(o.id)) continue;
 		const before = rows.get(o.id);
 		if (before === undefined || before.row.archivedAt !== null) {
 			results.set(o.id, "gone");
@@ -198,6 +203,8 @@ export async function bulkFix(
 			},
 			undone: o.undone,
 			answer,
+			// The request row's kind is only a label that stops a request id being reused for another sort of change; a line's own
+			// row here shares the "private" kind (the change that sets an envelope on a locked line), whichever the page called it.
 			kind: "private",
 			undoId: answer.undoId,
 			auditBefore: counts.get(o.id) ?? 0,
@@ -246,13 +253,20 @@ export async function bulkUndo(
 	if (!stored.success) return { kind: "refused", message: LEDGER_UNDO_GONE };
 	let undone = 0;
 	let refused = 0;
+	// An Undo that was cut off and sent again: the lines it already answered (undone, or refused) answer the same, from their own
+	// request rows (as the single-line route does), so what went back counts as undone and nothing is asked twice. One read finds
+	// which lines have an answer; only those are replayed.
+	const answered = await writtenKeys(
+		db,
+		viewer,
+		stored.data.undoIds.map((_, position) => lineRequestId(requestId, position)),
+	);
 	for (const [position, undoId] of stored.data.undoIds.entries()) {
-		const result = await undoLedgerChange(db, {
-			undoId,
-			requestId: lineRequestId(requestId, position),
-			viewer,
-			clock,
-		});
+		const lineId = lineRequestId(requestId, position);
+		const result =
+			(answered.has(lineId)
+				? await replayLedger(db, lineId, "undo", viewer, clock, ledgerChangeUndoAnswerSchema)
+				: undefined) ?? (await undoLedgerChange(db, { undoId, requestId: lineId, viewer, clock }));
 		if (result.kind === "undone") undone += 1;
 		else refused += 1;
 	}

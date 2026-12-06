@@ -661,7 +661,7 @@ describe("bulkFixCheck (MR-180)", () => {
 		const tooMany = Array.from({ length: BULK_FIX_MAX + 1 }, (_, i) => `l${String(i)}`);
 		expect(bulkFixCheck(snapshotOf(), asked(tooMany, "groceries"), stamps(), now)).toEqual({
 			ok: false,
-			message: "Pick at most 200 lines at a time.",
+			message: "Pick at most 100 lines at a time.",
 		});
 		const exactly = Array.from({ length: BULK_FIX_MAX }, (_, i) => `l${String(i)}`);
 		expect(bulkFixCheck(snapshotOf(), asked(exactly, "groceries"), stamps(), now).ok).toBe(true);

@@ -89,7 +89,7 @@ import { ledgerSnapshotOf } from "../snapshots.ts";
 import { entryIdFor } from "../writes.ts";
 import { readInput, smallBody } from "./pages.ts";
 
-/** A press of Fix them names up to 200 lines (an id and a version each): about 25 KB, so it gets a larger limit than a small write. */
+/** A press of Fix them names up to 100 lines (an id and a version each): about 13 KB, so it gets a larger limit than a small write. */
 const bigBody = bodyLimit({
 	maxSize: 64 * 1024,
 	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
