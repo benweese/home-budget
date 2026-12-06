@@ -1659,7 +1659,7 @@ describe("the admin's lock controls on the form", () => {
 			label: "Unlock this line",
 			question: UNLOCK_QUESTION,
 			consequence:
-				"Grocer, -$112.40, opens for editing: its note, envelope, status and Private. Its amount and day stay the bank's, and the day stops counting as posted and locked. The next bank check locks it again if it still sees this line; an older line stays unlocked until you lock it again here. The audit log records who unlocked it.",
+				"Grocer, −$112.40, opens for editing: its note, envelope, status and Private. Its amount and day stay the bank's, and the day stops counting as posted and locked. The next bank check locks it again if it still sees this line; an older line stays unlocked until you lock it again here. The audit log records who unlocked it.",
 			yesLabel: UNLOCK_YES,
 			noLabel: UNLOCK_NO,
 		});
@@ -1741,7 +1741,7 @@ describe("saving an unlocked line", () => {
 			parts: [{ envelopeId: "groceries", cents: 11_240 }],
 		});
 		expect(plan.confirmation).toBe(
-			"Saved. Grocer - party, -$112.40, Posted. It stays unlocked until a bank check sees it again, or until it is locked again.",
+			"Saved. Grocer - party, −$112.40, Posted. It stays unlocked until a bank check sees it again, or until it is locked again.",
 		);
 	});
 
@@ -1826,7 +1826,7 @@ describe("ledgerUnlockCheck", () => {
 			neededNote: false,
 		});
 		expect(plan.confirmation).toBe(
-			"Unlocked. Grocer, -$112.40 is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.",
+			"Unlocked. Grocer, −$112.40 is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.",
 		);
 	});
 
@@ -1871,7 +1871,7 @@ describe("ledgerRelockCheck", () => {
 			confirmed: true,
 			unlocked: false,
 		});
-		expect(plan.confirmation).toBe("Locked again. Grocer, -$112.40 is the bank's and fixed once more.");
+		expect(plan.confirmation).toBe("Locked again. Grocer, −$112.40 is the bank's and fixed once more.");
 		const after = applyLedgerWrite(ledgerEntryState(unlockedSnap, "locked") ?? fail(), plan.write);
 		expect(after.facts.confirmed).toBe(true);
 		expect(after.facts.unlocked).toBeUndefined();

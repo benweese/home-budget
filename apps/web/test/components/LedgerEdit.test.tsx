@@ -305,7 +305,7 @@ test("unlocking: the Yes button says so and ignores presses", async () => {
 test("an unlocked line is open: note, envelope, status and Private; the amount and day are read-only with why; Lock it again is offered", async () => {
 	const { root, text } = state("unlocked");
 	expect(text).toContain("Unlocked.");
-	expect(text).toContain("Unlocked. Venmo, -$");
+	expect(text).toContain("Unlocked. Venmo, −$");
 	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("readonly");
 	// The day is drawn as read-only text, never a date input (iOS Safari ignores readonly on one).
 	const day = page.getByRole("textbox", { name: "Which day?" });
@@ -570,7 +570,7 @@ test("the admin fixes a locked line's envelope and note in one Save: it stays lo
 	await vi.waitFor(async () => {
 		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
 	});
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*-\$87\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
 	await userEvent.selectOptions(page.getByLabelText("Which envelope?"), "shopping");
 	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Graveside Grocer - party");
 	await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
@@ -742,8 +742,11 @@ test("the confirm box is named by its question and described by what it does (no
 	expect(sentence?.textContent).toContain(
 		"It leaves the balance and its envelope, and it is deleted for good.",
 	);
-	expect(sentence?.textContent).toContain("Remove Gloom Coffee, −$19.50?");
+	const question = document.getElementById(group?.getAttribute("aria-labelledby") ?? "");
+	expect(question?.textContent).toContain("Remove Gloom Coffee, −$19.50?");
+	expect(sentence?.textContent).not.toContain("Remove Gloom Coffee");
 	expect(group?.contains(sentence)).toBe(true);
+	expect(group?.contains(question)).toBe(true);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -787,7 +790,7 @@ test("on the page, a Friday purchase the bank posted on Wednesday says so, and i
 // ---------------------------------------------------------------------------------------------------------------
 // Unlock and lock again, on the page (MR-140)
 
-const graveside = () => page.getByRole("button", { name: /^View Graveside Grocer.*-\$87\.40/ });
+const graveside = () => page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ });
 
 test("the admin unlocks a locked line: asked first, Keep it locked changes nothing and puts focus back, Yes opens it and says so", async () => {
 	await page.viewport(1280, 900);
@@ -813,7 +816,7 @@ test("the admin unlocks a locked line: asked first, Keep it locked changes nothi
 	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
 	await userEvent.click(page.getByRole("button", { name: "Yes, unlock it" }));
 	await expect
-		.element(page.getByText(/^Unlocked\. Graveside Grocer, -\$87\.40 is open to edit/))
+		.element(page.getByText(/^Unlocked\. Graveside Grocer, −\$87\.40 is open to edit/))
 		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(document.activeElement).toBe(statusBox(root));
@@ -837,13 +840,13 @@ test("an unlocked line takes a new note and envelope, keeps the bank's amount an
 	await expect.element(page.getByRole("button", { name: "Lock it again" })).toBeVisible();
 	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Graveside Grocer - party food");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect.element(page.getByText(/^Saved\. Graveside Grocer - party food, -\$87\.40/)).toBeVisible();
+	await expect.element(page.getByText(/^Saved\. Graveside Grocer - party food, −\$87\.40/)).toBeVisible();
 	// Still the bank's line, still Posted, still unlocked.
 	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer - party food/ }));
 	await expect.element(page.getByLabelText("Status")).toHaveValue("posted");
 	await userEvent.click(page.getByRole("button", { name: "Lock it again" }));
 	await expect
-		.element(page.getByText(/^Locked again\. Graveside Grocer - party food, -\$87\.40/))
+		.element(page.getByText(/^Locked again\. Graveside Grocer - party food, −\$87\.40/))
 		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(document.activeElement).toBe(statusBox(root));
@@ -899,7 +902,7 @@ test("the unlock confirm box is named by its question, described by what it does
 	const question = document.getElementById(group?.getAttribute("aria-labelledby") ?? "");
 	expect(question?.textContent).toBe("Unlock this line?");
 	const what = document.getElementById(group?.getAttribute("aria-describedby") ?? "");
-	expect(what?.textContent).toContain("Graveside Grocer, -$87.40, opens for editing");
+	expect(what?.textContent).toContain("Graveside Grocer, −$87.40, opens for editing");
 	expect(what?.textContent).not.toContain("Unlock this line?");
 	expect(group?.contains(question) && group.contains(what)).toBe(true);
 	const border = getComputedStyle(group ?? document.body).borderTopColor;

@@ -2043,7 +2043,7 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141)", () => {
 				demoNow,
 			);
 			expect(edited.ok && edited.plan.confirmation).toBe(
-				"Saved. Graveside Grocer - party, -$87.40, Posted. It stays unlocked until a bank check sees it again, or until it is locked again.",
+				"Saved. Graveside Grocer - party, −$87.40, Posted. It stays unlocked until a bank check sees it again, or until it is locked again.",
 			);
 			// The admin can lock it again by hand ...
 			const again = ledgerRelockCheck(open, grocer);

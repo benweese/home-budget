@@ -75,7 +75,7 @@ const lines = async (id: string) =>
 		.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.recordId, id)));
 const count = async (): Promise<number> => (await db().select().from(t.entries)).length;
 
-/** The seed's locked Graveside Grocer of Tue Dec 1 (the bank's, -$87.40, in Groceries), and an open (Charged) line. */
+/** The seed's locked Graveside Grocer of Tue Dec 1 (the bank's, −$87.40, in Groceries), and an open (Charged) line. */
 const grocer = (): Promise<string> => Promise.resolve("entry-001");
 /** The Grocer as the seed has it: locked, the bank's. Each test starts from here, whatever the one before did. */
 async function lockedGrocer(): Promise<string> {
@@ -146,7 +146,7 @@ describe("unlock one locked line", () => {
 			plan: { kind: "unlock", write: { confirmed: false, unlocked: true } },
 		});
 		expect(body.plan?.confirmation).toBe(
-			"Unlocked. Graveside Grocer, -$87.40 is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.",
+			"Unlocked. Graveside Grocer, −$87.40 is open to edit. Its amount and day stay the bank's. A bank check locks it again if it still sees this line; an older line stays open until you lock it again.",
 		);
 		const after = await row(id);
 		expect(after).toMatchObject({ status: "posted", confirmed: false, unlocked: true, source: "bank" });
@@ -297,7 +297,7 @@ describe("lock it again", () => {
 			plan: { kind: "relock", write: { confirmed: true, unlocked: false } },
 		});
 		expect(body.plan?.confirmation).toBe(
-			"Locked again. Graveside Grocer, -$87.40 is the bank's and fixed once more.",
+			"Locked again. Graveside Grocer, −$87.40 is the bank's and fixed once more.",
 		);
 		const after = await row(id);
 		expect(after).toMatchObject({ confirmed: true, unlocked: false, status: "posted" });
