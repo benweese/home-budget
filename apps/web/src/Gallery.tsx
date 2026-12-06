@@ -1572,25 +1572,6 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 				</section>
 			)}
 
-			{shown("g-envelope-charges") && (
-				<section class="gallery-section" aria-labelledby="g-envelope-charges">
-					<h2 id="g-envelope-charges">Envelope charges states</h2>
-					<p>
-						The page an envelope card opens: its week (or its own dates) with the totals, the lines counted in
-						them with their day, owner, status and amount (money out red with a minus sign, money in green
-						with none), the lines that are listed apart because they are not counted (a refund on a weekly
-						envelope, a line dated later), a rolled charge in the week it was spent, another person's private
-						line, a custom envelope, a fund, another person's private envelope (totals only), over budget,
-						nothing counted, not found, loading and an error.
-					</p>
-					{envelopeChargesStates().map(({ title, node }) => (
-						<State key={title} title={title}>
-							{node}
-						</State>
-					))}
-				</section>
-			)}
-
 			{shown("g-desktop") && (
 				<section class="gallery-section" aria-labelledby="g-desktop">
 					<h2 id="g-desktop">Desktop-only card and layout links</h2>
