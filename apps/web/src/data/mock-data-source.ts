@@ -140,6 +140,9 @@ export interface MockDataSource extends DataSource {
 	archivedAliases: MockAliases["archivedAliases"];
 	/** The recurring items the Recurring items page removed (archived, not deleted), oldest first. */
 	archivedRecurring: MockRecurring["archivedRecurring"];
+	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
+	aliasEntries: MockAliases["aliasEntries"];
+	changeAliasEntryMeanwhile: MockAliases["changeAliasEntryMeanwhile"];
 	/** The Settings rows as stored (the admin's number whole), for tests to look at. */
 	storedSettings: MockSettings["storedSettings"];
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */

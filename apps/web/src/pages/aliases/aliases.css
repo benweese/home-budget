@@ -208,6 +208,39 @@
 .ali-confirm > * {
 	margin: 0;
 }
+/* "Also apply to N earlier entries?": a rule above, like Remove's question, so the words keep their width at the largest text. */
+.ali-ask {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.ali-ask:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ali-ask > * {
+	margin: 0;
+}
+.ali-ask-list,
+.ali-ask-held {
+	margin: 0;
+	padding-inline-start: var(--hb-space-3);
+	display: grid;
+	gap: var(--hb-space-1);
+	overflow-wrap: anywhere;
+}
+.ali-rest {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.ali-rest > * {
+	margin: 0;
+}
 .ali-empty {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

@@ -729,6 +729,73 @@ describe("the Aliases page", () => {
 		});
 	});
 
+	it("a save that applies posts the moment and count of the question with it, and reads what was applied", async () => {
+		const applied = {
+			applied: 2,
+			skipped: 1,
+			rest: 0,
+			words: "2 applied, 1 changed meanwhile and was skipped.",
+		};
+		const server = admin(() => json({ kind: "saved", id: "alias-9", applied }));
+		const source = await server.open();
+		const result = await source.saveAlias({
+			...body,
+			apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+		});
+		expect(result).toEqual({ kind: "saved", id: "alias-9", applied });
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-alias-0001",
+			match: "Cobweb",
+			merchant: "Cobweb Subscription Box",
+			cardPayment: false,
+			notes: "",
+			apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+		});
+	});
+
+	it("the question posts the form's fields (and again) to /api/aliases/apply-preview and reads the preview", async () => {
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 3,
+			total: 3,
+			rest: 0,
+			question: "Also apply to 3 earlier entries?",
+			sample: ["Tue, Dec 1: Cobweb. Merchant becomes Cobweb Subscription Box."],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		const server = admin(() => json(preview));
+		const source = await server.open();
+		const form = { match: body.match, merchant: body.merchant, cardPayment: false, notes: "" };
+		const withStray = { ...form, id: "alias-9", again: true, stray: "x" };
+		expect(await source.previewAliasApply(withStray)).toEqual(preview);
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases/apply-preview",
+				body: {
+					id: "alias-9",
+					match: "Cobweb",
+					merchant: "Cobweb Subscription Box",
+					cardPayment: false,
+					notes: "",
+					again: true,
+				},
+			},
+		]);
+		const refused = { kind: "refused", errors: { match: "Enter the words." }, first: "match" };
+		expect(await (await admin(() => json(refused)).open()).previewAliasApply(form)).toEqual(refused);
+		await expect(
+			(await admin(() => json({ kind: "preview", count: "many" })).open()).previewAliasApply(form),
+		).rejects.toThrow("wasn't what this page expects");
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
+		).open();
+		await expect(forbidden.previewAliasApply(form)).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
 		const refused = {
 			kind: "refused",
