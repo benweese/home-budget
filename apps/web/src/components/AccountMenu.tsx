@@ -46,9 +46,12 @@ export function AccountMenu({
 					) : (
 						<>
 							<Avatar person={person} />
-							{/* Written always; drawn beside the avatar from 40rem, clipped (but still the name) on a phone. */}
-							<span class="site-account-name">{person.name}</span>
-							<span class="visually-hidden">, account menu</span>
+							{/* The button's name, always: "<name>, account menu" (screen-reader-only text). */}
+							<span class="visually-hidden">{`${person.name}, account menu`}</span>
+							{/* The same name drawn beside the avatar from 40rem (a copy hidden from a screen reader, so it is not read twice). */}
+							<span class="site-account-name" aria-hidden="true">
+								{person.name}
+							</span>
 						</>
 					)}
 					<span class="site-account-chevron">

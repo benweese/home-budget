@@ -38,6 +38,7 @@ body {
    and the avatar (and after them in the page, so Tab goes the way the eye does). Tracks use minmax(0, …) so nothing
    overlaps at 320px or at large text; the name wraps before it can push the buttons out. */
 .site-header {
+	position: relative;
 	border-bottom: 1px solid var(--hb-color-divider);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto auto;
@@ -83,13 +84,22 @@ body {
 	.site-header .site-nav {
 		justify-self: start;
 	}
-	.site-header .site-nav-list {
-		right: auto;
-		left: 0;
-	}
 }
 .site-header .site-person {
 	grid-area: person;
+}
+/* On a phone the hamburger's list is a sheet under the whole header, between its gutters, whatever size the text is and
+   wherever the Menu button sits (a list right-aligned to a button that is not at the screen's edge would run off it). */
+@media (max-width: 39.99rem) {
+	.site-header .site-nav {
+		position: static;
+	}
+	.site-header .site-nav-list {
+		left: max(var(--hb-gutter), env(safe-area-inset-left));
+		right: max(var(--hb-gutter), env(safe-area-inset-right));
+		min-width: 0;
+		max-width: none;
+	}
 }
 .site-header .site-account {
 	grid-area: account;
@@ -429,30 +439,17 @@ ul.gallery-row {
 .site-account-menu[open] > .site-account-summary {
 	border-color: var(--hb-color-brand);
 }
-/* On a phone the name is not drawn but stays in the button's name (the clip pattern, never display: none, which would
-   drop it from the name); the chevron is not drawn either. */
+/* The drawn name and the chevron come from 40rem; on a phone only the avatar is drawn. The button's name does not depend
+   on them: it is the screen-reader-only text ("<name>, account menu"). */
 .site-account-name {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
+	display: none;
 }
 .site-account-chevron {
 	display: none;
 }
 @media (min-width: 40rem) {
 	.site-account-name {
-		position: static;
-		width: auto;
-		height: auto;
-		margin: 0;
-		overflow: visible;
-		clip-path: none;
-		white-space: normal;
+		display: inline-flex;
 		min-width: 0;
 		max-width: 12rem;
 		overflow-wrap: anywhere;

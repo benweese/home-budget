@@ -156,7 +156,9 @@ test("on the real app (no demo) there is no login button: the avatar menu says '
 	expect(root.querySelector("nav[aria-label='Switch page'] summary")?.textContent).toBe("Menu");
 	// The avatar button: the written name first, then "account menu" (for a screen reader), the avatar is decoration.
 	const button = root.querySelector(".site-account-summary");
-	expect(button?.textContent).toBe("Morticia, account menu");
+	expect(button?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
+	// The same name drawn beside the avatar is hidden from a screen reader, so it is not read twice.
+	expect(button?.querySelector(".site-account-name")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
 });

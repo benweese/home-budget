@@ -61,12 +61,11 @@ describe("the header grid and the Menu", () => {
 		expect(body(bar, ".site-header .site-nav")).toContain("justify-self: stretch");
 	});
 
-	it("drops the Menu to its own row on a very narrow screen or at large text (in rem), its list left-aligned", () => {
+	it("drops the Menu to its own row on a very narrow screen or at large text (in rem)", () => {
 		const narrow = css.slice(css.indexOf("@media (max-width: 21rem)", css.indexOf(".site-header")));
 		expect(body(narrow, ".site-header")).toContain('"title account"');
 		expect(body(narrow, ".site-header")).toContain('"menu menu"');
 		expect(body(narrow, ".site-header .site-nav")).toContain("justify-self: start");
-		expect(body(narrow, ".site-header .site-nav-list")).toContain("left: 0");
 	});
 
 	it("keeps every header track shrinkable, so nothing overlaps at 320px or at large text", () => {
@@ -92,14 +91,21 @@ describe("the header grid and the Menu", () => {
 		expect(panel).toContain("calc(100vw - 2rem)");
 	});
 
-	it("draws the avatar button's name only from 40rem, clipped (never display: none) so it stays in the accessible name", () => {
-		expect(body(css, ".site-account-name")).not.toContain("display: none");
-		expect(body(css, ".site-account-name")).toContain("clip-path: inset(50%)");
+	it("draws the avatar button's name only from 40rem; the button's own name is screen-reader-only text, never display: none", () => {
+		expect(body(css, ".site-account-name")).toContain("display: none");
 		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-account-name")));
-		expect(body(wide, ".site-account-name")).toContain("clip-path: none");
+		expect(body(wide, ".site-account-name")).toContain("display: inline-flex");
 		expect(body(wide, ".site-account-chevron")).toContain("display: inline-flex");
 		expect(body(css, ".site-account-summary")).toContain("min-height: var(--hb-target-min)");
 		expect(body(css, ".site-account-summary")).toContain("min-width: var(--hb-target-min)");
+	});
+
+	it("opens the phone's Menu list as a sheet under the whole header, between its gutters", () => {
+		const phone = css.slice(css.indexOf("@media (max-width: 39.99rem)", css.indexOf(".site-header")));
+		expect(body(phone, ".site-header .site-nav")).toContain("position: static");
+		expect(body(phone, ".site-header .site-nav-list")).toContain("left: max(var(--hb-gutter)");
+		expect(body(phone, ".site-header .site-nav-list")).toContain("right: max(var(--hb-gutter)");
+		expect(bodies(css, ".site-header")).toContain("position: relative");
 	});
 
 	it("marks the current page in the menu bar with weight and an underline, not colour alone", () => {

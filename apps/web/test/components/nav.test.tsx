@@ -79,6 +79,25 @@ for (const [name, width, height] of [
 	});
 }
 
+test("in the header on a phone the open Menu list is a sheet under the whole header, between its gutters, wherever the button sits", async () => {
+	for (const size of ["", "310%"]) {
+		document.documentElement.style.fontSize = size;
+		try {
+			const root = await shell("admin", 390, 844);
+			await menuButton().click();
+			const header = rect(root.querySelector(".site-header"));
+			const list = rect(root.querySelector(".site-nav-list"));
+			expect(list.left).toBeGreaterThanOrEqual(0);
+			expect(list.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+			expect(list.top).toBeGreaterThanOrEqual(header.bottom - 1);
+			expect(list.width).toBeGreaterThan(header.width - 48);
+		} finally {
+			document.documentElement.style.fontSize = "";
+			unmountAll();
+		}
+	}
+});
+
 test("from 56rem the navigation is a menu bar: the links are showing, no Menu button, the page you are on bold and underlined", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(<SiteNav links={links} />);
@@ -110,7 +129,7 @@ test("the gallery can draw the hamburger at any width (forceMenu)", async () => 
 	expect(root.querySelector(".site-menubar")).toBeNull();
 });
 
-test("the list's edge: right-aligned under the button on a phone, left-aligned from 40rem", async () => {
+test("the list on its own (outside the header): right-aligned under the button on a phone, left-aligned from 40rem", async () => {
 	await page.viewport(390, 844);
 	const root = mount(
 		<div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -345,12 +364,14 @@ test("on a phone the avatar button's name is still its written name, though only
 	await shell("member", 390, 844);
 	await expect.poll(() => document.querySelector(".site-account-summary") !== null).toBe(true);
 	const summary = document.querySelector(".site-account-summary");
-	// The name is clipped, not display: none, so it is part of the name a screen reader reads.
-	const hidden = summary?.querySelector(".site-account-name");
-	expect(hidden?.textContent).toBe("Morticia");
-	expect(getComputedStyle(hidden ?? document.body).display).not.toBe("none");
-	expect(rect(hidden ?? null).width).toBeLessThanOrEqual(1);
-	expect(summary?.textContent).toBe("Morticia, account menu");
+	// The drawn name is not there on a phone (and is hidden from a screen reader anyway); the button's name is the
+	// screen-reader-only text, which is not display: none.
+	const drawn = summary?.querySelector(".site-account-name");
+	expect(drawn?.getAttribute("aria-hidden")).toBe("true");
+	expect(getComputedStyle(drawn ?? document.body).display).toBe("none");
+	const named = summary?.querySelector(".visually-hidden");
+	expect(getComputedStyle(named ?? document.body).display).not.toBe("none");
+	expect(summary?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
 });
 
 test("the avatar menu closes on Escape, tabbing out and a press outside, and only one menu is open at a time", async () => {
