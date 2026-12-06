@@ -560,6 +560,12 @@ To remove a connection without replacing it, use Disconnect in Settings; it work
 **Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
 the real one. The tests use made-up keys of their own and never touch a network.
 
+## Send alerts to Discord (optional)
+
+The Worker can post job results and crash alerts to a Discord channel with the Worker secret `DISCORD_WEBHOOK_URL`. It is
+off until you set it, and everything works without it. The steps (make the webhook, test it, `wrangler secret put`) and
+what is and isn't sent are in the [operations runbook](./ops-runbook.md#discord-alerts-optional).
+
 ## Turn on the bank pull
 
 The hourly job pulls the bank four times a day (03, 09, 15 and 21 in the household's time zone, from Settings) once SimpleFIN is

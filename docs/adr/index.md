@@ -29,3 +29,4 @@ one: [ADR 0001](./0001-record-architecture-decisions).
 | [0020](./0020-the-lynx-ledger-page)                       | The Lynx Ledger page: rem breakpoint, folded columns, mock first, own Undo     | Accepted |
 | [0022](./0022-the-landing-page)                           | The landing page: its own script-free static site, always dark                 | Accepted |
 | [0023](./0023-moving-by-drag-and-key)                     | Moving by drag and by key: a shortcut, never the only way                      | Accepted |
+| [0024](./0024-discord-alerts-by-webhook)                  | Discord alerts: a channel webhook, one message per tick, words never values    | Accepted |

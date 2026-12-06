@@ -35,3 +35,18 @@ describe("where the SimpleFIN secret is touched", () => {
 		expect(files.find(([file]) => file === "api/routes/admin.ts")?.[1]).not.toMatch(/\bconsole\s*\./);
 	});
 });
+
+describe("where the Discord webhook secret is touched", () => {
+	test("DISCORD_WEBHOOK_URL is a binding read in two places (the hourly trigger and the crash alert), never a literal", () => {
+		expect(filesWith(/\.DISCORD_WEBHOOK_URL\b/)).toEqual(["api/errors.ts", "jobs/scheduled.ts"]);
+		expect(filesWith(/DISCORD_WEBHOOK_URL\??:\s*string/)).toEqual(["api/env.ts"]);
+		expect(filesWith(/discord(?:app)?\.com\/api\/webhooks\/\d/)).toEqual([]);
+	});
+
+	test("nothing under notify/ logs, and nothing but notify/ and the two callers posts to it", () => {
+		for (const [file, text] of files.filter(([file]) => file.startsWith("notify/"))) {
+			expect(text, file).not.toMatch(/\bconsole\s*\./);
+		}
+		expect(filesWith(/sendNotice\(/)).toEqual(["api/errors.ts", "jobs/scheduled.ts", "notify/discord.ts"]);
+	});
+});

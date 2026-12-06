@@ -35,6 +35,7 @@ import {
 } from "@home-budget/core";
 import { and, desc, eq, like, lte, sql } from "drizzle-orm";
 import { clockAt } from "../api/clock.ts";
+import { BackupError } from "../backup/crypto.ts";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import {
@@ -44,6 +45,7 @@ import {
 	type ReconcileMode,
 	type SettingRow,
 } from "../db/settings.ts";
+import { PullError } from "../pull/run.ts";
 import {
 	NO_REAL_JOBS,
 	RETRY_AFTER_FAILURE,
@@ -52,6 +54,7 @@ import {
 	wouldRun,
 	type JobBody,
 } from "./bodies.ts";
+import { HealthError } from "./health.ts";
 
 /** The Settings keys the dispatcher reads (the reconcile mode is `SETTING_KEYS.reconcileMode`). */
 export const JOB_SETTING_KEYS = {
@@ -160,6 +163,8 @@ export interface TickResult {
 	readonly taken: readonly DueJob[];
 	/** Settings keys that had a bad (or, for the mode, missing) value and were replaced by their fallback. */
 	readonly configErrors: readonly string[];
+	/** The ones of those not yet recorded today: a Setting stays bad all day, but a notice about it is sent once. */
+	readonly newConfigErrors: readonly string[];
 }
 
 export interface RanJob {
@@ -167,6 +172,8 @@ export interface RanJob {
 	/** `would-run` / `dry-run`: a stub; `run`: a real body ran; `failed`: it threw. */
 	readonly action: "would-run" | "dry-run" | "run" | "failed";
 	readonly message: string;
+	/** A failed job only: our own plain sentence about what is late or failed (never a value), from {@link failureDetail}. */
+	readonly detail?: string;
 }
 
 /**
@@ -197,6 +204,15 @@ function failureLabel(error: unknown): string {
 }
 
 /**
+ * The sentence behind a failure, when the error is one of ours that is written to hold no value: the bank pull's, the
+ * health check's and the backup's. Any other error has none (its message can hold anything).
+ */
+function failureDetail(error: unknown): { readonly detail: string } | Record<string, never> {
+	const ours = error instanceof PullError || error instanceof HealthError || error instanceof BackupError;
+	return ours && error.message.length > 0 ? { detail: error.message.slice(0, 400) } : {};
+}
+
+/**
  * One hourly tick at `now`: runs whatever is due at the household's local time and records it.
  *
  * A bad value for one Setting (the reconcile mode, or one job hour) never stops the jobs that don't depend on it: that
@@ -222,14 +238,16 @@ export async function runDueJobs(
 	const lastRuns = await loadLastRuns(db, slotKey(here.date, here.hour));
 	const due = dueJobs({ now, timeZone, schedule, mode, lastRuns });
 	const configErrors = [...bad];
+	const newConfigErrors: string[] = [];
 	for (const key of configErrors) {
-		await record(
+		const fresh = await record(
 			db,
 			`config-error@${key}@${due.date}`,
 			"config-error",
 			JSON.stringify({ key, fallback: key === SETTING_KEYS.reconcileMode ? "off" : "default" }),
 			at,
 		);
+		if (fresh) newConfigErrors.push(key);
 	}
 	const ran: RanJob[] = [];
 	const taken: DueJob[] = [];
@@ -262,7 +280,7 @@ export async function runDueJobs(
 					JSON.stringify({ job: job.job, slot: job.slot, error: reason }),
 					at,
 				);
-				ran.push({ job, action: "failed", message: reason });
+				ran.push({ job, action: "failed", message: reason, ...failureDetail(error) });
 				continue;
 			}
 			const message = result ?? started;
@@ -292,8 +310,8 @@ export async function runDueJobs(
 				JSON.stringify({ job: job.job, slot: job.slot, error: reason }),
 				at,
 			);
-			ran.push({ job, action: "failed", message: reason });
+			ran.push({ job, action: "failed", message: reason, ...failureDetail(error) });
 		}
 	}
-	return { date: due.date, hour: due.hour, timeZone, mode, ran, taken, configErrors };
+	return { date: due.date, hour: due.hour, timeZone, mode, ran, taken, configErrors, newConfigErrors };
 }
