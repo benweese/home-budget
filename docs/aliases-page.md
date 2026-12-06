@@ -29,18 +29,19 @@ The page is built from the shared **list kit** (the same parts the Money movemen
    movement always beats an alias, a tie guesses nothing, and there is no order to arrange (so nothing to drag).
 2. **The list.** A count ("7 aliases.", or "Showing 2 of 31." when a search or "Show" narrows it) and, when some rows need fixing,
    "2 need fixing." with a button that shows just those. The count and that line always cover the whole list, so a filter never hides a problem.
-   Then the **toolbar**: **Find an alias** (narrows as you type, by words in the Match, merchant or notes; capital letters and
+   Then the **toolbar**: **Find an alias (Match, merchant or notes)** (narrows as you type; capital letters and
    punctuation don't matter), **Show** (All, Needs fixing: native radio buttons) and the one **Add an alias** button.
    - **Two looks, one at a time.** From 56rem (the page reads the width, so a screen reader never meets both) the rows are a real table in
      Match order: the Match is each row's header, then Merchant (its notes under it), Envelope, Owner, Status (how many recent lines it wins, "Wins 2 of 12 recent lines.": the precedence in the row; the chips; why it needs fixing) and
-     the Edit and Remove buttons. Below 56rem each row is two lines: the **Match**, then "Merchant · Envelope · Owner", then chips
+     the Edit and Remove buttons. Below 56rem each row is two lines: the **Match** (a level-3 heading, so heading navigation still lists the aliases), then "Merchant · Envelope · Owner", then chips
      (Card payment, Needs fixing, Editing now), the recent lines and any notes.
    - **Nothing there yet** says why, what an alias is for and has the page's one Add button (the toolbar is not drawn). **A search or Show that finds
-     nothing** says "No match." (or "Nothing needs fixing.") with a button that brings the rows back.
+     nothing** says "No match." (or "Nothing needs fixing.", or "Nothing that matches needs fixing." while a search is on) with a button that brings the rows back
+     ("Clear the search", "Show all", "Show all that match"). Each of those buttons and "Show the ones that need fixing" disappears when pressed, so focus goes to the Find field or the checked Show choice.
 3. **Rows that need fixing.** A row has a "Needs fixing" chip and says why, in words, under it: the same words as another row, an envelope that
    is no longer offered, or a Match that a money movement also uses (the movement wins, so the alias never gets those lines).
-4. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel beside the list** (a raised region with a heading, not a
-   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add); below 56rem in the page under the
+4. **The form.** **Add an alias** and each row's **Edit** open it: from 56rem in a **panel** (a raised region with a heading, not a
+   modal: the list stays, focus goes to the form's heading, and Cancel returns focus to the row's Edit or to Add, or to the Find field when Find or Show has hidden that row meanwhile). The panel sits under the table from 56rem to 70rem (six columns need the width) and beside it from 70rem; below 56rem in the page under the
    toolbar (focus goes to the Match, as before). If the width changes while it is open the form moves and keeps what was typed. A change to an
    existing row also shows **Saved now**, a fold with the row's facts as a key and value list. Fields: **Match**, **Canonical merchant**, **Default
    envelope**, **Default owner**, "This is a payment to a household credit card" and **Notes**. Each mistake is written on its

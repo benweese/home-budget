@@ -1,64 +1,71 @@
-import { ChoiceField, type ChoiceOption } from "./ChoiceField.tsx";
+import { ChoiceField } from "./ChoiceField.tsx";
 import { Button } from "./Button.tsx";
+import type { FocusAttrs } from "./list-kit.ts";
 import { TextField } from "./TextField.tsx";
 
-export interface ShowFilter {
+export interface ShowOption<V extends string> {
+	readonly value: V;
+	readonly label: string;
+}
+
+/** The "Show" radio group. `V` is the page's own set of choices ("all" | "fixing" ...), so no page has to narrow a string. */
+export interface ShowFilter<V extends string> {
 	/** The group's visible name: "Show". */
 	readonly legend: string;
 	/** "All" first; then "Needs fixing", "Ended" where the page has them. */
-	readonly options: readonly ChoiceOption[];
-	readonly value: string;
-	readonly onChange: (value: string) => void;
+	readonly options: readonly ShowOption<V>[];
+	readonly value: V;
+	readonly onChange: (value: V) => void;
 }
 
-export interface ListToolbarProps {
+export interface ListToolbarProps<V extends string> {
+	/** The field's visible name. It says what is searched ("Find an alias (Match, merchant or notes)"), so no hint sits under the field. */
 	readonly findLabel: string;
-	readonly findHint?: string;
 	readonly find: string;
 	readonly onFind: (value: string) => void;
-	readonly show: ShowFilter;
+	readonly show: ShowFilter<V>;
 	/** The page's one primary button: "Add an alias". */
 	readonly addLabel: string;
 	readonly onAdd: () => void;
-	/** Extra attributes for the Add button's wrapper, so a page can move focus back to it. */
-	readonly addAttrs?: Readonly<Record<string, string>>;
+	/** Attributes for the wrappers of the Find field, the Show group and the Add button, so a page can move focus back to them. */
+	readonly attrs?: {
+		readonly find?: FocusAttrs;
+		readonly show?: FocusAttrs;
+		readonly add?: FocusAttrs;
+	};
 }
 
 /**
  * The toolbar above a list, in reading order: a labelled "Find ..." field, the "Show" radio group, then the one Add button. On a
- * phone they stack; from 56rem they sit in one row. Nothing is reordered by CSS, so Tab goes the way the eye does.
+ * phone they stack; from 56rem they sit in one row, the Add button level with the bottom of the others. Nothing is reordered by
+ * CSS, so Tab goes the way the eye does.
  */
-export function ListToolbar({
+export function ListToolbar<V extends string>({
 	findLabel,
-	findHint,
 	find,
 	onFind,
 	show,
 	addLabel,
 	onAdd,
-	addAttrs = {},
-}: ListToolbarProps) {
+	attrs = {},
+}: ListToolbarProps<V>) {
 	return (
 		<div class="hb-toolbar">
-			<div class="hb-toolbar-find">
-				<TextField
-					label={findLabel}
-					{...(findHint === undefined ? {} : { hint: findHint })}
-					value={find}
-					onInput={onFind}
-					inputMode="search"
-					autoComplete="off"
-				/>
+			<div class="hb-toolbar-find" {...attrs.find}>
+				<TextField label={findLabel} value={find} onInput={onFind} inputMode="search" autoComplete="off" />
 			</div>
-			<div class="hb-toolbar-show">
+			<div class="hb-toolbar-show" {...attrs.show}>
 				<ChoiceField
 					legend={show.legend}
 					value={show.value}
 					options={show.options}
-					onChange={show.onChange}
+					onChange={(value) => {
+						const picked = show.options.find((option) => option.value === value);
+						if (picked !== undefined) show.onChange(picked.value);
+					}}
 				/>
 			</div>
-			<div class="hb-toolbar-add" {...addAttrs}>
+			<div class="hb-toolbar-add" {...attrs.add}>
 				<Button onPress={onAdd}>{addLabel}</Button>
 			</div>
 		</div>

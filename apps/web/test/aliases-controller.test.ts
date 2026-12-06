@@ -85,6 +85,29 @@ describe("the list and the filter", () => {
 		expect(ctrl.page()?.noneShown).toBe(true);
 	});
 
+	it("the buttons that vanish when pressed send focus on: 'Show the ones that need fixing' to the Show choice, 'Clear the search' to Find, 'Show all' to the Show choice", async () => {
+		const { ctrl } = await ready({ aliases: "problems" });
+		ctrl.showProblems();
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 1 });
+		ctrl.setFilter("zzzz");
+		ctrl.clearSearch();
+		expect(ctrl.filter.value).toBe("");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.focusTarget.value).toEqual({ id: "find", seq: 2 });
+		ctrl.setFilter("fuel");
+		ctrl.setShow("fixing");
+		ctrl.showAll();
+		expect(ctrl.show.value).toBe("all");
+		// The search stays: only Show goes back to All.
+		expect(ctrl.filter.value).toBe("fuel");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 3 });
+		// Plain presses of the choice or the field move no focus (it is already there).
+		ctrl.setShow("fixing");
+		ctrl.setFilter("");
+		expect(ctrl.focusTarget.value.seq).toBe(3);
+	});
+
 	it("keeps the words it built while the table and filter are the same, and builds them again when either changes", async () => {
 		const { ctrl } = await ready();
 		const first = ctrl.page();

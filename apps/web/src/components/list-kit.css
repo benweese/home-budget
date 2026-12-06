@@ -130,9 +130,9 @@
 		grid-template-columns: minmax(0, 1fr) auto auto;
 		column-gap: var(--hb-space-4);
 	}
-	/* The Add button sits level with the field's input and the choices, not with the labels above them: one label line down. */
+	/* The Add button sits level with the bottom of the field's input and the choices, not with the labels above them. */
 	.hb-toolbar-add {
-		margin-top: calc(var(--hb-line-height) * 1em + var(--hb-space-1));
+		align-self: end;
 	}
 }
 
@@ -145,10 +145,18 @@
 .hb-split > * {
 	min-width: 0;
 }
-@media (min-width: 56rem) {
+/* Below 70rem the editor sits UNDER the list (a table of six columns needs the width; with the panel beside it at 56rem the list
+   would be about 24rem wide). From 70rem it sits beside it. */
+.hb-split--open > .hb-panel {
+	max-width: 40rem;
+}
+@media (min-width: 70rem) {
 	.hb-split--open {
 		grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
 		align-items: start;
+	}
+	.hb-split--open > .hb-panel {
+		max-width: none;
 	}
 }
 /* The editor: the third surface step with an outline (3:1), no shadow. */
@@ -184,6 +192,9 @@
 	min-width: 0;
 }
 .hb-row-title {
+	/* A heading for navigation, drawn as plain bold text. */
+	font-size: inherit;
+	line-height: inherit;
 	font-weight: 700;
 	overflow-wrap: anywhere;
 }

@@ -44,11 +44,16 @@ describe("the shared list kit's sheet", () => {
 		// Nothing is reordered: no `order`, no explicit grid rows, so Tab goes the way the eye does.
 		expect(css).not.toMatch(/\border:\s*-?\d/);
 		expect(css).not.toMatch(/grid-row\s*:/);
+		// The Add button lines up with the bottom of the others by `align-self`, not by a measured margin.
+		expect(inMedia("min-width: 56rem", ".hb-toolbar-add")).toContain("align-self: end");
+		expect(css).not.toMatch(/calc\(var\(--hb-line-height\)/);
 	});
 
 	it("puts the editor beside the list from 56rem, and only when one is open", () => {
 		expect(body(".hb-split")).toContain("grid-template-columns: minmax(0, 1fr)");
-		expect(inMedia("min-width: 56rem", ".hb-split--open")).toContain("minmax(0, 1fr) minmax(18rem, 22rem)");
+		// Beside the list only from 70rem: below it a six-column table keeps the width and the editor sits under it.
+		expect(inMedia("min-width: 70rem", ".hb-split--open")).toContain("minmax(0, 1fr) minmax(18rem, 22rem)");
+		expect(inMedia("min-width: 56rem", ".hb-split--open")).toBe("");
 	});
 
 	it("draws depth with a surface step and an outline, never a shadow", () => {

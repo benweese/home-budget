@@ -22,9 +22,10 @@ const ROWS: readonly Row[] = [
 	{ id: "r2", name: "Pine", place: "Shop" },
 ];
 const COLUMNS: readonly ListColumn<Row>[] = [
-	{ header: "Name", rowHeader: true, cell: (row) => row.name },
-	{ header: "Place", cell: (row) => row.place },
+	{ id: "name", header: "Name", rowHeader: true, cell: (row) => row.name },
+	{ id: "place", header: "Place", cell: (row) => row.place },
 	{
+		id: "actions",
 		header: "Actions",
 		headerHidden: true,
 		cell: (row) => <button type="button">{`Edit ${row.name}`}</button>,
@@ -64,6 +65,20 @@ test("DataList on a phone is a compact list of two-line rows and has no table", 
 	expect(root.querySelectorAll("li.hb-row")).toHaveLength(2);
 });
 
+test("a compact row's title is a level-3 heading, so heading navigation lists the rows", async () => {
+	await page.viewport(390, 844);
+	const root = mount(list());
+	const titles = root.querySelectorAll("li.hb-row > h3.hb-row-title");
+	expect([...titles].map((h) => h.textContent)).toEqual(["Maple", "Pine"]);
+	// It is drawn as plain bold text, not as a big heading.
+	const title = titles.item(0);
+	expect(getComputedStyle(title).fontSize).toBe(
+		getComputedStyle(root.querySelector(".hb-row-facts") ?? title).fontSize,
+	);
+	expect(getComputedStyle(title).fontWeight).toBe("700");
+	await expect.element(page.getByRole("heading", { level: 3, name: "Pine" })).toBeVisible();
+});
+
 test("DataList from 56rem is a real table with a caption, column headers and row headers, and no compact list", async () => {
 	await page.viewport(1280, 900);
 	const root = mount(list());
@@ -84,6 +99,27 @@ test("DataList from 56rem is a real table with a caption, column headers and row
 	// The last header is for a screen reader only; the buttons keep their names.
 	expect(root.querySelector("thead th:last-child .visually-hidden")?.textContent).toBe("Actions");
 	await expect.element(page.getByRole("button", { name: "Edit Pine" })).toBeVisible();
+});
+
+test("DataList columns are told apart by their id, so two columns may share a header", async () => {
+	await page.viewport(1280, 900);
+	const root = mount(
+		<DataList
+			rows={ROWS}
+			rowKey={(row) => row.id}
+			caption="Things"
+			columns={[
+				{ id: "first", header: "Name", rowHeader: true, cell: (row) => row.name },
+				{ id: "second", header: "Name", cell: (row) => row.place },
+			]}
+			compact={(row) => <CompactRow title={row.name} facts={row.place} />}
+		/>,
+	);
+	expect(root.querySelectorAll("thead th")).toHaveLength(2);
+	expect([...root.querySelectorAll("tbody tr")].map((tr) => tr.textContent)).toEqual([
+		"MapleMarket",
+		"PineShop",
+	]);
 });
 
 test("DataList follows the width as it changes: one rendering at a time, never both", async () => {
@@ -123,19 +159,19 @@ test("DataList draws a row's extra under it in both looks", async () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Toolbar
 
+type Pick = "all" | "fixing";
 function Toolbar({
 	onAdd = () => {},
 	onShow = () => {},
 }: {
 	onAdd?: () => void;
-	onShow?: (v: string) => void;
+	onShow?: (v: Pick) => void;
 }) {
 	const [find, setFind] = useState("");
-	const [show, setShow] = useState("all");
+	const [show, setShow] = useState<Pick>("all");
 	return (
 		<ListToolbar
 			findLabel="Find a thing"
-			findHint="Type a name."
 			find={find}
 			onFind={setFind}
 			show={{
@@ -152,7 +188,11 @@ function Toolbar({
 			}}
 			addLabel="Add a thing"
 			onAdd={onAdd}
-			addAttrs={{ "data-test-focus": "add" }}
+			attrs={{
+				find: { "data-test-focus": "find" },
+				show: { "data-test-focus": "show" },
+				add: { "data-test-focus": "add" },
+			}}
 		/>
 	);
 }
@@ -168,15 +208,18 @@ test("the toolbar is Find, then the Show radio group, then one Add button, in th
 	expect(page.getByRole("group", { name: "Show" }).elements()).toHaveLength(1);
 	expect(page.getByRole("radio").elements()).toHaveLength(2);
 	expect(root.querySelector("[data-test-focus=add] button")?.textContent).toBe("Add a thing");
+	// The page can find each part to send focus back to it.
+	expect(root.querySelector("[data-test-focus=find] input")?.getAttribute("type")).toBe("text");
+	expect(root.querySelectorAll("[data-test-focus=show] input[type=radio]")).toHaveLength(2);
 });
 
-test("the toolbar's Find field has the search keyboard and its hint, and Show is a native radio group the arrows move through", async () => {
+test("the toolbar's Find field has the search keyboard and no hint under it, and Show is a native radio group the arrows move through", async () => {
 	await page.viewport(390, 844);
 	const onShow = vi.fn();
-	mount(<Toolbar onShow={onShow} />);
+	const mounted = mount(<Toolbar onShow={onShow} />);
 	const find = page.getByRole("textbox", { name: "Find a thing" });
 	expect(find.element().getAttribute("inputmode")).toBe("search");
-	await expect.element(page.getByText("Type a name.")).toBeVisible();
+	expect(mounted.querySelector(".hb-hint")).toBeNull();
 	await page.getByRole("radio", { name: "All" }).click();
 	await userEvent.keyboard("{ArrowRight}");
 	expect(onShow).toHaveBeenLastCalledWith("fixing");
@@ -205,9 +248,12 @@ test("the toolbar is one row from 56rem and stacked on a phone", async () => {
 	const top = (name: string) => page.getByRole("button", { name }).element().getBoundingClientRect();
 	const find = page.getByRole("textbox", { name: "Find a thing" }).element().getBoundingClientRect();
 	const add = top("Add a thing");
-	// One row: the Add button sits to the right of the Find field and level with its input (the same top edge).
+	// One row: the Add button sits to the right of the Find field, its bottom edge level with the bottom of the input.
 	expect(add.left).toBeGreaterThan(find.right);
-	expect(Math.abs(add.top - find.top)).toBeLessThanOrEqual(2);
+	expect(Math.abs(add.bottom - find.bottom)).toBeLessThanOrEqual(2);
+	// And with the bottom of the Show choices.
+	const radio = page.getByRole("radio", { name: "All" }).element().getBoundingClientRect();
+	expect(Math.abs(add.bottom - radio.bottom)).toBeLessThanOrEqual(2);
 	await page.viewport(390, 844);
 	await expect
 		.poll(() => page.getByRole("button", { name: "Add a thing" }).element().getBoundingClientRect().top)
@@ -224,8 +270,7 @@ test("ListCounts reads the whole list in a polite live line, and the problem but
 		<ListCounts
 			countText="10 things."
 			problemText="3 need fixing."
-			problemLabel="Show the ones that need fixing"
-			onShowProblems={press}
+			problems={{ label: "Show the ones that need fixing", onPress: press }}
 		/>,
 	);
 	expect(root.querySelector(".hb-list-count")?.getAttribute("aria-live")).toBe("polite");
@@ -242,9 +287,16 @@ test("ListCounts reads the whole list in a polite live line, and the problem but
 test("ListCounts with nothing to fix says only the count and offers no button", async () => {
 	await page.viewport(390, 844);
 	const root = mount(
-		<ListCounts countText="2 things." problemText="" problemLabel="Show them" onShowProblems={() => {}} />,
+		<ListCounts countText="2 things." problemText="" problems={{ label: "Show them", onPress: () => {} }} />,
 	);
 	expect(root.querySelector(".hb-list-problem")).toBeNull();
+	expect(root.querySelector("button")).toBeNull();
+});
+
+test("ListCounts with problems but no button (they are already the ones shown) says the words and offers none", async () => {
+	await page.viewport(390, 844);
+	const root = mount(<ListCounts countText="Showing 3 of 10." problemText="3 need fixing." />);
+	expect(root.querySelector(".hb-list-problem")?.textContent).toBe("3 need fixing.");
 	expect(root.querySelector("button")).toBeNull();
 });
 
@@ -254,9 +306,7 @@ test("an empty list says why it is empty, what the page is for and has one butto
 	const root = mount(
 		<EmptyState
 			title="No things yet"
-			addLabel="Add a thing"
-			onAdd={add}
-			addAttrs={{ "data-test-focus": "add" }}
+			add={{ label: "Add a thing", onPress: add, attrs: { "data-test-focus": "add" } }}
 		>
 			A thing is something the page keeps.
 		</EmptyState>,
@@ -267,6 +317,13 @@ test("an empty list says why it is empty, what the page is for and has one butto
 	await page.getByRole("button", { name: "Add a thing" }).click();
 	expect(add).toHaveBeenCalledTimes(1);
 	expect(root.querySelector("[data-test-focus=add] button")).not.toBeNull();
+});
+
+test("an empty list with no add button (the form is already open) says why and has no button", async () => {
+	await page.viewport(390, 844);
+	const root = mount(<EmptyState title="No things yet">A thing is something the page keeps.</EmptyState>);
+	await expect.element(page.getByRole("heading", { name: "No things yet" })).toBeVisible();
+	expect(root.querySelectorAll("button")).toHaveLength(0);
 });
 
 test("a search that finds nothing is a different message with its own button", async () => {
@@ -290,14 +347,22 @@ test("the error summary shows from two mistakes: a heading, a link for each fiel
 	const root = mount(
 		<ErrorSummary
 			items={[
-				{ key: "name", message: "Enter a name." },
-				{ key: "place", message: "Pick a place." },
+				{ key: "name", fieldId: "field-name", message: "Enter a name." },
+				{ key: "place", fieldId: "field-place", message: "Pick a place." },
 			]}
 			onPick={pick}
 			focusAttrs={{ "data-test-focus": "summary" }}
 		/>,
 	);
 	await expect.element(page.getByRole("heading", { level: 4, name: "There is a problem" })).toBeVisible();
+	// What focus reads: the heading's words and how many fields need fixing.
+	expect(
+		page.getByRole("group", { name: "There is a problem 2 fields need fixing." }).elements(),
+	).toHaveLength(1);
+	// A link points at its field, as well as telling the page.
+	expect(page.getByRole("link", { name: "Pick a place." }).element().getAttribute("href")).toBe(
+		"#field-place",
+	);
 	const box = root.querySelector<HTMLElement>("[data-test-focus=summary]");
 	expect(box?.getAttribute("tabindex")).toBe("-1");
 	expect(box?.getAttribute("role")).toBe("group");
@@ -319,7 +384,12 @@ test("the error summary shows nothing for none or for one mistake (that one keep
 	await page.viewport(390, 844);
 	const none = mount(<ErrorSummary items={[]} onPick={() => {}} />);
 	expect(none.textContent).toBe("");
-	const one = mount(<ErrorSummary items={[{ key: "name", message: "Enter a name." }]} onPick={() => {}} />);
+	const one = mount(
+		<ErrorSummary
+			items={[{ key: "name", fieldId: "field-name", message: "Enter a name." }]}
+			onPick={() => {}}
+		/>,
+	);
 	expect(one.textContent).toBe("");
 });
 
@@ -384,6 +454,26 @@ test("the split puts the panel beside the list from 56rem and under it on a phon
 	);
 	expect(alone.querySelector(".hb-panel")).toBeNull();
 	expect(alone.querySelector(".hb-split--open")).toBeNull();
+});
+
+test("the split keeps the list its width: the panel is under the list from 56rem to 70rem and beside it from 70rem", async () => {
+	await page.viewport(900, 900);
+	const root = mount(
+		<ListSplit panel={<p>The panel</p>}>
+			<p>The list</p>
+		</ListSplit>,
+	);
+	const box = (text: string) =>
+		[...root.querySelectorAll("p")].find((p) => p.textContent === text)?.getBoundingClientRect() ??
+		new DOMRect();
+	expect(box("The panel").top).toBeGreaterThan(box("The list").bottom - 1);
+	const list = root.querySelector(".hb-split-list")?.getBoundingClientRect() ?? new DOMRect();
+	expect(list.width).toBeGreaterThan(800);
+	// Just under 70rem (1120px): still under. At 70rem: beside.
+	await page.viewport(1100, 900);
+	await expect.poll(() => box("The panel").top).toBeGreaterThan(box("The list").bottom - 1);
+	await page.viewport(1120, 900);
+	await expect.poll(() => box("The panel").left).toBeGreaterThan(box("The list").right);
 });
 
 test("the panel is a raised surface with an outline and no shadow", async () => {

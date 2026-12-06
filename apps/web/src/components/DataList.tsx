@@ -2,6 +2,8 @@ import type { ComponentChildren } from "preact";
 import { useWideList } from "./ListSplit.tsx";
 
 export interface ListColumn<T> {
+	/** A stable name for the column (its cells' key). Never the header's words: they can change or repeat. */
+	readonly id: string;
 	/** The column's header, as written (a visually hidden one is fine for a column of buttons). */
 	readonly header: string;
 	/** True for the one column of main words: its cells are the row's header cells (`th scope="row"`). */
@@ -52,7 +54,7 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
 			<thead>
 				<tr>
 					{columns.map((column) => (
-						<th key={column.header} scope="col">
+						<th key={column.id} scope="col">
 							{column.headerHidden === true ? (
 								<span class="visually-hidden">{column.header}</span>
 							) : (
@@ -70,11 +72,11 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
 						<tr key={key}>
 							{columns.map((column) =>
 								column.rowHeader === true ? (
-									<th key={column.header} scope="row">
+									<th key={column.id} scope="row">
 										{column.cell(row)}
 									</th>
 								) : (
-									<td key={column.header}>{column.cell(row)}</td>
+									<td key={column.id}>{column.cell(row)}</td>
 								),
 							)}
 						</tr>
@@ -94,7 +96,7 @@ export function DataList<T>({ rows, rowKey, caption, columns, compact, extra, la
 }
 
 /**
- * The compact row: line 1 the main words, line 2 the key facts (written out, joined with a middle dot), then chips for status,
+ * The compact row: line 1 the main words (a level-3 heading, so heading navigation still lists the rows, as it did before the table), line 2 the key facts (written out, joined with a middle dot), then chips for status,
  * then anything else (`children`: one muted line, a list of reasons), then the row's buttons.
  */
 export function CompactRow({
@@ -112,7 +114,7 @@ export function CompactRow({
 }) {
 	return (
 		<>
-			<p class="hb-row-title">{title}</p>
+			<h3 class="hb-row-title">{title}</h3>
 			<p class="hb-row-facts">{facts}</p>
 			{chips !== undefined && chips !== false && <p class="hb-row-chips">{chips}</p>}
 			{children}

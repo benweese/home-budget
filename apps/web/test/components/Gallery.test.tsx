@@ -98,7 +98,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
-	expect(count("g-aliases")).toBe(43);
+	expect(count("g-aliases")).toBe(45);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(32);
 	expect(count("g-envelopes-page")).toBe(35);
@@ -268,10 +268,12 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 		"No aliases yet",
 		"There is a problem",
 		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
 		"No match. No alias has those words.",
 		"Saved now",
 		"Editing now",
-		"Aliases, in Match order",
+		"Aliases",
 	]) {
 		expect(text, words).toContain(words);
 	}

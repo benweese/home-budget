@@ -1082,6 +1082,17 @@ const wide = async (options: MockOptions = {}, wrap?: (source: DataSource) => Da
 	return made;
 };
 const rect = (el: Element | null | undefined): DOMRect => el?.getBoundingClientRect() ?? new DOMRect();
+/** No cell's words are cut off or run out of the table, and the table is inside the card. */
+const expectNoClippedCells = (root: HTMLElement, label: string): void => {
+	const table = rect(root.querySelector(".hb-table"));
+	const card = rect(root.querySelector(".ali-list-card"));
+	expect(table.right, `${label}: table inside the card`).toBeLessThanOrEqual(card.right + 1);
+	for (const cell of root.querySelectorAll<HTMLElement>(".hb-table th, .hb-table td")) {
+		const box = cell.getBoundingClientRect();
+		expect(cell.scrollWidth, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(cell.clientWidth + 1);
+		expect(box.right, `${label}: ${cell.textContent}`).toBeLessThanOrEqual(table.right + 1);
+	}
+};
 const showRadio = (name: string) => page.getByRole("radio", { name, exact: true });
 
 test("'Try a bank line' leads the page: it comes before the list, in the page and in Tab order", async () => {
@@ -1346,6 +1357,34 @@ test("on a phone the form is in the page, under the toolbar and counts, with foc
 	expect(rect(root.querySelector(".ali-editor")).top).toBeGreaterThan(toolbar.bottom - 1);
 });
 
+test("from 56rem to 70rem the form sits under the table, so six columns keep the width; from 70rem it is beside it: no clipped cells and no sideways scroll", async () => {
+	const { root } = await open({ aliases: "problems" });
+	for (const width of [896, 900, 1000, 1119, 1120, 1280]) {
+		await page.viewport(width, 900);
+		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+		await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+		await flush();
+		const label = `${String(width)}px`;
+		expect(document.documentElement.scrollWidth, label).toBeLessThanOrEqual(
+			document.documentElement.clientWidth,
+		);
+		expectNoClippedCells(root, label);
+		const panel = rect(root.querySelector(".hb-panel"));
+		const list = rect(root.querySelector(".hb-table"));
+		if (width < 1120) {
+			expect(panel.top, `${label}: panel under the table`).toBeGreaterThan(list.bottom - 1);
+			// The table keeps (nearly) the whole card.
+			expect(list.width, label).toBeGreaterThan(width - 160);
+		} else {
+			expect(panel.left, `${label}: panel beside the table`).toBeGreaterThan(list.right - 1);
+			expect(list.width, label).toBeGreaterThan(640);
+		}
+		await page.getByRole("button", { name: W.cancel }).click();
+		await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	}
+});
+
 test("the precedence is written in words on the page: longest wins, a money movement beats an alias, a tie guesses nothing", async () => {
 	await open();
 	await ready();
@@ -1355,7 +1394,9 @@ test("the precedence is written in words on the page: longest wins, a money move
 	expect(W.howRead).toContain("nothing is guessed");
 });
 
-test("a wide screen needs no sideways scrolling with the panel open, also at 200% text", async () => {
+// Setting the root font size does not move the rem breakpoints (a real text zoom does: at 200% a 1280px window is a phone's layout), so
+// this is harder than a real 200%; the widths where the wide layout really starts are in the 56rem to 70rem test above.
+test("a wide screen needs no sideways scrolling with the panel open, also with the root text size doubled", async () => {
 	for (const fontSize of ["16px", "32px"]) {
 		document.documentElement.style.fontSize = fontSize;
 		try {
@@ -1370,4 +1411,164 @@ test("a wide screen needs no sideways scrolling with the panel open, also at 200
 			document.documentElement.style.fontSize = "";
 		}
 	}
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Review pass: focus after a button goes away, Cancel with the row hidden, wording, layout flips
+
+const focusedRadio = (): string | null => {
+	const el = document.activeElement;
+	return el instanceof HTMLInputElement && el.type === "radio" ? `${el.value}:${String(el.checked)}` : null;
+};
+
+test("'Show the ones that need fixing' sends focus to the Show choice it just set, so it is not lost when the button goes", async () => {
+	await open({ aliases: "problems" });
+	await ready();
+	await page.getByRole("button", { name: W.showProblems }).click();
+	await expect.poll(focusedRadio).toBe("fixing:true");
+	expect(document.activeElement).toBe(showRadio(W.showFixing).element());
+});
+
+test("'Clear the search' sends focus to the Find field, which is empty again", async () => {
+	await open();
+	await ready();
+	await field(W.filterLabel).fill("zzzz");
+	await page.getByRole("button", { name: W.clearFilter }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+	expect(typed(W.filterLabel).value).toBe("");
+});
+
+test("'Show all' (nothing needs fixing) sends focus to the checked Show choice", async () => {
+	await open();
+	await ready();
+	await showRadio(W.showFixing).click();
+	await page.getByRole("button", { name: W.showAllButton }).click();
+	await expect.poll(focusedRadio).toBe("all:true");
+});
+
+test("with a search on, nothing-needs-fixing says it is about the ones that match, and 'Show all that match' keeps the search", async () => {
+	const { root } = await open();
+	await ready();
+	await field(W.filterLabel).fill("fuel");
+	await showRadio(W.showFixing).click();
+	await expect.element(page.getByText(W.noneFixingMatching)).toBeVisible();
+	expect(page.getByText(W.noneFixing, { exact: true }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: W.showAllButton, exact: true }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.showAllMatching }).click();
+	await expect.poll(() => rowTitles(root)).toEqual(["Graveside Fuel"]);
+	expect(typed(W.filterLabel).value).toBe("fuel");
+	await expect.element(showRadio(W.showAll)).toBeChecked();
+	await expect.poll(focusedRadio).toBe("all:true");
+});
+
+test("Cancel with the row's Edit hidden by Find sends focus to the Find field instead of losing it", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formEditHeading })).toBeVisible();
+	await field(W.filterLabel).fill("atm");
+	await expect.poll(() => rowTitles(root)).toEqual(["ATM"]);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("Cancel with the row hidden by Show (no row left) still lands somewhere: on the Find field", async () => {
+	await open();
+	await ready();
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await showRadio(W.showFixing).click();
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("from 56rem Cancel with the row hidden also lands on the Find field", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
+	await field(W.filterLabel).fill("atm");
+	await expect.poll(() => root.querySelectorAll("tbody tr").length).toBe(1);
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(field(W.filterLabel).element());
+});
+
+test("the empty state's Add goes while the form is open (it would only start it over) and comes back with Cancel, focused", async () => {
+	const { root } = await open({ aliases: "empty" });
+	await ready();
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
+	expect(root.querySelector(".hb-empty h3")?.textContent).toBe(W.emptyTitle);
+	await field(W.matchLabel).fill("Cobweb");
+	await page.getByRole("button", { name: W.cancel }).click();
+	await expect.poll(() => document.activeElement).toBe(addButton().element());
+});
+
+test("a row's heading: a compact row's Match is a level-3 heading, so heading navigation still lists the aliases", async () => {
+	await open();
+	await ready();
+	const names = page
+		.getByRole("heading", { level: 3 })
+		.elements()
+		.map((el) => el.textContent);
+	expect(names).toEqual([
+		"ATM",
+		"Crypt Card",
+		"Graveside",
+		"Graveside Fuel",
+		"Hemlock & Co",
+		"Model Rail",
+		"Ravens Roost",
+	]);
+});
+
+test("the table is named just 'Aliases'", async () => {
+	await wide();
+	await expect.element(page.getByRole("table", { name: "Aliases", exact: true })).toBeVisible();
+});
+
+test("changing from one row's form to another's starts a fresh form: the 'Saved now' fold is shut again", async () => {
+	const { root } = await wide();
+	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
+	await page.getByText(W.savedNow).click();
+	expect(root.querySelector(".ali-saved")?.hasAttribute("open")).toBe(true);
+	await page.getByRole("button", { name: "Edit ATM", exact: true }).click();
+	await expect.poll(() => typed(W.matchLabel).value).toBe("ATM");
+	expect(root.querySelector(".ali-saved")?.hasAttribute("open")).toBe(false);
+});
+
+test("the error summary's links point at their fields (href) and its name says how many need fixing", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	await saveButton().click();
+	await expect.poll(() => document.activeElement?.classList.contains("hb-error-summary")).toBe(true);
+	const group = page.getByRole("group", { name: /^There is a problem 2 fields need fixing\./ });
+	await expect.element(group).toBeVisible();
+	for (const link of root.querySelectorAll<HTMLAnchorElement>(".hb-error-summary a")) {
+		const id = link.getAttribute("href")?.slice(1) ?? "";
+		expect(id.length, link.textContent).toBeGreaterThan(0);
+		expect(document.getElementById(id)?.matches("input, select"), link.textContent).toBe(true);
+	}
+});
+
+test("when the width crosses 56rem with the form open, focus follows it: to the panel's heading wide, to the Match on a phone", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	const heading = page.getByRole("heading", { level: 3, name: W.formAddHeading });
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	await expect.poll(() => document.activeElement).toBe(field(W.matchLabel).element());
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-panel .ali-editor")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(heading.element());
+});
+
+test("when the width crosses 56rem, focus that was elsewhere (on the Find field) stays there", async () => {
+	const { root } = await wide();
+	await addButton().click();
+	await field(W.filterLabel).click();
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
+	expect(document.activeElement).toBe(field(W.filterLabel).element());
 });

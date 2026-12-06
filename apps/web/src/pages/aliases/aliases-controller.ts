@@ -78,7 +78,9 @@ export type Show = "all" | "fixing";
 
 /**
  * Where focus goes next. `status`, `ask`, `form` (a form just opened: the first field in the page, the panel's heading beside
- * the list), `summary` (the error summary), `save`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`.
+ * the list), `summary` (the error summary), `save`, `add`, `find` (the Find field), `show` (the checked "Show" choice), `field:<field>`,
+ * `edit:<id>`, `remove:<id>`, `keep:<id>`. A row's own target (`edit:<id>`) can be gone (Find or Show has hidden the row): the page
+ * then falls back to `find`, then to the list's heading.
  */
 export interface FocusTarget {
 	readonly id: string;
@@ -241,6 +243,30 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	const setShow = (value: Show): void => {
 		show.value = value;
+	};
+
+	// The three buttons below sit in the list's own states and are gone once they are pressed (the rows come back, or the
+	// problem line has done its job), so each sends focus to the control that now holds the answer.
+
+	/** "Show the ones that need fixing": narrow to them, and focus the Show choice (now "Needs fixing"). */
+	const showProblems = (): void => {
+		show.value = "fixing";
+		moveFocus("show");
+	};
+
+	/** "Clear the search" (nothing matched): empty the search and show every row again; focus goes to the Find field. */
+	const clearSearch = (): void => {
+		batch(() => {
+			filter.value = "";
+			show.value = "all";
+		});
+		moveFocus("find");
+	};
+
+	/** "Show all" (nothing needs fixing): back to every row (the search, if any, stays); focus goes to the Show choice. */
+	const showAll = (): void => {
+		show.value = "all";
+		moveFocus("show");
 	};
 
 	/**
@@ -627,6 +653,9 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		refresh,
 		setFilter,
 		setShow,
+		showProblems,
+		clearSearch,
+		showAll,
 		goToField,
 		openAdd,
 		openEdit,

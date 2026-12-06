@@ -1,23 +1,24 @@
 import type { ComponentChildren } from "preact";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
+import type { FocusAttrs } from "./list-kit.ts";
 
 /**
  * The line above a list: how many there are, and (when some need fixing) how many and a button that shows just those. The words
  * come from core (the whole list, never narrowed by a filter, so a filter never hides a problem). The counts line is a polite live
- * region, so a screen reader hears "Showing 1 of 7." as the list narrows.
+ * region, so a screen reader hears "Showing 1 of 7." as the list narrows. Pass `problems` only while the problem rows are not
+ * already the ones shown; the button is drawn only when `problemText` says some need fixing. The page moves focus after the press
+ * (the button is gone once the rows are narrowed).
  */
 export function ListCounts({
 	countText,
 	problemText,
-	problemLabel,
-	onShowProblems,
+	problems,
 }: {
 	countText: string;
 	problemText: string;
-	/** The button's words ("Show the ones that need fixing"). Needs `onShowProblems`. */
-	problemLabel?: string;
-	onShowProblems?: () => void;
+	/** The button that shows just the problem rows: its words ("Show the ones that need fixing") and what a press does. */
+	problems?: { readonly label: string; readonly onPress: () => void };
 }) {
 	return (
 		<div class="hb-list-counts">
@@ -30,9 +31,9 @@ export function ListCounts({
 					</span>
 				)}
 			</p>
-			{problemText !== "" && onShowProblems !== undefined && problemLabel !== undefined && (
-				<button type="button" class="hb-text-button" onClick={onShowProblems}>
-					{problemLabel}
+			{problemText !== "" && problems !== undefined && (
+				<button type="button" class="hb-text-button" onClick={problems.onPress}>
+					{problems.label}
 				</button>
 			)}
 		</div>
@@ -41,30 +42,33 @@ export function ListCounts({
 
 /**
  * An empty list does three jobs: the title says why it is empty, the body says what the page is for, and there is one
- * button for the first thing to do. (The toolbar is left out while the list is empty, so there is only this one Add.)
+ * button for the first thing to do. (The toolbar is left out while the list is empty, so there is only this one Add.) Leave `add`
+ * out while the form is already open: the button would only start it over.
  */
 export function EmptyState({
 	title,
 	children,
-	addLabel,
-	onAdd,
-	addAttrs = {},
+	add,
 }: {
 	title: string;
 	/** What the page is for, in a sentence or two. */
 	children: ComponentChildren;
-	addLabel: string;
-	onAdd: () => void;
-	/** Extra attributes for the button's wrapper, so a page can move focus back to it. */
-	addAttrs?: Readonly<Record<string, string>>;
+	add?: {
+		readonly label: string;
+		readonly onPress: () => void;
+		/** Extra attributes for the button's wrapper, so a page can move focus back to it. */
+		readonly attrs?: FocusAttrs;
+	};
 }) {
 	return (
 		<div class="hb-empty">
 			<h3>{title}</h3>
 			<p>{children}</p>
-			<span {...addAttrs}>
-				<Button onPress={onAdd}>{addLabel}</Button>
-			</span>
+			{add !== undefined && (
+				<span {...add.attrs}>
+					<Button onPress={add.onPress}>{add.label}</Button>
+				</span>
+			)}
 		</div>
 	);
 }
