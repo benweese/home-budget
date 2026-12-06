@@ -710,6 +710,16 @@ export {
 	type RecurringStatus,
 } from "./recurring-page.ts";
 export {
+	RECURRING_GROUP_ORDER,
+	inWords,
+	monthlyCentsOf,
+	recurringSummary,
+	type RecurringGroupId,
+	type RecurringGroupSummary,
+	type RecurringItemSummary,
+	type RecurringSummary,
+} from "./recurring-summary.ts";
+export {
 	ALLOWANCE,
 	MOVEMENT_CATCH_LIST_LIMIT,
 	MOVEMENT_FORM_FIELDS,
