@@ -161,7 +161,7 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
 
 ## 7. Low vision: contrast, zoom and forced colours
 
-Added 2026-12-06 for the household's low-vision needs. Tags as above; **[P-snip]** means a primary page seen only as a
+Added 2026-12-06 for low-vision support. Tags as above; **[P-snip]** means a primary page seen only as a
 search excerpt (the build box still cannot open w3.org, developer.apple.com or most vendor sites; the two MDN pages
 were read in full).
 
@@ -178,11 +178,10 @@ were read in full).
   have a ratio above 7:1; the spec sets no cut-off, so browsers choose. <https://hacks.mozilla.org/2020/07/adding-prefers-contrast-to-firefox/>
 - **F41 [P-snip]** Apple HIG, Accessibility: use WCAG AA as a guide (4.5:1 for text up to 17pt), offer a higher
   contrast scheme when Increase Contrast is on, and check both appearances.
-  <https://developer.apple.com/design/human-interface-guidelines/accessibility.md>
+  <https://developer.apple.com/design/human-interface-guidelines/accessibility>
   Takeaway: AA is the floor in the default palette; Increase Contrast should go clearly beyond it.
 - **F42 [P-snip]** WCAG 1.4.10 Reflow: no two-dimensional scrolling at 320 CSS px wide (1280px at 400% zoom), except
-  for content that needs a two-dimensional layout such as data tables. One vendor reads that exception more broadly than
-  the W3C wording does. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+  for content that needs a two-dimensional layout such as data tables. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
   Takeaway: do not lean on the table exception for simple lists.
 - **F43 [P-snip]** WCAG 1.4.12 Text Spacing: nothing may be lost when line height is 1.5, paragraph spacing 2x, letter
   spacing 0.12 and word spacing 0.16 (times the font size). Fixed-height rows and clipped labels are the usual failures.
@@ -362,10 +361,9 @@ were read in full).
 - **R34. Increase Contrast goes to 7:1, not just 4.5:1.** Under `prefers-contrast: more` the muted text is already full
   text colour and the borders are stronger; the links, focus ring, red and green are now paler too, so every text colour
   is 7:1 or better on the page, the card and the inner tile, and dark button text on the periwinkle fill is 9:1. Same
-  hues; the minus sign still carries money out. A sweep of every page at 402px with `prefers-contrast: more` found only
-  these colours under 7:1. (F38, F40, F41, F11, F10)
+  hues; the minus sign still carries money out. The palette arithmetic is in `packages/ui-tokens/test/contrast.test.ts`; an axe pass at 402px with `prefers-contrast: more` (one-off, not in CI) found only these colours under 7:1. (F38, F40, F41, F11, F10)
 - **R35. Test at 320px, 200% and 300% zoom, and with the text-spacing values**, on every page; no page may scroll
-  sideways. A sweep of every page at 402, 320, 201 (200%) and 134 (300%) CSS px found no sideways scrolling today.
+  sideways. A one-off Playwright pass over every page at 402, 320, 201 (200%) and 134 (300%) CSS px (not in CI) found no sideways scrolling.
   (F42, F43, F44)
 
 ## Suggested order

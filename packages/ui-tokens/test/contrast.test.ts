@@ -61,13 +61,19 @@ describe("Increase Contrast reaches the enhanced level (WCAG 1.4.6, 7:1)", () =>
 	});
 
 	test("the paler colours keep their hue family (blue stays blue, red red, green green)", () => {
-		const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-		const [br, , bb] = channels(colorMoreContrast.brand) as [number, number, number];
+		const channels = (hex: string): [number, number, number] => [
+			parseInt(hex.slice(1, 3), 16),
+			parseInt(hex.slice(3, 5), 16),
+			parseInt(hex.slice(5, 7), 16),
+		];
+		const [br, , bb] = channels(colorMoreContrast.brand);
 		expect(bb).toBeGreaterThan(br);
-		const [rr, rg] = channels(colorMoreContrast.bad) as [number, number];
+		const [rr, rg, rb] = channels(colorMoreContrast.bad);
 		expect(rr).toBeGreaterThan(rg);
-		const [gr, gg] = channels(colorMoreContrast.good) as [number, number];
+		expect(rr).toBeGreaterThan(rb);
+		const [gr, gg, gb] = channels(colorMoreContrast.good);
 		expect(gg).toBeGreaterThan(gr);
+		expect(gg).toBeGreaterThan(gb);
 	});
 
 	test("the focus ring is the same colour as the links", () => {
