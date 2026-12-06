@@ -37,7 +37,7 @@ import {
 	type Notice,
 	type Show,
 } from "./money-movements-controller.ts";
-import { movementFacts, outSideOf, type MovementsList } from "./money-movements-list.ts";
+import { movementFacts, outCell, type MovementsList } from "./money-movements-list.ts";
 import { MOVEMENTS_WORDS as W, sentence } from "./money-movements-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
@@ -210,7 +210,7 @@ function columnsFor(ui: MovementsUi): readonly ListColumn<MovementRowView>[] {
 			cell: (row) => <span class="mov-match">{row.match}</span>,
 		},
 		{ id: "in", header: W.moneyInTerm, cell: (row) => row.moneyInLabel },
-		{ id: "out", header: W.moneyOutTerm, cell: (row) => outSideOf(row) },
+		{ id: "out", header: W.moneyOutTerm, cell: (row) => outCell(row) },
 		{
 			id: "status",
 			header: W.statusTerm,
@@ -628,15 +628,33 @@ export function MovementsView({
 		const fallbacks = /^(edit|remove|keep):/.test(id) ? ["find", "list-heading"] : [];
 		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
-	// The form moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it, it fell to the
-	// page, so it goes back to the form.
+	// The list and the form are drawn twice, as a table and as a compact list (and the form moves between panel and page), when the
+	// width crosses 56rem: whatever had focus is gone and focus fell to the page. Remember the last marked thing that had focus, and
+	// put it back (a row's Remove question or its button, the editor, the Find field), else the list's heading.
+	const lastFocus = useRef<string | undefined>(undefined);
+	useEffect(() => {
+		const el = root.current;
+		if (el === null) return;
+		const onFocusIn = (event: FocusEvent) => {
+			const marked =
+				event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mov-focus]") : null;
+			lastFocus.current = marked?.dataset["movFocus"];
+		};
+		el.addEventListener("focusin", onFocusIn);
+		return () => {
+			el.removeEventListener("focusin", onFocusIn);
+		};
+	}, []);
 	const wasTable = useRef(table);
 	useLayoutEffect(() => {
 		if (wasTable.current === table) return;
 		wasTable.current = table;
 		const active = document.activeElement;
-		const target = editorTarget();
-		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+		if (active !== null && active !== document.body) return;
+		const remembered = lastFocus.current;
+		const wanted =
+			remembered === "form-heading" || remembered === "field:match" ? editorTarget() : remembered;
+		[wanted, editorTarget(), "list-heading"].some((name) => name !== undefined && focusOn(name));
 	}, [table]);
 	return (
 		<div class="mov-body" ref={root}>

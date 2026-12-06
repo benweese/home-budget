@@ -13,6 +13,7 @@ import {
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	recurringSummary,
 	planWords,
 	type RecurringFormInput,
 	type RecurringRecord,
@@ -20,6 +21,7 @@ import {
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { RecurringView, type RecurringUi } from "./pages/recurring/RecurringPage.tsx";
+import { recurringList } from "./pages/recurring/recurring-list.ts";
 import type { RecurringFormValues } from "./pages/recurring/recurring-controller.ts";
 import { RECURRING_WORDS as W } from "./pages/recurring/recurring-words.ts";
 
@@ -116,6 +118,8 @@ const RULE_CHANGED: RecurringSnapshot = {
 		},
 	],
 };
+/** Items that are all still running: "Show: Ended" has nothing to show. */
+const EMPTY_ENDED: RecurringSnapshot = { today: TODAY, items: ITEMS.slice(0, 3) };
 const EMPTY: RecurringSnapshot = { today: TODAY, items: [] };
 const PROBLEMS: RecurringSnapshot = {
 	today: TODAY,
@@ -140,12 +144,45 @@ const PROBLEMS: RecurringSnapshot = {
 	],
 };
 
+/** A transfers group that goes both ways: what goes out and what comes in are each said, never netted into one line. */
+const TRANSFERS_BOTH_WAYS: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		...ITEMS.slice(0, 4),
+		{
+			id: "r-10",
+			name: "Sample savings back",
+			amountCents: 25_000,
+			kind: "transfer",
+			schedule: { unit: "month", every: 1, day: 12, start: day("2026-01-12"), shift: "after" },
+			entriesAhead: 0,
+		},
+	],
+};
+
+/** Two items with one name that run at the same time: the problem offers Edit and End on the row. */
+const SAME_NAME: RecurringSnapshot = {
+	today: TODAY,
+	items: [
+		...ITEMS.slice(0, 3),
+		{
+			id: "r-9",
+			name: "Sample power bill",
+			amountCents: -9_500,
+			kind: "variable bill",
+			schedule: { unit: "month", every: 1, day: 16, start: day("2026-06-16"), shift: "after" },
+			entriesAhead: 0,
+		},
+	],
+};
+
 const BLANK_FORM: RecurringFormValues = recurringBlankForm(TODAY);
 
 const UI: RecurringUi = {
 	filter: "",
 	kind: "",
 	showEnded: false,
+	show: "all",
 	editing: undefined,
 	form: BLANK_FORM,
 	errors: {},
@@ -165,6 +202,11 @@ const UI: RecurringUi = {
 	onFilter: () => {},
 	onKind: () => {},
 	onShowEnded: () => {},
+	onShow: () => {},
+	onShowProblems: () => {},
+	onClearSearch: () => {},
+	onShowAll: () => {},
+	onGoToField: () => {},
 	onAdd: () => {},
 	onEdit: () => {},
 	onField: () => {},
@@ -182,14 +224,24 @@ const UI: RecurringUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the table, `ui` what is typed and said. */
-function view(snapshot: RecurringSnapshot, ui: Partial<RecurringUi> = {}): ComponentChildren {
+/** The page in one state: `snapshot` is the table, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+function view(
+	snapshot: RecurringSnapshot,
+	ui: Partial<RecurringUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
 	const merged = { ...UI, ...ui };
+	const page = recurringPage(snapshot, {
+		filter: merged.filter,
+		showEnded: merged.showEnded || merged.show === "ended",
+	});
 	return (
 		<RecurringView
 			state="ready"
 			message=""
-			view={recurringPage(snapshot, { filter: merged.filter, showEnded: merged.showEnded })}
+			view={page}
+			list={recurringList(page, recurringSummary(snapshot), merged.show, snapshot.items.length)}
+			layout={layout}
 			ui={merged}
 			focus={FOCUS}
 			onRetry={() => {}}
@@ -202,19 +254,24 @@ function editor(
 	snapshot: RecurringSnapshot,
 	input: RecurringFormInput,
 	ui: Partial<RecurringUi> = {},
+	layout: "list" | "table" = "list",
 ): ComponentChildren {
 	const { id, basis, ...values } = input;
 	const check = recurringFormCheck(snapshot, input);
 	const item = snapshot.items.find((i) => i.id === id);
-	return view(snapshot, {
-		editing: id === undefined || basis === undefined ? { kind: "new" } : { kind: "edit", id, basis },
-		form: values,
-		startedEdit: item !== undefined && item.schedule.start <= snapshot.today,
-		warnings: check.ok ? check.warnings : [],
-		plan: check.ok ? planWords(check.plan) : undefined,
-		preview: recurringPreview(snapshot, input),
-		...ui,
-	});
+	return view(
+		snapshot,
+		{
+			editing: id === undefined || basis === undefined ? { kind: "new" } : { kind: "edit", id, basis },
+			form: values,
+			startedEdit: item !== undefined && item.schedule.start <= snapshot.today,
+			warnings: check.ok ? check.warnings : [],
+			plan: check.ok ? planWords(check.plan) : undefined,
+			preview: recurringPreview(snapshot, input),
+			...ui,
+		},
+		layout,
+	);
 }
 
 const record = (id: string, snapshot: RecurringSnapshot = LIST): RecurringRecord => {
@@ -256,16 +313,49 @@ function wrongForm(): ComponentChildren {
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
 /** Each caption starts with "Recurring:", so no two states on the gallery share a landmark name with the Aliases page's. */
 export const recurringStates = (): readonly (readonly [string, ComponentChildren])[] =>
-	STATES().map(([title, node]) => [`Recurring: ${title}`, node]);
+	STATES().map(([title, node]): readonly [string, ComponentChildren] => [
+		`Recurring: ${title}`,
+		/\btable\b|56rem/.test(title) ? scrolled(`Recurring: ${title}`, node) : node,
+	]);
+
+/**
+ * A state drawn in the wide layout (a table, a panel beside the list) is wider than a phone's screen, and the gallery shows it at
+ * any width: it sits in a labelled region that scrolls sideways on its own, so the page itself never does. (The real page only
+ * draws the wide layout from 56rem, so it never needs this.)
+ */
+const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren => (
+	<div class="gallery-scroll" role="region" tabIndex={0} aria-label={`${caption}, scrolls sideways`}>
+		{shown}
+	</div>
+);
 
 const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],
+	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["The list with ended items shown", view(LIST, { showEnded: true })],
+	["The list with ended items shown, as a table", view(LIST, { showEnded: true }, "table")],
 	["No items yet", view(EMPTY)],
+	["No items yet, with the form open (no second Add button)", editor(EMPTY, recurringBlankForm(TODAY))],
 	["Rows that need fixing", view(PROBLEMS)],
+	["Rows that need fixing, as a table", view(PROBLEMS, {}, "table")],
+	["Two items with one name (Edit this one, End this one)", view(SAME_NAME)],
+	["A transfers group that goes both ways", view(TRANSFERS_BOTH_WAYS)],
+	["Show: Needs fixing", view(PROBLEMS, { show: "fixing" })],
+	["Show: Needs fixing, and nothing does", view(LIST, { show: "fixing" })],
+	[
+		"Show: Needs fixing, with a search, and none of the matches does",
+		view(LIST, { filter: "rent", show: "fixing" }),
+	],
+	["Show: Ended", view(LIST, { show: "ended", showEnded: true })],
+	["Show: Ended, and nothing has ended", view(EMPTY_ENDED, { show: "ended", showEnded: true })],
 	["A filter with some rows", view(LIST, { filter: "rent" })],
 	["A filter that finds nothing", view(LIST, { filter: "zzzz" })],
 	["The add form, nothing typed yet", editor(LIST, recurringBlankForm(TODAY))],
+	["The add form beside the list (from 56rem)", editor(LIST, recurringBlankForm(TODAY), {}, "table")],
+	[
+		"The edit form beside the table (from 56rem)",
+		editor(LIST, editOf("r-3", { amount: "95.00", effective: "2027-01-01" }), {}, "table"),
+	],
 	["The add form, a good monthly item", editor(LIST, newForm(NEW_RENT))],
 	["The add form, every field wrong", wrongForm()],
 	[
@@ -362,7 +452,15 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list may be out of date", view(LIST, { stale: true })],
 	[
 		"Loading",
-		<RecurringView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+		<RecurringView
+			state="loading"
+			message=""
+			view={undefined}
+			list={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
 	],
 	[
 		"An error",
@@ -370,6 +468,7 @@ const STATES = (): readonly (readonly [string, ComponentChildren])[] => [
 			state="error"
 			message={W.unreadable}
 			view={undefined}
+			list={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}

@@ -865,3 +865,54 @@ describe("removing a change that waits for a later day", () => {
 		expect(ctrl.removing.value?.key).toBe("cushion");
 	});
 });
+
+describe("Find a setting and the error summary", () => {
+	it("typing in Find narrows what is drawn and nothing else; Clear empties it and puts focus on the Find field", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.find.value).toBe("");
+		ctrl.setFind("cush");
+		expect(ctrl.find.value).toBe("cush");
+		// Nothing is opened or sent by a search, and no focus moves while typing.
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.seq).toBe(0);
+		ctrl.clearFind();
+		expect(ctrl.find.value).toBe("");
+		expect(ctrl.focusTarget.value).toEqual({ id: "find", seq: 1 });
+	});
+
+	it("two mistakes at once put focus on the summary; its link then moves focus to the field it names", async () => {
+		const { ctrl } = await ready();
+		ctrl.openChange("cushion");
+		ctrl.setField("value", "abc");
+		ctrl.setField("effectiveFrom", "2026-12-01");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(expect.arrayContaining(["value", "effectiveFrom"]));
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		ctrl.goToField("effectiveFrom");
+		expect(ctrl.focusTarget.value.id).toBe("field:effectiveFrom");
+	});
+
+	it("one mistake keeps focus on its own field, as before", async () => {
+		const { ctrl } = await ready();
+		ctrl.openChange("cushion");
+		ctrl.setField("value", "abc");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("field:value");
+	});
+
+	it("a server refusal that names two fields also goes to the summary", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			saveSetting: () =>
+				Promise.resolve({
+					kind: "refused",
+					errors: { value: "No.", effectiveFrom: "Taken." },
+					first: "value",
+				}),
+		}));
+		ctrl.openChange("cushion");
+		ctrl.setField("value", "600");
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+	});
+});
