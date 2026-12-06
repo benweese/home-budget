@@ -21,6 +21,7 @@
  *   alone, says which way it went; the page colours them red and green.
  */
 
+import type { AvatarKey } from "./avatars.ts";
 import { addDays, compareDates, dateInZone, type IsoDate } from "./dates.ts";
 import {
 	entryEffect,
@@ -86,7 +87,7 @@ export interface EnvelopeChargeLine {
 	readonly kind: EntryEffectKind;
 	readonly kindWord: string;
 	/** Who it belongs to; none for the household. */
-	readonly owner?: { readonly id: string; readonly name: string };
+	readonly owner?: { readonly id: string; readonly name: string; readonly avatar: AvatarKey | null };
 	/** Counted in the totals. */
 	readonly counted: boolean;
 	/** For a line that isn't counted: why. */
@@ -391,7 +392,7 @@ function lineOf(
 		statusWord: STATUS_WORD[entry.status],
 		kind,
 		kindWord: kindWord(kind),
-		...(owner === undefined ? {} : { owner: { id: owner.id, name: owner.name } }),
+		...(owner === undefined ? {} : { owner: { id: owner.id, name: owner.name, avatar: owner.avatar } }),
 		counted: counted !== undefined,
 		...(why === undefined ? {} : { notCountedWhy: why }),
 		notes,

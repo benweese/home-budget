@@ -1,0 +1,160 @@
+/* One envelope's charges. One column in reading order at every width: the summary card, then the lists. A line is a small
+   grid: on a phone name and amount on one row, day and status under it, the owner last; from 40rem all five sit in one row
+   (day, name, owner, status, amount). Colours, sizes and spacing come from the tokens; no animation; no inline styles (the
+   CSP). Money out is red with its minus sign in the words, money in is green with none: the sign carries it, the colour is
+   the second signal. */
+
+.envc {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	max-width: 56rem;
+}
+.envc > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.envc-summary,
+.envc-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.envc-summary > *,
+.envc-list > * {
+	margin: 0;
+	min-width: 0;
+}
+.envc-period {
+	display: block;
+	font-size: var(--hb-text-md);
+	font-weight: 400;
+	color: var(--hb-color-text-muted);
+}
+.envc-muted {
+	color: var(--hb-color-text-muted);
+}
+.envc-weeks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: start;
+	gap: var(--hb-space-3);
+}
+.envc-left {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-2);
+	font-size: var(--hb-text-lg);
+	font-weight: 700;
+}
+.envc-left--over {
+	color: var(--hb-color-bad);
+}
+.envc-figures {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: var(--hb-space-3);
+	margin: 0;
+}
+.envc-figure {
+	display: grid;
+	gap: var(--hb-space-1);
+}
+.envc-figure dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.envc-figure dd {
+	margin: 0;
+	font-weight: 700;
+}
+.envc-money--out {
+	color: var(--hb-color-bad);
+}
+.envc-money--in {
+	color: var(--hb-color-good);
+}
+
+/* Lines */
+.envc-lines {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-3);
+}
+.envc-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"name amount"
+		"day status"
+		"who who"
+		"notes notes";
+	gap: var(--hb-space-1) var(--hb-space-3);
+	padding: var(--hb-space-3);
+	background: var(--hb-color-bg);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+}
+.envc-line > * {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.envc-day {
+	grid-area: day;
+	color: var(--hb-color-text-muted);
+}
+.envc-name {
+	grid-area: name;
+	font-weight: 700;
+}
+.envc-who {
+	grid-area: who;
+}
+.envc-who:empty {
+	display: none;
+}
+.envc-status {
+	grid-area: status;
+	text-align: right;
+	color: var(--hb-color-text-muted);
+}
+.envc-kind {
+	display: block;
+}
+.envc-amount {
+	grid-area: amount;
+	text-align: right;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.envc-notes {
+	grid-area: notes;
+	display: grid;
+	gap: var(--hb-space-1);
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+}
+.envc-line--apart {
+	border-style: dashed;
+}
+
+/* From 40rem a line is one row, like a table's, without being a table that could scroll sideways at large text. */
+@media (min-width: 40rem) {
+	.envc-line {
+		grid-template-columns: 7.5rem minmax(0, 1fr) minmax(0, 9rem) 7rem 7.5rem;
+		grid-template-areas:
+			"day name who status amount"
+			"notes notes notes notes notes";
+		align-items: baseline;
+	}
+	.envc-status {
+		text-align: left;
+	}
+}

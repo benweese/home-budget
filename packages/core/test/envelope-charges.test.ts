@@ -349,7 +349,7 @@ describe("privacy", () => {
 		expect(line?.withheld).toBe(true);
 		expect(line?.amountText).toBe(`${MINUS}$45.00`);
 		expect(line?.statusWord).toBe("Posted");
-		expect(line?.owner).toEqual({ id: "morticia", name: "Morticia" });
+		expect(line?.owner).toEqual({ id: "morticia", name: "Morticia", avatar: null });
 		expect(view.leftText).toBe("$180.00 left");
 	});
 

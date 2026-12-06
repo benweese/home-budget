@@ -394,3 +394,34 @@ test("showing the Money movements states moves no focus into them, though severa
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
+
+test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
+	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
+	expect(states).toHaveLength(12);
+	const text = (i: number) => states.at(i)?.textContent.replace(/\s+/g, " ") ?? "";
+	expect(text(0)).toContain("Sample market");
+	expect(text(1)).toContain("Nothing is counted against Groceries in this week.");
+	expect(text(2)).toContain("$55.00 over");
+	expect(text(3)).toContain("Not counted");
+	expect(text(4)).toContain("Last week");
+	expect(text(5)).toContain("Private transaction");
+	expect(text(8)).toContain("made this envelope private");
+	expect(text(9)).toContain("That envelope isn't here");
+	expect(states.at(10)?.textContent).toContain("Loading…");
+	expect(states.at(11)?.textContent).toContain("Couldn't load this envelope");
+	// Every amount in the section: money out has the real minus sign and the red class, money in none and the green class.
+	for (const el of section?.querySelectorAll(".envc-money--out") ?? [])
+		expect(el.textContent).toContain("−$");
+	for (const el of section?.querySelectorAll(".envc-money--in") ?? [])
+		expect(el.textContent).not.toMatch(/[-+−]/);
+	expect(section?.querySelectorAll(".envc-money--in").length).toBeGreaterThan(0);
+	// Landmarks named apart (axe landmark-unique), and no inline styles.
+	const names = [...(section?.querySelectorAll("section[aria-labelledby]") ?? [])].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+	expect(new Set(names).size).toBe(names.length);
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
+});

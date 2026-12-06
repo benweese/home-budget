@@ -19,13 +19,14 @@ import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { RecurringPage } from "./pages/recurring/RecurringPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { EnvelopeChargesPage } from "./pages/envelope-charges/EnvelopeChargesPage.tsx";
 import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { SettingsPage } from "./pages/settings/SettingsPage.tsx";
 import { SpendPage } from "./pages/spend/SpendPage.tsx";
-import { PATHS } from "./paths.ts";
+import { ENVELOPE_CHARGES_ROUTE, PATHS } from "./paths.ts";
 import { navigate } from "./router.ts";
 import type { Route } from "./route-match.ts";
 import { useLoaded } from "./use-loaded.ts";
@@ -282,6 +283,32 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
+ * One envelope's charges (`/envelopes/:id`): reads the Lynx Ledger's snapshot, so it needs no role. The id is the address's
+ * (an empty one, from a broken address, is no envelope: the page says so). It fits a phone, so no desktop-only wrapper.
+ */
+export function EnvelopeChargesRoute({
+	envelopeId,
+	load = getDataSource,
+}: {
+	envelopeId: string;
+	load?: () => Promise<DataSource>;
+}) {
+	const [state, retry] = useLoaded(load);
+	if (state.kind === "ready") return <EnvelopeChargesPage source={state.value} envelopeId={envelopeId} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Envelope</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load this envelope"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Money movements: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note
  * and the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
  */
@@ -382,6 +409,12 @@ export const routes: readonly Route[] = [
 		title: "Envelopes",
 		nav: "Envelopes",
 		render: () => <EnvelopesRoute />,
+	},
+	{
+		path: ENVELOPE_CHARGES_ROUTE,
+		title: "Envelope charges",
+		navExcluded: "Reached from an envelope's card or row, never from the Menu",
+		render: (id) => <EnvelopeChargesRoute envelopeId={id ?? ""} />,
 	},
 	{
 		path: PATHS.reconcile,

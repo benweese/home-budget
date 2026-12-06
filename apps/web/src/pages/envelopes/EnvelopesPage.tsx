@@ -18,7 +18,7 @@ import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
+import { envelopeChargesPath, PATHS } from "../../paths.ts";
 import {
 	createEnvelopesController,
 	type EnvelopesController,
@@ -220,6 +220,14 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 				))}
 			</dl>
 			{row.reason !== "" && <p class="env-muted">{row.reason}</p>}
+			{!row.hidden && (
+				<p class="env-charges-link">
+					<AppLink href={envelopeChargesPath(row.id)} class="hb-footer-link">
+						{W.seeCharges}
+						<span class="visually-hidden">{W.seeChargesFor(row.title)}</span>
+					</AppLink>
+				</p>
+			)}
 			<RowActions row={row} ui={ui} />
 			{ui.money?.id === row.id && <MoneyFormView ui={ui} form={ui.money} title={row.title} />}
 		</li>
