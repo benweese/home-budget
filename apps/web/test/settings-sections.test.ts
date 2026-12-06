@@ -50,7 +50,14 @@ describe("the sections", () => {
 	});
 
 	it("put each key in its place: money, the pull hours in Bank, the other hours in Jobs, the phone with People", () => {
-		expect(keysIn("money")).toEqual(["cushion", "escrow", "set_aside", "family_loan_owed", "add_sanity_cap"]);
+		expect(keysIn("money")).toEqual([
+			"cushion",
+			"escrow",
+			"set_aside",
+			"family_loan_owed",
+			"family_lender_name",
+			"add_sanity_cap",
+		]);
 		expect(keysIn("bank")).toEqual(["job_pull_hours"]);
 		expect(keysIn("jobs")).toEqual(["job_health_hour", "backup_hour", "roll_cap_days"]);
 		expect(keysIn("people")).toEqual(["admin_phone", "virtual_card_owner"]);

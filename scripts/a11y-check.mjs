@@ -117,8 +117,8 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 		const scan = (narrow) => {
 			const axe = new AxeBuilder({ page })
 				.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
-				// Only violations are read, so axe keeps one example node for the rest (a very large page otherwise returns a
-				// result too big for the browser to hand back).
+				// Only violations are read, so axe keeps one example node for the rest: a very large result is too big for the
+				// browser to hand back ("Object is too large to be returned by value").
 				.options({ resultTypes: ["violations"] })
 				.disableRules(skipRules);
 			narrow(axe);
