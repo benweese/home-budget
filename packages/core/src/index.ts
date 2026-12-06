@@ -923,6 +923,7 @@ export {
 	ledgerOrderStep,
 	ledgerReorderCheck,
 	ledgerWithPlaces,
+	withSortOrder,
 	LEDGER_ORDER_WORDS,
 	LEDGER_REORDER_SHORTCUTS,
 	LEDGER_REORDERED,

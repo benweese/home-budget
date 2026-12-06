@@ -7,6 +7,7 @@ import {
 	ledgerReorderCheck,
 	ledgerView,
 	ledgerWithPlaces,
+	withSortOrder,
 	LEDGER_ORDER_WORDS,
 	orderWithin,
 	type ForecastEntry,
@@ -485,5 +486,24 @@ describe("showing places before the server has answered", () => {
 			{ entryId: "a", sortOrder: null },
 		]);
 		expect(placed.entryFacts).toEqual([{ entryId: "b", source: "typed", confirmed: false, sortOrder: 0 }]);
+	});
+});
+
+describe("withSortOrder", () => {
+	const fact = { entryId: "a", source: "typed" as const, confirmed: false, sortOrder: 4 };
+	it("sets a place, replaces one and takes one away, without touching the original", () => {
+		expect(withSortOrder({ entryId: "a", source: "typed", confirmed: false }, 2)).toEqual({
+			entryId: "a",
+			source: "typed",
+			confirmed: false,
+			sortOrder: 2,
+		});
+		expect(withSortOrder(fact, 0)).toEqual({ ...fact, sortOrder: 0 });
+		for (const none of [null, undefined]) {
+			const cleared = withSortOrder(fact, none);
+			expect("sortOrder" in cleared).toBe(false);
+			expect(cleared).toEqual({ entryId: "a", source: "typed", confirmed: false });
+		}
+		expect(fact.sortOrder).toBe(4);
 	});
 });

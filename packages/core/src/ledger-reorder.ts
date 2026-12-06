@@ -252,6 +252,13 @@ export function ledgerReorderCheck(
 	};
 }
 
+/** A line's facts with a place on them, or without one (`null` or none takes the place away). Never changes the original. */
+export function withSortOrder(fact: LedgerEntryFacts, place: number | null | undefined): LedgerEntryFacts {
+	const next: { -readonly [K in keyof LedgerEntryFacts]: LedgerEntryFacts[K] } = { ...fact };
+	delete next.sortOrder;
+	return place === null || place === undefined ? next : { ...next, sortOrder: place };
+}
+
 /**
  * The snapshot with these places set (`null` takes a line's place away): what the page shows at once, before the server has
  * answered, and what a read that was answered before a save landed is put right with. Changes only each line's `sortOrder`.
@@ -261,11 +268,7 @@ export function ledgerWithPlaces(
 	places: readonly { readonly entryId: string; readonly sortOrder: number | null }[],
 ): LedgerSnapshot {
 	const wanted = new Map(places.map((p) => [p.entryId, p.sortOrder]));
-	const placed = (fact: LedgerEntryFacts, place: number | null | undefined): LedgerEntryFacts => {
-		const { sortOrder, ...rest } = fact;
-		void sortOrder;
-		return place === null || place === undefined ? rest : { ...rest, sortOrder: place };
-	};
+	const placed = withSortOrder;
 	const known = new Set(snapshot.entryFacts.map((f) => f.entryId));
 	return {
 		...snapshot,

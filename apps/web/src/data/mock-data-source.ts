@@ -20,6 +20,7 @@ import {
 	LEDGER_UNDO_STALE,
 	ledgerRemoveCheck,
 	ledgerReorderCheck,
+	withSortOrder,
 	LEDGER_REORDERED,
 	LEDGER_AUDIT_NOTES,
 	NOT_THERE,
@@ -434,9 +435,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** A fact with the household's saved place on it (or without the one it started with, once the day went back to the usual order). */
 	const withPlace = (fact: LedgerEntryFacts): LedgerEntryFacts => {
 		if (!places.has(fact.entryId)) return fact;
-		const { sortOrder: _started, ...rest } = fact;
-		const place = places.get(fact.entryId);
-		return place === null || place === undefined ? rest : { ...rest, sortOrder: place };
+		return withSortOrder(fact, places.get(fact.entryId));
 	};
 
 	/**
