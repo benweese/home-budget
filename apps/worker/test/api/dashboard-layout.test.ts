@@ -100,6 +100,45 @@ describe("PUT /api/dashboard/layout: each person's own layouts of the dashboard,
 		expect(await stored("gomez")).toBeNull();
 	});
 
+	test("two screens saved at the same moment both land (one statement each, neither overwrites the other)", async () => {
+		const [a, b] = await Promise.all([
+			put("gomez", { mode: "wide", entries: WIDE }),
+			put("gomez", { mode: "phone", entries: PHONE }),
+		]);
+		expect([a.status, b.status]).toEqual([200, 200]);
+		expect((await snapshot("gomez")).dashboardLayout).toEqual({ wide: WIDE, phone: PHONE });
+		await Promise.all([
+			put("gomez", { mode: "wide", entries: null }),
+			put("gomez", { mode: "phone", entries: null }),
+		]);
+		expect((await snapshot("gomez")).dashboardLayout).toBeUndefined();
+		expect(await stored("gomez")).toBeNull();
+	});
+
+	test("a tile listed twice is refused", async () => {
+		const entries = [{ id: "tiles", tiles: ["checking", "checking"] }];
+		expect((await put("gomez", { mode: "wide", entries })).status).toBe(400);
+	});
+
+	test("saving either screen retires the older single order, so Back to the usual layout can clear it", async () => {
+		const oldOrder = ["chart", "verdict"];
+		await env.DB.prepare("UPDATE people SET dashboard_order = ? WHERE id = 'gomez'")
+			.bind(JSON.stringify(oldOrder))
+			.run();
+		expect((await snapshot("gomez")).dashboardOrder).toEqual(oldOrder);
+		expect((await put("gomez", { mode: "wide", entries: null })).status).toBe(200);
+		expect((await snapshot("gomez")).dashboardOrder).toBeUndefined();
+		const row = await env.DB.prepare("SELECT dashboard_order AS o FROM people WHERE id = 'gomez'").first();
+		expect(row?.o).toBeNull();
+		// Another person's old order is theirs and stays.
+		await env.DB.prepare("UPDATE people SET dashboard_order = ? WHERE id = 'morticia'")
+			.bind(JSON.stringify(oldOrder))
+			.run();
+		expect((await put("gomez", { mode: "phone", entries: PHONE })).status).toBe(200);
+		expect((await snapshot("morticia")).dashboardOrder).toEqual(oldOrder);
+		await env.DB.prepare("UPDATE people SET dashboard_order = NULL, dashboard_layout = NULL").run();
+	});
+
 	test("a stored value that isn't JSON or isn't an object starts over on the next save", async () => {
 		for (const value of ["not json", "[1,2]", '"text"', "7"]) {
 			await env.DB.prepare("UPDATE people SET dashboard_layout = ? WHERE id = 'gomez'").bind(value).run();

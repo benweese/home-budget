@@ -271,7 +271,8 @@ const storedEntrySchema: z.ZodType<StoredEntry> = z
 			z
 				.array(z.enum(["checking", "scariest", "next-payday", "mortgage"]))
 				.min(1)
-				.max(TILE_CHOICES.length),
+				.max(TILE_CHOICES.length)
+				.refine((tiles) => new Set(tiles).size === tiles.length, { error: "Each tile may be listed once." }),
 		),
 		chartDays: opt(z.union([z.literal(30), z.literal(60), z.literal(90)])),
 	})
@@ -320,7 +321,7 @@ export const dashboardLayoutBodySchema: z.ZodType<DashboardLayoutBody> = z
 	.object({ mode: z.enum(["wide", "phone"]), entries: layoutEntries.nullable() })
 	.strict();
 
-/** What a saved layout answers: the layout as stored (cleaned). */
+/** What a saved layout answers: the layout as it was stored (a read cleans it the same way for the page). */
 export interface DashboardLayoutResult {
 	readonly kind: "saved";
 	readonly mode: DashboardMode;

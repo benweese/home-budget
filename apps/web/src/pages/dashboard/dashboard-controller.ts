@@ -267,6 +267,9 @@ export function createDashboardController(source: DataSource, makeRequestId: () 
 					confirmed = { ...confirmed, [mode]: entries };
 				} catch (error) {
 					epoch += 1;
+					// What was being saved is not going to be: a read must not bring it back.
+					delete pending.wide;
+					delete pending.phone;
 					showLayouts(confirmed);
 					arrangeWords(messageOf(error, ARRANGE_WORDS.saveFailed), true);
 				}

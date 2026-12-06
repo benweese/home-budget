@@ -130,9 +130,8 @@ function cleanEntry(raw: unknown): StoredEntry | undefined {
 	if (!isRecord(raw)) return undefined;
 	const { id, span, hidden, tiles, chartDays } = raw;
 	if (typeof id !== "string" || !isMovableWidget(id)) return undefined;
-	const goodTiles = Array.isArray(tiles)
-		? TILE_CHOICES.map((t) => t.id).filter((t) => (tiles as readonly unknown[]).includes(t))
-		: [];
+	const tileList: readonly unknown[] = Array.isArray(tiles) ? tiles : [];
+	const goodTiles = TILE_CHOICES.map((t) => t.id).filter((t) => tileList.includes(t));
 	return {
 		id,
 		...(isSpan(span) && span >= minSpanOf(id) ? { span } : {}),

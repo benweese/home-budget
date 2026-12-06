@@ -10,6 +10,7 @@ import {
 	formatDay,
 	JOB_HEALTH_MAX_HOURS,
 	NO_VERDICT,
+	movableOrder,
 	noVerdictReason,
 	parseIsoDate,
 	TIGHT_MAX_DAYS,
@@ -178,6 +179,14 @@ describe("the layout", () => {
 			expect(home({ ...base, viewerId: "morticia" }).layouts[mode]).toEqual(dashboardLayout("member", mode));
 		}
 		expect(home().customized).toEqual({ wide: false, phone: false });
+	});
+
+	it("counts a screen as customized when the old single order moves its cards, so Back to the usual layout is on", () => {
+		const seeded = home({ ...base, dashboardOrder: ["chart", "verdict"] });
+		expect(seeded.customized).toEqual({ wide: true, phone: true });
+		expect(movableOrder(seeded.layouts.wide).at(0)).toBe("chart");
+		// A saved layout that says the app's own order is not customized.
+		expect(home({ ...base, dashboardLayout: { wide: [{ id: "verdict" }] } }).customized.wide).toBe(false);
 	});
 
 	it("builds the chart for each number of days the chart card may cover", () => {

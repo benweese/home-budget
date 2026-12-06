@@ -142,7 +142,9 @@ export const pageRoutes = new Hono<AppEnv>()
 		await c
 			.get("db")
 			.update(t.people)
-			.set({ dashboardLayout: sql`nullif(${next}, '{}')` })
+			// Saving either screen retires the older single order (migration 0007): it only ever seeded a screen nobody had
+			// customized, and "Back to the usual layout" has to be able to get rid of it.
+			.set({ dashboardLayout: sql`nullif(${next}, '{}')`, dashboardOrder: null })
 			.where(eq(t.people.id, c.get("viewer").id));
 		return c.json(result);
 	})

@@ -787,8 +787,8 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		admin,
 		layouts,
 		customized: {
-			wide: snapshot.dashboardLayout?.wide !== undefined && !isUsualLayout(role, "wide", layouts.wide),
-			phone: snapshot.dashboardLayout?.phone !== undefined && !isUsualLayout(role, "phone", layouts.phone),
+			wide: !isUsualLayout(role, "wide", layouts.wide),
+			phone: !isUsualLayout(role, "phone", layouts.phone),
 		},
 		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
