@@ -72,6 +72,7 @@ export const MOCK_RECURRING_STARTS = [
 	"empty",
 	"problems",
 	"history",
+	"kinds",
 ] as const satisfies readonly RecurringScenario[];
 /** The states the mock Settings editor can start in (`?settings=...`). */
 export const MOCK_SETTINGS_STARTS = [

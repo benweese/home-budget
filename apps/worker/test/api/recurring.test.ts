@@ -769,4 +769,117 @@ describe("POST /api/recurring/:id/remove", () => {
 	});
 });
 
+describe("Subscription and Other kinds", () => {
+	const stored = async (id: string) =>
+		(await rows(`SELECT kind, subkind FROM recurring WHERE id = '${id}'`)).at(0);
+
+	test("a subscription is stored as a fixed bill and an Other item as a transfer, and both read back as themselves", async () => {
+		const sub = await made1({ kind: "subscription" });
+		expect(sub.kind).toBe("subscription");
+		expect(await stored(sub.id)).toEqual({ kind: "fixed", subkind: "subscription" });
+		const other = await made1({ kind: "other", amountCents: 2_500 });
+		expect(other.kind).toBe("other");
+		expect(await stored(other.id)).toEqual({ kind: "transfer", subkind: "other" });
+		// The Admin's raw list says the same.
+		const list = await (
+			await call("/api/recurring", { as: "gomez" })
+		).json<{ recurring: { id: string; kind: string }[] }>();
+		expect(list.recurring.find((r) => r.id === sub.id)?.kind).toBe("subscription");
+		expect(list.recurring.find((r) => r.id === other.id)?.kind).toBe("other");
+		// Every older row still has no subkind.
+		expect(await stored("recurring-001")).toEqual({ kind: "income", subkind: null });
+	});
+
+	test("a subscription can't come in; an Other item may go either way", async () => {
+		const before = await counts();
+		const res = await (
+			await post("gomez", {
+				...FORM,
+				name: fresh(),
+				kind: "subscription",
+				amountCents: 900,
+				requestId: requestId(),
+			})
+		).json();
+		expect(res).toMatchObject({
+			kind: "refused",
+			errors: { amount: "A subscription takes money out. Choose Money out." },
+		});
+		expect(await counts()).toEqual(before);
+		expect((await made1({ kind: "other", amountCents: -900 })).kind).toBe("other");
+	});
+
+	test("changing the kind in place sets and clears the subkind", async () => {
+		const target = await made1({ kind: "flex", schedule: { ...weekly, start: "2026-11-03" } });
+		const res = await post("gomez", asBody(target, { kind: "subscription" }));
+		expect(recurringSaveResultSchema.parse(await res.json())).toMatchObject({ change: "edited" });
+		expect(await stored(target.id)).toEqual({ kind: "fixed", subkind: "subscription" });
+		const again = await item(target.id);
+		if (again === undefined) throw new Error("missing");
+		expect(again.kind).toBe("subscription");
+		const back = await post("gomez", asBody(again, { kind: "variable bill" }));
+		expect(recurringSaveResultSchema.parse(await back.json())).toMatchObject({ change: "edited" });
+		expect(await stored(target.id)).toEqual({ kind: "variable bill", subkind: null });
+	});
+
+	test("a new rule keeps the kind: the new row carries the subkind too", async () => {
+		const target = await made1({ kind: "subscription", schedule: { ...weekly, start: "2026-11-03" } });
+		const request = requestId();
+		const res = await post(
+			"gomez",
+			asBody(target, {
+				requestId: request,
+				amountCents: -4_500,
+				schedule: { ...target.schedule, start: "2026-12-10" },
+			}),
+		);
+		expect(recurringSaveResultSchema.parse(await res.json())).toMatchObject({ change: "changed" });
+		expect(await stored(target.id)).toEqual({ kind: "fixed", subkind: "subscription" });
+		expect(await stored(`recurring-req-${request}`)).toEqual({ kind: "fixed", subkind: "subscription" });
+	});
+
+	test("the table refuses a subkind that doesn't sit on its kind", async () => {
+		const target = await made1();
+		await expect(
+			sql(`UPDATE recurring SET subkind = 'subscription' WHERE id = '${target.id}'`),
+		).rejects.toThrow();
+		await expect(
+			sql(`UPDATE recurring SET subkind = 'bogus', kind = 'fixed' WHERE id = '${target.id}'`),
+		).rejects.toThrow();
+		await expect(
+			sql(`UPDATE recurring SET kind = 'subscription' WHERE id = '${target.id}'`),
+		).rejects.toThrow();
+	});
+});
+
+describe("two items with one name", () => {
+	const monthly = (day: number) =>
+		({ unit: "month", every: 1, day, start: "2026-12-01", shift: "none" }) as const;
+
+	test("are fine on different days (one car payment on each paycheck) and refused on the same day", async () => {
+		const name = fresh();
+		const first = await saved({ name, kind: "fixed", amountCents: -40_000, schedule: monthly(1) });
+		expect(first.kind).toBe("saved");
+		const second = await saved({ name, kind: "fixed", amountCents: -40_000, schedule: monthly(15) });
+		expect(second.kind).toBe("saved");
+		const before = await counts();
+		const clash = await (
+			await post("gomez", {
+				...FORM,
+				name,
+				kind: "fixed",
+				amountCents: -10_000,
+				schedule: monthly(15),
+				requestId: requestId(),
+			})
+		).json();
+		expect(clash).toMatchObject({ kind: "refused", first: "name" });
+		expect(await counts()).toEqual(before);
+		// Neither of the two on show is flagged.
+		const snap = await snapshot();
+		const both = snap.items.filter((i) => i.name === name);
+		expect(both).toHaveLength(2);
+	});
+});
+
 const weekly2 = (start: string) => ({ unit: "week", every: 2, weekday: 2, start, shift: "none" }) as const;

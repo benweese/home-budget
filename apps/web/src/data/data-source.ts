@@ -9,7 +9,8 @@
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
 	AccountProfile,
-	MovableWidgetId,
+	DashboardMode,
+	StoredEntry,
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
@@ -215,10 +216,11 @@ export interface DataSource {
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;
 	/**
-	 * Saves the signed-in person's own order of the dashboard's cards (MR-120); an empty list puts the app's own order back.
-	 * Only their snapshot shows it. Rejects with {@link DataSourceError} when it can't be saved.
+	 * Saves the signed-in person's own layout of the dashboard for one screen (MR-120): the cards in order with their width,
+	 * whether hidden and what they show; `null` puts the app's own layout back for that screen. The other screen's layout is
+	 * untouched, and only their snapshot shows it. Rejects with {@link DataSourceError} when it can't be saved.
 	 */
-	saveDashboardOrder(order: readonly MovableWidgetId[]): Promise<void>;
+	saveDashboardLayout(mode: DashboardMode, entries: readonly StoredEntry[] | null): Promise<void>;
 	/**
 	 * Everything the Lynx Ledger reads, as plain JSON: the dashboard's snapshot plus the facts about each entry (who made it,
 	 * Private, confirmed by the bank). Another person's Private descriptions are already withheld (core's `redactLedgerFor`).

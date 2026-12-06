@@ -29,7 +29,7 @@ import {
 	envelopeSaveResultSchema,
 	envelopesSnapshotSchema,
 	fundMoneyResultSchema,
-	dashboardOrderResultSchema,
+	dashboardLayoutResultSchema,
 	dashboardSnapshotSchema,
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
@@ -108,7 +108,8 @@ import type {
 	IsoDate,
 	RecurringSnapshot,
 	LedgerSnapshot,
-	MovableWidgetId,
+	DashboardMode,
+	StoredEntry,
 	MoveResult,
 	SettingsSnapshot,
 	ReconcileSnapshot,
@@ -848,11 +849,11 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 					movementRemoveResultSchema,
 				),
 			),
-		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
+		saveDashboardLayout: (mode: DashboardMode, entries: readonly StoredEntry[] | null): Promise<void> =>
 			call(async () => {
 				await parsed(
-					await sendJson(`${base}/api/dashboard/layout`, { order }, "PUT"),
-					dashboardOrderResultSchema,
+					await sendJson(`${base}/api/dashboard/layout`, { mode, entries }, "PUT"),
+					dashboardLayoutResultSchema,
 				);
 			}),
 
