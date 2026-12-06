@@ -125,7 +125,8 @@ function firstFrom(rows: readonly { readonly day: number }[], day: number): numb
 }
 
 /**
- * Keys worked out for one household's tables, kept while that context lives: a run asks for the same bank line's key
+ * Keys worked out for one household's tables, kept while that context lives (the tables must not be changed in place
+ * meanwhile; a change is a new context): a run asks for the same bank line's key
  * once per entry it could pair with, and each key scans every alias.
  */
 const keyCaches = new WeakMap<
@@ -335,7 +336,9 @@ export function reconcileMatch<T extends RecordEntry>(
 			const gap = Math.min(...mine.map((d) => Math.abs(d - row.day)));
 			if (gap > RECONCILE_TOLERANCE_DAYS) continue;
 			list.push({ e: row.e, gap });
-			nearEntry.set(row.e, [...(nearEntry.get(row.e) ?? []), { b, gap }]);
+			const nearBanks = nearEntry.get(row.e);
+			if (nearBanks) nearBanks.push({ b, gap });
+			else nearEntry.set(row.e, [{ b, gap }]);
 		}
 		near.set(b, list);
 	}
