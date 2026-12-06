@@ -62,7 +62,7 @@ describe("moneyTick", () => {
 	it("is core's money without .00", () => {
 		expect(moneyTick(500_000)).toBe("$5,000");
 		expect(moneyTick(0)).toBe("$0");
-		expect(moneyTick(-50_000)).toBe("-$500");
+		expect(moneyTick(-50_000)).toBe("−$500");
 		expect(moneyTick(150)).toBe("$1.50");
 	});
 });

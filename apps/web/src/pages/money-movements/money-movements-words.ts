@@ -10,10 +10,8 @@ export const MOVEMENTS_WORDS = {
 		"Words that mean money moving between the household's own pots and people, such as a transfer to savings. The kinds are built in; the words are yours.",
 	howRead:
 		"Which one wins: a money movement always beats an alias when a line fits both. Between money movements, the longest Match that fits and has a kind for the way the money went wins. There is no order to arrange.",
-	backToDashboard: "Back to the dashboard",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
-	openSpend: "Open Can I spend this?",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Money movements page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",

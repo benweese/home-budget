@@ -19,7 +19,7 @@ import {
 	type IsoDate,
 	type Weekday,
 } from "./dates.ts";
-import { formatDay, formatMoney, parseAmountText } from "./format.ts";
+import { formatDay, formatMoney, parseAmountText, signedMoney } from "./format.ts";
 import type { PaycheckKind } from "./forecast.ts";
 import { matchWords } from "./matching.ts";
 import { canonicalKey } from "./merchants.ts";
@@ -238,9 +238,8 @@ const shiftWords = (shift: Shift): string =>
 		? "It stays on its day even when the bank is closed."
 		: `If the bank is closed, it moves to the business day ${shift}.`;
 
-/** "-$725.00" / "+$3,100.00": money out is negative, money in has a plus. */
-export const signedMoney = (cents: number): string =>
-	cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents);
+/** "−$725.00" / "$3,100.00": money out wears the minus, money in has no sign (MR-160). */
+const signedText = (cents: number): string => signedMoney(cents).text;
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
@@ -432,6 +431,8 @@ export interface RecurringRowView {
 	readonly id: string;
 	readonly name: string;
 	readonly amountText: string;
+	/** The item's signed cents: the page draws the amount red or green from it (MR-160). */
+	readonly amountCents: number;
 	/** "Money out" / "Money in", for the words beside the amount. */
 	readonly directionText: string;
 	readonly kindLabel: string;
@@ -544,7 +545,8 @@ export function recurringPage(
 		return {
 			id: item.id,
 			name: item.name,
-			amountText: signedMoney(item.amountCents),
+			amountText: signedText(item.amountCents),
+			amountCents: item.amountCents,
 			directionText: item.amountCents < 0 ? "Money out" : "Money in",
 			kindLabel: KIND_LABELS[item.kind],
 			kind: item.kind,
@@ -1243,8 +1245,10 @@ export function recurringFormCheck(
 export interface PreviewLine {
 	/** "Fri, Dec 18". */
 	readonly dayText: string;
-	/** "+$3,100.00", or an empty string while the amount isn't typed right. */
+	/** "$3,100.00" (money out "−$725.00"), or an empty string while the amount isn't typed right. */
 	readonly amountText: string;
+	/** The typed amount in cents (none while it isn't typed right): the page draws it red or green (MR-160). */
+	readonly amountCents?: number;
 	/** "Scheduled for Sat, Dec 19; the bank is closed, so it moves." or an empty string. */
 	readonly movedText: string;
 }
@@ -1278,7 +1282,7 @@ export function recurringPreview(snapshot: RecurringSnapshot, input: RecurringFo
 		return { lines: [], summary: PREVIEW_WAITING };
 	}
 	const days = comingDays(schedule, snapshot.today, PREVIEW_COUNT);
-	const amountText = parsed.amountCents === undefined ? "" : signedMoney(parsed.amountCents);
+	const amountText = parsed.amountCents === undefined ? "" : signedText(parsed.amountCents);
 	if (days.length === 0) {
 		return {
 			lines: [],
@@ -1291,6 +1295,7 @@ export function recurringPreview(snapshot: RecurringSnapshot, input: RecurringFo
 	const lines = days.map((d): PreviewLine => ({
 		dayText: formatDay(d.actual),
 		amountText,
+		...(parsed.amountCents === undefined ? {} : { amountCents: parsed.amountCents }),
 		movedText:
 			d.scheduled === d.actual
 				? ""

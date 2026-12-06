@@ -40,7 +40,7 @@ test("the page: a title, Checking today with its words, the buttons, the envelop
 	);
 	await expect.element(page.getByRole("button", { name: "Danger zone" })).toBeVisible();
 	await expect.element(heading("Envelopes this week")).toBeVisible();
-	await expect.element(page.getByText("Next payday: Fri, Dec 4 (+$3,100.00)")).toBeVisible();
+	await expect.element(page.getByText("Next payday: Fri, Dec 4 ($3,100.00)")).toBeVisible();
 	expect(root.querySelectorAll(".ledger-day").length).toBe(5);
 });
 
@@ -104,15 +104,15 @@ test("a day says its state in words: a locked day, a payday, a weekend day of it
 	expect(page.getByRole("button", { name: "Add a transaction on Thu Dec 3" }).elements().length).toBe(1);
 });
 
-test("an entry's amount has a sign and a hidden 'Money out' / 'Money in', and its status is a word", async () => {
+test("an entry's amount is red with a minus when out, green with none when in, and has a hidden 'Money out' / 'Money in', and its status is a word", async () => {
 	const { root } = await open();
 	const coffee = [...root.querySelectorAll(".ledger-entry")].find((e) =>
 		e.textContent.includes("Gloom Coffee"),
 	);
-	expect(coffee?.textContent).toContain("Money out -$19.50");
+	expect(coffee?.textContent).toContain("Money out −$19.50");
 	expect(coffee?.textContent).toContain("Charged");
 	const pay = [...root.querySelectorAll(".ledger-entry")].find((e) => e.textContent.includes("dividends"));
-	expect(pay?.textContent).toContain("Money in +$3,100.00");
+	expect(pay?.textContent).toContain("Money in $3,100.00");
 });
 
 test("another person's Private transaction reads 'Private transaction' to the admin, with its amount still shown", async () => {
@@ -120,7 +120,7 @@ test("another person's Private transaction reads 'Private transaction' to the ad
 	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
 		e.textContent.includes("Private transaction"),
 	);
-	expect(row?.textContent).toContain("Money out -$48.00");
+	expect(row?.textContent).toContain("Money out −$48.00");
 	expect(root.textContent).not.toContain("Birthday present for Gomez");
 });
 
@@ -131,7 +131,7 @@ test("the member who ticked Private reads her own words", async () => {
 	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
 		e.textContent.includes("Birthday present"),
 	);
-	expect(row?.textContent).toContain("Money out -$48.00");
+	expect(row?.textContent).toContain("Money out −$48.00");
 	expect(root.textContent).not.toContain("Private transaction");
 });
 
@@ -300,7 +300,7 @@ test("adding a charge says what it did in a status box that takes focus, with Un
 	await page.getByLabelText("Amount").fill("6.40");
 	await page.getByLabelText("What is it?").fill("Test tea");
 	await userEvent.click(page.getByRole("button", { name: "Add transaction" }));
-	await expect.element(page.getByText(/^Added\. Test tea, -\$6\.40, Thu Dec 3\./)).toBeVisible();
+	await expect.element(page.getByText(/^Added\. Test tea, −\$6\.40, Thu Dec 3\./)).toBeVisible();
 	expect(document.activeElement?.getAttribute("role")).toBe("status");
 	expect(root.textContent).toContain("Test tea");
 	// The form is ready for the next one.
@@ -314,16 +314,16 @@ test("adding a charge says what it did in a status box that takes focus, with Un
 	});
 });
 
-test("income is added with a plus sign and no envelope", async () => {
+test("income is added with no sign and no envelope", async () => {
 	const { root } = await open();
 	await userEvent.click(page.getByRole("button", { name: "Add a transaction" }));
 	await userEvent.click(page.getByRole("radio", { name: "Income (money in)" }));
 	await page.getByLabelText("Amount").fill("40.00");
 	await page.getByLabelText("What is it?").fill("Test refund");
 	await userEvent.click(page.getByRole("button", { name: "Add transaction" }));
-	await expect.element(page.getByText(/^Added\. Test refund, \+\$40\.00, Thu Dec 3\./)).toBeVisible();
+	await expect.element(page.getByText(/^Added\. Test refund, \$40\.00, Thu Dec 3\./)).toBeVisible();
 	const row = [...root.querySelectorAll(".ledger-entry")].find((e) => e.textContent.includes("Test refund"));
-	expect(row?.textContent).toContain("Money in +$40.00");
+	expect(row?.textContent).toContain("Money in $40.00");
 });
 
 test("Close can't be pressed while an add is out (it says why), so a lost connection is said where the person is looking", async () => {

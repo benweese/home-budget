@@ -12,7 +12,7 @@
 import { matchLine, matchWords, movementFor, wordsMatch, MOVEMENT_KINDS } from "./matching.ts";
 import type { AliasRow, BankLineWords, MatchResult, MovementKind, MovementRow } from "./matching.ts";
 import { canonicalKey, nameProblem } from "./merchants.ts";
-import { formatMoney } from "./format.ts";
+import { signedMoney } from "./format.ts";
 import type { AliasChoice, SampleLine } from "./aliases-page.ts";
 import { stripNoteTags } from "./tags.ts";
 
@@ -440,6 +440,8 @@ export type MovementCatchOutcome =
 export interface MovementCatchLine {
 	readonly text: string;
 	readonly amountText: string;
+	/** The line's signed cents: the page draws the amount red or green from it (MR-160). */
+	readonly amountCents: number;
 	readonly outcome: MovementCatchOutcome;
 	/** The outcome in words: "Becomes Savings in." / "Another money movement wins: ..." */
 	readonly outcomeText: string;
@@ -554,7 +556,8 @@ export function movementCatches(snapshot: MovementsSnapshot, input: MovementForm
 		if (out.length < MOVEMENT_CATCH_LIST_LIMIT) {
 			out.push({
 				text: line.text,
-				amountText: formatMoney(line.amountCents),
+				amountText: signedMoney(line.amountCents).text,
+				amountCents: line.amountCents,
 				outcome,
 				outcomeText,
 				changes: isChange,

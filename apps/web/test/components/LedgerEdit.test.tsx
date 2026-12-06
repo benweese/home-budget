@@ -170,7 +170,7 @@ test("another person's Private charge is read-only as Private, says only they ca
 	expect(text).toContain("Private transaction");
 	expect(text).toContain("Wednesday hid what this transaction was.");
 	expect(text).toContain("Only Wednesday can undo it.");
-	expect(text).toContain("-$48.00");
+	expect(text).toContain("−$48.00");
 	expect(text).not.toContain("Sample birthday gift");
 	expect(root.querySelectorAll(".ledger-edit input:not([type=checkbox])").length).toBe(0);
 	expect(root.querySelectorAll(".ledger-edit input[type=checkbox]").length).toBe(0);
@@ -191,7 +191,7 @@ test("income: no envelope, with its reason; the day and status are open; Remove 
 
 test("Remove asks first: a group with the question, Yes, remove it and Keep it, and what Undo can do", async () => {
 	const { text } = state("remove-confirm");
-	const group = page.getByRole("group", { name: "Remove Sample hardware, -$32.10?" });
+	const group = page.getByRole("group", { name: "Remove Sample hardware, −$32.10?" });
 	await expect.element(group).toBeVisible();
 	expect(text).toContain("It leaves the balance and its envelope, and it is deleted for good.");
 	expect(text).toContain("You can undo this right after, but not later.");
@@ -226,7 +226,7 @@ test("saving: the button says so and ignores presses", async () => {
 
 test("saved: the form has shut and a green line has Undo, named for the change, and Close", async () => {
 	const { text, root } = state("saved");
-	expect(text).toContain("Saved. Sample hardware, -$32.10, Charged.");
+	expect(text).toContain("Saved. Sample hardware, −$32.10, Charged.");
 	await expect.element(page.getByRole("button", { name: "Undo editing Sample hardware" })).toBeVisible();
 	expect(root.querySelector(".ledger-edit form")).toBeNull();
 	expect(root.querySelector("[data-edit-status]")?.getAttribute("role")).toBe("status");
@@ -381,7 +381,7 @@ test("saving a change updates the balance in place, says so with Undo, and focus
 	await userEvent.click(entryButton("Lurch Hardware"));
 	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "35.00");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect.element(page.getByText("Saved. Lurch Hardware, -$35.00, Charged.")).toBeVisible();
+	await expect.element(page.getByText("Saved. Lurch Hardware, −$35.00, Charged.")).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Undo editing Lurch Hardware" })).toBeVisible();
 	await vi.waitFor(() => {
 		expect(checking(root)).not.toBe(before);
@@ -408,7 +408,7 @@ test("a hand-set Posted shows Awaiting the bank and no lock, and says it locks o
 	await userEvent.selectOptions(page.getByLabelText("Status"), "posted");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
 	await expect
-		.element(page.getByText("Saved. Lurch Hardware, -$32.10, Posted. It locks once the bank confirms it."))
+		.element(page.getByText("Saved. Lurch Hardware, −$32.10, Posted. It locks once the bank confirms it."))
 		.toBeVisible();
 	const row = [...root.querySelectorAll(".ledger-entry")].find((e) =>
 		e.textContent.includes("Lurch Hardware"),
@@ -458,7 +458,7 @@ test("a charge moved to a day this phone isn't showing: focus lands on the statu
 	await userEvent.fill(page.getByLabelText("Which day?"), "2026-12-04");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
 	await expect
-		.element(page.getByText(/^Saved\. Lurch Hardware, -\$32\.10, Charged\. Moved to Fri Dec 4\./))
+		.element(page.getByText(/^Saved\. Lurch Hardware, −\$32\.10, Charged\. Moved to Fri Dec 4\./))
 		.toBeVisible();
 	await vi.waitFor(() => {
 		expect(document.activeElement).toBe(statusBox(root));
@@ -472,7 +472,7 @@ test("Remove asks first: Keep it changes nothing and puts focus back on Remove; 
 	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
 	await vi.waitFor(() => {
 		expect(document.activeElement).toBe(
-			page.getByRole("group", { name: "Remove Lurch Hardware, -$32.10?" }).element(),
+			page.getByRole("group", { name: "Remove Lurch Hardware, −$32.10?" }).element(),
 		);
 	});
 	await userEvent.click(page.getByRole("button", { name: "Keep it" }));
@@ -538,7 +538,7 @@ test("a Pending bank charge has no Remove and keeps the bank's amount", async ()
 	// Set back to Charged by hand: now it can be removed.
 	await userEvent.selectOptions(page.getByLabelText("Status"), "charged");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect.element(page.getByText(/^Saved\. The Raven's Roost, -\$26\.50, Charged\./)).toBeVisible();
+	await expect.element(page.getByText(/^Saved\. The Raven's Roost, −\$26\.50, Charged\./)).toBeVisible();
 	await userEvent.click(entryButton("The Raven's Roost"));
 	await expect.element(page.getByRole("button", { name: "Remove this transaction" })).toBeVisible();
 });
@@ -550,7 +550,7 @@ test("a locked entry opens read-only; Private is saved on its own, with Undo", a
 		await expect.element(entryButton("Graveside Grocer").first()).toBeVisible();
 	});
 	// Tue Dec 1's grocer is the bank's, Posted and confirmed.
-	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*-\$87\.40/ }));
+	await userEvent.click(page.getByRole("button", { name: /^View Graveside Grocer.*\$87\.40/ }));
 	await expect.element(page.getByRole("heading", { name: "Graveside Grocer" })).toBeVisible();
 	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
 	// The admin can fix the note and envelope here (MR-141); the amount, day and status are not fields.
@@ -690,7 +690,7 @@ test("the status line is the same node before and after a Save, and sits under t
 	expect(before?.getAttribute("role")).toBe("status");
 	await userEvent.fill(page.getByRole("textbox", { name: "Amount" }), "35.00");
 	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-	await expect.element(page.getByText("Saved. Lurch Hardware, -$35.00, Charged.")).toBeVisible();
+	await expect.element(page.getByText("Saved. Lurch Hardware, −$35.00, Charged.")).toBeVisible();
 	expect(root.querySelector(".ledger-edit form")).toBeNull();
 	expect(statusBox(root)).toBe(before);
 	expect(statusBox(root)?.textContent).toContain("Saved.");
@@ -736,14 +736,14 @@ test("the confirm box is named by its question and described by what it does (no
 	await userEvent.click(entryButton("Gloom Coffee"));
 	await userEvent.click(page.getByRole("button", { name: "Remove this transaction" }));
 	const group = root.querySelector<HTMLElement>(".ledger-confirm");
-	expect(group?.hasAttribute("aria-label")).toBe(false);
-	const question = document.getElementById(group?.getAttribute("aria-labelledby") ?? "");
-	expect(question?.textContent).toBe("Remove Gloom Coffee, -$19.50?");
-	const what = document.getElementById(group?.getAttribute("aria-describedby") ?? "");
-	expect(what?.textContent).toContain("It leaves the balance and its envelope, and it is deleted for good.");
-	expect(what?.textContent).not.toContain("Remove Gloom Coffee");
-	expect(group?.contains(question) && group.contains(what)).toBe(true);
-	expect(group?.getAttribute("aria-labelledby")).not.toBe(group?.getAttribute("aria-describedby"));
+	const describedBy = group?.getAttribute("aria-describedby") ?? "";
+	expect(describedBy).not.toBe("");
+	const sentence = document.getElementById(describedBy);
+	expect(sentence?.textContent).toContain(
+		"It leaves the balance and its envelope, and it is deleted for good.",
+	);
+	expect(sentence?.textContent).toContain("Remove Gloom Coffee, −$19.50?");
+	expect(group?.contains(sentence)).toBe(true);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

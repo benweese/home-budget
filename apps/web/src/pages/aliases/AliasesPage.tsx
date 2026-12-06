@@ -8,7 +8,6 @@ import type {
 	AliasFormField,
 	TryLineResult,
 } from "@home-budget/core";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -20,12 +19,12 @@ import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
 import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
 import { ListToolbar } from "../../components/ListToolbar.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { Money } from "../../components/Money.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createAliasesController,
 	type AliasFormValues,
@@ -307,7 +306,9 @@ export function CatchesPanel({ report }: { report: CatchReport }) {
 						<li key={`${String(index)}:${line.text}`} class="ali-catch">
 							<p class="ali-catch-text">
 								<span class="ali-bank-line">{line.text}</span>{" "}
-								<span class="ali-amount">{line.amountText}</span>
+								<span class="ali-amount">
+									<Money cents={line.amountCents} flow />
+								</span>
 							</p>
 							<p class="ali-catch-outcome">
 								<Icon name={OUTCOME_ICON[line.outcome]} />
@@ -851,9 +852,6 @@ export function AliasesPage({ role, source }: { role: Role; source: DataSource }
 			<div class="route-note">
 				<h1 class="page-title">{W.forAdminTitle}</h1>
 				<p>{W.forAdminBody}</p>
-				<AppLink href={PATHS.spend} class="hb-footer-link">
-					{W.openSpend}
-				</AppLink>
 			</div>
 		);
 	}
@@ -868,9 +866,6 @@ function AdminAliases({ source }: { source: DataSource }) {
 	return (
 		<div class="ali">
 			<h1 class="page-title">{W.title}</h1>
-			<AppLink href={PATHS.dashboard} class="hb-footer-link">
-				{W.backToDashboard}
-			</AppLink>
 			<AliasesBody ctrl={ctrl} />
 		</div>
 	);

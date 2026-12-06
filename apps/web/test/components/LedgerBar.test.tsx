@@ -318,7 +318,7 @@ describe("on a phone 'Lowest day ahead' puts its label on its own line, then the
 		await page.viewport(390, 844);
 		const root = await open("red");
 		const { label, amount, day } = parts(root);
-		expect(root.querySelector(".ledger-lowest-amount")?.textContent).toMatch(/^-\$/);
+		expect(root.querySelector(".ledger-lowest-amount")?.textContent).toMatch(/^\u2212minus \$/);
 		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
 		expect(Math.abs(amount.top - day.top)).toBeLessThan(1);
 	});

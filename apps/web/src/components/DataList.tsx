@@ -114,7 +114,8 @@ export function CompactRow({
 	title: string;
 	/** The title's heading level: 3 (the default) under the page's list heading, 4 when rows sit in groups that have their own level-3 heading. */
 	level?: 3 | 4;
-	facts: string;
+	/** Words, or words with figures in them (an amount goes through `Money`, MR-160). */
+	facts: ComponentChildren;
 	chips?: ComponentChildren;
 	children?: ComponentChildren;
 	actions?: ComponentChildren;

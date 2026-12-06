@@ -33,7 +33,7 @@ import {
 	type EntryStatus,
 } from "./entries.ts";
 import type { ForecastEntry } from "./forecast.ts";
-import { formatMoney } from "./format.ts";
+import { signedMoney } from "./format.ts";
 import { checkLedgerFields, ledgerAddForm, type LedgerDirection } from "./ledger-add.ts";
 import { entryOf, entryView, ledgerContext, shortDay, STATUS_WORDS } from "./ledger-columns.ts";
 import { columnKeyOf } from "./ledger-days.ts";
@@ -146,7 +146,7 @@ const centsText = (cents: number): string => {
 	return `${String(Math.floor(abs / 100))}.${String(abs % 100).padStart(2, "0")}`;
 };
 
-const signed = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
+const signed = (cents: number): string => signedMoney(cents).text;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Who may do what

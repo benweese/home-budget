@@ -126,7 +126,7 @@ describe("recentlyAdded: a fixed example", () => {
 			dayText: "Thu, Dec 3",
 			label: "socks",
 			amountCents: -1_500,
-			amountText: "$15.00",
+			amountText: "−$15.00",
 			envelope: "Shopping",
 			addedBy: { id: "morticia", name: "Morticia", avatar: null },
 			addedText: "today, 9:30 AM",
@@ -135,7 +135,7 @@ describe("recentlyAdded: a fixed example", () => {
 		});
 		expect(rows.at(1)).toMatchObject({
 			label: "lunch",
-			amountText: "$12.50",
+			amountText: "−$12.50",
 			addedBy: { id: "gomez", name: "Gomez", avatar: "badge-1" },
 			addedText: "yesterday, 6:30 PM",
 			canUndo: false,
@@ -239,7 +239,7 @@ describe("recentlyAdded: the edges", () => {
 			),
 			now,
 		).rows;
-		expect(rows.at(0)).toMatchObject({ label: "No note", amountText: "+$9.00" });
+		expect(rows.at(0)).toMatchObject({ label: "No note", amountText: "$9.00" });
 		expect(rows.at(1)?.envelope).toBe("Shopping + Groceries");
 	});
 

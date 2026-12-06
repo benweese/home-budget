@@ -27,6 +27,7 @@ import type { EntryStatus } from "./entries.ts";
 import type { ForecastEntry, ForecastRecurring, SetAsideAmount } from "./forecast.ts";
 import { AVATAR_KEYS } from "./avatars.ts";
 import type { FreshnessFacts, FreshnessInput, MemberFreshnessFacts } from "./freshness.ts";
+import { MAX_SETTING_TEXT } from "./settings-page.ts";
 import type {
 	AddPlan,
 	AdminText,
@@ -305,6 +306,7 @@ const dashboardFields = {
 	escrow: z.array(setAsideAmount),
 	savings: opt(z.object({ cents: centsSchema, asOfAt: z.number().int() })),
 	familyLoanOwed: z.array(setAsideAmount),
+	familyLenderName: opt(z.string().max(MAX_SETTING_TEXT)),
 	familyLoanMoves: opt(z.array(z.object({ date: isoDateSchema, cents: z.number().int() }))),
 	settingsProblems: opt(z.array(text)),
 	dashboardOrder: opt(z.array(z.string().max(40)).max(40)),

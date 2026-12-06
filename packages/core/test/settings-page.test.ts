@@ -283,6 +283,7 @@ describe("the page's words", () => {
 		expect(view.groups.find((g) => g.id === "money")?.rows.map((r) => r.key)).toEqual([
 			"set_aside",
 			"family_loan_owed",
+			"family_lender_name",
 			"add_sanity_cap",
 		]);
 	});

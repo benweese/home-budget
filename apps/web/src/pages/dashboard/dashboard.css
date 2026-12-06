@@ -139,7 +139,8 @@
 	color: var(--hb-color-text-muted);
 }
 /* Dimmed = the numbers may be out of date: the muted colour (still 4.5:1), plus "As of …" in words above. */
-.dash-tile--dimmed .dash-tile-value {
+.dash-tile--dimmed .dash-tile-value,
+.dash-tile--dimmed .hb-money--in {
 	color: var(--hb-color-text-muted);
 }
 
@@ -204,12 +205,8 @@
 	font-size: var(--hb-text-sm);
 	font-weight: 400;
 }
-.dash-stat-count--flagged,
-.dash-money--out {
+.dash-stat-count--flagged {
 	color: var(--hb-color-bad);
-}
-.dash-money--in {
-	color: var(--hb-color-good);
 }
 @container (min-width: 36rem) {
 	.dash-stats {

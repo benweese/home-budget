@@ -5,6 +5,7 @@
  */
 
 import {
+	MAX_SETTING_TEXT,
 	parseIsoDate,
 	parseTagAliases,
 	smsLinkFor,
@@ -126,6 +127,7 @@ export const SETTING_KEYS = {
 	escrow: "escrow",
 	setAside: "set_aside",
 	familyLoanOwed: "family_loan_owed",
+	familyLenderName: "family_lender_name",
 	mortgageWords: "mortgage_words",
 	paycheckWords: "paycheck_words",
 	virtualCardOwner: "virtual_card_owner",
@@ -154,6 +156,8 @@ export interface HouseholdSettings {
 	/** The mortgage set-aside amount in force; left out when no row is in force (the dashboard's check reports it). */
 	readonly setAsideCents?: number;
 	readonly familyLoanOwedCents: number;
+	/** The optional `family_lender_name` row: who the family loan is owed to (the dashboard's "Owed to <name>"); left out when none. */
+	readonly familyLenderName?: string;
 	readonly mortgageWords: readonly string[];
 	readonly paycheckWords: readonly string[];
 	readonly virtualCardOwner: string;
@@ -187,12 +191,18 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 	const aliasRow = optionalSettingOn(rows, SETTING_KEYS.tagAliases, day);
 	const aliases = aliasRow === undefined ? { aliases: {}, problems: [] } : parseTagAliases(aliasRow.value);
 	const setAside = optionalSettingOn(rows, SETTING_KEYS.setAside, day);
+	// The editor stops at MAX_SETTING_TEXT characters and the wire schema (core `wire.ts`) holds the snapshot to the same
+	// cap, so a longer stored value (written by hand) is left out and said so, never allowed to break the dashboard.
+	const typedLender = optionalSettingOn(rows, SETTING_KEYS.familyLenderName, day)?.value.trim();
+	const lenderTooLong = typedLender !== undefined && typedLender.length > MAX_SETTING_TEXT;
+	const lender = lenderTooLong ? undefined : typedLender;
 	return {
 		timeZone: settingText(rows, SETTING_KEYS.timeZone, day),
 		cushionCents: settingCents(rows, SETTING_KEYS.cushion, day),
 		escrowCents: settingCents(rows, SETTING_KEYS.escrow, day),
 		...(setAside === undefined ? {} : { setAsideCents: settingCents(rows, SETTING_KEYS.setAside, day) }),
 		familyLoanOwedCents: settingCents(rows, SETTING_KEYS.familyLoanOwed, day),
+		...(lender === undefined || lender === "" ? {} : { familyLenderName: lender }),
 		mortgageWords: settingList(rows, SETTING_KEYS.mortgageWords, day),
 		paycheckWords: settingList(rows, SETTING_KEYS.paycheckWords, day),
 		virtualCardOwner: settingText(rows, SETTING_KEYS.virtualCardOwner, day),
@@ -206,6 +216,11 @@ export function householdSettings(rows: readonly SettingRow[], day: IsoDate): Ho
 		settingsProblems: [
 			...(phone !== undefined && adminSmsLink === undefined
 				? ["The admin's phone number in Settings isn't a phone number, so there is no Text link."]
+				: []),
+			...(lenderTooLong
+				? [
+						`The name of who the family loan is owed to in Settings is longer than ${String(MAX_SETTING_TEXT)} characters, so the dashboard card says "Owed to family".`,
+					]
 				: []),
 			...aliases.problems,
 		],

@@ -14,7 +14,7 @@ import type { MockOptions } from "../../src/data/mock-options.ts";
 import { RecurringPage, RecurringView, type RecurringUi } from "../../src/pages/recurring/RecurringPage.tsx";
 import { recurringList } from "../../src/pages/recurring/recurring-list.ts";
 import { RECURRING_WORDS as W } from "../../src/pages/recurring/recurring-words.ts";
-import { mount, unmountAll } from "./render.tsx";
+import { mount, spokenText, unmountAll, visibleText } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -108,7 +108,7 @@ test("a Member sees 'This page is for the admin' and the page never asks for its
 	expect(read).not.toHaveBeenCalled();
 	expect(root.querySelector(".rec")).toBeNull();
 	expect(root.querySelectorAll("button, input, select")).toHaveLength(0);
-	await expect.element(page.getByRole("link", { name: W.openSpend })).toBeVisible();
+	expect(root.querySelectorAll("a")).toHaveLength(0);
 });
 
 test("opening the page doesn't move focus: it stays where it was until a press asks for it", async () => {
@@ -130,16 +130,15 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	expect(rows(root)).toHaveLength(7);
 	const mortgage = rowFor(root, "Mortgage set-aside");
 	// A compact row: the name, the amount and the next day, the status in words, and what it repeats as.
-	for (const words of [
-		"-$725.00",
-		"Next Dec 4, tomorrow",
-		"Running",
-		"Fixed bill",
-		"Every 2 weeks on Friday",
-	]) {
+	for (const words of ["Next Dec 4, tomorrow", "Running", "Fixed bill", "Every 2 weeks on Friday"]) {
 		expect(mortgage.textContent, words).toContain(words);
 	}
 	expect(mortgage.textContent).toContain("2 entries dated today or later are tied to it.");
+	// The amount follows the money rule: what goes out is red with the minus, and a screen reader hears "minus".
+	const amount = mortgage.querySelector(".hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount && visibleText(amount)).toBe("\u2212$725.00");
+	expect(amount && spokenText(amount)).toBe("minus $725.00");
 	expect(root.querySelector(".hb-list-count")?.textContent).toContain("7");
 	// Grouped by type, each group with its heading, count and month's share.
 	expect([...root.querySelectorAll(".rci-group-title")].map((h) => h.textContent)).toEqual([
@@ -168,6 +167,9 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	for (const term of [W.amountTerm, W.kindTerm, W.repeatsTerm, W.statusTerm, W.comingTerm]) {
 		expect(saved?.textContent, term).toContain(term);
 	}
+	const savedAmount = saved?.querySelector(".hb-money");
+	expect(savedAmount?.classList.contains("hb-money--out")).toBe(true);
+	expect(saved?.textContent).toContain("(Money out)");
 	// No item says ENVELOPE: that kind is never offered.
 	expect(root.textContent).not.toMatch(/envelope placeholder/i);
 });
@@ -390,6 +392,11 @@ test("a good form says what saving does, and shows when the rule falls (five day
 	await expect.poll(() => root.querySelectorAll(".rci-preview-line").length).toBe(5);
 	expect(root.querySelector(".rci-preview-summary")?.getAttribute("aria-live")).toBe("polite");
 	expect(root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 12");
+	// Each day's amount is drawn by the money rule: red with the minus for money out, green with none for money in.
+	const previewAmount = root.querySelector(".rci-preview-line .rci-amount .hb-money");
+	expect(
+		previewAmount?.classList.contains("hb-money--out") || previewAmount?.classList.contains("hb-money--in"),
+	).toBe(true);
 	// Typing again moves the days.
 	await choice(W.dayLabel).selectOptions("20");
 	await expect.poll(() => root.querySelector(".rci-preview-line")?.textContent).toContain("Dec 20");
@@ -1135,7 +1142,10 @@ test("from 56rem each group is a real table: a caption, column headers, the Name
 	const insurance = page.getByRole("row", { name: /^Crypt insurance/ }).element();
 	expect(insurance.querySelector("th")?.textContent).toBe("Crypt insurance");
 	const cells = [...insurance.querySelectorAll("td")].map((td) => td.textContent.trim());
-	expect(cells.at(0)).toContain("-$98.00");
+	const amount = insurance.querySelector("td .hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount && visibleText(amount)).toBe("\u2212$98.00");
+	expect(cells.at(0)).toContain("(Money out)");
 	expect(cells.at(1)).toContain("On the last day of every month");
 	expect(cells.at(2)).toBe("Dec 31, in 4 weeks");
 	expect(cells.at(3)).toContain("Running");

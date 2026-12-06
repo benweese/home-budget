@@ -3,15 +3,13 @@ import type { NavLink } from "../route-match.ts";
 import { AppLink } from "./AppLink.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { Icon } from "./Icon.tsx";
-import { SignedIn } from "./SignedIn.tsx";
 import { useDisclosure } from "./use-disclosure.ts";
 
 /**
- * The avatar menu, at the right edge of the header: your round avatar (with your name beside it from 40rem) as one
- * native `<details>` button, and under it "Signed in as <name>" (a real line, not a link), then the pages that belong to
- * you (Account, and Settings for the admin) and Log out on the real app. Enter / Space open it; Escape closes it and
+ * The avatar menu, at the right edge of the header: your round avatar and your name as one native `<details>` button,
+ * and under it the pages that belong to you (Account, and Settings for the admin) and Log out on the real app. Enter / Space open it; Escape closes it and
  * puts focus back on the button; focus leaving it, a press anywhere else, or picking an entry closes it. The button's
- * name is always written ("<name>, account menu"): the avatar is decoration.
+ * name is always written ("<name>, account menu", which holds the drawn name): the avatar is decoration.
  *
  * `person` is undefined when the session has no name for the login (or couldn't be read): the button then says
  * "Account" with a plain person mark, and the menu still has what it can (Account, and Log out when there is an address).
@@ -48,7 +46,7 @@ export function AccountMenu({
 							<Avatar person={person} />
 							{/* The button's name, always: "<name>, account menu" (screen-reader-only text). */}
 							<span class="visually-hidden">{`${person.name}, account menu`}</span>
-							{/* The same name drawn beside the avatar from 40rem (a copy hidden from a screen reader, so it is not read twice). */}
+							{/* The same name drawn beside the avatar (a copy hidden from a screen reader, so it is not read twice). */}
 							<span class="site-account-name" aria-hidden="true">
 								{person.name}
 							</span>
@@ -59,7 +57,6 @@ export function AccountMenu({
 					</span>
 				</summary>
 				<div class="site-account-panel">
-					{person !== undefined && <SignedIn person={person} />}
 					<ul class="site-account-list">
 						{links.map((link) => (
 							<li key={link.path}>

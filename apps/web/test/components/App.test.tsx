@@ -124,20 +124,20 @@ test("the demo header says who is logged in: a button with the written name firs
 	expect(button?.textContent).toBe("Logged in as Morticia");
 	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
-	// In the demo this button is the whole login: no second "Signed in as" line next to it (the avatar menu has its own, inside its panel).
-	expect(root.querySelector(".site-header .site-person .signed-in")).toBeNull();
+	// In the demo this button is the whole login: no "Signed in as" line anywhere in the header.
+	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 });
 
-test("the header's order: the brand and app name, the page navigation, the demo login, then the avatar menu", async () => {
+test("the header's order on a phone: the brand and app name, the page navigation, the avatar menu, then the demo login", async () => {
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.poll(() => root.querySelector(".site-header .site-account") !== null).toBe(true);
 	const order = [...root.querySelectorAll(".site-header > *")].map((el) => el.className);
-	expect(order).toEqual(["site-brand", "site-nav", "site-person", "site-account"]);
+	expect(order).toEqual(["site-brand", "site-nav", "site-account", "site-person"]);
 });
 
-test("on the real app (no demo) there is no login button: the avatar menu says 'Signed in as <name>' with the avatar beside it", () => {
+test("on the real app (no demo) there is no login button: the avatar button draws the avatar and the name, with no 'Signed in as' line", () => {
 	const root = mount(
 		<SiteHeader
 			links={[{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }]}
@@ -149,15 +149,14 @@ test("on the real app (no demo) there is no login button: the avatar menu says '
 			logOutHref="/example/log-out"
 		/>,
 	);
-	const line = root.querySelector(".site-header .signed-in");
-	expect(line?.textContent).toBe("Signed in as Morticia");
-	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(root.querySelector(".site-header")?.textContent).not.toContain("Signed in as");
 	expect(root.querySelector(".site-person")).toBeNull();
 	expect(root.querySelector("nav[aria-label='Switch page'] summary")?.textContent).toBe("Menu");
 	// The avatar button: the written name first, then "account menu" (for a screen reader), the avatar is decoration.
 	const button = root.querySelector(".site-account-summary");
 	expect(button?.querySelector(".visually-hidden")?.textContent).toBe("Morticia, account menu");
-	// The same name drawn beside the avatar is hidden from a screen reader, so it is not read twice.
+	// The same name is drawn beside the avatar (on a phone too), hidden from a screen reader so it is not read twice.
+	expect(button?.querySelector(".site-account-name")?.textContent).toBe("Morticia");
 	expect(button?.querySelector(".site-account-name")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");

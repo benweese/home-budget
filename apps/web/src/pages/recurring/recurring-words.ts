@@ -8,10 +8,8 @@ export const RECURRING_WORDS = {
 	title: "Recurring items",
 	intro:
 		"Bills, paychecks and transfers that repeat. The forecast places each one on the days its schedule says.",
-	backToDashboard: "Back to the dashboard",
 	forAdminTitle: "This page is for the admin",
 	forAdminBody: "It isn't available to you. You can check a purchase on the Can I spend this? page.",
-	openSpend: "Open Can I spend this?",
 	loadErrorTitle: "Couldn't load the page",
 	unreadable: "Can't load the Recurring items page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",

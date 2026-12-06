@@ -1,7 +1,8 @@
-import { formatMoney, type LedgerView } from "@home-budget/core";
+import type { LedgerView } from "@home-budget/core";
 import type { Ref } from "preact";
 import { useId } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
+import { Money, MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { EnvelopeCards } from "../spend/EnvelopeCards.tsx";
 import { lowestLine } from "./lowest-line.ts";
@@ -10,15 +11,15 @@ import { lowestLine } from "./lowest-line.ts";
 export function CheckingCard({ view }: { view: LedgerView }) {
 	const { header } = view;
 	const tone = header.checking.tone;
-	const lowest = lowestLine(header.lowest.text);
+	const lowest = lowestLine(header.lowest.parts);
 	return (
 		<div class="card ledger-checking">
 			<p class="ledger-label" aria-hidden="true">
 				{header.label}
 			</p>
-			<p class="ledger-checking-amount hb-amount">
+			<p class="ledger-checking-amount">
 				<span class="visually-hidden">{header.label} </span>
-				{header.checking.text}
+				<Money cents={header.checking.cents} />
 			</p>
 			<p class={`ledger-status ledger-tone--${tone}`}>
 				<Icon name={header.checking.icon} />
@@ -26,7 +27,9 @@ export function CheckingCard({ view }: { view: LedgerView }) {
 			</p>
 			<p class="ledger-small ledger-lowest">
 				<span class="ledger-lowest-label">{lowest.label}</span>{" "}
-				<span class="ledger-lowest-part ledger-lowest-amount">{lowest.amount}</span>{" "}
+				<span class="ledger-lowest-part ledger-lowest-amount">
+					{lowest.amount !== undefined && <MoneyParts parts={[lowest.amount]} />}
+				</span>{" "}
 				<span class="ledger-lowest-part ledger-lowest-day">{lowest.day}</span>
 			</p>
 			<p class="ledger-small ledger-muted">{header.updatedText}</p>
@@ -95,7 +98,9 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef 
 			)}
 			<p class="ledger-line ledger-muted">
 				<Icon name="info" />
-				<span>{view.header.paydayLine}</span>
+				<span>
+					<MoneyParts parts={view.header.paydayParts} />
+				</span>
 			</p>
 		</div>
 	);
@@ -110,7 +115,7 @@ export function EnvelopesCard({ view, adminName }: { view: LedgerView; adminName
 	const labelledBy = useLabelledBy(titleId);
 	const { envelopes } = view;
 	const home = {
-		envelopes: { cards: envelopes.cards, more: envelopes.more, openText: formatMoney(envelopes.open.cents) },
+		envelopes: { cards: envelopes.cards, more: envelopes.more, openCents: envelopes.open.cents },
 		admin: { name: adminName },
 		freshness: {},
 	};
