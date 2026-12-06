@@ -24,7 +24,6 @@ export const VALUES_WORDS = {
 	laterTerm: "Starting later",
 	helpTerm: "What it does",
 	notSet: "Not set",
-	scheduledLine: (from: string, value: string): string => `From ${from}: ${value}`,
 	historySummary: (count: number): string => `History (${String(count)})`,
 	historyLine: (from: string, value: string): string => `${from}: ${value}`,
 	noHistory: "Nothing has been saved for this setting yet.",
@@ -81,4 +80,50 @@ export const VALUES_WORDS = {
 	staleNoticeTitle: "Someone changed this setting",
 	unknownTitle: "That isn't a setting you can change",
 	problemTitle: "Nothing changed",
+} as const;
+
+/** The page's sections, in the order they are shown, each with a name and one line on what is in it. */
+export const SECTION_WORDS = {
+	money: { title: "Money", intro: "Amounts the dashboard and the checks use." },
+	bank: { title: "Bank", intro: "The connection to the bank, and when the app reads it." },
+	jobs: {
+		title: "Jobs",
+		intro: "When the app's daily jobs run, and how long a bill may be late before it is listed.",
+	},
+	people: { title: "People", intro: "Who the app texts and who owns what." },
+	words: { title: "Words the app looks for", intro: "Words in notes and bank lines that mean something." },
+	household: {
+		title: "Household",
+		intro: "The household itself, and any setting that has no section of its own yet.",
+	},
+	risky: {
+		title: "Risky changes",
+		intro:
+			"These change what the app does with the bank, or switch a setting off. Each takes two steps: you choose it, then you confirm it.",
+	},
+} as const;
+
+/** The page's own words (the sections, the index, the search, the summary rows). */
+export const PAGE_WORDS = {
+	jumpTo: "Jump to",
+	jumpToLabel: "Jump to a section",
+	findLabel: "Find a setting",
+	noMatchText: "No setting matches that. Clear the search to see them all.",
+	clearSearch: "Clear the search",
+	showing: (shown: number, total: number): string => `Showing ${String(shown)} of ${String(total)}.`,
+	startsBadge: (from: string, value: string): string => `Starts ${from}: ${value}`,
+	meanwhileTerm: "Meanwhile",
+	missingLinkLabel: (name: string): string => `Go to ${name}`,
+	connectionHeading: "SimpleFIN bank connection",
+	reconcilePointer: "Reconcile mode",
+	reconcileWhere: "It is under Risky changes, because going live changes the record.",
+	reconcileLink: "Go to reconcile mode",
+	bankWordsTitle: "How the bank words its lines",
+	riskyLiveHeading: "Live bank writes",
+	riskyOffHeading: "Turn off a setting",
+	riskyOffIntro:
+		"A setting you can do without can be switched off from a day. The app then does what it does with no value.",
+	riskyNothingToOff: "Nothing can be turned off: every optional setting is already off.",
+	riskyDisconnectHeading: "Disconnect the bank",
+	riskyNotConnected: "Nothing to disconnect: the bank is not connected.",
 } as const;

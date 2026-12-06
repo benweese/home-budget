@@ -4,6 +4,7 @@ import "@home-budget/ui-tokens/base.css";
 import "../../src/app.css";
 import "../../src/components/components.css";
 import "../../src/components/list-kit.css";
+import "../../src/components/section-index.css";
 import "../../src/pages/spend/spend.css";
 import "../../src/pages/dashboard/dashboard.css";
 import "../../src/pages/help/help.css";

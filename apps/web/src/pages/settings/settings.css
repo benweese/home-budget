@@ -1,4 +1,4 @@
-/* The Settings page (admin). One column in reading order, a card of at most 40rem. Colours, sizes and spacing come from the tokens; no animation. */
+/* The Settings page (admin). The connection and Disconnect panels sit inside the editor's sections (values.css); one column in reading order. Colours, sizes and spacing come from the tokens; no animation. */
 
 .set {
 	grid-column: 1 / -1;
@@ -25,21 +25,26 @@
 .set-body > * {
 	min-width: 0;
 }
-.set-card {
+.set-card,
+.set-conn,
+.set-disc {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	align-content: start;
 	justify-items: start;
 }
-.set-card > * {
+.set-card > *,
+.set-conn > *,
+.set-disc > * {
 	margin: 0;
 	min-width: 0;
 	max-width: 100%;
 	/* So a child's padding and border count inside that 100%, not on top of it (a banner is padded and bordered). */
 	box-sizing: border-box;
 }
-.set-card h2 {
+.set-card h2,
+.set-conn h3 {
 	margin: 0;
 }
 .set-intro,

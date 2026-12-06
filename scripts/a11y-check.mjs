@@ -11,6 +11,8 @@ import { chromium } from "playwright";
 import { parseShard, pickShard } from "./a11y-shard-lib.ts";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+/** A page section with more nodes than this is scanned on its own (see `report`). */
+const MAX_SCAN_NODES = 6000;
 const VIEWPORTS = [
 	{ name: "desktop", viewport: { width: 1280, height: 900 } },
 	{ name: "iphone", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
@@ -112,15 +114,33 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 
 	async function report(where, page, skipRules = []) {
 		checks++;
-		// Only violations are read, so axe keeps one example node for the rest: a very large page (/gallery) otherwise returns
-		// a result too big for the browser to hand back ("Object is too large to be returned by value").
-		const axe = new AxeBuilder({ page })
-			.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
-			.options({ resultTypes: ["violations"] })
-			.disableRules(skipRules);
-		// A page with no frames is scanned in one go (legacy mode). The frame-by-frame scan loses its page
-		// ("Execution context was destroyed") on a very large DOM such as /gallery, with no navigation at all.
-		const { violations } = await (page.frames().length === 1 ? axe.setLegacyMode() : axe).analyze();
+		const scan = (narrow) => {
+			const axe = new AxeBuilder({ page })
+				.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
+				// Only violations are read, so axe keeps one example node for the rest (a very large page otherwise returns a
+				// result too big for the browser to hand back).
+				.options({ resultTypes: ["violations"] })
+				.disableRules(skipRules);
+			narrow(axe);
+			// A page with no frames is scanned in one go (legacy mode). The frame-by-frame scan loses its page
+			// ("Execution context was destroyed") on a very large DOM such as /gallery, with no navigation at all.
+			return (page.frames().length === 1 ? axe.setLegacyMode() : axe).analyze();
+		};
+		// Even legacy mode loses the page when the DOM is huge (the gallery draws every state of every page: tens of thousands of
+		// nodes). Scan such a page in parts: everything outside its big sections, then each big section alone.
+		const heavy = await page.evaluate((limit) => {
+			const sections = [...document.querySelectorAll("section[id], section[aria-labelledby]")];
+			return sections
+				.filter((el) => el.querySelectorAll("*").length > limit && !el.parentElement?.closest("section"))
+				.map((el) =>
+					el.id ? `#${CSS.escape(el.id)}` : `[aria-labelledby="${el.getAttribute("aria-labelledby")}"]`,
+				);
+		}, MAX_SCAN_NODES);
+		const results = [
+			await scan((axe) => (heavy.length === 0 ? axe : axe.exclude(...heavy.map((sel) => [sel])))),
+		];
+		for (const sel of heavy) results.push(await scan((axe) => axe.include([sel])));
+		const violations = results.flatMap((r) => r.violations);
 		const small = await smallTargets(page);
 		if (violations.length === 0 && small.length === 0) return console.log(`✓ ${where}`);
 		for (const v of violations) {

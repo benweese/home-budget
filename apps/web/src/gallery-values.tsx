@@ -15,7 +15,9 @@ import {
 	settingsSnapshotOf,
 	type SettingsSnapshot,
 } from "@home-budget/core";
-import { ValuesView, type ValuesUi } from "./pages/settings/ValuesEditor.tsx";
+import type { SimplefinStatus } from "@home-budget/core/wire";
+import { ConnectionPanel, DisconnectPanel, type SettingsUi } from "./pages/settings/SettingsPage.tsx";
+import { ValuesView, type ValuesUi, type ValuesViewProps } from "./pages/settings/ValuesEditor.tsx";
 import { VALUES_WORDS as W } from "./pages/settings/values-words.ts";
 
 // The rows are made up here, in the gallery's own file: the gallery ships in every build, so it never reads the mocks package.
@@ -82,6 +84,10 @@ const UI: ValuesUi = {
 	removing: undefined,
 	notice: undefined,
 	stale: false,
+	find: "",
+	onFind: () => {},
+	onClearFind: () => {},
+	onGoToField: () => {},
 	onChange: () => {},
 	onTurnOff: () => {},
 	onEdit: () => {},
@@ -97,8 +103,12 @@ const UI: ValuesUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The editor in one state: `snapshot` is the rows, `ui` what is typed and said. */
-function view(snapshot: SettingsSnapshot, ui: Partial<ValuesUi> = {}): ComponentChildren {
+/** The editor in one state: `snapshot` is the rows, `ui` what is typed and said, `extra` the slots and the folds held open. */
+function view(
+	snapshot: SettingsSnapshot,
+	ui: Partial<ValuesUi> = {},
+	extra: Partial<ValuesViewProps> = {},
+): ComponentChildren {
 	return (
 		<ValuesView
 			state="ready"
@@ -107,9 +117,39 @@ function view(snapshot: SettingsSnapshot, ui: Partial<ValuesUi> = {}): Component
 			ui={{ ...UI, ...ui }}
 			focus={FOCUS}
 			onRetry={() => {}}
+			{...extra}
 		/>
 	);
 }
+
+// Made-up SimpleFIN state for the Bank and risky sections: nothing here is a connection, only whether there is one.
+const BANK_STATUS: SimplefinStatus = {
+	connected: true,
+	key: "ready",
+	unreadable: false,
+	lastTestAt: null,
+	needsRelogin: false,
+};
+const BANK_UI: SettingsUi = {
+	token: "",
+	tokenError: undefined,
+	connecting: false,
+	disconnecting: false,
+	confirming: false,
+	notice: undefined,
+	onToken: () => {},
+	onConnect: () => {},
+	onAskDisconnect: () => {},
+	onCancelDisconnect: () => {},
+	onDisconnect: () => {},
+};
+const BANK_FOCUS = { id: "status", seq: 0 } as const;
+/** The connection in Bank and Disconnect with the risky changes, as the page fills them. */
+const slots = (status: SimplefinStatus, ui: Partial<SettingsUi> = {}): Partial<ValuesViewProps> => ({
+	bank: <ConnectionPanel status={status} ui={{ ...BANK_UI, ...ui }} focus={BANK_FOCUS} />,
+	risky: <DisconnectPanel status={status} ui={{ ...BANK_UI, ...ui }} focus={BANK_FOCUS} />,
+	forceOpen: ["bank", "risky"],
+});
 
 /** A change open for `key` with `value` typed on `day` (today when none): the form, its mistakes or its preview, as core words them. */
 function editor(
@@ -213,8 +253,35 @@ const LIVE = (() => {
 	return check.confirm;
 })();
 
+/** The cushion form with two things wrong at once: "There is a problem" at the top of the form, a link to each field. */
+const TWO_MISTAKES = refused(LIST, "cushion", "abc", "2026-12-01");
+
 export const valuesStates = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The settings, today's values and history", view(LIST)],
+	["Every section open, with the connection in Bank and Disconnect last", view(LIST, {}, slots(BANK_STATUS))],
+	[
+		"Every section open, not connected (nothing to disconnect)",
+		view(LIST, {}, slots({ ...BANK_STATUS, connected: false })),
+	],
+	[
+		"Disconnect asking first, under the risky changes",
+		view(LIST, {}, slots(BANK_STATUS, { confirming: true })),
+	],
+	["The risky changes open: going live, turning a setting off", view(LIST, {}, { forceOpen: ["risky"] })],
+	["Find a setting, one match", view(LIST, { find: "cushion" })],
+	["Find a setting, a match in what a setting does", view(LIST, { find: "danger zone" })],
+	["Find a setting, nothing matches", view(LIST, { find: "zzzz" })],
+	[
+		"Find a setting, with a required setting missing (it stays in the list)",
+		view(
+			{
+				...LIST,
+				settings: LIST.settings.map((s) => (s.key === "escrow" ? { ...s, rows: [] } : s)),
+			},
+			{ find: "cushion" },
+		),
+	],
+	["The cushion form, two things wrong: There is a problem, a link to each", TWO_MISTAKES],
 	["Changes waiting for a day", view(SCHEDULED)],
 	["A household with only what the app needs", view(BARE)],
 	["The cushion form, nothing changed yet", editor(LIST, "cushion", "500.00")],
