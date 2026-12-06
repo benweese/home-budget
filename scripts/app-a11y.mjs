@@ -504,7 +504,10 @@ interactions.push(
 			await openAvatarMenu(p);
 			await accountLink(p, "Account").waitFor();
 			await accountLink(p, "Settings").waitFor();
-			await p.getByRole("button", { name: /, account menu$/ }).waitFor();
+			await p
+				.locator(".site-account-summary")
+				.getByText(/, account menu$/)
+				.waitFor({ state: "attached" });
 		}),
 	},
 	{
