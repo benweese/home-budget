@@ -50,7 +50,8 @@ import {
 import { DashboardReady } from "./pages/dashboard/DashboardPage.tsx";
 import { BreaksCard } from "./pages/help/BreaksCard.tsx";
 import { DayColumn } from "./pages/ledger/DayColumn.tsx";
-import { LedgerReady, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { LedgerReady, ReorderSwitch, type LedgerActions } from "./pages/ledger/LedgerView.tsx";
+import { EditTransaction } from "./pages/ledger/EditTransaction.tsx";
 import { galleryEnvelopes, type GalleryEnvelopes } from "./gallery-envelopes.ts";
 import { EnvelopeCardsView } from "./pages/spend/EnvelopeCards.tsx";
 import { MoveMoneyView, type MoveMoneyViewProps } from "./pages/spend/MoveMoney.tsx";
@@ -1464,17 +1465,44 @@ export function Gallery() {
 					);
 				})}
 				{LEDGER_REORDER_STATES.map(([which, mode, title]) => {
-					const { view, form, adminName } = galleryLedger(which);
+					const { view } = galleryLedger(which);
+					const reorder = mode === "off" ? undefined : LEDGER_REORDER_ACTIONS.reorder;
 					return (
 						<State key={title} title={title}>
 							<div class="ledger">
-								<LedgerReady
-									view={view}
-									form={form}
-									adminName={adminName}
-									ui={galleryLedgerUi(undefined, undefined, mode === "off" ? undefined : mode)}
-									actions={LEDGER_REORDER_ACTIONS}
-								/>
+								<ReorderSwitch on={mode !== "off"} onToggle={() => {}} />
+								{mode === "failed" && (
+									<EditTransaction
+										form={undefined}
+										ui={galleryLedgerUi(undefined, undefined, "failed").edit}
+										actions={LEDGER_NO_ACTIONS.edit}
+										titleId="g-reorder-failed-title"
+									/>
+								)}
+								<div class="ledger-days">
+									{view.columns
+										.filter((day) => day.order.movable.length >= 2)
+										.slice(0, 2)
+										.map((day) => (
+											<DayColumn
+												key={day.key}
+												day={day}
+												focused
+												onAdd={() => {}}
+												onOpenEntry={() => {}}
+												reorder={
+													reorder === undefined
+														? undefined
+														: {
+																drag: reorder.drag,
+																onStep: reorder.step,
+																onOnto: reorder.onto,
+																onReset: reorder.reset,
+															}
+												}
+											/>
+										))}
+								</div>
 							</div>
 						</State>
 					);

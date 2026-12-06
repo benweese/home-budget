@@ -86,6 +86,18 @@ export interface LedgerViewProps {
 	actions: LedgerActions;
 }
 
+/** "Reorder lines" / "Done reordering", and the hint under it while it is on. */
+export function ReorderSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+	return (
+		<div class="ledger-reorder">
+			<Button variant="secondary" onPress={onToggle}>
+				{on ? LEDGER_ORDER_WORDS.done : LEDGER_ORDER_WORDS.open}
+			</Button>
+			{on && <p class="ledger-move-hint">{LEDGER_ORDER_WORDS.hint}</p>}
+		</div>
+	);
+}
+
 /**
  * The page once it has loaded: the stale banner, "Checking today", the Danger zone and Add buttons, the envelopes, the
  * "Add a transaction" form when it is open, the day buttons and the days. A phone shows one day and a wide screen five (CSS
@@ -169,12 +181,7 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 			/>
 			{actions.move !== undefined && <p class="ledger-move-hint">{LEDGER_MOVE_HINT}</p>}
 			{actions.reorder !== undefined && (
-				<div class="ledger-reorder">
-					<Button variant="secondary" onPress={actions.reorder.toggle}>
-						{ui.reordering === true ? LEDGER_ORDER_WORDS.done : LEDGER_ORDER_WORDS.open}
-					</Button>
-					{ui.reordering === true && <p class="ledger-move-hint">{LEDGER_ORDER_WORDS.hint}</p>}
-				</div>
+				<ReorderSwitch on={ui.reordering === true} onToggle={actions.reorder.toggle} />
 			)}
 			<div class="ledger-days">
 				{view.columns.map((day) => (
