@@ -10,15 +10,19 @@
 
 import {
 	addDays,
+	aliasApplyPlan,
 	stripNoteTags,
+	type AliasApplyEntry,
+	type AliasApplyPlan,
 	type AliasChoice,
 	type AliasRecord,
+	type AliasSaveRequest,
 	type AliasesSnapshot,
 	type SampleLine,
 } from "@home-budget/core";
-import { asc, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { aliasFromRow } from "../db/map.ts";
+import { aliasFromRow, type StoredEntry } from "../db/map.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
 import { loadHousehold, type Household } from "./load.ts";
@@ -86,4 +90,127 @@ export function aliasesSnapshotOf(
 export async function loadAliasesSnapshot(db: Db, clock: Clock, viewer: Viewer): Promise<AliasesSnapshot> {
 	const [household, aliases] = await Promise.all([loadHousehold(db), loadAliasRecords(db)]);
 	return aliasesSnapshotOf(household, aliases, clock, viewer);
+}
+
+/** The ids of the entries a person has changed since they were added: any audit line by a person that isn't an alias apply. */
+async function loadPersonEditedIds(db: Db): Promise<Set<string>> {
+	const rows = await db
+		.selectDistinct({ id: t.auditLog.recordId })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, "entries"),
+				eq(t.auditLog.actorKind, "person"),
+				ne(t.auditLog.action, "create"),
+				sql`(${t.auditLog.after} IS NULL OR json_extract(${t.auditLog.after}, '$.viaAlias') IS NULL)`,
+			),
+		);
+	return new Set(rows.map((r) => r.id));
+}
+
+/** One earlier entry as the apply reads it: core's facts and the stored row the write guards on. */
+export interface ApplyCandidate {
+	readonly fact: AliasApplyEntry;
+	readonly stored: StoredEntry;
+}
+
+/**
+ * The earlier entries an alias may be applied to (MR-123), from rows already read: bank entries dated today or earlier. Another
+ * person's Private entries, every Private entry, and entries that touch another person's private envelope (by part or by a
+ * note's tag) are left out entirely, so nothing about them is counted, worded or written.
+ */
+export function applyCandidates(
+	household: Household,
+	privacy: Privacy,
+	today: Clock["today"],
+	edited: ReadonlySet<string>,
+): ApplyCandidate[] {
+	return household.entries.flatMap((entry): ApplyCandidate[] => {
+		if (entry.source !== "bank" || entry.date > today || entry.privateBy !== undefined) return [];
+		if (entry.parts.some((p) => privacy.hides(p.envelopeId))) return [];
+		if (privacy.note(entry.note) !== entry.note) return [];
+		return [
+			{
+				stored: entry,
+				fact: {
+					id: entry.id,
+					date: entry.date,
+					note: entry.note,
+					amountCents: entry.amountCents,
+					status: entry.status,
+					confirmed: entry.confirmed,
+					...(entry.merchant === undefined ? {} : { merchant: entry.merchant }),
+					owner: entry.owner,
+					parts: entry.parts,
+					...(entry.movementKind === undefined ? {} : { movementKind: entry.movementKind }),
+					neededNote: entry.neededNote === true,
+					handEdited: edited.has(entry.id),
+				},
+			},
+		];
+	});
+}
+
+/** Reads what the apply needs, fresh: the candidates, with who has changed them. */
+export async function loadApplyCandidates(
+	db: Db,
+	household: Household,
+	clock: Clock,
+	viewer: Viewer,
+): Promise<ApplyCandidate[]> {
+	const edited = await loadPersonEditedIds(db);
+	return applyCandidates(household, privacyFor(household, viewer), clock.today, edited);
+}
+
+/** The alias as the form would save it, for the plan: the row's fields with an id (a new row has none yet). */
+export function recordOfRequest(id: string, request: AliasSaveRequest): AliasRecord {
+	return {
+		id,
+		match: request.match,
+		merchant: request.merchant,
+		...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+		...(request.owner === undefined ? {} : { owner: request.owner }),
+		cardPayment: request.cardPayment,
+		notes: request.notes,
+	};
+}
+
+/** What the apply would do now: core's plan over fresh rows, and the stored rows its changes point at. */
+export interface ApplyReading {
+	readonly plan: AliasApplyPlan;
+	readonly stored: ReadonlyMap<string, StoredEntry>;
+}
+
+/**
+ * Works out what saving `after` would change on the earlier entries, on rows read now. Only entries that existed at `shownAt`
+ * (a millisecond time) are looked at, so an entry the bank added after the question was asked is never swept in.
+ */
+export async function readApply(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	snapshot: AliasesSnapshot,
+	args: {
+		readonly before?: AliasRecord;
+		readonly after: AliasRecord;
+		readonly again: boolean;
+		readonly shownAt?: number;
+		readonly cap: number;
+	},
+): Promise<ApplyReading> {
+	const household = await loadHousehold(db);
+	const all = await loadApplyCandidates(db, household, clock, viewer);
+	const { shownAt } = args;
+	const known = shownAt === undefined ? all : all.filter((c) => Date.parse(c.stored.createdAt) <= shownAt);
+	const plan = aliasApplyPlan({
+		snapshot,
+		...(args.before === undefined ? {} : { before: args.before }),
+		after: args.after,
+		today: clock.today,
+		envelopes: household.envelopes,
+		entries: known.map((c) => c.fact),
+		again: args.again,
+		cap: args.cap,
+	});
+	return { plan, stored: new Map(known.map((c) => [c.stored.id, c.stored])) };
 }

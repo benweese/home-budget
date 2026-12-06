@@ -393,6 +393,8 @@ redirect.
 - ✅ `PASS` on the three `GET /api/...` lines: Access sends a stranger to its login and no data comes back.
 - `UNSEEN` on the rest: the Worker's health answer and headers, `/api/dev/*`, the `X-Now` refusal and the cross-origin rule. Access answers
   every request first, so the Worker never gets to speak. This is expected, not a fault.
+  Even if Access's login redirect carries an `Access-Control-Allow-Origin` header of its own (it can echo the caller's origin), the
+  cross-origin line stays `UNSEEN`: that redirect has no data and isn't the Worker's setting, so only answers that are not Access's are judged.
 - ✅ The last line reads `RESULT: PASS, BUT 12 CHECKS COULD NOT BE SEEN (3 passed)`: nothing is wrong, and nothing more is proved.
 
 **What you should see when the Worker answers for itself** (a local `wrangler dev`, or a deploy where Access is off or the
@@ -559,6 +561,12 @@ To remove a connection without replacing it, use Disconnect in Settings; it work
 
 **Running it locally.** Put a throwaway key in `apps/worker/.dev.vars` (git-ignored) as `SETTINGS_KEY=<value>`, never
 the real one. The tests use made-up keys of their own and never touch a network.
+
+## Send alerts to Discord (optional)
+
+The Worker can post job results and crash alerts to a Discord channel with the Worker secret `DISCORD_WEBHOOK_URL`. It is
+off until you set it, and everything works without it. The steps (make the webhook, test it, `wrangler secret put`) and
+what is and isn't sent are in the [operations runbook](./ops-runbook.md#discord-alerts-optional).
 
 ## Turn on the bank pull
 

@@ -14,6 +14,7 @@ import type {
 	SampleLine,
 } from "./aliases-page.ts";
 import { ALIAS_MAX_MATCH, ALIAS_MAX_MERCHANT, ALIAS_MAX_NOTES } from "./aliases-page.ts";
+import { ALIAS_APPLY_CAP } from "./aliases-apply.ts";
 import { MOVEMENT_KINDS, type BankLineWords, type MovementKind, type MovementRow } from "./matching.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
@@ -63,9 +64,19 @@ export const aliasesSnapshotSchema: z.ZodType<AliasesSnapshot> = z.object({
 	lines: z.array(sampleLineSchema),
 });
 
-/** A save: the row's fields and the press's id, so a retry writes once. */
+/**
+ * "Yes, apply it to the earlier entries" (MR-123): the moment the question was worked out (`asOf`, from the preview) and how many
+ * entries it said. The Worker applies only entries that were already there and untouched at `asOf`, and no more than `count`.
+ */
+export interface AliasApplyAsk {
+	readonly asOf: string;
+	readonly count: number;
+}
+
+/** A save: the row's fields and the press's id, so a retry writes once. `apply` (none = "No, save only the alias") also applies the alias to earlier entries. */
 export interface AliasSaveBody extends AliasSaveRequest {
 	readonly requestId: string;
+	readonly apply?: AliasApplyAsk;
 }
 
 export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
@@ -79,6 +90,11 @@ export const aliasSaveBodySchema: z.ZodType<AliasSaveBody> = z
 		owner: opt(z.string().min(1).max(100)),
 		cardPayment: z.boolean(),
 		notes: z.string().max(ALIAS_MAX_NOTES * 2),
+		apply: opt(
+			z
+				.object({ asOf: z.string().min(1).max(40), count: z.number().int().min(1).max(ALIAS_APPLY_CAP) })
+				.strict(),
+		),
 	})
 	.strict();
 
@@ -99,8 +115,17 @@ const FIELDS = [
 	"notes",
 ] as const satisfies readonly AliasFormField[];
 
+/** What an "apply to earlier entries" did: how many it changed, how many changed meanwhile and were left, how many still wait. */
+export interface AliasApplied {
+	readonly applied: number;
+	readonly skipped: number;
+	readonly rest: number;
+	/** The result in words ("12 applied, 2 changed meanwhile and were skipped."). */
+	readonly words: string;
+}
+
 export type AliasSaveResult =
-	| { readonly kind: "saved"; readonly id: string }
+	| { readonly kind: "saved"; readonly id: string; readonly applied?: AliasApplied }
 	| {
 			readonly kind: "refused";
 			readonly errors: Readonly<Partial<Record<AliasFormField, string>>>;
@@ -110,7 +135,18 @@ export type AliasSaveResult =
 	| { readonly kind: "gone"; readonly message: string };
 
 export const aliasSaveResultSchema: z.ZodType<AliasSaveResult> = z.union([
-	z.object({ kind: z.literal("saved"), id: z.string() }),
+	z.object({
+		kind: z.literal("saved"),
+		id: z.string(),
+		applied: opt(
+			z.object({
+				applied: z.number().int().min(0),
+				skipped: z.number().int().min(0),
+				rest: z.number().int().min(0),
+				words: z.string(),
+			}),
+		),
+	}),
 	z.object({
 		kind: z.literal("refused"),
 		errors: z.partialRecord(z.enum(FIELDS), z.string()),
@@ -129,3 +165,70 @@ export const aliasRemoveResultSchema: z.ZodType<AliasRemoveResult> = z.union([
 
 /** The words for a row that isn't there (shared by the Worker and the mock). */
 export const ALIAS_GONE_WORDS = "That alias is already gone. The list has been read again.";
+
+/**
+ * The question before a save (MR-123): the form's fields (or a saved row's own, for "Apply the rest", with `again`) and nothing
+ * else. Nothing is written.
+ */
+export interface AliasApplyPreviewBody extends AliasSaveRequest {
+	/** Ask even when the edit changed nothing an entry keeps. */
+	readonly again?: boolean;
+}
+
+export const aliasApplyPreviewBodySchema: z.ZodType<AliasApplyPreviewBody> = z
+	.object({
+		id: opt(z.string().min(1).max(100)),
+		match: z.string().max(ALIAS_MAX_MATCH * 2),
+		merchant: z.string().max(ALIAS_MAX_MERCHANT * 2),
+		envelopeId: opt(z.string().min(1).max(100)),
+		owner: opt(z.string().min(1).max(100)),
+		cardPayment: z.boolean(),
+		notes: z.string().max(ALIAS_MAX_NOTES * 2),
+		again: opt(z.boolean()),
+	})
+	.strict();
+
+/** What the question says: the count, a few changes in words, and what was left alone. `count` 0 means there is nothing to ask. */
+export interface AliasApplyPreview {
+	readonly kind: "preview";
+	/** The moment it was worked out: Yes sends it back, so only what was untouched then is applied. */
+	readonly asOf: string;
+	readonly count: number;
+	readonly total: number;
+	readonly rest: number;
+	readonly question: string;
+	readonly sample: readonly string[];
+	readonly sampleMore: string;
+	readonly heldWords: readonly string[];
+	readonly capWords: string;
+}
+
+export type AliasApplyPreviewResult =
+	| AliasApplyPreview
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<AliasFormField, string>>>;
+			readonly first: AliasFormField;
+	  }
+	| { readonly kind: "gone"; readonly message: string };
+
+export const aliasApplyPreviewResultSchema: z.ZodType<AliasApplyPreviewResult> = z.union([
+	z.object({
+		kind: z.literal("preview"),
+		asOf: z.string(),
+		count: z.number().int().min(0),
+		total: z.number().int().min(0),
+		rest: z.number().int().min(0),
+		question: z.string(),
+		sample: z.array(z.string()),
+		sampleMore: z.string(),
+		heldWords: z.array(z.string()),
+		capWords: z.string(),
+	}),
+	z.object({
+		kind: z.literal("refused"),
+		errors: z.partialRecord(z.enum(FIELDS), z.string()),
+		first: z.enum(FIELDS),
+	}),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+]);

@@ -257,6 +257,65 @@ Both are set by hand in the Cloudflare dashboard, once, by the account owner.
   chat service, an incident tool or a coding agent) and whether plain email is one is **unconfirmed**; pick one that
   reaches you. Issues is in open beta and free during it.
 
+## Discord alerts (optional)
+
+The Worker can post short notices to a Discord channel of yours, through a **channel webhook** (a web address that only
+posts into that one channel; ADR 0024). Cloudflare's own Issues alert above stays as the backup: it needs nothing from
+Discord. Nothing is sent until you set the secret, and the app, the demo and the tests never send anything.
+
+**What you will see** (in the channel, from "Budget Bob", with a mark in front: ✅ fine, ℹ️ news, ⚠️ a setting fell back,
+🚨 failed):
+
+- After an hourly tick that really ran something, ONE message with a line per job: the bank pull (counts: matched, added,
+  changed, pending; nothing at all while SimpleFIN isn't connected yet), the daily job-health check ("fine", or what is late
+  or failed), and the nightly backup (how many tables and rows, and how many bytes). A late job says "(caught up)". A tick
+  with nothing due says nothing. With the default hours that is about six messages a day (03, 04, 06, 09, 15, 21), at most
+  one per tick; a backup that keeps failing is retried each hour for a few hours and says so each time.
+- A Setting whose value the app can't read (the key only, never the value), once a day.
+- A tick that broke before it could run anything: "The hourly tick itself failed (Error), so no job ran this hour."
+- A crashed request: "A request crashed: GET /api/entries/:id/note (Error)" (the route pattern, never the real address), at most once every ten minutes per server instance.
+
+**What is never sent:** an amount, a name, a note, bank text, an id, a token, a key or the webhook itself. Only job names,
+codes and counts (a backup line has table, row and byte counts), and the app's own plain sentences ("The last backup is over 25 hours old."). The message also cannot
+mention anyone (`@everyone` is just text). This is on purpose: Discord is a third party, and the plan keeps personal data out
+of logs and chats. There is no household chat through it: the plan has no messaging feature (Signal or iMessage), and
+the "Text" button stays a link that opens your own Messages app.
+
+**Set it up (once, about five minutes).** Discord's menu names are from its help pages and may differ a little on your screen.
+
+1. In Discord, make a channel just for this (for example `#budget-bob`), and keep it private to you (and whoever should see it).
+2. Edit the channel (the gear next to its name), **Integrations**, **Webhooks**, **New Webhook**. Name it "Budget Bob" and
+   check the channel it posts to, then **Copy Webhook URL**. It looks like `https://discord.com/api/webhooks/<number>/<long token>`.
+   Anyone who has it can post to the channel: treat it like a password, keep it out of the repository, chats and tickets.
+3. Check it from your computer, in the repository. The first line reads it without showing it; the test posts one message:
+
+   ```sh
+   read -rs DISCORD_WEBHOOK_URL && export DISCORD_WEBHOOK_URL
+   npm run discord:test -w @home-budget/worker
+   ```
+
+   ✅ It prints "Sent." and the channel shows "Test message from Budget Bob". Then `unset DISCORD_WEBHOOK_URL`.
+
+4. Give it to the Worker, in `apps/worker`. The command asks you to paste the value and shows nothing as you do. **The
+   real app's config is `wrangler.prod.generated.jsonc`; `wrangler.generated.jsonc` is the demo's.** Put the secret on the
+   real app (the demo is public files only and has no code to post anything, so it needs none):
+
+   ```sh
+   npx wrangler secret put DISCORD_WEBHOOK_URL -c wrangler.prod.generated.jsonc
+   ```
+
+5. Check. `npx wrangler secret list -c wrangler.prod.generated.jsonc` names `DISCORD_WEBHOOK_URL`. ✅ At the next hourly tick that
+   runs a job (the job-health check at 06:00 household time is the first fixed one), the channel gets its message.
+
+**If it stops.** A deleted webhook, a wrong token or a Discord outage makes the post fail quietly: the job itself is not
+affected, and nothing retries. If the channel goes silent while the dashboard's job-health line is fine, make a new webhook
+and repeat steps 3 to 4. To turn it off: `npx wrangler secret delete DISCORD_WEBHOOK_URL -c wrangler.prod.generated.jsonc`, and
+delete the webhook in Discord. The secret is not in the nightly backup and is not needed to restore one.
+
+**Running it locally.** Put a throwaway webhook of your own in `apps/worker/.dev.vars` (git-ignored) as
+`DISCORD_WEBHOOK_URL=<value>` only if you want to see a local `wrangler dev` tick post. The tests use made-up addresses and
+a fake network.
+
 ## When a backup fails
 
 A failed night shows up as an Issue (above) and as a line in the audit log.
@@ -301,7 +360,7 @@ household's data and delete it after.
   counts file against the code.
 - **Checked locally, once:** the drill above against the local simulation.
 - **Not checked:** anything against a real Cloudflare account (R2 write and conditional write, the real D1 file load, the
-  Issues automation, the billing alert), that the hourly trigger fires, and a real household's size.
+  Issues automation, the billing alert) or a real Discord channel (the webhook post is tested against a fake network), that the hourly trigger fires, and a real household's size.
 
 ## Known gaps
 
