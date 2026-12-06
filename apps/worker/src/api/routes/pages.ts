@@ -14,7 +14,7 @@ import {
 	type PartnerAddResult,
 	type SpendRequest,
 } from "@home-budget/core";
-import type { PartnerAddAnswer } from "@home-budget/core/wire";
+import type { DashboardOrderResult, PartnerAddAnswer } from "@home-budget/core/wire";
 import {
 	entryRequestSchema,
 	moveBodySchema,
@@ -23,6 +23,7 @@ import {
 	partnerAddAnswerSchema,
 	partnerAddResultSchema,
 	partnerSnapshotSchema,
+	dashboardOrderBodySchema,
 	dashboardSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
@@ -36,6 +37,7 @@ import * as t from "../../db/schema.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
 import { addedSince, loadChangedEntryIds } from "../added.ts";
+import { closeUsedUpEnvelopes } from "../envelope-writes.ts";
 import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
 import { notYours } from "../ledger-writes.ts";
 import { loadHousehold } from "../load.ts";
@@ -121,6 +123,20 @@ export const pageRoutes = new Hono<AppEnv>()
 		return c.json(dashboardSnapshotSchema.parse(dashboardSnapshotOf(input)));
 	})
 
+	// The viewer's own order of the dashboard's cards (MR-120): a whole replacement, so repeating it writes the same thing.
+	// Only the viewer's own row is touched (the id comes from who is signed in, never the body), and an empty list puts
+	// the app's own order back. It holds no money, so it leaves no audit line.
+	.put("/dashboard/layout", smallBody, validate("json", dashboardOrderBodySchema), async (c) => {
+		const { order } = c.req.valid("json");
+		const result: DashboardOrderResult = { kind: "saved", order };
+		await c
+			.get("db")
+			.update(t.people)
+			.set({ dashboardOrder: order.length === 0 ? null : JSON.stringify(order) })
+			.where(eq(t.people.id, c.get("viewer").id));
+		return c.json(result);
+	})
+
 	// Add it (`kind: "add"`) and Add a charge (`kind: "charge"`). Idempotent on `requestId`: the repeat gets the
 	// first answer and writes nothing. The owner and `created_by` are never read from the body (the schema is strict).
 	.post("/entries", smallBody, validate("json", entryRequestSchema), async (c) => {
@@ -155,6 +171,8 @@ export const pageRoutes = new Hono<AppEnv>()
 			if (raced !== undefined) return c.json(withEntryId(raced, id));
 			throw error;
 		}
+		// A charge may use an envelope up: it closes by itself now, not on the next change made on the Envelopes page.
+		await closeUsedUpEnvelopes(db, clock);
 		return c.json(withEntryId(result, id));
 	})
 

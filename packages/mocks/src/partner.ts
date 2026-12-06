@@ -194,11 +194,11 @@ export function overSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	};
 }
 
-/** The checking balance is down to about $400 in the mortgage lock window: almost anything is a No. */
+/** The checking balance is down to about $450 in the mortgage lock window: almost anything is a No. */
 export function lockSnapshot(snapshot: PartnerSnapshot): PartnerSnapshot {
 	return {
 		...snapshot,
-		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents - 480_000 },
+		ledger: { ...snapshot.ledger, openingCents: snapshot.ledger.openingCents - 500_000 },
 	};
 }
 

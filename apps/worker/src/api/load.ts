@@ -14,6 +14,7 @@ import {
 	moveFromRow,
 	movementFromRow,
 	recurringFromRow,
+	rollStateFromRow,
 	type RecurringItem,
 	type StoredEntry,
 } from "../db/map.ts";
@@ -70,6 +71,7 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		partRows,
 		movementRows,
 		accountRows,
+		rollRows,
 	] = await db.batch([
 		db.select().from(t.people).where(isNull(t.people.archivedAt)).orderBy(asc(t.people.id)),
 		db.select(t.settingColumns).from(t.settings),
@@ -93,8 +95,16 @@ export async function loadHousehold(db: Db): Promise<Household> {
 			.where(isNull(t.moneyMovements.archivedAt))
 			.orderBy(asc(t.moneyMovements.id)),
 		db.select().from(t.accounts).where(isNull(t.accounts.archivedAt)).orderBy(asc(t.accounts.id)),
+		db.select().from(t.rollState).orderBy(asc(t.rollState.entryId)),
 	]);
 	const partsByEntry = groupBy(partRows, (p) => p.entryId);
+	// The day each rolled entry started rolling from: an unposted charge keeps counting in the week it was spent in.
+	const originByEntry = new Map(
+		rollRows.flatMap((row) => {
+			const { origin } = rollStateFromRow(row);
+			return origin === undefined ? [] : [[row.entryId, origin] as const];
+		}),
+	);
 	const amountsByEnvelope = groupBy(amountRows, (a) => a.envelopeId);
 	const every = envelopeRows.map((row) => ({
 		archived: row.archivedAt !== null,
@@ -107,7 +117,11 @@ export async function loadHousehold(db: Db): Promise<Household> {
 		envelopes: every.filter((e) => !e.archived).map((e) => e.envelope),
 		everyEnvelope: every.map((e) => e.envelope),
 		moves: moveRows.map((row) => ({ id: row.id, move: moveFromRow(row) })),
-		entries: entryRows.map((row) => entryFromRows(row, partsByEntry.get(row.id) ?? [])),
+		entries: entryRows.map((row) => {
+			const stored = entryFromRows(row, partsByEntry.get(row.id) ?? []);
+			const origin = originByEntry.get(row.id);
+			return origin === undefined ? stored : { ...stored, spentOn: origin };
+		}),
 		movementRows: movementRows.map(movementFromRow),
 		accounts: accountRows.map((a) => ({
 			role: a.role,

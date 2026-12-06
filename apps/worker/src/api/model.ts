@@ -5,6 +5,8 @@
 
 import {
 	bankBalanceOnDay,
+	dateInZone,
+	postedBalanceToday,
 	buildForecast,
 	entryMovement,
 	isLockedDay,
@@ -53,6 +55,21 @@ export function checkingBalanceCents(household: Household): number {
 	return checking.balanceCents;
 }
 
+/**
+ * The bank's posted checking balance at the end of `today`: the stored balance, brought forward from the day the bank
+ * reported it (its "as of" day on the household's clock) by the Posted entries dated after it. A fresh balance comes back
+ * as it is. A 409 when the bank hasn't reported one yet.
+ */
+export function checkingOpeningCents(household: Household, today: IsoDate, timeZone: string): number {
+	const balance = checkingBalanceCents(household);
+	const asOf = household.accounts.find((a) => a.role === "checking")?.asOf;
+	const asOfAt = asOf === null || asOf === undefined ? undefined : new Date(asOf);
+	// A missing or unreadable moment reads as a fresh balance, never as an error that takes every page down.
+	const asOfDay =
+		asOfAt === undefined || Number.isNaN(asOfAt.getTime()) ? undefined : dateInZone(asOfAt, timeZone);
+	return postedBalanceToday(balance, asOfDay, today, household.entries);
+}
+
 /** The forecast's input from the stored household, as of `today`. */
 export function forecastInput(
 	household: Household,
@@ -68,11 +85,14 @@ export function forecastInput(
 			status: entry.status,
 			note: entry.note,
 			parts: entry.parts,
+			...(entry.fundReturn === true ? { fundReturn: true as const } : {}),
 			// An entry that names its recurring item but not the schedule's day stands for its own day.
 			...(entry.recurringId === undefined
 				? {}
 				: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
 			...(mortgage === undefined ? {} : { mortgage }),
+			// Where an unposted charge that rolled forward was first spent: it counts in that day's envelope week.
+			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
 	const recurring = household.recurring.map((item): ForecastRecurring => ({
@@ -88,7 +108,7 @@ export function forecastInput(
 	}));
 	return {
 		today,
-		openingCents: checkingBalanceCents(household),
+		openingCents: checkingOpeningCents(household, today, settings.timeZone),
 		entries,
 		recurring,
 		envelopes: household.envelopes,

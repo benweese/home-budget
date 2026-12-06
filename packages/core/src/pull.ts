@@ -20,6 +20,7 @@ import {
 import { canonicalizeAll, resolveMerchant, withCanonical } from "./merchants.ts";
 import { resolveOwner, type CardRow } from "./owners.ts";
 import {
+	entriesInReach,
 	postedThrough,
 	reconcileCounts,
 	reconcileMatch,
@@ -67,6 +68,11 @@ export interface PullAdd {
 	readonly movementKind?: MovementKind;
 	/** The alias's usual envelope, for money out that isn't a movement. */
 	readonly parts: readonly EnvelopePart[];
+	/**
+	 * The line matched no alias and no money movement, so its note is only the bank's own words: it keeps its note open to
+	 * edit after it locks (the Lynx Ledger's "needed a note"). True or absent.
+	 */
+	readonly neededNote?: boolean;
 }
 
 /** A change to an entry that already exists. */
@@ -121,15 +127,18 @@ export function pullReconcile(input: PullInput): PullResult {
 		accounts: input.accounts,
 		mortgageWords: input.mortgageWords,
 	};
+	// The whole record is passed in, but a run only looks at a few weeks of it: nothing further away can pair, roll or
+	// vanish (those only touch entries inside the window).
+	const entries = entriesInReach(input.bankItems, input.entries, window, input.words);
 	const named = canonicalizeAll(
 		input.bankItems.map((b) => ({ id: b.id, amountCents: b.amountCents, description: b.description })),
-		input.entries.map((e) => ({ id: e.id, amountCents: e.amountCents, note: e.note })),
+		entries.map((e) => ({ id: e.id, amountCents: e.amountCents, note: e.note })),
 		input.aliases,
 		input.movements,
 		{ words: input.words, accounts: input.accounts, mortgageWords: input.mortgageWords },
 	);
 	const items = withCanonical(input.bankItems, named.bank);
-	const records = withCanonical(input.entries, named.entries);
+	const records = withCanonical(entries, named.entries);
 	const match = reconcileMatch(items, records, window, ctx);
 	const plan = reconcilePlan(items, match, window, ctx, input.paycheckWords);
 	const roll = rollPlan(items, match, input.today, input.rollState, {
@@ -172,6 +181,7 @@ export function pullReconcile(input: PullInput): PullResult {
 			owner,
 			...(resolution.resolved ? { merchant: resolution.canonical } : {}),
 			...(movementKind === undefined ? {} : { movementKind }),
+			...(resolution.resolved ? {} : { neededNote: true }),
 			parts:
 				cents < 0 && movementKind === undefined && alias?.envelopeId !== undefined
 					? [{ envelopeId: alias.envelopeId, cents: -cents }]

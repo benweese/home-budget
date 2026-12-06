@@ -88,7 +88,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 	expect(states[0]?.textContent).toContain("over");
 });
 
-test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, dashboard)", async () => {
+test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, Envelopes, dashboard)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const count = (heading: string) =>
@@ -97,7 +97,9 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-move")).toBe(8);
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
+	expect(count("g-account")).toBe(5);
 	expect(count("g-aliases")).toBe(28);
+	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -198,16 +200,25 @@ test("the header's Menu and demo login have their states: closed, open with the 
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
 		"Menu, closed",
 		"Menu, open: the current page marked",
+		"Menu, open on the real app: Account, then Log out last (the demo has no Log out)",
 		"Demo login as a person with an avatar (press it to flip)",
 		"Demo login with a name too long for one line",
 	]);
-	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([false, true, undefined, undefined]);
+	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
+		false,
+		true,
+		true,
+		undefined,
+		undefined,
+	]);
 	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
 	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);
-	expect(states.at(2)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(3)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	// The real app's Menu: the pages, then Log out last, as a plain link.
+	expect([...(states.at(2)?.querySelectorAll("nav a") ?? [])].at(-1)?.textContent).toBe("Log out");
+	expect(states.at(3)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(4)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
@@ -238,5 +249,35 @@ test("showing the Aliases states moves no focus into them, though several have a
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-aliases']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Envelopes states show the hidden private row, the form's mistakes and warning, the close question and every answer, in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"made a private envelope",
+		"Yes, close it",
+		"No, keep it open",
+		"Nothing was saved",
+		"Heads up",
+		"It changed first",
+		"Already gone",
+		"Not for you to change",
+		"Nothing changed",
+		"The list may be out of date",
+		"No custom or fund envelopes yet",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
+});
+
+test("showing the Envelopes states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });

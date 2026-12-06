@@ -226,15 +226,33 @@ function dryLoad(repoRoot: string, dump: string, tables: readonly TableRows[]): 
 
 const plural = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
 
-/** A line about the generated config on disk when it isn't clearly the production one (a heads-up, never a refusal). */
-function configNote(repoRoot: string): string | undefined {
-	const file = join(repoRoot, "apps", "worker", "wrangler.generated.jsonc");
-	if (!existsSync(file))
-		return "There is no apps/worker/wrangler.generated.jsonc yet: make the PRODUCTION one first (npm run config:generate -w @home-budget/worker -- --mode production).";
-	const name = /"name":\s*"([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1];
-	return name === "home-budget"
-		? undefined
-		: `apps/worker/wrangler.generated.jsonc is for the Worker "${name ?? "unknown"}", not the production one ("home-budget"): make the production config before running the commands below, or they point at the wrong database.`;
+/** The generated configs a person may have made: the production one under its own name first, then the default. */
+const CONFIG_FILES: readonly string[] = ["wrangler.prod.generated.jsonc", "wrangler.generated.jsonc"];
+
+const workerName = (file: string): string | undefined =>
+	/"name":\s*"([^"]+)"/.exec(readFileSync(file, "utf8"))?.[1];
+
+/**
+ * Which generated config the printed commands use, and a line about it when it isn't clearly the production one (a
+ * heads-up, never a refusal). A config named "home-budget" wins (the production one is often kept apart from the
+ * demo's, as wrangler.prod.generated.jsonc); otherwise the default file is named so the heads-up can point at it.
+ */
+function configChoice(repoRoot: string): { readonly file: string; readonly note: string | undefined } {
+	const dir = join(repoRoot, "apps", "worker");
+	const found = CONFIG_FILES.filter((f) => existsSync(join(dir, f)));
+	const production = found.find((f) => workerName(join(dir, f)) === "home-budget");
+	if (production !== undefined) return { file: production, note: undefined };
+	const file = found.at(0) ?? "wrangler.generated.jsonc";
+	if (found.length === 0)
+		return {
+			file,
+			note: "There is no apps/worker/wrangler.generated.jsonc yet: make the PRODUCTION one first (npm run config:generate -w @home-budget/worker -- --mode production).",
+		};
+	const name = workerName(join(dir, file));
+	return {
+		file,
+		note: `apps/worker/${file} is for the Worker "${name ?? "unknown"}", not the production one ("home-budget"): make the production config before running the commands below, or they point at the wrong database.`,
+	};
 }
 
 /** The exit-1 refusal when the check didn't pass (or nothing was loaded): what the check said, no more. */
@@ -318,7 +336,7 @@ export function exportUpload(ctx: Context): Outcome {
 		for (const [file, body] of files) writeFileSync(file, body, { mode: 0o600, flag: "wx" });
 		return {
 			exitCode: 0,
-			lines: exportWords(ctx.repoRoot, dir, dumpFile, manifest, facts, seen.run, configNote(ctx.repoRoot)),
+			lines: exportWords(ctx.repoRoot, dir, dumpFile, manifest, facts, seen.run, configChoice(ctx.repoRoot)),
 			files: files.map(([f]) => f),
 		};
 	} catch (e) {
@@ -340,14 +358,19 @@ function exportWords(
 	m: Manifest,
 	facts: LocalFacts,
 	run: number,
-	config: string | undefined,
+	config: { readonly file: string; readonly note: string | undefined },
 ): string[] {
 	const rows = facts.tables.map((t) => t.rows.length).reduce((a, b) => a + b, 0);
 	const worker = quoted(join(repoRoot, "apps", "worker"));
 	const root = quoted(repoRoot);
 	const file = (name: string): string => quoted(join(dir, name));
 	const manifest = file("manifest.json");
-	const wrangler = "npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc";
+	const cf = config.file;
+	const wrangler = `npx wrangler d1 execute DB --remote -c ${cf}`;
+	// The counts go in as one --command (a remote --file run answers with a summary, not the rows). Its stdout is
+	// wrangler's JSON; --yes skips the prompt and the progress lines go to the same file, which the check skips.
+	const ask = (out: string): string =>
+		`(cd ${worker} && ${wrangler} --yes --json --command "$(cat ${file("counts.sql")})" > ${file(out)})`;
 	const width = Math.max(...facts.tables.map((t) => t.name.length));
 	return [
 		`The check passes (import run ${String(run)}) and the dump loads into a freshly migrated copy: ${plural(rows, "row", "rows")} in ${plural(facts.tables.length, "table", "tables")}.`,
@@ -365,14 +388,14 @@ function exportWords(
 		"  manifest.json     the counts and the checksum",
 		"  counts.sql        read-only questions for the real database",
 		"",
-		...(config === undefined ? [] : [`Heads up: ${config}`, ""]),
+		...(config.note === undefined ? [] : [`Heads up: ${config.note}`, ""]),
 		"Next, run these yourself. This tool never touches Cloudflare. Use the PRODUCTION config (npm run config:generate -- --mode production), not the demo's.",
-		`  1. Migrate the real database first (the dump writes every column the latest migrations add):  (cd ${worker} && npx wrangler d1 migrations apply DB --remote -c wrangler.generated.jsonc)`,
-		`  2. Ask it what it holds:  (cd ${worker} && ${wrangler} --yes --json --file ${file("counts.sql")} > ${file("remote-before.json")})`,
+		`  1. Migrate the real database first (the dump writes every column the latest migrations add):  (cd ${worker} && npx wrangler d1 migrations apply DB --remote -c ${cf})`,
+		`  2. Ask it what it holds:  ${ask("remote-before.json")}`,
 		`  3. Check that it is empty and migrated:  (cd ${root} && npm run import:verify-upload -- ${manifest} ${file("remote-before.json")} --before)   ✅ PASS`,
-		`  4. Note the Time Travel bookmark (your way back if the load stops halfway):  (cd ${worker} && npx wrangler d1 time-travel info DB -c wrangler.generated.jsonc)`,
+		`  4. Note the Time Travel bookmark (your way back if the load stops halfway):  (cd ${worker} && npx wrangler d1 time-travel info DB -c ${cf})`,
 		`  5. Load it:  (cd ${worker} && ${wrangler} --file ${file(dumpFile)})`,
-		`  6. Ask it again:  (cd ${worker} && ${wrangler} --yes --json --file ${file("counts.sql")} > ${file("remote-after.json")})`,
+		`  6. Ask it again:  ${ask("remote-after.json")}`,
 		`  7. Compare:  (cd ${root} && npm run import:verify-upload -- ${manifest} ${file("remote-after.json")})   ✅ PASS`,
 		`  8. Set each person's access_subject in the real app, then delete the folder ${dir} (docs/import.md has the steps).`,
 	];

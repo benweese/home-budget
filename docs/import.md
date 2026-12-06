@@ -209,7 +209,7 @@ for the import).
 
 ::: warning Not yet run against a real Cloudflare account
 The export and its checks are tested on the fictional household and on a freshly migrated copy in memory. Wrangler's
-`--json` output shape, whether `d1 execute --file` stops cleanly when a statement fails, and Time Travel on this
+`--json` output of `--command` (one result per statement; a remote `--file` run gives only a summary, so the questions never use it), whether `d1 execute --file` stops cleanly when a statement fails, and Time Travel on this
 database are **unconfirmed** here (each is marked below). Tell Claude what the screen says at the first real step that
 differs.
 :::
@@ -285,19 +285,21 @@ a file on `;` or strips comments can't misread a bank memo.
 
    ```sh
    npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --yes --json \
-     --file <folder>/counts.sql > <folder>/remote-before.json
+     --command "$(cat <folder>/counts.sql)" > <folder>/remote-before.json
    cd ../.. && npm run import:verify-upload -- <folder>/manifest.json <folder>/remote-before.json --before
    ```
 
    ✅ `PASS: the real database is migrated and empty.` and the dump file's checksum is the one the export wrote. This
    is also the safety net against the wrong database: the demo's database holds people and entries, so it is never
    "empty". ❌ A
-   `DIFFERENT` line means the real database already holds rows: stop, and read "Repeat load" below. **Unconfirmed:**
-   that wrangler prints only JSON to the file with `--json` (the check skips lines before the first `[` or `{`, and
-   tells you plainly when it can't read the file). If it can't, or says it found no answers, run the questions in
-   `counts.sql` one at a time with `--command "<one statement>"` (and `--json`), or without `--json` and compare by eye
-   with `manifest.json`, and tell Claude what it printed. **Unconfirmed:** that a `--file` run with `--json` returns
-   every SELECT's rows.
+   `DIFFERENT` line means the real database already holds rows: stop, and read "Repeat load" below. The questions go in with `--command`,
+   not `--file`: a remote `--file` run answers only with an import summary ("Total queries executed"), never the
+   rows, and the check says so when it is given one. `counts.sql` holds statements only (no comment line, which
+   wrangler would read as an option). Wrangler may print progress lines (some start with `├` or `[`) before the JSON
+   in the same file: the check skips them. If it still can't read the file, run the questions one at a time with
+   `--command "<one statement>"` (and `--json`), or without `--json` and compare by eye with `manifest.json`.
+   If your production config is kept apart from the demo's (`wrangler.prod.generated.jsonc`), use it in place of
+   `wrangler.generated.jsonc` in every command here; the export prints the commands with the right one.
 
 4. **Note the way back.** Time Travel keeps the database's history (30 days on the paid plan, 7 on free; see the
    operations runbook). Write down the bookmark _before_ the load:
@@ -322,7 +324,7 @@ a file on `;` or strips comments can't misread a bank memo.
 
    ```sh
    npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --yes --json \
-     --file <folder>/counts.sql > <folder>/remote-after.json
+     --command "$(cat <folder>/counts.sql)" > <folder>/remote-after.json
    cd ../.. && npm run import:verify-upload -- <folder>/manifest.json <folder>/remote-after.json
    ```
 

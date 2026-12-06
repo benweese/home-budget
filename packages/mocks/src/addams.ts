@@ -166,6 +166,18 @@ export const envelopes: readonly Envelope[] = [
 		closedOn: d("2026-11-02"),
 	},
 	{
+		// Closed on Tue Dec 1, so still in the week it can be reopened (Halloween's closing week is over: it is archived).
+		id: "science",
+		name: "Science fair",
+		tag: "science",
+		kind: "budget",
+		cadence: { kind: "custom", start: d("2026-11-10"), end: d("2026-11-30"), cents: 12_000 },
+		private: false,
+		createdBy: "gomez",
+		builtIn: false,
+		closedOn: d("2026-12-01"),
+	},
+	{
 		id: "trains",
 		name: "Gomez's train set",
 		tag: "trains",
@@ -180,7 +192,7 @@ export const envelopes: readonly Envelope[] = [
 		name: "Uncle Fester's gift",
 		tag: "fester",
 		kind: "fund",
-		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 25_000 },
+		cadence: { kind: "custom", start: d("2026-10-30"), end: d("2027-01-31"), cents: 25_000 },
 		private: false,
 		createdBy: "morticia",
 		builtIn: false,
@@ -261,6 +273,15 @@ export const entries: readonly MockEntry[] = [
 		owner: HOUSEHOLD,
 		status: "planned",
 		parts: [],
+	},
+	{
+		// Uncle Fester's gift fund: his $250.00, typed in by hand and tagged to the fund (MR-135). It is already in the bank balance.
+		date: d("2026-10-30"),
+		amountCents: 25_000,
+		note: "Fund deposit #fester",
+		owner: HOUSEHOLD,
+		status: "posted",
+		parts: [{ envelopeId: "fester", cents: 25_000 }],
 	},
 ];
 

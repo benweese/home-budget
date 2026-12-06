@@ -246,8 +246,13 @@ describe("export: what a checked import writes", () => {
 			`npx wrangler d1 execute DB --remote -c wrangler.generated.jsonc --file ${join(dir, "household-data.sql")}`,
 		);
 		expect(t).toContain(
-			`--yes --json --file ${join(dir, "counts.sql")} > ${join(dir, "remote-before.json")}`,
+			`--yes --json --command "$(cat ${join(dir, "counts.sql")})" > ${join(dir, "remote-before.json")}`,
 		);
+		expect(t).toContain(
+			`--yes --json --command "$(cat ${join(dir, "counts.sql")})" > ${join(dir, "remote-after.json")}`,
+		);
+		expect(t).not.toContain("--json --file");
+		expect(readFileSync(join(dir, "counts.sql"), "utf8")).toMatch(/^SELECT /);
 		expect(t).toContain("npm run import:verify-upload --");
 		expect(t).toContain("--before");
 		expect(t).toContain("time-travel info DB");
@@ -345,6 +350,38 @@ describe("export: what stays out", () => {
 		unlinkSync(config);
 		const none = exported(w, [], {}, new Date("2026-12-06T01:02:03.000Z"));
 		expect(words(none)).toContain("There is no apps/worker/wrangler.generated.jsonc yet");
+	});
+
+	it("uses the production config kept apart from the demo's (wrangler.prod.generated.jsonc) in every command", () => {
+		const w = loadedWorld();
+		const worker = join(w.dir, "apps", "worker");
+		writeFileSync(join(worker, "wrangler.generated.jsonc"), '// x\n{\n\t"name": "home-budget-demo"\n}\n');
+		writeFileSync(join(worker, "wrangler.prod.generated.jsonc"), '// x\n{\n\t"name": "home-budget"\n}\n');
+		const t = words(exported(w));
+		expect(t).not.toContain("Heads up: apps/worker");
+		expect(t).toContain("migrations apply DB --remote -c wrangler.prod.generated.jsonc");
+		expect(t).toContain("time-travel info DB -c wrangler.prod.generated.jsonc");
+		expect(t).toContain("d1 execute DB --remote -c wrangler.prod.generated.jsonc --file");
+		expect(t).not.toContain("-c wrangler.generated.jsonc");
+	});
+
+	it("prefers wrangler.prod.generated.jsonc when both configs are the production Worker", () => {
+		const w = loadedWorld();
+		const worker = join(w.dir, "apps", "worker");
+		for (const f of ["wrangler.generated.jsonc", "wrangler.prod.generated.jsonc"])
+			writeFileSync(join(worker, f), '// x\n{\n\t"name": "home-budget"\n}\n');
+		expect(words(exported(w))).toContain("migrations apply DB --remote -c wrangler.prod.generated.jsonc");
+	});
+
+	it("warns about a prod-named config that is not the production Worker", () => {
+		const w = loadedWorld();
+		writeFileSync(
+			join(w.dir, "apps", "worker", "wrangler.prod.generated.jsonc"),
+			'// x\n{\n\t"name": "home-budget-demo"\n}\n',
+		);
+		expect(words(exported(w))).toContain(
+			'apps/worker/wrangler.prod.generated.jsonc is for the Worker "home-budget-demo"',
+		);
 	});
 
 	it("tells, without refusing, when imported entries were changed in the local app", () => {
@@ -893,6 +930,20 @@ describe("answers and the comparison", () => {
 		expect(parseAnswers("").problem).toContain("no JSON");
 		expect(parseAnswers("[").problem).toContain("isn't valid JSON");
 		expect(parseAnswers("[]").problem).toContain("no answers");
+	});
+
+	it("skips wrangler's progress lines before the JSON, even ones that start with a bracket", () => {
+		const json = JSON.stringify([{ results: [{ label: "people", value: 3 }] }]);
+		const text = `[ERROR] not json\n├ Checking if file needs uploading\n│\n${json}\n`;
+		expect(parseAnswers(text).answers?.values.get("people")).toBe(3);
+	});
+
+	it("says plainly when the file holds only wrangler's file-import summary", () => {
+		const summary = `├ Checking if file needs uploading\n[\n  {\n    "results": [\n      { "Total queries executed": 15, "Rows read": 16 }\n    ],\n    "success": true\n  }\n]\n`;
+		const parsed = parseAnswers(summary);
+		expect(parsed.answers).toBeUndefined();
+		expect(parsed.problem).toContain("--command");
+		expect(parsed.problem).toContain("not the answers");
 	});
 });
 

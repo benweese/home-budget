@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	parseIsoDate,
 	pullReconcile,
+	spendDay,
 	type AliasRow,
 	type BankItem,
 	type BankLineWords,
@@ -90,6 +91,21 @@ describe("pullReconcile: lines the record has no entry for", () => {
 		expect(add?.parts).toEqual([{ envelopeId: "env-groceries", cents: 4_250 }]);
 	});
 
+	it("marks a line that matched no alias and no movement as one that needed a name, and no other", () => {
+		const r = run(
+			[
+				bank("b1", -4_250, "MOON MART #12", "2026-12-04"),
+				bank("b2", -1_300, "ZZZ UNKNOWN SHOP 77", "2026-12-04"),
+			],
+			[],
+		);
+		const named = r.adds.find((a) => a.bank.id === "b1");
+		const unknown = r.adds.find((a) => a.bank.id === "b2");
+		expect(named?.neededNote).toBeUndefined();
+		expect(unknown?.neededNote).toBe(true);
+		expect(unknown?.parts).toEqual([]);
+	});
+
 	it("adds a pending line on today as Pending, unconfirmed, with no posted day", () => {
 		const r = run([bank("b1", -900, "Cobweb Cafe")], []);
 		expect(r.adds[0]?.entry).toMatchObject({ date: "2026-12-08", status: "pending", confirmed: false });
@@ -174,5 +190,87 @@ describe("pullReconcile: entries the bank doesn't show", () => {
 	it("rolls nothing while the bank has posted nothing", () => {
 		const r = run([bank("b1", -1, "Unrelated")], [entry("e1", "2026-12-05", -3_500, "manicure")]);
 		expect(r.moves).toEqual([]);
+	});
+});
+
+describe("pullReconcile: a long record", () => {
+	const far = Array.from({ length: 40 }, (_, i) =>
+		entry(`far${String(i)}`, i % 2 === 0 ? "2026-03-10" : "2027-02-10", -1_250, "Moon Mart"),
+	);
+	const near = [
+		entry("e1", "2026-12-05", -3_500, "manicure"),
+		entry("e2", "2026-12-06", -2_000, "Moon Mart"),
+	];
+	const lines = [
+		bank("b1", -2_000, "MOON MART 123", "2026-12-06"),
+		bank("b2", -9_900, "Cobweb Cafe", "2026-12-07"),
+	];
+
+	it("gives the same answer with months of far-off entries in the record", () => {
+		const alone = run(lines, near);
+		const withFar = run(lines, [...far, ...near]);
+		expect(withFar).toEqual(alone);
+	});
+
+	it("never pairs or rolls an entry dated far from the window", () => {
+		const r = run(lines, [...far, ...near]);
+		expect(r.updates.map((u) => u.before.id)).not.toContain("far0");
+		expect(r.moves.map((m) => m.entryId).filter((id) => id.startsWith("far"))).toEqual([]);
+		expect(r.counts.extra).toBe(1);
+	});
+
+	it("keeps the roll state of an entry dated far away as it was", () => {
+		const old = entry("old", "2026-08-01", -500, "manicure", { status: "pending" });
+		const r = run(lines, [...far, ...near, old], {}, new Map([["old", { vanishedOn: d("2026-12-01") }]]));
+		expect(r.nextRollState.get("old")).toEqual({ vanishedOn: "2026-12-01" });
+		expect(r.updates.some((u) => u.before.id === "old")).toBe(false);
+	});
+});
+
+describe("pullReconcile: the day a rolled charge was spent, run after run", () => {
+	// A Charged line from Fri Dec 4 the bank hasn't shown rolls to Mon Dec 7; the next run finds it pending at the bank.
+	const friday = entry("e1", "2026-12-04", -3_500, "manicure");
+	const first = run([bank("b0", -1, "Unrelated", "2026-12-06")], [friday], { today: d("2026-12-07") });
+	const onMonday = { ...friday, date: d("2026-12-07") };
+
+	it("rolls unmatched, then the day it was spent survives the pending match and counts in the week it was spent", () => {
+		expect(first.moves).toEqual([{ entryId: "e1", to: "2026-12-07", reason: "not posted" }]);
+		const second = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure")],
+			[onMonday],
+			{ today: d("2026-12-08") },
+			first.nextRollState,
+		);
+		expect(second.nextRollState.get("e1")).toEqual({ origin: "2026-12-04" });
+		const moved = second.moves.find((m) => m.entryId === "e1");
+		expect(moved?.to).toBe("2026-12-08");
+		const spentOn = second.nextRollState.get("e1")?.origin;
+		expect(spentOn).toBeDefined();
+		if (spentOn === undefined) return;
+		expect(
+			spendDay({ date: d("2026-12-08"), amountCents: -3_500, parts: [], status: "pending", spentOn }),
+		).toBe("2026-12-04");
+	});
+
+	it("first moved by a pending match: the move records the day it was spent", () => {
+		const r = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure")],
+			[entry("e1", "2026-12-05", -3_500, "manicure")],
+			{
+				today: d("2026-12-08"),
+			},
+		);
+		expect(r.moves.find((m) => m.entryId === "e1")).toMatchObject({ to: "2026-12-08", reason: "pending" });
+		expect(r.nextRollState.get("e1")).toEqual({ origin: "2026-12-05" });
+	});
+
+	it("posts: the bank's posted match clears the state, and the line counts where the bank put it", () => {
+		const r = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure", "2026-12-07")],
+			[onMonday],
+			{ today: d("2026-12-08") },
+			first.nextRollState,
+		);
+		expect(r.nextRollState.has("e1")).toBe(false);
 	});
 });

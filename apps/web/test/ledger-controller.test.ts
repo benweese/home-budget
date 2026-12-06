@@ -110,7 +110,7 @@ describe("changing the day", () => {
 		const next = view(ctrl).nav.nextWeek.focusDate;
 		if (next === undefined) throw new Error("no next week");
 		ctrl.go(next);
-		expect(view(ctrl).focusKey).toBe("2026-12-10");
+		expect(view(ctrl).focusKey).toBe("2026-12-08");
 		const today = view(ctrl).nav.today.focusDate;
 		if (today === undefined) throw new Error("no today");
 		ctrl.go(today);
@@ -118,10 +118,10 @@ describe("changing the day", () => {
 		expect(view(ctrl).nav.today.available).toBe(false);
 	});
 
-	it("a weekend day shows the Monday column that holds it", async () => {
+	it("a weekend day still ahead shows its own column", async () => {
 		const { ctrl } = await ready();
 		ctrl.go(d("2026-12-05"));
-		expect(view(ctrl).focusKey).toBe("2026-12-07");
+		expect(view(ctrl).focusKey).toBe("2026-12-05");
 	});
 
 	it("Pick a day goes to a day inside the ledger", async () => {
@@ -162,7 +162,8 @@ describe("changing the day", () => {
 
 describe("the Danger zone button", () => {
 	it("jumps to the first day under the cushion, then the next, then wraps, saying 1 of N each time", async () => {
-		const { ctrl } = await ready();
+		// The red scenario has many days under the cushion; the ordinary Thursday has one.
+		const { ctrl } = await ready({ scenario: "red" });
 		const items = view(ctrl).danger.items;
 		expect(items.length).toBeGreaterThan(1);
 		ctrl.jumpDanger();
@@ -188,7 +189,7 @@ describe("the Danger zone button", () => {
 	});
 
 	it("keeps going from the last stop, not from where the person has since moved to", async () => {
-		const { ctrl } = await ready();
+		const { ctrl } = await ready({ scenario: "red" });
 		const items = view(ctrl).danger.items;
 		ctrl.jumpDanger();
 		ctrl.go(d("2026-12-21"));

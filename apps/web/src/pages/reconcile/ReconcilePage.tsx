@@ -9,6 +9,7 @@ import {
 	type ReconcilePageView,
 	type RunRow,
 } from "@home-budget/core";
+import { pullNowButton } from "@home-budget/core/wire";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AppLink } from "../../components/AppLink.tsx";
 import { AvatarName } from "../../components/Avatar.tsx";
@@ -34,6 +35,9 @@ export interface ReconcileUi {
 	/** The item asking "Drop this?" before it goes through. */
 	readonly confirming: string | undefined;
 	readonly notice: Notice | undefined;
+	/** "Pull now" was pressed and its answer is on its way. */
+	readonly pulling: boolean;
+	readonly onPullNow: () => void;
 	/** The rows shown may be out of date (the list couldn't be read again after a press). */
 	readonly stale: boolean;
 	readonly onPress: (itemId: string, action: ReconcileAction, confirmed?: boolean) => void;
@@ -88,7 +92,7 @@ function LastRun({ last }: { last: LastRunView }) {
 
 function Item({ item, ui }: { item: ItemView; ui: ReconcileUi }) {
 	const questionId = useId();
-	const busy = ui.pressed !== undefined;
+	const busy = ui.pressed !== undefined || ui.pulling;
 	return (
 		<li class="rec-item" tabIndex={-1} data-rec-focus={item.id}>
 			<p class="rec-item-main">
@@ -341,11 +345,19 @@ function History({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 function Ready({ view, ui }: { view: ReconcilePageView; ui: ReconcileUi }) {
 	const noneId = useId();
 	const noneLabelledBy = useLabelledBy(noneId);
+	const pull = pullNowButton(view.mode);
 	return (
 		<>
 			<p class="rec-mode">
 				<Icon name={view.modeWarning ? "alert" : "check"} />
 				<span>{view.modeText}</span>
+				<Button
+					busy={ui.pulling || ui.pressed !== undefined}
+					{...(pull.unavailableReason === undefined ? {} : { unavailableReason: pull.unavailableReason })}
+					onPress={ui.onPullNow}
+				>
+					{pull.label}
+				</Button>
 			</p>
 			{view.lastRun === undefined ? (
 				<section class="card rec-none" aria-labelledby={noneLabelledBy}>
@@ -410,6 +422,10 @@ export function ReconcileBody({ ctrl }: { ctrl: ReconcileController }) {
 				pressed: ctrl.pressed.value,
 				confirming: ctrl.confirming.value,
 				notice: ctrl.notice.value,
+				pulling: ctrl.pulling.value,
+				onPullNow: () => {
+					void ctrl.pullNow();
+				},
 				stale: ctrl.staleList.value,
 				onPress: (itemId, action, confirmed) => {
 					void ctrl.press(itemId, action, confirmed);

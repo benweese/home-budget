@@ -36,7 +36,7 @@ test("the page: a title, Checking today with its words, the buttons, the envelop
 	const { root } = await open();
 	await expect.element(page.getByRole("heading", { level: 1, name: "The Lynx Ledger" })).toBeVisible();
 	expect(root.querySelector(".ledger-checking")?.textContent).toContain(
-		"Checking today $907.40Above the cushion",
+		"Checking today $1,089.90Above the cushion",
 	);
 	await expect.element(page.getByRole("button", { name: "Danger zone" })).toBeVisible();
 	await expect.element(heading("Envelopes this week")).toBeVisible();
@@ -51,7 +51,7 @@ test("a phone shows one day (today), and a wide screen shows five", async () => 
 	await vi.waitFor(() => {
 		expect(shownDays(root).length).toBe(5);
 	});
-	expect(shownDays(root)).toEqual(["Tue Dec 1", "Wed Dec 2", "Thu Dec 3", "Fri Dec 4", "Mon Dec 7"]);
+	expect(shownDays(root)).toEqual(["Tue Dec 1", "Wed Dec 2", "Thu Dec 3", "Fri Dec 4", "Sat Dec 5"]);
 });
 
 test("the five-day layout starts at a width in rem, so large text (which widens rem) falls back to one day", async () => {
@@ -90,14 +90,15 @@ test("the page is always dark", async () => {
 	expect(getComputedStyle(root).colorScheme).toBe("dark");
 });
 
-test("a day says its state in words: a locked day, a payday, a weekend folded into Monday", async () => {
+test("a day says its state in words: a locked day, a payday, a weekend day of its own", async () => {
 	const { root } = await open();
 	const text = root.textContent;
 	expect(text).toContain("Day posted and locked");
 	expect(text).toContain("Tue Dec 1 is posted and locked, so nothing can be added to it.");
 	expect(text).toContain("Payday");
-	expect(text).toContain("Weekend folded in");
-	expect(text).toContain("Includes Sat Dec 5 and Sun Dec 6. The bank posts these on Mon.");
+	// A weekend still ahead is a column per day: nothing is folded in until its lines have posted.
+	expect(text).not.toContain("Weekend folded in");
+	expect(text).toContain("Sat Dec 5");
 	// A locked day has no Add button of its own.
 	expect(page.getByRole("button", { name: "Add a transaction on Tue Dec 1" }).elements().length).toBe(0);
 	expect(page.getByRole("button", { name: "Add a transaction on Thu Dec 3" }).elements().length).toBe(1);
@@ -137,26 +138,36 @@ test("the member who ticked Private reads her own words", async () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Danger zone
 
-test("Danger zone lists its days, and each press jumps to the next one with focus on its heading and a '1 of 3' line", async () => {
+test("Danger zone lists its day, and a press jumps to it with focus on its heading and a '1 of 1' line", async () => {
 	const { root } = await open();
 	const list = root.querySelector(".ledger-danger-list");
-	expect(list?.textContent).toContain("3 days under the $500.00 cushion:");
+	expect(list?.textContent).toContain("1 day under the $500.00 cushion:");
 	expect([...(list?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
 		"Mon Dec 14: $364.95 (under the cushion)",
-		"Thu Jan 14: $266.85 (under the cushion)",
-		"Thu Feb 11: $473.75 (under the cushion)",
 	]);
 	await userEvent.click(page.getByRole("button", { name: "Danger zone" }));
 	await vi.waitFor(() => {
 		expect(document.activeElement?.tagName).toBe("H2");
 	});
 	expect(document.activeElement?.textContent).toContain("Dec 14");
-	expect(status(root)).toContain("Danger zone 1 of 3");
+	expect(status(root)).toContain("Danger zone 1 of 1");
+});
+
+test("with several days in the Danger zone, each press jumps to the next one with a '2 of 11' line", async () => {
+	const { root } = await open({ as: "admin", scenario: "red" });
+	expect(root.querySelector(".ledger-danger-list")?.textContent).toContain(
+		"11 days under the $500.00 cushion",
+	);
 	await userEvent.click(page.getByRole("button", { name: "Danger zone" }));
 	await vi.waitFor(() => {
-		expect(document.activeElement?.textContent).toContain("Jan 14");
+		expect(document.activeElement?.textContent).toContain("Dec 11");
 	});
-	expect(status(root)).toContain("Danger zone 2 of 3");
+	expect(status(root)).toContain("Danger zone 1 of 11");
+	await userEvent.click(page.getByRole("button", { name: "Danger zone" }));
+	await vi.waitFor(() => {
+		expect(document.activeElement?.textContent).toContain("Dec 12");
+	});
+	expect(status(root)).toContain("Danger zone 2 of 11");
 });
 
 test("with no day under the cushion the Danger zone button is gone and a line with a check says so", async () => {

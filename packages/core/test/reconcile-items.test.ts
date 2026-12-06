@@ -139,6 +139,13 @@ describe("Didn't post", () => {
 		expect(lists([entry("e1")], { e1: { ...old, vanishedOn: d("2026-12-08") } }).didntPost).toEqual([]);
 	});
 
+	it("never lists a Pending entry: the bank has it, so a kept origin (the day it was spent) is not a missed one", () => {
+		const old = { origin: d("2026-11-20") };
+		expect(lists([entry("e1", { status: "pending" })], { e1: old }).didntPost).toEqual([]);
+		// The same entry back at Charged (its pending item vanished and a hand put it back) is listed again.
+		expect(lists([entry("e1", { status: "charged" })], { e1: old }).didntPost).toHaveLength(1);
+	});
+
 	it("is listed oldest day first, then by id", () => {
 		const state: RollState = { origin: d("2026-11-20") };
 		const out = lists(

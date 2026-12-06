@@ -62,6 +62,12 @@ export const people = sqliteTable(
 		 * CHECKed on purpose: a key the app doesn't know is read as empty (`avatarOf`), so the list can change in code alone.
 		 */
 		avatar: text("avatar"),
+		/**
+		 * This person's own order of the dashboard's cards (MR-120): a JSON list of card ids. Empty = the app's own order.
+		 * Not CHECKed on purpose: it is read through `cleanDashboardOrder`, so an id the app no longer knows is left out
+		 * and the list of cards can change in code alone.
+		 */
+		dashboardOrder: text("dashboard_order"),
 		createdAt: text("created_at").notNull(),
 		archivedAt: text("archived_at"),
 	},
@@ -279,6 +285,8 @@ export const entries = sqliteTable(
 		scheduledDate: text("scheduled_date"),
 		/** The day the bank posted a bank-brought or bank-posted entry; null until then. A fact for display, never a rule input. */
 		postedOn: text("posted_on"),
+		/** 1 = a fund's "check back": money out that goes back to the giver, not spending (MR-135). Null otherwise. Money out only. */
+		fundReturn: integer("fund_return"),
 		createdBy: text("created_by").references(() => people.id),
 		/** The person who ticked Private on the Lynx Ledger: only they see the description. Null = not private. */
 		privateBy: text("private_by").references(() => people.id),
@@ -291,6 +299,10 @@ export const entries = sqliteTable(
 	(t) => [
 		check("entries_date", sql`${t.date} IS NOT NULL AND ${isoDate(t.date)} AND ${isoDate(t.scheduledDate)}`),
 		check("entries_posted_on", isoDate(t.postedOn)),
+		check(
+			"entries_fund_return",
+			sql`${t.fundReturn} IS NULL OR (${t.fundReturn} = 1 AND ${t.amountCents} < 0)`,
+		),
 		check(
 			"entries_cents",
 			sql`${wholeCents(t.amountCents)} AND ${wholeCents(t.previousAmountCents)} AND ${wholeCents(t.expectedFinalCents)}`,

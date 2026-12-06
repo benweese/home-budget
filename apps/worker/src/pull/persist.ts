@@ -177,6 +177,7 @@ export async function savePull(db: Db, save: PullSave): Promise<{ added: number;
 				owner: add.owner,
 				...(add.merchant === undefined ? {} : { merchant: add.merchant }),
 				...(add.movementKind === undefined ? {} : { movementKind: add.movementKind }),
+				...(add.neededNote === true ? { neededNote: true } : {}),
 				parts: add.parts,
 				createdAt: at,
 				updatedAt: at,

@@ -11,7 +11,7 @@ import { sealText, loadSettingsKey } from "../../src/simplefin/sealed.ts";
 import { saveSealed, wipeSealed, SIMPLEFIN_KEY } from "../../src/simplefin/store.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { TEST_KEY } from "../simplefin/keys.ts";
-import { localBindings, seedApi } from "../api/helpers.ts";
+import { client, localBindings, ok, seedApi } from "../api/helpers.ts";
 
 seedApi();
 
@@ -182,6 +182,8 @@ describe("a live pull", () => {
 			amountCents: -525,
 			owner: "household",
 			createdBy: null,
+			// No alias knows this line, so its note stays open to fix once it locks.
+			neededNote: true,
 		});
 		const train = await entryByNote("Model Rail Emporium #trains");
 		expect(train?.status).toBe("pending");
@@ -288,6 +290,35 @@ describe("roll state across pulls", () => {
 		await runPull(db(), "live", new Date("2026-12-03T23:00:00Z"), { settingsKey: TEST_KEY, send });
 		expect(await entryByNote("Gone pending thing")).toMatchObject({ status: "charged" });
 		expect(await rollOf("entry-vanish-1")).toMatchObject({ origin: "2026-12-01", vanishedOn: "2026-12-03" });
+	});
+
+	test("an entry the bank shows as pending keeps the day it was spent, and isn't listed as missed", async () => {
+		await seedEntry("entry-pending-1", "Hollow Hardware", "charged");
+		await db()
+			.insert(t.rollState)
+			.values({ entryId: "entry-pending-1", origin: "2026-11-20", vanishedOn: null });
+		const withPending = {
+			...goodAnswer,
+			accounts: [
+				{
+					...goodAnswer.accounts[0],
+					transactions: [
+						...(goodAnswer.accounts[0]?.transactions ?? []),
+						{ id: "t8", posted: 0, amount: "-3.00", description: "Hollow Hardware", pending: true },
+					],
+				},
+				...goodAnswer.accounts.slice(1),
+			],
+		};
+		await runPull(db(), "live", new Date("2026-12-03T23:15:00Z"), {
+			settingsKey: TEST_KEY,
+			send: bank(withPending).send,
+		});
+		expect(await entryByNote("Hollow Hardware")).toMatchObject({ status: "pending" });
+		// Well past the roll cap from its origin, yet the bank has it: it keeps the origin and is not "Didn't post".
+		expect(await rollOf("entry-pending-1")).toMatchObject({ origin: "2026-11-20", vanishedOn: null });
+		const page = await client("gomez").api.reconcile.$get({ query: {} });
+		expect(ok(page, await page.json()).needsAdmin.didntPost.map((i) => i.entryId)).toEqual([]);
 	});
 
 	test("an entry the bank now shows drops its roll state", async () => {

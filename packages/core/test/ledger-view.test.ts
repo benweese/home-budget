@@ -112,24 +112,18 @@ describe("a balance's tone", () => {
 describe("the day columns", () => {
 	const v = ledgerView(ledgerOf(), now);
 
-	it("show five business days with today in the middle", () => {
+	it("show five days with today in the middle", () => {
 		expect(v.columns.map((c) => c.key)).toEqual([
 			"2026-12-01",
 			"2026-12-02",
 			"2026-12-03",
 			"2026-12-04",
-			"2026-12-07",
+			"2026-12-05",
 		]);
 		expect(v.focusKey).toBe("2026-12-03");
 		expect(v.focusAt).toBe(2);
 		expect(v.columns.map((c) => c.isToday)).toEqual([false, false, true, false, false]);
-		expect(v.columns.map((c) => c.tags.map((t) => t.text))).toEqual([
-			[],
-			[],
-			["Today"],
-			[],
-			["Weekend folded in"],
-		]);
+		expect(v.columns.map((c) => c.tags.map((t) => t.text))).toEqual([[], [], ["Today"], [], []]);
 	});
 
 	it("head each day with its weekday and date", () => {
@@ -140,11 +134,28 @@ describe("the day columns", () => {
 		expect(shortDay(d("2026-12-03"))).toBe("Thu Dec 3");
 	});
 
-	it("say what a weekend folded into Monday holds", () => {
-		const c = col(v, "2026-12-07");
-		expect(c.dates).toEqual(["2026-12-05", "2026-12-06", "2026-12-07"]);
-		expect(c.foldNote).toBe("Includes Sat Dec 5 and Sun Dec 6. The bank posts these on Mon.");
+	it("say what a weekend that is over, folded into Monday, holds", () => {
+		const c = col(ledgerView(ledgerOf(), now, d("2026-11-30")), "2026-11-30");
+		expect(c.dates).toEqual(["2026-11-28", "2026-11-29", "2026-11-30"]);
+		expect(c.foldNote).toBe("Includes Sat Nov 28 and Sun Nov 29. The bank posts these on Mon.");
 		expect(col(v, "2026-12-04").foldNote).toBeUndefined();
+	});
+
+	it("keep a weekend still ahead as a column for each day, with no fold note", () => {
+		const ahead = ledgerView(ledgerOf(), now, d("2026-12-06"));
+		expect(ahead.columns.map((c) => c.key)).toEqual([
+			"2026-12-04",
+			"2026-12-05",
+			"2026-12-06",
+			"2026-12-07",
+			"2026-12-08",
+		]);
+		for (const key of ["2026-12-05", "2026-12-06", "2026-12-07"]) {
+			expect(col(ahead, key).dates).toEqual([key]);
+			expect(col(ahead, key).foldNote).toBeUndefined();
+			expect(col(ahead, key).tags).toEqual([]);
+		}
+		expect(col(ahead, "2026-12-05").heading).toBe("Sat Dec 5");
 	});
 
 	it("fold Thanksgiving's Thursday into Friday, with its name and no weekend tag", () => {
@@ -164,7 +175,8 @@ describe("the day columns", () => {
 	});
 
 	it("name a Friday holiday and its weekend together", () => {
-		const c = col(ledgerView(ledgerOf(), now, d("2026-12-28")), "2026-12-28");
+		// Read on Tue Dec 29, the holiday weekend is over.
+		const c = col(ledgerView(ledgerOf(), new Date("2026-12-29T15:00:00Z"), d("2026-12-28")), "2026-12-28");
 		expect(c.tags.map((t) => t.text)).toEqual(["Weekend folded in", "Christmas Day"]);
 		expect(c.foldNote).toBe("Includes Fri Dec 25, Sat Dec 26 and Sun Dec 27. The bank posts these on Mon.");
 	});
@@ -200,16 +212,53 @@ describe("the day columns", () => {
 describe("today on a weekend", () => {
 	const v = ledgerView(ledgerOf(), saturday);
 
-	it("shows Monday's column, with a note, for Saturday", () => {
+	it("shows Saturday's own column, tagged Today, with Sunday and Monday as columns of their own", () => {
 		expect(v.today).toBe("2026-12-05");
-		expect(v.focusKey).toBe("2026-12-07");
-		const c = col(v, "2026-12-07");
+		expect(v.focusKey).toBe("2026-12-05");
+		expect(v.columns.map((c) => c.key)).toEqual([
+			"2026-12-03",
+			"2026-12-04",
+			"2026-12-05",
+			"2026-12-06",
+			"2026-12-07",
+		]);
+		const c = col(v, "2026-12-05");
 		expect(c.isToday).toBe(true);
+		expect(c.dates).toEqual(["2026-12-05"]);
+		expect(c.tags.map((t) => t.text)).toEqual(["Today"]);
+		expect(c.foldNote).toBeUndefined();
+		expect(col(v, "2026-12-06").dates).toEqual(["2026-12-06"]);
+	});
+
+	it("keeps the weekend's days apart on Monday while a line on them hasn't posted, and folds them once it has", () => {
+		const monday = new Date("2026-12-07T15:00:00Z");
+		const openLine = ledgerOf({ entries: [entry("2026-12-06", -1_000, { status: "pending" })] });
+		const apart = ledgerView(openLine, monday);
+		expect(apart.columns.map((c) => c.key)).toEqual([
+			"2026-12-05",
+			"2026-12-06",
+			"2026-12-07",
+			"2026-12-08",
+			"2026-12-09",
+		]);
+		expect(col(apart, "2026-12-07").dates).toEqual(["2026-12-07"]);
+		expect(col(apart, "2026-12-06").entries).toHaveLength(1);
+		expect(col(apart, "2026-12-07").tags.map((t) => t.text)).toEqual(["Today"]);
+		const done = ledgerOf({ entries: [entry("2026-12-06", -1_000, { status: "posted" })] });
+		expect(col(ledgerView(done, monday), "2026-12-07").dates).toEqual([
+			"2026-12-05",
+			"2026-12-06",
+			"2026-12-07",
+		]);
+	});
+
+	it("folds the weekend into Monday once Monday has come and its lines have posted", () => {
+		const monday = ledgerView(ledgerOf(), new Date("2026-12-07T15:00:00Z"));
+		expect(monday.focusKey).toBe("2026-12-07");
+		const c = col(monday, "2026-12-07");
+		expect(c.dates).toEqual(["2026-12-05", "2026-12-06", "2026-12-07"]);
 		expect(c.tags.map((t) => t.text)).toEqual(["Today", "Weekend folded in"]);
-		expect(c.todayNote).toBe(
-			"Today is Sat Dec 5. The bank is closed, so it shows in this column, Mon Dec 7.",
-		);
-		expect(v.columns.filter((x) => x.todayNote !== undefined)).toHaveLength(1);
+		expect(c.foldNote).toBe("Includes Sat Dec 5 and Sun Dec 6. The bank posts these on Mon.");
 	});
 
 	it("keeps the header on today's own balance", () => {
@@ -217,8 +266,16 @@ describe("today on a weekend", () => {
 		expect(v.header.checking.cents).toBe(100_000);
 	});
 
-	it("has no note on a business day", () => {
-		expect(col(ledgerView(ledgerOf(), now), "2026-12-03").todayNote).toBeUndefined();
+	it("gives the day's own end-of-day balance to a weekend day", () => {
+		const s = ledgerOf({
+			entries: [
+				entry("2026-12-05", -1_000, { status: "planned" }),
+				entry("2026-12-06", -2_500, { status: "planned" }),
+			],
+		});
+		const view = ledgerView(s, saturday);
+		expect(col(view, "2026-12-05").end).toMatchObject({ cents: 99_000 });
+		expect(col(view, "2026-12-06").end).toMatchObject({ cents: 96_500 });
 	});
 });
 
@@ -259,13 +316,13 @@ describe("balances and totals", () => {
 	it("add up a folded column's days, and give it the last day's balance", () => {
 		const s = ledgerOf({
 			entries: [
-				entry("2026-12-05", -1_000, { status: "planned" }),
-				entry("2026-12-07", -2_500, { status: "planned" }),
+				entry("2026-11-28", -1_000, { status: "posted" }),
+				entry("2026-11-30", -2_500, { status: "posted" }),
 			],
 		});
-		const c = col(ledgerView(s, now), "2026-12-07");
+		const c = col(ledgerView(s, now, d("2026-11-30")), "2026-11-30");
 		expect(c.totals.outText).toBe("$35.00");
-		expect(c.end?.text).toBe("$965.00");
+		expect(c.end?.text).toBe("$1,000.00");
 	});
 
 	it("give a day past the forecast its entries and no balance", () => {
@@ -294,7 +351,7 @@ describe("balances and totals", () => {
 				entry("2026-12-08", 120_000, { status: "planned" }),
 			],
 		});
-		const v = ledgerView(s, now, d("2026-12-07"));
+		const v = ledgerView(s, now, d("2026-12-05"));
 		expect(col(v, "2026-12-03").bar).toBe("ok");
 		expect(col(v, "2026-12-04").bar).toBe("under");
 		expect(col(v, "2026-12-07").bar).toBe("below");
@@ -304,15 +361,15 @@ describe("balances and totals", () => {
 	it("bar a column for a folded day that dips lower than its end of day, and say so", () => {
 		const s = ledgerOf({
 			entries: [
-				entry("2026-12-05", -60_000, { status: "planned" }),
-				entry("2026-12-07", 60_000, { status: "planned" }),
+				entry("2026-11-28", -60_000, { status: "posted" }),
+				entry("2026-11-30", 60_000, { status: "posted" }),
 			],
 		});
-		const c = col(ledgerView(s, now), "2026-12-07");
+		const c = col(ledgerView(s, now, d("2026-11-30")), "2026-11-30");
 		expect(c.end).toMatchObject({ cents: 100_000, tone: "ok" });
 		expect(c.bar).toBe("under");
-		expect(c.dipNote).toBe("Sat Dec 5 dips to $400.00 (under the cushion).");
-		expect(col(ledgerView(ledgerOf(), now), "2026-12-07").dipNote).toBeUndefined();
+		expect(c.dipNote).toBe("Sat Nov 28 dips to $400.00 (under the cushion).");
+		expect(col(ledgerView(ledgerOf(), now, d("2026-11-30")), "2026-11-30").dipNote).toBeUndefined();
 	});
 });
 
@@ -535,12 +592,19 @@ describe("entries and their marks", () => {
 	});
 
 	it("an entry on a folded day carries the day's name", () => {
-		const e = entry("2026-12-05", -100, { status: "planned" });
-		const [v] = col(ledgerView(ledgerOf({ entries: [e] }), now), "2026-12-07").entries;
+		const e = entry("2026-11-28", -100, { status: "posted" });
+		const [v] = col(ledgerView(ledgerOf({ entries: [e] }), now, d("2026-11-30")), "2026-11-30").entries;
 		expect(v?.foldedTag).toBe("Sat");
-		const onKey = entry("2026-12-07", -100, { status: "planned" });
+		const onKey = entry("2026-11-30", -100, { status: "posted" });
 		expect(
-			col(ledgerView(ledgerOf({ entries: [onKey] }), now), "2026-12-07").entries.at(0)?.foldedTag,
+			col(ledgerView(ledgerOf({ entries: [onKey] }), now, d("2026-11-30")), "2026-11-30").entries.at(0)
+				?.foldedTag,
+		).toBeUndefined();
+		// A weekend that is still ahead has no folded days: its own columns hold its entries with no tag.
+		const ahead = entry("2026-12-05", -100, { status: "planned" });
+		expect(
+			col(ledgerView(ledgerOf({ entries: [ahead] }), now, d("2026-12-05")), "2026-12-05").entries.at(0)
+				?.foldedTag,
 		).toBeUndefined();
 	});
 
@@ -569,31 +633,36 @@ describe("entries and their marks", () => {
 		});
 	});
 
-	it("lists money in first, then by day, then in the order given; recurring occurrences follow", () => {
+	it("lists money in first, then by day, then in the order given", () => {
 		const s = ledgerOf({
 			entries: [
-				entry("2026-12-07", -300, { note: "Mon out", status: "planned" }),
-				entry("2026-12-05", -100, { note: "Sat out", status: "planned" }),
-				entry("2026-12-05", 700, { note: "Sat in", status: "planned" }),
-				entry("2026-12-07", -200, { note: "Mon out second", status: "planned" }),
+				entry("2026-11-30", -300, { note: "Mon out", status: "posted" }),
+				entry("2026-11-28", -100, { note: "Sat out", status: "posted" }),
+				entry("2026-11-28", 700, { note: "Sat in", status: "posted" }),
+				entry("2026-11-30", -200, { note: "Mon out second", status: "posted" }),
+			],
+		});
+		const c = col(ledgerView(s, now, d("2026-11-30")), "2026-11-30");
+		expect(c.entries.map((e) => e.name)).toEqual(["Sat in", "Sat out", "Mon out", "Mon out second"]);
+	});
+
+	it("lists a recurring occurrence after the day's entries", () => {
+		const s = ledgerOf({
+			entries: [
+				entry("2026-12-04", -300, { note: "Fri out", status: "planned" }),
+				entry("2026-12-04", 700, { note: "Fri in", status: "planned" }),
 			],
 			recurring: [
 				{
 					id: "allowance",
 					name: "Pugsley's allowance",
 					amountCents: -1_000,
-					schedule: { unit: "week", every: 1, weekday: 0, start: d("2026-01-04"), shift: "none" },
+					schedule: { unit: "week", every: 1, weekday: 5, start: d("2026-01-02"), shift: "none" },
 				},
 			],
 		});
-		const c = col(ledgerView(s, now), "2026-12-07");
-		expect(c.entries.map((e) => e.name)).toEqual([
-			"Sat in",
-			"Sat out",
-			"Pugsley's allowance",
-			"Mon out",
-			"Mon out second",
-		]);
+		const c = col(ledgerView(s, now), "2026-12-04");
+		expect(c.entries.map((e) => e.name)).toEqual(["Fri in", "Fri out", "Pugsley's allowance"]);
 	});
 
 	it("shows a recurring occurrence no entry stands for as a Planned, uneditable row", () => {
@@ -801,7 +870,19 @@ describe("a day lock", () => {
 			now,
 		);
 		expect(col(bill, "2026-12-03").locked).toBe(false);
+		// A running custom envelope holds its money on today.
+		const custom = {
+			...weekly("gift", "Uncle Fester's gift", 0),
+			cadence: { kind: "custom" as const, start: d("2026-12-01"), end: d("2026-12-31"), cents: 25_000 },
+			builtIn: false,
+		};
 		const held = ledgerView(
+			ledgerOf({ entries: [today3.entry], facts: [today3.facts], envelopes: [custom] }),
+			now,
+		);
+		expect(col(held, "2026-12-03").locked).toBe(false);
+		// A weekly envelope holds its money on the week's Friday, so today (a Thursday) stays locked.
+		const weeklyHold = ledgerView(
 			ledgerOf({
 				entries: [today3.entry],
 				facts: [today3.facts],
@@ -809,7 +890,7 @@ describe("a day lock", () => {
 			}),
 			now,
 		);
-		expect(col(held, "2026-12-03").locked).toBe(false);
+		expect(col(weeklyHold, "2026-12-03").locked).toBe(true);
 	});
 
 	it("locks a folded day when all its days' entries are locked", () => {
@@ -842,12 +923,12 @@ describe("a day lock", () => {
 describe("adding to a day", () => {
 	it("offers a button for each day, pre-filled with the day, and the top button follows the focus", () => {
 		const v = ledgerView(ledgerOf(), now);
-		const c = col(v, "2026-12-07");
+		const c = col(ledgerView(ledgerOf(), now, d("2026-12-05")), "2026-12-05");
 		expect(c.add).toEqual({
 			available: true,
 			label: "Add a transaction",
-			hiddenSuffix: " on Mon Dec 7",
-			defaultDate: "2026-12-07",
+			hiddenSuffix: " on Sat Dec 5",
+			defaultDate: "2026-12-05",
 		});
 		expect(v.addDefaultDate).toBe("2026-12-03");
 		expect(ledgerView(ledgerOf(), now, d("2026-12-07")).addDefaultDate).toBe("2026-12-07");
@@ -866,9 +947,10 @@ describe("adding to a day", () => {
 	it("holds the last column's day inside the ledger", () => {
 		const v = ledgerView(ledgerOf(), now, d("2027-04-02"));
 		expect(col(v, "2027-04-02").add.defaultDate).toBe("2027-04-02");
-		// 120 days ahead of Sat Dec 5 is Sun Apr 4: its column is Monday Apr 5, but the form can't take Apr 5.
+		// 120 days ahead of Sat Dec 5 is Sun Apr 4: it is a column of its own, the last one, and the form takes it.
 		const sat = ledgerView(ledgerOf(), saturday, d("2027-04-05"));
-		expect(col(sat, "2027-04-05").add.defaultDate).toBe("2027-04-04");
+		expect(sat.columns.at(-1)?.key).toBe("2027-04-04");
+		expect(col(sat, "2027-04-04").add.defaultDate).toBe("2027-04-04");
 	});
 });
 
@@ -949,7 +1031,7 @@ describe("the danger list", () => {
 		expect(ledgerView(s(50_001), now).danger.items).toEqual([]);
 	});
 
-	it("lists a folded weekend's worst day under its column, so a dip that recovers by Monday is not lost", () => {
+	it("lists each day of a weekend that is still ahead as its own column, so a dip is not folded away", () => {
 		const s = ledgerOf({
 			entries: [
 				entry("2026-12-05", -60_000, { status: "planned" }),
@@ -957,13 +1039,19 @@ describe("the danger list", () => {
 			],
 		});
 		const { danger } = ledgerView(s, now);
-		expect(danger.items).toHaveLength(1);
-		expect(danger.items.at(0)).toMatchObject({
-			date: "2026-12-05",
-			columnKey: "2026-12-07",
-			text: "Sat Dec 5: $400.00 (under the cushion); Sun Dec 6: $400.00 (under the cushion)",
-		});
-		// A weekend dip that has recovered by Sunday names only Saturday.
+		expect(danger.items.map((i) => [i.date, i.columnKey, i.cents])).toEqual([
+			["2026-12-05", "2026-12-05", 40_000],
+			["2026-12-06", "2026-12-06", 40_000],
+		]);
+		expect(danger.items.map((i) => i.text)).toEqual([
+			"Sat Dec 5: $400.00 (under the cushion)",
+			"Sun Dec 6: $400.00 (under the cushion)",
+		]);
+		expect(danger.headline).toBe("2 days under the $500.00 cushion");
+		expect(danger.items.at(0)?.announcement).toBe(
+			"Danger zone 1 of 2: Sat Dec 5. End of day $400.00, $100.00 under the cushion.",
+		);
+		// A weekend dip that has recovered by Sunday lists only Saturday.
 		const recovers = ledgerOf({
 			entries: [
 				entry("2026-12-05", -60_000, { status: "planned" }),
@@ -973,29 +1061,7 @@ describe("the danger list", () => {
 		expect(ledgerView(recovers, now).danger.items.map((i) => i.text)).toEqual([
 			"Sat Dec 5: $400.00 (under the cushion)",
 		]);
-		// Two low days in one column is one item, the lower of them.
-		const two = ledgerOf({
-			entries: [
-				entry("2026-12-05", -60_000, { status: "planned" }),
-				entry("2026-12-06", -10_000, { status: "planned" }),
-				entry("2026-12-07", 70_000, { status: "planned" }),
-			],
-		});
-		const folded = ledgerView(two, now).danger;
-		expect(folded.items.map((i) => [i.date, i.cents])).toEqual([["2026-12-06", 30_000]]);
-		// The headline counts calendar days, the list one column; the item names each day with its own balance.
-		expect(folded.headline).toBe("2 days under the $500.00 cushion");
-		expect(folded.items.at(0)?.text).toBe(
-			"Sat Dec 5: $400.00 (under the cushion); Sun Dec 6: $300.00 (under the cushion)",
-		);
-		expect(folded.items.at(0)?.days.map((day) => [day.date, day.cents, day.tone])).toEqual([
-			["2026-12-05", 40_000, "under"],
-			["2026-12-06", 30_000, "under"],
-		]);
-		expect(folded.items.at(0)?.announcement).toBe(
-			"Danger zone 1 of 1: Sat Dec 5 and Sun Dec 6. Lowest end of day $300.00 on Sun Dec 6, $200.00 under the cushion.",
-		);
-		// Below zero on any folded day turns the item, and the button, red.
+		// Below zero on a weekend day turns the item, and the button, red.
 		const red = ledgerOf({
 			entries: [
 				entry("2026-12-05", -60_000, { status: "planned" }),
@@ -1005,33 +1071,11 @@ describe("the danger list", () => {
 		});
 		const redDanger = ledgerView(red, now).danger;
 		expect(redDanger.tone).toBe("red");
-		expect(redDanger.items.at(0)).toMatchObject({ tone: "below", date: "2026-12-06", cents: -10_000 });
-		expect(redDanger.items.at(0)?.announcement).toBe(
-			"Danger zone 1 of 1: Sat Dec 5 and Sun Dec 6. Lowest end of day -$100.00 on Sun Dec 6, $600.00 under the cushion, below zero.",
+		expect(redDanger.items.map((i) => i.tone)).toEqual(["under", "below"]);
+		expect(redDanger.items.at(1)).toMatchObject({ date: "2026-12-06", cents: -10_000 });
+		expect(redDanger.items.at(1)?.announcement).toBe(
+			"Danger zone 2 of 2: Sun Dec 6. End of day -$100.00, $600.00 under the cushion, below zero.",
 		);
-		// Three folded days (a weekend and a Monday holiday) read as "a, b and c".
-		const three = ledgerOf({
-			entries: [
-				entry("2027-01-16", -60_000, { status: "planned" }),
-				entry("2027-01-19", 60_000, { status: "planned" }),
-			],
-		});
-		const threeItem = ledgerView(three, now).danger.items.at(0);
-		expect(threeItem?.columnKey).toBe("2027-01-19");
-		expect(threeItem?.days).toHaveLength(3);
-		expect(threeItem?.announcement).toBe(
-			"Danger zone 1 of 1: Sat Jan 16, Sun Jan 17 and Mon Jan 18. Lowest end of day $400.00 on Sat Jan 16, $100.00 under the cushion.",
-		);
-		expect(ledgerView(three, now).danger.headline).toBe("3 days under the $500.00 cushion");
-		// A tie goes to the earlier day.
-		const tie = ledgerOf({
-			entries: [
-				entry("2026-12-05", -60_000, { status: "planned" }),
-				entry("2026-12-06", 0, { status: "planned" }),
-				entry("2026-12-07", 60_000, { status: "planned" }),
-			],
-		});
-		expect(ledgerView(tie, now).danger.items.map((i) => i.date)).toEqual(["2026-12-05"]);
 	});
 
 	it("goes first, next, then wraps, and announces where it is", () => {
@@ -1141,9 +1185,9 @@ describe("navigation", () => {
 	const v = ledgerView(ledgerOf(), now);
 
 	it("moves five columns for a week, one for a day, with Yesterday and Tomorrow on today", () => {
-		expect(v.nav.rangeText).toBe("Tue Dec 1 to Mon Dec 7");
+		expect(v.nav.rangeText).toBe("Tue Dec 1 to Sat Dec 5");
 		expect(v.nav.lastWeek).toEqual({ label: "Last week", focusDate: "2026-11-25", available: true });
-		expect(v.nav.nextWeek).toEqual({ label: "Next week", focusDate: "2026-12-10", available: true });
+		expect(v.nav.nextWeek).toEqual({ label: "Next week", focusDate: "2026-12-08", available: true });
 		expect(v.nav.dayBefore).toEqual({ label: "Yesterday", focusDate: "2026-12-02", available: true });
 		expect(v.nav.dayAfter).toEqual({ label: "Tomorrow", focusDate: "2026-12-04", available: true });
 	});
@@ -1166,10 +1210,16 @@ describe("navigation", () => {
 		});
 	});
 
+	it("steps through each day of a weekend that is still ahead", () => {
+		expect(ledgerView(ledgerOf(), now, d("2026-12-04")).nav.dayAfter.focusDate).toBe("2026-12-05");
+		expect(ledgerView(ledgerOf(), now, d("2026-12-05")).nav.dayAfter.focusDate).toBe("2026-12-06");
+		expect(ledgerView(ledgerOf(), now, d("2026-12-07")).nav.dayBefore.focusDate).toBe("2026-12-06");
+	});
+
 	it("jumps over a folded weekend by columns", () => {
-		const n = ledgerView(ledgerOf(), now, d("2026-12-04")).nav;
-		expect(n.dayAfter.focusDate).toBe("2026-12-07");
-		expect(ledgerView(ledgerOf(), now, d("2026-12-07")).nav.dayBefore.focusDate).toBe("2026-12-04");
+		const monday = new Date("2026-12-07T15:00:00Z");
+		expect(ledgerView(ledgerOf(), monday, d("2026-12-04")).nav.dayAfter.focusDate).toBe("2026-12-07");
+		expect(ledgerView(ledgerOf(), monday, d("2026-12-07")).nav.dayBefore.focusDate).toBe("2026-12-04");
 	});
 
 	it("offers Pick a day with the ledger's limits and the focus day", () => {
@@ -1184,7 +1234,8 @@ describe("navigation", () => {
 	it("keeps the picked day inside the picker's limits when the ledger ends or starts on a weekend", () => {
 		const friday = new Date("2026-12-04T15:00:00Z");
 		const last = ledgerView(ledgerOf(), friday, d("2027-04-05"));
-		expect(last.focusKey).toBe("2027-04-05");
+		// The last day, Sat Apr 3, is still ahead: it is a column of its own, so Mon Apr 5 is past the end.
+		expect(last.focusKey).toBe("2027-04-03");
 		expect(last.nav.pick).toMatchObject({ max: "2027-04-03", value: "2027-04-03" });
 		const first = ledgerView(ledgerOf(), saturday, d("2026-11-01"));
 		expect(first.nav.pick).toMatchObject({ min: "2026-11-07", value: "2026-11-09" });
@@ -1334,7 +1385,7 @@ describe("edges found by the mutation sweep", () => {
 		expect(tags(0)).toEqual([]);
 	});
 
-	it("shows a folded weekend's recurring occurrences with the day they fall on, in or out", () => {
+	it("shows a weekend's recurring occurrences in each day's own column, in or out", () => {
 		const s = ledgerOf({
 			recurring: [
 				{
@@ -1351,12 +1402,16 @@ describe("edges found by the mutation sweep", () => {
 				},
 			],
 		});
-		const rows = col(ledgerView(s, now), "2026-12-07").entries;
-		expect(rows.map((e) => [e.name, e.foldedTag, e.direction, e.directionWords])).toEqual([
-			["Pugsley's allowance", "Sat", "out", "Money out"],
-			["Weekend tips", "Sun", "in", "Money in"],
+		const v = ledgerView(s, now, d("2026-12-06"));
+		const sat = col(v, "2026-12-05").entries;
+		const sun = col(v, "2026-12-06").entries;
+		expect(sat.map((e) => [e.name, e.foldedTag, e.direction, e.directionWords])).toEqual([
+			["Pugsley's allowance", undefined, "out", "Money out"],
 		]);
-		expect(rows.map((e) => e.amountText)).toEqual(["-$10.00", "+$25.00"]);
+		expect(sun.map((e) => [e.name, e.foldedTag, e.direction, e.directionWords])).toEqual([
+			["Weekend tips", undefined, "in", "Money in"],
+		]);
+		expect([...sat, ...sun].map((e) => e.amountText)).toEqual(["-$10.00", "+$25.00"]);
 	});
 
 	it("orders a 1 cent income before a charge, and leaves a nothing entry in the order given", () => {

@@ -70,6 +70,7 @@ describe("a private envelope", () => {
 			"/api/envelopes",
 			"/api/envelopes?date=2026-10-15&includeClosed=true",
 			"/api/envelopes?date=2026-12-15",
+			"/api/envelope-editor",
 			"/api/forecast",
 			"/api/balances",
 			"/api/mortgage",

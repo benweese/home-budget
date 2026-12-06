@@ -8,6 +8,7 @@ import {
 	applyLedgerWrite,
 	canUndo,
 	checkUndo,
+	cleanDashboardOrder,
 	dashboardAddCharge,
 	dateInZone,
 	HOUSEHOLD,
@@ -39,6 +40,7 @@ import {
 	type LedgerEntryFacts,
 	type LedgerEntryState,
 	type LedgerSnapshot,
+	type MovableWidgetId,
 	type MoveResult,
 	type ReconcileAction,
 	type ReconcileActionPlan,
@@ -49,7 +51,12 @@ import {
 	type SpendRequest,
 	type UndoResult,
 } from "@home-budget/core";
-import type { ReconcileActionResult } from "@home-budget/core/wire";
+import {
+	pullNowDoneWords,
+	pullNowRefusal,
+	type PullNowResult,
+	type ReconcileActionResult,
+} from "@home-budget/core/wire";
 import {
 	badSnapshot,
 	clearLedgerSnapshot,
@@ -104,6 +111,7 @@ import {
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
+import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
 /** What a write left in the store, for tests to look at. */
@@ -127,6 +135,8 @@ export interface MockDataSource extends DataSource {
 	reconcileWrites(): readonly MockReconcileWrite[];
 	/** The aliases the Aliases page removed (archived, not deleted), oldest first. */
 	archivedAliases: MockAliases["archivedAliases"];
+	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
+	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	/**
 	 * What the Worker would write in the audit log for each Lynx Ledger edit, Private change, remove and Undo, in order: the
 	 * kind of change and nothing about what it held (core's `LEDGER_AUDIT_NOTES`).
@@ -175,6 +185,9 @@ const NOT_FOR_YOU = "Only the admin can use the Reconcile page.";
 export { LEDGER_UNDO_STALE };
 
 const UNREACHABLE = "Can't reach the server right now.";
+
+/** What the mock's pull says it found (counts only, like the Worker's line). */
+const MOCK_PULL_LINE = "Checked 14 bank lines: 13 matched, 1 not yet in the record.";
 
 /** One entry a person added through a page, with what the pages and the Lynx Ledger know of it. */
 interface WrittenRow {
@@ -271,6 +284,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** What each press that worked would write, in order (the plan: archive, restart the roll cap, end the item it came from). */
 	const reconcileWrites: MockReconcileWrite[] = [];
 
+	/** Pull now is being answered (a second press meanwhile is refused as busy, like the Worker's two-minute claim). */
+	let pullingNow = false;
+
 	const reconcileRead = (): ReconcileSnapshot => {
 		const { needsAdmin } = reconcileStart;
 		const waiting = <T extends { readonly entryId: string }>(items: readonly T[]): T[] =>
@@ -333,7 +349,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		};
 	};
 
-	const readDashboard = (): DashboardSnapshot => shiftDashboardFacts(withDashboardFacts(read()), days);
+	/** The signed-in person's own order of the dashboard's cards, in memory (none = the app's own order). */
+	let dashboardOrder: readonly MovableWidgetId[] = [];
+
+	const readDashboard = (): DashboardSnapshot => ({
+		...shiftDashboardFacts(withDashboardFacts(read()), days),
+		...(dashboardOrder.length === 0 ? {} : { dashboardOrder }),
+	});
 
 	/** Keeps what a write plan says to add, so the next read of either page shows it. */
 	const record = (plan: AddPlan, privateBy?: string): string => {
@@ -515,6 +537,11 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			}),
 		partnerSnapshot: () => (broken ? unreachable() : Promise.resolve(read())),
 		dashboardSnapshot: () => (broken ? unreachable() : Promise.resolve(readDashboard())),
+		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> => {
+			if (broken) return unreachable();
+			dashboardOrder = cleanDashboardOrder(order);
+			return Promise.resolve();
+		},
 		ledgerSnapshot: () => (broken ? unreachable() : Promise.resolve(readLedger())),
 		addTransaction: (request: AddTransactionRequest): Promise<AddTransactionResult> => {
 			if (broken) return unreachable();
@@ -599,7 +626,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (mixed !== undefined) return Promise.reject(mixed);
 			const first = seenEdits.get(requestId);
 			if (first !== undefined) return Promise.resolve(first);
-			const checked = ledgerPrivateCheck(readLedger(), asked);
+			const checked = ledgerPrivateCheck(readLedger(), asked, clock);
 			if (!checked.ok) return Promise.resolve(checked);
 			const done = saveEdit(checked.plan, LEDGER_AUDIT_NOTES.private);
 			if (done.ok) seenEdits.set(requestId, done);
@@ -760,6 +787,23 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 			return Promise.resolve(reconcileRead());
 		},
+		pullNow: async (): Promise<PullNowResult> => {
+			if (broken) return unreachable();
+			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+			const { mode } = reconcileRead();
+			if (mode === "off") {
+				return pullNowRefusal("off");
+			}
+			// A press while another is still being answered is the double press the Worker refuses.
+			if (pullingNow) return pullNowRefusal("busy");
+			pullingNow = true;
+			try {
+				await Promise.resolve();
+			} finally {
+				pullingNow = false;
+			}
+			return { kind: "done", mode, message: pullNowDoneWords(mode, MOCK_PULL_LINE) };
+		},
 		reconcileAction: (request: ReconcileActionRequest): Promise<ReconcileActionResult> => {
 			if (broken) return unreachable();
 			if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
@@ -820,6 +864,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		},
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockEnvelopeEditor({
+			personId,
+			start: options.envelopes,
+			clock,
+			days,
+			fail: () => (broken ? unreachable() : undefined),
+		}),
 		now: () => clock,
 		writes: () => written.map((w) => ({ entryId: w.id, plan: w.plan })),
 		moves: () => writtenMoves,

@@ -8,9 +8,11 @@
 
 import { LEDGER_UNDONE_MESSAGE } from "@home-budget/core";
 import type {
+	MovableWidgetId,
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -35,7 +37,14 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	PartnerAddAnswer,
+	PullNowResult,
 	ReconcileActionResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
@@ -53,6 +62,11 @@ export interface Session {
 	readonly personId: string;
 	readonly displayNames: Readonly<Record<string, string>>;
 	readonly avatars: Readonly<Record<string, AvatarKey | null>>;
+	/**
+	 * Where Log out goes. Only the real app has one (Cloudflare Access ends the login there); the demo and the local
+	 * test setup have no login, so it is left out and the app shows no Log out.
+	 */
+	readonly signOutUrl?: string;
 }
 
 /**
@@ -156,6 +170,11 @@ export interface DataSource {
 	 */
 	dashboardSnapshot(): Promise<DashboardSnapshot>;
 	/**
+	 * Saves the signed-in person's own order of the dashboard's cards (MR-120); an empty list puts the app's own order back.
+	 * Only their snapshot shows it. Rejects with {@link DataSourceError} when it can't be saved.
+	 */
+	saveDashboardOrder(order: readonly MovableWidgetId[]): Promise<void>;
+	/**
 	 * Everything the Lynx Ledger reads, as plain JSON: the dashboard's snapshot plus the facts about each entry (who made it,
 	 * Private, confirmed by the bank). Another person's Private descriptions are already withheld (core's `redactLedgerFor`).
 	 * Rejects with {@link DataSourceError} when the data can't be read. One store with the other pages: what is added on one
@@ -230,6 +249,12 @@ export interface DataSource {
 	 */
 	reconcileAction(request: ReconcileActionRequest): Promise<ReconcileActionResult>;
 	/**
+	 * Pull now (admin only): runs the bank pull and reconcile on demand, in the mode Settings say (dry-run reports and writes
+	 * nothing; live writes). Every outcome is an answer in words, not an error: done, refused (pulls off, one already started
+	 * a moment ago, no connection) or failed (it ran and didn't work; the run is saved).
+	 */
+	pullNow(): Promise<PullNowResult>;
+	/**
 	 * Settings: is a SimpleFIN connection stored and readable, and is the encryption key in place (admin only: a Member's call
 	 * rejects 403). Never the connection itself: there is no field for it.
 	 */
@@ -258,6 +283,29 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Envelopes page reads (both roles): every envelope the person may see with its numbers. Another person's
+	 * private envelope comes as an opaque row (no name, tag, kind or dates). Plain JSON; core's `envelopesPage` words it.
+	 */
+	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
+	/**
+	 * Saves one custom or fund envelope (both roles): a new one, or the one named by `id` (then with the `version` it was read
+	 * at). The server checks the fields again on its own rows: a form that isn't good comes back as `refused` with the same
+	 * per-field words as core's `envelopeFormCheck`; an envelope that is gone, changed since, or not for this person to change
+	 * comes back as `gone`, `stale` or `blocked` (all answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
+	/** Closes one envelope: what is left goes back to cash flow. Nothing is deleted. Same answers and request-id rule as a save. */
+	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
+	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/**
+	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
+	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
+	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
+	 * in the `requestId` of the press so a retry writes once.
+	 */
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

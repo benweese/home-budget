@@ -17,6 +17,7 @@
  *   Ask Bob) are in it with `shown: false`; they have no behaviour.
  */
 
+import { dashboardLayoutFor, isUsualOrder } from "./dashboard-arrange.ts";
 import { bankHolidayName, isClearingWeekend } from "./bank-calendar.ts";
 import { dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import {
@@ -92,6 +93,11 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	 * Admin's line lists them; a Member's snapshot leaves them out.
 	 */
 	readonly settingsProblems?: readonly string[];
+	/**
+	 * The viewer's own saved order of the dashboard's cards (MR-120): only for them, never another person's. What is stored
+	 * is read through `cleanDashboardOrder`, so an unknown or repeated id is left out. None = the app's own order.
+	 */
+	readonly dashboardOrder?: readonly string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -231,7 +237,7 @@ export type TileId = "checking" | "scariest" | "next-payday" | "mortgage";
 export interface DashboardTile {
 	readonly id: TileId;
 	readonly label: string;
-	/** The big words: "$5,213.40", "Fri, Dec 4", "Locked until Fri, Dec 4". */
+	/** The big words: "$5,447.50", "Fri, Dec 4", "Locked until Fri, Dec 4". */
 	readonly value: string;
 	/** The small line under it; "" when there's nothing to add. */
 	readonly sub: string;
@@ -657,6 +663,8 @@ export interface DashboardHome {
 	readonly admin: { readonly id: string; readonly name: string };
 	/** Ordered widget ids for this role, each with its on-mobile flag. */
 	readonly layout: readonly DashboardWidget[];
+	/** The layout is not in the app's own order: the viewer moved a card (so "Back to the usual order" has something to do). */
+	readonly arranged: boolean;
 	readonly verdict: DashboardVerdictView;
 	readonly freshness: {
 		readonly stale: boolean;
@@ -723,6 +731,8 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		mortgage: mortgageFacts(forecast, snapshot.escrow),
 	};
 	const partner = snapshot.people.find((p) => p.role === "member");
+	const role = viewer.isAdmin ? "admin" : "member";
+	const layout = dashboardLayoutFor(role, snapshot.dashboardOrder);
 	const noVerdict = noVerdictOf(
 		home.freshness.updated !== undefined,
 		snapshot.freshness,
@@ -733,7 +743,8 @@ export function dashboardHome(snapshot: DashboardSnapshot, now: Date): Dashboard
 		today,
 		viewer,
 		admin,
-		layout: dashboardLayout(viewer.isAdmin ? "admin" : "member"),
+		layout,
+		arranged: !isUsualOrder(role, layout),
 		verdict: verdictOf(forecast, snapshot.cushionCents, noVerdict),
 		freshness: home.freshness,
 		...(stale ? { banner: staleBanner(viewer.isAdmin, admin.name) } : {}),

@@ -6,10 +6,12 @@
  */
 
 import {
+	compareDates,
 	envelopeNameFor,
 	envelopeReserve,
 	envelopeSummary,
 	isLocked,
+	isArchived,
 	isOpenOn,
 	lockWindow,
 	mortgagePot,
@@ -27,7 +29,7 @@ import type { StoredEntry } from "../db/map.ts";
 import { householdSettings, type HouseholdSettings } from "../db/settings.ts";
 import type { Clock, Viewer } from "./env.ts";
 import type { Household } from "./load.ts";
-import { lockedDays, mortgagePaydays } from "./model.ts";
+import { checkingOpeningCents, lockedDays, mortgagePaydays } from "./model.ts";
 import { PRIVATE_NAME, privacyFor, type Privacy } from "./privacy.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -111,7 +113,7 @@ export function entryViews(
 					entries.map((e) => e.date),
 					household.entries,
 					clock.today,
-					checking.balanceCents,
+					checkingOpeningCents(household, clock.today, clock.timeZone),
 				);
 	return entries.map((entry) => ({
 		id: entry.id,
@@ -258,6 +260,9 @@ export function envelopesResponse(
 	const envelopes: EnvelopeView[] = [];
 	const privacy = privacyFor(household, viewer);
 	for (const envelope of household.envelopes) {
+		// An archived envelope (closed, and its closing week has passed: MR-136) is in no list; its entries still name it. Looking
+		// back at a day before it was archived is history, so it shows there.
+		if (isArchived(envelope, compareDates(date, today) < 0 ? date : today)) continue;
 		if (!includeClosed && !isOpenOn(envelope, date)) continue;
 		const summary = envelopeSummary(
 			envelope,

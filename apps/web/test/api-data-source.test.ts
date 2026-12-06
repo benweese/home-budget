@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { RECONCILE_ACTIONS } from "@home-budget/core";
-import { aliasesSnapshot, demoNow } from "@home-budget/mocks";
+import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
+import { aliasesSnapshot, demoNow, envelopesSnapshot } from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
+
+const day = parseIsoDate;
 
 // The API source against a fake `fetch`: what it sends, and how it reads what comes back (no Worker, no network).
 
@@ -45,7 +47,11 @@ function fakeServer(
 		calls.push(call);
 		return answer(call);
 	};
-	return { calls, open: () => createApiDataSource({ base: "http://localhost", fetch: send }) };
+	return {
+		calls,
+		open: (extra: { readonly token?: string } = {}) =>
+			createApiDataSource({ base: "http://localhost", fetch: send, ...extra }),
+	};
 }
 
 const REQUEST = { amountCents: 1_250, note: "coffee", date: "2026-12-03", requestId: "press-add-0001" };
@@ -61,6 +67,18 @@ const moved = await mock.moveBetweenEnvelopes({
 	cents: 100,
 });
 if (moved.kind !== "write") throw new Error("the mock should move");
+
+describe("Log out", () => {
+	it("carries Access's logout address in the session on the real app", async () => {
+		const source = await fakeServer(() => json({})).open();
+		expect((await source.session()).signOutUrl).toBe("/cdn-cgi/access/logout");
+	});
+
+	it("leaves it out when a local stub login is in use (no Access to log out of)", async () => {
+		const source = await fakeServer(() => json({})).open({ token: "a.b.c" });
+		expect((await source.session()).signOutUrl).toBeUndefined();
+	});
+});
 
 describe("Add it", () => {
 	it("passes the entry's id from the answer on, and sends the request as one add", async () => {
@@ -456,6 +474,33 @@ describe("the Reconcile page", () => {
 		expect(await other.reconcileAction(request)).toEqual(refused);
 	});
 
+	it("Pull now posts to its route and reads done, refused and failed, in the server's words", async () => {
+		const answers = [
+			{
+				kind: "done",
+				mode: "dry-run",
+				message: "Dry run done: nothing was written to the record. Checked 3 lines.",
+			},
+			{ kind: "refused", reason: "busy", message: "A pull started less than a minute ago." },
+			{ kind: "failed", message: "The bank didn't answer, so nothing changed." },
+		];
+		for (const answer of answers) {
+			const server = admin(() => json(answer));
+			const source = await server.open();
+			expect(await source.pullNow()).toEqual(answer);
+			expect(server.calls).toEqual([{ method: "POST", path: "/api/reconcile/pull", body: undefined }]);
+		}
+	});
+
+	it("Pull now refuses a Member (403) and an answer that isn't one of its answers", async () => {
+		const member = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can do that." } }, 403),
+		).open();
+		await expect(member.pullNow()).rejects.toMatchObject({ status: 403, code: "forbidden" });
+		const odd = await admin(() => json({ kind: "done", mode: "sometimes", message: "x" })).open();
+		await expect(odd.pullNow()).rejects.toBeInstanceOf(DataSourceError);
+	});
+
 	it("each button is sent as its own action word, and each reply is read as that button's answer", async () => {
 		const itemId = "didnt-post:entry-006";
 		const server = admin((call) => {
@@ -751,6 +796,134 @@ describe("the Aliases page", () => {
 			() => down.aliasesSnapshot(),
 			() => down.saveAlias(body),
 			() => down.removeAlias("alias-1", "press-alias-0005"),
+		]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Envelopes page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const household = envelopesSnapshot("gomez", "list");
+	const body = {
+		requestId: "press-env-0001",
+		name: "Spring picnic",
+		tag: "picnic",
+		kind: "budget",
+		start: day("2026-12-10"),
+		end: day("2026-12-20"),
+		cents: 15_000,
+		private: false,
+	} as const;
+
+	it("reads GET /api/envelope-editor and sends nothing with it", async () => {
+		const server = admin(() => json(household));
+		const read = await (await server.open()).envelopesEditorSnapshot();
+		expect(read).toEqual(household);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/envelope-editor", body: undefined }]);
+	});
+
+	it("an answer that isn't an Envelopes snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ envelopes: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.envelopesEditorSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a new envelope posts exactly its fields and the request id to /api/envelope-editor, with no id or version", async () => {
+		const server = admin(() => json({ kind: "saved", id: "env-req-press-env-0001" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		expect(await source.saveEnvelope(withStray)).toEqual({ kind: "saved", id: "env-req-press-env-0001" });
+		expect(server.calls).toEqual([{ method: "POST", path: "/api/envelope-editor", body }]);
+	});
+
+	it("an edit sends its id and the version it was made from", async () => {
+		const server = admin(() => json({ kind: "saved", id: "reunion" }));
+		const source = await server.open();
+		await source.saveEnvelope({ ...body, id: "reunion", version: 3 });
+		expect(server.calls.at(0)?.body).toEqual({ ...body, id: "reunion", version: 3 });
+	});
+
+	it("a refusal, a gone, a stale and a blocked answer are answers with the server's words, not errors", async () => {
+		const answers = [
+			{ kind: "refused", errors: { name: "Enter a name." }, first: "name" },
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "Only Gomez can change a private envelope." },
+		];
+		for (const answer of answers) {
+			expect(await (await admin(() => json(answer)).open()).saveEnvelope(body)).toEqual(answer);
+		}
+	});
+
+	it("an odd save answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "name" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveEnvelope(body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("close and reopen post the request id and version to the envelope's own route, with the id URL-encoded", async () => {
+		const server = admin(() => json({ kind: "closed" }));
+		const source = await server.open();
+		expect(await source.closeEnvelope("env/../me", { requestId: "press-env-0002", version: 2 })).toEqual({
+			kind: "closed",
+		});
+		const reopen = await admin(() => json({ kind: "reopened" })).open();
+		expect(await reopen.reopenEnvelope("env-1", { requestId: "press-env-0003", version: 5 })).toEqual({
+			kind: "reopened",
+		});
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/envelope-editor/env%2F..%2Fme/close",
+				body: { requestId: "press-env-0002", version: 2 },
+			},
+		]);
+	});
+
+	it("a close answers closed, gone, stale or blocked; anything else is refused in words", async () => {
+		const answers = [
+			{ kind: "gone", message: "That envelope is already gone. The list has been read again." },
+			{ kind: "stale", message: "It changed first. The list has been read again." },
+			{ kind: "blocked", message: "The weekly envelopes can't be closed or renamed." },
+		];
+		for (const answer of answers) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.closeEnvelope("env-1", { requestId: "press-env-0004", version: 0 })).toEqual(
+				answer,
+			);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(odd.closeEnvelope("env-1", { requestId: "press-env-0005", version: 0 })).rejects.toThrow(
+			"wasn't what this page expects",
+		);
+	});
+
+	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "conflict", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveEnvelope(body)).rejects.toMatchObject({ status: 409, code: "conflict" });
+		await expect(
+			reused.closeEnvelope("env-1", { requestId: "press-env-0006", version: 0 }),
+		).rejects.toMatchObject({ status: 409 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.envelopesEditorSnapshot(),
+			() => down.saveEnvelope(body),
+			() => down.closeEnvelope("env-1", { requestId: "press-env-0007", version: 0 }),
+			() => down.reopenEnvelope("env-1", { requestId: "press-env-0008", version: 0 }),
 		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
