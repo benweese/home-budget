@@ -264,7 +264,7 @@ test("no links, no navigation", () => {
 	expect(root.querySelector("nav")).toBeNull();
 });
 
-test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Lynx Ledger and Envelopes), not Reconcile or the gallery, in the phone's hamburger (Aliases fits a phone; Account and Settings are under the avatar)", async () => {
+test("the phone's hamburger lists the registry's pages and a Manage section, not Reconcile, the gallery, Account or Settings", async () => {
 	await page.viewport(390, 844);
 	history.replaceState(null, "", "/spend?as=admin");
 	navigate("/spend", { replace: true });
@@ -277,6 +277,7 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"The Lynx Ledger",
 		"Envelopes",
 		"Aliases",
+		"Cards",
 		"Recurring",
 		"Money movements",
 	]);
@@ -286,12 +287,14 @@ test("the shell lists the registry's pages (Dashboard, Can I spend this?, The Ly
 		"/ledger?as=admin",
 		"/envelopes?as=admin",
 		"/aliases?as=admin",
+		"/cards?as=admin",
 		"/recurring?as=admin",
 		"/money-movements?as=admin",
 	]);
 	expect(visibleLinks(root).map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -554,7 +557,7 @@ test("the demo login in the shell flips to the other person without a reload, an
 	window.removeEventListener("beforeunload", marker);
 });
 
-test("after a switch the menu follows the new person: Reconcile and Aliases appear for the admin, and go for the member; so does Settings under the avatar", async () => {
+test("after a switch the menu follows the new person: Reconcile and the Manage pages appear for the admin, and go for the member; so does Settings under the avatar", async () => {
 	const root = await shell("member", 1280, 900);
 	const bar = () => [...root.querySelectorAll("nav[aria-label^='Switch page'] a")].map((a) => a.textContent);
 	const account = () =>
@@ -572,6 +575,7 @@ test("after a switch the menu follows the new person: Reconcile and Aliases appe
 			"Envelopes",
 			"Reconcile",
 			"Aliases",
+			"Cards",
 			"Recurring",
 			"Money movements",
 		]);

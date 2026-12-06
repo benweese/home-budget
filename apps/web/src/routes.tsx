@@ -396,6 +396,7 @@ export const routes: readonly Route[] = [
 		title: "Aliases",
 		nav: "Aliases",
 		audience: "admin",
+		group: "Manage",
 		render: () => <AliasesRoute />,
 	},
 	{
@@ -403,6 +404,7 @@ export const routes: readonly Route[] = [
 		title: "Cards",
 		nav: "Cards",
 		audience: "admin",
+		group: "Manage",
 		render: () => <CardsRoute />,
 	},
 	{
@@ -410,6 +412,7 @@ export const routes: readonly Route[] = [
 		title: "Recurring items",
 		nav: "Recurring",
 		audience: "admin",
+		group: "Manage",
 		render: () => <RecurringRoute />,
 	},
 	{
@@ -417,6 +420,7 @@ export const routes: readonly Route[] = [
 		title: "Money movements",
 		nav: "Money movements",
 		audience: "admin",
+		group: "Manage",
 		render: () => <MoneyMovementsRoute />,
 	},
 	{

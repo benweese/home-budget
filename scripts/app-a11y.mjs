@@ -145,6 +145,12 @@ const openPageMenu = async (page) => {
 	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator("summary");
 	if ((await hamburger.count()) > 0) await hamburger.click();
 };
+/** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and on the menu bar press its Manage button. */
+const openManage = async (page) => {
+	await openPageMenu(page);
+	const manage = page.locator(".site-menubar-group-button");
+	if ((await manage.count()) > 0) await manage.click();
+};
 /** An entry of the avatar menu (Account, Settings, Log out). */
 const accountLink = (page, name) =>
 	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
@@ -463,6 +469,15 @@ interactions.push(
 		}),
 	},
 	{
+		name: "dashboard: the Manage group open lists the admin's editors (a labelled section on a phone)",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openManage(p);
+			for (const name of ["Aliases", "Cards", "Recurring", "Money movements"])
+				await menuLink(p, name).waitFor();
+		}),
+	},
+	{
 		name: "dashboard: the avatar menu open lists Account and Settings for the admin",
 		path: DASH,
 		run: onDash(async (p) => {
@@ -739,7 +754,7 @@ interactions.push(
 		name: "aliases: the Menu lists Aliases for the admin",
 		path: ALIASES,
 		run: onAliases(async (p) => {
-			await openPageMenu(p);
+			await openManage(p);
 			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
 		}),
 	},
@@ -847,7 +862,7 @@ interactions.push(
 		name: "cards: the Menu lists Cards for the admin",
 		path: CARDS,
 		run: onCards(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openManage(p);
 			await p.getByRole("link", { name: "Cards" }).first().waitFor();
 		}),
 	},
@@ -976,7 +991,7 @@ interactions.push(
 		name: "recurring: the Menu lists Recurring for the admin",
 		path: RECURRING,
 		run: onRecurring(async (p) => {
-			await openPageMenu(p);
+			await openManage(p);
 			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
 		}),
 	},
@@ -1308,7 +1323,7 @@ interactions.push(
 		name: "money movements: the Menu lists Money movements for the admin",
 		path: MOVEMENTS,
 		run: onMovements(async (p) => {
-			await openPageMenu(p);
+			await openManage(p);
 			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
 		}),
 	},

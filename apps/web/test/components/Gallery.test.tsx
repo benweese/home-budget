@@ -206,6 +206,7 @@ test("the header's page menu, avatar menu and demo login have their states", asy
 		"Menu, closed (the phone's hamburger)",
 		"Menu, open: the current page marked",
 		"Menu bar (from 56rem)",
+		"Menu bar, the Manage group open",
 		"Avatar menu, closed",
 		"Avatar menu, open on the real app: Account, Settings, then Log out last",
 		"Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)",
@@ -216,7 +217,8 @@ test("the header's page menu, avatar menu and demo login have their states", asy
 	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
 		false,
 		true,
-		undefined,
+		false,
+		true,
 		false,
 		true,
 		true,
@@ -225,21 +227,26 @@ test("the header's page menu, avatar menu and demo login have their states", asy
 		undefined,
 	]);
 	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
-	// The menu bar (wide screens) has the links showing, with no button.
-	expect(states.at(2)?.querySelector("summary")).toBeNull();
-	expect(states.at(2)?.querySelectorAll("nav a").length).toBeGreaterThan(1);
+	// The menu bar (wide screens) has the links showing and no Menu button: its one button is the Manage group.
+	expect([...(states.at(2)?.querySelectorAll("summary") ?? [])].map((b) => b.textContent)).toEqual([
+		"Manage",
+	]);
+	expect(states.at(2)?.querySelectorAll("nav > ul > li > a").length).toBeGreaterThan(1);
+	expect(
+		[...(states.at(3)?.querySelectorAll(".site-menubar-group-list a") ?? [])].map((a) => a.textContent),
+	).toEqual(["Aliases", "Cards"]);
 	// The extra menus have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);
 	// The real app's avatar menu: Account, Settings, then Log out last, as a plain link.
-	expect([...(states.at(4)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
+	expect([...(states.at(5)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
 		"Account",
 		"Settings",
 		"Log out",
 	]);
-	expect(states.at(6)?.querySelector("summary")?.textContent).toBe("Account");
-	expect(states.at(7)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(8)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	expect(states.at(7)?.querySelector("summary")?.textContent).toBe("Account");
+	expect(states.at(8)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(9)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {

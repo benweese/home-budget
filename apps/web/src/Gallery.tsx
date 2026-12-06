@@ -406,11 +406,13 @@ const LOGIN_LONG: readonly DemoPerson[] = [
 	{ as: "member", id: "sample-b", name: "Wednesday", avatar: null },
 ];
 
-/** The header's page menu, with made-up pages (the last is a desktop-only one: the list leaves it out below 56rem). */
+/** The header's page menu, with made-up pages (Reconcile is a desktop-only one: the list leaves it out below 56rem; the last two sit under "Manage"). */
 const MENU_LINKS = [
 	{ path: "/dashboard", label: "Dashboard", current: true, desktopOnly: false },
 	{ path: "/spend", label: "Can I spend this?", current: false, desktopOnly: false },
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
+	{ path: "/aliases", label: "Aliases", current: false, desktopOnly: false, group: "Manage" },
+	{ path: "/cards", label: "Cards", current: false, desktopOnly: false, group: "Manage" },
 ] as const;
 
 /** Who the avatar menus are shown for: a person with a built-in avatar (the admin) and one with initials (a member). */
@@ -798,6 +800,11 @@ export function Gallery() {
 				</State>
 				<State title="Menu bar (from 56rem)">
 					<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
+				</State>
+				<State title="Menu bar, the Manage group open">
+					<div class="gallery-menu-room">
+						<SiteNav links={MENU_LINKS} label="Switch page, Manage group example" startGroupOpen />
+					</div>
 				</State>
 				<State title="Avatar menu, closed">
 					<AccountMenu

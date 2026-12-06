@@ -21,6 +21,11 @@ export interface Route {
 	 * `nav` label (the words in the avatar menu) and still follows `audience`.
 	 */
 	readonly accountMenu?: true;
+	/**
+	 * The page menu's group this page sits under ("Manage": the admin's editors), instead of at the top level. The menu
+	 * draws the group as one dropdown on a wide screen and a labelled section on a phone. Group pages keep `audience`.
+	 */
+	readonly group?: string;
 	readonly render: () => ComponentChild;
 }
 
@@ -44,6 +49,8 @@ export interface NavLink {
 	readonly current: boolean;
 	/** True for a page that needs a wide screen: the Menu leaves it out below 56rem. */
 	readonly desktopOnly: boolean;
+	/** The group the page sits under in the menu (from the route's `group`), if any. */
+	readonly group?: string;
 }
 
 /** Whether a person with this role (undefined while it isn't known) is offered the route in the navigation. */
@@ -61,7 +68,15 @@ function linksOf(
 	return routes.flatMap((r) =>
 		r.nav === undefined || !offeredTo(r, role) || (r.accountMenu === true) !== account
 			? []
-			: [{ path: r.path, label: r.nav, current: r.path === here, desktopOnly: r.desktopOnly === true }],
+			: [
+					{
+						path: r.path,
+						label: r.nav,
+						current: r.path === here,
+						desktopOnly: r.desktopOnly === true,
+						...(r.group === undefined ? {} : { group: r.group }),
+					},
+				],
 	);
 }
 

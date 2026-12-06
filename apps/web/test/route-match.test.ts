@@ -107,3 +107,27 @@ describe("the avatar menu's links", () => {
 		expect(accountLinks(listed, "/settings/", "admin").map((l) => l.current)).toEqual([false, true]);
 	});
 });
+
+describe("a page's menu group", () => {
+	const grouped: readonly Route[] = [
+		{ path: "/a", title: "A", nav: "A", render: () => null },
+		{ path: "/e1", title: "E1", nav: "E1", audience: "admin", group: "Manage", render: () => null },
+		{ path: "/b", title: "B", nav: "B", render: () => null },
+		{ path: "/e2", title: "E2", nav: "E2", audience: "admin", group: "Manage", render: () => null },
+	];
+
+	it("is carried on the link, and a page without one has none", () => {
+		expect(navLinks(grouped, "/", "admin").map((l) => [l.path, l.group])).toEqual([
+			["/a", undefined],
+			["/e1", "Manage"],
+			["/b", undefined],
+			["/e2", "Manage"],
+		]);
+		expect("group" in (navLinks(grouped, "/", "admin")[0] ?? {})).toBe(false);
+	});
+
+	it("goes with the page's audience: a member, or nobody known yet, is offered none of the group", () => {
+		expect(navLinks(grouped, "/", "member").map((l) => l.path)).toEqual(["/a", "/b"]);
+		expect(navLinks(grouped, "/").map((l) => l.path)).toEqual(["/a", "/b"]);
+	});
+});
