@@ -99,7 +99,7 @@ export const SECTION_WORDS = {
 	risky: {
 		title: "Risky changes",
 		intro:
-			"These change what the app does with the bank, or switch a setting off. Each takes two steps: you choose it, then you confirm it.",
+			"These change what the app does with the bank, or switch a setting off. Going live and Disconnect ask you to confirm; turning a setting off asks for the day it stops.",
 	},
 } as const;
 

@@ -176,6 +176,23 @@ describe("the recent lines", () => {
 	});
 });
 
+describe("a charge someone ticked Private", () => {
+	test("another person's Private bank line is not among the recent lines, even for the Admin; the Admin's own is", async () => {
+		await bankEntry("pt-hers", "Hearse repair secret line");
+		await bankEntry("pt-his", "Candle shop line");
+		await bankEntry("pt-open", "Plain shop line");
+		await sql("UPDATE entries SET private_by = 'morticia' WHERE id = 'pt-hers'");
+		await sql("UPDATE entries SET private_by = 'gomez' WHERE id = 'pt-his'");
+		const texts = (await snapshot()).lines.map((l) => l.text);
+		expect(texts).toContain("Plain shop line");
+		expect(texts).toContain("Candle shop line");
+		expect(texts).not.toContain("Hearse repair secret line");
+		const movements = await call("/api/money-movements/snapshot", { as: "gomez" });
+		expect(movements.status).toBe(200);
+		expect(await movements.text()).not.toContain("Hearse repair secret line");
+	});
+});
+
 describe("POST /api/aliases: a new row", () => {
 	test("is saved, appears in the snapshot, and leaves one audit line", async () => {
 		const before = await counts();
@@ -250,11 +267,9 @@ describe("POST /api/aliases: a new row", () => {
 		expect(answer).toEqual(
 			check.ok ? undefined : { kind: "refused", errors: check.errors, first: check.first },
 		);
-		expect(answer).toMatchObject({
-			kind: "refused",
-			first: "match",
-			errors: { match: expect.stringContaining('"Ravens Roost" already has these words') as unknown },
-		});
+		expect(answer).toMatchObject({ kind: "refused", first: "match" });
+		if (answer.kind !== "refused") throw new Error("not refused");
+		expect(answer.errors["match"]).toContain('"Ravens Roost" already has these words');
 		expect(await counts()).toEqual(before);
 	});
 

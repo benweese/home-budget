@@ -7,6 +7,7 @@ import {
 	aliasApplyQuestion,
 	aliasApplyResultWords,
 	aliasEditChangesEntries,
+	parseIsoDate,
 	type AliasApplyEntry,
 	type AliasApplyInput,
 	type AliasRecord,
@@ -23,10 +24,7 @@ const words: BankLineWords = {
 	transferWords: ["transfer"],
 };
 
-const day = (text: string): IsoDate => {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error(text);
-	return text as IsoDate;
-};
+const day = (text: string): IsoDate => parseIsoDate(text);
 
 const TODAY = day("2026-12-05");
 

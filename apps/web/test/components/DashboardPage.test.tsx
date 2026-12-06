@@ -556,7 +556,7 @@ test("the tiles are two by two on a phone and four across from 56rem", async () 
 	expect(new Set(tops()).size).toBe(2);
 	expect(new Set(lefts()).size).toBe(2);
 	await page.viewport(1280, 900);
-	// The wide layout is chosen in script (a width query), so it lands a frame after the viewport does: wait for it.
+	// The layout follows the viewport on the next frame, not in the same tick: wait for it.
 	await expect.poll(() => new Set(tops()).size).toBe(1);
 	expect(new Set(lefts()).size).toBe(4);
 });

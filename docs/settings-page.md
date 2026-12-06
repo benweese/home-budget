@@ -45,7 +45,7 @@ history and is never touched.
    before anything is sent.
 6. **Required settings with no value.** A banner at the top names them, with a link to each row that opens its fold and puts focus on
    the row's Change button. A required key with no value in force yet must start today.
-7. **Risky changes** (the last fold) holds what changes what the app does with the bank, or switches something off, each in two steps:
+7. **Risky changes** (the last fold) holds what changes what the app does with the bank, or switches something off. Going live and Disconnect ask first (a two-step question); turning a setting off asks for the day it stops:
    **Live bank writes** (the reconcile mode, with the question before going live), **Turn off a setting** (a line and a **Turn off `<name>`**
    button for each optional key that has a value, which opens a form with only the day it stops) and **Disconnect the bank**
    (the SimpleFIN connection's two-step question). A required key never has Turn off. A key that is off says "Turned off" and what the
@@ -118,7 +118,7 @@ replaces a settings row). An edit is one guarded UPDATE of the value, and a remo
 audit line (`update`, `archive`) and each only while the key's rows are exactly what the check saw and the row starts after today.
 The stamp the page carries is `<rows>@<newest day>#<fingerprint of every day and value>`, so an edit also makes an old stamp stale.
 
-**Why a delete is allowed here.** Rows are never deleted anywhere else. Migration 0007 changes the one guard on `settings`: the
+**Why a delete is allowed here.** Rows are never deleted anywhere else. Migration 0009 changes the one guard on `settings`: the
 database refuses a DELETE unless the newest line in the activity log is an `archive` line for that very row (`<key>@<day>`), and
 the sealed SimpleFIN row can never go. The Worker writes that line (holding the whole row, except the phone number, which is
 only recorded as set) and the DELETE in one batch.
