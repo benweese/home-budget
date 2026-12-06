@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budget Bob overnight run 4: handoff</title>
+<style>
+:root{color-scheme:dark light;--bg:#14161c;--card:#1d2029;--card2:#252936;--text:#eceef4;--mute:#a9afc0;--link:#9db0ff;--line:#363b4b;--ok:#7be0a0;--warn:#f1c25d;--bad:#ff8f8f;--accent:#8a9bff}
+@media (prefers-color-scheme:light){:root{--bg:#f6f7fb;--card:#fff;--card2:#eef0f7;--text:#1a1d26;--mute:#555c70;--link:#2740c4;--line:#d3d7e4;--ok:#0f6b36;--warn:#7a5200;--bad:#a61b1b;--accent:#2740c4}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:62rem;margin:0 auto;padding:1rem 1rem 4rem}
+h1{font-size:1.7rem;margin:.6rem 0 .2rem}h2{font-size:1.35rem;margin:2.4rem 0 .6rem;padding-top:.6rem;border-top:1px solid var(--line)}h3{font-size:1.1rem;margin:1.5rem 0 .4rem}
+a{color:var(--link)}p,li{max-width:70ch}ul{padding-left:1.2rem}li{margin:.25rem 0}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+code{background:var(--card2);padding:.05em .3em;border-radius:4px}
+pre{background:var(--card2);padding:.7rem .8rem;border-radius:8px;overflow-x:auto;border:1px solid var(--line)}pre code{background:none;padding:0}
+.lede{color:var(--mute)}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem 1rem;margin:1rem 0}
+nav.toc ol{margin:.2rem 0;padding-left:1.2rem;columns:2 16rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+.card h3{margin-top:0}
+.tag{display:inline-block;font-size:.75rem;border:1px solid var(--line);border-radius:99px;padding:0 .55rem;margin-left:.3rem;color:var(--mute);white-space:nowrap}
+.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.bad{color:var(--bad);border-color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{border-bottom:1px solid var(--line);padding:.45rem .5rem;text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+@media (max-width:42rem){table,tbody,tr,td{display:block;width:100%}thead{display:none}tr{border-bottom:1px solid var(--line);padding:.5rem 0}td{border:0;padding:.15rem .1rem}td:first-child{color:var(--mute);font-size:.8rem}}
+.mermaid{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem;overflow-x:auto;text-align:center}
+.note{border-left:4px solid var(--warn);background:var(--card);padding:.5rem .8rem;border-radius:0 8px 8px 0;margin:.8rem 0}
+.good{border-left-color:var(--ok)}
+figure{margin:1rem 0}figcaption{color:var(--mute);font-size:.9rem;margin:.2rem 0}
+.pairrow{display:flex;gap:.8rem;align-items:flex-start;flex-wrap:wrap}
+.ph,.dk{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;color:var(--mute)}
+.ph{width:min(15rem,46%);}.dk{flex:1 1 16rem;min-width:0}
+.pairrow img{display:block;width:100%;height:auto;max-height:34rem;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:8px;background:#14161c}
+@media (max-width:34rem){.ph{width:100%;max-width:18rem}.dk{flex-basis:100%}}
+video{width:100%;max-width:26rem;border:1px solid var(--line);border-radius:8px;background:#000}
+.vid.wide video{max-width:44rem}
+.vids{display:flex;flex-wrap:wrap;gap:1rem}.vids .vid{flex:1 1 18rem}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.4rem .9rem;margin:.6rem 0}summary{cursor:pointer;font-weight:600;padding:.3rem 0}
+.q li{margin:.6rem 0}.q b{color:var(--accent)}
+</style></head><body><main>
+<h1>Budget Bob overnight run 4: handoff</h1>
+<p class="lede">Written Sunday 6 December 2026 for the owner. Everything below is made-up demo data (the Addams household). Nothing was merged, deployed, or pushed to <code>main</code> by this run. All our PRs are drafts. This branch is a notes page only and is never merged.</p>
+<nav class="toc" aria-label="Sections"><strong>Jump to</strong><ol>
+<li><a href="#done">What got done</a></li><li><a href="#prs">Every PR, in merge order</a></li><li><a href="#hazards">Merge hazards</a></li><li><a href="#diagrams">How the pieces fit (diagrams)</a></li><li><a href="#shots">Screenshots</a></li><li><a href="#videos">Short screen recordings</a></li><li><a href="#try">Try it yourself</a></li><li><a href="#questions">Questions for you</a></li><li><a href="#skipped">Skipped, and why</a></li></ol></nav>
+
+<div class="note good"><strong>The short version.</strong> Eight things built or fixed (plus bulk edit, still in progress), two of them merged earlier tonight (the missed-run alert and the Ledger bar tests). Seven app PRs are waiting for you plus two test PRs in the e2e repo. Three real hazards: the database migration numbers chain across four PRs, the two e2e PRs should merge before the app PRs they follow, and two PRs (#162, #165) currently conflict with <code>main</code> and need <code>main</code> merged in first.</div>
+
+<h2 id="done">1. What got done</h2>
+<p class="lede">In your priority order. Plain English, one line each.</p>
+
+<div class="card"><h3>1. Unlock for fast envelope fixes <span class="tag">PR #160</span></h3><ul>
+<li>On a locked bank line you can now fix the <b>envelope and the note</b> in the normal edit form with <b>one Save</b>. No unlock step, no extra question.</li>
+<li>Amount and day stay the bank's. Only if you need to change those, press <b>Unlock this line</b>. It asks first. Then <b>Lock it again</b> puts it back.</li>
+<li>Every fix writes one audit line (envelope before and after, "note changed"; never amounts or note text) and has <b>Undo</b>.</li>
+<li>A member still cannot unlock. The member sees "Only Gomez can unlock it."</li>
+<li>The "day unlock" button is still a stub (answers 501). Not touched.</li></ul></div>
+
+<div class="card"><h3>2. Envelope drill-in <span class="tag">PR #165</span></h3><ul>
+<li>Click an envelope on the dashboard, Can I spend this?, the Ledger or the Envelopes page and see <b>this week's charges</b> counted against it: day, name, amount, status, who.</li>
+<li>Previous week / Next week buttons (as far back as the page's data goes, about seven weeks, and it says so).</li>
+<li>Lines dated later, and refunds on a weekly envelope, are listed apart as "Not counted" with the reason.</li>
+<li>Someone else's private envelope shows totals only. New page <code>/envelopes/:id</code>, link only, not in the menu.</li></ul></div>
+
+<div class="card"><h3>3. Faster accessibility checks in CI <span class="tag">PR #162</span></h3><ul>
+<li>The big <code>/gallery</code> page is now checked in 12 parts, three at a time. Same pages, rules and widths; the only deleted work was 54 forced-colours checks that ran twice.</li>
+<li>Measured on a shared machine: <b>16 min 41 s before, about 3.7 min per shard after</b> (three shards in parallel).</li>
+<li>A full unsharded run plus the whole gallery runs <b>every night</b> on <code>main</code> as the safety net.</li>
+<li>It keeps the sharding that PR #164 already merged, and adds the gallery split.</li></ul></div>
+
+<div class="card"><h3>4. Money display, everywhere <span class="tag">PR #167</span> <span class="tag">e2e #36</span></h3><ul>
+<li>One rule (MR-160): <b>money out is red with a real minus (U+2212)</b>, money in is green with no sign, zero is plain. The sign carries the meaning, so colour is never the only cue.</li>
+<li>One shared component, <code>&lt;Money&gt;</code>. Every page reads figures through it. Screen readers hear "minus", and "Money out" / "Money in" before a transaction.</li>
+<li>An over-budget envelope reads "&minus;$12.40 left" (see the questions).</li>
+<li><b>Removed links:</b> every in-page "Open the dashboard", "Open Can I spend this?" and "Back to ..." link is gone. The menu covers them.</li>
+<li><b>Owed to family:</b> the card now says "Owed to &lt;name&gt;" from a new optional setting <code>family_lender_name</code> (the mock uses "Uncle Fester"). Paid back more than owed reads as a credit in green. The real name lives only in Settings, never in the repo.</li></ul></div>
+
+<div class="card"><h3>5. Review fixes for the editor pages <span class="tag">PR #166</span></h3><ul>
+<li>A fresh review of the editor PRs already on <code>main</code>. <b>Privacy leak fixed:</b> the Aliases and Money movements "recent lines" included a bank charge that someone else had ticked Private (the note text reached the admin).</li>
+<li>Alias "apply to earlier entries" now cuts the newest N first, then drops changed ones (it was off by the changed entries).</li>
+<li>Cards overlap guard now lives in the same SQL statements as the write (two admin tabs can no longer create overlapping rows).</li>
+<li>A tag-only Match no longer overwrites the note of a Match that has words. Casts removed from tests; docs that said untrue things fixed. No UI change.</li></ul></div>
+
+<div class="card"><h3>6. Design research <span class="tag">PR #168</span></h3><ul>
+<li>A docs page, <code>docs/design-research.md</code>: 37 findings and 33 recommendations on budgeting UX, dashboards, dark mode, menu grouping, admin pages and accessible drag/resize.</li>
+<li>Ends with a recommendation per page (Aliases, Money movements, Recurring, Settings), the menu answer, the dashboard grid, and a suggested order. Docs only.</li>
+<li>Honest limit: several big sites blocked the build box, so some findings rest on search excerpts. The page says which.</li></ul></div>
+
+<div class="card"><h3>7. Polish already merged earlier tonight <span class="tag ok">merged</span></h3><ul>
+<li><a href="https://github.com/benweese/home-budget/pull/159">#159</a>: tests for the Ledger week bar, the payday strip and the Help footer, plus a real bug fix: the Help-link footer words now line up with the page's left edge.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/158">#158</a>: <b>missed-run Discord alert</b>. If a scheduled bank pull never happens (90 minutes past its slot with no good pull), the hourly tick says so once per missed slot. Plus <code>/api/health?check=pull</code> as a fallback for an outside monitor.</li>
+<li>General polish across pages is waiting for the design research and the Redesign thread (see skipped).</li></ul></div>
+
+<div class="card"><h3>8. Reorder lines inside a Ledger day <span class="tag">PR #174</span></h3><ul>
+<li>A <b>Reorder lines</b> switch on the Ledger. Each line gets a handle plus <b>Move up / Move down</b> buttons (and Shift+Up/Down). Dragging is only a shortcut.</li>
+<li><b>Display only.</b> No balance, total, lock, danger day or envelope number changes with the order.</li>
+<li>One order for the household. New lines go after the placed ones. <b>Back to the usual order</b> undoes it for the day. Needs migration 0012.</li></ul></div>
+
+<div class="card"><h3>9. Bulk edit on the Ledger <span class="tag warn">in progress</span></h3><ul>
+<li>Not finished when this page was written: the branch <code>ledger-bulk-edit</code> (stacked on #160) had no PR yet (the first piece, a ledger-wide search and a bulk envelope fix plan in core, rule MR-180, was committed locally only). If a PR exists by the time you read this, it is stacked on #160: merge #160 first, then merge <code>main</code> into it. Search and bulk edit are otherwise untouched.</li></ul></div>
+
+<h2 id="prs">2. Every PR, in recommended merge order</h2>
+<p class="lede">Full addresses so you can tap. "Draft" means opened as a draft by this run. The first column is the order I would merge them in.</p>
+<div class="scroll"><table>
+<thead><tr><th>#</th><th>PR</th><th>What and why this spot</th></tr></thead><tbody>
+<tr><td>1</td><td><a href="https://github.com/benweese/home-budget-e2e/pull/35">https://github.com/benweese/home-budget-e2e/pull/35</a><br><span class="tag">e2e repo</span><span class="tag">draft</span></td><td>E2E tests that follow the unlock change. Merge <b>before</b> #160 (the app's e2e job runs the e2e repo's <code>main</code>). Green on today's app too.</td></tr>
+<tr><td>2</td><td><a href="https://github.com/benweese/home-budget-e2e/pull/36">https://github.com/benweese/home-budget-e2e/pull/36</a><br><span class="tag">e2e repo</span><span class="tag">draft</span></td><td>E2E tests that follow the money display and removed links. Merge <b>before</b> #167. Second one merged needs a small conflict fix in <code>playwright.config.ts</code> and <code>ledger-edit.spec.ts</code> (keep both gates).</td></tr>
+<tr><td>3</td><td><a href="https://github.com/benweese/home-budget/pull/168">https://github.com/benweese/home-budget/pull/168</a><br><span class="tag">draft</span><span class="tag ok">clean</span></td><td>Design research doc. Docs only, independent. Any time.</td></tr>
+<tr><td>4</td><td><a href="https://github.com/benweese/home-budget/pull/166">https://github.com/benweese/home-budget/pull/166</a><br><span class="tag">draft</span><span class="tag ok">clean</span></td><td>Editor review fixes (privacy leak etc.). No migration. Independent; merge early because it fixes a leak.</td></tr>
+<tr><td>5</td><td><a href="https://github.com/benweese/home-budget/pull/162">https://github.com/benweese/home-budget/pull/162</a><br><span class="tag">draft</span><span class="tag bad">conflicts with main</span></td><td>Faster a11y CI. Was stacked on #164, which <b>has merged</b>; this PR already targets <code>main</code>. Merge <code>main</code> into <code>ci-fast-a11y</code> first and, in <code>ci.yml</code>, take <code>main</code>'s version.</td></tr>
+<tr><td>6</td><td><a href="https://github.com/benweese/home-budget/pull/160">https://github.com/benweese/home-budget/pull/160</a><br><span class="tag">draft</span><span class="tag">migration 0011</span></td><td>Unlock + fix envelope on locked lines. First of the migration chain after 0010 (already on <code>main</code>). Merge after e2e #35.</td></tr>
+<tr><td>7</td><td><a href="https://github.com/benweese/home-budget/pull/174">https://github.com/benweese/home-budget/pull/174</a><br><span class="tag">draft</span><span class="tag">migration 0012</span></td><td>Reorder lines. After #160. Must re-point its snapshot <code>prevId</code> to 0011's and add <code>entries.unlocked</code> to its snapshot (a test fails until you do).</td></tr>
+<tr><td>8</td><td><a href="https://github.com/benweese/home-budget/pull/167">https://github.com/benweese/home-budget/pull/167</a><br><span class="tag">draft</span><span class="tag">e2e #36 first</span></td><td>Money display + removed links + Owed-to setting. No migration. After e2e #36. Merge before #165.</td></tr>
+<tr><td>9</td><td><a href="https://github.com/benweese/home-budget/pull/165">https://github.com/benweese/home-budget/pull/165</a><br><span class="tag">draft</span><span class="tag bad">conflicts with main</span></td><td>Envelope drill-in. Merge <code>main</code> in; after #167 switch its charge lists to <code>&lt;Money&gt;</code> (its amounts are hand-written text today, with the same red/minus look).</td></tr>
+<tr><td>after 6</td><td colspan="2">Ledger bulk edit: <b>no PR yet</b> (branch <code>ledger-bulk-edit</code>, stacked on #160; would go right after #160 and rely on its unlock rules). If it is there when you look, check its body for its own notes.</td></tr>
+</tbody></table></div>
+
+<h3>Running in other threads (not ours)</h3>
+<ul>
+<li><a href="https://github.com/benweese/home-budget/pull/175">https://github.com/benweese/home-budget/pull/175</a> Aliases page with the shared list kit (Redesign thread). <a href="https://github.com/benweese/home-budget/pull/176">https://github.com/benweese/home-budget/pull/176</a> Money movements redesign, <b>stacked on #175</b>. <a href="https://github.com/benweese/home-budget/pull/177">https://github.com/benweese/home-budget/pull/177</a> Settings redesign, also stacked on #175 (same thread).</li>
+<li><a href="https://github.com/benweese/home-budget/pull/173">https://github.com/benweese/home-budget/pull/173</a> Dashboard widget grid (Widgets thread): <b>migration 0013</b>. Its e2e PR is <a href="https://github.com/benweese/home-budget-e2e/pull/34">e2e #34</a>.</li>
+<li><a href="https://github.com/benweese/home-budget/pull/172">https://github.com/benweese/home-budget/pull/172</a> Recurring: same name on different days, Subscription and Other kinds (Recurring thread): <b>migration 0014</b>.</li>
+<li>Already merged by other threads tonight: <a href="https://github.com/benweese/home-budget/pull/163">#163</a> avatar menu, <a href="https://github.com/benweese/home-budget/pull/164">#164</a> a11y shards, <a href="https://github.com/benweese/home-budget/pull/161">#161</a> Account settings (migration 0010), <a href="https://github.com/benweese/home-budget/pull/170">#170</a> owed-to-family from Settings, <a href="https://github.com/benweese/home-budget/pull/171">#171</a> deploy from GitHub on a release. A release PR (<a href="https://github.com/benweese/home-budget/pull/169">#169</a>) is open and is the bot's; I did not touch it.</li>
+</ul>
+
+<h2 id="hazards">3. Merge-order hazards</h2>
+<div class="card"><h3>Migration chain: 0010 &rarr; 0011 &rarr; 0012 &rarr; 0013 &rarr; 0014</h3>
+<div class="scroll"><table><thead><tr><th>Number</th><th>PR</th><th>Change</th><th>State</th></tr></thead><tbody>
+<tr><td>0010</td><td>#161</td><td><code>people.phone</code></td><td>merged</td></tr>
+<tr><td>0011</td><td>#160 (ours)</td><td><code>entries.unlocked</code> (default 0)</td><td>chained to 0010 already</td></tr>
+<tr><td>0012</td><td>#174 (ours)</td><td><code>entries.sort_order</code> + a named CHECK</td><td>snapshot written against 0010</td></tr>
+<tr><td>0013</td><td>#173 (Widgets)</td><td><code>people.dashboard_layout</code></td><td>snapshot written against 0010</td></tr>
+<tr><td>0014</td><td>#172 (Recurring)</td><td>new <code>subkind</code> column</td><td>snapshot written against 0010</td></tr>
+</tbody></table></div>
+<ul><li>The journal <code>when</code> values grow in this order, so the order is right whichever lands first.</li>
+<li><b>Whichever merges later must (a) re-point its snapshot's <code>prevId</code> at the snapshot before it, and (b) fold the earlier PRs' new columns into its own snapshot.</b> <code>apps/worker/scripts/migrations-chain.test.ts</code> (in #174) fails until both are done. See the PR bodies of #160 and #174.</li>
+<li><b>Deploy order:</b> apply the new migration to the real database <b>before</b> deploying the Worker. For #174 this is required (the Worker selects <code>entries.sort_order</code>; old code ignores it, so the other order only breaks the new code).</li></ul></div>
+<div class="card"><h3>E2E PRs first</h3><p>The app's <code>e2e.yml</code> checks out the e2e repo at a fixed <code>main</code>. So <b>e2e #35 merges before #160</b> and <b>e2e #36 before #167</b>. Both e2e PRs are written to pass against the app with and without the change (tag gates <code>@unlock</code>, <code>@money-rule</code>), so either order is green; this order just makes the app PR's own e2e job run the new specs. Afterwards remove the gates and tags. The two e2e PRs touch neighbouring lines of <code>playwright.config.ts</code>, so the second one needs a small conflict fix.</p></div>
+<div class="card"><h3>#165 after #167</h3><p>#167 adds <code>&lt;Money&gt;</code>. #165's new charge lists must draw each amount with <code>&lt;Money cents flow&gt;</code> and follow MR-160. It looks right already, but through its own hand-written text. Do it right after #167 merges. It must also not add any "Back to" link.</p></div>
+<div class="card"><h3>#162 and #164</h3><p>#164 (the three-shard mechanism) <b>has merged</b>, and #162 already points at <code>main</code>, so no retarget is needed. But it now conflicts with <code>main</code> (the squash of #164 and #171 touched <code>ci.yml</code>, <code>a11y-check.mjs</code> and the README). Merge <code>main</code> into <code>ci-fast-a11y</code>, take <code>main</code>'s <code>ci.yml</code>, re-check that <code>changes</code>, <code>app shard 1/3</code> to <code>3/3</code> and <code>app</code> appear. Keep <code>app</code> the only required name; do not require the shard jobs. Its own CI cannot be tried before merge.</p></div>
+<div class="card"><h3>Other overlaps</h3><ul>
+<li>#160 and #174 both change the Ledger. #174 is independent of #160's code but not of its migration (above).</li>
+<li>#167 edited <code>menu.test.tsx</code> and <code>nav.test.tsx</code> only to drop link tests; they may conflict with the nav thread's work.</li>
+<li>#167's CI e2e check is red until e2e #36 merges (specs still expect the old links and signs). That is the only red.</li></ul></div>
+
+<h2 id="diagrams">4. How the pieces fit</h2>
+<h3>Lock and unlock states of one Ledger line (#160)</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> Locked: bank confirmed the line
+  Locked --> Locked: admin fixes envelope and note with one Save
+  Locked --> Unlocked: admin presses Unlock this line and answers yes
+  Unlocked --> Locked: admin presses Lock it again
+  Unlocked --> Locked: a bank check sees the line and locks it where it sits
+  note right of Locked
+    Amount, day and status are the bank's. A member sees it read only.
+  end note
+  note right of Unlocked
+    Amount and day show as read only text. Envelope and note stay editable.
+  end note
+</pre>
+<h3>Money display (#167)</h3>
+<pre class="mermaid">
+flowchart LR
+  A["packages/core format.ts: signedMoney, moneyDirection, partsText"] --> B["apps/web Money component"]
+  B --> C["base.css: hb-money--out red, hb-money--in green"]
+  C --> D["forced colours: inherit, so the minus alone carries it"]
+  B --> P1["Can I spend this?"]
+  B --> P2["Dashboard"]
+  B --> P3["Ledger"]
+  B --> P4["Reconcile, Envelopes, Recurring, Money movements, Aliases"]
+  S["Setting: family_lender_name"] --> P2
+  B -. "screen reader: minus, Money out, Money in" .-> SR["Accessible name"]
+</pre>
+<h3>Reorder: where the order is stored (#174)</h3>
+<pre class="mermaid">
+flowchart TD
+  U["Move up, Move down, Shift+arrows, drag handle"] --> W["web controller: shows the new order at once"]
+  W --> API["POST /api/ledger/days/:date/order"]
+  API --> G{"day changed since the page drew it?"}
+  G -- yes --> ST["stale: page reads again"]
+  G -- no --> DB[("entries.sort_order, 0..999 per line")]
+  DB --> V["core orderWithin: placed lines first, then new lines"]
+  V --> L["Ledger day column"]
+  DB -. "never read by" .-> M["balances, totals, locks, danger days"]
+</pre>
+<h3>PR stack and merge order</h3>
+<pre class="mermaid">
+flowchart TD
+  e35["e2e #35 unlock tests"] --> p160["#160 unlock, migration 0011"]
+  e36["e2e #36 money tests"] --> p167["#167 money display"]
+  p160 --> p174["#174 reorder, migration 0012"]
+  p167 --> p165["#165 envelope drill-in"]
+  p168["#168 design research"]
+  p166["#166 editor review fixes"]
+  p162["#162 faster a11y CI, after main merged in"]
+  p174 --> p173["#173 widgets, migration 0013 (other thread)"]
+  p173 --> p172["#172 recurring, migration 0014 (other thread)"]
+  p175["#175 Aliases kit (other thread)"] --> p176["#176 Money movements (stacked)"]
+</pre>
+<p class="lede">Arrows mean "merge first". Only #176 is a true stack (on #175). Everything else is independent PRs from <code>main</code>; the arrows are about tests, shared migrations or shared look.</p>
+
+<h2 id="shots">5. Screenshots of every page touched</h2>
+<p class="lede">Phone 390 wide and desktop 1280 wide, dark. <b>Light is not applicable:</b> the whole site is dark only, by the owner's decision. Tap an image for the full size (tall ones are cropped here). Not every pair has both sizes.</p>
+<h3>Unlock (#160)</h3>
+<figure class="pair"><figcaption>Locked line, admin: envelope and note open, one Save</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-1-locked-admin-envelope-and-note-open.png"><img src="handoff-assets/overnight-4/img/unlock-phone-1-locked-admin-envelope-and-note-open.png" alt="Locked line with the envelope and note open, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/unlock-desktop-1-locked-admin-envelope-and-note-open.png"><img src="handoff-assets/overnight-4/img/unlock-desktop-1-locked-admin-envelope-and-note-open.png" alt="Locked line with the envelope and note open, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Saved, with Undo</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-2-locked-admin-saved-with-undo.png"><img src="handoff-assets/overnight-4/img/unlock-phone-2-locked-admin-saved-with-undo.png" alt="Saved message and Undo after an envelope fix, phone 390 wide"></a><span>Phone 390</span></div></div></figure>
+<figure class="pair"><figcaption>Unlock asks first</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-3-unlock-asks-first.png"><img src="handoff-assets/overnight-4/img/unlock-phone-3-unlock-asks-first.png" alt="The unlock question, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/unlock-desktop-3-unlock-asks-first.png"><img src="handoff-assets/overnight-4/img/unlock-desktop-3-unlock-asks-first.png" alt="The unlock question, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Unlocked: amount and day as read-only text, Lock it again</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-4-unlocked-day-as-read-only-text.png"><img src="handoff-assets/overnight-4/img/unlock-phone-4-unlocked-day-as-read-only-text.png" alt="Unlocked line, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/unlock-desktop-4-unlocked-day-as-read-only-text.png"><img src="handoff-assets/overnight-4/img/unlock-desktop-4-unlocked-day-as-read-only-text.png" alt="Unlocked line, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Locked again</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-locked-again.png"><img src="handoff-assets/overnight-4/img/unlock-phone-locked-again.png" alt="Line locked again, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/unlock-desktop-locked-again.png"><img src="handoff-assets/overnight-4/img/unlock-desktop-locked-again.png" alt="Line locked again, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Member: read-only, only the admin can unlock</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/unlock-phone-5-locked-member-read-only.png"><img src="handoff-assets/overnight-4/img/unlock-phone-5-locked-member-read-only.png" alt="Locked line as a member, phone 390 wide"></a><span>Phone 390</span></div></div></figure>
+<h3>Envelope drill-in (#165)</h3>
+<figure class="pair"><figcaption>Groceries, this week</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-groceries-this-week.png"><img src="handoff-assets/overnight-4/img/drill-phone-groceries-this-week.png" alt="Groceries envelope page, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-groceries-this-week.png"><img src="handoff-assets/overnight-4/img/drill-desktop-groceries-this-week.png" alt="Groceries envelope page, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>An envelope that is over</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-groceries-over.png"><img src="handoff-assets/overnight-4/img/drill-phone-groceries-over.png" alt="Over-budget envelope page, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-groceries-over.png"><img src="handoff-assets/overnight-4/img/drill-desktop-groceries-over.png" alt="Over-budget envelope page, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Last week</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-last-week.png"><img src="handoff-assets/overnight-4/img/drill-phone-last-week.png" alt="Previous week view, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-last-week.png"><img src="handoff-assets/overnight-4/img/drill-desktop-last-week.png" alt="Previous week view, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>A fund envelope (put in, spent, given back)</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-fund.png"><img src="handoff-assets/overnight-4/img/drill-phone-fund.png" alt="Fund envelope page, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-fund.png"><img src="handoff-assets/overnight-4/img/drill-desktop-fund.png" alt="Fund envelope page, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Someone else's private envelope: totals only</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-private-member.png"><img src="handoff-assets/overnight-4/img/drill-phone-private-member.png" alt="Private envelope as a member, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-private-member.png"><img src="handoff-assets/overnight-4/img/drill-desktop-private-member.png" alt="Private envelope as a member, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>The link on a dashboard card</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/drill-phone-card-on-dashboard.png"><img src="handoff-assets/overnight-4/img/drill-phone-card-on-dashboard.png" alt="Envelope card with the link, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/drill-desktop-card-on-dashboard.png"><img src="handoff-assets/overnight-4/img/drill-desktop-card-on-dashboard.png" alt="Envelope card with the link, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<h3>Money display (#167)</h3>
+<figure class="pair"><figcaption>The Ledger</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-ledger.png"><img src="handoff-assets/overnight-4/img/money-phone-ledger.png" alt="Ledger with red and green amounts, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-ledger.png"><img src="handoff-assets/overnight-4/img/money-desktop-ledger.png" alt="Ledger with red and green amounts, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Can I spend this?: an envelope that is over</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-partner-envelope-over.png"><img src="handoff-assets/overnight-4/img/money-phone-partner-envelope-over.png" alt="Over envelope reading minus left, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-partner-envelope-over.png"><img src="handoff-assets/overnight-4/img/money-desktop-partner-envelope-over.png" alt="Over envelope reading minus left, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Recently added</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-partner-recently-added.png"><img src="handoff-assets/overnight-4/img/money-phone-partner-recently-added.png" alt="Recently added with minus and colours, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-partner-recently-added.png"><img src="handoff-assets/overnight-4/img/money-desktop-partner-recently-added.png" alt="Recently added with minus and colours, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Dashboard: Owed to a named lender</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-dashboard-owed-to-uncle-fester.png"><img src="handoff-assets/overnight-4/img/money-phone-dashboard-owed-to-uncle-fester.png" alt="Owed card with the lender name, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-dashboard-owed-to-uncle-fester.png"><img src="handoff-assets/overnight-4/img/money-desktop-dashboard-owed-to-uncle-fester.png" alt="Owed card with the lender name, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Dashboard: paid back more than owed, a credit</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-dashboard-owed-credit.png"><img src="handoff-assets/overnight-4/img/money-phone-dashboard-owed-credit.png" alt="Owed card as a credit, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-dashboard-owed-credit.png"><img src="handoff-assets/overnight-4/img/money-desktop-dashboard-owed-credit.png" alt="Owed card as a credit, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Envelopes page</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/money-phone-envelopes.png"><img src="handoff-assets/overnight-4/img/money-phone-envelopes.png" alt="Envelopes page, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/money-desktop-envelopes.png"><img src="handoff-assets/overnight-4/img/money-desktop-envelopes.png" alt="Envelopes page, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<p class="lede">More money-display pages (Reconcile, Recurring, Money movements, Settings, Help without the back link, the gallery) are in the project files under <code>overnight-4/money-display/</code>.</p>
+<h3>Reorder (#174)</h3>
+<figure class="pair"><figcaption>Ledger, reordering off</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/reorder-phone-1-off.png"><img src="handoff-assets/overnight-4/img/reorder-phone-1-off.png" alt="Ledger before reordering, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/reorder-desktop-1-off.png"><img src="handoff-assets/overnight-4/img/reorder-desktop-1-off.png" alt="Ledger before reordering, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Reordering on, a line moved</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/reorder-phone-3-moved.png"><img src="handoff-assets/overnight-4/img/reorder-phone-3-moved.png" alt="Ledger with reordering on and a line moved, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/reorder-desktop-3-moved.png"><img src="handoff-assets/overnight-4/img/reorder-desktop-3-moved.png" alt="Ledger with reordering on and a line moved, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<h3>Polish tests (#159, merged) and CI gallery parts (#162)</h3>
+<figure class="pair"><figcaption>Ledger week bar on one edge</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/bar-phone-ledger-week-bar.png"><img src="handoff-assets/overnight-4/img/bar-phone-ledger-week-bar.png" alt="Ledger week bar, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/bar-desktop-ledger-week-bar.png"><img src="handoff-assets/overnight-4/img/bar-desktop-ledger-week-bar.png" alt="Ledger week bar, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>Help footer words on the page edge</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/bar-phone-help-footer.png"><img src="handoff-assets/overnight-4/img/bar-phone-help-footer.png" alt="Help page footer, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/bar-desktop-help-footer.png"><img src="handoff-assets/overnight-4/img/bar-desktop-help-footer.png" alt="Help page footer, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<figure class="pair"><figcaption>One gallery part, as CI scans it</figcaption><div class="pairrow"><div class="ph"><a href="handoff-assets/overnight-4/img/ci-phone-gallery-part.png"><img src="handoff-assets/overnight-4/img/ci-phone-gallery-part.png" alt="Gallery part, phone 390 wide"></a><span>Phone 390</span></div><div class="dk"><a href="handoff-assets/overnight-4/img/ci-desktop-gallery-part.png"><img src="handoff-assets/overnight-4/img/ci-desktop-gallery-part.png" alt="Gallery part, desktop 1280 wide"></a><span>Desktop 1280</span></div></div></figure>
+<p class="lede">No screenshots for #166, #168, #158 and the e2e PRs: they change code, docs or tests, not a page.</p>
+
+<h2 id="videos">6. Short screen recordings</h2>
+<p class="lede">Silent, 16 to 26 seconds each. Recorded with Playwright in Chromium against a local build of each PR's branch (demo data, nothing saved). The unlock and reorder clips are on a phone-size screen; the other two are desktop-size. If a video does not play, the screenshots above show the same steps.</p>
+<div class="vids">
+<figure class="vid"><video controls muted playsinline preload="metadata" src="handoff-assets/overnight-4/video/unlock.webm"></video><figcaption>#160 unlock. Locked line: change note and envelope, Save; Unlock this line; Yes, unlock it; Lock it again (about 26 s).</figcaption></figure>
+<figure class="vid"><video controls muted playsinline preload="metadata" src="handoff-assets/overnight-4/video/reorder.webm"></video><figcaption>#174 reorder. Reorder lines on; Move down, Move up; Back to the usual order (about 16 s).</figcaption></figure>
+</div>
+<div class="vids">
+<figure class="vid wide"><video controls muted playsinline preload="metadata" src="handoff-assets/overnight-4/video/drill.webm"></video><figcaption>#165 envelope drill-in. Click Groceries on the dashboard; Previous week, Next week; back and open Shopping (about 16 s). This branch is from before #167, so the dashboard still shows its old link.</figcaption></figure>
+<figure class="vid wide"><video controls muted playsinline preload="metadata" src="handoff-assets/overnight-4/video/money.webm"></video><figcaption>#167 money display. Recently added; an over envelope reading "&minus;$12.40 left"; the Ledger; the Owed to Uncle Fester card (about 17 s).</figcaption></figure>
+</div>
+
+<h2 id="try">7. Try it yourself</h2>
+<p>All demo data. Use the sign-in switch in the header or the <code>?as=</code> address. Steps for each PR use the same setup:</p>
+<pre><code>cd home-budget
+git fetch
+git checkout BRANCH
+npm ci
+npm run app:build
+npm run dev:worker      # serves the built demo at http://localhost:8787 (wrangler dev)</code></pre>
+<p>Stop the dev server and go back with <code>git checkout main</code> before trying the next branch. <code>npm run app:build</code> must be rerun after each checkout.</p>
+<div class="scroll"><table><thead><tr><th>PR</th><th>Branch</th><th>Open</th><th>Click</th></tr></thead><tbody>
+<tr><td>#160 unlock</td><td><code>unlock-admin</code></td><td><code>/ledger?as=admin</code></td><td>Go to Tue Dec 1, press the Graveside Grocer line. Change note and envelope, <b>Save</b> (Undo shows). Press <b>Unlock this line</b>, then <b>Yes, unlock it</b>, then <b>Lock it again</b>. Then <code>/ledger?as=member</code>: same line is read-only.</td></tr>
+<tr><td>#174 reorder</td><td><code>ledger-reorder</code></td><td><code>/ledger?as=admin</code></td><td>Pick Wed Dec 2, <b>Show this day</b>, <b>Reorder lines</b>. <b>Move down, Hearse insurance</b>; then <b>Back to the usual order</b>. Shift+Up on a focused line also works.</td></tr>
+<tr><td>#165 drill-in</td><td><code>envelope-drill-in</code></td><td><code>/dashboard?as=admin</code> or <code>/spend?as=member</code></td><td>Click an envelope card (Groceries). <b>Previous week</b> / <b>Next week</b>. Try a fund, and as Morticia the private envelope (totals only). Base is <code>main</code>.</td></tr>
+<tr><td>#167 money</td><td><code>money-display</code></td><td><code>/spend?as=member&amp;mock=recent</code>, <code>/ledger?as=admin</code>, <code>/spend?as=member&amp;mock=over</code>, <code>/dashboard?as=admin</code> (desktop width), <code>/settings?as=admin</code>, <code>/gallery</code> section "Money"</td><td>Socks show a red minus; paychecks are green with no plus; the over envelope reads "&minus;$12.40 left"; the Owed card names Uncle Fester; no "Open the dashboard" or "Back to" links; Settings lists "Who the family loan is owed to".</td></tr>
+<tr><td>#166 review fixes</td><td><code>editor-review-fixes</code></td><td><code>/aliases?as=admin</code>, <code>/cards?as=admin</code></td><td>Nothing new to see. Aliases still asks "Also apply to N earlier entries?"; adding a row for card 1313 with no days still says its days overlap. The fixes are in tests: <code>npm test</code>.</td></tr>
+<tr><td>#168 research</td><td><code>design-research</code></td><td><code>docs/design-research.md</code> or <code>npm run docs:build</code></td><td>Sidebar, About, "Design research". Read "What this means for Budget Bob" and "What could not be verified".</td></tr>
+<tr><td>#162 CI</td><td><code>ci-fast-a11y</code></td><td><code>/gallery?part=components</code></td><td>Plain <code>/gallery</code> still works. Try <code>A11Y_TIMING=1 A11Y_SHARD=1/3 npm run app:a11y</code> after <code>npm run app:build</code> (a few minutes). Merge <code>main</code> in first if you want it to build cleanly.</td></tr>
+<tr><td>e2e #35, #36</td><td><code>e2e-unlock-admin</code>, <code>e2e-money-display</code></td><td>in <code>home-budget-e2e</code></td><td><code>APP_DIR=../home-budget npx playwright test --project=desktop --project=phone</code> with the app on the matching branch (or on <code>main</code>: the tag gates skip the new specs).</td></tr>
+<tr><td>#158 alert (merged)</td><td><code>main</code></td><td><code>curl -i 'http://localhost:8787/api/health?check=pull'</code></td><td>With a local Worker: 200 ok, or 503 with <code>pull-overdue</code>. Plain <code>/api/health</code> is unchanged.</td></tr>
+</tbody></table></div>
+<p>For a quick static check you can serve <code>apps/web/dist</code> with any static server that falls back to <code>index.html</code>; the demo needs no Worker.</p>
+
+<h2 id="questions">8. Questions for you</h2>
+<p class="lede">None blocked the work; each has a default I took, written on the PR's Assumptions line.</p>
+<ol class="q">
+<li><b>"&minus;$12.40 left" on an over envelope</b> (#167): ok? I put the minus on "left" so it never reads as a double negative; the warning icon and the words "over budget" stay. The old text was "$12.40 over".</li>
+<li><b>Removed back links</b> (#167): the Help and Emergency "Back to ..." links and the desktop-only card's links went with all the others ("all pages"). Intended?</li>
+<li><b>Plain <code>formatMoney</code> to U+2212 everywhere?</b> Prose that is not a figure (for example "$15.00 under the cushion", form fields, Settings values, button names like "Undo socks, $15.00") still uses a plain hyphen for a negative number. Switch all of it?</li>
+<li><b>Outside uptime monitor</b> (#158, merged): should one watch <code>/api/health?check=pull</code>? It is the only thing that can see a dead hourly trigger, but the route is behind Access, so it needs an Access service token. Not set up.</li>
+<li><b>"Lock it again" drops unsaved typing</b> (#160): the form says so, but is that ok, or should it ask first?</li>
+<li><b>Cards overlap guard</b> (#166): I made it a check inside the write statements (a lost race answers "stale") instead of a database rule, because a rule needs a migration and the numbers were taken. Keep, or do a real constraint later?</li>
+<li><b>Unlock details</b> (#160): the admin may set a locked line to <i>no envelope</i> (a member may not); a member may edit an unlocked line like any open one; unlock and lock leave no Undo, the envelope fix does; a pull relocks an unlocked line where it sits. Any of these wrong?</li>
+<li><b>Reorder</b> (#174): one order for the whole household (not per person), and a posted and locked line can be moved too (only its place on screen changes). Ok?</li>
+<li><b>Drill-in</b> (#165): link only, no menu entry; includes the week switcher (about seven weeks back); the Sheet's "Counted this week" list is the parity target. Ok, or add a menu entry?</li>
+<li><b>Lender name</b> (#167): set <code>family_lender_name</code> in Settings after merge (admin, optional, 80 characters). Until then the card says "Owed to family".</li>
+<li><b>Mortgage pot</b> (#166): a note that matches a non-mortgage movement row no longer counts as a mortgage payment even with a mortgage word. Intended and tested, but it changes what counts.</li>
+<li><b>Design research</b> (#168): R14 (merge Aliases and Money movements into one page) is my judgement from the app's docs, marked as such. Worth pursuing?</li>
+<li><b>Nightly a11y run</b> (#162): 03:17 UTC, 45 minute timeout, concurrency 3, fixed three shards. Fine? Raise the shard count if one passes about 8 minutes.</li>
+</ol>
+
+<h2 id="skipped">9. Skipped, and why</h2>
+<ul>
+<li><b>Bulk alias merge:</b> waits for the Redesign thread's Aliases page (#175).</li>
+<li><b>General polish:</b> waits for the design research (#168) and the Redesign thread.</li>
+<li><b>Widgets, Recurring, Redesign:</b> moved to their own threads (#173, #172, #175/#176).</li>
+<li><b>Day-unlock:</b> <code>POST /api/days/:date/unlock</code> is still a 501 stub; #160 does single lines only.</li>
+<li><b>Real-device iOS checks:</b> none. Chromium only here; the iPhone/iPad e2e projects run in WebKit on pull requests that change the tests. A real finger drag on iOS for reorder is covered by unit tests only; the Move buttons are the sure path.</li>
+<li><b>Screen readers:</b> no real screen reader pass is claimed anywhere; the money display, unlock and reorder were checked with automated axe runs and component tests.</li>
+<li><b>Fresh review pending</b> for #165, #166 and #162 (own review only so far).</li>
+<li><b>Known limits worth a glance:</b> #160: an old unlocked line relocks only when a bank check sees it, or when locked again by the admin. #165: earlier weeks reach back only as far as the page's data. #166: nits listed on the PR (no stale guard on Aliases/Money movements edits, a rare 500 on a new envelope whose tag another tab took). #174: a planned occurrence with no row cannot be placed and is always drawn last.</li>
+<li><b>Cleanup:</b> <code>scripts/app-a11y.mjs</code>'s <code>stop()</code> leaves <code>wrangler dev</code> child processes running locally after a run (found in #162, not changed).</li>
+</ul>
+<p class="lede">End of handoff. Branch <code>handoff/overnight-4</code> is notes only.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+(function(){
+  if(!window.mermaid) return;
+  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({startOnLoad:true, securityLevel:'strict', theme: dark ? 'dark' : 'neutral', flowchart:{htmlLabels:true, useMaxWidth:true}});
+})();
+</script>
+</body></html>
