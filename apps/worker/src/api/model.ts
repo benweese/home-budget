@@ -90,6 +90,8 @@ export function forecastInput(
 				? {}
 				: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
 			...(mortgage === undefined ? {} : { mortgage }),
+			// Where an unposted charge that rolled forward was first spent: it counts in that day's envelope week.
+			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
 	const recurring = household.recurring.map((item): ForecastRecurring => ({

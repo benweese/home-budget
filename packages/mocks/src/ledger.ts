@@ -4,8 +4,8 @@
  * Every name, merchant and amount here is made up.
  *
  * The ledger is its own household money story, apart from the dashboard's: bills and everyday spending that rise and fall
- * around the paydays in a gentle sawtooth (about $240 to $5,000), one small purchase a day, bills spread through the month so
- * there are no cliffs. It dips under the $500 cushion on a few days and never below zero; `redLedgerSnapshot` does go below.
+ * around the paydays in a gentle sawtooth (about $360 to $4,250), one small purchase a day, bills spread through the month so
+ * there are no cliffs. It dips under the $500 cushion on a day and never below zero; `redLedgerSnapshot` does go below.
  *
  * What it holds, on purpose: twenty-eight days of history (bank rows the bank confirmed, so locked; typed rows the person
  * set to Posted that the bank hasn't confirmed yet (and a bank row it hasn't confirmed); a pending charge; an amount the bank changed; a Venmo that needs a note;
