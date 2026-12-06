@@ -12,6 +12,7 @@ import {
 	type AliasRecord,
 	type AliasesSnapshot,
 	type BankLineWords,
+	type MovementRow,
 	type Envelope,
 } from "../src/index.ts";
 
@@ -540,7 +541,7 @@ describe("the edges a sweep of the rule found", () => {
 	describe("a row is removed only if its own words read the same either way the money went", () => {
 		// "Cobweb" is kept; "Cobweb Subscription Plus" would be removed, but another company's "Subscription Plus" is longer than the
 		// kept words, so without the row that company wins the line, unless a money movement takes the line for one direction.
-		const table = (movement: { moneyIn?: string; moneyOut?: string }): AliasesSnapshot =>
+		const table = (movement: Omit<MovementRow, "match">): AliasesSnapshot =>
 			snapshot({
 				aliases: [
 					alias("w1", "Cobweb", "Cobweb"),
@@ -550,7 +551,7 @@ describe("the edges a sweep of the rule found", () => {
 				movements: [{ match: "Subscription Plus", ...movement }],
 				lines: [],
 			});
-		const merge = (movement: { moneyIn?: string; moneyOut?: string }) =>
+		const merge = (movement: Omit<MovementRow, "match">) =>
 			aliasMergeCheck(table(movement), {
 				ids: ["w1", "w2"],
 				keepId: "w1",
@@ -561,17 +562,17 @@ describe("the edges a sweep of the rule found", () => {
 			});
 
 		it("stays when a movement saves money out but not money in", () => {
-			const checked = merge({ moneyOut: "payback" });
+			const checked = merge({ moneyOut: "mortgage payback" });
 			expect(checked.ok && checked.plan.removedIds).toEqual([]);
 		});
 
 		it("stays when a movement saves money in but not money out", () => {
-			const checked = merge({ moneyIn: "loan" });
+			const checked = merge({ moneyIn: "mortgage borrow" });
 			expect(checked.ok && checked.plan.removedIds).toEqual([]);
 		});
 
 		it("is removed when a movement takes the words both ways", () => {
-			const checked = merge({ moneyIn: "loan", moneyOut: "payback" });
+			const checked = merge({ moneyIn: "mortgage borrow", moneyOut: "mortgage payback" });
 			expect(checked.ok && checked.plan.removedIds).toEqual(["w2"]);
 		});
 	});

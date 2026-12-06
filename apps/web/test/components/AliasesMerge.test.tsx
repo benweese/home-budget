@@ -87,7 +87,7 @@ test("the count of picks is a live status, and 'Merge N aliases' says why it can
 	const merge = mergeButton(1).element();
 	expect(merge.getAttribute("aria-disabled")).toBe("true");
 	expect(spokenText(merge.closest(".hb-button-wrap") ?? merge)).toContain(W.mergeNeedTwo);
-	await userEvent.click(merge);
+	await userEvent.click(merge, { force: true });
 	expect(root.querySelector("form[aria-labelledby]:not(.ali-try form)")).toBeNull();
 	await pick("Cobweb Subscription").click();
 	expect(count()).toBe(W.pickedCount(2));
