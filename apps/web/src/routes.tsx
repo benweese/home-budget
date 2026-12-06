@@ -417,6 +417,7 @@ export const routes: readonly Route[] = [
 		title: "Aliases",
 		nav: "Aliases",
 		audience: "admin",
+		group: "Manage",
 		render: () => <AliasesRoute />,
 	},
 	{
@@ -424,6 +425,7 @@ export const routes: readonly Route[] = [
 		title: "Cards",
 		nav: "Cards",
 		audience: "admin",
+		group: "Manage",
 		render: () => <CardsRoute />,
 	},
 	{
@@ -431,6 +433,7 @@ export const routes: readonly Route[] = [
 		title: "Recurring items",
 		nav: "Recurring",
 		audience: "admin",
+		group: "Manage",
 		render: () => <RecurringRoute />,
 	},
 	{
@@ -438,20 +441,23 @@ export const routes: readonly Route[] = [
 		title: "Money movements",
 		nav: "Money movements",
 		audience: "admin",
+		group: "Manage",
 		render: () => <MoneyMovementsRoute />,
+	},
+	{
+		path: PATHS.account,
+		title: "Your account",
+		nav: "Account",
+		accountMenu: true,
+		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.settings,
 		title: "Settings",
 		nav: "Settings",
 		audience: "admin",
+		accountMenu: true,
 		render: () => <SettingsRoute />,
-	},
-	{
-		path: PATHS.account,
-		title: "Your account",
-		nav: "Account",
-		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.help,
