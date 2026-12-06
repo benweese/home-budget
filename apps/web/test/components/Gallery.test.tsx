@@ -18,7 +18,7 @@ const LANDMARKS = "section[aria-labelledby], form[aria-labelledby], [role='regio
 
 test("every named landmark on the gallery has its own name (axe: landmark-unique), though a view is shown many times", async () => {
 	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const names = [...root.querySelectorAll(LANDMARKS)].map(
 		(el) => `${el.tagName.toLowerCase()}:${nameOf(el, document)}`,
 	);
@@ -35,15 +35,15 @@ test("every named landmark on the gallery has its own name (axe: landmark-unique
 
 test("every id on the gallery is used once (the repeated views must not share ids)", async () => {
 	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const ids = [...root.querySelectorAll("[id]")].map((el) => el.id);
 	const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
 	expect(dupes).toEqual([]);
 });
 
 test("each state of the dashboard has a visible caption, and its verdict in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="dashboard" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-dash']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
@@ -100,7 +100,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 
 test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, Cards, Envelopes, dashboard)", async () => {
 	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const count = (heading: string) =>
 		root.querySelector(`section[aria-labelledby='${heading}']`)?.querySelectorAll(".gallery-state").length;
 	expect(count("g-recent")).toBe(7);
@@ -119,8 +119,8 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="ledger" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-ledger']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	const titles = states.map((s) => s.querySelector(".gallery-state-title")?.textContent);
@@ -194,8 +194,8 @@ test("each state of the Lynx Ledger has a caption, and the Danger zone says its 
 });
 
 test("the envelope cards have a state for each case: collapsed, open, wide, over, no amount, stale, private (both people), none", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="spend" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelopes']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.length).toBe(11);
@@ -237,8 +237,8 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 
 test("the header's page menu, avatar menu and demo login have their states", async () => {
 	await page.viewport(1280, 900);
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="components" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
@@ -289,8 +289,8 @@ test("the header's page menu, avatar menu and demo login have their states", asy
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="aliases" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-aliases']");
 	const text = section?.textContent ?? "";
 	for (const words of [
@@ -352,15 +352,15 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 });
 
 test("showing the Aliases states moves no focus into them, though several have a status box", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="aliases" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-aliases']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Cards states show every answer of the look-up and every End box, each in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="cards" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-cards']");
 	const text = section?.textContent ?? "";
 	for (const words of [
@@ -386,15 +386,15 @@ test("the Cards states show every answer of the look-up and every End box, each 
 });
 
 test("showing the Cards states moves no focus into them, though several have a status box", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="cards" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-cards']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Envelopes states show the hidden private row, the form's mistakes and warning, the close question and every answer, in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="envelopes" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
 	const text = section?.textContent ?? "";
 	for (const words of [
@@ -416,15 +416,15 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 });
 
 test("showing the Envelopes states moves no focus into them, though several have a status box", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="envelopes" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Settings editor states show the form, every kind of mistake, going live and each answer, in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="values" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-values']");
 	const text = section?.textContent ?? "";
 	for (const words of [
@@ -451,15 +451,15 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 });
 
 test("showing the Settings editor states moves no focus into them, though several have a status box", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="values" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-values']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Money movements states show every kind of catch and every answer of Try a bank line, each in words", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="movements" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	const text = section?.textContent ?? "";
 	for (const words of [
@@ -497,15 +497,15 @@ test("the Money movements states show every kind of catch and every answer of Tr
 });
 
 test("showing the Money movements states moves no focus into them, though several have a status box", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="movements" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });
 
 test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="components" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-money']");
 	const kinds = (selector: string) =>
 		[...(section?.querySelectorAll(selector) ?? [])].map((el) => visibleText(el));
@@ -518,8 +518,8 @@ test("the Money section shows out in red with a minus, in in green with none, an
 });
 
 test("the dashboard states name the lender from Settings, or say family when there is none", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="dashboard" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-dash']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	const owed = (i: number) => states[i]?.querySelector(".dash-owed h2")?.textContent;
@@ -583,8 +583,8 @@ test("a part keeps every landmark name and id unique, as the whole gallery does"
 });
 
 test("the gallery draws every state of the envelope charges page, with the money sign and colour rule", async () => {
-	const root = mount(<Gallery />);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const root = mount(<Gallery part="envelopes" />);
+	await expect.element(page.getByRole("heading", { level: 1, name: /^Component gallery/ })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-envelope-charges']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states).toHaveLength(12);
