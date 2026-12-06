@@ -164,6 +164,75 @@
 	color: var(--hb-color-text-muted);
 	font-size: var(--hb-text-sm);
 }
+/* The chart's facts: a phone gets rows (term left, value right), a wide card a row of tiles. */
+.dash-stats {
+	margin: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.dash-stat {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0 var(--hb-space-3);
+	padding: var(--hb-space-2) 0;
+	border-top: 1px solid var(--hb-color-divider);
+}
+.dash-stat:first-child {
+	border-top: 0;
+}
+.dash-stat dt {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	min-width: 0;
+}
+.dash-stat dd {
+	margin: 0;
+	/* A value that wraps under a long term stays at the right, like the rows that don't wrap. */
+	margin-inline-start: auto;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: flex-end;
+	gap: 0 var(--hb-space-2);
+	font-weight: 700;
+	text-align: right;
+}
+.dash-stat-day {
+	color: var(--hb-color-text-muted);
+	font-size: var(--hb-text-sm);
+	font-weight: 400;
+}
+.dash-stat-count--flagged {
+	color: var(--hb-color-bad);
+}
+@container (min-width: 36rem) {
+	.dash-stats {
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		gap: var(--hb-space-3);
+	}
+	.dash-stat {
+		display: grid;
+		align-content: start;
+		gap: var(--hb-space-1);
+		padding: var(--hb-space-3);
+		border: 1px solid var(--hb-color-divider);
+		border-radius: var(--hb-radius-control);
+		background: var(--hb-color-surface-inner);
+	}
+	.dash-stat:first-child {
+		border-top: 1px solid var(--hb-color-divider);
+	}
+	.dash-stat dd {
+		margin-inline-start: 0;
+		display: grid;
+		justify-content: start;
+		text-align: left;
+		gap: 0;
+	}
+}
 .dash-chart-box {
 	position: relative;
 	min-width: 0;

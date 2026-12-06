@@ -448,8 +448,67 @@ export interface BalanceChart {
 	/** The y-domain in whole cents: the lowest and highest of the balances, the cushion and 0, plus room. */
 	readonly yMinCents: number;
 	readonly yMaxCents: number;
-	/** The chart in words, so it isn't image-only. */
+	/** The chart's name for a screen reader: what it is and the range it covers ("Checking balance, Sun, Dec 6 to Fri, Mar 5"). */
 	readonly summary: string;
+	/** The chart in words as short facts, drawn as a list next to the picture so it isn't image-only. */
+	readonly stats: readonly ChartStat[];
+}
+
+/**
+ * One fact about the chart: "Lowest −$87.60 Wed, Dec 9" or "Days below zero 3 days". Money is kept as cents for the page to
+ * draw in the app's money colours; a count is words ("3 days", "None") because there is nothing to sign.
+ */
+export type ChartStat =
+	| {
+			readonly key: "first" | "lowest" | "highest";
+			readonly term: string;
+			/** The balance at the end of that day. */
+			readonly cents: number;
+			readonly date: IsoDate;
+			/** "Wed, Dec 9". */
+			readonly day: string;
+	  }
+	| {
+			readonly key: "below" | "cushion";
+			readonly term: string;
+			/** "3 days", "1 day" or "None". */
+			readonly count: string;
+			/** Whether any day counts: the page marks it. */
+			readonly flagged: boolean;
+	  };
+
+/**
+ * The chart's facts, in the order a person asks them: where it starts, the worst day, the best day, how many days end
+ * below zero, how many end under the cushion. The lowest and highest are the earliest day when two tie, within the days
+ * the chart draws.
+ */
+function chartStats(points: readonly ChartPoint[], cushionCents: number): ChartStat[] {
+	const first = points.at(0);
+	if (first === undefined) return [];
+	const lowest = points.reduce((a, b) => (b.cents < a.cents ? b : a));
+	const highest = points.reduce((a, b) => (b.cents > a.cents ? b : a));
+	const days = (n: number): string => (n === 0 ? "None" : `${String(n)} ${plural(n, "day", "days")}`);
+	const below = points.filter((p) => p.belowZero).length;
+	const under = points.filter((p) => p.underCushion).length;
+	const at = (key: "first" | "lowest" | "highest", term: string, p: ChartPoint): ChartStat => ({
+		key,
+		term,
+		cents: p.cents,
+		date: p.date,
+		day: formatDay(p.date),
+	});
+	return [
+		at("first", "Today ends at", first),
+		at("lowest", "Lowest", lowest),
+		at("highest", "Highest", highest),
+		{ key: "below", term: "Days below zero", count: days(below), flagged: below > 0 },
+		{
+			key: "cushion",
+			term: `Days under the ${formatMoney(cushionCents)} cushion`,
+			count: days(under),
+			flagged: under > 0,
+		},
+	];
 }
 
 function chartOf(whole: Forecast, cushionCents: number, count?: number): BalanceChart {
@@ -493,10 +552,7 @@ function chartOf(whole: Forecast, cushionCents: number, count?: number): Balance
 	// A flat chart (every value 0) still gets a height.
 	if (low === high) high += 100;
 	const room = Math.ceil(((high - low) * CHART_PADDING_PERCENT) / 100);
-	const lowest = scariestDay(forecast);
-	const highest = points.reduce((a, b) => (b.cents > a.cents ? b : a));
 	const below = points.filter((p) => p.belowZero).length;
-	const underCushion = points.filter((p) => p.underCushion).length;
 	return {
 		points,
 		bands,
@@ -506,16 +562,8 @@ function chartOf(whole: Forecast, cushionCents: number, count?: number): Balance
 		// Room goes below only when a balance does: a chart that never goes negative starts at 0.
 		yMinCents: below === 0 ? low : low - room,
 		yMaxCents: high + room,
-		summary:
-			`Checking balance from ${formatDay(forecast.today)} to ${formatDay(forecast.last)}. ` +
-			`The first day ends at ${signedMoney(points.at(0)?.cents ?? 0).text}. ` +
-			`The lowest is ${signedMoney(lowest.cents).text} on ${formatDay(lowest.date)}; the highest is ${signedMoney(highest.cents).text} on ${formatDay(highest.date)}. ` +
-			(below === 0
-				? "It never goes below zero. "
-				: `It ends below zero on ${String(below)} ${plural(below, "day", "days")}. `) +
-			(underCushion === 0
-				? `It never goes under the ${formatMoney(cushionCents)} cushion.`
-				: `It ends under the ${formatMoney(cushionCents)} cushion on ${String(underCushion)} ${plural(underCushion, "day", "days")}.`),
+		summary: `Checking balance, ${formatDay(forecast.today)} to ${formatDay(forecast.last)}`,
+		stats: chartStats(points, cushionCents),
 	};
 }
 

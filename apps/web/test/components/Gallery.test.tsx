@@ -1,6 +1,8 @@
+import { render } from "preact";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
+import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
 import { mount, visibleText } from "./render.tsx";
 
 /** The name of a landmark made by `aria-labelledby`: the texts of the elements it points at, joined. */
@@ -482,6 +484,51 @@ test("showing the Money movements states moves no focus into them, though severa
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-movements']");
 	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+/** The section ids drawn on a gallery (full, or one part). */
+const sectionIds = (root: HTMLElement) =>
+	[...root.querySelectorAll("main section.gallery-section, section.gallery-section")].map((el) =>
+		el.getAttribute("aria-labelledby"),
+	);
+
+test("every gallery section is in exactly one part, and a part draws only its own sections", async () => {
+	const full = sectionIds(mount(<Gallery />));
+	expect(full.length).toBeGreaterThan(20);
+	const listed = Object.values(GALLERY_PARTS).flatMap((p) => p.sections);
+	// Exactly once each: none missing from every part, none in two parts, none that the gallery doesn't draw.
+	expect([...listed].sort()).toEqual([...full].sort());
+	for (const [name, part] of Object.entries(GALLERY_PARTS)) {
+		const root = mount(<Gallery part={galleryPartFrom(`?part=${name}`)} />);
+		await expect
+			.element(page.getByRole("heading", { level: 1, name: `Component gallery: ${part.title}` }))
+			.toBeVisible();
+		expect(sectionIds(root), name).toEqual(full.filter((id) => part.sections.some((s) => s === id)));
+	}
+	// It draws the whole gallery and every part: about 12s alone, so it timed out at the default 15s on a busy machine.
+}, 60_000);
+
+test("a part is read from ?part=, and anything else is the whole gallery", () => {
+	expect(galleryPartFrom("?part=ledger")).toBe("ledger");
+	expect(galleryPartFrom("?as=admin&part=cards")).toBe("cards");
+	expect(galleryPartFrom("")).toBeUndefined();
+	expect(galleryPartFrom("?part=nope")).toBeUndefined();
+	expect(galleryPartFrom("?part=")).toBeUndefined();
+});
+
+test("a part keeps every landmark name and id unique, as the whole gallery does", () => {
+	for (const name of Object.keys(GALLERY_PARTS)) {
+		const root = mount(<Gallery part={galleryPartFrom(`?part=${name}`)} />);
+		const names = [...root.querySelectorAll(LANDMARKS)].map(
+			(el) => `${el.tagName.toLowerCase()}:${nameOf(el, document)}`,
+		);
+		expect(new Set(names).size, name).toBe(names.length);
+		const ids = [...root.querySelectorAll("[id]")].map((el) => el.id);
+		expect(new Set(ids).size, name).toBe(ids.length);
+		// Take it out again: the next part's names are looked up by id in the same document.
+		render(null, root);
+		root.remove();
+	}
 });
 
 test("the Money section shows out in red with a minus, in in green with none, and zero plain, on the page, a card and a tile", async () => {

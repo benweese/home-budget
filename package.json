@@ -26,6 +26,7 @@
 		"app:build:local": "npm run build:local -w @home-budget/web",
 		"app:build:public-demo": "npm run build:public-demo -w @home-budget/web",
 		"app:a11y": "node scripts/app-a11y.mjs",
+		"app:a11y:gallery": "node scripts/app-a11y.mjs --gallery",
 		"landing:build": "npm run build -w @home-budget/landing",
 		"landing:build:deploy": "npm run build:deploy -w @home-budget/landing",
 		"landing:deploy": "npm exec -w @home-budget/worker -- wrangler deploy -c ../landing/wrangler.jsonc",

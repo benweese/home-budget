@@ -636,7 +636,7 @@ test("the title keeps its 14vw cap on a phone and is 2rem from 60rem", async () 
 // ---------------------------------------------------------------------------------------------------------------
 // The chart
 
-test("the chart is an image named by the view model's summary, with the same words visible above it", async () => {
+test("the chart is an image named by the view model's summary (what it is and its range), with the same words visible above it", async () => {
 	const home = await homeOf();
 	const { root } = await open();
 	const svg = root.querySelector("svg[role='img']");
@@ -648,6 +648,109 @@ test("the chart is an image named by the view model's summary, with the same wor
 	expect(caption?.getAttribute("aria-hidden")).toBe("true");
 	await expect.element(page.getByRole("img", { name: home.chart.summary })).toBeInTheDocument();
 	expect(svg?.getAttribute("focusable")).toBe("false");
+});
+
+function statsOf(root: HTMLElement): Map<string, { term: string; value: string; text: string }> {
+	const out = new Map<string, { term: string; value: string; text: string }>();
+	for (const item of root.querySelectorAll(".dash-stats .dash-stat")) {
+		const key =
+			[...item.classList].find((c) => c.startsWith("dash-stat--"))?.slice("dash-stat--".length) ?? "";
+		const dd = item.querySelector("dd");
+		out.set(key, {
+			term: item.querySelector("dt")?.textContent ?? "",
+			value: dd?.className ?? "",
+			text: (dd?.textContent ?? "").replace(/\s+/g, " ").trim(),
+		});
+	}
+	return out;
+}
+
+test("the chart's facts are a real list of term and value, not a paragraph, one row per fact in order", async () => {
+	const { root } = await open({ as: "admin" });
+	const dl = root.querySelector("dl.dash-stats");
+	expect(dl).not.toBeNull();
+	expect([...(dl?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent)).toEqual([
+		"Today ends at",
+		"Lowest",
+		"Highest",
+		"Days below zero",
+		expect.stringMatching(/^Days under the \$[\d,.]+ cushion$/),
+	]);
+	// The old paragraph is gone.
+	expect(root.textContent).not.toContain("The first day ends at");
+});
+
+test("a chart that stays above zero says None for both counts, with green money and no minus", async () => {
+	const { root } = await open({ as: "admin" });
+	const stats = statsOf(root);
+	expect(stats.get("below")?.text).toBe("None");
+	expect(stats.get("below")?.value).not.toContain("flagged");
+	expect(stats.get("cushion")?.text).toBe("None");
+	expect(stats.get("lowest")?.text).not.toContain("\u2212");
+	expect(root.querySelector(".dash-stat--lowest .hb-money--in")).not.toBeNull();
+	expect(root.querySelector(".dash-stats .hb-money--out")).toBeNull();
+});
+
+test("a chart that goes below zero shows the lowest in red with a minus, spoken as 'minus', and flags the counts", async () => {
+	const home = await homeOf({ as: "admin", scenario: "bad" });
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const stats = statsOf(root);
+	const lowest = home.chart.stats.find((stat) => stat.key === "lowest");
+	expect(lowest !== undefined && "cents" in lowest && lowest.cents < 0).toBe(true);
+	const out = root.querySelector(".dash-stat--lowest .hb-money--out");
+	expect(out).not.toBeNull();
+	// The drawn minus is hidden from a screen reader, and "minus" is said in its place.
+	expect(out?.querySelector("[aria-hidden='true']")?.textContent).toBe("\u2212");
+	expect(out?.querySelector(".visually-hidden")?.textContent).toBe("minus ");
+	expect(stats.get("lowest")?.text).toContain(lowest !== undefined && "day" in lowest ? lowest.day : "?");
+	expect(stats.get("below")?.text).toMatch(/^\d+ days$/);
+	expect(stats.get("below")?.value).toContain("flagged");
+	expect(stats.get("cushion")?.value).toContain("flagged");
+	const belowCount = root.querySelector(".dash-stat--below dd");
+	expect(belowCount).not.toBeNull();
+	expect(getComputedStyle(html(belowCount ?? root)).color).toBe(getComputedStyle(html(out ?? root)).color);
+});
+
+test("the chart's facts are rows on a phone and tiles on a wide card, and never run past the card at 320px", async () => {
+	await page.viewport(320, 800);
+	const phone = await open({ as: "admin", scenario: "bad" });
+	const items = [...phone.root.querySelectorAll(".dash-stats .dash-stat")] as HTMLElement[];
+	expect(items).toHaveLength(5);
+	const lefts = new Set(items.map((item) => Math.round(item.getBoundingClientRect().left)));
+	expect(lefts.size).toBe(1);
+	const box = phone.root.querySelector(".dash-stats")?.getBoundingClientRect();
+	for (const item of items) {
+		const r = item.getBoundingClientRect();
+		expect(r.right).toBeLessThanOrEqual((box?.right ?? 0) + 1);
+		expect(r.left).toBeGreaterThanOrEqual((box?.left ?? 0) - 1);
+	}
+	// Rows: the term and its value share a line when they fit.
+	const first = items.at(0);
+	const dt = first?.querySelector("dt")?.getBoundingClientRect();
+	const dd = first?.querySelector("dd")?.getBoundingClientRect();
+	expect(Math.abs((dt?.top ?? 0) - (dd?.top ?? 100))).toBeLessThan(20);
+});
+
+test("a value that wraps under a long term still sits at the right edge, and the day is set apart for a screen reader", async () => {
+	await page.viewport(320, 800);
+	document.documentElement.style.setProperty("font-size", "200%");
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const dd = html(root.querySelector(".dash-stat--cushion dd") ?? root);
+	const row = html(root.querySelector(".dash-stat--cushion") ?? root);
+	expect(
+		Math.round(row.getBoundingClientRect().right - dd.getBoundingClientRect().right),
+	).toBeLessThanOrEqual(1);
+	const lowest = html(root.querySelector(".dash-stat--lowest dd") ?? root);
+	expect(lowest.textContent).toMatch(/\d, [A-Z][a-z]{2}, /);
+});
+
+test("on a wide screen the chart's facts sit side by side as tiles", async () => {
+	await page.viewport(1400, 900);
+	const { root } = await open({ as: "admin", scenario: "bad" });
+	const items = [...root.querySelectorAll(".dash-stats .dash-stat")] as HTMLElement[];
+	const tops = new Set(items.map((item) => Math.round(item.getBoundingClientRect().top)));
+	expect(tops.size).toBeLessThanOrEqual(2);
+	for (const item of items) expect(item.getBoundingClientRect().width).toBeGreaterThan(100);
 });
 
 test("the chart draws no inline style attributes anywhere (the strict CSP), only SVG attributes and classes", async () => {
