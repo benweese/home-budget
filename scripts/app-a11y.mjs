@@ -1586,6 +1586,11 @@ interactions.push(
 	},
 );
 
+// An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
+// rule reads that as "partially obscured" for a button the Menu happens to cross (it moves with every link added).
+// The Menu's own links keep the 44px check below, which does not depend on what is behind them.
+for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
