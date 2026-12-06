@@ -195,7 +195,7 @@ describe("the layout", () => {
 		expect(h.charts[90]).toEqual(h.chart);
 		expect(h.charts[30].points).toEqual(h.chart.points.slice(0, 30));
 		expect(h.charts[60].points).toEqual(h.chart.points.slice(0, 60));
-		expect(h.charts[30].summary).toContain(`to ${formatDay(addDays(h.today, 29))}.`);
+		expect(h.charts[30].summary).toContain(`to ${formatDay(addDays(h.today, 29))}`);
 	});
 });
 
@@ -768,30 +768,59 @@ describe("the balance chart", () => {
 		expect([chart.yMinCents, chart.yMaxCents]).toEqual([0, 108]);
 	});
 
-	it("is also in words, so it isn't image-only", () => {
-		expect(home().chart.summary).toBe(
-			"Checking balance from Thu, Dec 3 to Tue, Mar 2. The first day ends at $10,000.00. " +
-				"The lowest is $10,000.00 on Thu, Dec 3; the highest is $10,000.00 on Thu, Dec 3. " +
-				"It never goes below zero. It never goes under the $500.00 cushion.",
-		);
+	it("is named by what it is and its range, so a screen reader isn't read a paragraph", () => {
+		const chart = home().chart;
+		expect(chart.summary).toBe("Checking balance, Thu, Dec 3 to Tue, Mar 2");
+	});
+
+	it("also gives its facts as a short list: today, lowest, highest, days below zero, days under the cushion", () => {
+		expect(home().chart.stats).toEqual([
+			{ key: "first", term: "Today ends at", cents: 1_000_000, date: "2026-12-03", day: "Thu, Dec 3" },
+			{ key: "lowest", term: "Lowest", cents: 1_000_000, date: "2026-12-03", day: "Thu, Dec 3" },
+			{ key: "highest", term: "Highest", cents: 1_000_000, date: "2026-12-03", day: "Thu, Dec 3" },
+			{ key: "below", term: "Days below zero", count: "None", flagged: false },
+			{ key: "cushion", term: "Days under the $500.00 cushion", count: "None", flagged: false },
+		]);
 		const s = withLedger({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
 		});
-		expect(home(s).chart.summary).toContain(
-			"The lowest is −$2,000.00 on Sat, Dec 5; the highest is $11,000.00 on Sun, Dec 6.",
-		);
-		expect(home(s).chart.summary).toContain("It ends below zero on 1 day.");
+		const stats = home(s).chart.stats;
+		expect(stats.at(0)).toMatchObject({ key: "first", cents: 1_000_000, day: "Thu, Dec 3" });
+		expect(stats.at(1)).toMatchObject({ key: "lowest", cents: -200_000, day: "Sat, Dec 5" });
+		expect(stats.at(2)).toMatchObject({ key: "highest", cents: 1_100_000, day: "Sun, Dec 6" });
+		expect(stats.at(3)).toMatchObject({ key: "below", count: "1 day", flagged: true });
+		expect(stats.at(4)).toMatchObject({ key: "cushion", count: "1 day", flagged: true });
 		const two = withLedger({
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-07", 1_300_000)],
 		});
-		expect(home(two).chart.summary).toContain("It ends below zero on 2 days.");
-		expect(home(two).chart.summary).toContain("It ends under the $500.00 cushion on 2 days.");
+		expect(home(two).chart.stats.at(3)).toMatchObject({ count: "2 days" });
+		expect(home(two).chart.stats.at(4)).toMatchObject({ count: "2 days" });
 		const one = withLedger({
 			entries: [planned("dip", "2026-12-05", -960_000), planned("back", "2026-12-06", 960_000)],
 		});
-		expect(home(one).chart.summary).toContain(
-			"It never goes below zero. It ends under the $500.00 cushion on 1 day.",
-		);
+		expect(home(one).chart.stats.at(3)).toMatchObject({ count: "None", flagged: false });
+		expect(home(one).chart.stats.at(4)).toMatchObject({ count: "1 day", flagged: true });
+	});
+
+	it("takes the earliest day when two days tie for lowest or highest", () => {
+		const s = withLedger({
+			entries: [
+				planned("down", "2026-12-05", -100_000),
+				planned("up", "2026-12-06", 100_000),
+				planned("down2", "2026-12-07", -100_000),
+			],
+		});
+		const stats = home(s).chart.stats;
+		expect(stats.at(1)).toMatchObject({ date: "2026-12-05" });
+		expect(stats.at(2)).toMatchObject({ date: "2026-12-03" });
+	});
+
+	it("names only the days the chart draws, so a 30-day chart's lowest isn't from day 60", () => {
+		const s = withLedger({ entries: [planned("late", "2027-01-20", -1_500_000)] });
+		const whole = home(s);
+		expect(whole.chart.stats.at(1)).toMatchObject({ key: "lowest", cents: -500_000 });
+		expect(whole.charts[30].stats.at(1)).toMatchObject({ key: "lowest", cents: 1_000_000 });
+		expect(whole.charts[30].summary).toContain(`to ${formatDay(addDays(whole.today, 29))}`);
 	});
 });
 

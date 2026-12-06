@@ -1,0 +1,47 @@
+/**
+ * The gallery is one very large page (tens of thousands of DOM nodes), and axe reads every node at every width.
+ * `/gallery?part=<name>` shows only that part's sections, so `npm run app:a11y` scans the parts (small pages, run
+ * in parallel shards) on every pull request; plain `/gallery` still shows everything (the nightly check, the
+ * unit tests and the end-to-end tests use it). Every section id on the gallery is in exactly one part
+ * (`test/components/Gallery.test.tsx` checks it), and `scripts/app-a11y.mjs` reads this list, so a new part is
+ * scanned without touching the script.
+ *
+ * Sections are named by their heading's id. A new section goes into the part of the page it shows.
+ */
+export const GALLERY_PARTS = {
+	components: {
+		title: "Components",
+		sections: [
+			"g-buttons",
+			"g-fields",
+			"g-answers",
+			"g-banners",
+			"g-links",
+			"g-people",
+			"g-money",
+			"g-header",
+			"g-desktop",
+			"g-help",
+			"g-icons",
+		],
+	},
+	spend: { title: "Partner's page", sections: ["g-recent", "g-move", "g-envelopes"] },
+	reconcile: { title: "Reconcile", sections: ["g-reconcile"] },
+	dashboard: { title: "Dashboard", sections: ["g-dash"] },
+	ledger: { title: "Lynx Ledger", sections: ["g-ledger"] },
+	settings: { title: "Settings and Account", sections: ["g-settings", "g-account"] },
+	values: { title: "Settings editor", sections: ["g-values"] },
+	aliases: { title: "Aliases", sections: ["g-aliases"] },
+	cards: { title: "Cards", sections: ["g-cards"] },
+	recurring: { title: "Recurring items", sections: ["g-recurring"] },
+	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
+	movements: { title: "Money movements", sections: ["g-movements"] },
+} as const satisfies Record<string, { title: string; sections: readonly string[] }>;
+
+export type GalleryPartName = keyof typeof GALLERY_PARTS;
+
+/** The part named by a query string (`?part=ledger`), or `undefined` for the whole gallery (also for a name that isn't a part). */
+export function galleryPartFrom(search: string): GalleryPartName | undefined {
+	const name = new URLSearchParams(search).get("part");
+	return Object.keys(GALLERY_PARTS).find((key): key is GalleryPartName => key === name);
+}

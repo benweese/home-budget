@@ -1,4 +1,4 @@
-import type { BalanceChart as ChartData } from "@home-budget/core";
+import type { BalanceChart as ChartData, ChartStat } from "@home-budget/core";
 import type { RefObject } from "preact";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
@@ -248,6 +248,30 @@ function Picture({ chart, frame, id }: { chart: ChartData; frame: Frame; id: str
 	);
 }
 
+/** The chart's facts as a list of term and value (a native `dl`), so the numbers are read, not decoded from a paragraph. */
+function ChartStats({ stats }: { stats: readonly ChartStat[] }) {
+	return (
+		<dl class="dash-stats">
+			{stats.map((stat) => (
+				<div key={stat.key} class={`dash-stat dash-stat--${stat.key}`}>
+					<dt>{stat.term}</dt>
+					{"cents" in stat ? (
+						<dd>
+							<Money cents={stat.cents} />
+							<span class="visually-hidden">, </span>
+							<span class="dash-stat-day">{stat.day}</span>
+						</dd>
+					) : (
+						<dd class={stat.flagged ? "dash-stat-count dash-stat-count--flagged" : "dash-stat-count"}>
+							{stat.count}
+						</dd>
+					)}
+				</div>
+			))}
+		</dl>
+	);
+}
+
 const LEGEND: readonly { readonly key: string; readonly label: string }[] = [
 	{ key: "line", label: "Balance at the end of the day" },
 	{ key: "cushion", label: "Cushion" },
@@ -260,8 +284,9 @@ const LEGEND: readonly { readonly key: string; readonly label: string }[] = [
 
 /**
  * The balance chart: a hand-drawn SVG (no library; geometry only through SVG attributes, so the strict CSP holds)
- * of the 90-day forecast. It is an image with the view model's summary as its name, and the same days are a real
- * table under "Show the numbers". Weekends, bank holidays, paydays, today, the cushion and below-zero stretches all
+ * of the 90-day forecast. It is an image named by the view model's summary (what it is and its range). The facts a
+ * person asks for (today, lowest, highest, days below zero and under the cushion) are a list above it, and the same
+ * days are a real table under "Show the numbers". Weekends, bank holidays, paydays, today, the cushion and below-zero stretches all
  * differ by shape, pattern or words, never colour alone.
  */
 export function BalanceChart({ chart }: { chart: ChartData }) {
@@ -273,6 +298,7 @@ export function BalanceChart({ chart }: { chart: ChartData }) {
 			<figcaption id={captionId} class="dash-caption" aria-hidden="true">
 				{chart.summary}
 			</figcaption>
+			<ChartStats stats={chart.stats} />
 			<div ref={box} class="dash-chart-box">
 				<span ref={probe} class="dash-chart-probe" aria-hidden="true" />
 				<svg
