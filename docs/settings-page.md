@@ -2,7 +2,7 @@
 
 The admin's way to change the household's settings: the cushion, the escrow target, the reconcile mode, the hours the jobs run,
 the admin's phone number and the rest. Until now they could only be changed with `wrangler d1 execute`. It is **admin only**
-and lives inside the **Settings** page (`/settings`), above the SimpleFIN connection. Anyone else who opens the page sees
+and is the **Settings** page (`/settings`); the SimpleFIN connection is in its Bank section. Anyone else who opens the page sees
 "This page is for the admin" and none of the data.
 
 It reads one thing, the Settings snapshot (`GET /api/settings/snapshot`), and core's view models word it
@@ -23,20 +23,34 @@ history and is never touched.
 
 ## What is on it
 
-1. **The ones you change most.** The cushion, the escrow target, the reconcile mode, the bank pull hours, the job-health hour,
-   the backup hour and the admin's phone number, each as a card. Under them, **Everything else** in native folds (money, the
-   bank and the hourly jobs, people, words the app looks for, how the bank words its lines, household).
-2. **Each card** shows the value **Now** and since when, any value **Starting later** with its day, what the setting does in
-   plain words, and **History (n)**. A key that has no row yet says "Not set" and what the app does meanwhile.
-3. **The form.** **Change** opens it for that one key. The value field fits the key: dollars for money, a native list for the
-   reconcile mode (live, dry run, off) and for a person, a number for hours, a text field for words and the phone number. **Starts
-   on** is a native date field that starts today. Each mistake is written on its own field and focus goes to the first one.
-   When the form is good, "If you save" says what will happen, in words, before anything is sent.
-4. **Required settings with no value.** A banner names them. A required key with no value in force yet must start today.
-5. **Turn off.** An optional key (the Add it limit, the mortgage set-aside, the pull, job-health and backup hours, the admin's
-   phone number, the tag spellings) also has **Turn off**. It opens a form with only the day it stops. A required key never has
-   the button. A key that is off says "Turned off" and what the app does instead (for example "Add it has no spending limit.").
-6. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
+1. **Sections.** The page is one card in native folds, in this order: **Money** (cushion, escrow, mortgage set-aside, owed to family,
+   the Add it limit), **Bank** (the SimpleFIN connection, a line that points to the reconcile mode, the bank pull hours), **Jobs**
+   (health-check hour, backup hour, roll cap), **People** (the admin's phone number, the virtual card owner), **Words the app looks
+   for** (the mortgage, paycheck and tag words, then the bank's own wording under a warning that changing it changes how every bank
+   line is read), **Household** (the time zone, and any setting that has no section of its own yet) and **Risky changes** last.
+   The first fold is open. A fold holding an open form stays open.
+2. **The index.** A "Jump to" list of links at the top on a phone; from 56rem the same links are a column down the left. A link opens
+   its fold and puts focus on its title.
+3. **Find a setting.** One labelled field above the sections. It looks at the name, what the setting does, its value now and what
+   the app does while it has none, and says "Showing n of 22". It never hides a required setting with no value or the row a form is
+   open on. Nothing matching shows "No setting matches that" with a Clear button (focus goes back to the field).
+4. **Each setting** is a summary list: the name, **Now** (the value and since when), what the app does meanwhile (an optional key with
+   no value), and **Starting later**: a "Starts Sun, Dec 20, 2026: $600.00" badge for each change that waits, with its Edit and
+   Remove. Under it: what it does in plain words, **History (n)** and **Change <name>**. A key that has no row yet says "Not set".
+5. **The form** opens in place, under its row, on every screen width (no side panel: the folds already keep the page short). Only one
+   is open at a time. The value field fits the key: dollars for money, a native list for the reconcile mode (live, dry run, off) and
+   for a person, a number for hours, a text field for words and the phone number. **Starts on** is a native date field that starts
+   today. Each mistake is written on its own field; with two at once "There is a problem" sits at the top of the form with a link to
+   each field and focus on it, with one focus goes to the field. When the form is good, "If you save" says what will happen, in words,
+   before anything is sent.
+6. **Required settings with no value.** A banner at the top names them, with a link to each row that opens its fold and puts focus on
+   the row's Change button. A required key with no value in force yet must start today.
+7. **Risky changes** (the last fold) holds what changes what the app does with the bank, or switches something off, each in two steps:
+   **Live bank writes** (the reconcile mode, with the question before going live), **Turn off a setting** (a line and a **Turn off
+   <name>** button for each optional key that has a value, which opens a form with only the day it stops) and **Disconnect the bank**
+   (the SimpleFIN connection's two-step question). A required key never has Turn off. A key that is off says "Turned off" and what the
+   app does instead (for example "Add it has no spending limit.").
+8. **Edit and Remove.** Each change under "Starting later" has **Edit** and **Remove**, named for the change they act on
    ("Edit cushion change on Sun, Dec 20, 2026"). Edit opens the form with the row's value; its day is written out and can't change
    (to move a change, remove it and make a new one). Remove asks first: "Remove the change to the new value on that day? The
    setting stays as it is now." with **Yes, remove it** and **No, keep it** (focus starts on No).
@@ -66,7 +80,7 @@ history and is never touched.
 
 ## Going live
 
-Changing the reconcile mode to **live** (from anything else, on that day) asks first: "Turn on live bank writes?" Live adds
+The reconcile mode is changed under Risky changes. Changing it to **live** (from anything else, on that day) asks first: "Turn on live bank writes?" Live adds
 lines from the bank, marks matches Posted and locked, and moves unposted entries on; dry run only reports; what live already
 changed stays changed. **Yes, turn on live** saves; **No, go back** returns to the form with focus on the field. The server
 asks too: it refuses the save until the answer is yes, whatever the page did.

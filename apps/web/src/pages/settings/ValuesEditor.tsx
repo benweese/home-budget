@@ -166,9 +166,7 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 		const reconcile = allRows(view).find((r) => r.key === RECONCILE_KEY);
 		return (
 			<>
-				{bank !== undefined && connectionMatches(find, CONNECTION_WORDS) && (
-					<div class="sv-slot">{bank}</div>
-				)}
+				{bank !== undefined && connectionMatches(find, CONNECTION_WORDS) && <div class="sv-slot">{bank}</div>}
 				{reconcile !== undefined && visible(reconcile) && (
 					<ReconcilePointer row={reconcile} idPrefix={idPrefix} onGo={draw.onGoToRow} />
 				)}
@@ -534,5 +532,7 @@ export function ValuesEditor({
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
-	return <ValuesBody ctrl={ctrl} bank={bank} risky={risky} {...(forceOpen === undefined ? {} : { forceOpen })} />;
+	return (
+		<ValuesBody ctrl={ctrl} bank={bank} risky={risky} {...(forceOpen === undefined ? {} : { forceOpen })} />
+	);
 }

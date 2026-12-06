@@ -119,7 +119,11 @@ function Disconnect({ ui }: { ui: SettingsUi }) {
 }
 
 /** Moves focus to the element of `ids` that `focus` names, inside `root` (a wrapper hands focus to the button inside it). */
-function useSetFocus(root: { current: HTMLElement | null }, focus: FocusTarget, ids: readonly string[]): void {
+function useSetFocus(
+	root: { current: HTMLElement | null },
+	focus: FocusTarget,
+	ids: readonly string[],
+): void {
 	useLayoutEffect(() => {
 		if (focus.seq === 0 || root.current === null || !ids.includes(focus.id)) return;
 		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-set-focus]")).find(

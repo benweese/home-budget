@@ -24,7 +24,6 @@ export const VALUES_WORDS = {
 	laterTerm: "Starting later",
 	helpTerm: "What it does",
 	notSet: "Not set",
-	scheduledLine: (from: string, value: string): string => `From ${from}: ${value}`,
 	historySummary: (count: number): string => `History (${String(count)})`,
 	historyLine: (from: string, value: string): string => `${from}: ${value}`,
 	noHistory: "Nothing has been saved for this setting yet.",
@@ -87,10 +86,16 @@ export const VALUES_WORDS = {
 export const SECTION_WORDS = {
 	money: { title: "Money", intro: "Amounts the dashboard and the checks use." },
 	bank: { title: "Bank", intro: "The connection to the bank, and when the app reads it." },
-	jobs: { title: "Jobs", intro: "When the app's daily jobs run, and how long a bill may be late before it is listed." },
+	jobs: {
+		title: "Jobs",
+		intro: "When the app's daily jobs run, and how long a bill may be late before it is listed.",
+	},
 	people: { title: "People", intro: "Who the app texts and who owns what." },
 	words: { title: "Words the app looks for", intro: "Words in notes and bank lines that mean something." },
-	household: { title: "Household", intro: "The household itself, and any setting that has no section of its own yet." },
+	household: {
+		title: "Household",
+		intro: "The household itself, and any setting that has no section of its own yet.",
+	},
 	risky: {
 		title: "Risky changes",
 		intro:
@@ -109,7 +114,6 @@ export const PAGE_WORDS = {
 	startsBadge: (from: string, value: string): string => `Starts ${from}: ${value}`,
 	meanwhileTerm: "Meanwhile",
 	missingLinkLabel: (name: string): string => `Go to ${name}`,
-	missingLinks: "Go to the setting:",
 	connectionHeading: "SimpleFIN bank connection",
 	reconcilePointer: "Reconcile mode",
 	reconcileWhere: "It is under Risky changes, because going live changes the record.",
@@ -117,9 +121,9 @@ export const PAGE_WORDS = {
 	bankWordsTitle: "How the bank words its lines",
 	riskyLiveHeading: "Live bank writes",
 	riskyOffHeading: "Turn off a setting",
-	riskyOffIntro: "A setting you can do without can be switched off from a day. The app then does what it does with no value.",
+	riskyOffIntro:
+		"A setting you can do without can be switched off from a day. The app then does what it does with no value.",
 	riskyNothingToOff: "Nothing can be turned off: every optional setting is already off.",
 	riskyDisconnectHeading: "Disconnect the bank",
 	riskyNotConnected: "Nothing to disconnect: the bank is not connected.",
-	riskyWaiting: "The bank connection is being read.",
 } as const;

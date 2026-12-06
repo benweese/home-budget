@@ -114,7 +114,7 @@ test("ready: the sections come in order, each setting with its value in force, i
 	const { root } = await open();
 	await ready();
 	const folds = [...root.querySelectorAll("details.sv-group")];
-	expect(folds.map((fold) => fold.querySelector("summary")?.textContent?.replace(/ \(\d+\)$/, ""))).toEqual([
+	expect(folds.map((fold) => fold.querySelector("summary")?.textContent.replace(/ \(\d+\)$/, ""))).toEqual([
 		"Money",
 		"Bank",
 		"Jobs",
@@ -202,7 +202,9 @@ test("an amount that isn't one says so under the field and puts focus there; not
 	await changeButton("cushion").click();
 	await valueField().fill("abc");
 	await saveButton().click();
-	expect(root.querySelector("form .hb-error, form [role=alert], form .field-error")?.textContent).toBeTruthy();
+	expect(
+		root.querySelector("form .hb-error, form [role=alert], form .field-error")?.textContent,
+	).toBeTruthy();
 	await expect.element(valueField()).toHaveFocus();
 	expect(sent).toEqual([]);
 });
@@ -823,7 +825,7 @@ test("a fold that was open stays open after Cancel, and focus is back on the but
 
 const foldOf = (root: HTMLElement, title: string): HTMLDetailsElement => {
 	const found = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")].find((d) =>
-		d.querySelector("summary")?.textContent?.startsWith(title),
+		d.querySelector("summary")?.textContent.startsWith(title),
 	);
 	if (found === undefined) throw new Error(`no section ${title}`);
 	return found;
@@ -839,7 +841,10 @@ const withoutEscrow = (source: DataSource): DataSource => ({
 	...source,
 	settingsSnapshot: async () => {
 		const snapshot = await source.settingsSnapshot();
-		return { ...snapshot, settings: snapshot.settings.map((s) => (s.key === "escrow" ? { ...s, rows: [] } : s)) };
+		return {
+			...snapshot,
+			settings: snapshot.settings.map((s) => (s.key === "escrow" ? { ...s, rows: [] } : s)),
+		};
 	},
 });
 
@@ -877,7 +882,9 @@ test("the index: on a phone a 'Jump to' list above the folds, from 56rem a colum
 			expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 		}
 		// Tab order is the reading order: the index comes before the folds in the page.
-		expect(nav.compareDocumentPosition(foldOf(root, "Money")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(
+			nav.compareDocumentPosition(foldOf(root, "Money")) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
 		root.remove();
 	}
 });
@@ -935,7 +942,9 @@ test("a search matches what a setting does and its value, not only its name", as
 	await findBox().fill("danger zone");
 	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toContain("Cushion");
 	await findBox().fill("America/New_York");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual(["Household time zone"]);
+	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
+		"Household time zone",
+	]);
 });
 
 test("a required setting with no value is a banner that links to its row, and a search never hides it", async () => {
@@ -946,7 +955,10 @@ test("a required setting with no value is a banner that links to its row, and a 
 	const link = banner?.querySelector("a");
 	expect(link?.textContent).toBe("Go to escrow");
 	await findBox().fill("cushion");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual(["Cushion", "Escrow"]);
+	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
+		"Cushion",
+		"Escrow",
+	]);
 	await page.getByRole("link", { name: "Go to escrow" }).click();
 	await expect.element(changeButton("escrow")).toHaveFocus();
 	expect(rowOf(root, "Escrow").querySelector(".sv-value")?.textContent).toBe("Not set");
@@ -990,7 +1002,10 @@ test("the risky changes are the last section: going live, turning a setting off 
 	expect(bank.textContent).toContain("Dry run");
 	for (const fold of root.querySelectorAll<HTMLElement>("details.sv-group")) {
 		if (fold === risky) continue;
-		expect(buttonsIn(fold).some((b) => /^Turn off/.test(b)), fold.querySelector("summary")?.textContent).toBe(false);
+		expect(
+			buttonsIn(fold).some((b) => /^Turn off/.test(b)),
+			fold.querySelector("summary")?.textContent,
+		).toBe(false);
 	}
 });
 
@@ -1060,9 +1075,9 @@ test("two mistakes at once: 'There is a problem' with a link to each field and f
 	expect(document.activeElement).toBe(summary);
 	// Each field keeps its own message too.
 	expect(root.querySelectorAll("form .hb-error-text")).toHaveLength(2);
-	await summary?.querySelectorAll("a")[1]?.click();
+	summary?.querySelectorAll("a")[1]?.click();
 	await expect.element(page.getByLabelText(W.startsLabel)).toHaveFocus();
-	await summary?.querySelectorAll("a")[0]?.click();
+	summary?.querySelectorAll("a")[0]?.click();
 	await expect.element(valueField()).toHaveFocus();
 });
 
@@ -1081,6 +1096,9 @@ test("while a form is open on a row, a search that hides the row keeps it (the f
 	await ready();
 	await changeButton("cushion").click();
 	await findBox().fill("escrow");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual(["Cushion", "Escrow"]);
+	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
+		"Cushion",
+		"Escrow",
+	]);
 	expect(root.querySelector("form.sv-form")).not.toBeNull();
 });

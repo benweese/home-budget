@@ -269,7 +269,8 @@ export function SettingRow({
 }) {
 	// The turn-off form belongs to the risky section's own row for this key; every other form opens here.
 	const open = ui.editing?.key === row.key && ui.editing.mode !== "off";
-	const removingHere = ui.removing?.key === row.key;
+	const asking = ui.removing?.key === row.key ? ui.removing : undefined;
+	const removingHere = asking !== undefined;
 	const items = [
 		{
 			term: W.nowTerm,
@@ -323,7 +324,7 @@ export function SettingRow({
 					</ul>
 				)}
 			</details>
-			{removingHere && ui.removing !== undefined && <RemoveQuestion ask={ui.removing} ui={ui} />}
+			{asking !== undefined && <RemoveQuestion ask={asking} ui={ui} />}
 			{open ? (
 				<ChangeForm row={row} view={view} ui={ui} />
 			) : (

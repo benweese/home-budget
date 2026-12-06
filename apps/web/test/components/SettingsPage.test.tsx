@@ -401,7 +401,7 @@ test("a status that isn't connected is never stated as connected: the three stat
 
 const foldOf = (root: HTMLElement, title: string): HTMLDetailsElement => {
 	const found = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")].find((d) =>
-		d.querySelector("summary")?.textContent?.startsWith(title),
+		d.querySelector("summary")?.textContent.startsWith(title),
 	);
 	if (found === undefined) throw new Error(`no section ${title}`);
 	return found;

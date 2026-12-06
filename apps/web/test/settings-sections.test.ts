@@ -1,4 +1,10 @@
-import { SETTING_SPECS, settingsPage, settingsSnapshotOf, parseIsoDate, type SettingRowView } from "@home-budget/core";
+import {
+	SETTING_SPECS,
+	settingsPage,
+	settingsSnapshotOf,
+	parseIsoDate,
+	type SettingRowView,
+} from "@home-budget/core";
 import { describe, expect, it } from "vitest";
 import {
 	allRows,
@@ -14,7 +20,12 @@ const snapshot = settingsSnapshotOf({
 	people: [{ value: "gomez", label: "Gomez" }],
 	rows: [
 		{ key: "cushion", effectiveFrom: parseIsoDate("2026-01-01"), value: "50000", label: "Cushion" },
-		{ key: "set_aside", effectiveFrom: parseIsoDate("2026-01-01"), value: "20000", label: "Mortgage set-aside" },
+		{
+			key: "set_aside",
+			effectiveFrom: parseIsoDate("2026-01-01"),
+			value: "20000",
+			label: "Mortgage set-aside",
+		},
 	],
 });
 const view = settingsPage(snapshot);
@@ -83,7 +94,8 @@ describe("searching", () => {
 	if (cushion === undefined) throw new Error("no cushion");
 	const row = (over: Partial<SettingRowView>): SettingRowView => ({ ...cushion, ...over });
 
-	it("matches the name, what it does, the value and what the app does meanwhile, in any case", () => {		expect(rowMatches(cushion, "CUSH")).toBe(true);
+	it("matches the name, what it does, the value and what the app does meanwhile, in any case", () => {
+		expect(rowMatches(cushion, "CUSH")).toBe(true);
 		expect(rowMatches(cushion, "danger zone")).toBe(true);
 		expect(rowMatches(cushion, "$500")).toBe(true);
 		expect(rowMatches(row({ fallbackText: "Add it has no limit." }), "no limit")).toBe(true);
