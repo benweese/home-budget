@@ -9,6 +9,7 @@
 		"dev": "wrangler dev",
 		"cf-typegen": "wrangler types",
 		"dev:token": "node scripts/stub-token.mjs",
+		"discord:test": "node scripts/discord-test.mjs",
 		"typecheck": "tsc --noEmit -p . && tsc --noEmit -p scripts",
 		"config:generate": "node scripts/generate-config.mjs",
 		"backup:decrypt": "node scripts/backup-decrypt.mjs",

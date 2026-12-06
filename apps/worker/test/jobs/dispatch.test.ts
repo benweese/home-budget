@@ -14,6 +14,10 @@ import {
 	runDueJobs,
 } from "../../src/jobs/dispatch.ts";
 import type { DueJob, JobKind } from "@home-budget/core";
+import { BackupError } from "../../src/backup/crypto.ts";
+import { problemText } from "../../src/backup/errors.ts";
+import { HealthError } from "../../src/jobs/health.ts";
+import { PullError } from "../../src/pull/run.ts";
 import { call, localBindings, refused, seedApi } from "../api/helpers.ts";
 import { keepHealthFresh } from "./fresh-health.ts";
 
@@ -330,6 +334,37 @@ describe("a body that throws", () => {
 		const thrown = (): Promise<undefined> => Promise.reject("just a string with an account in it");
 		const other = await runDueJobs(db(), at("2027-01-17T13:00:00Z"), thrown);
 		expect(other.ran.find((r) => r.action === "failed")?.message).toBe("unknown error");
+		// None of those carries a `detail`: only our own plain-sentence errors do (below).
+		for (const done of [tick, oddTick, other])
+			expect(done.ran.every((r) => r.detail === undefined)).toBe(true);
+	});
+
+	test("our own plain-sentence errors (the pull's, the health check's, the backup's) also hand their sentence on, and nothing else does", async () => {
+		const sentence = "The bank wants you to sign in again.";
+		const pull = await runDueJobs(db(), at("2029-01-19T13:00:00Z"), () =>
+			Promise.reject(new PullError("needs-relogin", sentence)),
+		);
+		expect(pull.ran.find((r) => r.action === "failed")).toMatchObject({
+			message: "PullError: needs-relogin",
+			detail: sentence,
+		});
+		const health = await runDueJobs(db(), at("2029-01-20T13:00:00Z"), () =>
+			Promise.reject(
+				new HealthError([{ code: "backup-late", message: "The last backup is over 25 hours old." }]),
+			),
+		);
+		expect(health.ran.find((r) => r.action === "failed")?.detail).toBe(
+			"The last backup is over 25 hours old.",
+		);
+		const backup = await runDueJobs(db(), at("2029-01-21T13:00:00Z"), () =>
+			Promise.reject(new BackupError("key_missing")),
+		);
+		expect(backup.ran.find((r) => r.action === "failed")?.detail).toBe(problemText("key_missing"));
+		// A long sentence is cut.
+		const long = await runDueJobs(db(), at("2029-01-22T13:00:00Z"), () =>
+			Promise.reject(new PullError("x", "w".repeat(1000))),
+		);
+		expect(long.ran.find((r) => r.action === "failed")?.detail?.length).toBe(400);
 	});
 });
 
@@ -505,6 +540,7 @@ describe("a bad Setting", () => {
 		await setSetting(JOB_SETTING_KEYS.backupHour, "9", "2027-02-01");
 		const tick = await runDueJobs(db(), at("2027-02-01T15:00:00Z")); // 10:00 local
 		expect(tick.configErrors).toEqual(["job_pull_hours"]);
+		expect(tick.newConfigErrors).toEqual(["job_pull_hours"]);
 		expect(jobs(tick)).toEqual(["pull@2027-02-01T09", "job-health@2027-02-01T06", "backup@2027-02-01T09"]);
 		const [line] = await configLines();
 		expect([line?.recordId, line?.action, line?.actorKind]).toEqual([
@@ -517,9 +553,12 @@ describe("a bad Setting", () => {
 	});
 
 	test("one config error line a day per key, however many ticks", async () => {
-		await runDueJobs(db(), at("2027-02-01T15:30:00Z"));
+		const again = await runDueJobs(db(), at("2027-02-01T15:30:00Z"));
 		await runDueJobs(db(), at("2027-02-01T16:00:00Z"));
 		expect(await configLines()).toHaveLength(1);
+		// Still bad, but already recorded today: it is not new, so nothing is announced again.
+		expect(again.configErrors).toEqual(["job_pull_hours"]);
+		expect(again.newConfigErrors).toEqual([]);
 		await runDueJobs(db(), at("2027-02-02T15:00:00Z"));
 		expect((await configLines()).map((r) => r.recordId)).toEqual([
 			"config-error@job_pull_hours@2027-02-01",
