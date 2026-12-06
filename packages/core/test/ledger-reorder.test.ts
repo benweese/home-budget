@@ -254,6 +254,15 @@ describe("moving one place", () => {
 		expect(m.words).toBe("Moved Bravo up. It is now 2 of 6.");
 	});
 
+	it("moves the second line up to the top, and the one before the last down to the bottom", () => {
+		const up = moved(ledgerOrderStep(day, "a", -1));
+		expect(up.order).toEqual(["a", "refund", "b", "secret", "c", "locked"]);
+		expect(up.place).toEqual({ position: 1, total: 6 });
+		const down = moved(ledgerOrderStep(day, "c", 1));
+		expect(down.order).toEqual(["refund", "a", "b", "secret", "locked", "c"]);
+		expect(down.place).toEqual({ position: 6, total: 6 });
+	});
+
 	it("steps over another person's Private line, which keeps its place", () => {
 		const down = moved(ledgerOrderStep(day, "b", 1));
 		expect(down.order).toEqual(["refund", "a", "c", "secret", "b", "locked"]);
@@ -464,6 +473,8 @@ describe("showing places before the server has answered", () => {
 		]);
 		expect(idsOf(dayOf(placed))).toEqual(["c", "a", "refund", "b", "secret", "locked"]);
 		expect(placed.ledger).toBe(base.ledger);
+		// One fact for each line, so the place it holds is the only one there is.
+		expect(placed.entryFacts).toHaveLength(base.entryFacts.length);
 		expect(placed.entryFacts.find((f) => f.entryId === "b")).toEqual(
 			base.entryFacts.find((f) => f.entryId === "b"),
 		);

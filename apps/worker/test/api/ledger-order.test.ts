@@ -204,6 +204,31 @@ describe("reordering a day's lines", () => {
 		expect(await all(`SELECT key FROM ledger_work WHERE key = 'request:${rid}'`)).toEqual([]);
 	});
 
+	test("answers stale, and writes no place, when another save lands between the route's read and its write", async () => {
+		const day = "2026-12-18";
+		const one = await add("gomez", "Order raced one", day);
+		await add("gomez", "Order raced two", day);
+		const ids = (await dayOf("gomez", day)).order.ids;
+		expect(ids).toContain(one);
+		// The other save, standing in as a trigger: the moment this one's activity line goes in, the first line takes a place.
+		await env.DB.exec(
+			`CREATE TRIGGER raced_reorder BEFORE INSERT ON audit_log WHEN NEW.action = 'reorder' BEGIN UPDATE entries SET sort_order = 5 WHERE id = '${one}'; END`,
+		);
+		let res: Response;
+		try {
+			res = await order("gomez", day, { expected: ids, order: [...ids].reverse() });
+		} finally {
+			await env.DB.exec(`DROP TRIGGER raced_reorder`);
+		}
+		const answered = await read(res);
+		expect(answered, JSON.stringify(answered)).toMatchObject({ ok: false, kind: "stale" });
+		expect(answered.message).toMatch(/changed while you were moving a line/);
+		// None of this save's places were written (the other save's place stands), and it holds no request.
+		expect((await stored(one))?.sort_order).toBe(5);
+		for (const id of ids.filter((id) => id !== one)) expect((await stored(id))?.sort_order, id).toBeNull();
+		await env.DB.exec(`UPDATE entries SET sort_order = NULL WHERE id = '${one}'`);
+	});
+
 	test("loses a race cleanly when a line was archived between the read and the write", async () => {
 		const day = "2026-12-16";
 		const one = await add("gomez", "Order archived one", day);
