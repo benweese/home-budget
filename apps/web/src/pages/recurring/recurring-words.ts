@@ -21,7 +21,7 @@ export const RECURRING_WORDS = {
 	filterLabel: "Find an item",
 	filterHint: "Type words from the name.",
 	kindFilterLabel: "Show only",
-	noneShown: "No item matches.",
+	noneShown: "No item has those words.",
 	clearFilter: "Clear the filter",
 	add: "Add an item",
 	emptyTitle: "No recurring items yet",
