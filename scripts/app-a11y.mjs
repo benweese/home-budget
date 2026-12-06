@@ -593,6 +593,8 @@ interactions.push(
 			else {
 				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
 				if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a phone's Menu lists Reconcile");
+				// This page is short: the open list would sit over the footer's links, which is its job, not a finding.
+				await p.keyboard.press("Escape");
 			}
 		},
 	},
