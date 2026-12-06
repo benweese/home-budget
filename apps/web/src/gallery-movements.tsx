@@ -14,6 +14,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { MovementsView, type MovementsUi } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { BLANK_FORM, type MovementFormValues } from "./pages/money-movements/money-movements-controller.ts";
+import { movementsList } from "./pages/money-movements/money-movements-list.ts";
 import { MOVEMENTS_WORDS as W } from "./pages/money-movements/money-movements-words.ts";
 
 /** Made-up bank words, people and recent lines (not the demo household's: the real build must not carry it). */
@@ -66,6 +67,7 @@ const PROBLEMS: MovementsSnapshot = {
 
 const UI: MovementsUi = {
 	filter: "",
+	show: "all",
 	editing: undefined,
 	form: BLANK_FORM,
 	errors: {},
@@ -80,6 +82,11 @@ const UI: MovementsUi = {
 	tryMoneyIn: false,
 	tryResult: undefined,
 	onFilter: () => {},
+	onShow: () => {},
+	onShowProblems: () => {},
+	onClearSearch: () => {},
+	onShowAll: () => {},
+	onGoToField: () => {},
 	onAdd: () => {},
 	onEdit: () => {},
 	onField: () => {},
@@ -95,14 +102,21 @@ const UI: MovementsUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the table, `ui` what is typed and said. */
-function view(snapshot: MovementsSnapshot, ui: Partial<MovementsUi> = {}): ComponentChildren {
+/** The page in one state: `snapshot` is the table, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+function view(
+	snapshot: MovementsSnapshot,
+	ui: Partial<MovementsUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
 	const merged = { ...UI, ...ui };
+	const page = movementsPage(snapshot, merged.filter);
 	return (
 		<MovementsView
 			state="ready"
 			message=""
-			view={movementsPage(snapshot, merged.filter)}
+			view={page}
+			list={movementsList(page, merged.show, snapshot.movements.length)}
+			layout={layout}
 			ui={merged}
 			focus={FOCUS}
 			onRetry={() => {}}
@@ -116,15 +130,20 @@ function editor(
 	values: Partial<MovementFormValues>,
 	id?: string,
 	ui: Partial<MovementsUi> = {},
+	layout: "list" | "table" = "list",
 ): ComponentChildren {
 	const form = { ...BLANK_FORM, ...values };
 	const input: MovementFormInput = { ...(id === undefined ? {} : { id }), ...form };
-	return view(snapshot, {
-		editing: id === undefined ? { kind: "new" } : { kind: "edit", id },
-		form,
-		catches: movementCatches(snapshot, input),
-		...ui,
-	});
+	return view(
+		snapshot,
+		{
+			editing: id === undefined ? { kind: "new" } : { kind: "edit", id },
+			form,
+			catches: movementCatches(snapshot, input),
+			...ui,
+		},
+		layout,
+	);
 }
 
 const tryWith = (snapshot: MovementsSnapshot, text: string, moneyIn = false): Partial<MovementsUi> => ({
@@ -133,14 +152,45 @@ const tryWith = (snapshot: MovementsSnapshot, text: string, moneyIn = false): Pa
 	tryResult: movementTryLine(snapshot, { text, moneyIn }),
 });
 
+/**
+ * A state drawn in the wide layout (a table, a panel beside the list) is wider than a phone's screen, and the gallery shows it at
+ * any width: it sits in a labelled region that scrolls sideways on its own, so the page itself never does. (The real page only
+ * draws the wide layout from 56rem, so it never needs this.)
+ */
+const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren => (
+	<div class="gallery-scroll" role="region" tabIndex={0} aria-label={`${caption}, scrolls sideways`}>
+		{shown}
+	</div>
+);
+
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
-export const movementsStates = (): readonly (readonly [string, ComponentChildren])[] => [
+export const movementsStates = (): readonly (readonly [string, ComponentChildren])[] =>
+	movementsStatesRaw().map((state): readonly [string, ComponentChildren] => [
+		state[0],
+		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
+	]);
+
+const movementsStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["Money movements: the list", view(LIST)],
+	["Money movements: the list as a table (from 56rem)", view(LIST, {}, "table")],
 	["No money movements yet", view(EMPTY)],
 	["Money movements: rows that need fixing", view(PROBLEMS)],
+	["Money movements: rows that need fixing, as a table", view(PROBLEMS, {}, "table")],
+	["Money movements: Show: Needs fixing", view(PROBLEMS, { show: "fixing" })],
+	["Money movements: Show: Needs fixing, and nothing does", view(LIST, { show: "fixing" })],
+	[
+		"Money movements: Show: Needs fixing, with a search, and none of the matches does",
+		view(LIST, { filter: "trust", show: "fixing" }),
+	],
+	["No money movements yet, with the form open (no second Add button)", editor(EMPTY, {})],
 	["Money movements: a filter with some rows", view(LIST, { filter: "trust" })],
 	["Money movements: a filter that finds nothing", view(LIST, { filter: "zzzz" })],
 	["Money movements: the add form, nothing typed yet", editor(LIST, {})],
+	["Money movements: the add form beside the list (from 56rem)", editor(LIST, {}, undefined, {}, "table")],
+	[
+		"Money movements: the edit form beside the list (from 56rem), with what the row says now",
+		editor(LIST, { match: "Pocket money", moneyOut: "allowance", personId: "sam" }, "m-6", {}, "table"),
+	],
 	[
 		"Money movements: the add form, every field wrong",
 		editor(LIST, { personId: "alex" }, undefined, {
@@ -193,6 +243,7 @@ export const movementsStates = (): readonly (readonly [string, ComponentChildren
 		}),
 	],
 	["Money movements: remove asking first", view(LIST, { confirmingRemove: "m-4" })],
+	["Money movements: remove asking first, in the table", view(LIST, { confirmingRemove: "m-4" }, "table")],
 	[
 		"Money movements: after removing",
 		view(LIST, { notice: { kind: "removed", title: W.removed("from trust"), lines: [W.removedBody] } }),
@@ -228,7 +279,15 @@ export const movementsStates = (): readonly (readonly [string, ComponentChildren
 	["Money movements: try a bank line, nothing pasted", view(LIST, tryWith(LIST, ""))],
 	[
 		"Money movements: loading",
-		<MovementsView state="loading" message="" view={undefined} ui={UI} focus={FOCUS} onRetry={() => {}} />,
+		<MovementsView
+			state="loading"
+			message=""
+			view={undefined}
+			list={undefined}
+			ui={UI}
+			focus={FOCUS}
+			onRetry={() => {}}
+		/>,
 	],
 	[
 		"Money movements: an error",
@@ -236,6 +295,7 @@ export const movementsStates = (): readonly (readonly [string, ComponentChildren
 			state="error"
 			message={W.unreadable}
 			view={undefined}
+			list={undefined}
 			ui={UI}
 			focus={FOCUS}
 			onRetry={() => {}}

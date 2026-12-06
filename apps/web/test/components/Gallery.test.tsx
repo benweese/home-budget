@@ -102,7 +102,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(44);
 	expect(count("g-envelopes-page")).toBe(35);
-	expect(count("g-movements")).toBe(27);
+	expect(count("g-movements")).toBe(36);
 	expect(count("g-values")).toBe(36);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
@@ -417,9 +417,23 @@ test("the Money movements states show every kind of catch and every answer of Tr
 		"Needs fixing",
 		"No money movements yet",
 		"Only an allowance is for a person.",
+		"There is a problem",
+		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
+		"No match. No money movement has those words.",
+		"Saved now",
+		"Editing now",
+		"In: Savings in \u00b7 Out: Savings out",
+		"Out: Allowance for Sam",
+		"a money movement always beats an alias",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(5);
+	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(2);
 	expect(text).toContain("It stops matching lines.");
 	expect(text).toContain("the list may be out of date");
 });

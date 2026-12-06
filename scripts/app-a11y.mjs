@@ -1469,7 +1469,23 @@ interactions.push(
 		path: MOVEMENTS,
 		run: onMovements(
 			(p) => p.getByLabel("Find a money movement").fill("zzzz"),
-			(p) => p.getByText("No money movement has those words.").waitFor({ timeout: 5_000 }),
+			(p) => p.getByText("No match. No money movement has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: two mistakes make a summary with a link for each field",
+		path: MOVEMENTS,
+		forced: true,
+		run: onMovements(press("Add a money movement"), press("Save money movement"), (p) =>
+			p.getByRole("heading", { level: 4, name: "There is a problem" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "money movements: Show Needs fixing, with nothing that needs fixing",
+		path: MOVEMENTS,
+		run: onMovements(
+			(p) => p.getByRole("radio", { name: "Needs fixing" }).click(),
+			(p) => p.getByText("Nothing needs fixing.").waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
