@@ -56,8 +56,8 @@ jobs:
       - run: npm run docs:build
       - run: npm run docs:a11y
 
-  # The accessibility run of the app shell, in APP_A11Y_SHARD=<n>/4 pieces that run side by side (about 2 minutes
-  # each; it was one 15-minute run). Add a shard here (and to the count below) if a shard passes ~8 minutes.
+  # The accessibility run of the app shell, in APP_A11Y_SHARD=<n>/4 pieces that run side by side (about a minute and a half
+  # each of scanning, plus the install; it was one 15-minute run). Add a shard here (and to the count below) if a shard passes ~8 minutes.
   app-a11y:
     name: app a11y (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
