@@ -13,7 +13,9 @@ import "../../src/pages/aliases/aliases.css";
 import "../../src/pages/cards/cards.css";
 import "../../src/pages/settings/values.css";
 import "../../src/pages/envelopes/envelopes.css";
+import "../../src/pages/money-movements/money-movements.css";
 import "../../src/pages/account/account.css";
+import "../../src/app.css";
 import { render, type ComponentChild } from "preact";
 import { afterEach } from "vitest";
 

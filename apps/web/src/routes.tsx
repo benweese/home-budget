@@ -18,6 +18,7 @@ import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
 import { CardsPage } from "./pages/cards/CardsPage.tsx";
 import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
+import { MoneyMovementsPage } from "./pages/money-movements/MoneyMovementsPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
@@ -256,6 +257,32 @@ export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<
 }
 
 /**
+ * Money movements: needs to know the role first. The admin gets the page; anyone else gets a plain "This page is for the admin" note
+ * and the page's data is never read. It fits a phone (stacked cards), so no desktop-only wrapper.
+ */
+export function MoneyMovementsRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") {
+		return <MoneyMovementsPage role={state.value.role} source={state.value.source} />;
+	}
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Money movements</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Account: who is signed in, their role, and Log out. Everyone has it (no role check: it shows only the viewer's own
  * facts). It reads the session itself, since the name and the sign-out address come from it. A session with no name for
  * the person gets the same "Couldn't load" note with Try again as any page.
@@ -352,6 +379,13 @@ export const routes: readonly Route[] = [
 		nav: "Cards",
 		audience: "admin",
 		render: () => <CardsRoute />,
+	},
+	{
+		path: PATHS.moneyMovements,
+		title: "Money movements",
+		nav: "Money movements",
+		audience: "admin",
+		render: () => <MoneyMovementsRoute />,
 	},
 	{
 		path: PATHS.settings,

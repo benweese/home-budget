@@ -773,4 +773,5 @@ export * from "./aliases-wire.ts";
 export * from "./cards-wire.ts";
 export * from "./settings-wire.ts";
 export * from "./envelopes-wire.ts";
+export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";

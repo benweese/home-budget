@@ -4,7 +4,13 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario, CardsScenario, EnvelopesScenario, SettingsScenario } from "@home-budget/mocks";
+import type {
+	AliasesScenario,
+	CardsScenario,
+	EnvelopesScenario,
+	MovementsScenario,
+	SettingsScenario,
+} from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -53,6 +59,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
+	readonly movements?: MovementsScenario;
 }
 
 /** The states the mock Settings editor can start in (`?settings=...`). */
@@ -75,6 +83,12 @@ export const MOCK_ALIASES_STARTS = [
 
 /** The tables the mock Cards page can start with (`?cards=...`). */
 export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
+/** The tables the mock Money movements page can start with (`?movements=...`). */
+export const MOCK_MOVEMENTS_STARTS = [
+	"list",
+	"empty",
+	"problems",
+] as const satisfies readonly MovementsScenario[];
 
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
@@ -91,6 +105,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -103,5 +118,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(cards === undefined ? {} : { cards }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(movements === undefined ? {} : { movements }),
 	};
 }

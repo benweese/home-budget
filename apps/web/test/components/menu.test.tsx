@@ -50,6 +50,7 @@ test("every menu entry is a real route, once, with its own words", () => {
 		"/reconcile",
 		"/aliases",
 		"/cards",
+		"/money-movements",
 		"/settings",
 		"/account",
 	]);
@@ -81,11 +82,12 @@ test("Envelopes is in the menu for both roles, on a phone and on a wide screen",
 	expect(envelopes?.desktopOnly).toBeUndefined();
 });
 
-test("only the admin is offered Reconcile, Aliases, Cards and Settings, and Reconcile is the one page that needs a wide screen", () => {
+test("only the admin is offered Reconcile, Aliases, Cards, Money movements and Settings, and Reconcile is the one page that needs a wide screen", () => {
 	expect(routes.filter((r) => r.audience !== undefined).map((r) => [r.path, r.audience])).toEqual([
 		["/reconcile", "admin"],
 		["/aliases", "admin"],
 		["/cards", "admin"],
+		["/money-movements", "admin"],
 		["/settings", "admin"],
 	]);
 	expect(routes.filter((r) => r.desktopOnly === true).map((r) => r.path)).toEqual(["/reconcile"]);
@@ -121,12 +123,14 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
 	expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([
 		null,
 		"page",
+		null,
 		null,
 		null,
 		null,
@@ -143,6 +147,7 @@ test("desktop, admin: the menu lists Dashboard, Can I spend this?, The Lynx Ledg
 		"/reconcile?as=admin",
 		"/aliases?as=admin",
 		"/cards?as=admin",
+		"/money-movements?as=admin",
 		"/settings?as=admin",
 		"/account?as=admin",
 	]);
@@ -177,6 +182,7 @@ test("on Reconcile the menu marks Reconcile", async () => {
 		null,
 		null,
 		null,
+		null,
 	]);
 });
 
@@ -199,6 +205,8 @@ test("desktop, member: no Reconcile, Aliases, Cards or Settings in the menu, and
 	expect(root.querySelector('nav a[href^="/aliases"]')).toBeNull();
 	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Cards");
 	expect(root.querySelector('nav a[href^="/cards"]')).toBeNull();
+	expect(root.querySelector('nav[aria-label="Switch page"]')?.textContent).not.toContain("Money movements");
+	expect(root.querySelector('nav a[href^="/money-movements"]')).toBeNull();
 });
 
 test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has Settings (it fits a phone), and a direct visit still gets the card", async () => {
@@ -212,11 +220,12 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 		"Envelopes",
 		"Aliases",
 		"Cards",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
 	// One list: no second row of the same links.
-	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(8);
+	expect(root.querySelectorAll('nav[aria-label="Switch page"] a')).toHaveLength(9);
 	expect(root.querySelector(".site-nav-row")).toBeNull();
 	await page.viewport(1280, 900);
 	await expect
@@ -229,6 +238,7 @@ test("phone, admin: the one Menu leaves out Reconcile (a desktop page) but has S
 			"Reconcile",
 			"Aliases",
 			"Cards",
+			"Money movements",
 			"Settings",
 			"Account",
 		]);
@@ -245,6 +255,7 @@ test("a tablet under 56rem is a phone for this: no Reconcile in the Menu, the ca
 		"Envelopes",
 		"Aliases",
 		"Cards",
+		"Money movements",
 		"Settings",
 		"Account",
 	]);
@@ -261,7 +272,7 @@ test("menu entries are 44px tall targets with their written names", async () => 
 	await expect.element(page.getByRole("link", { name: "Reconcile" })).toBeVisible();
 });
 
-test("keyboard: Space opens the menu, Tab walks the eight links, Escape closes it and returns to the button", async () => {
+test("keyboard: Space opens the menu, Tab walks the nine links, Escape closes it and returns to the button", async () => {
 	await page.viewport(1280, 900);
 	const root = await readyShell("/spend", "?as=admin");
 	const summary = root.querySelector("summary");
@@ -270,7 +281,7 @@ test("keyboard: Space opens the menu, Tab walks the eight links, Escape closes i
 	await userEvent.keyboard(" ");
 	expect(details?.open).toBe(true);
 	const walked: (string | null | undefined)[] = [];
-	for (let i = 0; i < 8; i++) {
+	for (let i = 0; i < 9; i++) {
 		await userEvent.tab();
 		walked.push(document.activeElement?.textContent);
 	}
@@ -282,6 +293,7 @@ test("keyboard: Space opens the menu, Tab walks the eight links, Escape closes i
 		"Reconcile",
 		"Aliases",
 		"Cards",
+		"Money movements",
 		"Settings",
 	]);
 	await userEvent.keyboard("{Escape}");

@@ -28,6 +28,9 @@ import {
 	fundMoneyResultSchema,
 	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
+	movementRemoveResultSchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
 	ledgerEditAnswerSchema,
@@ -65,6 +68,9 @@ import type {
 	EnvelopeSaveResult,
 	FundMoneyBody,
 	FundMoneyResult,
+	MovementRemoveResult,
+	MovementSaveBody,
+	MovementSaveResult,
 	ReconcileActionResult,
 	SettingEditBody,
 	SettingEditResult,
@@ -76,6 +82,7 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	MovementsSnapshot,
 	AddChargeResult,
 	AliasesSnapshot,
 	CardsSnapshot,
@@ -236,6 +243,17 @@ function envelopeSaveJson(body: EnvelopeSaveBody): Record<string, unknown> {
 		end: body.end,
 		cents: body.cents,
 		private: body.private,
+	};
+}
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function movementSaveJson(body: MovementSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		match: body.match,
+		...(body.moneyIn === undefined ? {} : { moneyIn: body.moneyIn }),
+		...(body.moneyOut === undefined ? {} : { moneyOut: body.moneyOut }),
+		...(body.personId === undefined ? {} : { personId: body.personId }),
 	};
 }
 /** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
@@ -660,6 +678,27 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						note: body.note,
 					}),
 					fundMoneyResultSchema,
+				),
+			),
+		// The Money movements routes, the same way (the id is URL-encoded by hand).
+		movementsSnapshot: (): Promise<MovementsSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/money-movements/snapshot`), movementsSnapshotSchema),
+			),
+
+		saveMovement: (body: MovementSaveBody): Promise<MovementSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements`, movementSaveJson(body)),
+					movementSaveResultSchema,
+				),
+			),
+
+		removeMovement: (id: string, requestId: string): Promise<MovementRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/money-movements/${encodeURIComponent(id)}/remove`, { requestId }),
+					movementRemoveResultSchema,
 				),
 			),
 		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
