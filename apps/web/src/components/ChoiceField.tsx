@@ -44,7 +44,7 @@ export function ChoiceField({ legend, value, options, onChange }: ChoiceFieldPro
 						/>
 						<span class="hb-choice-mark" aria-hidden="true" />
 						{o.adornment}
-						{o.label}
+						<span class="hb-choice-text">{o.label}</span>
 					</label>
 				))}
 			</div>

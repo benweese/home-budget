@@ -16,7 +16,6 @@ export const ACCOUNT_WORDS = {
 	nameLabel: "Name",
 	nameHint: "Up to 40 characters. Nobody else in the household can have the same name.",
 	nameSave: "Save name",
-	nameSaveLabel: "Save your name",
 	nameSaving: "Saving…",
 	nameSaved: (name: string): string => `Saved. You are now ${name}.`,
 
@@ -25,7 +24,6 @@ export const ACCOUNT_WORDS = {
 	pictureIntro: "Pick one of the built-in pictures, or show your initials. The app doesn't take photos.",
 	pictureLegend: "Picture",
 	pictureSave: "Save picture",
-	pictureSaveLabel: "Save your picture",
 	pictureSaved: (label: string): string => `Saved. Your picture is now ${label.toLowerCase()}.`,
 
 	// Your phone
@@ -36,7 +34,6 @@ export const ACCOUNT_WORDS = {
 	phoneLabel: "New phone number",
 	phoneHint: "Digits only, 10 to 15. Spaces and dashes are fine. A new number replaces the old one.",
 	phoneSave: "Save phone",
-	phoneSaveLabel: "Save your new phone number",
 	phoneSaved: (end: string): string => `Saved. Your phone number now ends in ${end}.`,
 	phoneRemove: "Remove my phone",
 	phoneRemoveQuestion: "Remove your phone number? The app will forget it.",
@@ -51,7 +48,6 @@ export const ACCOUNT_WORDS = {
 	cardLabel: "Last four digits of a card",
 	cardHint: "Four digits, nothing else. The app never asks for the whole number.",
 	cardAdd: "Add card",
-	cardAddLabel: "Add this card",
 	cardAdded: (last4: string): string => `Added the card ending ${last4}.`,
 	cardRemove: "Remove",
 	cardRemoveLabel: (last4: string): string => `Remove card ending ${last4}`,

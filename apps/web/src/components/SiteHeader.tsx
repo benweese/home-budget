@@ -43,7 +43,11 @@ export function SiteHeader({
 			{(demo || person !== undefined || failed) && (
 				<div class="site-person">
 					{demo ? (
-						<DemoLoginBar reloadKey={person?.id} />
+						<DemoLoginBar
+							reloadKey={
+								person === undefined ? undefined : `${person.id}|${person.name}|${person.avatar ?? ""}`
+							}
+						/>
 					) : (
 						person !== undefined && <SignedIn person={person} />
 					)}

@@ -112,7 +112,7 @@ function NameSection({ ui }: { ui: AccountUi }) {
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy} label={busy ? W.nameSaving : W.nameSaveLabel}>
+					<Button submit busy={busy}>
 						{busy ? W.nameSaving : W.nameSave}
 					</Button>
 				</div>
@@ -151,7 +151,7 @@ function PictureSection({ ui, person }: { ui: AccountUi; person: AvatarPerson })
 					{ui.errors.avatar !== undefined && <Banner tone="caution" title={ui.errors.avatar} />}
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy} label={busy ? W.saving : W.pictureSaveLabel}>
+					<Button submit busy={busy}>
 						{busy ? W.saving : W.pictureSave}
 					</Button>
 				</div>
@@ -212,7 +212,7 @@ function PhoneSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy} label={busy ? W.saving : W.phoneSaveLabel}>
+					<Button submit busy={busy}>
 						{busy ? W.saving : W.phoneSave}
 					</Button>
 				</div>
@@ -305,7 +305,7 @@ function CardsSection({ ui, profile }: { ui: AccountUi; profile: AccountProfile 
 					/>
 				</div>
 				<div class="acct-actions">
-					<Button submit busy={busy} label={busy ? W.adding : W.cardAddLabel}>
+					<Button submit busy={busy}>
 						{busy ? W.adding : W.cardAdd}
 					</Button>
 				</div>
