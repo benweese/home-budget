@@ -14,11 +14,13 @@ import {
 	tryLine,
 	type AliasFormField,
 	type AliasFormInput,
+	type AliasSaveRequest,
 	type AliasesPage,
 	type AliasesSnapshot,
 	type CatchReport,
 	type TryLineResult,
 } from "@home-budget/core";
+import type { AliasApplied, AliasApplyPreview } from "@home-budget/core/wire";
 import { DataSourceError, type DataSource } from "../../data/data-source.ts";
 import { newRequestId } from "../spend/spend-controller.ts";
 import { ALIASES_WORDS as W } from "./aliases-words.ts";
@@ -45,12 +47,31 @@ export type FormErrors = Readonly<Partial<Record<AliasFormField, string>>>;
 
 /** What the last press told the admin, in words (announced as a status). `lines` are extra sentences under the title. */
 export interface Notice {
-	readonly kind: "working" | "saved" | "removed" | "refused" | "gone" | "problem";
+	readonly kind: "working" | "saved" | "partial" | "removed" | "refused" | "gone" | "problem";
 	readonly title: string;
 	readonly lines: readonly string[];
 }
 
-/** Where focus goes next. `status`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`. */
+/**
+ * "Also apply to N earlier entries?": the alias the admin is about to save (or has saved, for "Apply the rest") and what the server
+ * said saving it would change. The answer is Yes (save and apply), No (save only the alias) or Back (to the form).
+ */
+export interface Ask {
+	readonly request: AliasSaveRequest;
+	/** Words from the form that don't block saving (a money movement uses the same words), kept for the status after. */
+	readonly warnings: readonly string[];
+	readonly preview: AliasApplyPreview;
+	/** True for "Apply the rest": the alias is already saved, so there is no "No, save only the alias". */
+	readonly rest: boolean;
+}
+
+/** After a save that left entries waiting (the cap): the saved alias, so "Apply the rest" can ask again. */
+export interface RestOffer {
+	readonly request: AliasSaveRequest;
+	readonly count: number;
+}
+
+/** Where focus goes next. `status`, `ask`, `save`, `add`, `field:<field>`, `edit:<id>`, `remove:<id>`, `keep:<id>`. */
 export interface FocusTarget {
 	readonly id: string;
 	/** Counts up each time, so the page moves focus again even to the same place. */
@@ -82,6 +103,12 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	const form = signal<AliasFormValues>(BLANK_FORM);
 	const errors = signal<FormErrors>({});
 	const saving = signal(false);
+	/** The question "Also apply to N earlier entries?", while it waits for an answer. */
+	const ask = signal<Ask | undefined>(undefined);
+	/** Yes or No was pressed and the save (with or without the apply) is on its way. */
+	const applying = signal(false);
+	/** After a save that left entries waiting: "Apply the rest". */
+	const restOffer = signal<RestOffer | undefined>(undefined);
 	/** The row asking "Remove?" before it goes through. */
 	const confirmingRemove = signal<string | undefined>(undefined);
 	/** The row whose removal is on its way. */
@@ -203,7 +230,8 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	};
 
 	/** While a save or a removal is in flight the form and the rows stay as they are: the answer lands on what was sent. */
-	const inFlight = (): boolean => saving.value || removing.value !== undefined;
+	const inFlight = (): boolean =>
+		saving.value || applying.value || ask.value !== undefined || removing.value !== undefined;
 
 	const openAdd = (): void => {
 		if (snapshotOf() === undefined || inFlight()) return;
@@ -212,6 +240,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			form.value = BLANK_FORM;
 			errors.value = {};
 			notice.value = undefined;
+			restOffer.value = undefined;
 		});
 		moveFocus("field:match");
 	};
@@ -231,6 +260,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			};
 			errors.value = {};
 			notice.value = undefined;
+			restOffer.value = undefined;
 			confirmingRemove.value = undefined;
 		});
 		moveFocus("field:match");
@@ -266,10 +296,98 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		return made;
 	};
 
+	/** What the status box says once an alias is saved, with or without an apply. */
+	const savedNotice = (
+		merchant: string,
+		warnings: readonly string[],
+		applied: AliasApplied | undefined,
+		extra: string,
+	): Notice => ({
+		kind: applied !== undefined && applied.skipped > 0 ? "partial" : "saved",
+		title: W.saved(merchant),
+		lines: [...warnings, ...(applied === undefined ? [] : [applied.words]), ...(extra === "" ? [] : [extra])],
+	});
+
+	/**
+	 * The save itself, with "Yes" (`apply` is what the question said) or without it ("No", or nothing to ask). One request id per
+	 * exact press, so a retry after a lost answer writes once. The answer closes the form and the question.
+	 */
+	const commit = async (
+		request: AliasSaveRequest,
+		warnings: readonly string[],
+		apply: { readonly asOf: string; readonly count: number } | undefined,
+		extra: string,
+		rest: boolean,
+	): Promise<void> => {
+		const key = `save|${JSON.stringify(request)}|${apply === undefined ? "alone" : `${apply.asOf}|${String(apply.count)}`}`;
+		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		batch(() => {
+			errors.value = {};
+			applying.value = true;
+			notice.value = {
+				kind: "working",
+				title: apply === undefined ? W.workingSave : W.workingApply,
+				lines: [],
+			};
+		});
+		try {
+			const result = await source.saveAlias({
+				...request,
+				requestId,
+				...(apply === undefined ? {} : { apply }),
+			});
+			// The press was answered (saved, refused or gone): the next press is a new one.
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "saved") {
+				const left = result.applied?.rest ?? 0;
+				batch(() => {
+					ask.value = undefined;
+					closeForm();
+					notice.value = savedNotice(request.merchant, warnings, result.applied, extra);
+					restOffer.value = left > 0 ? { request: { ...request, id: result.id }, count: left } : undefined;
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					ask.value = undefined;
+					// The form is open for a save, so the words go on its fields; "Apply the rest" has no form.
+					errors.value = rest ? {} : result.errors;
+					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
+				});
+				moveFocus(rest ? "status" : `field:${result.first}`);
+			} else {
+				batch(() => {
+					ask.value = undefined;
+					restOffer.value = undefined;
+					closeForm();
+					notice.value = { kind: "gone", title: W.goneTitle, lines: [result.message] };
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			// The form and the question stay as they were. A lost connection keeps the request id, so a retry of the same press
+			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			applying.value = false;
+		}
+	};
+
+	/**
+	 * Save: the form is checked, then the server is asked what the alias would change on the earlier entries. Something to change
+	 * puts the question "Also apply to N earlier entries?" up and waits for the answer; nothing to change saves at once.
+	 */
 	const save = async (): Promise<void> => {
 		const snapshot = snapshotOf();
 		const mode = editing.value;
-		if (snapshot === undefined || mode === undefined || saving.value) return;
+		if (snapshot === undefined || mode === undefined || saving.value || applying.value) return;
+		if (ask.value !== undefined) return;
 		const check = aliasFormCheck(snapshot, inputOf());
 		if (!check.ok) {
 			batch(() => {
@@ -279,46 +397,105 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 			moveFocus(`field:${check.first}`);
 			return;
 		}
-		const key = `save|${JSON.stringify(check.request)}`;
-		// Only the press being retried keeps its id: a changed form is a new press, so older ids for other contents go.
-		for (const known of [...requestIds.keys()])
-			if (known.startsWith("save|") && known !== key) requestIds.delete(known);
-		const requestId = requestIdFor(key);
 		batch(() => {
 			errors.value = {};
 			saving.value = true;
-			notice.value = { kind: "working", title: W.workingSave, lines: [] };
+			restOffer.value = undefined;
+			notice.value = { kind: "working", title: W.workingCheck, lines: [] };
 		});
+		let next: (() => Promise<void>) | undefined;
 		try {
-			const result = await source.saveAlias({ ...check.request, requestId });
-			// The press was answered (saved, refused or gone): the next press is a new one.
-			requestIds.delete(key);
-			await refresh();
-			if (result.kind === "saved") {
+			const preview = await source.previewAliasApply({ ...check.request });
+			if (preview.kind === "refused") {
 				batch(() => {
-					closeForm();
-					notice.value = { kind: "saved", title: W.saved(check.request.merchant), lines: check.warnings };
-				});
-				moveFocus("status");
-			} else if (result.kind === "refused") {
-				batch(() => {
-					errors.value = result.errors;
+					errors.value = preview.errors;
 					notice.value = { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
-				moveFocus(`field:${result.first}`);
-			} else {
+				moveFocus(`field:${preview.first}`);
+			} else if (preview.kind === "gone") {
+				await refresh();
 				batch(() => {
 					closeForm();
-					notice.value = { kind: "gone", title: W.goneTitle, lines: [result.message] };
+					notice.value = { kind: "gone", title: W.goneTitle, lines: [preview.message] };
+				});
+				moveFocus("status");
+			} else if (preview.count === 0) {
+				next = () => commit(check.request, check.warnings, undefined, W.nothingEarlier, false);
+			} else {
+				batch(() => {
+					ask.value = { request: check.request, warnings: check.warnings, preview, rest: false };
+					notice.value = undefined;
+				});
+				moveFocus("ask");
+			}
+		} catch (error) {
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+		if (next !== undefined) await next();
+	};
+
+	/** "Yes": save the alias and apply it to the entries the question named. */
+	const answerYes = async (): Promise<void> => {
+		const asked = ask.value;
+		if (asked === undefined || applying.value) return;
+		await commit(
+			asked.request,
+			asked.warnings,
+			{ asOf: asked.preview.asOf, count: asked.preview.count },
+			asked.preview.capWords,
+			asked.rest,
+		);
+	};
+
+	/** "No, save only the alias": the entries stay as they are. */
+	const answerNo = async (): Promise<void> => {
+		const asked = ask.value;
+		if (asked === undefined || asked.rest || applying.value) return;
+		await commit(asked.request, asked.warnings, undefined, W.savedAlone, false);
+	};
+
+	/** Back from the question: to the form, or (for "Apply the rest") to the button that asked. */
+	const cancelAsk = (): void => {
+		const asked = ask.value;
+		if (asked === undefined || applying.value) return;
+		ask.value = undefined;
+		moveFocus(asked.rest ? "rest" : "save");
+	};
+
+	/** "Apply the rest": the saved alias is asked about again, for the entries the cap held back. */
+	const askRest = async (): Promise<void> => {
+		const offer = restOffer.value;
+		if (offer === undefined || saving.value || applying.value || ask.value !== undefined) return;
+		batch(() => {
+			saving.value = true;
+			notice.value = { kind: "working", title: W.workingCheck, lines: [] };
+		});
+		try {
+			const preview = await source.previewAliasApply({ ...offer.request, again: true });
+			if (preview.kind === "preview" && preview.count > 0) {
+				batch(() => {
+					ask.value = { request: offer.request, warnings: [], preview, rest: true };
+					notice.value = undefined;
+				});
+				moveFocus("ask");
+			} else {
+				batch(() => {
+					restOffer.value = undefined;
+					notice.value =
+						preview.kind === "preview"
+							? { kind: "saved", title: W.nothingMoreTitle, lines: [] }
+							: preview.kind === "gone"
+								? { kind: "gone", title: W.goneTitle, lines: [preview.message] }
+								: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] };
 				});
 				moveFocus("status");
 			}
 		} catch (error) {
-			// The form stays as it was, with what was typed. A lost connection keeps the request id, so a retry of the same press
-			// writes once; an answer from the server (an error status) ends the press, so the next one is new.
-			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
 			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
-			moveFocus("status");
+			moveFocus("rest");
 		} finally {
 			saving.value = false;
 		}
@@ -393,6 +570,9 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		form,
 		errors,
 		saving,
+		ask,
+		applying,
+		restOffer,
 		confirmingRemove,
 		removing,
 		notice,
@@ -413,6 +593,10 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		cancel,
 		setField,
 		save,
+		answerYes,
+		answerNo,
+		cancelAsk,
+		askRest,
 		askRemove,
 		cancelRemove,
 		remove,

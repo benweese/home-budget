@@ -33,6 +33,12 @@ export interface Bindings {
 	 * Settings. Never a var, never in a config file or a log. Missing or unusable → the SimpleFIN page refuses to save.
 	 */
 	readonly SETTINGS_KEY?: string | undefined;
+	/**
+	 * A Worker secret (`wrangler secret put DISCORD_WEBHOOK_URL`): the address of a Discord channel webhook that job notices and
+	 * crash alerts are posted to (`notify/`). Anyone who has it can post to the channel: never a var, never in a config file, a log
+	 * or an answer. Missing or not a Discord webhook address → nothing is posted, nothing else changes.
+	 */
+	readonly DISCORD_WEBHOOK_URL?: string | undefined;
 }
 
 /** The signed-in person. */

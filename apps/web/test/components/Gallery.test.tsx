@@ -98,7 +98,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(5);
-	expect(count("g-aliases")).toBe(28);
+	expect(count("g-aliases")).toBe(35);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(27);
@@ -241,6 +241,21 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 		"Paste a bank line to see what the aliases make of it.",
 		"Needs fixing",
 		"No aliases yet",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	// The question and what follows it.
+	for (const words of [
+		"Also apply to 3 earlier entries?",
+		"Also apply to 200 earlier entries?",
+		"Also apply to 60 earlier entries?",
+		"Yes, apply to 3",
+		"No, save only the alias",
+		"Back to the form",
+		"Not now",
+		"Saving and applying…",
+		"2 applied, 1 changed meanwhile and was skipped.",
+		"Apply the rest (60 more)",
 	]) {
 		expect(text, words).toContain(words);
 	}

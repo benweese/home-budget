@@ -7,6 +7,7 @@
  */
 
 import {
+	ALIAS_APPLY_CAP,
 	aliasFormCheck,
 	cardEndCheck,
 	cardRemoveCheck,
@@ -27,6 +28,8 @@ import {
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
+	aliasApplyPreviewBodySchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
@@ -55,6 +58,7 @@ import {
 	settingsSnapshotSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
+	type AliasApplyPreviewResult,
 	type AliasRemoveResult,
 	type AliasSaveResult,
 	type CardEndResult,
@@ -72,14 +76,16 @@ import { and, asc, desc, eq, isNull, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
-import { loadAliasesSnapshot } from "../aliases-data.ts";
+import { loadAliasesSnapshot, readApply, recordOfRequest } from "../aliases-data.ts";
 import {
 	aliasIdFor,
+	appliedFor,
 	fieldsOf,
 	persistAliasChange,
 	persistAliasRemove,
 	persistNewAlias,
 	replayAlias,
+	type AliasApplyWrite,
 } from "../alias-writes.ts";
 import {
 	movementFieldsOf,
@@ -559,9 +565,17 @@ export const adminRoutes = new Hono<AppEnv>()
 			body.owner ?? null,
 			body.cardPayment,
 			body.notes,
+			// An apply is part of what was asked; a save without one reads as it always did.
+			...(body.apply === undefined ? [] : [body.apply.asOf, body.apply.count]),
 		]);
+		// An apply's numbers are worked out from the audit log, so a repeat says what the first answer did.
+		const withApplied = async (saved: AliasSaveResult): Promise<AliasSaveResult> => {
+			if (saved.kind !== "saved" || body.apply === undefined) return saved;
+			const applied = await appliedFor(db, saved.id, body.requestId);
+			return applied === undefined ? saved : { ...saved, applied };
+		};
 		const first = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
-		if (first !== undefined) return c.json(first);
+		if (first !== undefined) return c.json(await withApplied(first));
 
 		const snapshot = await loadAliasesSnapshot(db, clock, viewer);
 		const current = body.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === body.id);
@@ -586,8 +600,46 @@ export const adminRoutes = new Hono<AppEnv>()
 		const write = { requestId: body.requestId, request, viewer, clock };
 		const again = async () => {
 			const raced = await replayAlias(db, body.requestId, viewer, request, aliasSaveResultSchema);
-			return raced === undefined ? undefined : c.json(raced);
+			return raced === undefined ? undefined : c.json(await withApplied(raced));
 		};
+
+		// "Yes, also apply it to the earlier entries": the entries the question was about and that are still untouched.
+		let apply: AliasApplyWrite | undefined;
+		if (body.apply !== undefined) {
+			const shownAt = Math.min(Date.parse(body.apply.asOf), clock.now.getTime());
+			if (Number.isNaN(shownAt)) throw new ApiError(400, "invalid_request", "That moment isn't a real time.");
+			const id = current?.id ?? aliasIdFor(body.requestId);
+			const reading = await readApply(db, clock, viewer, snapshot, {
+				...(current === undefined ? {} : { before: current }),
+				after: recordOfRequest(id, checked.request),
+				again: true,
+				shownAt,
+				cap: Number.MAX_SAFE_INTEGER,
+			});
+			// An entry changed since the question was asked is left alone, and said so in the answer.
+			const untouched = reading.plan.changes.flatMap((change) => {
+				const stored = reading.stored.get(change.entryId);
+				return stored === undefined || Date.parse(stored.updatedAt) > shownAt ? [] : [{ change, stored }];
+			});
+			const chosen = untouched.slice(0, body.apply.count);
+			apply = {
+				expected: body.apply.count,
+				rest: untouched.length - chosen.length,
+				entries: chosen.map(({ change, stored }) => ({
+					entryId: stored.id,
+					updatedAt: stored.updatedAt,
+					amountCents: stored.amountCents,
+					before: {
+						merchant: stored.merchant ?? null,
+						owner: stored.owner,
+						envelopeId: stored.parts.at(0)?.envelopeId ?? null,
+					},
+					...(change.merchant === undefined ? {} : { merchant: change.merchant }),
+					...(change.owner === undefined ? {} : { owner: change.owner }),
+					...(change.envelopeId === undefined ? {} : { envelopeId: change.envelopeId }),
+				})),
+			};
+		}
 
 		if (current === undefined) {
 			try {
@@ -595,9 +647,10 @@ export const adminRoutes = new Hono<AppEnv>()
 					...write,
 					fields,
 					answer: { kind: "saved", id: aliasIdFor(body.requestId) },
+					...(apply === undefined ? {} : { apply }),
 				});
 				const saved: AliasSaveResult = { kind: "saved", id };
-				return c.json(saved);
+				return c.json(await withApplied(saved));
 			} catch (error) {
 				// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
 				const raced = await again();
@@ -612,13 +665,73 @@ export const adminRoutes = new Hono<AppEnv>()
 			before: fieldsOf(current),
 			fields,
 			answer: saved,
+			...(apply === undefined ? {} : { apply }),
 		});
-		if (changed) return c.json(saved);
+		if (changed) return c.json(await withApplied(saved));
 		const raced = await again();
 		if (raced !== undefined) return raced;
 		const gone: AliasSaveResult = { kind: "gone", message: ALIAS_GONE_WORDS };
 		return c.json(gone);
 	})
+
+	// The question before a save (MR-123): how many earlier entries the alias would change, and a few in words. Admin only, 403 before
+	// the body is read. It writes nothing. The same form check as a save runs first, so a refusal reads the same.
+	.post(
+		"/aliases/apply-preview",
+		requireAdmin("aliases"),
+		smallBody,
+		validate("json", aliasApplyPreviewBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const snapshot = await loadAliasesSnapshot(db, clock, viewer);
+			const current = body.id === undefined ? undefined : snapshot.aliases.find((a) => a.id === body.id);
+			if (body.id !== undefined && current === undefined) {
+				const gone: AliasApplyPreviewResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+				return c.json(gone);
+			}
+			const checked = aliasFormCheck(snapshot, {
+				...(body.id === undefined ? {} : { id: body.id }),
+				match: body.match,
+				merchant: body.merchant,
+				envelopeId: body.envelopeId ?? "",
+				owner: body.owner ?? "",
+				cardPayment: body.cardPayment,
+				notes: body.notes,
+			});
+			if (!checked.ok) {
+				const refused: AliasApplyPreviewResult = {
+					kind: "refused",
+					errors: checked.errors,
+					first: checked.first,
+				};
+				return c.json(refused);
+			}
+			const asOf = clock.now.toISOString();
+			const { plan } = await readApply(db, clock, viewer, snapshot, {
+				...(current === undefined ? {} : { before: current }),
+				after: recordOfRequest(current?.id ?? "draft", checked.request),
+				again: body.again === true,
+				shownAt: clock.now.getTime(),
+				cap: ALIAS_APPLY_CAP,
+			});
+			const preview: AliasApplyPreviewResult = {
+				kind: "preview",
+				asOf,
+				count: plan.count,
+				total: plan.total,
+				rest: plan.rest,
+				question: plan.question,
+				sample: plan.sample,
+				sampleMore: plan.sampleMore,
+				heldWords: plan.heldWords,
+				capWords: plan.capWords,
+			};
+			return c.json(aliasApplyPreviewResultSchema.parse(preview));
+		},
+	)
 
 	// Remove a row: it is archived (it leaves the list and stops matching), never deleted. Same request-id rules as a save.
 	.post(

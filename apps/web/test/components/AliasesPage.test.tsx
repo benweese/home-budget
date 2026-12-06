@@ -12,9 +12,10 @@ import { mount } from "./render.tsx";
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
 	await page.viewport(390, 844);
-	const source = wrap(createMockDataSource({ as: "admin", ...options }));
+	const mock = createMockDataSource({ as: "admin", ...options });
+	const source = wrap(mock);
 	const root = mount(<AliasesPage role="admin" source={source} />);
-	return { root, source };
+	return { root, source, mock };
 }
 const ready = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
@@ -275,44 +276,44 @@ test("saving a good form: 'Saved <merchant>.' in the status box with focus, the 
 	const send = vi.spyOn(source, "saveAlias");
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await page.getByRole("combobox", { name: W.envelopeLabel }).selectOptions("shopping");
 	await page.getByRole("combobox", { name: W.ownerLabel }).selectOptions("gomez");
 	await page.getByRole("checkbox", { name: W.cardLabel }).click();
 	await field(W.notesLabel).fill("Monthly box");
 	await saveButton().click();
-	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
 	expect(document.activeElement).toBe(statusBox(root));
 	expect(statusBox(root).querySelector(".hb-banner--good svg[aria-hidden=true]")).not.toBeNull();
 	expect(root.querySelector("form[aria-labelledby]:not(.ali-try form)")).toBeNull();
 	expect(root.querySelector(".ali-count")?.textContent).toBe("8 aliases.");
-	expect(rowTitles(root)).toContain("Cobweb");
+	expect(rowTitles(root)).toContain("Hearse");
 	expect(send).toHaveBeenCalledTimes(1);
 	expect(send.mock.calls.at(0)?.at(0)).toMatchObject({
-		match: "Cobweb",
-		merchant: "Cobweb Subscription Box",
+		match: "Hearse",
+		merchant: "Hearse Rental",
 		envelopeId: "shopping",
 		owner: "gomez",
 		cardPayment: true,
 		notes: "Monthly box",
 	});
-	const row = rows(root).find((r) => r.querySelector("h3")?.textContent.includes("Cobweb"));
+	const row = rows(root).find((r) => r.querySelector("h3")?.textContent.includes("Hearse"));
 	expect(row?.textContent).toContain("Shopping");
 	expect(row?.textContent).toContain("Gomez");
 	expect(row?.textContent).toContain(W.cardYes);
-	expect(row?.textContent).toContain("Wins 1 of 12 recent lines.");
+	expect(row?.textContent).toContain("Catches none of the recent lines.");
 });
 
 test("Enter in a field saves, like pressing Save alias", async () => {
 	const { root } = await open();
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await userEvent.keyboard("{Enter}");
-	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
-	expect(rowTitles(root)).toContain("Cobweb");
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
+	expect(rowTitles(root)).toContain("Hearse");
 });
 
 test("saving on its way: the button says so and ignores presses, the box says 'Saving…', and it writes once", async () => {
@@ -321,8 +322,8 @@ test("saving on its way: the button says so and ignores presses, the box says 'S
 	const { root } = await open({}, (s) => ({ ...s, saveAlias: wait }));
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await saveButton().click();
 	await expect.element(page.getByRole("button", { name: W.savingLabel })).toBeVisible();
 	expect(root.querySelector(".ali-form button[aria-disabled=true]")?.textContent).toBe(W.saving);
@@ -333,7 +334,7 @@ test("saving on its way: the button says so and ignores presses, the box says 'S
 	root.querySelector<HTMLFormElement>(".ali-form")?.requestSubmit();
 	expect(wait).toHaveBeenCalledTimes(1);
 	release({ kind: "saved", id: "alias-new-1" });
-	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
 });
 
 test("a refusal from the server shows its words on each field it names, says nothing was saved, and puts focus on the first", async () => {
@@ -354,8 +355,8 @@ test("a refusal from the server shows its words on each field it names, says not
 	}));
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await saveButton().click();
 	await expect.element(page.getByText(W.refusedTitle)).toBeVisible();
 	await expect.element(page.getByText(W.refusedBody)).toBeVisible();
@@ -367,7 +368,7 @@ test("a refusal from the server shows its words on each field it names, says not
 	expect(invalid).toHaveLength(5);
 	expect(document.activeElement).toBe(page.getByRole("combobox", { name: W.envelopeLabel }).element());
 	// What was typed is still there.
-	expect(typed(W.matchLabel).value).toBe("Cobweb");
+	expect(typed(W.matchLabel).value).toBe("Hearse");
 });
 
 test("a failed save says nothing changed in the status box, keeps the form and what was typed, and a retry sends the same request id", async () => {
@@ -383,16 +384,16 @@ test("a failed save says nothing changed in the status box, keeps the form and w
 	}));
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await saveButton().click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
 	expect(statusBox(root).textContent).toContain(W.unreachable);
 	expect(statusBox(root).querySelector(".hb-banner--bad")).not.toBeNull();
 	expect(document.activeElement).toBe(statusBox(root));
-	expect(typed(W.matchLabel).value).toBe("Cobweb");
+	expect(typed(W.matchLabel).value).toBe("Hearse");
 	await saveButton().click();
-	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
 	expect(ids).toHaveLength(2);
 	expect(ids.at(0)).toBe(ids.at(1));
 });
@@ -446,6 +447,7 @@ test("Edit opens the form with the row's values and focus on the Match; saving r
 	await page.getByRole("button", { name: "Edit Graveside", exact: true }).click();
 	await field(W.merchantLabel).fill("Graveside Grocery");
 	await saveButton().click();
+	await page.getByRole("button", { name: W.noSaveAlone }).click();
 	await expect.element(page.getByText("Saved Graveside Grocery.")).toBeVisible();
 	expect(root.querySelector(".ali-count")?.textContent).toBe("7 aliases.");
 	expect(
@@ -617,8 +619,8 @@ test("when the list can't be read again after a save, the rows stay with a 'may 
 	}));
 	await ready();
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await saveButton().click();
 	await expect.element(page.getByText(W.staleTitle)).toBeVisible();
 	expect(rows(root)).toHaveLength(7);
@@ -699,15 +701,15 @@ test("try a bank line: an empty line says what to do, and two aliases that tie s
 test("try a bank line: the answer follows the table after a save, and Enter in the field presses Try it", async () => {
 	const { root } = await open();
 	await ready();
-	await tryLineBox().fill("Purchase authorized on 12/04 COBWEB SUBSCRIPTION BOX NJ");
+	await tryLineBox().fill("Purchase authorized on 12/04 HEARSE RENTAL NJ");
 	await userEvent.keyboard("{Enter}");
 	await expect.poll(() => tryResult(root)).toContain("No alias fits.");
 	await openAdd();
-	await field(W.matchLabel).fill("Cobweb");
-	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
 	await saveButton().click();
-	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
-	expect(tryResult(root)).toContain("Cobweb Subscription Box, from the alias");
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
+	expect(tryResult(root)).toContain("Hearse Rental, from the alias");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -730,6 +732,17 @@ const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
 		{},
 		async () => {
 			await page.getByRole("button", { name: "Remove ATM", exact: true }).click();
+		},
+	],
+	[
+		"the question: also apply to earlier entries",
+		{},
+		async () => {
+			await addButton().click();
+			await field(W.matchLabel).fill("Cobweb");
+			await field(W.merchantLabel).fill("Cobweb Subscription Box");
+			await saveButton().click();
+			await expect.element(page.getByRole("button", { name: W.noSaveAlone })).toBeVisible();
 		},
 	],
 ];
@@ -843,4 +856,189 @@ test("the data is not touched on the mock when the form is only looked at: openi
 	await field(W.merchantLabel).fill("Cobweb Subscription Box");
 	await page.getByRole("button", { name: W.cancel }).click();
 	expect((await source.aliasesSnapshot()).aliases).toEqual(aliasesSnapshot("list").aliases);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Also apply to earlier entries
+
+const questionGroup = (root: HTMLElement): HTMLElement => {
+	const found = root.querySelector<HTMLElement>(".ali-ask");
+	if (found === null) throw new Error("no question");
+	return found;
+};
+/** Fills the Cobweb alias (it fits three earlier entries on the mock) and presses Save: the question comes up. */
+const askCobweb = async (): Promise<void> => {
+	await openAdd();
+	await field(W.matchLabel).fill("Cobweb");
+	await field(W.merchantLabel).fill("Cobweb Subscription Box");
+	await saveButton().click();
+	await expect
+		.element(page.getByRole("heading", { level: 3, name: "Also apply to 3 earlier entries?" }))
+		.toBeVisible();
+};
+
+test("the question: it gets focus, names the count, shows a sample, and the form steps aside; nothing is saved yet", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "saveAlias");
+	await ready();
+	await askCobweb();
+	const group = questionGroup(root);
+	expect(document.activeElement).toBe(group);
+	expect(group.getAttribute("role")).toBe("group");
+	expect(group.getAttribute("aria-labelledby")).toBeTruthy();
+	expect(group.querySelectorAll(".ali-ask-list li")).toHaveLength(3);
+	expect(root.querySelector("form[aria-labelledby]:not(.ali-try form)")).toBeNull();
+	expect(send).not.toHaveBeenCalled();
+	for (const name of [W.yesApply(3), W.noSaveAlone, W.backToForm]) {
+		const button = page.getByRole("button", { name, exact: true }).element();
+		expect(button.tagName).toBe("BUTTON");
+		expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	}
+	expect(rowTitles(root)).not.toContain("Cobweb");
+});
+
+test("Back to the form returns to the form with what was typed, and focus on Save alias", async () => {
+	const { root } = await open();
+	await ready();
+	await askCobweb();
+	await page.getByRole("button", { name: W.backToForm }).click();
+	expect(root.querySelector(".ali-ask")).toBeNull();
+	expect(typed(W.matchLabel).value).toBe("Cobweb");
+	expect(document.activeElement).toBe(saveButton().element());
+});
+
+test("the keyboard answers the question: Tab reaches Yes, then No, then Back, and Enter on No saves the alias alone", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "saveAlias");
+	await ready();
+	await askCobweb();
+	await userEvent.keyboard("{Tab}");
+	expect(document.activeElement?.textContent).toBe(W.yesApply(3));
+	await userEvent.keyboard("{Tab}");
+	expect(document.activeElement?.textContent).toBe(W.noSaveAlone);
+	await userEvent.keyboard("{Tab}");
+	expect(document.activeElement?.textContent).toBe(W.backToForm);
+	await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(send.mock.calls.at(0)?.at(0)).not.toHaveProperty("apply");
+	expect(statusBox(root).textContent).toContain(W.savedAlone);
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("Yes: the box says it is saving and applying, then reports the result in the live status box with focus", async () => {
+	let release: (result: AliasSaveResult) => void = () => undefined;
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAlias: () =>
+			new Promise<AliasSaveResult>((resolve) => {
+				release = (result) => {
+					resolve(result);
+				};
+			}),
+	}));
+	await ready();
+	await askCobweb();
+	await page.getByRole("button", { name: W.yesApply(3) }).click();
+	await expect.element(page.getByText(W.workingApply)).toBeVisible();
+	expect(statusBox(root).getAttribute("role")).toBe("status");
+	expect(root.querySelector(".ali-ask button[aria-disabled=true]")).not.toBeNull();
+	release({
+		kind: "saved",
+		id: "alias-new-1",
+		applied: { applied: 3, skipped: 0, rest: 0, words: "3 applied." },
+	});
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain("3 applied.");
+	expect(statusBox(root).querySelector(".hb-banner--good")).not.toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(root.querySelector(".ali-ask")).toBeNull();
+});
+
+test("Yes on the mock applies to the earlier entries and the answer says how many", async () => {
+	const { root } = await open();
+	await ready();
+	await askCobweb();
+	await page.getByRole("button", { name: W.yesApply(3) }).click();
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain("Applied to 3 entries.");
+	expect(rowTitles(root)).toContain("Cobweb");
+});
+
+test("some entries changed meanwhile: the answer says how many were skipped, as a caution with an icon", async () => {
+	const { root, mock } = await open();
+	await ready();
+	await askCobweb();
+	mock.changeAliasEntryMeanwhile("bank-0007");
+	await page.getByRole("button", { name: W.yesApply(3) }).click();
+	await expect.element(page.getByText("Saved Cobweb Subscription Box.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain("2 applied, 1 changed meanwhile and was skipped.");
+	expect(statusBox(root).querySelector(".hb-banner--caution svg[aria-hidden=true]")).not.toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("the save fails while applying: the question stays, the box says nothing changed, and focus is on the box", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAlias: () => Promise.reject(new DataSourceError("Can't reach the server right now.")),
+	}));
+	await ready();
+	await askCobweb();
+	await page.getByRole("button", { name: W.yesApply(3) }).click();
+	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
+	expect(statusBox(root).textContent).toContain("Can't reach the server right now.");
+	expect(root.querySelector(".ali-ask")).not.toBeNull();
+	expect(document.activeElement).toBe(statusBox(root));
+});
+
+test("a cap: the answer offers Apply the rest, which asks again, and Not now puts focus back on it", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		saveAlias: (request) =>
+			s
+				.saveAlias(request)
+				.then((result) =>
+					result.kind === "saved" && request.apply !== undefined
+						? { ...result, applied: { applied: 3, skipped: 0, rest: 2, words: "3 applied, 2 more wait." } }
+						: result,
+				),
+		previewAliasApply: (request) =>
+			s
+				.previewAliasApply(request)
+				.then((result) =>
+					result.kind === "preview" && request.again === true
+						? { ...result, count: 2, question: "Also apply to 2 earlier entries?", sample: ["One more."] }
+						: result,
+				),
+	}));
+	await ready();
+	await askCobweb();
+	await page.getByRole("button", { name: W.yesApply(3) }).click();
+	await expect.element(page.getByText("3 applied, 2 more wait.")).toBeVisible();
+	const rest = page.getByRole("button", { name: W.applyTheRest(2) });
+	await expect.element(rest).toBeVisible();
+	expect(rest.element().tagName).toBe("BUTTON");
+	expect(rest.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	await rest.click();
+	await expect
+		.element(page.getByRole("heading", { level: 3, name: "Also apply to 2 earlier entries?" }))
+		.toBeVisible();
+	expect(document.activeElement).toBe(questionGroup(root));
+	// There is no "save only the alias" here: it is saved already.
+	expect(page.getByRole("button", { name: W.noSaveAlone }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.notNow }).click();
+	expect(root.querySelector(".ali-ask")).toBeNull();
+	expect(document.activeElement).toBe(page.getByRole("button", { name: W.applyTheRest(2) }).element());
+});
+
+test("an alias that changes no earlier entry saves at once, and says so", async () => {
+	const { root } = await open();
+	await ready();
+	await openAdd();
+	await field(W.matchLabel).fill("Hearse");
+	await field(W.merchantLabel).fill("Hearse Rental");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Hearse Rental.")).toBeVisible();
+	expect(statusBox(root).textContent).toContain(W.nothingEarlier);
+	expect(root.querySelector(".ali-ask")).toBeNull();
 });

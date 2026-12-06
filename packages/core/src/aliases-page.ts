@@ -115,7 +115,7 @@ const choiceLabel = (
 };
 
 /** What the table needs to be read as the matching code reads it: rows only, problem rows left out. */
-function workingRows(snapshot: AliasesSnapshot): AliasRecord[] {
+export function aliasRowsInUse(snapshot: AliasesSnapshot): AliasRecord[] {
 	const problems = problemsByRow(snapshot);
 	return snapshot.aliases.filter((_, i) => !problems.has(i));
 }
@@ -128,7 +128,7 @@ function problemsByRow(snapshot: AliasesSnapshot): Map<number, string[]> {
 
 /** How many recent lines each alias wins (by id). A line goes to the row `matchLine` picks; a tie or a movement goes to none. */
 function winCounts(snapshot: AliasesSnapshot): Map<string, number> {
-	const rows = workingRows(snapshot);
+	const rows = aliasRowsInUse(snapshot);
 	const wins = new Map<string, number>();
 	for (const line of snapshot.lines) {
 		const read = matchLine(line.text, line.amountCents, rows, snapshot.movements, snapshot.words);
@@ -305,7 +305,7 @@ function matchProblemWords(problem: NameProblem): string | undefined {
 }
 
 /** The table as it would be after saving `row` (replacing the one with the same id, else added at the end). */
-function withRow(snapshot: AliasesSnapshot, row: AliasRecord): AliasRecord[] {
+export function aliasTableWith(snapshot: AliasesSnapshot, row: AliasRecord): AliasRecord[] {
 	const rest = snapshot.aliases.filter((a) => a.id !== row.id);
 	return [...rest, row];
 }
@@ -313,7 +313,7 @@ function withRow(snapshot: AliasesSnapshot, row: AliasRecord): AliasRecord[] {
 /** The ids a new row may take: one the page never sends (the Worker makes the real id). */
 const DRAFT_ID = "draft";
 
-function draftRecord(input: AliasFormInput): AliasRecord {
+export function draftRecord(input: AliasFormInput): AliasRecord {
 	return {
 		id: input.id ?? DRAFT_ID,
 		match: input.match.trim(),
@@ -454,8 +454,8 @@ export function aliasCatches(snapshot: AliasesSnapshot, input: AliasFormInput): 
 	if (matchWords(row.match).length === 0) {
 		return { lines: [], caught: 0, wins: 0, changed: 0, summary: NOTHING_TYPED };
 	}
-	const today = workingRows(snapshot);
-	const after = withRow({ ...snapshot, aliases: today }, row);
+	const today = aliasRowsInUse(snapshot);
+	const after = aliasTableWith({ ...snapshot, aliases: today }, row);
 	const draft = after.find((a) => a.id === row.id) ?? row;
 	const out: CatchLine[] = [];
 	let caught = 0;
@@ -542,7 +542,7 @@ export function tryLine(snapshot: AliasesSnapshot, input: TryLineInput): TryLine
 	if (matchWords(text).length === 0) {
 		return { kind: "empty", text: "Paste a bank line to see what the aliases make of it." };
 	}
-	const rows = workingRows(snapshot);
+	const rows = aliasRowsInUse(snapshot);
 	// Only the sign matters, and only to the money movements.
 	const cents = input.moneyIn ? 1 : -1;
 	const read = matchLine(text, cents, rows, snapshot.movements, snapshot.words);

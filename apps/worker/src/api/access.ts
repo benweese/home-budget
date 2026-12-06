@@ -129,6 +129,7 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// The Aliases page (MR-118): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/aliases/snapshot", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases", access: "admin", action: "aliases" },
+	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
 	// The Cards page (MR-126): its data, saving a row, ending one (or clearing its last day) and removing (archiving) one. Written for real.

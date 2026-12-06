@@ -13,7 +13,7 @@ import {
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
-import { BLANK_FORM, type AliasFormValues } from "./pages/aliases/aliases-controller.ts";
+import { BLANK_FORM, type Ask, type AliasFormValues } from "./pages/aliases/aliases-controller.ts";
 import { ALIASES_WORDS as W } from "./pages/aliases/aliases-words.ts";
 
 /** Made-up bank words, choices and recent lines (not the demo household's: the real build must not carry it). */
@@ -99,6 +99,8 @@ const UI: AliasesUi = {
 	warnings: [],
 	catches: undefined,
 	saving: false,
+	ask: undefined,
+	restOffer: undefined,
 	confirmingRemove: undefined,
 	removing: undefined,
 	notice: undefined,
@@ -112,6 +114,10 @@ const UI: AliasesUi = {
 	onField: () => {},
 	onSave: () => {},
 	onCancel: () => {},
+	onYes: () => {},
+	onNo: () => {},
+	onCancelAsk: () => {},
+	onApplyRest: () => {},
 	onAskRemove: () => {},
 	onCancelRemove: () => {},
 	onRemove: () => {},
@@ -156,6 +162,42 @@ function editor(
 
 const ACORN = { match: "Acorn", merchant: "Acorn Bakery" } as const;
 
+/** The question "Also apply to N earlier entries?" for the Acorn alias, with a sample of what would change. */
+const QUESTION: Ask = {
+	request: { ...ACORN, cardPayment: false, notes: "" },
+	warnings: [],
+	rest: false,
+	preview: {
+		kind: "preview",
+		asOf: "2026-12-03T15:00:00.000Z",
+		count: 3,
+		total: 3,
+		rest: 0,
+		question: "Also apply to 3 earlier entries?",
+		sample: [
+			"Tue, Dec 1: Purchase authorized on 12/01 ACORN BAKERY NJ, -$18.00. Merchant becomes Acorn Bakery.",
+			"Mon, Nov 30: Purchase authorized on 11/30 ACORN BAKERY NJ, -$7.50. Merchant becomes Acorn Bakery. Envelope becomes Shopping (was No envelope).",
+			"Fri, Nov 27: Purchase authorized on 11/27 ACORN BAKERY NJ, -$12.25. Merchant becomes Acorn Bakery.",
+		],
+		sampleMore: "",
+		heldWords: ["1 entry is locked and stays as it is.", "1 was set by hand and stays as it is."],
+		capWords: "",
+	},
+};
+/** The same alias with more entries than one press applies. */
+const QUESTION_CAPPED: Ask = {
+	...QUESTION,
+	preview: {
+		...QUESTION.preview,
+		count: 200,
+		total: 260,
+		rest: 60,
+		question: "Also apply to 200 earlier entries?",
+		sampleMore: "And 197 more.",
+		capWords: 'This applies to the newest 200. The other 60 wait for "Apply the rest".',
+	},
+};
+
 const tryWith = (snapshot: AliasesSnapshot, text: string, moneyIn = false): Partial<AliasesUi> => ({
 	tryText: text,
 	tryMoneyIn: moneyIn,
@@ -197,6 +239,68 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 		editor(LIST, ACORN, undefined, {
 			saving: true,
 			notice: { kind: "working", title: W.workingSave, lines: [] },
+		}),
+	],
+	["The question: also apply to earlier entries", editor(LIST, ACORN, undefined, { ask: QUESTION })],
+	[
+		"The question, more entries than one press applies",
+		editor(LIST, ACORN, undefined, { ask: QUESTION_CAPPED }),
+	],
+	[
+		"The question, applying",
+		editor(LIST, ACORN, undefined, {
+			ask: QUESTION,
+			saving: true,
+			notice: { kind: "working", title: W.workingApply, lines: [] },
+		}),
+	],
+	[
+		"After applying",
+		view(LIST, {
+			notice: {
+				kind: "saved",
+				title: W.saved(ACORN.merchant),
+				lines: ["Applied to 3 entries."],
+			},
+		}),
+	],
+	[
+		"After applying, some changed meanwhile",
+		view(LIST, {
+			notice: {
+				kind: "partial",
+				title: W.saved(ACORN.merchant),
+				lines: ["2 applied, 1 changed meanwhile and was skipped."],
+			},
+		}),
+	],
+	[
+		"After applying, the rest waits",
+		view(LIST, {
+			notice: {
+				kind: "saved",
+				title: W.saved(ACORN.merchant),
+				lines: ["Applied to 200 entries. 60 more entries are still waiting."],
+			},
+			restOffer: { request: QUESTION.request, count: 60 },
+		}),
+	],
+	[
+		"The question for the rest",
+		view(LIST, {
+			ask: {
+				...QUESTION_CAPPED,
+				rest: true,
+				preview: {
+					...QUESTION_CAPPED.preview,
+					count: 60,
+					total: 60,
+					rest: 0,
+					question: "Also apply to 60 earlier entries?",
+					sampleMore: "",
+					capWords: "",
+				},
+			},
 		}),
 	],
 	["After saving", view(LIST, { notice: { kind: "saved", title: W.saved(ACORN.merchant), lines: [] } })],
