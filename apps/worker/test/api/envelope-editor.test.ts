@@ -259,6 +259,16 @@ describe("POST /api/envelope-editor: a new envelope", () => {
 		});
 	});
 
+	test("a fund can't be private: refused on the Private box, and nothing is written", async () => {
+		const before = await count("envelopes");
+		expect(await save("gomez", { kind: "fund", private: true })).toEqual({
+			kind: "refused",
+			errors: { private: "A fund can't be private. Everyone sees it." },
+			first: "private",
+		});
+		expect(await count("envelopes")).toBe(before);
+	});
+
 	test("a tag in use is refused by name when she may see the envelope, in any case and with - or _", async () => {
 		expect(await save("gomez", { tag: "Fes_ter" })).toEqual({
 			kind: "refused",

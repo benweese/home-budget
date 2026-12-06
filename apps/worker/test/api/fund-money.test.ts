@@ -210,22 +210,12 @@ describe("putting money into a fund and giving some back (MR-135)", () => {
 	});
 
 	test("another person's private fund can't take money, and its note never shows the name", async () => {
-		const made = await call("/api/envelope-editor", {
-			as: "morticia",
-			method: "POST",
-			body: {
-				requestId: requestId(),
-				name: "Secret gift fund",
-				tag: "secretgift",
-				kind: "fund",
-				start: "2026-12-01",
-				end: "2026-12-31",
-				cents: 10_000,
-				private: true,
-			},
-		});
-		const saved = envelopeSaveResultSchema.parse(await made.json());
-		if (saved.kind !== "saved") throw new Error(JSON.stringify(saved));
+		// A fund can no longer be made private (MR-132), but one saved earlier still is: it stays hidden.
+		await sql(
+			`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+			 VALUES ('secretfund', 'Secret gift fund', 'secretgift', 'fund', 'custom', '2026-12-01', '2026-12-31', 10000, 1, 0, 'morticia', '2026-12-01T12:00:00Z')`,
+		);
+		const saved = { id: "secretfund" };
 		const own = await money("morticia", saved.id, { cents: 3_000, note: "From the aunts" });
 		expect(own.kind).toBe("recorded");
 		const other = await money("gomez", saved.id, { cents: 3_000 });

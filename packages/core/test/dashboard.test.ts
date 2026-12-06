@@ -1102,6 +1102,15 @@ describe("Savings and Owed to family", () => {
 			text: "Owed to family: $13,000.00",
 			desktopOnly: true,
 		});
+		// Entries a money movement reads as family loan in / payback move it from the day after the amount was typed.
+		const moved = home({
+			...base,
+			familyLoanMoves: [
+				{ date: d("2026-12-02"), cents: -25_000 },
+				{ date: d("2026-12-09"), cents: 10_000 },
+			],
+		});
+		expect(moved.owedToFamily).toMatchObject({ cents: 1_275_000, text: "Owed to family: $12,750.00" });
 		expect(home({ ...base, familyLoanOwed: [] }).owedToFamily).toEqual({
 			status: "not set up",
 			text: "Owed to family: not set up yet",

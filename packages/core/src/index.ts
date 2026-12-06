@@ -444,6 +444,7 @@ export {
 	type VerdictIcon,
 	type VerdictTone,
 } from "./dashboard.ts";
+export { familyLoanMove, familyLoanOwed, type FamilyLoanEntry, type FamilyLoanMove } from "./family-loan.ts";
 export {
 	ARRANGE_WORDS,
 	arrangeLayout,

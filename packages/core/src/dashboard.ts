@@ -31,6 +31,7 @@ import {
 	type Forecast,
 	type SetAsideAmount,
 } from "./forecast.ts";
+import { familyLoanOwed, type FamilyLoanMove } from "./family-loan.ts";
 import { formatDay, formatMoney, formatMoment } from "./format.ts";
 import {
 	isMemberFreshness,
@@ -88,6 +89,8 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly SetAsideAmount[];
+	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
+	readonly familyLoanMoves?: readonly FamilyLoanMove[];
 	/**
 	 * Settings problems the Worker found that core can't (a tag-spellings list it couldn't read), in plain words. The
 	 * Admin's line lists them; a Member's snapshot leaves them out.
@@ -635,7 +638,7 @@ function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
 }
 
 function owedOf(snapshot: DashboardSnapshot, today: IsoDate): OwedToFamilyWidget {
-	const cents = amountInForce(snapshot.familyLoanOwed, today);
+	const cents = familyLoanOwed(snapshot.familyLoanOwed, snapshot.familyLoanMoves ?? [], today);
 	return cents === undefined
 		? { status: "not set up", text: "Owed to family: not set up yet", desktopOnly: true }
 		: { status: "ok", cents, text: `Owed to family: ${formatMoney(cents)}`, desktopOnly: true };

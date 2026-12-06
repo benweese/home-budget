@@ -548,6 +548,8 @@ export function envelopeFormCheck(facts: EnvelopeFormFacts, input: EnvelopeFormI
 
 	if (current !== undefined && input.private !== current.private && !current.mine) {
 		errors.private = `Only ${current.madeBy} can change whether this envelope is private.`;
+	} else if (input.kind === "fund" && input.private) {
+		errors.private = "A fund can't be private. Everyone sees it.";
 	}
 
 	const first = FIELD_ORDER.find((field) => Object.keys(errors).includes(field));
