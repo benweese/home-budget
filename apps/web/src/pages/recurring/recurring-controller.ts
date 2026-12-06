@@ -74,6 +74,8 @@ const messageOf = (error: unknown, fallback: string): string =>
 export function createRecurringController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
+	/** The kind the list is narrowed to ("" = every kind). */
+	const kindFilter = signal("");
 	const showEnded = signal(false);
 	const editing = signal<Editing | undefined>(undefined);
 	const form = signal<RecurringFormValues>(blankValues(parseIsoDate("2000-01-01")));
@@ -108,6 +110,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		| {
 				readonly snapshot: RecurringSnapshot;
 				readonly filter: string;
+				readonly kind: string;
 				readonly showEnded: boolean;
 				readonly page: RecurringPage;
 		  }
@@ -116,12 +119,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const snapshot = snapshotOf();
 		if (snapshot === undefined) return undefined;
 		const text = filter.value;
+		const kind = kindFilter.value;
 		const ended = showEnded.value;
-		if (pageMemo?.snapshot === snapshot && pageMemo.filter === text && pageMemo.showEnded === ended) {
+		if (
+			pageMemo?.snapshot === snapshot &&
+			pageMemo.filter === text &&
+			pageMemo.kind === kind &&
+			pageMemo.showEnded === ended
+		) {
 			return pageMemo.page;
 		}
-		const built = recurringPage(snapshot, { filter: text, showEnded: ended });
-		pageMemo = { snapshot, filter: text, showEnded: ended, page: built };
+		const built = recurringPage(snapshot, { filter: text, kind, showEnded: ended });
+		pageMemo = { snapshot, filter: text, kind, showEnded: ended, page: built };
 		return built;
 	};
 
@@ -259,6 +268,10 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 
 	const setFilter = (value: string): void => {
 		filter.value = value;
+	};
+
+	const setKindFilter = (value: string): void => {
+		kindFilter.value = value;
 	};
 
 	const setShowEnded = (value: boolean): void => {
@@ -572,6 +585,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	return {
 		load,
 		filter,
+		kindFilter,
 		showEnded,
 		editing,
 		form,
@@ -595,6 +609,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		start,
 		refresh,
 		setFilter,
+		setKindFilter,
 		setShowEnded,
 		openAdd,
 		openEdit,
