@@ -5,6 +5,7 @@ import {
 	parseIsoDate,
 	type FamilyLoanEntry,
 	type MovementRow,
+	type SetAsideAmount,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -100,7 +101,7 @@ describe("familyLoanOwed (MR-137)", () => {
 		const moves = [move("2026-12-02", -25_000)];
 		expect(familyLoanOwed([], moves, d("2026-12-05"))).toBeUndefined();
 		expect(familyLoanOwed([{ from: d("2026-12-20"), cents: 5 }], moves, d("2026-12-05"))).toBeUndefined();
-		const off = [...amounts, { from: d("2026-12-03"), cents: 0, off: true }];
+		const off: SetAsideAmount[] = [...amounts, { from: d("2026-12-03"), cents: 0, off: true }];
 		expect(familyLoanOwed(off, moves, d("2026-12-05"))).toBeUndefined();
 	});
 });
