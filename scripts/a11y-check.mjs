@@ -8,6 +8,7 @@
 // width: no sideways scroll, nothing cut off), and forced colours.
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
+import { parseShard, pickShard } from "./a11y-shard-lib.ts";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const VIEWPORTS = [
@@ -42,7 +43,16 @@ const VIEWPORTS = [
 const firstLine = (error) => (error instanceof Error ? error.message.split("\n")[0] : String(error));
 
 /** Runs every check; returns { failures, checks }. Prints ✓ / ✗ lines as it goes. */
-export async function runA11yChecks(/** @type {Site} */ site) {
+export async function runA11yChecks(/** @type {Site} */ fullSite) {
+	// A11Y_SHARD="2/3" runs every third check, so CI can run the three side by side (scripts/a11y-shard-lib.ts).
+	const shard = parseShard(process.env.A11Y_SHARD);
+	const site = {
+		...fullSite,
+		pages: pickShard(fullSite.pages, shard),
+		forcedPages: pickShard(fullSite.forcedPages, shard),
+		...(fullSite.interactions === undefined ? {} : { interactions: pickShard(fullSite.interactions, shard) }),
+	};
+	if (shard !== undefined) console.log(`Shard ${String(shard.index)} of ${String(shard.total)}`);
 	const browser = await chromium.launch();
 	let failures = 0;
 	let checks = 0;
