@@ -81,6 +81,20 @@ describe("the list, the filter and ended items", () => {
 		expect(ctrl.page()?.noneShown).toBe(true);
 	});
 
+	it("narrows to one kind, together with the words, and builds the words again when the kind changes", async () => {
+		const { ctrl } = await ready({ recurring: "kinds" });
+		const all = ctrl.page();
+		expect(names(ctrl)).toHaveLength(12);
+		ctrl.setKindFilter("subscription");
+		expect(ctrl.page()).not.toBe(all);
+		expect(names(ctrl).sort()).toEqual(["Cobweb TV", "Spider times"]);
+		ctrl.setFilter("spider");
+		expect(names(ctrl)).toEqual(["Spider times"]);
+		ctrl.setKindFilter("");
+		ctrl.setFilter("");
+		expect(names(ctrl)).toHaveLength(12);
+	});
+
 	it("an ended item is hidden until Show ended items is ticked", async () => {
 		const { ctrl } = await ready({ recurring: "history" });
 		expect(ctrl.page()?.endedCount).toBe(1);

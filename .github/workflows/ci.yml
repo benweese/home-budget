@@ -1,18 +1,28 @@
-# Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every PR and push to
-# main. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
+# Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every pull request to main
+# and on every push to main. A branch push without a pull request runs nothing (the PR runs it), and a newer push to a
+# PR cancels the run in flight. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
 # AA rules) on every page; it's required too. The "app" job is the required summary of the three "app shard" jobs,
 # which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
 # CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
-# from skips the shards (and "app" still passes). The full unsharded run and the whole /gallery page run every night on
-# main (app-a11y-nightly.yml).
+# from skips the shards (and "app" still passes). A push to main skips them too: the pull request just ran them, so
+# main runs only "ci" and "docs" on the merged result. A manual run ("Run workflow") runs everything. The full unsharded
+# run and the whole /gallery page run every night on main (app-a11y-nightly.yml).
 name: CI
 
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions: {}
+
+# A newer push to the same pull request cancels the older run. Runs on main are never cancelled by a newer
+# push (GitHub keeps only the newest one waiting, so a burst of merges can skip the middle ones).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
@@ -56,8 +66,9 @@ jobs:
       - run: npm run docs:build
       - run: npm run docs:a11y
 
-  # Which parts of the repo this run touches: the accessibility shards only run when the app could have changed (or on
-  # main, where every push runs them). A pull request that only edits docs or the landing words skips them.
+  # Which parts of the repo this run touches: the accessibility shards only run when a pull request could have changed
+  # the app (or when someone starts a run by hand). A pull request that only edits docs or the landing words skips them,
+  # and so does a push to main (the pull request already ran them).
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -76,6 +87,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
         run: |
+          if [ "$EVENT" = "push" ]; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "A push to main: the pull request ran the accessibility shards already."
+            exit 0
+          fi
           if [ "$EVENT" != "pull_request" ]; then
             echo "app=true" >> "$GITHUB_OUTPUT"
             exit 0

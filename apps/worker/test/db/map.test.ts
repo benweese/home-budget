@@ -37,6 +37,8 @@ import {
 	movementFromRow,
 	movementRow,
 	recurringFromRow,
+	kindColumns,
+	kindFromColumns,
 	recurringRow,
 	rollStateFromRow,
 	rollStateRow,
@@ -114,6 +116,35 @@ describe("schedules", () => {
 		const monthly = find(await db.select().from(t.recurring), (r) => r.unit === "month" && !r.lastDay);
 		expect(() => scheduleFromRow({ ...monthly, dayOfMonth: null })).toThrow(/no day of the month/);
 		expect(() => recurringFromRow({ ...weekly, amountCents: 0.5 })).toThrow(/whole cents/);
+	});
+});
+
+describe("kinds", () => {
+	test("Subscription and Other are stored on a kind that behaves the same, and read back as themselves", async () => {
+		const base = {
+			name: "Cobweb TV",
+			amountCents: -1_599,
+			schedule: { unit: "month", every: 1, day: 3, start: parseIsoDate("2026-01-01"), shift: "none" },
+		} as const;
+		expect(kindColumns("subscription")).toEqual({ kind: "fixed", subkind: "subscription" });
+		expect(kindColumns("other")).toEqual({ kind: "transfer", subkind: "other" });
+		expect(kindColumns("variable bill")).toEqual({ kind: "variable bill", subkind: null });
+		for (const kind of [
+			"fixed",
+			"variable bill",
+			"flex",
+			"subscription",
+			"transfer",
+			"income",
+			"other",
+		] as const) {
+			const id = `kind-${kind.replace(" ", "-")}`;
+			await db.insert(t.recurring).values(recurringRow({ ...base, id, kind }, NOW));
+			const [row] = await db.select().from(t.recurring).where(eq(t.recurring.id, id));
+			if (row === undefined) throw new Error("not stored");
+			expect(kindFromColumns(row)).toBe(kind);
+			expect(recurringFromRow(row).kind).toBe(kind);
+		}
 	});
 });
 

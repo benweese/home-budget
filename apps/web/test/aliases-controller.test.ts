@@ -85,6 +85,29 @@ describe("the list and the filter", () => {
 		expect(ctrl.page()?.noneShown).toBe(true);
 	});
 
+	it("the buttons that vanish when pressed send focus on: 'Show the ones that need fixing' to the Show choice, 'Clear the search' to Find, 'Show all' to the Show choice", async () => {
+		const { ctrl } = await ready({ aliases: "problems" });
+		ctrl.showProblems();
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 1 });
+		ctrl.setFilter("zzzz");
+		ctrl.clearSearch();
+		expect(ctrl.filter.value).toBe("");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.focusTarget.value).toEqual({ id: "find", seq: 2 });
+		ctrl.setFilter("fuel");
+		ctrl.setShow("fixing");
+		ctrl.showAll();
+		expect(ctrl.show.value).toBe("all");
+		// The search stays: only Show goes back to All.
+		expect(ctrl.filter.value).toBe("fuel");
+		expect(ctrl.focusTarget.value).toEqual({ id: "show", seq: 3 });
+		// Plain presses of the choice or the field move no focus (it is already there).
+		ctrl.setShow("fixing");
+		ctrl.setFilter("");
+		expect(ctrl.focusTarget.value.seq).toBe(3);
+	});
+
 	it("keeps the words it built while the table and filter are the same, and builds them again when either changes", async () => {
 		const { ctrl } = await ready();
 		const first = ctrl.page();
@@ -112,7 +135,8 @@ describe("the form", () => {
 		expect(ctrl.form.value).toEqual(BLANK_FORM);
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value).toBeUndefined();
-		expect(ctrl.focusTarget.value).toEqual({ id: "field:match", seq: 1 });
+		// The page decides where a new form takes focus: the first field in the page, the panel's heading beside the list.
+		expect(ctrl.focusTarget.value).toEqual({ id: "form", seq: 1 });
 	});
 
 	it("Edit fills the form from the row (a missing envelope or owner is '' and a missing card payment is false), and closes a Remove question", async () => {
@@ -129,7 +153,7 @@ describe("the form", () => {
 			notes: "The corner grocer, in person and online.",
 		});
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:match");
+		expect(ctrl.focusTarget.value.id).toBe("form");
 		ctrl.openEdit("alias-6");
 		expect(ctrl.form.value).toMatchObject({ owner: "household", cardPayment: true, envelopeId: "" });
 		ctrl.openEdit("alias-5");
@@ -293,7 +317,7 @@ describe("saving", () => {
 		expect(sent.map((b) => b.requestId)).toEqual(["request-0001", "request-0002"]);
 	});
 
-	it("a form with mistakes sends nothing, shows core's errors on their fields, clears a notice and goes to the first", async () => {
+	it("a form with two or more mistakes sends nothing, shows core's errors on their fields, clears a notice and goes to the summary; one mistake goes to its field", async () => {
 		const { ctrl, source } = await ready();
 		const send = vi.spyOn(source, "saveAlias");
 		ctrl.openAdd();
@@ -303,7 +327,11 @@ describe("saving", () => {
 		if (expected.ok) throw new Error("a blank form should have mistakes");
 		expect(ctrl.errors.value).toEqual(expected.errors);
 		expect(ctrl.notice.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:match");
+		expect(Object.keys(ctrl.errors.value).length).toBeGreaterThanOrEqual(2);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		// A link in the summary takes focus to its field.
+		ctrl.goToField("merchant");
+		expect(ctrl.focusTarget.value.id).toBe("field:merchant");
 		fill(ctrl, "Hearse", "");
 		await ctrl.save();
 		expect(ctrl.focusTarget.value.id).toBe("field:merchant");
@@ -389,7 +417,7 @@ describe("saving", () => {
 		expect(ctrl.applying.value).toBe(false);
 	});
 
-	it("a refusal puts the server's words on its fields (and the form stays), reads the table again, and goes to the field it names", async () => {
+	it("a refusal of two fields puts the server's words on them (and the form stays), reads the table again, and goes to the summary", async () => {
 		const good = createMockDataSource({ as: "admin" });
 		let reads = 0;
 		const ctrl = createAliasesController({
@@ -413,7 +441,8 @@ describe("saving", () => {
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
 		expect(ctrl.form.value.match).toBe("Hearse");
 		expect(ctrl.notice.value).toEqual({ kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] });
-		expect(ctrl.focusTarget.value.id).toBe("field:owner");
+		// Two fields refused: the summary, not the first field.
+		expect(ctrl.focusTarget.value.id).toBe("summary");
 		expect(reads).toBe(2);
 	});
 

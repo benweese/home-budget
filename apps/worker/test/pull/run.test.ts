@@ -419,6 +419,37 @@ describe("a pull that can't work", () => {
 		expect(JSON.stringify(runs)).not.toMatch(/secret1|user1|bridge\.example/);
 	});
 
+	test("a redirect is asked again once; when it stays, the run says the status and host but nothing else", async () => {
+		let calls = 0;
+		const send: Fetch = () => {
+			calls++;
+			return Promise.resolve(
+				new Response("", {
+					status: 302,
+					headers: { Location: "https://user1:secret1@moved.example.net/p?token=secret1" },
+				}),
+			);
+		};
+		let caught: unknown;
+		try {
+			await runPull(db(), "live", new Date("2026-12-06T15:00:00Z"), {
+				settingsKey: TEST_KEY,
+				send,
+				pause: () => Promise.resolve(),
+			});
+		} catch (error) {
+			caught = error;
+		}
+		expect(caught).toMatchObject({ code: "redirected" });
+		expect(calls).toBe(2);
+		const message = caught instanceof Error ? caught.message : "";
+		expect(message).toContain("HTTP 302, to moved.example.net");
+		expect(message).not.toMatch(/secret1|user1|token|bridge\.example/);
+		const runs = await db().select().from(t.reconcileRuns).where(eq(t.reconcileRuns.outcome, "error"));
+		expect(JSON.stringify(runs)).toContain("HTTP 302, to moved.example.net");
+		expect(JSON.stringify(runs)).not.toMatch(/secret1|user1|token/);
+	});
+
 	test("a bank with no checking account is a failed run", async () => {
 		const { send } = bank({ accounts: [goodAnswer.accounts[1]] });
 		await expect(

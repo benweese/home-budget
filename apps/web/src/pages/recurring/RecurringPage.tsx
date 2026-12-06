@@ -3,6 +3,7 @@ import {
 	RECURRING_DAY_CHOICES,
 	RECURRING_DIRECTION_CHOICES,
 	RECURRING_KIND_CHOICES,
+	RECURRING_KIND_FILTER_CHOICES,
 	RECURRING_PAYCHECK_CHOICES,
 	RECURRING_SHIFT_CHOICES,
 	RECURRING_UNIT_CHOICES,
@@ -40,6 +41,8 @@ import { RECURRING_WORDS as W, sentence } from "./recurring-words.ts";
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface RecurringUi {
 	readonly filter: string;
+	/** The kind the list is narrowed to; empty = every kind. */
+	readonly kind: string;
 	readonly showEnded: boolean;
 	/** The add / change form is open for this, or none. */
 	readonly editing: Editing | undefined;
@@ -69,6 +72,7 @@ export interface RecurringUi {
 	/** The list couldn't be read again after a write: what shows may be out of date. */
 	readonly stale: boolean;
 	readonly onFilter: (value: string) => void;
+	readonly onKind: (value: string) => void;
 	readonly onShowEnded: (value: boolean) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
@@ -513,6 +517,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					</span>
 				)}
 			</p>
+			{view.subscriptionText !== "" && <p class="rci-subscriptions">{view.subscriptionText}</p>}
 			{view.notes.length > 0 && (
 				<Banner tone="info" title={W.tableNotes}>
 					{view.notes.map((note) => (
@@ -528,6 +533,12 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 					onInput={ui.onFilter}
 					inputMode="search"
 					autoComplete="off"
+				/>
+				<SelectField
+					label={W.kindFilterLabel}
+					value={ui.kind}
+					options={RECURRING_KIND_FILTER_CHOICES}
+					onChange={ui.onKind}
 				/>
 				<div class="rci-add" data-rci-focus="add">
 					<Button onPress={ui.onAdd}>{W.add}</Button>
@@ -564,6 +575,7 @@ function ListCard({ view, ui }: { view: RecurringPageView; ui: RecurringUi }) {
 						variant="secondary"
 						onPress={() => {
 							ui.onFilter("");
+							ui.onKind("");
 						}}
 					>
 						{W.clearFilter}
@@ -633,6 +645,7 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 			focus={ctrl.focusTarget.value}
 			ui={{
 				filter: ctrl.filter.value,
+				kind: ctrl.kindFilter.value,
 				showEnded: ctrl.showEnded.value,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
@@ -651,6 +664,7 @@ export function RecurringBody({ ctrl }: { ctrl: RecurringController }) {
 				notice: ctrl.notice.value,
 				stale: ctrl.staleList.value,
 				onFilter: ctrl.setFilter,
+				onKind: ctrl.setKindFilter,
 				onShowEnded: ctrl.setShowEnded,
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,

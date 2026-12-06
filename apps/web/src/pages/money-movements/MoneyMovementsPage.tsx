@@ -1,8 +1,10 @@
+import type { ComponentChild } from "preact";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
 	ALLOWANCE,
 	type MovementCatchOutcome,
 	type MovementCatchReport,
+	type MovementFormField,
 	type MovementRowView,
 	type MovementTryResult,
 	type MovementsPage as MovementsPageView,
@@ -11,10 +13,17 @@ import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
+import { Chip } from "../../components/Chip.tsx";
+import { CompactRow, DataList, type ListColumn } from "../../components/DataList.tsx";
+import { ErrorSummary } from "../../components/ErrorSummary.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
+import { ListSplit, useWideList } from "../../components/ListSplit.tsx";
+import { EmptyState, ListCounts, NoMatch } from "../../components/ListStates.tsx";
+import { ListToolbar } from "../../components/ListToolbar.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
 import { SelectField } from "../../components/SelectField.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
+import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
 import { PATHS } from "../../paths.ts";
@@ -26,12 +35,16 @@ import {
 	type MovementFormValues,
 	type MovementsController,
 	type Notice,
+	type Show,
 } from "./money-movements-controller.ts";
+import { movementFacts, outSideOf, type MovementsList } from "./money-movements-list.ts";
 import { MOVEMENTS_WORDS as W, sentence } from "./money-movements-words.ts";
 
 /** Everything the page needs besides the list: what is typed, what is on its way, what to say, and what a press does. */
 export interface MovementsUi {
 	readonly filter: string;
+	/** The "Show" choice: all rows, or only the ones that need fixing. */
+	readonly show: Show;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
 	readonly form: MovementFormValues;
@@ -52,6 +65,15 @@ export interface MovementsUi {
 	readonly tryMoneyIn: boolean;
 	readonly tryResult: MovementTryResult | undefined;
 	readonly onFilter: (value: string) => void;
+	readonly onShow: (value: Show) => void;
+	/** "Show the ones that need fixing": narrows the list; focus goes to the Show choice. */
+	readonly onShowProblems: () => void;
+	/** "Clear the search": every row again; focus goes to the Find field. */
+	readonly onClearSearch: () => void;
+	/** "Show all": every row (the search stays); focus goes to the Show choice. */
+	readonly onShowAll: () => void;
+	/** A link in the error summary: focus goes to that field. */
+	readonly onGoToField: (field: MovementFormField) => void;
 	readonly onAdd: () => void;
 	readonly onEdit: (id: string) => void;
 	readonly onField: <K extends keyof MovementFormValues>(field: K, value: MovementFormValues[K]) => void;
@@ -88,61 +110,40 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 	);
 }
 
-function RowFacts({ row }: { row: MovementRowView }) {
+/** The focus targets that are themselves the element to focus (the others are a wrapper around the control). */
+const OWN_FOCUS: ReadonlySet<string> = new Set(["status", "summary", "form-heading", "list-heading"]);
+
+/** The row's status in words: which row the form is open on, and Needs fixing. Empty for a plain row. */
+function chipsOf(row: MovementRowView, ui: MovementsUi): ComponentChild[] {
+	const open = ui.editing?.kind === "edit" && ui.editing.id === row.id;
+	return [
+		...(open ? [<Chip key="editing">{W.editingNow}</Chip>] : []),
+		...(row.problems.length > 0
+			? [
+					<Chip key="fix" tone="caution" icon="alert">
+						{W.needsFixing}
+					</Chip>,
+				]
+			: []),
+	];
+}
+
+/** Why a row needs fixing, one sentence each (under its chips; nothing for a row that is fine). */
+function RowProblems({ row }: { row: MovementRowView }) {
+	if (row.problems.length === 0) return null;
 	return (
-		<dl class="mov-facts">
-			<div>
-				<dt>{W.moneyInTerm}</dt>
-				<dd>{row.moneyInLabel}</dd>
-			</div>
-			<div>
-				<dt>{W.moneyOutTerm}</dt>
-				<dd>{row.moneyOutLabel}</dd>
-			</div>
-			{row.personLabel !== "" && (
-				<div>
-					<dt>{W.personTerm}</dt>
-					<dd>{row.personLabel}</dd>
-				</div>
-			)}
-			<div>
-				<dt>{W.recentTerm}</dt>
-				<dd>{row.catchesText}</dd>
-			</div>
-		</dl>
+		<ul class="mov-problems">
+			{row.problems.map((problem) => (
+				<li key={problem}>{sentence(problem)}</li>
+			))}
+		</ul>
 	);
 }
 
-function RowActions({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
-	if (ui.confirmingRemove === row.id) {
-		return (
-			<div class="mov-confirm" role="group" aria-label={W.removeGroup(row.match)}>
-				<p>{W.removeQuestion(row.match)}</p>
-				<div class="mov-actions">
-					<Button
-						onPress={() => {
-							ui.onRemove(row.id);
-						}}
-						variant="primary"
-					>
-						{W.yesRemove}
-					</Button>
-					<span data-mov-focus={`keep:${row.id}`}>
-						<Button
-							onPress={() => {
-								ui.onCancelRemove(row.id);
-							}}
-							variant="secondary"
-						>
-							{W.noKeep}
-						</Button>
-					</span>
-				</div>
-			</div>
-		);
-	}
+/** Edit and Remove, each named for its row. A second press of Remove is harmless (it asks again). */
+function RowButtons({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
 	return (
-		<div class="mov-actions">
+		<>
 			<span data-mov-focus={`edit:${row.id}`}>
 				<Button
 					onPress={() => {
@@ -166,32 +167,90 @@ function RowActions({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
 					{W.remove}
 				</Button>
 			</span>
+		</>
+	);
+}
+
+/** The two-step Remove question, under the row. Focus lands on the safe answer. */
+function RemoveQuestion({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
+	return (
+		<div class="mov-confirm" role="group" aria-label={W.removeGroup(row.match)}>
+			<p>{W.removeQuestion(row.match)}</p>
+			<div class="mov-actions">
+				<Button
+					onPress={() => {
+						ui.onRemove(row.id);
+					}}
+					variant="primary"
+				>
+					{W.yesRemove}
+				</Button>
+				<span data-mov-focus={`keep:${row.id}`}>
+					<Button
+						onPress={() => {
+							ui.onCancelRemove(row.id);
+						}}
+						variant="secondary"
+					>
+						{W.noKeep}
+					</Button>
+				</span>
+			</div>
 		</div>
 	);
 }
 
-function Row({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
-	return (
-		<li class="mov-row">
-			<h3 class="mov-row-title">
-				<span class="mov-term">{W.matchTerm}:</span> {row.match}
-			</h3>
-			<RowFacts row={row} />
-			{row.problems.length > 0 && (
-				<div class="mov-problems">
-					<p class="mov-problems-title">
-						<Icon name="alert" />
-						{W.needsFixing}
-					</p>
-					<ul>
-						{row.problems.map((problem) => (
-							<li key={problem}>{sentence(problem)}</li>
-						))}
-					</ul>
+/** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the buttons. */
+function columnsFor(ui: MovementsUi): readonly ListColumn<MovementRowView>[] {
+	return [
+		{
+			id: "match",
+			header: W.matchTerm,
+			rowHeader: true,
+			cell: (row) => <span class="mov-match">{row.match}</span>,
+		},
+		{ id: "in", header: W.moneyInTerm, cell: (row) => row.moneyInLabel },
+		{ id: "out", header: W.moneyOutTerm, cell: (row) => outSideOf(row) },
+		{
+			id: "status",
+			header: W.statusTerm,
+			cell: (row) => {
+				const chips = chipsOf(row, ui);
+				return (
+					<>
+						<span class="mov-recent">{row.catchesText}</span>
+						{chips.length > 0 && <span class="mov-chips">{chips}</span>}
+						<RowProblems row={row} />
+					</>
+				);
+			},
+		},
+		{
+			id: "actions",
+			header: W.actionsHeader,
+			headerHidden: true,
+			cell: (row) => (
+				<div class="hb-cell-actions">
+					<RowButtons row={row} ui={ui} />
 				</div>
-			)}
-			<RowActions row={row} ui={ui} />
-		</li>
+			),
+		},
+	];
+}
+
+/** One compact row (below 56rem): the Match, then "In: <side> \u00b7 Out: <side>", chips, and how many recent lines it decides. */
+function compactRow(row: MovementRowView, ui: MovementsUi) {
+	const chips = chipsOf(row, ui);
+	return (
+		<CompactRow
+			title={row.match}
+			facts={movementFacts(row)}
+			{...(chips.length > 0 ? { chips } : {})}
+			actions={<RowButtons row={row} ui={ui} />}
+		>
+			<p class="mov-muted">{row.catchesText}</p>
+			<RowProblems row={row} />
+		</CompactRow>
 	);
 }
 
@@ -237,10 +296,39 @@ export function CatchesPanel({ report }: { report: MovementCatchReport }) {
 	);
 }
 
+/** The order a form's fields are in, so the error summary lists them the way they are drawn. */
+const ERROR_ORDER: readonly MovementFormField[] = ["match", "moneyIn", "moneyOut", "person"];
+
+/** What the row says now (before any typing), as a summary list under a fold: the form below it is the change. */
+function SavedNow({ row }: { row: MovementRowView }) {
+	return (
+		<details class="mov-saved">
+			<summary>{W.savedNow}</summary>
+			<SummaryList
+				items={[
+					{ term: W.matchTerm, value: row.match },
+					{ term: W.moneyInTerm, value: row.moneyInLabel },
+					{ term: W.moneyOutTerm, value: row.moneyOutLabel },
+					...(row.personLabel === "" ? [] : [{ term: W.personTerm, value: row.personLabel }]),
+					{ term: W.recentTerm, value: row.catchesText },
+				]}
+			/>
+		</details>
+	);
+}
+
 function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
+	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
+	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const base = useId();
+	const idOf = (field: MovementFormField): string => `${base}-${field}`;
+	const mistakes = ERROR_ORDER.flatMap((field) => {
+		const message = ui.errors[field];
+		return message === undefined ? [] : [{ key: field, fieldId: idOf(field), message }];
+	});
 	// The person is asked for only with an allowance; a row that already names one without it still shows the field, to fix it.
 	const showPerson = ui.form.moneyOut === ALLOWANCE || ui.form.personId !== "";
 	return (
@@ -254,9 +342,21 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 					ui.onSave();
 				}}
 			>
-				<h3 id={titleId}>{adding ? W.formAddHeading : W.formEditHeading}</h3>
+				<h3 id={titleId} tabIndex={-1} data-mov-focus="form-heading">
+					{adding ? W.formAddHeading : W.formEditHeading}
+				</h3>
+				{saved !== undefined && <SavedNow row={saved} />}
+				<ErrorSummary
+					items={mistakes}
+					onPick={(key) => {
+						const field = ERROR_ORDER.find((name) => name === key);
+						if (field !== undefined) ui.onGoToField(field);
+					}}
+					focusAttrs={{ "data-mov-focus": "summary" }}
+				/>
 				<div data-mov-focus="field:match">
 					<TextField
+						id={idOf("match")}
 						label={W.matchLabel}
 						hint={W.matchHint}
 						value={ui.form.match}
@@ -269,6 +369,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 				</div>
 				<div data-mov-focus="field:moneyIn">
 					<SelectField
+						id={idOf("moneyIn")}
 						label={W.moneyInLabel}
 						hint={W.kindHint}
 						value={ui.form.moneyIn}
@@ -281,6 +382,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 				</div>
 				<div data-mov-focus="field:moneyOut">
 					<SelectField
+						id={idOf("moneyOut")}
 						label={W.moneyOutLabel}
 						hint={W.kindHint}
 						value={ui.form.moneyOut}
@@ -294,6 +396,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 				{showPerson && (
 					<div data-mov-focus="field:person">
 						<SelectField
+							id={idOf("person")}
 							label={W.personLabel}
 							hint={W.personHint}
 							value={ui.form.personId}
@@ -363,70 +466,107 @@ export function TryCard({ ui }: { ui: MovementsUi }) {
 					</p>
 				)}
 			</div>
+			<p class="mov-muted">{W.howRead}</p>
 		</section>
 	);
 }
 
-function ListCard({ view, ui }: { view: MovementsPageView; ui: MovementsUi }) {
+/** What sits in the page under the toolbar while the form is open (below 56rem), or beside the list (from it). */
+function editorOf({ view, ui }: { view: MovementsPageView; ui: MovementsUi }) {
+	// Keyed on the row, so changing from one row's form to another's (or to a new one) starts a fresh form: the "Saved now" fold is shut again.
+	if (ui.editing === undefined) return undefined;
+	return <MovementForm key={ui.editing.kind === "edit" ? ui.editing.id : "new"} view={view} ui={ui} />;
+}
+
+function ListCard({
+	view,
+	list,
+	ui,
+	inPage,
+	table,
+}: {
+	view: MovementsPageView;
+	list: MovementsList;
+	ui: MovementsUi;
+	/** The form is drawn here, in the page, rather than beside the list. */
+	inPage: boolean;
+	table: boolean;
+}) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	return (
 		<section class="card mov-list-card" aria-labelledby={labelledBy}>
-			<h2 id={titleId}>{W.listHeading}</h2>
-			<p class="mov-count" aria-live="polite">
-				<span>{view.countText}</span>
-				{view.problemText !== "" && (
-					<span class="mov-problem-count">
-						<Icon name="alert" />
-						{view.problemText}
-					</span>
-				)}
-			</p>
-			<div class="mov-toolbar">
-				<TextField
-					label={W.filterLabel}
-					hint={W.filterHint}
-					value={ui.filter}
-					onInput={ui.onFilter}
-					inputMode="search"
-					autoComplete="off"
+			<h2 id={titleId} tabIndex={-1} data-mov-focus="list-heading">
+				{W.listHeading}
+			</h2>
+			<ListCounts
+				countText={list.countText}
+				problemText={view.problemText}
+				{...(ui.show === "all" && view.problemText !== ""
+					? { problems: { label: W.showProblems, onPress: ui.onShowProblems } }
+					: {})}
+			/>
+			{list.kind !== "empty" && (
+				<ListToolbar
+					findLabel={W.filterLabel}
+					find={ui.filter}
+					onFind={ui.onFilter}
+					show={{
+						legend: W.showLegend,
+						options: [
+							{ value: "all", label: W.showAll },
+							{ value: "fixing", label: W.showFixing },
+						],
+						value: ui.show,
+						onChange: ui.onShow,
+					}}
+					addLabel={W.add}
+					onAdd={ui.onAdd}
+					attrs={{
+						find: { "data-mov-focus": "find" },
+						show: { "data-mov-focus": "show" },
+						add: { "data-mov-focus": "add" },
+					}}
 				/>
-				<div class="mov-add" data-mov-focus="add">
-					<Button onPress={ui.onAdd}>{W.add}</Button>
-				</div>
-			</div>
+			)}
 			{ui.stale && (
 				<Banner tone="caution" title={W.staleTitle}>
 					<p>{W.staleBody}</p>
 					<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 				</Banner>
 			)}
-			{ui.editing !== undefined && <MovementForm view={view} ui={ui} />}
-			{view.empty && (
-				<div class="mov-empty">
-					<h3>{W.emptyTitle}</h3>
-					<p>{W.emptyBody}</p>
-				</div>
+			{inPage && editorOf({ view, ui })}
+			{list.kind === "empty" && (
+				<EmptyState
+					title={W.emptyTitle}
+					// With the form open, the empty state's Add would only start it over.
+					{...(ui.editing !== undefined
+						? {}
+						: { add: { label: W.add, onPress: ui.onAdd, attrs: { "data-mov-focus": "add" } } })}
+				>
+					{W.emptyBody}
+				</EmptyState>
 			)}
-			{view.noneShown && (
-				<div class="mov-empty">
-					<p>{W.noneShown}</p>
-					<Button
-						variant="secondary"
-						onPress={() => {
-							ui.onFilter("");
-						}}
-					>
-						{W.clearFilter}
-					</Button>
-				</div>
+			{list.kind === "no-match" && (
+				<NoMatch text={W.noneShown} clearLabel={W.clearFilter} onClear={ui.onClearSearch} />
 			)}
-			{view.rows.length > 0 && (
-				<ul class="mov-list">
-					{view.rows.map((row) => (
-						<Row key={row.id} row={row} ui={ui} />
-					))}
-				</ul>
+			{list.kind === "none-fixing" && (
+				<NoMatch
+					text={list.searching ? W.noneFixingMatching : W.noneFixing}
+					clearLabel={list.searching ? W.showAllMatching : W.showAllButton}
+					onClear={ui.onShowAll}
+				/>
+			)}
+			{list.rows.length > 0 && (
+				<DataList
+					rows={list.rows}
+					rowKey={(row) => row.id}
+					caption={W.listCaption}
+					columns={columnsFor(ui)}
+					compact={(row) => compactRow(row, ui)}
+					layout={table ? "table" : "list"}
+					extra={(row) => (ui.confirmingRemove === row.id ? <RemoveQuestion row={row} ui={ui} /> : undefined)}
+				/>
 			)}
 		</section>
 	);
@@ -438,38 +578,79 @@ export interface MovementsViewProps {
 	readonly message: string;
 	/** The list in words; none until it has loaded. */
 	readonly view: MovementsPageView | undefined;
+	/** The rows to draw (core's page narrowed by "Show") and how the list reads; none until it has loaded. */
+	readonly list: MovementsList | undefined;
+	/** Only for `/gallery` and tests: draw the table or the compact list at any width. The page reads the width. */
+	readonly layout?: "table" | "list";
 	readonly ui: MovementsUi;
 	readonly focus: FocusTarget;
 	readonly onRetry: () => void;
 }
 
 /** The page below its heading, from plain props (so `/gallery` and the tests can show every state). */
-export function MovementsView({ state, message, view, ui, focus, onRetry }: MovementsViewProps) {
+export function MovementsView({
+	state,
+	message,
+	view,
+	list,
+	layout,
+	ui,
+	focus,
+	onRetry,
+}: MovementsViewProps) {
 	const root = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		if (focus.seq === 0 || root.current === null) return;
-		const target = Array.from(root.current.querySelectorAll<HTMLElement>("[data-mov-focus]")).find(
-			(el) => el.dataset["movFocus"] === focus.id,
+	const wideScreen = useWideList();
+	const table = layout === undefined ? wideScreen : layout === "table";
+	/** Focus on the element marked `name`, if it is on the page: itself for the ones that take focus themselves, otherwise the control inside it. */
+	const focusOn = (name: string): boolean => {
+		const target = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-mov-focus]") ?? []).find(
+			(el) => el.dataset["movFocus"] === name,
 		);
-		// The status box takes focus itself; a wrapper hands it to the field or button inside.
-		(focus.id === "status"
-			? target
-			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
-		)?.focus();
+		if (target === undefined) return false;
+		// The status box, the summary and the headings take focus themselves; a wrapper hands it to the field or button inside
+		// (for "Show", the choice that is checked).
+		const inner =
+			name === "show"
+				? target.querySelector<HTMLElement>("input:checked")
+				: OWN_FOCUS.has(name)
+					? target
+					: target.querySelector<HTMLElement>("input, select, button");
+		(inner ?? target).focus();
+		return true;
+	};
+	/** Where the open form's focus goes: its heading beside the list, its first field in the page. */
+	const editorTarget = (): string | undefined =>
+		ui.editing === undefined ? undefined : table ? "form-heading" : "field:match";
+	useLayoutEffect(() => {
+		if (focus.seq === 0) return;
+		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
+		// A row's own button can be gone (Find or Show has hidden the row while its form was open): the Find field, then the list's heading.
+		const fallbacks = /^(edit|remove|keep):/.test(id) ? ["find", "list-heading"] : [];
+		[id, ...fallbacks].some(focusOn);
 	}, [focus.id, focus.seq]);
+	// The form moves when the width crosses 56rem (panel and page are two places in the DOM): if focus was inside it, it fell to the
+	// page, so it goes back to the form.
+	const wasTable = useRef(table);
+	useLayoutEffect(() => {
+		if (wasTable.current === table) return;
+		wasTable.current = table;
+		const active = document.activeElement;
+		const target = editorTarget();
+		if (target !== undefined && (active === null || active === document.body)) focusOn(target);
+	}, [table]);
 	return (
 		<div class="mov-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
-			{state === "ready" && view !== undefined && (
+			{state === "ready" && view !== undefined && list !== undefined && (
 				<>
-					<p class="mov-intro">
-						{W.intro} {W.winsNote}
-					</p>
+					<p class="mov-intro">{W.intro}</p>
 					<div tabIndex={-1} role="status" class="mov-notice-box" data-mov-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
-					<ListCard view={view} ui={ui} />
 					<TryCard ui={ui} />
+					<ListSplit panel={table ? editorOf({ view, ui }) : undefined}>
+						<ListCard view={view} list={list} ui={ui} inPage={!table} table={table} />
+					</ListSplit>
 				</>
 			)}
 		</div>
@@ -484,9 +665,11 @@ export function MovementsBody({ ctrl }: { ctrl: MovementsController }) {
 			state={state.kind}
 			message={state.kind === "error" ? state.message : ""}
 			view={ctrl.page()}
+			list={ctrl.list()}
 			focus={ctrl.focusTarget.value}
 			ui={{
 				filter: ctrl.filter.value,
+				show: ctrl.show.value,
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
@@ -501,6 +684,11 @@ export function MovementsBody({ ctrl }: { ctrl: MovementsController }) {
 				tryMoneyIn: ctrl.tryMoneyIn.value,
 				tryResult: ctrl.tryResult(),
 				onFilter: ctrl.setFilter,
+				onShow: ctrl.setShow,
+				onShowProblems: ctrl.showProblems,
+				onClearSearch: ctrl.clearSearch,
+				onShowAll: ctrl.showAll,
+				onGoToField: ctrl.goToField,
 				onAdd: ctrl.openAdd,
 				onEdit: ctrl.openEdit,
 				onField: ctrl.setField,

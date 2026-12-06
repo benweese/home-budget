@@ -422,6 +422,8 @@ function EnvelopeForm({ ui, form }: { ui: EnvelopesUi; form: EnvelopeFormInput }
 			<div data-env-focus="field:private">
 				{current !== undefined && !current.mine ? (
 					<p class="env-muted">{W.privateLockedHint(current.madeBy)}</p>
+				) : form.kind === "fund" && !form.private ? (
+					<p class="env-muted">{W.fundSharedNote}</p>
 				) : (
 					<CheckboxField
 						label={W.privateLabel}

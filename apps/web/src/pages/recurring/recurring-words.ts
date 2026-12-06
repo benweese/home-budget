@@ -20,6 +20,7 @@ export const RECURRING_WORDS = {
 	listHeading: "The list",
 	filterLabel: "Find an item",
 	filterHint: "Type words from the name.",
+	kindFilterLabel: "Show only",
 	noneShown: "No item has those words.",
 	clearFilter: "Clear the filter",
 	add: "Add an item",

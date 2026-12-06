@@ -90,8 +90,12 @@
 }
 @media (min-width: 40rem) {
 	.rci-toolbar {
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto auto;
 	}
+}
+.rci-subscriptions {
+	margin: 0;
+	font-weight: 600;
 }
 
 /* The list: stacked cards at every width, so a phone never needs sideways scrolling. */

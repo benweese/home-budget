@@ -73,13 +73,21 @@ describe("the chart's marks under the shading", () => {
 
 describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
 	const wide = css.slice(css.indexOf("@media (min-width: 56rem)"), css.indexOf("/* The verdict sits"));
-	const fullRow = (id: string): boolean =>
-		(rule(wide, `.dash-w--${id}`)?.body ?? "").includes("grid-column: 1 / -1");
 
-	it("each big card takes a full row from 56rem; Savings and Owed to family share one", () => {
-		for (const id of ["verdict", "job-health", "tiles", "chart", "envelopes", "add-charge"])
-			expect(fullRow(id), id).toBe(true);
-		for (const id of ["savings", "owed-to-family"]) expect(fullRow(id), id).toBe(false);
+	it("from 56rem the grid is three columns, and a card takes the number of columns its class says", () => {
+		expect(body(wide, ".dash-grid-widgets")).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+		for (const span of [1, 2, 3]) {
+			expect(body(wide, `.dash-span-${String(span)}`), String(span)).toContain(
+				`grid-column: span ${String(span)}`,
+			);
+		}
+		// Below 56rem there is one column and no span rule outside the media query.
+		expect(rule(css.slice(0, css.indexOf("@media (min-width: 56rem)")), ".dash-span-3")).toBeUndefined();
+		expect(body(css, ".dash-grid-widgets")).toContain("grid-template-columns: minmax(0, 1fr)");
+	});
+
+	it("a card is a size container, so what it holds follows its own width", () => {
+		expect(body(css, ".dash-w")).toContain("container-type: inline-size");
 	});
 
 	it("the needs-a-note line has no box of its own: the bank-status card holds it", () => {
@@ -87,20 +95,18 @@ describe("the dashboard's layout rules (the Lynx Ledger look)", () => {
 		expect(body(css, ".dash-status")).toContain("display: grid");
 	});
 
-	it("the tiles are raised fills on the inner surface, four across from 56rem, two on a phone", () => {
+	it("the tiles are raised fills on the inner surface, as many across as the card has room for", () => {
 		expect(body(css, ".dash-tile")).toContain("background: var(--hb-color-surface-inner)");
 		expect(body(css, ".dash-tiles")).toContain(
 			"grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr))",
 		);
-		// The second `.dash-tiles` rule is the one inside the 56rem media query.
-		const all = rules(css).filter((r) => r.selectors.includes(".dash-tiles"));
-		expect(all.at(-1)?.body).toContain("repeat(4, minmax(0, 1fr))");
-		expect(css).toMatch(/@media \(min-width: 56rem\)\s*\{\s*\.dash-tiles/);
+		// Nothing forces four across any more: a third of the page holds two, a full row four.
+		expect(rules(css).filter((r) => r.selectors.includes(".dash-tiles"))).toHaveLength(1);
 	});
 
-	it("the verdict sits on the inner surface and Savings / Owed match heights", () => {
+	it("the verdict sits on the inner surface, and cards on one row keep their own height", () => {
 		expect(body(css, ".dash-w--verdict .hb-answer")).toContain("background: var(--hb-color-surface-inner)");
-		expect(body(css, ".dash-w--savings > .card")).toContain("height: 100%");
+		expect(body(css, ".dash-grid-widgets")).toContain("align-items: start");
 	});
 
 	it("the phone title cap (14vw) stays on the dashboard alone", () => {
