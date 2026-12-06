@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	ledgerOrderStep,
+	ledgerReorderCheck,
 	planWords,
 	recurringBasis,
 	recurringFormCheck,
@@ -2041,6 +2043,78 @@ describe("rearranging the dashboard (MR-120)", () => {
 			expect(down.ok && down.words).toMatch(/^Moved Savings down\. It is now \d of 7\.$/);
 			const top = moveWidgetStep(usual.layout, "verdict", -1, true);
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
+		},
+	);
+});
+
+describe("reordering a day's lines (MR-155)", () => {
+	const gomez = ledgerSnapshot("gomez");
+	const morticia = ledgerSnapshot("morticia");
+	// The day with the most lines the viewer can move, so a reorder has something to do.
+	const busiest = (snapshot: typeof gomez) =>
+		ledgerView(snapshot, demoNow)
+			.columns.slice()
+			.sort((a, b) => b.order.movable.length - a.order.movable.length)
+			.at(0);
+	const withOrder = (
+		snapshot: typeof gomez,
+		places: readonly { entryId: string; sortOrder: number | null }[],
+	) => ({
+		...snapshot,
+		entryFacts: snapshot.entryFacts.map((f) => {
+			const place = places.find((p) => p.entryId === f.entryId);
+			if (place === undefined || place.sortOrder === null) return f;
+			return { ...f, sortOrder: place.sortOrder };
+		}),
+	});
+
+	rule(
+		"MR-155",
+		"a day's lines can be put in any order, the same for everyone, without changing a balance; the lines another person made Private keep their place",
+		() => {
+			const day = busiest(gomez);
+			if (day === undefined) throw new Error("no day");
+			expect(day.order.movable.length).toBeGreaterThanOrEqual(3);
+			const reversed = day.order.movable.toReversed();
+			// Put every line Gomez can move in the opposite order.
+			const sequence = [...reversed];
+			const order = day.order.ids.map((id) =>
+				day.order.movable.includes(id) ? (sequence.shift() ?? id) : id,
+			);
+			const checked = ledgerReorderCheck(gomez, { day: day.key, expected: day.order.ids, order }, demoNow);
+			if (!checked.ok) throw new Error(JSON.stringify(checked));
+			const after = withOrder(gomez, checked.plan.places);
+			const before = ledgerView(gomez, demoNow, day.key);
+			const now = ledgerView(after, demoNow, day.key);
+			const was = before.columns.find((c) => c.key === day.key);
+			const is = now.columns.find((c) => c.key === day.key);
+			expect(is?.entries.map((e) => e.id)).toEqual(order);
+			// Display only: the day ends with the same balance and the same In and Out, and nothing else on the page moves.
+			expect(is?.end).toEqual(was?.end);
+			expect(is?.totals).toEqual(was?.totals);
+			expect(is?.locked).toBe(was?.locked);
+			expect(now.header).toEqual(before.header);
+			expect(now.danger).toEqual(before.danger);
+			expect(now.columns.map((c) => c.end)).toEqual(before.columns.map((c) => c.end));
+			// Everyone sees the one order, with the lines they can't read where they were.
+			const hers = ledgerView(withOrder(morticia, checked.plan.places), demoNow, day.key).columns.find(
+				(c) => c.key === day.key,
+			);
+			expect(hers?.entries.map((e) => e.id)).toEqual(order);
+			// The usual order can be given back, and a request made on a day that has since changed is stale.
+			const back = ledgerReorderCheck(after, { day: day.key, expected: order }, demoNow);
+			expect(back.ok && back.plan.usual).toBe(true);
+			const stale = ledgerReorderCheck(
+				gomez,
+				{ day: day.key, expected: order, order: day.order.ids },
+				demoNow,
+			);
+			expect(stale).toMatchObject({ ok: false, kind: "stale" });
+			// One step says where the line went.
+			const first = day.order.movable.at(0);
+			if (first === undefined) throw new Error("no line");
+			const step = ledgerOrderStep(day, first, 1);
+			expect(step.ok && step.words).toMatch(/^Moved .+ down\. It is now \d+ of \d+\.$/);
 		},
 	);
 });

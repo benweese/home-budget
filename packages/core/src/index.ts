@@ -915,3 +915,17 @@ export {
 	type LedgerMoveRequest,
 	type LedgerMoveResult,
 } from "./ledger-move.ts";
+export { LEDGER_ORDER_MAX_LINES, orderWithin } from "./ledger-order.ts";
+export {
+	ledgerCanReorder,
+	ledgerLinePlace,
+	ledgerOrderOnto,
+	ledgerOrderStep,
+	ledgerReorderCheck,
+	LEDGER_ORDER_WORDS,
+	LEDGER_REORDER_SHORTCUTS,
+	type LedgerOrderMove,
+	type LedgerReorderPlan,
+	type LedgerReorderRequest,
+	type LedgerReorderResult,
+} from "./ledger-reorder.ts";
