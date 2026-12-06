@@ -251,7 +251,7 @@ const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] =
 	["The add form, nothing typed yet", editor(LIST, {})],
 	["The add form beside the list (from 56rem)", editor(LIST, {}, undefined, {}, "table")],
 	[
-		"The edit form beside the list, with what the row says now",
+		"The edit form beside the list (from 56rem), with what the row says now",
 		editor(LIST, LIST.aliases.at(0) ?? {}, "a-1", {}, "table"),
 	],
 	[
