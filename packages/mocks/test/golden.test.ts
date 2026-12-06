@@ -1354,6 +1354,27 @@ describe("the Money movements page (MR-122)", () => {
 		expect(movementTryLine(snapshot, { text: "Online transfer from trust", moneyIn: false })).toMatchObject({
 			kind: "none",
 		});
+		// A note's #tag counts as the word it spells (MR-134): "cousin" or "#cousin" catches the #cousin note going out, the
+		// same tag coming in is no kind of this row, and "#cousins" is another word.
+		for (const match of ["cousin", "#cousin"]) {
+			const cousin = movementCatches(snapshot, {
+				id: "",
+				match,
+				moneyIn: "",
+				moneyOut: "family loan payback",
+				personId: "",
+			});
+			expect(cousin.lines.map((l) => [l.text, l.outcome, l.outcomeText])).toEqual([
+				["Venmo birthday gift", "wins", "Becomes Family loan payback."],
+				["Venmo gift returned", "wrongWay", "These words fit, but this row has no kind for money coming in."],
+			]);
+		}
+		expect(
+			movementTryLine(
+				{ ...snapshot, movements: [{ id: "m-9", match: "#cousin", moneyOut: "family loan payback" }] },
+				{ text: "Venmo birthday gift #cousin", moneyIn: false },
+			),
+		).toMatchObject({ kind: "movement", movement: "family loan payback" });
 	});
 });
 

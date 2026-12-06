@@ -69,13 +69,16 @@ person, is a 409.
 | `POST /api/money-movements`            | Save a row: a new one, or the one named by `id`. Answers `saved`, `refused` or `gone`.             |
 | `POST /api/money-movements/:id/remove` | Archive a row. Answers `removed` or `gone`.                                                        |
 
-The recent lines are the same ones the Aliases page uses (notes of bank entries from the last 90 days, tags stripped; a line that
-touches another person's private envelope is left out).
+The recent lines are the same ones the Aliases page uses (notes of bank entries from the last 90 days; a line that touches
+another person's private envelope is left out). A note that has `#tags` also carries the whole note with them, because a money
+movement reads a tag as the word it spells, the way reconcile does (MR-134): a Match typed as `cousin` or `#cousin` catches a
+note tagged `#cousin`, and never `#cousins`. An alias still reads the note without its tags.
 
 ## Known limits
 
 - **Reconcile reads this table (MR-134), at the start of each pull.** A saved, edited or removed row changes the next pull and
-  nothing before it. Lines the earlier pulls already put in the plan are not re-read, and this page doesn't re-run a pull.
+  nothing before it: entries already added keep the kind saved on them, lines the earlier pulls already put in the plan are not
+  re-read, and this page doesn't re-run a pull.
 - The duplicate-words check runs on the rows read a moment before the write, with no database rule behind it. Two admin tabs
   saving at the same moment can add the same words twice, or one edit can overwrite the other (the last save wins, and both are
   in the audit lines). The list marks a repeated Match as needing a fix.
