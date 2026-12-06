@@ -1042,7 +1042,12 @@ describe("the Reconcile page (MR-106)", () => {
 		expect(items.history.rows.map((r) => [r.whenText, r.modeLabel, r.outcomeText, r.balanceText])).toEqual([
 			["today, 3:00 AM", "Live run", "Worked.", "The bank's balance and the record match."],
 			["yesterday, 3:00 PM", "Dry run", "Worked.", "The bank's balance and the record match."],
-			["yesterday, 9:00 AM", "Live run", "The latest bank pull failed.", "The balance check couldn't run."],
+			[
+				"yesterday, 9:00 AM",
+				"Live run",
+				"The latest bank pull failed.",
+				"The balance check isn't turned on yet.",
+			],
 			["yesterday, 3:00 AM", "Live run", "Worked.", "The bank is $12.50 lower than the record."],
 			["Tue, Dec 1, 9:00 AM", "Dry run", "Worked.", "The bank's balance and the record match."],
 		]);
