@@ -27,6 +27,7 @@ import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
 import { AccountMenu } from "./components/AccountMenu.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
@@ -1258,6 +1259,22 @@ export function Gallery() {
 					Try a bank line, loading and an error.
 				</p>
 				{aliasesStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-values">
+				<h2 id="g-values">Settings editor states</h2>
+				<p>
+					Every key with its value in force, history and what waits for a day; the change form (a good change
+					from today and from a later day, every kind of mistake in words, a fixed list, the hours, the
+					admin's number that is never shown whole); going live asking first; a save on its way, after saving,
+					a refusal, someone changing it first, a key that isn't offered, a call that failed, rows that may be
+					out of date, required settings with no value, loading and an error.
+				</p>
+				{valuesStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>

@@ -8,6 +8,7 @@ import {
 	dateInZone,
 	postedBalanceToday,
 	buildForecast,
+	entryMovement,
 	isLockedDay,
 	mortgageNoteKind,
 	recordBalanceOnDay,
@@ -26,7 +27,7 @@ import { coreEntry, type StoredEntry } from "../db/map.ts";
 import {
 	SETTING_KEYS,
 	householdSettings,
-	settingCentsHistory,
+	optionalCentsHistory,
 	type HouseholdSettings,
 } from "../db/settings.ts";
 import { ApiError } from "./errors.ts";
@@ -34,15 +35,14 @@ import type { Household } from "./load.ts";
 
 /** What an entry is to the mortgage pot: its saved movement kind, else what its note says. */
 export function entryMortgageKind(
-	entry: StoredEntry,
+	entry: Pick<StoredEntry, "note" | "amountCents" | "movementKind">,
 	movements: readonly MovementRow[],
 	mortgageWords: readonly string[],
 ): MortgageKind | undefined {
-	if (entry.movementKind !== undefined) {
-		if (entry.movementKind === "mortgage borrow") return "borrow";
-		if (entry.movementKind === "mortgage payback") return "payback";
-		return undefined;
-	}
+	const movement = entryMovement(entry, movements);
+	if (movement === "mortgage borrow") return "borrow";
+	if (movement === "mortgage payback") return "payback";
+	if (movement !== undefined) return undefined;
 	return mortgageNoteKind(entry.note, entry.amountCents, movements, mortgageWords);
 }
 
@@ -113,7 +113,7 @@ export function forecastInput(
 		recurring,
 		envelopes: household.envelopes,
 		moves: household.moves.map((m) => m.move),
-		setAside: settingCentsHistory(household.settingRows, SETTING_KEYS.setAside),
+		setAside: optionalCentsHistory(household.settingRows, SETTING_KEYS.setAside),
 	};
 }
 

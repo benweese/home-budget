@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	entryMovement,
+	movementName,
+	type MovementRow,
 	ARCHIVED_WORDS,
 	envelopeFormCheck,
 	fundMoneyCheck,
@@ -22,6 +25,13 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	settingEditCheck,
+	settingEditStart,
+	settingFormCheck,
+	settingFormStart,
+	settingOffCheck,
+	settingRemoveCheck,
+	settingsPage,
 	tryLine,
 	bankHolidayName,
 	buildForecast,
@@ -106,6 +116,7 @@ import {
 	demoNow,
 	reconcileSnapshot,
 	aliasesSnapshot,
+	settingsSnapshot,
 	demoToday,
 	entries,
 	envelopes,
@@ -1567,6 +1578,90 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 	);
 });
 
+describe("the Settings editor (MR-121)", () => {
+	rule("MR-121", "the Addams settings list, check and confirm as the rule says", () => {
+		const snapshot = settingsSnapshot();
+		const page = settingsPage(snapshot);
+		const cushion = page.featured.find((r) => r.key === "cushion");
+		expect(cushion?.currentText).toBe("$500.00");
+		expect(cushion?.sinceText).toBe("Since Thu, Jan 1, 2026.");
+		expect(cushion?.history.map((h) => h.valueText)).toEqual(["$500.00", "$400.00"]);
+		expect(page.featured.find((r) => r.key === "admin_phone")?.currentText).toBe("A number ending in 99");
+
+		const start = settingFormStart(snapshot, "cushion");
+		if (start === undefined) throw new Error("no form");
+		const later = settingFormCheck(snapshot, { ...start, value: "600", effectiveFrom: "2026-12-20" });
+		expect(later.ok && later.summary).toBe(
+			"Cushion will be $600.00 from Sun, Dec 20, 2026. Until then it stays as it is.",
+		);
+		const past = settingFormCheck(snapshot, { ...start, value: "600", effectiveFrom: "2026-12-02" });
+		expect(!past.ok && past.kind === "refused" && past.errors.effectiveFrom).toContain(
+			"Pick today or a later day",
+		);
+
+		const mode = settingFormStart(snapshot, "reconcile_mode");
+		if (mode === undefined) throw new Error("no form");
+		const live = settingFormCheck(snapshot, { ...mode, value: "live" });
+		expect(live.ok && live.confirm?.title).toBe("Turn on live bank writes?");
+	});
+
+	// The same rule, second half (one fixture id): turn off, edit and remove.
+	it("MR-121: turn off an optional key, and edit or remove a change that waits for a later day", () => {
+		const snapshot = settingsSnapshot("scheduled");
+		const version = (key: string): string => snapshot.settings.find((r) => r.key === key)?.version ?? "";
+		const row = (key: string) =>
+			settingsPage(snapshot)
+				.featured.concat(...settingsPage(snapshot).groups.map((g) => g.rows))
+				.find((r) => r.key === key);
+
+		// Turn off: only an optional key, as a new row from a day whose value is blank.
+		expect(row("add_sanity_cap")?.canTurnOff).toBe(true);
+		expect(row("cushion")?.canTurnOff).toBe(false);
+		const limit = settingOffCheck(snapshot, {
+			key: "add_sanity_cap",
+			effectiveFrom: "2026-12-20",
+			expected: version("add_sanity_cap"),
+		});
+		expect(limit.ok && limit.summary).toBe(
+			"Spending limit for Add it will be turned off from Sun, Dec 20, 2026. Until then it stays as it is.",
+		);
+		const required = settingOffCheck(snapshot, {
+			key: "cushion",
+			effectiveFrom: "2026-12-20",
+			expected: version("cushion"),
+		});
+		expect(!required.ok && required.kind === "refused" && required.errors.effectiveFrom).toContain(
+			"can't be turned off",
+		);
+
+		// Edit: a change that waits (the cushion's $600.00 from Dec 20) takes a new value and keeps its day.
+		const start = settingEditStart(snapshot, "cushion", "2026-12-20");
+		if (start === undefined) throw new Error("no form");
+		const edited = settingEditCheck(snapshot, { ...start, value: "650" });
+		expect(edited.ok && edited.summary).toBe(
+			"Cushion will be $650.00 from Sun, Dec 20, 2026. Until then it stays as it is.",
+		);
+		// A change already in force can't be edited or removed.
+		expect(settingEditStart(snapshot, "cushion", "2026-01-01")).toBeUndefined();
+		const started = settingRemoveCheck(snapshot, {
+			key: "cushion",
+			effectiveFrom: "2026-01-01",
+			expected: version("cushion"),
+		});
+		expect(!started.ok && started.kind).toBe("gone");
+
+		// Remove: asks what goes and what stays.
+		const removed = settingRemoveCheck(snapshot, {
+			key: "cushion",
+			effectiveFrom: "2026-12-20",
+			expected: version("cushion"),
+		});
+		expect(removed.ok && removed.summary).toBe(
+			"Remove the change to $600.00 on Sun, Dec 20, 2026? Cushion stays as it is now.",
+		);
+	});
+});
+
 describe("rearranging the dashboard (MR-120)", () => {
 	const gomez = dashboardSnapshot("gomez");
 	const morticia = dashboardSnapshot("morticia");
@@ -1601,6 +1696,33 @@ describe("rearranging the dashboard (MR-120)", () => {
 			expect(top).toEqual({ ok: false, kind: "end", words: "Verdict is already first." });
 		},
 	);
+});
+
+describe("Reconcile reads the Money movements table", () => {
+	// The Addams table plus a tag row for a cousin's loan (a Match may be typed as a tag).
+	const withTag: readonly MovementRow[] = [
+		...movementRows,
+		{ match: "#cousin", moneyOut: "family loan payback" },
+	];
+	const line = (text: string, cents: number, rows: readonly MovementRow[] = withTag) =>
+		matchLine(text, cents, aliases, rows, bankLineWords);
+
+	rule("MR-134", "the rows decide, by direction; a #tag is a word; no rows, no movement", () => {
+		expect(line("Fester loan", 2_500)).toMatchObject({ movement: "family loan in" });
+		expect(line("Fester loan", -2_500)).toMatchObject({ movement: "family loan payback" });
+		const venmo = { note: "Venmo - birthday #cousin", amountCents: -2_000 };
+		expect(entryMovement(venmo, withTag)).toBe("family loan payback");
+		expect(movementName("family loan payback")).toBe("Family loan payback");
+		expect(entryMovement({ ...venmo, amountCents: 2_000 }, withTag)).toBeUndefined();
+		expect(entryMovement({ ...venmo, note: "Venmo - birthday #cousins" }, withTag)).toBeUndefined();
+		expect(
+			entryMovement(
+				venmo,
+				withTag.filter((row) => row.match !== "#cousin"),
+			),
+		).toBeUndefined();
+		expect(line("Fester loan", -2_500, []).kind).toBe("merchant");
+	});
 });
 
 describe("money rules guard", () => {

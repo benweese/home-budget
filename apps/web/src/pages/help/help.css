@@ -113,7 +113,8 @@
 }
 .help-links ul {
 	list-style: none;
-	margin: 0;
+	/* The links' own side padding is pulled back so the words line up with the page's left edge. */
+	margin: 0 0 0 calc(-1 * var(--hb-space-2));
 	padding: 0;
 	display: flex;
 	flex-wrap: wrap;
