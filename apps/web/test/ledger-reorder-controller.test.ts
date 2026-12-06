@@ -29,9 +29,9 @@ function spy(mock: DataSource) {
 	const asked: ReorderDayRequest[] = [];
 	/** What happened, in order: a read, a save that has landed. */
 	const events: string[] = [];
-	const gate = { hold: undefined as Promise<void> | undefined };
-	const fate = {
-		next: undefined as (() => Promise<ReorderDayResult>) | undefined,
+	const gate: { hold: Promise<void> | undefined } = { hold: undefined };
+	const fate: { next: (() => Promise<ReorderDayResult>) | undefined; failReads: boolean } = {
+		next: undefined,
 		failReads: false,
 	};
 	const source: DataSource = {

@@ -49,7 +49,14 @@ mean two people looking at "the same day" and seeing different lists when they t
   Back to the usual order undoes it for both.
 - The place is a plain integer per line, so a day with more than 200 lines refuses to be reordered (in words) rather than
   growing the request without bound. No real day comes close.
-- The migration is hand-written (a nullable column with a CHECK, `ALTER TABLE`), its journal time sits after the other open
-  migrations', and its snapshot chains to 0010 (0011 is in another PR, so the number is left free); whichever migration PR merges later must re-point `prevId`.
+- The migration is hand-written (a nullable column with a CHECK, `ALTER TABLE`), and its journal time sits after the other open
+  migrations'. It is number 12 and four migration PRs are open at once (0011 adds `entries.unlocked`, this one adds
+  `entries.sort_order`, 0013 is the dashboard widgets and 0014 the recurring kinds), each with a snapshot that chains to the last one
+  on `main`. A chain of four can't all be right at the moment they are written: **whichever of them merges later must (a) re-point its
+  snapshot's `prevId` at the id of the snapshot before it in the journal, and (b) fold the earlier one's new column into its own
+  snapshot** (otherwise the next `db:generate` would try to add that column again). `apps/worker/scripts/migrations-chain.test.ts`
+  fails until both are done.
+- **Deploy order:** the Worker selects `entries.sort_order` (`api/load.ts` reads every `entries` column), so apply migration 0012 to
+  the real D1 BEFORE the Worker that has it goes live. Old code ignores the column, so the other order breaks every read.
 - Unverified: Shift with the up or down arrow under every screen reader's browse mode. The Move up and Move down buttons are
   the alternative that always works.

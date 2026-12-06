@@ -505,6 +505,8 @@
 	color: var(--hb-color-text-muted);
 	cursor: grab;
 	touch-action: none;
+	/* A long press on a phone drags the handle, it doesn't open the browser's callout. */
+	-webkit-touch-callout: none;
 	user-select: none;
 }
 .ledger-reorder-place {

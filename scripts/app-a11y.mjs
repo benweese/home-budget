@@ -1629,6 +1629,13 @@ const ledgerEdits = () => [
 			press("Reorder lines"),
 			press("Move down, Hearse insurance"),
 			seeText("Moved Hearse insurance down. It is now 2 of 3."),
+			// Focus is still on the button that was pressed (its name now says its new place).
+			(p) =>
+				p.waitForFunction(
+					() => document.activeElement?.getAttribute("aria-label") === "Move down, Hearse insurance, 2 of 3",
+					null,
+					{ timeout: 5_000 },
+				),
 			(p) =>
 				p.getByRole("button", { name: "Back to the usual order, Wed Dec 2" }).waitFor({ timeout: 5_000 }),
 		),

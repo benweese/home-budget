@@ -440,7 +440,7 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			);
 			if (!checked.ok) return c.json<LedgerReorderAnswer>(checked);
 			const { plan } = checked;
-			const placed = new Map(input.household.entries.map((e) => [e.id, e.sortOrder ?? null]));
+			const held = new Map(input.household.entries.map((e) => [e.id, e]));
 			const answer: LedgerReorderAnswer = {
 				ok: true,
 				day: plan.day,
@@ -452,11 +452,12 @@ export const ledgerRoutes = new Hono<AppEnv>()
 				viewer,
 				clock,
 				day: plan.day,
-				lines: plan.places.map((p) => ({
-					entryId: p.entryId,
-					was: placed.get(p.entryId) ?? null,
-					sortOrder: p.sortOrder,
-				})),
+				lines: plan.places.map((p) => {
+					const row = held.get(p.entryId);
+					// Core planned these from this same read, so a line it names is always here.
+					if (row === undefined) throw new Error("A planned line is not in the household's entries.");
+					return { entryId: p.entryId, was: row.sortOrder ?? null, date: row.date, sortOrder: p.sortOrder };
+				}),
 				answer,
 			}).catch(async (error: unknown) => {
 				// The same request id arriving twice at once: the second insert is refused, and it gets the first's answer.
@@ -469,6 +470,10 @@ export const ledgerRoutes = new Hono<AppEnv>()
 				throw error;
 			});
 			if (!done) {
+				// The same request id landing twice at once: the loser gets the winner's answer, not "stale". Only when nothing of
+				// the kind was stored is it a lost race with another save.
+				const first = await replayLedger(db, requestId, "reorder", viewer, clock, ledgerReorderAnswerSchema);
+				if (first !== undefined) return c.json(first);
 				return c.json<LedgerReorderAnswer>({
 					ok: false,
 					kind: "stale",

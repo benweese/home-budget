@@ -177,6 +177,7 @@ describe("reordering a day's lines", () => {
 		const day = await dayOf("gomez", DAY);
 		const lines = day.order.ids.map((entryId, i) => ({
 			entryId,
+			date: DAY,
 			// The first line is said to have held a place it doesn't hold.
 			was: i === 0 ? 7 : i,
 			// A reversed order, so a write that went through would show.
@@ -229,6 +230,129 @@ describe("reordering a day's lines", () => {
 		await env.DB.exec(`UPDATE entries SET sort_order = NULL WHERE id = '${one}'`);
 	});
 
+	test("gives the same request id landing twice at once the first answer, not stale", async () => {
+		const day = "2026-12-19";
+		const one = await add("gomez", "Order twin one", day);
+		await add("gomez", "Order twin two", day);
+		const ids = (await dayOf("gomez", day)).order.ids;
+		const rid = requestId();
+		const winner = JSON.stringify({
+			kind: "reorder",
+			answer: { ok: true, day, usual: false, confirmation: "The first press's answer." },
+		}).replaceAll("'", "''");
+		// The first press, standing in as a trigger: the moment this one's activity line goes in, the other press has
+		// written its places and its request row (so this one's own guard fails: the places are no longer what it read).
+		await env.DB.exec(
+			`CREATE TRIGGER twin_reorder BEFORE INSERT ON audit_log WHEN NEW.action = 'reorder' BEGIN UPDATE entries SET sort_order = 5 WHERE id = '${one}'; INSERT INTO ledger_work (key, kind, actor_id, entry_id, payload, audit_count, created_at) VALUES ('request:${rid}', 'request', 'gomez', 'day-${day}', '${winner}', 0, '${NOW}'); END`,
+		);
+		let res: Response;
+		try {
+			res = await order("gomez", day, { expected: ids, order: [...ids].reverse() }, rid);
+		} finally {
+			await env.DB.exec(`DROP TRIGGER twin_reorder`);
+		}
+		expect(await read(res)).toMatchObject({ ok: true, confirmation: "The first press's answer." });
+		await env.DB.exec(`UPDATE entries SET sort_order = NULL WHERE id = '${one}'`);
+	});
+
+	test("a line that moved to another day between the read and the write is not given a place on its new day", async () => {
+		const day = "2026-12-20";
+		const one = await add("gomez", "Order moved one", day);
+		const two = await add("gomez", "Order moved two", day);
+		// The line is on another day by the time the write lands, with no place, as an edit leaves it.
+		await env.DB.prepare(`UPDATE entries SET date = '2026-12-21' WHERE id = ?`).bind(two).run();
+		const rid = requestId();
+		const done = await persistReorder(createDb(env.DB), {
+			requestId: rid,
+			viewer: { id: "gomez", name: "Gomez", role: "admin" },
+			clock: {
+				now: new Date(NOW),
+				today: parseIsoDate("2026-12-03"),
+				timeZone: "America/New_York",
+				overridden: true,
+			},
+			day,
+			lines: [
+				{ entryId: two, was: null, date: day, sortOrder: 0 },
+				{ entryId: one, was: null, date: day, sortOrder: 1 },
+			],
+			answer: { ok: true },
+		});
+		expect(done).toBe(false);
+		expect((await stored(one))?.sort_order).toBeNull();
+		expect((await stored(two))?.sort_order).toBeNull();
+		expect(await all(`SELECT key FROM ledger_work WHERE key = 'request:${rid}'`)).toEqual([]);
+	});
+
+	test("updates only the lines whose place changes, and still guards the whole day", async () => {
+		const day = "2026-12-22";
+		const a = await add("gomez", "Order few one", day);
+		const b = await add("gomez", "Order few two", day);
+		const c = await add("gomez", "Order few three", day);
+		const d = await add("gomez", "Order few four", day);
+		const ids = [a, b, c, d];
+		await env.DB.exec(
+			`UPDATE entries SET sort_order = CASE id WHEN '${a}' THEN 0 WHEN '${b}' THEN 1 WHEN '${c}' THEN 2 ELSE 3 END WHERE id IN ('${ids.join("','")}')`,
+		);
+		await env.DB.exec(`CREATE TABLE written_places (id TEXT NOT NULL)`);
+		await env.DB.exec(
+			`CREATE TRIGGER written_places_log AFTER UPDATE OF sort_order ON entries BEGIN INSERT INTO written_places VALUES (NEW.id); END`,
+		);
+		try {
+			// Swap the last two: only those two are written.
+			const swapped = await read(
+				await order("gomez", day, { expected: ids, order: [a, b, d, c] as string[] }, requestId()),
+			);
+			expect(swapped).toMatchObject({ ok: true });
+			expect((await all(`SELECT id FROM written_places ORDER BY id`)).map((r) => r.id)).toEqual(
+				[c, d].sort(),
+			);
+			expect((await dayOf("gomez", day)).order.ids).toEqual([a, b, d, c]);
+		} finally {
+			await env.DB.exec(`DROP TRIGGER written_places_log`);
+			await env.DB.exec(`DROP TABLE written_places`);
+		}
+		// The guard still covers the unchanged lines: one of them holding another place than was read loses the write.
+		const done = await persistReorder(createDb(env.DB), {
+			requestId: requestId(),
+			viewer: { id: "gomez", name: "Gomez", role: "admin" },
+			clock: {
+				now: new Date(NOW),
+				today: parseIsoDate("2026-12-03"),
+				timeZone: "America/New_York",
+				overridden: true,
+			},
+			day,
+			lines: [
+				{ entryId: a, was: 9, date: day, sortOrder: 9 },
+				{ entryId: b, was: 1, date: day, sortOrder: 0 },
+			],
+			answer: { ok: true },
+		});
+		expect(done).toBe(false);
+		expect((await stored(b))?.sort_order).toBe(1);
+	});
+
+	test("reorders a column that folds a weekend, whose lines are on other days than the column's own", async () => {
+		const column = "2026-11-30";
+		const sat = await add("gomez", "Order folded sat", "2026-11-28");
+		const sun = await add("gomez", "Order folded sun", "2026-11-29");
+		const mon = await add("gomez", "Order folded mon", column);
+		// A weekend with nothing unposted on it is folded into the Monday after it.
+		await env.DB.exec(`UPDATE entries SET status = 'posted' WHERE id IN ('${sat}', '${sun}')`);
+		const ids = (await dayOf("gomez", column)).order.ids;
+		expect(ids).toEqual(expect.arrayContaining([sat, sun, mon]));
+		const reversed = [...ids].reverse();
+		const answered = await read(await order("gomez", column, { expected: ids, order: reversed }));
+		expect(answered, JSON.stringify(answered)).toMatchObject({ ok: true, day: column });
+		expect((await dayOf("gomez", column)).order.ids).toEqual(reversed);
+		// Each line stays on its own day.
+		expect(
+			await all(`SELECT date FROM entries WHERE id IN ('${sat}', '${sun}', '${mon}') ORDER BY id`),
+		).toHaveLength(3);
+		expect((await all(`SELECT date FROM entries WHERE id = '${sat}'`)).at(0)?.date).toBe("2026-11-28");
+	});
+
 	test("loses a race cleanly when a line was archived between the read and the write", async () => {
 		const day = "2026-12-16";
 		const one = await add("gomez", "Order archived one", day);
@@ -245,8 +369,8 @@ describe("reordering a day's lines", () => {
 			},
 			day,
 			lines: [
-				{ entryId: two, was: null, sortOrder: 0 },
-				{ entryId: one, was: null, sortOrder: 1 },
+				{ entryId: two, was: null, date: day, sortOrder: 0 },
+				{ entryId: one, was: null, date: day, sortOrder: 1 },
 			],
 			answer: { ok: true },
 		});

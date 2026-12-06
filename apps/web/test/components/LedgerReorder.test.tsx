@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { LEDGER_ORDER_WORDS } from "@home-budget/core";
+import { LEDGER_MOVE_HINT, LEDGER_MOVE_HINT_REORDERING, LEDGER_ORDER_WORDS } from "@home-budget/core";
 import { DataSourceError, type DataSource } from "../../src/data/data-source.ts";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
@@ -67,11 +67,43 @@ test("turning it on shows the hint, a bar on each line of a day with two or more
 	expect(root.querySelector("[data-reorder-bar]")).toBeNull();
 });
 
+test("each Move button is named for its line and its place, and starts with the words it shows", async () => {
+	const root = await open();
+	await turnOn();
+	const buttons = [...dayOf(root, WED).querySelectorAll<HTMLElement>("[data-reorder-bar] button")];
+	const names = buttons.map((b) => b.getAttribute("aria-label"));
+	expect(names).toEqual([
+		"Move up, Hearse insurance, 1 of 3",
+		"Move down, Hearse insurance, 1 of 3",
+		"Move up, Nevermore Pharmacy, 2 of 3",
+		"Move down, Nevermore Pharmacy, 2 of 3",
+		"Move up, The Raven's Roost, 3 of 3",
+		"Move down, The Raven's Roost, 3 of 3",
+	]);
+	// SC 2.5.3: the name holds the visible text, so a person who says what they see is understood.
+	for (const button of buttons) {
+		expect(button.getAttribute("aria-label")?.startsWith(button.textContent.trim())).toBe(true);
+	}
+	expect(new Set(names).size).toBe(names.length);
+});
+
+test("the line under the day buttons stops promising a drag to another day while reordering is on", async () => {
+	const root = await open();
+	const hint = () => root.querySelector(".ledger-move-hint")?.textContent;
+	expect(hint()).toBe(LEDGER_MOVE_HINT);
+	await turnOn();
+	expect(hint()).toBe(LEDGER_MOVE_HINT_REORDERING);
+	expect(LEDGER_MOVE_HINT_REORDERING).not.toMatch(/drag it there/);
+	expect(LEDGER_MOVE_HINT_REORDERING).toMatch(/Shift with the left or right arrow/);
+	await page.getByRole("button", { name: "Done reordering" }).click();
+	expect(hint()).toBe(LEDGER_MOVE_HINT);
+});
+
 test("Move down moves the line, keeps focus on the button, says where it is and changes no balance", async () => {
 	const root = await open();
 	await turnOn();
 	const end = dayOf(root, WED).querySelector(".ledger-eod-amount")?.textContent;
-	await page.getByRole("button", { name: "Move down, Hearse insurance" }).click();
+	await page.getByRole("button", { name: "Move down, Hearse insurance, 1 of 3" }).click();
 	await vi.waitFor(() => {
 		expect(namesIn(dayOf(root, WED))).toEqual([
 			"Nevermore Pharmacy",
@@ -80,7 +112,7 @@ test("Move down moves the line, keeps focus on the button, says where it is and 
 		]);
 	});
 	expect(live(root)).toBe("Moved Hearse insurance down. It is now 2 of 3.");
-	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move down, Hearse insurance");
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move down, Hearse insurance, 2 of 3");
 	expect(dayOf(root, WED).querySelector(".ledger-eod-amount")?.textContent).toBe(end);
 	expect(dayOf(root, WED).querySelector('[data-reorder-bar="led-050"]')?.getAttribute("aria-label")).toBe(
 		"Hearse insurance, 2 of 3",
@@ -90,7 +122,7 @@ test("Move down moves the line, keeps focus on the button, says where it is and 
 test("Move up works the same way, and the order is still there after the page reads again", async () => {
 	const root = await open();
 	await turnOn();
-	await page.getByRole("button", { name: "Move up, The Raven's Roost" }).click();
+	await page.getByRole("button", { name: "Move up, The Raven's Roost, 3 of 3" }).click();
 	await vi.waitFor(() => {
 		expect(namesIn(dayOf(root, WED))).toEqual([
 			"Hearse insurance",
@@ -98,7 +130,7 @@ test("Move up works the same way, and the order is still there after the page re
 			"Nevermore Pharmacy",
 		]);
 	});
-	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move up, The Raven's Roost");
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move up, The Raven's Roost, 2 of 3");
 });
 
 test("Shift and the arrow keys move a line, and focus stays on the line", async () => {
@@ -128,21 +160,21 @@ test("Shift and the arrow keys move a line, and focus stays on the line", async 
 test("Shift and an arrow on a Move button moves too, and focus stays on that button", async () => {
 	const root = await open();
 	await turnOn();
-	const button = page.getByRole("button", { name: "Move down, Hearse insurance" });
+	const button = page.getByRole("button", { name: "Move down, Hearse insurance, 1 of 3" });
 	button.element().focus();
 	await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
 	await vi.waitFor(() => {
 		expect(namesIn(dayOf(root, WED))[1]).toBe("Hearse insurance");
 	});
-	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move down, Hearse insurance");
+	expect(document.activeElement?.getAttribute("aria-label")).toBe("Move down, Hearse insurance, 2 of 3");
 });
 
 test("at the top or the bottom it says it can't go further and nothing changes", async () => {
 	const root = await open();
 	await turnOn();
-	await page.getByRole("button", { name: "Move up, Hearse insurance" }).click();
+	await page.getByRole("button", { name: "Move up, Hearse insurance, 1 of 3" }).click();
 	expect(live(root)).toBe("Hearse insurance can't go any higher.");
-	await page.getByRole("button", { name: "Move down, The Raven's Roost" }).click();
+	await page.getByRole("button", { name: "Move down, The Raven's Roost, 3 of 3" }).click();
 	expect(live(root)).toBe("The Raven's Roost can't go any lower.");
 	expect(namesIn(dayOf(root, WED))).toEqual(NORMAL);
 });
@@ -153,9 +185,9 @@ test("Back to the usual order is unavailable (with its reason) until the day is 
 	const reset = page.getByRole("button", { name: "Back to the usual order, Wed Dec 2" });
 	expect(reset.element().getAttribute("aria-disabled")).toBe("true");
 	expect(dayOf(root, WED).textContent).toContain("Already in the usual order.");
-	await page.getByRole("button", { name: "Move up, Nevermore Pharmacy" }).click();
+	await page.getByRole("button", { name: "Move up, Nevermore Pharmacy, 2 of 3" }).click();
 	await vi.waitFor(() => {
-		expect((reset.element() as unknown as HTMLElement).getAttribute("aria-disabled")).toBeNull();
+		expect(reset.element().getAttribute("aria-disabled")).toBeNull();
 	});
 	await reset.click();
 	await vi.waitFor(() => {
@@ -234,7 +266,7 @@ test("a save that fails puts the order back and says so on the status line", asy
 		},
 	}));
 	await turnOn();
-	await page.getByRole("button", { name: "Move down, Hearse insurance" }).click();
+	await page.getByRole("button", { name: "Move down, Hearse insurance, 1 of 3" }).click();
 	await expect.element(page.getByText(LEDGER_ORDER_WORDS.saveFailed).first()).toBeVisible();
 	expect(namesIn(dayOf(root, WED))).toEqual(NORMAL);
 	expect(live(root)).toBe(LEDGER_ORDER_WORDS.saveFailed);

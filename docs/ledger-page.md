@@ -128,7 +128,7 @@ is the household's: it is saved on the server, the same for everyone, and shows 
 balance whatever order its lines are in.
 
 - **Three ways, all the same move.** Drag a line by its handle (44px; a mouse, a finger or a pen); press **Move up** or
-  **Move down** (named for the line: "Move up, Gloom Coffee"); or press **Shift with the up or down arrow** on the line or
+  **Move down** (named for the line and its place, so two lines with one name differ: "Move up, Gloom Coffee, 2 of 5"); or press **Shift with the up or down arrow** on the line or
   on either button. The line's place is on its bar ("2 of 5").
 - **What is said.** "Moved Gloom Coffee up. It is now 2 of 5." in the page's live region. At the top or bottom: "Gloom Coffee
   can't go any higher." Focus stays on the button or line you used. Nothing is animated.
@@ -141,7 +141,8 @@ balance whatever order its lines are in.
 - **If it can't be saved** (no connection, or the day changed meanwhile) the day goes back to what the server has and the
   status line says why.
 - While reordering is on, a whole line is not dragged to another day; **Shift with the left or right arrow** and the edit
-  form's day field still move it. **Done reordering** takes the bars away.
+  form's day field still move it, and the line under the days' buttons says so ("While you are reordering, a transaction
+  isn't dragged to another day. ..."). **Done reordering** takes the bars away and brings the usual line back.
 - The server's audit log says only "Reordered a day on the Lynx Ledger.", never which lines.
 
 ## What the server keeps

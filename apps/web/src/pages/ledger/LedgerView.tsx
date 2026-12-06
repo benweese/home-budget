@@ -1,5 +1,6 @@
 import {
 	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_HINT_REORDERING,
 	LEDGER_ORDER_WORDS,
 	type IsoDate,
 	type LedgerAddForm,
@@ -179,7 +180,11 @@ export function LedgerReady({ view, form, editForm, adminName, ui, actions }: Le
 				onType={actions.typePick}
 				pickError={ui.pickError}
 			/>
-			{actions.move !== undefined && <p class="ledger-move-hint">{LEDGER_MOVE_HINT}</p>}
+			{actions.move !== undefined && (
+				<p class="ledger-move-hint">
+					{ui.reordering === true ? LEDGER_MOVE_HINT_REORDERING : LEDGER_MOVE_HINT}
+				</p>
+			)}
 			{actions.reorder !== undefined && (
 				<ReorderSwitch on={ui.reordering === true} onToggle={actions.reorder.toggle} />
 			)}

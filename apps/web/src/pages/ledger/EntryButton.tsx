@@ -175,7 +175,9 @@ export function reorderLineAt(dayKey: string, x: number, y: number): string | un
 
 /**
  * The bar under a line while reordering: a handle to drag by (44px, pointer and touch), the line's place, and the Move up and
- * Move down buttons that do the same without dragging (SC 2.5.7). Shift with the up or down arrow on a button moves too.
+ * Move down buttons that do the same without dragging (SC 2.5.7). Shift with the up or down arrow on a button moves too. A
+ * button's name says the line and its place ("Move up, Coffee, 2 of 5") so two lines with one name are told apart, and it
+ * starts with the visible words (SC 2.5.3).
  */
 function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: EntryReorder }) {
 	const grip = pointerHandleProps(
@@ -212,7 +214,7 @@ function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: Entry
 			<span class="ledger-reorder-place">{reorder.place}</span>
 			<Button
 				variant="secondary"
-				label={`Move up, ${entry.name}`}
+				label={`Move up, ${entry.name}, ${reorder.place}`}
 				onPress={() => {
 					reorder.onStep(entry.id, -1, "up");
 				}}
@@ -221,7 +223,7 @@ function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: Entry
 			</Button>
 			<Button
 				variant="secondary"
-				label={`Move down, ${entry.name}`}
+				label={`Move down, ${entry.name}, ${reorder.place}`}
 				onPress={() => {
 					reorder.onStep(entry.id, 1, "down");
 				}}

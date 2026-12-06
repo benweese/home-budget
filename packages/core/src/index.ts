@@ -941,6 +941,7 @@ export {
 	ledgerCanMove,
 	ledgerMoveCheck,
 	LEDGER_MOVE_HINT,
+	LEDGER_MOVE_HINT_REORDERING,
 	LEDGER_MOVE_SHORTCUTS,
 	NOT_MOVED,
 	type LedgerMoveRequest,
