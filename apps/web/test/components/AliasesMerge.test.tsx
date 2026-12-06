@@ -183,9 +183,9 @@ test("Back to the merge returns to the panel with what was typed, and focus on M
 	await askCobwebs();
 	await page.getByRole("button", { name: W.backToMerge, exact: true }).click();
 	expect(root.querySelector(".ali-ask")).toBeNull();
-	expect(
-		(page.getByRole("textbox", { name: W.mergeNameLabel, exact: true }).element() as HTMLInputElement).value,
-	).toBe("Cobweb Subscription Box");
+	const name = page.getByRole("textbox", { name: W.mergeNameLabel, exact: true }).element();
+	if (!(name instanceof HTMLInputElement)) throw new Error("the name is not a text field");
+	expect(name.value).toBe("Cobweb Subscription Box");
 	expect(document.activeElement).toBe(page.getByRole("button", { name: W.mergeSave, exact: true }).element());
 });
 

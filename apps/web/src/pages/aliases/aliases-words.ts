@@ -120,6 +120,7 @@ export const ALIASES_WORDS = {
 	mergeOpen: (count: number): string => `Merge ${String(count)} aliases`,
 	mergePickedGroup: "The aliases picked for this merge",
 	mergeNeedTwo: "Pick at least two aliases to merge.",
+	pickShort: "Pick",
 	pickLabel: (match: string): string => `Pick ${match}`,
 	pickColumn: "Pick for the merge",
 	pickCompact: "Pick for the merge",

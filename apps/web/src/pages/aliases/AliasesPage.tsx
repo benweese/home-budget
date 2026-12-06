@@ -259,7 +259,8 @@ function PickBox({ row, ui, written }: { row: AliasRowView; ui: AliasesUi; writt
 	return (
 		<div class="ali-pick" data-ali-focus={`pick:${row.id}`}>
 			<CheckboxField
-				label={W.pickLabel(row.match)}
+				label={W.pickShort}
+				labelUnseen={row.match}
 				labelHidden={!written}
 				checked={ui.picked.has(row.id)}
 				onChange={(on) => {
