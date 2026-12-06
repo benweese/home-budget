@@ -866,7 +866,7 @@ interactions.push(
 		name: "recurring: the Menu lists Recurring for the admin",
 		path: RECURRING,
 		run: onRecurring(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Recurring" }).first().waitFor();
 		}),
 	},
@@ -1198,7 +1198,7 @@ interactions.push(
 		name: "money movements: the Menu lists Money movements for the admin",
 		path: MOVEMENTS,
 		run: onMovements(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Money movements" }).first().waitFor();
 		}),
 	},
