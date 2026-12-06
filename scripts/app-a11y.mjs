@@ -142,7 +142,7 @@ const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
 /** Opens the page navigation where it is a hamburger (a phone); on a wide screen it is a menu bar and already open. */
 const openPageMenu = async (page) => {
-	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator("summary");
+	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator(".site-nav-summary");
 	if ((await hamburger.count()) > 0) await hamburger.click();
 };
 /** The admin's editors (Aliases, Cards, Recurring, Money movements): open the page navigation, and on the menu bar press its Manage button. */
