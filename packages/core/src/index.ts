@@ -532,6 +532,14 @@ export {
 	type PullMode,
 } from "./job-dispatch.ts";
 export {
+	OVERDUE_LOOKBACK_DAYS,
+	PULL_GRACE_MINUTES,
+	pullOverdue,
+	type MissedPull,
+	type PullOverdue,
+	type PullOverdueInput,
+} from "./pull-overdue.ts";
+export {
 	ALIAS_APPLY_CAP,
 	ALIAS_APPLY_SAMPLE,
 	aliasApplyHeldWords,

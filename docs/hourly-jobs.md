@@ -135,6 +135,36 @@ run counts. A bad or missing `reconcile_mode` reads as `off` here (its `config-e
 `pull-stale`. The rules are `src/jobs/health.ts` (`healthProblems`, pure); the freshness rules are the same ones the
 dashboard's bank-data line uses (`api/job-health.ts`).
 
+## The missed-run check
+
+The job-health check above only sees what the dispatcher recorded, and a bank pull that **never ran** (a missed trigger, a pull cut
+off half way, a setting that left no slot due) records nothing. So the hourly tick also looks at the clock (MR-170): from the pull
+hours and the last pull that worked, it lists the pull slots that have come and gone with no good pull since, and calls a pull
+**overdue** when one is more than **90 minutes** late (the next hourly tick, which catches a late pull up, plus half an hour).
+`packages/core/src/pull-overdue.ts` (`pullOverdue`, pure) decides; `apps/worker/src/jobs/overdue.ts` loads the facts.
+
+- **Where it runs: the hourly tick itself**, after the jobs, in `scheduled`. It needs nothing new (no second trigger, which would be one of the five
+  free ones, and would die with the same Worker anyway). It runs even when a job failed. A failure of the check itself never
+  changes what the tick did.
+- **It tells the channel once per missed slot.** The alert is a line in the tick's one Discord message (so a tick that also ran a job still posts once, at the
+  worse level). It is remembered by an audit line `pull-overdue@<slot>` (table `scheduled_job`), written only after Discord took the post,
+  so hourly ticks stay quiet about the same slot and a post that failed is tried again at the next tick. The next missed slot is a new
+  alert and says how many are in a row.
+- **Quiet when nothing is expected:** reconcile mode `off`; SimpleFIN not connected; no pull has ever worked. A slot whose pull ran and
+  failed is left out: its own tick already reported the failure.
+- **No webhook, no post.** Without the `DISCORD_WEBHOOK_URL` secret (or with one that isn't a Discord webhook) nothing is sent and
+  nothing is remembered; the check still runs and the health route below still answers.
+- **The net for a dead trigger: `GET /api/health?check=pull`.** If the hourly trigger itself stops (removed, or the Worker is gone),
+  nothing inside the Worker runs to notice. The same check is on the existing health route, computed from the clock **when it
+  is asked**, so it needs no tick: `200 {"status":"ok"}`, or `503 {"status":"pull-overdue","slot":"<newest missed slot>","missed":<count>}`. Plain
+  `/api/health` is unchanged (liveness only, no database). A check it doesn't know is a 400. An outside uptime monitor on that
+  address alerts you (the route sits behind Cloudflare Access with the rest of the site, so a monitor needs an Access service
+  token; do not open the route to the public to make that easier). Nothing outside the Worker is set up by the repository: pointing
+  a monitor at it is yours to do.
+- **What it can't see:** a pull that works but is wrong (that is the job-health check), a pull that failed (its own tick says so), and a
+  trigger outage short enough that the catch-up pull covers it (the data is fresh again, so nothing is overdue). Switching `off` to
+  `dry-run` or `live` when the pull hours are more than six hours apart can raise one alert for a slot the dispatcher won't replay.
+
 ## Trying it locally
 
 With the local server running, an Admin can run one tick at any moment. The Worker's notes show how to print a ready `curl` with `npm run dev:token -- gomez --curl /api/dev/run-jobs`; send it as a
@@ -159,7 +189,8 @@ only where `NOW_OVERRIDE=allowed` (the local config and the tests); anywhere els
 - **A pull is one batch of statements** (entries, audit lines, log lines). D1 counts those toward a Worker's limit on database queries;
   a first live pull that adds hundreds of entries is the heaviest case. Unconfirmed on the free plan: watch the first one.
 - **The health check only alerts while the Worker runs.** If the trigger is removed or the Worker is deleted, nothing runs
-  to notice: the check can't see its own absence. Cloudflare's own Workers alerting on the trigger is the outside net.
+  to notice: the check can't see its own absence. The outside nets are Cloudflare's own Workers alerting on the trigger and an
+  uptime monitor on `GET /api/health?check=pull` (see "The missed-run check").
 - **No email or text.** The alert is a failed invocation (Workers Issues, and `failed@job-health@<slot>` in the audit log).
   Something that messages the owner directly is not built.
 - The catch-up window counts wall-clock hours, so across a clock change it can be an hour off in either direction.
