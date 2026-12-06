@@ -8,12 +8,13 @@
 // width: no sideways scroll, nothing cut off), and forced colours.
 //
 // Speed (the app has ~200 page states): `site.concurrency` page states are checked at once, each in its own page of
-// a shared context, and their lines are printed in the same order a sequential run prints them. `site.shard`
-// ({ index, count }) checks only every count-th page state, so a CI matrix can split the run: every page and
-// interaction is in exactly one shard, with all of its checks (both widths, largest text, forced colours).
+// a shared context, and their lines are printed in the same order a sequential run prints them. A11Y_SHARD=n/m
+// (scripts/a11y-shard-lib.ts) checks only every m-th page, forced-colours page and interaction, so a CI matrix can split
+// the run: each is in exactly one shard, with all of its checks (both widths, largest text, forced colours).
 // A11Y_TIMING=1 prints how long each kind of check took and the slowest axe scans.
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "playwright";
+import { parseShard, pickShard } from "./a11y-shard-lib.ts";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const VIEWPORTS = [
@@ -35,7 +36,6 @@ const VIEWPORTS = [
  * @property {boolean} [requireCsp] fail if the page response has no Content-Security-Policy header
  * @property {Interaction[]} [interactions] states reached by using a page (typing, pressing), each checked like a page
  * @property {number} [concurrency] page states checked at once (default 1)
- * @property {{ index: number, count: number }} [shard] check only this 1-based shard of `count`; shard 1 also runs the once-only base styles check
  */
 
 /**
@@ -49,22 +49,17 @@ const VIEWPORTS = [
 
 const firstLine = (error) => (error instanceof Error ? error.message.split("\n")[0] : String(error));
 
-/**
- * Which shard a page state is in: its position in `pages`, then in `interactions`, modulo the shard count. Forced-colours
- * pages are found by their place in `pages`. Exported for the tests and for the script that prints the split.
- */
-export function shardOf(site, unit) {
-	const count = site.shard?.count ?? 1;
-	const pages = site.pages;
-	const index =
-		unit.page !== undefined
-			? pages.indexOf(unit.page)
-			: pages.length + (site.interactions ?? []).indexOf(unit.interaction);
-	return index < 0 ? 0 : index % count;
-}
-
 /** Runs every check; returns { failures, checks }. Prints ✓ / ✗ lines as it goes. */
-export async function runA11yChecks(/** @type {Site} */ site) {
+export async function runA11yChecks(/** @type {Site} */ fullSite) {
+	// A11Y_SHARD="2/3" runs every third check, so CI can run the three side by side (scripts/a11y-shard-lib.ts).
+	const shard = parseShard(process.env.A11Y_SHARD);
+	const site = {
+		...fullSite,
+		pages: pickShard(fullSite.pages, shard),
+		forcedPages: pickShard(fullSite.forcedPages, shard),
+		...(fullSite.interactions === undefined ? {} : { interactions: pickShard(fullSite.interactions, shard) }),
+	};
+	if (shard !== undefined) console.log(`Shard ${String(shard.index)} of ${String(shard.total)}`);
 	const browser = await chromium.launch();
 	let failures = 0;
 	let checks = 0;
@@ -74,8 +69,6 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 	/** @type {[string, number, number][]} */
 	const scans = [];
 	const url = (p) => `${site.origin}${site.base}${p}`;
-	const shardIndex = (site.shard?.index ?? 1) - 1;
-	const mine = (unit) => shardOf(site, unit) === shardIndex;
 
 	/** Adds one check to the output lines `out`. */
 	function extra(out, where, problems) {
@@ -249,9 +242,7 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 	const tasks = [];
 	/** `label` names the task if it crashes; `out` is filled when it is done. */
 	const task = (kind, label, run) => tasks.push({ kind, label, run, out: undefined });
-	const interactions = (site.interactions ?? []).filter((i) => mine({ interaction: i }));
-	const pages = site.pages.filter((p) => mine({ page: p }));
-	const forcedPages = site.forcedPages.filter((p) => mine({ page: p }));
+	const { interactions = [], pages, forcedPages } = site;
 
 	/** Opens an interaction's page and gets it to its state; says why when it can't. */
 	async function reach(out, where, context, i) {
@@ -302,31 +293,30 @@ export async function runA11yChecks(/** @type {Site} */ site) {
 			});
 
 	// Base styles in Chromium: -apple-system-body is Safari-only, so the root must fall back to 16px, and the
-	// self-hosted font must load and be used. Once per run (in the first shard), whatever the page.
-	if (shardIndex === 0)
-		task("base styles", "base styles", async (out) => {
-			const context = await browser.newContext({ colorScheme: "dark" });
-			const { page } = await open(context, site.pages[0] ?? "");
-			await page.evaluate(() => document.fonts.ready);
-			const base = await page.evaluate(() => ({
-				rootSize: getComputedStyle(document.documentElement).fontSize,
-				fontLoaded: document.fonts.check('16px "Atkinson Hyperlegible Next Variable"'),
-				family: getComputedStyle(document.body).fontFamily,
-			}));
-			extra(
-				out,
-				"[chromium] root font-size falls back to 16px",
-				base.rootSize === "16px" ? [] : [`root font-size is ${base.rootSize}`],
-			);
-			extra(
-				out,
-				"[chromium] Atkinson Hyperlegible Next is loaded and used",
-				base.fontLoaded && base.family.includes("Atkinson Hyperlegible Next")
-					? []
-					: [`loaded=${base.fontLoaded}, body font-family=${base.family}`],
-			);
-			await context.close();
-		});
+	// self-hosted font must load and be used. Every shard runs it (it is a few seconds).
+	task("base styles", "base styles", async (out) => {
+		const context = await browser.newContext({ colorScheme: "dark" });
+		const { page } = await open(context, site.pages[0] ?? "");
+		await page.evaluate(() => document.fonts.ready);
+		const base = await page.evaluate(() => ({
+			rootSize: getComputedStyle(document.documentElement).fontSize,
+			fontLoaded: document.fonts.check('16px "Atkinson Hyperlegible Next Variable"'),
+			family: getComputedStyle(document.body).fontFamily,
+		}));
+		extra(
+			out,
+			"[chromium] root font-size falls back to 16px",
+			base.rootSize === "16px" ? [] : [`root font-size is ${base.rootSize}`],
+		);
+		extra(
+			out,
+			"[chromium] Atkinson Hyperlegible Next is loaded and used",
+			base.fontLoaded && base.family.includes("Atkinson Hyperlegible Next")
+				? []
+				: [`loaded=${base.fontLoaded}, body font-family=${base.family}`],
+		);
+		await context.close();
+	});
 
 	// Largest text at iPhone width: every page, then every interaction.
 	for (const p of pages)

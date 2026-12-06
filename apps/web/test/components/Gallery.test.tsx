@@ -416,7 +416,8 @@ test("every gallery section is in exactly one part, and a part draws only its ow
 			.toBeVisible();
 		expect(sectionIds(root), name).toEqual(full.filter((id) => part.sections.some((s) => s === id)));
 	}
-});
+	// It draws the whole gallery and every part: about 12s alone, so it timed out at the default 15s on a busy machine.
+}, 60_000);
 
 test("a part is read from ?part=, and anything else is the whole gallery", () => {
 	expect(galleryPartFrom("?part=ledger")).toBe("ledger");

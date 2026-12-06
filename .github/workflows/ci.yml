@@ -1,10 +1,10 @@
 # Format, lint, typecheck and tests (Vitest; Worker code in workerd, Istanbul coverage) on every PR and push to
 # main. The "ci" job is a required check on main. The "docs" job builds the docs site and runs axe (WCAG 2.2
-# AA rules) on every page; it's required too. The "app" check builds the front end, runs the Worker under
-# `wrangler dev` and checks the shell: accessibility, CSP (header + no violations), SPA fallback, API reachable.
-# It is required too, and it is an aggregate: the accessibility run is split over the "app a11y" shard jobs (every
-# page state is in exactly one), the landing page is checked by "landing", and "app" passes only when all of them did.
-# Keep the name "app" (the required check); the shard and landing jobs don't need to be required themselves.
+# AA rules) on every page; it's required too. The "app" job is the required summary of the three "app shard" jobs,
+# which each build the front end, run the Worker under `wrangler dev` and check a third of the shell: accessibility,
+# CSP (header + no violations), SPA fallback, API reachable. A pull request that touches nothing the app is built
+# from skips the shards (and "app" still passes). The full unsharded run and the whole /gallery page run every night on
+# main (app-a11y-nightly.yml).
 name: CI
 
 on:
@@ -56,18 +56,54 @@ jobs:
       - run: npm run docs:build
       - run: npm run docs:a11y
 
-  # The accessibility run of the app shell, in APP_A11Y_SHARD=<n>/4 pieces that run side by side (about a minute and a half
-  # each of scanning, plus the install; it was one 15-minute run). Add a shard here (and to the count below) if a shard passes ~8 minutes.
-  app-a11y:
-    name: app a11y (${{ matrix.shard }}/4)
+  # Which parts of the repo this run touches: the accessibility shards only run when the app could have changed (or on
+  # main, where every push runs them). A pull request that only edits docs or the landing words skips them.
+  changes:
+    name: changes
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          echo "$files"
+          if echo "$files" | grep -Eq '^(apps/(web|worker|landing)/|packages/|scripts/|package\.json$|package-lock\.json$|tsconfig[^/]*\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the app or its checks are built from changed: skipping the accessibility shards."
+          fi
+
+  # The accessibility run is one check per page state at four widths and grows with each page, so it runs as three
+  # shards side by side (scripts/a11y-shard-lib.ts deals the checks out). Each shard builds the app and runs its third;
+  # the first also runs the landing page's checks.
+  app-shard:
+    name: app shard ${{ matrix.shard }}
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,45 +117,24 @@ jobs:
       - run: npm run app:build
       - run: npm run app:a11y
         env:
-          APP_A11Y_SHARD: ${{ matrix.shard }}/4
+          A11Y_SHARD: ${{ matrix.shard }}
+      - if: matrix.shard == '1/3'
+        run: npm run landing:build
+      - if: matrix.shard == '1/3'
+        run: npm run landing:a11y
 
-  landing:
-    name: landing
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run landing:build
-      - run: npm run landing:a11y
-
-  # The one required name for all of the above. `always()` so a failed, cancelled or skipped shard fails this check
-  # instead of leaving it skipped (a skipped required check counts as passed).
+  # The one required check, "app": passes when every shard passed, or when they were skipped because nothing they test
+  # changed. (Required checks must keep one fixed name, so the shards report into this.)
   app:
     name: app
-    if: ${{ always() }}
-    needs: [app-a11y, landing]
+    needs: [changes, app-shard]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
     steps:
-      - name: Every shard and the landing page passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULT: ${{ needs.app-shard.result }}
         run: |
-          echo "app a11y shards and landing: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "::error::at least one of the app accessibility shards or the landing check did not pass"
-              exit 1
-            fi
-          done
+          echo "changes: $CHANGES, shards: $RESULT"
+          [ "$CHANGES" = "success" ] && { [ "$RESULT" = "success" ] || [ "$RESULT" = "skipped" ]; }
