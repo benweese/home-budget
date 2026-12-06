@@ -2,9 +2,9 @@
 
 **Docs:** https://code.benweese.com/home-budget/ (decisions, accessibility, supported devices)
 
-[![version](https://img.shields.io/github/v/release/benweese/home-budget)](https://github.com/benweese/home-budget/releases)
-[![e2e](https://github.com/benweese/home-budget/actions/workflows/e2e.yml/badge.svg)](https://github.com/benweese/home-budget/actions/workflows/e2e.yml)
-[![deploy](https://github.com/benweese/home-budget/actions/workflows/deploy.yml/badge.svg)](https://github.com/benweese/home-budget/actions/workflows/deploy.yml)
+[![Latest release](https://img.shields.io/github/v/release/benweese/home-budget)](https://github.com/benweese/home-budget/releases)
+[![e2e tests status](https://github.com/benweese/home-budget/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/benweese/home-budget/actions/workflows/e2e.yml)
+[![Deploy status](https://github.com/benweese/home-budget/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/benweese/home-budget/actions/workflows/deploy.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/benweese/home-budget/badge)](https://scorecard.dev/viewer/?uri=github.com/benweese/home-budget)
 
 A simple family cash-flow app: forecast what's safe to spend, weekly envelopes, bank sync. Cloudflare Workers + D1, accessible by default.
