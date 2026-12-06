@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { LEDGER_AUDIT_NOTES } from "@home-budget/core";
+import { LEDGER_AUDIT_NOTES, parseIsoDate } from "@home-budget/core";
 import { persistLock } from "../../src/api/ledger-writes.ts";
 import { createDb } from "../../src/db/index.ts";
 import * as t from "../../src/db/schema.ts";
@@ -267,8 +267,13 @@ describe("unlock one locked line", () => {
 		};
 		const done = await persistLock(db(), {
 			requestId: requestId(),
-			viewer: { id: "gomez", role: "admin" },
-			clock: { now: clock, today: "2026-12-03" },
+			viewer: { id: "gomez", name: "Gomez", role: "admin" },
+			clock: {
+				now: clock,
+				today: parseIsoDate("2026-12-03"),
+				timeZone: "America/New_York",
+				overridden: true,
+			},
 			before: stale,
 			kind: "unlock",
 			answer: { ok: true },

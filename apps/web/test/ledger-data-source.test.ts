@@ -346,6 +346,74 @@ describe("editing a household transaction", () => {
 		expect((await statusOn(source, hardware.id)).entry?.amountCents).toBe(-4_000);
 	});
 
+	it("unlock and lock again: the admin only, one audit line each, a repeat of the press answers the same", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		const first = await source.unlockTransaction({ entryId: grocer.id, requestId: "lock-1" });
+		expect(first).toMatchObject({ ok: true, plan: { kind: "unlock" } });
+		expect(await source.unlockTransaction({ entryId: grocer.id, requestId: "lock-1" })).toEqual(first);
+		expect(source.ledgerAudit()).toEqual([LEDGER_AUDIT_NOTES.unlock]);
+		expect((await statusOn(source, grocer.id)).facts).toMatchObject({ confirmed: false, unlocked: true });
+		// A new press on an open line says so, and writes nothing.
+		expect(await source.unlockTransaction({ entryId: grocer.id, requestId: "lock-2" })).toMatchObject({
+			ok: false,
+		});
+		const back = await source.relockTransaction({ entryId: grocer.id, requestId: "lock-3" });
+		expect(back).toMatchObject({ ok: true, plan: { kind: "relock" } });
+		expect(source.ledgerAudit()).toEqual([LEDGER_AUDIT_NOTES.unlock, LEDGER_AUDIT_NOTES.relock]);
+		expect((await statusOn(source, grocer.id)).facts).toMatchObject({ confirmed: true });
+		expect((await statusOn(source, grocer.id)).facts?.unlocked).toBeUndefined();
+		// Changing the lock leaves no Undo: the other button is the way back, and an edit's Undo goes stale.
+		expect(await source.relockTransaction({ entryId: grocer.id, requestId: "lock-4" })).toMatchObject({
+			ok: false,
+		});
+	});
+
+	it("unlock bumps the version, so an Undo from before it is stale", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		const hidden = await source.setPrivate({ entryId: grocer.id, private: true, requestId: "lock-p" });
+		if (!hidden.ok) throw new Error("the Private change should work");
+		await source.unlockTransaction({ entryId: grocer.id, requestId: "lock-u" });
+		expect(await source.undoLedgerChange(hidden.undoId, "lock-undo")).toMatchObject({
+			kind: "refused",
+			message: LEDGER_UNDO_STALE,
+		});
+	});
+
+	it("a Member is refused with a 403 before anything is read, and nothing is written", async () => {
+		const source = createMockDataSource({ now: demoNow, as: "member" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		await expect(source.unlockTransaction({ entryId: grocer.id, requestId: "m-1" })).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(source.relockTransaction({ entryId: grocer.id, requestId: "m-2" })).rejects.toMatchObject({
+			status: 403,
+		});
+		expect(source.ledgerAudit()).toEqual([]);
+	});
+
+	it("an unlock or lock again that can't reach the server rejects, and one id is one kind of change", async () => {
+		const bad = createMockDataSource({ now: demoNow, as: "admin", scenario: "error" });
+		await expect(bad.unlockTransaction({ entryId: "x", requestId: "z1" })).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		await expect(bad.relockTransaction({ entryId: "x", requestId: "z2" })).rejects.toBeInstanceOf(
+			DataSourceError,
+		);
+		const source = createMockDataSource({ now: demoNow, as: "admin" });
+		const grocer = await entryNamed(source, "Graveside Grocer", "2026-12-01");
+		await source.unlockTransaction({ entryId: grocer.id, requestId: "kind-1" });
+		await expect(source.relockTransaction({ entryId: grocer.id, requestId: "kind-1" })).rejects.toMatchObject(
+			{
+				status: 409,
+			},
+		);
+		await expect(source.editTransaction(editOf(grocer.id, { requestId: "kind-1" }))).rejects.toMatchObject({
+			status: 409,
+		});
+	});
+
 	it("a request id belongs to one kind of change", async () => {
 		const source = createMockDataSource({ now: demoNow, as: "admin" });
 		const hardware = await entryNamed(source, "Lurch Hardware", "2026-12-03");

@@ -9,6 +9,7 @@ import {
 	ledgerAddForm,
 	ledgerEditCheck,
 	ledgerEditForm,
+	ledgerUnlockCheck,
 	ledgerView,
 	parseIsoDate,
 	type Envelope,
@@ -239,6 +240,14 @@ const HAND_SET: LedgerSnapshot = {
 	entryFacts: BASE.entryFacts.map((f) => (f.entryId === "gl-06" ? { ...f, source: "typed" } : f)),
 };
 
+/** The same ledger with the locked "gl-08" line unlocked by the admin (MR-140): Posted, not confirmed, still the bank's. */
+const UNLOCKED_SET: LedgerSnapshot = {
+	...BASE,
+	entryFacts: BASE.entryFacts.map((f) =>
+		f.entryId === "gl-08" ? { ...f, confirmed: false, unlocked: true } : f,
+	),
+};
+
 export type GalleryLedger =
 	"default" | "hand-set" | "red" | "clear" | "locked-day" | "stale" | "empty" | "member";
 
@@ -379,7 +388,11 @@ export type GalleryEdit =
 	| "locked-day"
 	| "saving"
 	| "saved"
-	| "removed";
+	| "removed"
+	| "unlock-ask"
+	| "unlocking"
+	| "unlocked"
+	| "locked-member";
 
 const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	planned: "gl-12",
@@ -396,6 +409,10 @@ const EDIT_ENTRY: Readonly<Record<GalleryEdit, string>> = {
 	saving: "gl-05",
 	saved: "gl-05",
 	removed: "gl-05",
+	"unlock-ask": "gl-08",
+	unlocking: "gl-08",
+	unlocked: "gl-08",
+	"locked-member": "gl-03",
 };
 
 export interface GalleryEditPage {
@@ -409,7 +426,14 @@ export interface GalleryEditPage {
 /** The edit form as a person left it, with the words core gives for each state (never worded here). */
 export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 	const id = EDIT_ENTRY[which];
-	const snapshot = which === "posted-by-hand" ? HAND_SET : BASE;
+	const snapshot =
+		which === "posted-by-hand"
+			? HAND_SET
+			: which === "unlocked"
+				? UNLOCKED_SET
+				: which === "locked-member"
+					? { ...BASE, viewerId: "sample-b" }
+					: BASE;
 	const form = ledgerEditForm(snapshot, id, GALLERY_NOW);
 	if (form === undefined) throw new Error(`the gallery has no entry ${id}`);
 	const ui: EditTransactionUi = {
@@ -425,6 +449,8 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 		saving: false,
 		confirmRemove: false,
 		removing: false,
+		confirmUnlock: false,
+		locking: false,
 		noticeSeq: 0,
 	};
 	const refused = (over: Partial<LedgerEditRequest>): EditTransactionUi => {
@@ -458,6 +484,22 @@ export function galleryEdit(which: GalleryEdit): GalleryEditPage {
 			return { form, ui: { ...ui, confirmRemove: true }, openId: id };
 		case "saving":
 			return { form, ui: { ...ui, saving: true }, openId: id };
+		case "unlock-ask":
+			return { form, ui: { ...ui, confirmUnlock: true }, openId: id };
+		case "unlocking":
+			return { form, ui: { ...ui, confirmUnlock: true, locking: true }, openId: id };
+		case "unlocked": {
+			const done = ledgerUnlockCheck(BASE, id);
+			return {
+				form,
+				ui: {
+					...ui,
+					notice: { kind: "lock", text: done.ok ? done.plan.confirmation : "" },
+					noticeSeq: 0,
+				},
+				openId: id,
+			};
+		}
 		case "saved":
 			return {
 				form: undefined,
@@ -519,5 +561,7 @@ const galleryEditIdle: EditTransactionUi = {
 	saving: false,
 	confirmRemove: false,
 	removing: false,
+	confirmUnlock: false,
+	locking: false,
 	noticeSeq: 0,
 };

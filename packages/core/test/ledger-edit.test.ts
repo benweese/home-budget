@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyLedgerWrite,
+	parseIsoDate,
 	canChangePrivate,
 	canRemoveStatus,
 	INCOME_NO_ENVELOPE,
@@ -1715,9 +1716,35 @@ describe("saving an unlocked line", () => {
 		);
 	});
 
+	it("an old line (past the days an add reaches back) still saves a note: its own day, kept, isn't held to the range", () => {
+		const old = {
+			...snap,
+			ledger: {
+				...snap.ledger,
+				entries: snap.ledger.entries.map((e) =>
+					e.id === "locked" ? { ...e, date: parseIsoDate("2026-09-01") } : e,
+				),
+			},
+		};
+		const plan = saved(ledgerEditCheck(old, request({ date: "2026-09-01", note: "Grocer - late" }), now));
+		expect(plan.write).toMatchObject({ note: "Grocer - late", date: "2026-09-01", unlocked: true });
+		// Another old day is still refused as too far back; only the line's own is kept.
+		const other = fields(ledgerEditCheck(old, request({ date: "2026-09-02" }), now));
+		expect(other.problems).toEqual([{ field: "day", message: UNLOCKED_DAY_REFUSED }]);
+	});
+
 	it("ignores an amount typed over the bank's", () => {
 		const plan = saved(ledgerEditCheck(snap, request({ amountText: "1.00" }), now));
 		expect(plan.write.amountCents).toBe(-11_240);
+	});
+
+	it("ignores an amount typed over a typed line's too, once it is unlocked (it is still the bank's amount)", () => {
+		const typed = unlockedOf("typed-locked");
+		const plan = saved(ledgerEditCheck(typed, edit("typed-locked", { amountText: "1.00" }), now));
+		expect(plan.write.amountCents).toBe(
+			typed.ledger.entries.find((e) => e.id === "typed-locked")?.amountCents,
+		);
+		expect(plan.write.unlocked).toBe(true);
 	});
 
 	it("refuses another day on the day field, in words", () => {

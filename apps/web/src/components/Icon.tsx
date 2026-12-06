@@ -7,6 +7,7 @@ export type IconName =
 	| "info"
 	| "question"
 	| "lock"
+	| "unlock"
 	| "menu"
 	| "chevron-up"
 	| "chevron-down"
@@ -30,6 +31,8 @@ const paths: Record<IconName, string> = {
 	// A ring with an "i".
 	info: "M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4zM12 11v6M12 7.6h.01",
 	lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z",
+	// The same padlock with its shackle lifted out of the body: the shape says "open" without the colour.
+	unlock: "M7 11V8a5 5 0 0 1 9.6-2M6 11h12v9H6z",
 	// The Lynx Ledger's status marks, four rings that differ in shape: dashed = Planned, a dot = Charged, a clock hand =
 	// Pending, a tick = Posted. The words beside them say the same.
 	planned: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z",

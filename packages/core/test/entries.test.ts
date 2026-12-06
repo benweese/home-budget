@@ -227,6 +227,13 @@ describe("unlock and lock again (MR-140)", () => {
 		expect(ok(setBankAmount(changed, -4_250)).unlocked).toBeUndefined();
 	});
 
+	it("the mark goes on the way back to the typed amount too, even if one was somehow left on", () => {
+		const odd = { ...unlockedEntry, previousAmountCents: -5_000 };
+		const back = ok(setBankAmount(odd, -5_000));
+		expect(back.unlocked).toBeUndefined();
+		expect(back.previousAmountCents).toBeUndefined();
+	});
+
 	it("keeps the bank's refusals for an unlocked entry as for any Posted one", () => {
 		expect(changeStatus(unlockedEntry, "pending", "bank")).toEqual({
 			ok: false,

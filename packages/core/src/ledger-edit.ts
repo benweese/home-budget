@@ -45,7 +45,7 @@ import {
 	type LedgerSnapshot,
 } from "./ledger.ts";
 import { needsPaymentNote, NOTE_MAX_LENGTH } from "./payment-notes.ts";
-import type { AddField, AddProblem, EnvelopeOption } from "./partner.ts";
+import { ADMIN_FALLBACK_NAME, type AddField, type AddProblem, type EnvelopeOption } from "./partner.ts";
 import { noteTags } from "./tags.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -73,7 +73,7 @@ export const UNLOCK_NO = "Keep it locked";
 /** The button that puts the lock back on an unlocked line. */
 export const RELOCK_LABEL = "Lock it again";
 export const RELOCK_HINT =
-	"Locking closes this form, so save your changes first. The next bank check locks it again by itself.";
+	"Locking drops anything you haven't saved, so save your changes first. The next bank check locks it again by itself.";
 /** What a Member (or anyone not the admin) is told when they try to unlock or lock again. */
 export const onlyAdminWords = (adminName: string): string => `Only ${adminName} can do that.`;
 /** An unlocked line keeps the bank's amount and day, so the next bank check still finds it. */
@@ -249,10 +249,13 @@ const personName = (snapshot: LedgerSnapshot, id: string | undefined): string | 
 const findEntry = (snapshot: LedgerSnapshot, entryId: string): ForecastEntry | undefined =>
 	snapshot.ledger.entries.find((e) => e.id === entryId);
 
-/** The household's admin (the first person with the admin role), with the name trimmed; none when the snapshot has no one. */
-const adminOf = (snapshot: LedgerSnapshot): { readonly id: string; readonly name: string } | undefined => {
-	const admin = snapshot.people.find((p) => p.role === "admin");
-	return admin === undefined ? undefined : { id: admin.id, name: admin.name.trim() };
+/**
+ * The household's admin's name, trimmed: the first person with the admin role, the same one Partner's page and the Help pages
+ * name, or "the admin" when there is none (or the name is blank).
+ */
+const adminName = (snapshot: LedgerSnapshot): string => {
+	const name = snapshot.people.find((p) => p.role === "admin")?.name.trim();
+	return name === undefined || name === "" ? ADMIN_FALLBACK_NAME : name;
 };
 
 /** Whether the person using the snapshot is the admin: the only one who unlocks (MR-140). */
@@ -332,7 +335,6 @@ export function ledgerEditForm(
 				];
 
 	const who = personName(snapshot, facts.privateBy) ?? "Another person";
-	const admin = adminOf(snapshot);
 	const isAdmin = viewerIsAdmin(snapshot);
 	const banner: LedgerEditForm["banner"] =
 		mode === "withheld"
@@ -349,7 +351,7 @@ export function ledgerEditForm(
 							`The bank confirmed it as posted, so the ${fixedWords(noteOpen, envelopeOpen)} can't change and it can't be removed.` +
 							(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
 							(envelopeOpen ? ENVELOPE_OPEN_WORDS : "") +
-							` ${isAdmin ? UNLOCK_WORDS_ADMIN : unlockWordsFor(admin?.name ?? "the admin")} Private is always available.`,
+							` ${isAdmin ? UNLOCK_WORDS_ADMIN : unlockWordsFor(adminName(snapshot))} Private is always available.`,
 					}
 				: unlocked
 					? {
@@ -709,6 +711,8 @@ export function ledgerEditCheck(
 			date: request.date,
 			...(!keepEnvelope && request.envelopeId !== undefined ? { envelopeId: request.envelopeId } : {}),
 			unchangedCents: Math.abs(entry.amountCents),
+			// An unlocked line keeps its day (checked above), so an old one is not refused as too far back.
+			...(unlocked ? { unchangedDay: entry.date } : {}),
 		},
 		now,
 		"moved",
@@ -950,7 +954,7 @@ function lockGate(
 	| { readonly ok: true; readonly entry: ForecastEntry; readonly facts: LedgerEntryFacts }
 	| { readonly ok: false; readonly message: string } {
 	if (!viewerIsAdmin(snapshot)) {
-		return { ok: false, message: onlyAdminWords(adminOf(snapshot)?.name ?? "the admin") };
+		return { ok: false, message: onlyAdminWords(adminName(snapshot)) };
 	}
 	const entry = findEntry(snapshot, entryId);
 	if (entry === undefined) return { ok: false, message: NOT_THERE };

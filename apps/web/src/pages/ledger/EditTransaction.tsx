@@ -29,6 +29,10 @@ export interface EditTransactionUi {
 	/** The confirm box of "Remove this transaction" is showing. */
 	readonly confirmRemove: boolean;
 	readonly removing: boolean;
+	/** The admin's confirm box of "Unlock this line" is showing. */
+	readonly confirmUnlock: boolean;
+	/** An unlock or a lock again is on its way. */
+	readonly locking: boolean;
 	readonly notice?: EditNotice | undefined;
 	/** Counts up on each notice: a notice that is a problem or an answer to Undo takes focus. */
 	readonly noticeSeq: number;
@@ -47,6 +51,12 @@ export interface EditTransactionActions {
 	readonly askRemove: () => void;
 	readonly keepIt: () => void;
 	readonly removeIt: () => void;
+	/** The admin's "Unlock this line" asks first; "No, keep it locked" leaves it; "Yes, unlock it" goes on. */
+	readonly askUnlock: () => void;
+	readonly keepLocked: () => void;
+	readonly unlockIt: () => void;
+	/** "Lock it again": one press. */
+	readonly relockIt: () => void;
 	/** Close: nothing is saved, and focus goes back to the transaction's button. */
 	readonly close: () => void;
 	readonly undo: (undoId: string) => void;
@@ -95,6 +105,8 @@ function Notice({
 			);
 		case "undone":
 			return <Banner tone="info" title={notice.text} />;
+		case "lock":
+			return <Banner tone="good" title={notice.text} />;
 		case "undo-refused":
 			return (
 				<Banner tone="bad" title="Not undone">
@@ -124,8 +136,11 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 	const noticeBox = useRef<HTMLDivElement>(null);
 	const confirmBox = useRef<HTMLDivElement>(null);
 	const removeButton = useRef<HTMLButtonElement>(null);
+	const unlockBox = useRef<HTMLDivElement>(null);
+	const unlockButton = useRef<HTMLButtonElement>(null);
 	const labelledBy = useLabelledBy(titleId);
 	const confirmId = useId();
+	const unlockId = useId();
 	const invalid = ui.invalid;
 	const notice = ui.notice;
 	useLayoutEffect(() => {
@@ -165,6 +180,15 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 		else if (wasConfirming.current && !ui.removing) removeButton.current?.focus();
 		wasConfirming.current = confirming;
 	}, [confirming]);
+
+	const unlocking = ui.confirmUnlock;
+	const wasUnlocking = useRef(false);
+	useLayoutEffect(() => {
+		if (unlocking) unlockBox.current?.focus();
+		// "No, keep it locked" puts focus back on the button that asked; a refusal or an unlock says it in the status box instead.
+		else if (wasUnlocking.current && !ui.locking && ui.notice === undefined) unlockButton.current?.focus();
+		wasUnlocking.current = unlocking;
+	}, [unlocking]);
 
 	const status = (
 		<div ref={noticeBox} tabIndex={-1} role="status" class="ledger-notice-box" data-edit-status="">
@@ -250,6 +274,8 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 								onInput={actions.setDay}
 								min={form.day.min}
 								max={form.day.max}
+								readOnly={!form.day.editable}
+								{...(form.day.hint === undefined ? {} : { hint: form.day.hint })}
 								error={ui.errors.day}
 								inputRef={dayBox}
 							/>
@@ -331,6 +357,28 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						</div>
 					</div>
 				)}
+				{unlocking && form.lock?.kind === "unlock" && (
+					<div
+						ref={unlockBox}
+						tabIndex={-1}
+						role="group"
+						aria-label={form.lock.question}
+						aria-describedby={unlockId}
+						class="ledger-confirm"
+					>
+						<p id={unlockId}>
+							<strong>{form.lock.question}</strong> {form.lock.consequence}
+						</p>
+						<div class="ledger-add-buttons">
+							<Button busy={ui.locking} onPress={actions.unlockIt}>
+								{ui.locking ? "Unlocking…" : form.lock.yesLabel}
+							</Button>
+							<Button variant="secondary" onPress={actions.keepLocked}>
+								{form.lock.noLabel}
+							</Button>
+						</div>
+					</div>
+				)}
 				<div class="ledger-add-buttons">
 					{form.saveLabel !== undefined && (
 						<Button submit busy={ui.saving}>
@@ -342,10 +390,21 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 							{form.remove.label}
 						</Button>
 					)}
+					{form.lock?.kind === "unlock" && !unlocking && (
+						<Button variant="secondary" buttonRef={unlockButton} onPress={actions.askUnlock}>
+							<Icon name="unlock" /> {form.lock.label}
+						</Button>
+					)}
+					{form.lock?.kind === "relock" && (
+						<Button variant="secondary" busy={ui.locking} onPress={actions.relockIt}>
+							<Icon name="lock" /> {ui.locking ? "Locking…" : form.lock.label}
+						</Button>
+					)}
 					<Button variant="secondary" onPress={actions.close}>
 						{form.closeLabel}
 					</Button>
 				</div>
+				{form.lock?.kind === "relock" && <p class="hb-hint">{form.lock.hint}</p>}
 				{form.remove.reason !== undefined && <p class="hb-hint">{form.remove.reason}</p>}
 			</form>
 		</section>

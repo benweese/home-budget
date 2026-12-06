@@ -42,6 +42,10 @@ const ACTIONS: LedgerActions = {
 		askRemove: noop,
 		keepIt: noop,
 		removeIt: noop,
+		askUnlock: noop,
+		keepLocked: noop,
+		unlockIt: noop,
+		relockIt: noop,
 		close: noop,
 		undo: noop,
 		dismiss: noop,
@@ -126,7 +130,9 @@ test("a locked charge that needed a note: read-only facts and its reason, the no
 	expect(text).toContain("Posted, locked");
 	expect(text).toContain("Locked.");
 	expect(text).toContain("The note stays open because it needed one, in case you get it wrong.");
-	expect(text).toContain("Nothing in the app unlocks it yet.");
+	// The admin sees the button's own words, not a name (MR-140).
+	expect(text).toContain("You can unlock it with the button below.");
+	expect(text).not.toContain("Nothing in the app unlocks it yet.");
 	expect(page.getByRole("textbox", { name: "Amount" }).elements().length).toBe(0);
 	await expect.element(page.getByRole("textbox", { name: "What is it?" })).toHaveValue("Venmo");
 	expect(text).toContain('Add a few words about what it was, like "Venmo - dinner".');
@@ -231,6 +237,67 @@ test("removed: the line says it is deleted for good and offers Undo", async () =
 	const { text } = state("removed");
 	expect(text).toContain("deleted for good");
 	await expect.element(page.getByRole("button", { name: "Undo removing Sample hardware" })).toBeVisible();
+});
+
+test("a locked line, seen by the admin: the banner points at the button, which is 44px tall and named in words", async () => {
+	const { root, text } = state("locked-no-note");
+	expect(text).toContain("You can unlock it with the button below.");
+	const button = page.getByRole("button", { name: "Unlock this line" });
+	await expect.element(button).toBeVisible();
+	await expect.element(button).not.toHaveAttribute("aria-disabled");
+	expect(button.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(root.querySelector('[role="group"]')).toBeNull();
+	expect(page.getByRole("button", { name: "Lock it again" }).elements().length).toBe(0);
+});
+
+test("a locked line, seen by a member: it says who can unlock it, by name, and has no button", () => {
+	const { text } = state("locked-member");
+	expect(text).toContain("Only Sample 1 can unlock it.");
+	expect(text).not.toContain("You can unlock it with the button below.");
+	expect(page.getByRole("button", { name: "Unlock this line" }).elements().length).toBe(0);
+	expect(page.getByRole("button", { name: "Lock it again" }).elements().length).toBe(0);
+});
+
+test("Unlock this line asks first: a group with the question, what changes, Yes, unlock it and Keep it locked", async () => {
+	const { text } = state("unlock-ask");
+	const group = page.getByRole("group", { name: "Unlock this line?" });
+	await expect.element(group).toBeVisible();
+	expect(text).toContain("opens for editing: its note, envelope, status and Private.");
+	expect(text).toContain("Its amount and day stay the bank's");
+	expect(text).toContain("The audit log records who unlocked it.");
+	await expect.element(page.getByRole("button", { name: "Yes, unlock it" })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Keep it locked" })).toBeVisible();
+	// The button that asked is gone while the question is up (one way to go on).
+	expect(page.getByRole("button", { name: "Unlock this line" }).elements().length).toBe(0);
+});
+
+test("unlocking: the Yes button says so and ignores presses", async () => {
+	state("unlocking");
+	await expect
+		.element(page.getByRole("button", { name: "Unlocking…" }))
+		.toHaveAttribute("aria-disabled", "true");
+});
+
+test("an unlocked line is open: note, envelope, status and Private; the amount and day are read-only with why; Lock it again is offered", async () => {
+	const { root, text } = state("unlocked");
+	expect(text).toContain("Unlocked.");
+	expect(text).toContain("Unlocked. Venmo, -$");
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("readonly");
+	await expect.element(page.getByLabelText("Which day?")).toHaveAttribute("readonly");
+	expect(text).toContain("The bank's amount stays while this line is matched.");
+	expect(text).toContain("The bank's day stays while this line is matched.");
+	await expect.element(page.getByRole("textbox", { name: "What is it?" })).not.toHaveAttribute("readonly");
+	await expect.element(page.getByLabelText("Status")).toHaveValue("posted");
+	await expect.element(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+	const again = page.getByRole("button", { name: "Lock it again" });
+	await expect.element(again).toBeVisible();
+	expect(again.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	expect(text).toContain("Locking drops anything you haven't saved");
+	expect(page.getByRole("button", { name: "Unlock this line" }).elements().length).toBe(0);
+	expect(root.querySelector("[data-edit-status]")?.getAttribute("role")).toBe("status");
+	expect(root.querySelector("[data-edit-status]")?.textContent).toContain(
+		"Its amount and day stay the bank's",
+	);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -658,4 +725,105 @@ test("on the page, a Friday purchase the bank posted on Wednesday says so, and i
 	expect(facts).toContain("Fri Nov 27");
 	expect(facts).toContain("Bank posted it");
 	expect(facts).toContain("Wed Dec 2");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Unlock and lock again, on the page (MR-140)
+
+const graveside = () => page.getByRole("button", { name: /^View Graveside Grocer.*-\$87\.40/ });
+
+test("the admin unlocks a locked line: asked first, Keep it locked changes nothing and puts focus back, Yes opens it and says so", async () => {
+	await page.viewport(1280, 900);
+	const { root, source } = await open();
+	await vi.waitFor(async () => {
+		await expect.element(graveside()).toBeVisible();
+	});
+	await userEvent.click(graveside());
+	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
+	const group = page.getByRole("group", { name: "Unlock this line?" });
+	await expect.element(group).toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(group.element());
+	});
+	// Keep it locked: nothing was written, focus is back on the button that asked.
+	await userEvent.click(page.getByRole("button", { name: "Keep it locked" }));
+	expect(root.querySelector('[role="group"]')).toBeNull();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(page.getByRole("button", { name: "Unlock this line" }).element());
+	});
+	expect(source.ledgerAudit()).toEqual([]);
+	// Yes: it opens, the status line says so (and takes focus), and the audit log has the one line.
+	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, unlock it" }));
+	await expect
+		.element(page.getByText(/^Unlocked\. Graveside Grocer, -\$87\.40 is open to edit/))
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+	expect(source.ledgerAudit()).toEqual(["Unlocked on the Lynx Ledger."]);
+	await expect.element(page.getByRole("textbox", { name: "Amount" })).toHaveAttribute("readonly");
+	await expect.element(page.getByRole("button", { name: "Lock it again" })).toBeVisible();
+	expect(root.querySelector(".ledger-entry--open")?.textContent).toContain("Unlocked");
+	expect(root.querySelector(".ledger-entry--open")?.textContent).not.toContain("Locked.");
+});
+
+test("an unlocked line takes a new note and envelope, keeps the bank's amount and day, and Lock it again puts the lock back", async () => {
+	await page.viewport(1280, 900);
+	const { root, source } = await open();
+	await vi.waitFor(async () => {
+		await expect.element(graveside()).toBeVisible();
+	});
+	await userEvent.click(graveside());
+	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
+	await userEvent.click(page.getByRole("button", { name: "Yes, unlock it" }));
+	await expect.element(page.getByRole("button", { name: "Lock it again" })).toBeVisible();
+	await userEvent.fill(page.getByRole("textbox", { name: "What is it?" }), "Graveside Grocer - party food");
+	await userEvent.click(page.getByRole("button", { name: "Save changes" }));
+	await expect.element(page.getByText(/^Saved\. Graveside Grocer - party food, -\$87\.40/)).toBeVisible();
+	// Still the bank's line, still Posted, still unlocked.
+	await userEvent.click(page.getByRole("button", { name: /^Edit Graveside Grocer - party food/ }));
+	await expect.element(page.getByLabelText("Status")).toHaveValue("posted");
+	await userEvent.click(page.getByRole("button", { name: "Lock it again" }));
+	await expect
+		.element(page.getByText(/^Locked again\. Graveside Grocer - party food, -\$87\.40/))
+		.toBeVisible();
+	await vi.waitFor(() => {
+		expect(document.activeElement).toBe(statusBox(root));
+	});
+	await expect.element(page.getByRole("button", { name: "Unlock this line" })).toBeVisible();
+	expect(root.querySelector(".ledger-edit")?.textContent).toContain("Locked.");
+	expect(source.ledgerAudit()).toEqual([
+		"Unlocked on the Lynx Ledger.",
+		"Edited on the Lynx Ledger.",
+		"Locked again on the Lynx Ledger.",
+	]);
+});
+
+test("a member sees who can unlock a locked line, by the admin's name, and has no button", async () => {
+	await page.viewport(1280, 900);
+	await open({ as: "member" });
+	await vi.waitFor(async () => {
+		await expect.element(graveside()).toBeVisible();
+	});
+	await userEvent.click(graveside());
+	await expect.element(page.getByText(/Only Gomez can unlock it\./)).toBeVisible();
+	expect(page.getByRole("button", { name: "Unlock this line" }).elements().length).toBe(0);
+});
+
+test("a server that can't be reached says the lock was not changed and keeps the form", async () => {
+	await page.viewport(1280, 900);
+	const { source } = await open();
+	await vi.waitFor(async () => {
+		await expect.element(graveside()).toBeVisible();
+	});
+	await userEvent.click(graveside());
+	await userEvent.click(page.getByRole("button", { name: "Unlock this line" }));
+	const failing = vi.spyOn(source, "unlockTransaction").mockRejectedValue(new Error("offline"));
+	await userEvent.click(page.getByRole("button", { name: "Yes, unlock it" }));
+	await expect
+		.element(page.getByText("Couldn't reach the server, so the lock was not changed. Try again."))
+		.toBeVisible();
+	expect(failing).toHaveBeenCalledTimes(1);
+	expect(source.ledgerAudit()).toEqual([]);
 });

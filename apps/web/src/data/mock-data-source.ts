@@ -18,7 +18,9 @@ import {
 	ledgerPrivateCheck,
 	LEDGER_UNDO_GONE,
 	LEDGER_UNDO_STALE,
+	ledgerRelockCheck,
 	ledgerRemoveCheck,
+	ledgerUnlockCheck,
 	LEDGER_AUDIT_NOTES,
 	NOT_THERE,
 	parseIsoDate,
@@ -100,6 +102,8 @@ import {
 	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
+	type LockTransactionRequest,
+	type LockTransactionResult,
 	type RemoveTransactionRequest,
 	type RemoveTransactionResult,
 	type SetPrivateRequest,
@@ -265,8 +269,9 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** Answers to the Lynx Ledger's writes by request id (a retry gets the first answer), and which kind of write used each id. */
 	const seenEdits = new Map<string, EditTransactionResult>();
 	const seenRemoves = new Map<string, RemoveTransactionResult>();
+	const seenLocks = new Map<string, LockTransactionResult>();
 	const seenLedgerUndos = new Map<string, LedgerChangeUndoResult>();
-	const claims = new Map<string, "edit" | "private" | "remove" | "undo">();
+	const claims = new Map<string, "edit" | "private" | "remove" | "undo" | "unlock" | "relock">();
 	const audit: string[] = [];
 	const seenTransactionUndos = new Map<string, UndoResult>();
 	const writtenMoves: EnvelopeMove[] = [];
@@ -489,7 +494,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 	/** A request id belongs to one kind of write: using it for another is a mistake, refused in words like the server does. */
 	const claim = (
 		requestId: string,
-		kind: "edit" | "private" | "remove" | "undo",
+		kind: "edit" | "private" | "remove" | "undo" | "unlock" | "relock",
 	): DataSourceError | undefined => {
 		const first = claims.get(requestId);
 		if (first !== undefined && first !== kind) {
@@ -520,6 +525,31 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 				undone: plan.undone,
 			}),
 		};
+	};
+
+	/** Unlock or lock again (MR-140): core's check says yes or no in words; a yes changes only the lock, and leaves no Undo. */
+	const changeLock = (
+		requestId: string,
+		entryId: string,
+		kind: "unlock" | "relock",
+	): Promise<LockTransactionResult> => {
+		if (broken) return unreachable();
+		// The admin only (MR-140): like the server, a Member is refused before anything is read.
+		if (role !== "admin") return Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
+		const mixed = claim(requestId, kind);
+		if (mixed !== undefined) return Promise.reject(mixed);
+		const first = seenLocks.get(requestId);
+		if (first !== undefined) return Promise.resolve(first);
+		const checked =
+			kind === "unlock" ? ledgerUnlockCheck(readLedger(), entryId) : ledgerRelockCheck(readLedger(), entryId);
+		if (!checked.ok) return Promise.resolve(checked);
+		const before = rawState(entryId);
+		if (before === undefined) return Promise.resolve({ ok: false, message: NOT_THERE });
+		put(entryId, applyLedgerWrite(before, checked.plan.write));
+		bump(entryId);
+		audit.push(LEDGER_AUDIT_NOTES[kind]);
+		seenLocks.set(requestId, checked);
+		return Promise.resolve(checked);
 	};
 
 	// error: every read and write rejects. loading: every read and write hangs.
@@ -671,6 +701,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			seenRemoves.set(requestId, done);
 			return Promise.resolve(done);
 		},
+		unlockTransaction: (request: LockTransactionRequest): Promise<LockTransactionResult> =>
+			changeLock(request.requestId, request.entryId, "unlock"),
+		relockTransaction: (request: LockTransactionRequest): Promise<LockTransactionResult> =>
+			changeLock(request.requestId, request.entryId, "relock"),
 		undoLedgerChange: (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> => {
 			if (broken) return unreachable();
 			const mixed = claim(requestId, "undo");

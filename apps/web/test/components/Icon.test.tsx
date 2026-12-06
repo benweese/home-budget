@@ -10,6 +10,7 @@ const NAMES: readonly IconName[] = [
 	"info",
 	"question",
 	"lock",
+	"unlock",
 	"planned",
 	"charged",
 	"pending",
@@ -56,6 +57,14 @@ describe("Icon", () => {
 				?.getAttribute("d"),
 		);
 		expect(new Set(marks).size).toBe(4);
+	});
+
+	it("unlock is the padlock with its shackle lifted: the same body as lock, a different shackle, so it differs without colour", () => {
+		const d = (name: IconName) => draw(name).querySelector("path")?.getAttribute("d") ?? "";
+		expect(d("unlock")).toContain("M6 11h12v9H6z");
+		expect(d("lock")).toContain("M6 11h12v9H6z");
+		expect(d("unlock")).not.toBe(d("lock"));
+		expect(draw("unlock").getAttribute("aria-hidden")).toBe("true");
 	});
 
 	it("alert is a triangle and info and question are rings, so the shape is there without colour", () => {

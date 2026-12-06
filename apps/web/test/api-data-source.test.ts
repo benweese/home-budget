@@ -353,6 +353,43 @@ describe("the Lynx Ledger", () => {
 		]);
 	});
 
+	it("sends an unlock and a lock again to the entry's own addresses, and reads core's answer", async () => {
+		const admin = createMockDataSource({ as: "admin", now: demoNow });
+		const grocer = (await admin.ledgerSnapshot()).ledger.entries.find((e) => e.note === "Graveside Grocer");
+		if (grocer === undefined) throw new Error("the mock has no Graveside Grocer");
+		const opened = await admin.unlockTransaction({ entryId: grocer.id, requestId: "press-lock-0001" });
+		if (!opened.ok) throw new Error("the mock should unlock");
+		const locked = await admin.relockTransaction({ entryId: grocer.id, requestId: "press-lock-0002" });
+		if (!locked.ok) throw new Error("the mock should lock again");
+		const server = fakeServer((call) => json(call.path.endsWith("/relock") ? locked : opened));
+		const source = await server.open();
+		const lockId = encodeURIComponent(grocer.id);
+		expect(await source.unlockTransaction({ entryId: grocer.id, requestId: "press-lock-0001" })).toEqual(
+			opened,
+		);
+		expect(await source.relockTransaction({ entryId: grocer.id, requestId: "press-lock-0002" })).toEqual(
+			locked,
+		);
+		expect(server.calls).toEqual([
+			{ method: "POST", path: `/api/entries/${lockId}/unlock`, body: { requestId: "press-lock-0001" } },
+			{ method: "POST", path: `/api/entries/${lockId}/relock`, body: { requestId: "press-lock-0002" } },
+		]);
+		// A refusal in words is an answer, and a Member's 403 is an error with its status.
+		const said = await fakeServer(() =>
+			json({ ok: false, message: "That line is already unlocked." }),
+		).open();
+		expect(await said.unlockTransaction({ entryId: grocer.id, requestId: "press-lock-0003" })).toEqual({
+			ok: false,
+			message: "That line is already unlocked.",
+		});
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can do that." } }, 403),
+		).open();
+		await expect(
+			forbidden.relockTransaction({ entryId: grocer.id, requestId: "press-lock-0004" }),
+		).rejects.toMatchObject({ status: 403 });
+	});
+
 	it("an odd answer, a reused request id and no connection are DataSourceErrors in words", async () => {
 		const odd = await fakeServer(() => json({ ok: true })).open();
 		await expect(odd.addTransaction(asked)).rejects.toMatchObject({
@@ -371,6 +408,8 @@ describe("the Lynx Ledger", () => {
 		for (const attempt of [
 			() => down.ledgerSnapshot(),
 			() => down.removeTransaction({ entryId: "a", requestId: "press-ledger-0008" }),
+			() => down.unlockTransaction({ entryId: "a", requestId: "press-ledger-0009" }),
+			() => down.relockTransaction({ entryId: "a", requestId: "press-ledger-0010" }),
 		]) {
 			const error: unknown = await attempt().catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(DataSourceError);

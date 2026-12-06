@@ -19,6 +19,7 @@ import type {
 	LedgerEditPlan,
 	LedgerEditRequest,
 	LedgerEditResult,
+	LedgerLockPlan,
 	LedgerPrivateRequest,
 	LedgerRemovePlan,
 	LedgerSnapshot,
@@ -151,6 +152,20 @@ export type EditTransactionResult =
 	| { readonly ok: true; readonly plan: LedgerEditPlan; readonly undoId: string }
 	| Extract<LedgerEditResult, { readonly ok: false }>;
 
+/** Unlock one locked line, or lock an unlocked one again (admin only, MR-140). `requestId` makes a retry write once. */
+export interface LockTransactionRequest {
+	readonly entryId: string;
+	readonly requestId: string;
+}
+
+/**
+ * What an unlock or a lock again answers: the plan that was written (its `confirmation` is the line to say), or why not in
+ * words (not the admin, not locked, already unlocked, gone). A refusal is an answer, not an error. There is no Undo: the other
+ * button is the way back.
+ */
+export type LockTransactionResult =
+	{ readonly ok: true; readonly plan: LedgerLockPlan } | { readonly ok: false; readonly message: string };
+
 /** Remove (delete for good) a Planned or Charged transaction. `requestId` makes a retry delete once. */
 export interface RemoveTransactionRequest {
 	readonly entryId: string;
@@ -222,6 +237,13 @@ export interface DataSource {
 	 * says only that a delete happened. The answer names the `undoId` of the Undo that is good right after it.
 	 */
 	removeTransaction(request: RemoveTransactionRequest): Promise<RemoveTransactionResult>;
+	/**
+	 * Unlocks one locked line on the Lynx Ledger (admin only, MR-140; core's `ledgerUnlockCheck` checks it on the source's own
+	 * numbers). Only the lock changes: the line stays the bank's. A Member's call comes back as a refusal in words.
+	 */
+	unlockTransaction(request: LockTransactionRequest): Promise<LockTransactionResult>;
+	/** Locks an unlocked line again, by hand (admin only, core's `ledgerRelockCheck`). */
+	relockTransaction(request: LockTransactionRequest): Promise<LockTransactionResult>;
 	/**
 	 * Undo of an edit, a Private change or a remove, right after it: puts the transaction back exactly as it was (a delete's
 	 * Undo creates it again, with the same id). Good only until anything else writes to that transaction. Hand in the

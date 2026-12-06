@@ -10,13 +10,25 @@ export interface DateFieldProps {
 	/** The earliest and latest day the browser's picker allows (`YYYY-MM-DD`). */
 	min?: string;
 	max?: string;
+	/** Shown but not changeable (an unlocked bank line keeps its day): the hint says why. */
+	readOnly?: boolean;
 	hint?: string;
 	error?: string | undefined;
 	inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
 /** A native date field: the platform's own day picker (a wheel on iPhone), with a visible label. */
-export function DateField({ label, value, onInput, min, max, hint, error, inputRef }: DateFieldProps) {
+export function DateField({
+	label,
+	value,
+	onInput,
+	min,
+	max,
+	readOnly,
+	hint,
+	error,
+	inputRef,
+}: DateFieldProps) {
 	const id = useId();
 	const hintId = `${id}-hint`;
 	const errorId = `${id}-error`;
@@ -34,6 +46,7 @@ export function DateField({ label, value, onInput, min, max, hint, error, inputR
 				value={value}
 				min={min}
 				max={max}
+				readOnly={readOnly}
 				onInput={(e) => {
 					onInput(e.currentTarget.value);
 				}}

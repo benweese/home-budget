@@ -1269,6 +1269,46 @@ const ledgerEdits = () => [
 		),
 	},
 	{
+		name: "ledger: Unlock this line asks first (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			seeText(/You can unlock it with the button below\./),
+			press("Unlock this line"),
+			(p) => p.getByRole("group", { name: "Unlock this line?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: an unlocked line is open, with its amount and day read-only and Lock it again (the admin)",
+		path: LEDGER,
+		forced: true,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			press("Unlock this line"),
+			press("Yes, unlock it"),
+			seeText(/Its amount and day stay the bank's/),
+			(p) => p.getByRole("button", { name: "Lock it again" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: locked again after an unlock (the admin)",
+		path: LEDGER,
+		run: onLedger(
+			pressEntry("Graveside Grocer", "back"),
+			press("Unlock this line"),
+			press("Yes, unlock it"),
+			press("Lock it again"),
+			seeText(/Locked again\./),
+			(p) => p.getByRole("button", { name: "Unlock this line" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: a locked line says who can unlock it, and has no button (the member)",
+		path: LEDGER_MEMBER,
+		run: onLedger(pressEntry("Graveside Grocer", "back"), seeText(/Only Gomez can unlock it\./)),
+	},
+	{
 		name: "ledger: Remove asks first",
 		path: LEDGER,
 		forced: true,

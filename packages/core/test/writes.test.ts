@@ -564,14 +564,15 @@ describe("reconcilePlan: updates", () => {
 });
 
 describe("an entry the admin unlocked (MR-140)", () => {
-	const unlockedGrocer = (more: Partial<Entry> = {}): ReconcileEntry =>
+	const grocerEntry = (more: Partial<Entry> = {}): ReconcileEntry =>
 		entry("u", "2026-12-04", -4_250, "Graveside Grocer", {
 			status: "posted",
 			source: "bank",
-			unlocked: true,
 			postedOn: d("2026-12-05"),
 			...more,
 		});
+	const unlockedGrocer = (more: Partial<Entry> = {}): ReconcileEntry =>
+		grocerEntry({ unlocked: true, ...more });
 	const grocerLine = bank(
 		"b1",
 		-4_250,
@@ -597,7 +598,7 @@ describe("an entry the admin unlocked (MR-140)", () => {
 	});
 
 	it("is moved to its placement day when it was never unlocked (the same entry, hand-posted)", () => {
-		const got = plan([grocerLine], [unlockedGrocer({ unlocked: undefined, source: "typed" })]);
+		const got = plan([grocerLine], [grocerEntry({ source: "typed" })]);
 		expect(got.updates.at(0)?.after.date).toBe("2026-12-05");
 		expect(got.updates.at(0)?.after.confirmed).toBe(true);
 	});
@@ -623,7 +624,7 @@ describe("an entry the admin unlocked (MR-140)", () => {
 	});
 
 	it("leaves a locked entry alone: no write for an entry already as the bank says", () => {
-		const already = plan([grocerLine], [unlockedGrocer({ unlocked: undefined, confirmed: true })]);
+		const already = plan([grocerLine], [grocerEntry({ confirmed: true })]);
 		expect(already.updates).toEqual([]);
 	});
 });

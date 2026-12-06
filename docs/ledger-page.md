@@ -76,9 +76,16 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
   A bank-sourced entry's Amount is read-only (the bank sets it). Income has no envelope, with the reason beside it.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
-- **Locked (Posted and confirmed by the bank):** read-only, with the reason (nothing in the app unlocks it yet; the banner says so). **Private** is always
+- **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people, and "You can unlock it with the button below." for the admin). **Private** is always
   open, with its own Save. The note stays open only when the entry needed one (a bare Venmo) or has no name, and stays open after it is
   filled in, in case you got it wrong.
+- **Unlock this line (admin only, MR-140).** On a locked line the admin sees **Unlock this line**. It asks first (a group
+  with "Unlock this line?", what changes, **Yes, unlock it** and **Keep it locked**; focus goes to the question, and back to the
+  button on Keep it locked). Unlocking changes only the lock: the line stays Posted and is still the bank's line, so the next bank
+  check finds it where it sits (no second line) and locks it again. Meanwhile it opens like any other line (note, envelope, status,
+  Private), but its **Amount and Which day? are read-only** and say why (set the status to Charged first to change them), it can't be
+  dragged, and its button says **Unlocked**. **Lock it again** puts the lock back by hand (one press; it drops anything not saved yet).
+  Neither leaves an Undo (the other button is the way back); each writes one line to the audit log. A Member sees no button.
 - **Someone else's Private transaction** opens as "Private transaction", read-only, and says only they can undo it.
 - **Save changes** writes it. A box under the form says what was done ("Saved. Lurch Hardware, -$35.00, Charged.") with
   **Undo**; focus goes back to the entry's button.

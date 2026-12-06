@@ -73,8 +73,8 @@ page shows only connected or not connected, and a disconnect sets the column bac
 
 ### What is computed, never stored
 
-- **Locks.** An entry stores only whether reconcile confirmed it. A Posted, confirmed entry is locked; a day locks from
-  its entries and the bank's balance. Both are worked out when asked.
+- **Locks.** An entry stores whether reconcile confirmed it, and `entries.unlocked` (migration 0010, 0 or 1, only with Posted and not confirmed): the one mark an admin's unlock leaves (MR-140). A Posted, confirmed entry is locked; a day locks from
+  its entries and the bank's balance. Both are worked out when asked. Reconcile clears `unlocked` on every update of the entry it matches.
 - **The bank's posted day.** An entry's day is where it sits (a weekend's posts spread over the closed days, an older entry typed on another day). `entries.posted_on` keeps the day the bank itself posted it, set by reconcile when it adds or posts an entry, and
   `GET /api/entries` sends it as `postedOn` (null until then, and for entries written before it was kept). It is a fact for words only: it changes no balance, lock or placement.
 - **Balances.** The only balances kept are the ones the bank last reported (on `accounts`). Every other balance is
@@ -146,7 +146,7 @@ The Worker removes these before an answer leaves it, so the page never has them 
 `apps/worker/src/api/access.ts` lists every route as **public**, **any signed-in person** or **Admin**. A test fails when a
 route is missing from the list, when a listed route doesn't exist, or when a Member can reach an Admin row. Settings,
 recurring items, aliases, cards, money movements, SimpleFIN, unlocking and weekly amounts are Admin only. The writes for
-those are stubs for now (except the Reconcile buttons, the SimpleFIN token and disconnect routes saving or removing an alias and saving a setting, which are real): a
+those are stubs for now (except unlocking and locking again one entry (`POST /api/entries/:id/unlock` and `.../relock`), the Reconcile buttons, the SimpleFIN token and disconnect routes saving or removing an alias and saving a setting, which are real): a
 Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
 ## Sign-in
@@ -227,8 +227,8 @@ Then open `http://localhost:8787/dashboard?login=gomez`, or `/spend?login=mortic
 - The scheduled bank pull and reconcile run. There is no scheduled handler and no bank client in the Worker: the runs, pulls
   and job-health row on this page's tables are seeded rows only.
 - Real sign-in and the checks it brings (see the [threat model](./security/threat-model)).
-- Writes for recurring items, cards, money movements, unlocking and weekly amounts: Admin only, and an
-  Admin gets "not implemented" for now. (SimpleFIN's token and disconnect are real; its "test the connection" route and
+- Writes for recurring items, cards, money movements, unlocking a whole day and weekly amounts: Admin only, and an
+  Admin gets "not implemented" for now. (Unlocking and locking again one entry is built: MR-140.) (SimpleFIN's token and disconnect are real; its "test the connection" route and
   the bank pulls themselves are not built.)
 - The list of tag spellings is edited as a Settings row in the Settings editor, as a list the app can read; it has no editor of its own.
 - Two presses at once can both pass core's check before either writes (for example an envelope's last dollar). The

@@ -64,6 +64,7 @@ const ICONS: readonly (readonly [IconName, string])[] = [
 	["info", "Note"],
 	["question", "Unknown"],
 	["lock", "Locked"],
+	["unlock", "Unlocked"],
 	["planned", "Planned"],
 	["charged", "Charged"],
 	["pending", "Pending"],
@@ -477,6 +478,13 @@ const LEDGER_EDIT_STATES: readonly (readonly [GalleryEdit, string])[] = [
 	["saving", "Edit transaction: saving (the button is busy)"],
 	["saved", "Edit transaction: saved, with Undo"],
 	["removed", "Edit transaction: removed for good, with Undo"],
+	["unlock-ask", "Edit transaction: the admin's Unlock this line asks first"],
+	["unlocking", "Edit transaction: unlocking (the button is busy)"],
+	[
+		"unlocked",
+		"Edit transaction: unlocked, open to edit, with Lock it again (the amount and day stay the bank's)",
+	],
+	["locked-member", "Edit transaction: locked, seen by a member (says who can unlock it, no button)"],
 ];
 
 const LEDGER_NO_ACTIONS: LedgerActions = {
@@ -507,6 +515,10 @@ const LEDGER_NO_ACTIONS: LedgerActions = {
 		askRemove: () => {},
 		keepIt: () => {},
 		removeIt: () => {},
+		askUnlock: () => {},
+		keepLocked: () => {},
+		unlockIt: () => {},
+		relockIt: () => {},
 		close: () => {},
 		undo: () => {},
 		dismiss: () => {},

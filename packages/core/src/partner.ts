@@ -566,6 +566,8 @@ export interface AddDraftRequest {
 	readonly envelopeId?: string;
 	/** An amount equal to this one (an edit that leaves the amount alone) is not held to the size limit again. */
 	readonly capExemptCents?: number;
+	/** A day equal to this one (an edit that leaves the day alone, an unlocked bank line's) is not held to the range again. */
+	readonly dayExempt?: string;
 }
 
 /** The note an entry must have (the check and the add form say the same words). */
@@ -598,6 +600,8 @@ function clean(ctx: Context, request: AddDraftRequest): Clean | { readonly probl
 	let date: IsoDate | undefined;
 	if (!isIsoDate(request.date)) {
 		found("day", "Pick a valid day.");
+	} else if (request.date === request.dayExempt) {
+		date = request.date;
 	} else if (daysBetween(request.date, addDays(ctx.today, -PICK_DAY_BACK_DAYS)) > 0) {
 		found("day", "That day is too far back to add here.");
 	} else if (daysBetween(addDays(ctx.today, PICK_DAY_AHEAD_DAYS), request.date) > 0) {
