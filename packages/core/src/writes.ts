@@ -15,7 +15,7 @@ import {
 	type Entry,
 	type EntryStatus,
 } from "./entries.ts";
-import { matchLine } from "./matching.ts";
+import { matchLine, movementName } from "./matching.ts";
 import { placementDates } from "./placement.ts";
 import type { BankItem, MatchContext, ReconcileMatch, ReconcileWindow, RecordEntry } from "./reconcile.ts";
 
@@ -51,8 +51,6 @@ export interface ReconcilePlan<T extends ReconcileEntry> {
 	readonly skipped: ReconcileSkip<T>[];
 }
 
-const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
 /**
  * The note for an entry reconcile adds, written so the next run reads it as the same merchant: a trust or savings
  * transfer's movement ("Savings in"; a mortgage set-aside is "Mortgage set-aside"), else the Money movements row's
@@ -66,9 +64,11 @@ export function reconcileNote(bank: BankItem, ctx: MatchContext): string {
 		ctx.words,
 		ctx.mortgageWords,
 	);
-	if (transfer) return transfer.kind === "set-aside" ? "Mortgage set-aside" : capitalized(transfer.movement);
+	if (transfer) return transfer.kind === "set-aside" ? "Mortgage set-aside" : movementName(transfer.movement);
 	const read = matchLine(bank.description, bank.amountCents, ctx.aliases, ctx.movements, ctx.words);
-	if (read.kind === "movement") return read.row.match;
+	// A Match typed as a tag (`#cousin`) would read back as an empty note, so the kind's own name stands in.
+	if (read.kind === "movement")
+		return read.row.match.includes("#") ? movementName(read.movement) : read.row.match;
 	return read.merchant;
 }
 

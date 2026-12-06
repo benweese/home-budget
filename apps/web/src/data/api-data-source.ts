@@ -19,6 +19,10 @@ import {
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	envelopeChangeResultSchema,
+	envelopeSaveResultSchema,
+	envelopesSnapshotSchema,
+	fundMoneyResultSchema,
 	dashboardOrderResultSchema,
 	dashboardSnapshotSchema,
 	ledgerAddAnswerSchema,
@@ -35,6 +39,10 @@ import {
 	saveNoteResultSchema,
 	simplefinConnectResultSchema,
 	simplefinDisconnectResultSchema,
+	settingEditResultSchema,
+	settingRemoveResultSchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	simplefinStatusSchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
@@ -44,16 +52,31 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
+	SettingSaveBody,
+	SettingSaveResult,
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
 	AddChargeResult,
 	AliasesSnapshot,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerSnapshot,
 	MovableWidgetId,
 	MoveResult,
+	SettingsSnapshot,
 	ReconcileSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
@@ -193,6 +216,21 @@ function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> 
 	};
 }
 
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function envelopeSaveJson(body: EnvelopeSaveBody): Record<string, unknown> {
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.version === undefined ? {} : { version: body.version }),
+		name: body.name,
+		tag: body.tag,
+		kind: body.kind,
+		start: body.start,
+		end: body.end,
+		cents: body.cents,
+		private: body.private,
+	};
+}
 /** Where Cloudflare Access ends a login, on the app's own address (Access answers it before the Worker is reached). */
 export const SIGN_OUT_URL = "/cdn-cgi/access/logout";
 
@@ -486,6 +524,115 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				),
 			),
 
+		// The Settings editor's routes, by path (the key is URL-encoded by hand). The body is exactly the strict schema's fields.
+		settingsSnapshot: (): Promise<SettingsSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/settings/snapshot`), settingsSnapshotSchema)),
+
+		saveSetting: (key: string, body: SettingSaveBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							effectiveFrom: body.effectiveFrom,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingSaveResultSchema,
+				),
+			),
+
+		turnOffSetting: (key: string, body: SettingOffBody): Promise<SettingSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/settings/${encodeURIComponent(key)}/off`, {
+						requestId: body.requestId,
+						effectiveFrom: body.effectiveFrom,
+						expected: body.expected,
+					}),
+					settingSaveResultSchema,
+				),
+			),
+
+		editSetting: (key: string, day: string, body: SettingEditBody): Promise<SettingEditResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}`,
+						{
+							requestId: body.requestId,
+							value: body.value,
+							expected: body.expected,
+							...(body.confirmed === undefined ? {} : { confirmed: body.confirmed }),
+						},
+						"PUT",
+					),
+					settingEditResultSchema,
+				),
+			),
+
+		removeSetting: (key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(
+						`${base}/api/settings/${encodeURIComponent(key)}/${encodeURIComponent(day)}/remove`,
+						{ requestId: body.requestId, expected: body.expected },
+					),
+					settingRemoveResultSchema,
+				),
+			),
+
+		// The Envelopes routes, the same way (by path, the id URL-encoded by hand).
+		envelopesEditorSnapshot: (): Promise<EnvelopesSnapshot> =>
+			call(async () => parsed(await sendWithLogin(`${base}/api/envelope-editor`), envelopesSnapshotSchema)),
+
+		saveEnvelope: (body: EnvelopeSaveBody): Promise<EnvelopeSaveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor`, envelopeSaveJson(body)),
+					envelopeSaveResultSchema,
+				),
+			),
+
+		closeEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/close`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		reopenEnvelope: (id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/reopen`, {
+						requestId: body.requestId,
+						version: body.version,
+					}),
+					envelopeChangeResultSchema,
+				),
+			),
+
+		fundMoney: (id: string, body: FundMoneyBody): Promise<FundMoneyResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/envelope-editor/${encodeURIComponent(id)}/fund-money`, {
+						requestId: body.requestId,
+						kind: body.kind,
+						cents: body.cents,
+						day: body.day,
+						note: body.note,
+					}),
+					fundMoneyResultSchema,
+				),
+			),
 		saveDashboardOrder: (order: readonly MovableWidgetId[]): Promise<void> =>
 			call(async () => {
 				await parsed(

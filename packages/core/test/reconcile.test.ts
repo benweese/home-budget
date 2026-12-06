@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	balanceCheck,
+	entriesInReach,
 	parseIsoDate,
 	postedThrough,
 	reconcileCounts,
@@ -746,5 +747,31 @@ describe("reconcileWindowStart", () => {
 	it("later runs: back to the last good run, or 14 days, whichever is earlier", () => {
 		expect(reconcileWindowStart(d("2026-12-20"), d("2026-12-19"))).toBe("2026-12-07");
 		expect(reconcileWindowStart(d("2026-12-20"), d("2026-12-01"))).toBe("2026-12-01");
+	});
+});
+
+describe("entriesInReach", () => {
+	const w = { from: d("2026-12-05"), to: d("2026-12-10"), today: d("2026-12-10") };
+	const at = (day: string) => entry(`e-${day}`, day, -100, "x");
+	const ids = (list: RecordEntry[]) => list.map((e) => e.id);
+
+	it("keeps entries up to the tolerance past the window's edges and drops the rest, in order", () => {
+		const all = ["2026-12-01", "2026-12-02", "2026-12-08", "2026-12-13", "2026-12-14"].map(at);
+		expect(ids(entriesInReach([], all, w, words))).toEqual(["e-2026-12-02", "e-2026-12-08", "e-2026-12-13"]);
+	});
+
+	it("reaches back to a card line's purchase day and to the bank's days outside the window", () => {
+		const all = ["2026-11-20", "2026-11-26", "2026-11-27"].map(at);
+		const line = bank("b1", -100, "Purchase authorized on 11/30 Hemlock & Co Gloomsville NJ", "2026-12-02");
+		expect(ids(entriesInReach([line], all, w, words))).toEqual(["e-2026-11-27"]);
+		const early = bank("b2", -100, "Moon Mart", "2026-11-25");
+		expect(ids(entriesInReach([early], all, w, words))).toEqual(["e-2026-11-26", "e-2026-11-27"]);
+	});
+
+	it("counts a pending line on today", () => {
+		const pending = bank("b1", -100, "Moon Mart", undefined, true);
+		expect(ids(entriesInReach([pending], [at("2026-12-13"), at("2026-12-14")], w, words))).toEqual([
+			"e-2026-12-13",
+		]);
 	});
 });

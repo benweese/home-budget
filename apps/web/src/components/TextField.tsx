@@ -10,7 +10,7 @@ export interface TextFieldProps {
 	hint?: string;
 	/** An error in words. Sets aria-invalid; the message sits in a live region so it's announced when it appears. */
 	error?: string | undefined;
-	inputMode?: "text" | "decimal" | "numeric" | "email" | "search";
+	inputMode?: "text" | "decimal" | "numeric" | "email" | "search" | "tel";
 	autoComplete?: string;
 	/** For text that is code, not words (a pasted token): no spell-check, no capital letters, no auto-correct. */
 	verbatim?: boolean;

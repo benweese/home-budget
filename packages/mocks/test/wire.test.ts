@@ -15,6 +15,11 @@ import {
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	envelopeChangeBodySchema,
+	envelopeChangeResultSchema,
+	envelopeSaveBodySchema,
+	envelopeSaveResultSchema,
+	envelopesSnapshotSchema,
 	addEntryRequestSchema,
 	addChargeRequestSchema,
 	dashboardSnapshotSchema,
@@ -29,11 +34,20 @@ import {
 	reconcileSnapshotSchema,
 	saveNoteRequestSchema,
 	saveNoteResultSchema,
+	settingEditBodySchema,
+	settingEditResultSchema,
+	settingOffBodySchema,
+	settingRemoveBodySchema,
+	settingRemoveResultSchema,
+	settingSaveBodySchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	undoBodySchema,
 	undoResultSchema,
 } from "@home-budget/core/wire";
 import {
 	aliasesSnapshot,
+	envelopesSnapshot,
 	dashboardSnapshot,
 	demoAdminPhone,
 	demoNow,
@@ -42,6 +56,7 @@ import {
 	partnerSnapshot,
 	recentSnapshot,
 	reconcileSnapshot,
+	settingsSnapshot,
 } from "../src/index.ts";
 
 /** What travels: JSON text out and back, the way the Worker answers and the app reads. */
@@ -456,5 +471,184 @@ describe("the Aliases page on the wire", () => {
 		expect(aliasRemoveResultSchema.safeParse({ kind: "removed" }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasRemoveResultSchema.safeParse({ kind: "saved" }).success).toBe(false);
+	});
+});
+
+describe("the Envelopes page on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged, for both people", () => {
+		for (const scenario of ["list", "empty"] as const) {
+			for (const who of ["gomez", "morticia"]) {
+				const snapshot = envelopesSnapshot(who, scenario);
+				expect(envelopesSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+			}
+		}
+	});
+
+	it("refuses a row with a kind that doesn't exist or a day that isn't one", () => {
+		const good = plainObject(overTheWire(envelopesSnapshot("gomez")));
+		const rows = envelopesSnapshot("gomez").envelopes;
+		const first = rows.at(3);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, kind: "gift" }] }).success,
+		).toBe(false);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, start: "soon" }] }).success,
+		).toBe(false);
+		expect(
+			envelopesSnapshotSchema.safeParse({ ...good, envelopes: [{ ...first, version: -1 }] }).success,
+		).toBe(false);
+	});
+
+	it("takes a new envelope (no id, no version) or an edit (both), and nothing extra", () => {
+		const body = {
+			requestId: "r1",
+			name: "Pumpkin patch",
+			tag: "pumpkin",
+			kind: "budget",
+			start: "2026-12-10",
+			end: "2026-12-20",
+			cents: 7_500,
+			private: false,
+		};
+		expect(envelopeSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, id: "env-1", version: 2 }).success).toBe(true);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, id: "env-1" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, version: 2 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, cents: 0 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, cents: 1.5 }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, kind: "weekly" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(envelopeSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes a close or reopen with the press's id and the version, and nothing extra", () => {
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r", version: 0 }).success).toBe(true);
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r" }).success).toBe(false);
+		expect(envelopeChangeBodySchema.safeParse({ requestId: "r", version: 0, id: "x" }).success).toBe(false);
+	});
+
+	it("reads each answer, and refuses one that is made up", () => {
+		for (const answer of [
+			{ kind: "saved", id: "env-1" },
+			{ kind: "refused", errors: { tag: "x" }, first: "tag" },
+			{ kind: "gone", message: "m" },
+			{ kind: "stale", message: "m" },
+			{ kind: "blocked", message: "m" },
+		]) {
+			expect(envelopeSaveResultSchema.safeParse(answer).success, answer.kind).toBe(true);
+		}
+		expect(
+			envelopeSaveResultSchema.safeParse({ kind: "refused", errors: { colour: "x" }, first: "tag" }).success,
+		).toBe(false);
+		expect(envelopeSaveResultSchema.safeParse({ kind: "closed" }).success).toBe(false);
+		for (const answer of [
+			{ kind: "closed" },
+			{ kind: "reopened" },
+			{ kind: "gone", message: "m" },
+			{ kind: "stale", message: "m" },
+			{ kind: "blocked", message: "m" },
+		]) {
+			expect(envelopeChangeResultSchema.safeParse(answer).success, answer.kind).toBe(true);
+		}
+		expect(envelopeChangeResultSchema.safeParse({ kind: "saved", id: "x" }).success).toBe(false);
+	});
+});
+
+describe("the Settings editor on the wire", () => {
+	it("every state of the snapshot survives JSON unchanged", () => {
+		for (const scenario of ["list", "bare", "scheduled", "off"] as const) {
+			const snapshot = settingsSnapshot(scenario);
+			expect(settingsSnapshotSchema.parse(overTheWire(snapshot))).toEqual(snapshot);
+		}
+	});
+
+	it("refuses a snapshot with a day that isn't one", () => {
+		const bad = plainObject(overTheWire(settingsSnapshot()));
+		expect(settingsSnapshotSchema.safeParse({ ...bad, today: "2026-02-30" }).success).toBe(false);
+	});
+
+	it("takes a save with or without confirmed, and nothing extra", () => {
+		const body = { requestId: "r1", value: "600", effectiveFrom: "2026-12-20", expected: "2@2026-01-01" };
+		expect(settingSaveBodySchema.safeParse(body).success).toBe(true);
+		expect(settingSaveBodySchema.safeParse({ ...body, confirmed: true }).success).toBe(true);
+		expect(settingSaveBodySchema.safeParse({ ...body, confirmed: "yes" }).success).toBe(false);
+		expect(settingSaveBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(settingSaveBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(settingSaveBodySchema.safeParse({ ...body, expected: "" }).success).toBe(false);
+		expect(settingSaveBodySchema.safeParse({ ...body, value: "x".repeat(4001) }).success).toBe(false);
+	});
+
+	it("reads each answer a save can give, and nothing else", () => {
+		const answers = [
+			{ kind: "saved", key: "cushion", effectiveFrom: "2026-12-20" },
+			{ kind: "refused", errors: { value: "No." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of answers) expect(settingSaveResultSchema.parse(answer)).toEqual(answer);
+		expect(
+			settingSaveResultSchema.safeParse({ kind: "saved", key: "cushion", effectiveFrom: "soon" }).success,
+		).toBe(false);
+		expect(
+			settingSaveResultSchema.safeParse({ kind: "refused", errors: { notes: "x" }, first: "notes" }).success,
+		).toBe(false);
+		expect(settingSaveResultSchema.safeParse({ kind: "other" }).success).toBe(false);
+	});
+
+	it("takes a turn-off, an edit and a remove, each strict", () => {
+		const off = { requestId: "r1", effectiveFrom: "2026-12-20", expected: "2@2026-01-01#0badcafe" };
+		expect(settingOffBodySchema.safeParse(off).success).toBe(true);
+		expect(settingOffBodySchema.safeParse({ ...off, value: "" }).success).toBe(false);
+		expect(settingOffBodySchema.safeParse({ ...off, requestId: "" }).success).toBe(false);
+		expect(settingOffBodySchema.safeParse({ ...off, expected: "" }).success).toBe(false);
+		expect(settingOffBodySchema.safeParse({ requestId: "r1", expected: "x" }).success).toBe(false);
+
+		const edit = { requestId: "r1", value: "650", expected: "2@2026-12-20#0badcafe" };
+		expect(settingEditBodySchema.safeParse(edit).success).toBe(true);
+		expect(settingEditBodySchema.safeParse({ ...edit, confirmed: true }).success).toBe(true);
+		expect(settingEditBodySchema.safeParse({ ...edit, confirmed: "yes" }).success).toBe(false);
+		expect(settingEditBodySchema.safeParse({ ...edit, effectiveFrom: "2026-12-20" }).success).toBe(false);
+		expect(settingEditBodySchema.safeParse({ ...edit, value: "x".repeat(4001) }).success).toBe(false);
+		expect(settingEditBodySchema.safeParse({ requestId: "r1", value: "1" }).success).toBe(false);
+
+		const remove = { requestId: "r1", expected: "2@2026-12-20#0badcafe" };
+		expect(settingRemoveBodySchema.safeParse(remove).success).toBe(true);
+		expect(settingRemoveBodySchema.safeParse({ ...remove, value: "1" }).success).toBe(false);
+		expect(settingRemoveBodySchema.safeParse({ ...remove, requestId: "" }).success).toBe(false);
+		expect(settingRemoveBodySchema.safeParse({ requestId: "r1" }).success).toBe(false);
+	});
+
+	it("reads each answer an edit and a remove can give, and nothing else", () => {
+		const edits = [
+			{ kind: "saved", key: "cushion", effectiveFrom: "2026-12-20" },
+			{ kind: "refused", errors: { value: "No." }, first: "value" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "confirm", confirm: { title: "Sure?", lines: ["a"] } },
+			{ kind: "unknown", message: "Not here." },
+			{ kind: "gone", message: "Removed." },
+		];
+		for (const answer of edits) expect(settingEditResultSchema.parse(answer)).toEqual(answer);
+		expect(settingEditResultSchema.safeParse({ kind: "removed" }).success).toBe(false);
+		// A plain save never answers "gone": that is the edit's word.
+		expect(settingSaveResultSchema.safeParse({ kind: "gone", message: "x" }).success).toBe(false);
+
+		const removes = [
+			{ kind: "removed", key: "cushion", effectiveFrom: "2026-12-20" },
+			{ kind: "stale", message: "Changed." },
+			{ kind: "gone", message: "Removed." },
+			{ kind: "unknown", message: "Not here." },
+		];
+		for (const answer of removes) expect(settingRemoveResultSchema.parse(answer)).toEqual(answer);
+		expect(
+			settingRemoveResultSchema.safeParse({ kind: "removed", key: "cushion", effectiveFrom: "soon" }).success,
+		).toBe(false);
+		expect(
+			settingRemoveResultSchema.safeParse({ kind: "saved", key: "x", effectiveFrom: "2026-12-20" }).success,
+		).toBe(false);
+		expect(settingRemoveResultSchema.safeParse({ kind: "refused", errors: {}, first: "value" }).success).toBe(
+			false,
+		);
 	});
 });

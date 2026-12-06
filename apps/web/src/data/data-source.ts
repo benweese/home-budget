@@ -12,6 +12,7 @@ import type {
 	AddChargeResult,
 	AliasesSnapshot,
 	AvatarKey,
+	EnvelopesSnapshot,
 	DashboardSnapshot,
 	LedgerAddRequest,
 	LedgerAddResult,
@@ -27,6 +28,7 @@ import type {
 	PartnerSnapshot,
 	ReconcileAction,
 	ReconcileSnapshot,
+	SettingsSnapshot,
 	SaveNoteRequest,
 	SaveNoteResult,
 	SpendRequest,
@@ -38,9 +40,22 @@ import type {
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
+	EnvelopeChangeBody,
+	EnvelopeChangeResult,
+	EnvelopeSaveBody,
+	EnvelopeSaveResult,
+	FundMoneyBody,
+	FundMoneyResult,
 	PartnerAddAnswer,
 	PullNowResult,
 	ReconcileActionResult,
+	SettingEditBody,
+	SettingEditResult,
+	SettingOffBody,
+	SettingRemoveBody,
+	SettingRemoveResult,
+	SettingSaveBody,
+	SettingSaveResult,
 	SimplefinConnectResult,
 	SimplefinDisconnectResult,
 	SimplefinStatus,
@@ -284,6 +299,56 @@ export interface DataSource {
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.
 	 */
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/**
+	 * Everything the Settings editor reads (admin only: a Member's read rejects with {@link DataSourceError} status 403): every
+	 * key the app reads with its rows, the value in force today, what is scheduled, the history. The admin's phone number
+	 * arrives masked (its last two digits), never whole. Plain JSON; core's `settingsPage` words it.
+	 */
+	settingsSnapshot(): Promise<SettingsSnapshot>;
+	/**
+	 * Changes one setting (admin only): a NEW row from today or a later day, never an edit of an old one. The server checks the
+	 * form again on its own rows: a refusal (per field), a stale save, a question to confirm (going live) and a key the page
+	 * doesn't change all come back as answers, not errors. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveSetting(key: string, body: SettingSaveBody): Promise<SettingSaveResult>;
+	/**
+	 * Turns an OPTIONAL key off from a day (admin only): a new row whose value is blank, which the app reads as "none". A required
+	 * key, a key with no value from that day and a day that has gone by come back as `refused`. Same answers as {@link saveSetting}.
+	 */
+	turnOffSetting(key: string, body: SettingOffBody): Promise<SettingSaveResult>;
+	/**
+	 * Changes the value of a change that waits for a day AFTER today (admin only); its key and day never change. A row that
+	 * isn't waiting (started, or gone) comes back as `gone`. Same answers as {@link saveSetting} otherwise.
+	 */
+	editSetting(key: string, day: string, body: SettingEditBody): Promise<SettingEditResult>;
+	/**
+	 * Takes back a change that waits for a day AFTER today (admin only). The row is kept in the server's audit log, never just
+	 * lost, and the key carries on as it was. A row that isn't waiting comes back as `gone`.
+	 */
+	removeSetting(key: string, day: string, body: SettingRemoveBody): Promise<SettingRemoveResult>;
+	/**
+	 * Everything the Envelopes page reads (both roles): every envelope the person may see with its numbers. Another person's
+	 * private envelope comes as an opaque row (no name, tag, kind or dates). Plain JSON; core's `envelopesPage` words it.
+	 */
+	envelopesEditorSnapshot(): Promise<EnvelopesSnapshot>;
+	/**
+	 * Saves one custom or fund envelope (both roles): a new one, or the one named by `id` (then with the `version` it was read
+	 * at). The server checks the fields again on its own rows: a form that isn't good comes back as `refused` with the same
+	 * per-field words as core's `envelopeFormCheck`; an envelope that is gone, changed since, or not for this person to change
+	 * comes back as `gone`, `stale` or `blocked` (all answers, not errors). Hand in the `requestId` of the press so a retry writes once.
+	 */
+	saveEnvelope(body: EnvelopeSaveBody): Promise<EnvelopeSaveResult>;
+	/** Closes one envelope: what is left goes back to cash flow. Nothing is deleted. Same answers and request-id rule as a save. */
+	closeEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/** Reopens a closed envelope that has something left. Same answers and request-id rule as a save. */
+	reopenEnvelope(id: string, body: EnvelopeChangeBody): Promise<EnvelopeChangeResult>;
+	/**
+	 * Puts money into a fund (a deposit) or gives some back (a check back): a typed entry tagged to the fund. Both roles; never
+	 * another person's private fund. The server checks the form again on its own numbers (a check back can't be more than the fund
+	 * holds); a form that isn't good comes back as `refused` with core's words per field, and `gone` / `blocked` are answers too. Hand
+	 * in the `requestId` of the press so a retry writes once.
+	 */
+	fundMoney(id: string, body: FundMoneyBody): Promise<FundMoneyResult>;
 	/** The server's current moment: the clock every check runs on (a device clock can be wrong). */
 	now(): Date;
 }

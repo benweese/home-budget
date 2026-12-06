@@ -88,7 +88,7 @@ test("each state of the dashboard has a visible caption, and its verdict in word
 	expect(states[0]?.textContent).toContain("over");
 });
 
-test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, dashboard)", async () => {
+test("the gallery names every state of the pages it holds (Recently added, Move money, Reconcile, Settings, Aliases, Envelopes, dashboard)", async () => {
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const count = (heading: string) =>
@@ -99,6 +99,8 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(5);
 	expect(count("g-aliases")).toBe(35);
+	expect(count("g-envelopes-page")).toBe(35);
+	expect(count("g-values")).toBe(36);
 	expect(count("g-dash")).toBe(13);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -263,5 +265,63 @@ test("showing the Aliases states moves no focus into them, though several have a
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-aliases']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Envelopes states show the hidden private row, the form's mistakes and warning, the close question and every answer, in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"made a private envelope",
+		"Yes, close it",
+		"No, keep it open",
+		"Nothing was saved",
+		"Heads up",
+		"It changed first",
+		"Already gone",
+		"Not for you to change",
+		"Nothing changed",
+		"The list may be out of date",
+		"No custom or fund envelopes yet",
+	]) {
+		expect(text, words).toContain(words);
+	}
+	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
+});
+
+test("showing the Envelopes states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-envelopes-page']");
+	expect(section?.contains(document.activeElement)).toBe(false);
+});
+
+test("the Settings editor states show the form, every kind of mistake, going live and each answer, in words", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-values']");
+	const text = section?.textContent ?? "";
+	for (const words of [
+		"Turn on live bank writes?",
+		"Yes, turn on live",
+		"No, go back",
+		"A number ending in",
+		"If you save",
+		"Nothing was saved",
+		"Someone changed this setting",
+		"That isn't a setting you can change",
+		"The settings may be out of date",
+		"Starting later",
+	]) {
+		expect(text, words).toContain(words);
+	}
+});
+
+test("showing the Settings editor states moves no focus into them, though several have a status box", async () => {
+	const root = mount(<Gallery />);
+	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
+	const section = root.querySelector("section[aria-labelledby='g-values']");
 	expect(section?.contains(document.activeElement)).toBe(false);
 });

@@ -95,6 +95,7 @@ const forecastEntry: z.ZodType<ForecastEntry> = z.object({
 	note: text,
 	recurring: opt(z.object({ itemId: id, scheduled: isoDateSchema })),
 	mortgage: opt(z.enum(["set-aside", "borrow", "payback"])),
+	fundReturn: opt(z.literal(true)),
 	spentOn: opt(isoDateSchema),
 });
 
@@ -165,7 +166,11 @@ const envelopeMove: z.ZodType<EnvelopeMove> = z.object({
 	madeOn: isoDateSchema,
 });
 
-const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({ from: isoDateSchema, cents: centsSchema });
+const setAsideAmount: z.ZodType<SetAsideAmount> = z.object({
+	from: isoDateSchema,
+	cents: centsSchema,
+	off: z.exactOptional(z.literal(true)),
+});
 
 const freshnessFacts = {
 	mode: z.enum(["live", "dry-run", "off"]),
@@ -765,4 +770,6 @@ export const ledgerChangeUndoAnswerSchema: z.ZodType<LedgerChangeUndoAnswer> = z
 
 export * from "./simplefin-wire.ts";
 export * from "./aliases-wire.ts";
+export * from "./settings-wire.ts";
+export * from "./envelopes-wire.ts";
 export * from "./pull-now-wire.ts";

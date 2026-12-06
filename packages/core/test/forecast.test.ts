@@ -595,6 +595,25 @@ describe("the set-aside setting", () => {
 		expect(day(later, "2026-12-18").changeCents).toBe(-1);
 	});
 
+	it("goes back to the item's own amount from the day the setting was turned off, and an off row skips the cents check", () => {
+		const f = buildForecast(
+			input({
+				recurring: [setAside],
+				setAside: [
+					{ from: d("2026-12-01"), cents: 70_000 },
+					{ from: d("2026-12-15"), cents: 0, off: true },
+				],
+			}),
+		);
+		expect(day(f, "2026-12-04").changeCents).toBe(-70_000);
+		expect(day(f, "2026-12-18").changeCents).toBe(-72_500);
+		expect(
+			buildForecast(
+				input({ recurring: [setAside], setAside: [{ from: d("2026-12-01"), cents: -5, off: true }] }),
+			),
+		).toBeDefined();
+	});
+
 	it("allows a set-aside of $0", () => {
 		const f = buildForecast(
 			input({ recurring: [setAside], setAside: [{ from: d("2026-01-01"), cents: 0 }] }),
@@ -1018,7 +1037,7 @@ describe("envelope reserve day: the week's Friday", () => {
 		expect(reserves(bridge).at(0)).toEqual(["2026-11-27", "old", -10_000]);
 	});
 
-	it("leaves custom and fund envelopes where they were: their start day, or today when it has passed", () => {
+	it("leaves a custom envelope where it was (its start day, or today when it has passed); a fund holds back only what was put in", () => {
 		const fund: Envelope = weekly("fund", 0, {
 			kind: "fund",
 			builtIn: false,
@@ -1029,10 +1048,7 @@ describe("envelope reserve day: the week's Friday", () => {
 			cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 40_000 },
 		});
 		const f = buildForecast(input({ envelopes: [fund, running] }));
-		expect(reserves(f)).toEqual([
-			["2026-12-03", "run", -40_000],
-			["2026-12-09", "fund", -25_000],
-		]);
+		expect(reserves(f)).toEqual([["2026-12-03", "run", -40_000]]);
 	});
 });
 
@@ -1197,6 +1213,17 @@ describe("amountInForce", () => {
 		expect(amountInForce(amounts, parseIsoDate("2027-01-01"))).toBe(200);
 		expect(amountInForce(amounts, parseIsoDate("2026-06-01"))).toBe(100);
 		expect(amountInForce(amounts, parseIsoDate("2026-05-31"))).toBe(50);
+	});
+	it("is nothing from a day it was turned off, and the amount again when a later one starts", () => {
+		const turnedOff = [
+			{ from: parseIsoDate("2026-01-01"), cents: 50 },
+			{ from: parseIsoDate("2026-06-01"), cents: 0, off: true as const },
+			{ from: parseIsoDate("2027-01-01"), cents: 200 },
+		];
+		expect(amountInForce(turnedOff, parseIsoDate("2026-05-31"))).toBe(50);
+		expect(amountInForce(turnedOff, parseIsoDate("2026-06-01"))).toBeUndefined();
+		expect(amountInForce(turnedOff, parseIsoDate("2026-12-31"))).toBeUndefined();
+		expect(amountInForce(turnedOff, parseIsoDate("2027-01-01"))).toBe(200);
 	});
 	it("keeps the first one listed when two start the same day", () => {
 		const twice = [

@@ -466,6 +466,39 @@ describe("edge cases", () => {
 		]);
 	});
 
+	test("a locked typed line with no name takes a name and an envelope, and money in takes a name", async () => {
+		await sql(
+			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+			 VALUES ('entry-ledger-typed-out', '2026-12-02', -777, 'posted', 'typed', 1, '', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z'),
+			        ('entry-ledger-typed-in', '2026-12-02', 888, 'posted', 'typed', 1, '', 'household', '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`,
+		);
+		const patch = (id: string, body: Record<string, unknown>) =>
+			send(`/api/ledger/transactions/${id}/private`, "gomez", "PATCH", {
+				private: false,
+				requestId: requestId(),
+				...body,
+			});
+		const out = await read(
+			await patch("entry-ledger-typed-out", { note: "Ghoul Grill", envelopeId: "shopping" }),
+		);
+		expect(out.ok, JSON.stringify(out)).toBe(true);
+		expect(
+			await all(
+				"SELECT note, amount_cents, status, confirmed, needed_note FROM entries WHERE id = 'entry-ledger-typed-out'",
+			),
+		).toEqual([{ note: "Ghoul Grill", amount_cents: -777, status: "posted", confirmed: 1, needed_note: 1 }]);
+		expect(
+			await all("SELECT envelope_id, cents FROM entry_parts WHERE entry_id = 'entry-ledger-typed-out'"),
+		).toEqual([{ envelope_id: "shopping", cents: 777 }]);
+		const inbound = await read(await patch("entry-ledger-typed-in", { note: "Gift card" }));
+		expect(inbound.ok, JSON.stringify(inbound)).toBe(true);
+		expect(await all("SELECT note, needed_note FROM entries WHERE id = 'entry-ledger-typed-in'")).toEqual([
+			{ note: "Gift card", needed_note: 1 },
+		]);
+		const noEnvelope = await read(await patch("entry-ledger-typed-in", { envelopeId: "shopping" }));
+		expect(noEnvelope.ok).toBe(false);
+	});
+
 	test("a locked money movement never takes an envelope: the snapshot flags it and the save is refused", async () => {
 		await sql(
 			`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, movement_kind, created_at, updated_at)

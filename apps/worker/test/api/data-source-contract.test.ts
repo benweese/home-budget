@@ -1,7 +1,14 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
-import { ALIAS_GONE_WORDS, aliasesSnapshotSchema, dashboardSnapshotSchema } from "@home-budget/core/wire";
+import { recentlyAdded, UNDO_MESSAGES, parseIsoDate } from "@home-budget/core";
+import {
+	ALIAS_GONE_WORDS,
+	ENVELOPE_GONE_WORDS,
+	aliasesSnapshotSchema,
+	dashboardSnapshotSchema,
+	envelopesSnapshotSchema,
+	settingsSnapshotSchema,
+} from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
@@ -9,6 +16,8 @@ import { DataSourceError, type DataSource } from "../../../web/src/data/data-sou
 import { LOCAL_LOGINS, stubToken } from "../../../web/src/data/stub-token.ts";
 import { describeDataSourceContract, type Person } from "../../../web/test/contract/data-source-contract.ts";
 import { localBindings, NOW, seedApi, sql } from "./helpers.ts";
+
+const day = parseIsoDate;
 
 seedApi();
 
@@ -644,5 +653,334 @@ describe("the API source: the Aliases page", () => {
 				requestId: "contract-gone-0002",
 			}),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Envelopes page's four calls, through the API source against the real Worker (the mock's own cases are in
+// `apps/web/test/mock-envelope-editor.test.ts`), so the two answer alike.
+describe("the API source: the Envelopes page", () => {
+	const NEW = {
+		name: "Spring picnic",
+		tag: "picnic",
+		kind: "budget",
+		start: day("2026-12-10"),
+		end: day("2026-12-20"),
+		cents: 15_000,
+		private: false,
+	} as const;
+
+	it("both people read a snapshot the wire schema accepts; the Member's copy hides the admin's private envelope", async () => {
+		const admin = await (await open("gomez")).envelopesEditorSnapshot();
+		const member = await (await open("morticia")).envelopesEditorSnapshot();
+		expect(envelopesSnapshotSchema.safeParse(admin).success).toBe(true);
+		expect(envelopesSnapshotSchema.safeParse(member).success).toBe(true);
+		expect(admin.envelopes.find((e) => e.tag === "trains")?.mine).toBe(true);
+		expect(member.envelopes.some((e) => e.hidden)).toBe(true);
+		expect(JSON.stringify(member)).not.toContain("train");
+	});
+
+	it("saves a new envelope once (the same request id is the same answer), then changes it, with its version", async () => {
+		const source = await open("morticia");
+		const first = await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" });
+		expect(first.kind).toBe("saved");
+		expect(await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" })).toEqual(first);
+		const rows = (await source.envelopesEditorSnapshot()).envelopes.filter((e) => e.tag === "picnic");
+		expect(rows).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const row = rows[0];
+		const edited = await source.saveEnvelope({
+			...NEW,
+			id,
+			version: row?.version ?? -1,
+			name: "Picnic weekend",
+			requestId: "contract-env-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id });
+		const after = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+		expect(after?.name).toBe("Picnic weekend");
+		expect(after?.version).toBe((row?.version ?? 0) + 1);
+		// The version it was made from is now old.
+		expect(
+			await source.saveEnvelope({ ...NEW, id, version: row?.version ?? -1, requestId: "contract-env-0003" }),
+		).toMatchObject({ kind: "stale" });
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for an envelope that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.envelopesEditorSnapshot();
+		expect(await source.saveEnvelope({ ...NEW, name: " ", requestId: "contract-env-0010" })).toMatchObject({
+			kind: "refused",
+			first: "name",
+		});
+		expect(await source.envelopesEditorSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveEnvelope({ ...NEW, id: "nothing", version: 0, requestId: "contract-env-0011" }),
+		).toEqual({ kind: "gone", message: ENVELOPE_GONE_WORDS });
+	});
+
+	it("closes and reopens (the row is kept), and a weekly envelope is blocked", async () => {
+		const source = await open("gomez");
+		const made = await source.saveEnvelope({ ...NEW, tag: "outing", requestId: "contract-env-0020" });
+		const id = made.kind === "saved" ? made.id : "";
+		const version =
+			(await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id)?.version ?? -1;
+		expect(await source.closeEnvelope(id, { requestId: "contract-env-0021", version })).toEqual({
+			kind: "closed",
+		});
+		expect(await source.closeEnvelope(id, { requestId: "contract-env-0021", version })).toEqual({
+			kind: "closed",
+		});
+		const closed = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+		expect(closed?.closedOn).not.toBeNull();
+		expect(
+			await source.reopenEnvelope(id, { requestId: "contract-env-0022", version: closed?.version ?? -1 }),
+		).toEqual({
+			kind: "reopened",
+		});
+		expect(
+			await source.closeEnvelope("groceries", { requestId: "contract-env-0023", version: 0 }),
+		).toMatchObject({ kind: "blocked" });
+	});
+
+	it("a request id belongs to one press: the same id for another write is a 409", async () => {
+		const source = await open("gomez");
+		await source.saveEnvelope({ ...NEW, tag: "gala", requestId: "contract-env-0030" });
+		const error: unknown = await source
+			.saveEnvelope({ ...NEW, tag: "gala", cents: 99_900, requestId: "contract-env-0030" })
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error instanceof DataSourceError ? error.status : 0).toBe(409);
+	});
+});
+
+// The Settings editor's two calls, through the API source against the real Worker: the cases of the mock's own tests
+// (`apps/web/test/mock-settings.test.ts`), so the two answer alike.
+describe("the API source: the Settings editor", () => {
+	const failure = async (run: () => Promise<unknown>): Promise<DataSourceError> => {
+		const error: unknown = await run().then(
+			() => undefined,
+			(e: unknown) => e,
+		);
+		if (!(error instanceof DataSourceError)) throw new Error("not a DataSourceError");
+		return error;
+	};
+	const stamp = async (source: DataSource, key: string): Promise<string> =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.version ?? "";
+	const press = async (
+		source: DataSource,
+		key: string,
+		over: {
+			value?: string;
+			effectiveFrom?: string;
+			expected?: string;
+			requestId: string;
+			confirmed?: boolean;
+		},
+	) =>
+		source.saveSetting(key, {
+			value: over.value ?? "600",
+			effectiveFrom: over.effectiveFrom ?? "2026-12-03",
+			expected: over.expected ?? (await stamp(source, key)),
+			requestId: over.requestId,
+			...(over.confirmed === undefined ? {} : { confirmed: over.confirmed }),
+		});
+
+	it("reads a snapshot the wire schema accepts, and a Member's calls reject 403", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.settingsSnapshot();
+		expect(settingsSnapshotSchema.safeParse(snapshot).success).toBe(true);
+		expect(JSON.stringify(snapshot)).not.toContain("555");
+		const member = await open("morticia");
+		const body = { requestId: "contract-set-0001", value: "1", effectiveFrom: "2026-12-03", expected: "x" };
+		for (const call of [() => member.settingsSnapshot(), () => member.saveSetting("cushion", body)]) {
+			expect((await failure(call)).status).toBe(403);
+		}
+	});
+
+	it("a good save adds a new row (the same request id is the same answer and writes once)", async () => {
+		const source = await open("gomez");
+		const before = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
+		const stampThen = await stamp(source, "escrow");
+		const first = await press(source, "escrow", { value: "$1,600", requestId: "contract-set-0002" });
+		expect(first).toEqual({ kind: "saved", key: "escrow", effectiveFrom: "2026-12-03" });
+		expect(
+			await press(source, "escrow", {
+				value: "$1,600",
+				requestId: "contract-set-0002",
+				expected: stampThen,
+			}),
+		).toEqual(first);
+		const after = (await source.settingsSnapshot()).settings.find((s) => s.key === "escrow")?.rows ?? [];
+		expect(after.slice(0, before.length)).toEqual(before);
+		expect(after.at(-1)).toMatchObject({ effectiveFrom: "2026-12-03", value: "160000" });
+		expect(after).toHaveLength(before.length + 1);
+	});
+
+	it("refuses a day that has gone by, a blank, a stale stamp and an unknown or sealed key, writing nothing", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.settingsSnapshot();
+		expect(
+			await press(source, "cushion", { effectiveFrom: "2026-12-02", requestId: "contract-set-0003" }),
+		).toMatchObject({
+			kind: "refused",
+			first: "effectiveFrom",
+		});
+		expect(await press(source, "cushion", { value: "", requestId: "contract-set-0004" })).toMatchObject({
+			kind: "refused",
+			first: "value",
+		});
+		expect(
+			await press(source, "cushion", { expected: "0@none", requestId: "contract-set-0005" }),
+		).toMatchObject({
+			kind: "stale",
+		});
+		for (const key of ["nonsense", "simplefin_access"]) {
+			expect(
+				await press(source, key, { expected: "0@none", requestId: `contract-set-${key}` }),
+			).toMatchObject({
+				kind: "unknown",
+			});
+		}
+		expect(await source.settingsSnapshot()).toEqual(snapshot);
+	});
+
+	it("going live asks first and holds to it", async () => {
+		const source = await open("gomez");
+		expect(
+			await press(source, "reconcile_mode", { value: "live", requestId: "contract-set-0006" }),
+		).toMatchObject({
+			kind: "confirm",
+			confirm: { title: "Turn on live bank writes?" },
+		});
+		const rows = async () =>
+			(await source.settingsSnapshot()).settings.find((s) => s.key === "reconcile_mode")?.rows.length;
+		const count = await rows();
+		expect(
+			await press(source, "reconcile_mode", {
+				value: "live",
+				requestId: "contract-set-0007",
+				confirmed: true,
+			}),
+		).toMatchObject({ kind: "saved" });
+		expect(await rows()).toBe((count ?? 0) + 1);
+	});
+});
+
+describe("the API source: turn off, edit and remove", () => {
+	const stamp = async (source: DataSource, key: string): Promise<string> =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.version ?? "";
+	const rowsOf = async (source: DataSource, key: string) =>
+		(await source.settingsSnapshot()).settings.find((s) => s.key === key)?.rows ?? [];
+
+	it("a Member's calls reject 403, and nothing is written", async () => {
+		const member = await open("morticia");
+		const failed = async (run: () => Promise<unknown>) => {
+			const error: unknown = await run().then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+			return error instanceof DataSourceError ? error.status : undefined;
+		};
+		expect(
+			await failed(() =>
+				member.turnOffSetting("add_sanity_cap", {
+					requestId: "contract-off-0001",
+					effectiveFrom: "2026-12-03",
+					expected: "x",
+				}),
+			),
+		).toBe(403);
+		expect(
+			await failed(() =>
+				member.editSetting("cushion", "2026-12-20", {
+					requestId: "contract-edit-0001",
+					value: "1",
+					expected: "x",
+				}),
+			),
+		).toBe(403);
+		expect(
+			await failed(() =>
+				member.removeSetting("cushion", "2026-12-20", { requestId: "contract-remove-0001", expected: "x" }),
+			),
+		).toBe(403);
+	});
+
+	it("turns the spending limit off (blank row, history kept); the same request id answers the same", async () => {
+		const source = await open("gomez");
+		const before = await rowsOf(source, "add_sanity_cap");
+		const body = {
+			requestId: "contract-off-0002",
+			effectiveFrom: "2026-12-03",
+			expected: await stamp(source, "add_sanity_cap"),
+		};
+		const first = await source.turnOffSetting("add_sanity_cap", body);
+		expect(first).toEqual({ kind: "saved", key: "add_sanity_cap", effectiveFrom: "2026-12-03" });
+		expect(await source.turnOffSetting("add_sanity_cap", body)).toEqual(first);
+		const after = await rowsOf(source, "add_sanity_cap");
+		expect(after.slice(0, before.length)).toEqual(before);
+		expect(after.at(-1)).toMatchObject({ effectiveFrom: "2026-12-03", value: "" });
+		expect(after).toHaveLength(before.length + 1);
+		expect(
+			await source.turnOffSetting("cushion", {
+				requestId: "contract-off-0003",
+				effectiveFrom: "2026-12-03",
+				expected: await stamp(source, "cushion"),
+			}),
+		).toMatchObject({ kind: "refused", first: "effectiveFrom" });
+	});
+
+	it("edits a waiting row's value, then removes it: the key carries on, and the day is free again", async () => {
+		const source = await open("gomez");
+		const schedule = {
+			requestId: "contract-edit-0002",
+			value: "$1,700",
+			effectiveFrom: "2026-12-20",
+			expected: await stamp(source, "escrow"),
+		};
+		expect(await source.saveSetting("escrow", schedule)).toMatchObject({ kind: "saved" });
+		const old = await stamp(source, "escrow");
+		const edit = { requestId: "contract-edit-0003", value: "$1,750", expected: old };
+		const first = await source.editSetting("escrow", "2026-12-20", edit);
+		expect(first).toEqual({ kind: "saved", key: "escrow", effectiveFrom: "2026-12-20" });
+		expect(await source.editSetting("escrow", "2026-12-20", edit)).toEqual(first);
+		expect((await rowsOf(source, "escrow")).at(-1)).toMatchObject({
+			effectiveFrom: "2026-12-20",
+			value: "175000",
+		});
+		// The edit changed the stamp: the old one is stale.
+		expect(
+			await source.editSetting("escrow", "2026-12-20", {
+				requestId: "contract-edit-0004",
+				value: "$1,800",
+				expected: old,
+			}),
+		).toMatchObject({ kind: "stale" });
+		// A row in force can't be edited or removed.
+		expect(
+			await source.editSetting("escrow", "2026-01-01", {
+				requestId: "contract-edit-0005",
+				value: "$1,800",
+				expected: await stamp(source, "escrow"),
+			}),
+		).toMatchObject({ kind: "gone" });
+		const remove = { requestId: "contract-remove-0002", expected: await stamp(source, "escrow") };
+		const gone = await source.removeSetting("escrow", "2026-12-20", remove);
+		expect(gone).toEqual({ kind: "removed", key: "escrow", effectiveFrom: "2026-12-20" });
+		expect(await source.removeSetting("escrow", "2026-12-20", remove)).toEqual(gone);
+		expect((await rowsOf(source, "escrow")).map((r) => r.effectiveFrom)).toEqual([
+			"2026-01-01",
+			"2026-12-03",
+		]);
+		expect(
+			await source.saveSetting("escrow", {
+				...schedule,
+				requestId: "contract-edit-0006",
+				expected: await stamp(source, "escrow"),
+			}),
+		).toMatchObject({ kind: "saved" });
 	});
 });

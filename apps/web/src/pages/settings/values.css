@@ -1,0 +1,185 @@
+/* The Settings editor (admin), the first card of the Settings page. Stacked cards at every width (never a table that forces sideways
+   scrolling); the form sits inside its row. Colours, sizes and spacing come from the tokens; no animation; no inline styles (the CSP). */
+
+.sv-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 48rem;
+}
+.sv-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.sv-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.sv-card > *,
+.sv-section > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.sv-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.sv-muted {
+	color: var(--hb-color-text-muted);
+}
+.sv-count {
+	font-weight: 700;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.sv-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.sv-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.sv-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+.sv-list,
+.sv-plain {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+}
+.sv-list {
+	gap: var(--hb-space-3);
+}
+.sv-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	min-width: 0;
+}
+.sv-row > * {
+	margin: 0;
+	min-width: 0;
+}
+.sv-row-title {
+	overflow-wrap: anywhere;
+}
+.sv-facts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1);
+	margin: 0;
+}
+.sv-facts > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.sv-facts dt {
+	color: var(--hb-color-text-muted);
+}
+.sv-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.sv-value {
+	font-weight: 700;
+}
+.sv-help {
+	color: var(--hb-color-text-muted);
+}
+.sv-history summary,
+.sv-group summary {
+	cursor: pointer;
+	min-height: 2.75rem;
+	display: flex;
+	align-items: center;
+	font-weight: 700;
+}
+.sv-history > *:not(summary),
+.sv-group > *:not(summary) {
+	margin-block: var(--hb-space-2) 0;
+}
+.sv-group {
+	border-top: 2px solid var(--hb-color-border);
+	padding-block-start: var(--hb-space-1);
+}
+
+.sv-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+.sv-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	min-width: 0;
+	/* A rule above, not a box: at the largest text a box and its padding leave the words too narrow a column. */
+	border-top: 2px solid var(--hb-color-border);
+	padding-top: var(--hb-space-3);
+}
+.sv-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.sv-form > div[data-sv-focus],
+.sv-form .hb-field {
+	width: 100%;
+}
+.sv-preview-title,
+.sv-confirm-title {
+	font-weight: 700;
+}
+.sv-preview > *,
+.sv-confirm > * {
+	margin: 0 0 var(--hb-space-1);
+}
+.sv-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.sv-confirm > * {
+	margin: 0;
+}
+
+/* A change that waits for a later day: its words, then Edit and Remove under them (they wrap, never overflow). */
+.sv-waiting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	overflow-wrap: anywhere;
+}
+.sv-waiting-actions > span {
+	display: inline-flex;
+}
+.sv-fixed-day {
+	margin: 0;
+}

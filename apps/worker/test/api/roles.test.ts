@@ -40,15 +40,8 @@ describe("the route table lists every route, and only real ones", () => {
 				action,
 			).toBe(true);
 		}
-		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts).
-		for (const action of [
-			"settings",
-			"recurring",
-			"cards",
-			"simplefin",
-			"unlock",
-			"weeklyAmounts",
-		] as const) {
+		// The things the plan names that are still stubs, each with a guarded write path too (aliases is built: see aliases.test.ts; so is Settings: see settings.test.ts).
+		for (const action of ["recurring", "cards", "simplefin", "unlock", "weeklyAmounts"] as const) {
 			expect(
 				adminRoutes.some((r) => r.action === action && r.stub === true),
 				action,
@@ -178,6 +171,10 @@ describe("routes any signed-in person may call", () => {
 			"PATCH /api/ledger/transactions/:id/private",
 			"POST /api/entries",
 			"POST /api/entries/:id/undo",
+			"POST /api/envelope-editor",
+			"POST /api/envelope-editor/:id/close",
+			"POST /api/envelope-editor/:id/fund-money",
+			"POST /api/envelope-editor/:id/reopen",
 			"POST /api/envelope-moves",
 			"POST /api/ledger/transactions",
 			"POST /api/ledger/transactions/:id/remove",
