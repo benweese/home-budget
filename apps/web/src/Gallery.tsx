@@ -24,7 +24,6 @@ import { LayoutLink } from "./components/LayoutLink.tsx";
 import { HelpLinks } from "./components/HelpLinks.tsx";
 import { Icon, type IconName } from "./components/Icon.tsx";
 import { LinkButton } from "./components/LinkButton.tsx";
-import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { accountStates } from "./gallery-account.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
@@ -826,7 +825,9 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 							</li>
 						))}
 					</ul>
-					<SignedIn person={LONG_NAME} />
+					<p>
+						<AvatarName person={LONG_NAME} />
+					</p>
 				</section>
 			)}
 
@@ -836,10 +837,10 @@ export function Gallery({ part }: { part?: GalleryPartName | undefined } = {}) {
 					<p>
 						On a phone the page navigation is one native button, "Menu" (three lines and the word), and its
 						list of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a
-						menu bar: the pages side by side. Your avatar is a second button at the right edge: under it, who
-						is signed in, then Account, Settings (admin) and Log out (real app). The demo login is one button,
-						"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
-						and back.
+						menu bar: the pages side by side. Your avatar and name are a second button at the right edge (on a
+						phone it shares the Menu's row): under it, Account, Settings (admin) and Log out (real app). The
+						demo login is one button, "Logged in as" and the name, with the avatar after the name; pressing it
+						flips to the other person and back.
 					</p>
 					<State title="Menu, closed (the phone's hamburger)">
 						<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
