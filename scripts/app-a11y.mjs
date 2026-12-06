@@ -469,7 +469,7 @@ interactions.push(
 		}),
 	},
 	{
-		name: "dashboard: the Manage group open lists the admin's editors (a labelled section on a phone)",
+		name: "dashboard: the Menu's Manage group open lists the admin's editors (a labelled section on a phone)",
 		path: DASH,
 		run: onDash(async (p) => {
 			await openManage(p);
