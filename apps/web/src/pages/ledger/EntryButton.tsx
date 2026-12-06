@@ -1,6 +1,13 @@
-import { ledgerCanMove, LEDGER_MOVE_SHORTCUTS, type LedgerEntryView } from "@home-budget/core";
+import {
+	ledgerCanMove,
+	ledgerCanReorder,
+	LEDGER_MOVE_SHORTCUTS,
+	LEDGER_REORDER_SHORTCUTS,
+	type LedgerEntryView,
+} from "@home-budget/core";
+import { Button } from "../../components/Button.tsx";
 import { Icon } from "../../components/Icon.tsx";
-import { handleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
+import { handleProps, pointerHandleProps, stepOfKey, type DragState } from "../../move/drag-move.ts";
 
 /** A comma that only a screen reader hears, between the chips of one entry (they are spans inside a button). */
 const Gap = () => <span class="visually-hidden">, </span>;
@@ -143,6 +150,90 @@ export interface EntryMover {
 	readonly onStep: (entryId: string, step: -1 | 1) => void;
 }
 
+/** What a line says and does while a day's lines are being put in order (MR-155). */
+export interface EntryReorder {
+	readonly drag: DragState;
+	/** The day's key: a drop only counts on a line of the same day. */
+	readonly dayKey: string;
+	/** Where the line sits in its day: "2 of 5". */
+	readonly place: string;
+	/** Move up (-1) or down (1). `target` is what gets focus afterwards: the button pressed, or the line (a key). */
+	readonly onStep: (entryId: string, step: -1 | 1, target: "up" | "down" | "entry") => void;
+	/** The line was dropped on another line's place. */
+	readonly onOnto: (entryId: string, ontoId: string) => void;
+}
+
+/** The id of the line under a point that belongs to `dayKey` (the pointer handle's hit test), or none. */
+export function reorderLineAt(dayKey: string, x: number, y: number): string | undefined {
+	for (const element of document.elementsFromPoint(x, y)) {
+		if (element instanceof HTMLElement && element.dataset.reorderDay === dayKey) {
+			return element.dataset.reorderId;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * The bar under a line while reordering: a handle to drag by (44px, pointer and touch), the line's place, and the Move up and
+ * Move down buttons that do the same without dragging (SC 2.5.7). Shift with the up or down arrow on a button moves too. A
+ * button's name says the line and its place ("Move up, Coffee, 2 of 5") so two lines with one name are told apart, and it
+ * starts with the visible words (SC 2.5.3).
+ */
+function ReorderBar({ entry, reorder }: { entry: LedgerEntryView; reorder: EntryReorder }) {
+	const grip = pointerHandleProps(
+		reorder.drag,
+		entry.id,
+		true,
+		(x, y) => reorderLineAt(reorder.dayKey, x, y),
+		(held, place) => held !== place,
+		reorder.onOnto,
+	);
+	return (
+		<div
+			class="ledger-reorder-bar"
+			role="group"
+			aria-label={`${entry.name}, ${reorder.place}`}
+			data-reorder-bar={entry.id}
+			onKeyDown={(event) => {
+				const step = stepOfKey(event, "vertical");
+				if (step === undefined) return;
+				event.preventDefault();
+				// Holding the keys down is one move, not a run to the end of the day.
+				if (event.repeat) return;
+				const buttons = [...event.currentTarget.querySelectorAll("button")];
+				reorder.onStep(
+					entry.id,
+					step,
+					buttons.findIndex((b) => b === document.activeElement) === 1 ? "down" : "up",
+				);
+			}}
+		>
+			<span class="ledger-grip" aria-hidden="true" {...grip}>
+				<Icon name="grip" />
+			</span>
+			<span class="ledger-reorder-place">{reorder.place}</span>
+			<Button
+				variant="secondary"
+				label={`Move up, ${entry.name}, ${reorder.place}`}
+				onPress={() => {
+					reorder.onStep(entry.id, -1, "up");
+				}}
+			>
+				Move up
+			</Button>
+			<Button
+				variant="secondary"
+				label={`Move down, ${entry.name}, ${reorder.place}`}
+				onPress={() => {
+					reorder.onStep(entry.id, 1, "down");
+				}}
+			>
+				Move down
+			</Button>
+		</div>
+	);
+}
+
 export interface EntryButtonProps {
 	entry: LedgerEntryView;
 	/**
@@ -155,13 +246,19 @@ export interface EntryButtonProps {
 	open?: boolean;
 	/** Without it the entry can't be moved from here. */
 	mover?: EntryMover | undefined;
+	/** Set while the day's lines are being put in order, for a line that can be moved in its day. */
+	reorder?: EntryReorder | undefined;
 }
 
 /** One entry on a day: amount colour and sign, status as outline + icon + word, lock, clock and tags. */
-export function EntryButton({ entry, onOpen, open = false, mover }: EntryButtonProps) {
+export function EntryButton({ entry, onOpen, open = false, mover, reorder }: EntryButtonProps) {
 	const movable = mover !== undefined && ledgerCanMove(entry);
-	const held = movable && mover.drag.dragging.value === entry.id;
-	const cls = `ledger-entry ledger-entry--${entry.status}${open ? " ledger-entry--open" : ""}${held ? " ledger-entry--held" : ""}`;
+	const reorderHere = reorder !== undefined && ledgerCanReorder(entry) ? reorder : undefined;
+	const ordering = reorderHere !== undefined;
+	const held =
+		(movable && mover.drag.dragging.value === entry.id) || reorderHere?.drag.dragging.value === entry.id;
+	const over = reorderHere?.drag.over.value === entry.id;
+	const cls = `ledger-entry ledger-entry--${entry.status}${open ? " ledger-entry--open" : ""}${held ? " ledger-entry--held" : ""}${over ? " ledger-entry--over" : ""}`;
 	// A recurring occurrence no entry row stands for yet has nothing to open.
 	if (onOpen === undefined || entry.virtual) {
 		return (
@@ -172,19 +269,36 @@ export function EntryButton({ entry, onOpen, open = false, mover }: EntryButtonP
 			</li>
 		);
 	}
-	const handle = movable ? handleProps(mover.drag, entry.id, !mover.off) : undefined;
+	// While reordering, the line is dragged by its own handle (below), not as a whole to another day.
+	const shortcuts = [movable ? LEDGER_MOVE_SHORTCUTS : "", ordering ? LEDGER_REORDER_SHORTCUTS : ""]
+		.filter((part) => part !== "")
+		.join(" ");
+	const handle = movable && !ordering ? handleProps(mover.drag, entry.id, !mover.off) : undefined;
+	const line =
+		reorderHere === undefined
+			? undefined
+			: { "data-reorder-id": entry.id, "data-reorder-day": reorderHere.dayKey };
 	return (
-		<li class={cls} {...handle}>
+		<li class={cls} {...handle} {...line}>
 			<button
 				type="button"
 				class="ledger-entry-body ledger-entry-button"
 				data-entry-id={entry.id}
 				aria-expanded={open ? "true" : undefined}
-				aria-keyshortcuts={movable ? LEDGER_MOVE_SHORTCUTS : undefined}
+				aria-keyshortcuts={shortcuts === "" ? undefined : shortcuts}
 				onClick={() => {
 					onOpen(entry);
 				}}
 				onKeyDown={(event) => {
+					// While reordering Shift with the up or down arrow moves the line within its day.
+					const inDay = reorderHere === undefined ? undefined : stepOfKey(event, "vertical");
+					if (reorderHere !== undefined && inDay !== undefined) {
+						event.preventDefault();
+						// Holding the keys down is one move, not a run to the end of the day.
+						if (event.repeat) return;
+						reorderHere.onStep(entry.id, inDay, "entry");
+						return;
+					}
 					const step = stepOfKey(event);
 					if (step === undefined || mover === undefined) return;
 					event.preventDefault();
@@ -197,6 +311,7 @@ export function EntryButton({ entry, onOpen, open = false, mover }: EntryButtonP
 				<span class="visually-hidden">{entry.lock || entry.withheld ? "View " : "Edit "}</span>
 				<EntryContent entry={entry} />
 			</button>
+			{reorderHere !== undefined && <ReorderBar entry={entry} reorder={reorderHere} />}
 		</li>
 	);
 }
