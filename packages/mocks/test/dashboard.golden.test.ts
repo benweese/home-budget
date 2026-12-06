@@ -229,11 +229,13 @@ describe("Partner opening the dashboard (the Member variant)", () => {
 		);
 		expect(h.savings.status).toBe("ok");
 		expect(h.owedToFamily.status).toBe("ok");
-		expect(h.layout.find((w) => w.id === "owed-to-family")).toEqual({
+		expect(h.layouts.wide.find((w) => w.id === "owed-to-family")).toMatchObject({
 			id: "owed-to-family",
-			mobile: false,
+			hidden: false,
 			shown: true,
 		});
+		// On a phone the card is there to be added.
+		expect(h.layouts.phone.find((w) => w.id === "owed-to-family")).toMatchObject({ hidden: true });
 	});
 
 	it("has the Reconcile link, disabled, with the reason in words", () => {

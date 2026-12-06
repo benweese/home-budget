@@ -86,6 +86,8 @@ const messageOf = (error: unknown, fallback: string): string =>
 export function createRecurringController(source: DataSource, makeRequestId: () => string = newRequestId) {
 	const load = signal<LoadState>({ kind: "loading" });
 	const filter = signal("");
+	/** The kind the list is narrowed to ("" = every kind). */
+	const kindFilter = signal("");
 	const showEnded = signal(false);
 	const show = signal<Show>("all");
 	const editing = signal<Editing | undefined>(undefined);
@@ -121,6 +123,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		| {
 				readonly snapshot: RecurringSnapshot;
 				readonly filter: string;
+				readonly kind: string;
 				readonly showEnded: boolean;
 				readonly page: RecurringPage;
 		  }
@@ -129,12 +132,18 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const snapshot = snapshotOf();
 		if (snapshot === undefined) return undefined;
 		const text = filter.value;
+		const kind = kindFilter.value;
 		const ended = showEnded.value;
-		if (pageMemo?.snapshot === snapshot && pageMemo.filter === text && pageMemo.showEnded === ended) {
+		if (
+			pageMemo?.snapshot === snapshot &&
+			pageMemo.filter === text &&
+			pageMemo.kind === kind &&
+			pageMemo.showEnded === ended
+		) {
 			return pageMemo.page;
 		}
-		const built = recurringPage(snapshot, { filter: text, showEnded: ended });
-		pageMemo = { snapshot, filter: text, showEnded: ended, page: built };
+		const built = recurringPage(snapshot, { filter: text, kind, showEnded: ended });
+		pageMemo = { snapshot, filter: text, kind, showEnded: ended, page: built };
 		return built;
 	};
 
@@ -294,6 +303,10 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		filter.value = value;
 	};
 
+	const setKindFilter = (value: string): void => {
+		kindFilter.value = value;
+	};
+
 	/** Ended items are shown, or hidden again (then the "Ended" choice has nothing to show, so it goes back to "All"). */
 	const setShowEnded = (value: boolean): void => {
 		batch(() => {
@@ -323,6 +336,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	const clearSearch = (): void => {
 		batch(() => {
 			filter.value = "";
+			kindFilter.value = "";
 			show.value = "all";
 		});
 		moveFocus("find");
@@ -651,6 +665,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 	return {
 		load,
 		filter,
+		kindFilter,
 		showEnded,
 		show,
 		editing,
@@ -677,6 +692,7 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		start,
 		refresh,
 		setFilter,
+		setKindFilter,
 		setShowEnded,
 		setShow,
 		showProblems,

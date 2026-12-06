@@ -164,6 +164,7 @@ const BLANK_FORM: RecurringFormValues = recurringBlankForm(TODAY);
 
 const UI: RecurringUi = {
 	filter: "",
+	kind: "",
 	showEnded: false,
 	show: "all",
 	editing: undefined,
@@ -183,6 +184,7 @@ const UI: RecurringUi = {
 	notice: undefined,
 	stale: false,
 	onFilter: () => {},
+	onKind: () => {},
 	onShowEnded: () => {},
 	onShow: () => {},
 	onShowProblems: () => {},

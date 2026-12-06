@@ -69,6 +69,10 @@
 	flex-wrap: wrap;
 	gap: var(--hb-space-2);
 }
+.rci-subscriptions {
+	margin: 0;
+	font-weight: 600;
+}
 
 /* Groups: Money out, Money in, Transfers, Ended. A heading, a line with the count and the month's share, then the rows. */
 .rci-group {

@@ -30,6 +30,7 @@ export const RECURRING_WORDS = {
 	noneEndedMatching: "No ended item has those words.",
 	showAllButton: "Show all",
 	showAllMatching: "Show all that match",
+	kindFilterLabel: "Show only",
 	noneShown: "No match. No item has those words.",
 	clearFilter: "Clear the search",
 	add: "Add an item",

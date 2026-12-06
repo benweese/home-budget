@@ -21,7 +21,9 @@ says how many an item has before a change or a removal.
 1. **The list.** A count ("7 items.", or "Showing 2 of 9." when Show is narrowed) and, when some rows need fixing, "2 need
    fixing." (with a button that shows just those). The counts always cover the whole table, so a filter never hides a problem.
    Above the list one toolbar: **Find an item (by name)**, **Show** (All, Needs fixing, and Ended when something has ended) and the
-   one **Add an item** button. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
+   one **Add an item** button; under it **Show only** narrows to one kind (Fixed bill, Variable bill, Flex spending, Subscription,
+   Transfer, Income or Other). When some subscriptions are running one line says what they cost ("2 subscriptions cost about
+   $24.24 a month ($290.88 a year)."); it always covers the whole table. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
    The items are **grouped by type** ([MR-171](./money-rules)): **Money out**, **Money in**, **Transfers** and, apart, **Ended**.
    Each group has a heading, how many items it holds and what they come to in a month ("About $1,290.00 a month out."; a weekly
    item counts 52 weeks over 12 months, every 2 weeks 26, a monthly one 12; an item that starts later is named and not counted).
@@ -31,7 +33,7 @@ says how many an item has before a change or a removal.
    as chips. Money out is negative, money in has a plus. A search finds nothing: "No match" with **Clear the search**; no items at
    all: what the page is for and one **Add an item** button.
 2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
-   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time (that problem also offers **Edit this one** and **End this one** right under it).
+   that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time and falling on the same day (that problem also offers **Edit this one** and **End this one** right under it). The same name on different days is fine: a car payment on each of two paydays is two items, and neither is flagged.
    The table also notes when no paycheck or no mortgage paycheck is open, because the dashboard's verdict and the day lock start
    from them.
 3. **The form.** **Add an item** and each row's **Edit** open it: beside the list in a panel from 56rem (focus goes to its
@@ -52,7 +54,7 @@ says how many an item has before a change or a removal.
    the rule. It does not delete anything.
    A row that has a last day also offers **No end** in the same box: it takes the last day away, so a mistaken End can be undone
    without going through Edit. The status says so ("Crypt insurance no longer has a last day."). It is refused (the
-   button says why beside it, and presses do nothing) when the row would then run at the same time as another item with its name,
+   button says why beside it, and presses do nothing) when the row would then fall on a day another item with its name falls on,
    which is the case for the old row of a rule change: end the other one, or change a name, first.
 7. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
    the list and the forecast, and the row is kept in the history, not deleted.
