@@ -180,11 +180,14 @@ export {
 	reserveHoldDay,
 	reserveOpenThrough,
 	spendDay,
+	entryEffect,
 	resolveSplit,
 	shouldAutoClose,
 	type Cadence,
 	type Envelope,
 	type EntriesByDate,
+	type EntryEffect,
+	type EntryEffectKind,
 	type EnvelopeEntry,
 	type EnvelopeKind,
 	type EnvelopeMove,
@@ -194,6 +197,17 @@ export {
 	type FundFigures,
 	type WeeklyAmount,
 } from "./envelopes.ts";
+export {
+	ENVELOPE_NOT_FOUND_WORDS,
+	MINUS,
+	envelopeCharges,
+	moneyWithSign,
+	type EnvelopeChargeFigure,
+	type EnvelopeChargeLine,
+	type EnvelopeCharges,
+	type EnvelopeChargesReady,
+	type EnvelopeChargesWeek,
+} from "./envelope-charges.ts";
 export {
 	blankFundMoneyForm,
 	FUND_DEFAULT_NOTE,
