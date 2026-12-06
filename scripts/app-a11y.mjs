@@ -948,6 +948,119 @@ interactions.push(
 	},
 );
 
+// Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
+const VALUES = "settings?as=admin";
+const onValues =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeValue = (text) => async (page) => {
+	await page.locator("form.sv-form input").first().fill(text);
+};
+interactions.push(
+	{
+		name: "settings editor: the cushion form open",
+		path: VALUES,
+		run: onValues(press("Change cushion"), (p) =>
+			p.getByRole("heading", { level: 4, name: "Change cushion" }).waitFor(),
+		),
+	},
+	{
+		name: "settings editor: a good cushion shows what saving would do",
+		path: VALUES,
+		run: onValues(press("Change cushion"), typeValue("600"), (p) =>
+			p.getByText("If you save").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: an amount that isn't one is refused on its field",
+		path: VALUES,
+		run: onValues(press("Change cushion"), typeValue("abc"), press("Save change"), (p) =>
+			p.locator("form.sv-form [aria-invalid=true]").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a saved change",
+		path: VALUES,
+		run: onValues(press("Change cushion"), typeValue("600"), press("Save change"), (p) =>
+			p.getByText("Cushion saved").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: going live asks first",
+		path: VALUES,
+		run: onValues(
+			press("Change reconcile mode"),
+			(p) => p.locator("form.sv-form select").selectOption("live"),
+			press("Save change"),
+			(p) => p.getByRole("button", { name: "Yes, turn on live" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: going live, then Yes",
+		path: VALUES,
+		run: onValues(
+			press("Change reconcile mode"),
+			(p) => p.locator("form.sv-form select").selectOption("live"),
+			press("Save change"),
+			press("Yes, turn on live"),
+			(p) => p.getByText("Reconcile mode saved").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: the admin's phone form (the saved number isn't shown)",
+		path: VALUES,
+		run: onValues(press("Change admin's phone number"), (p) =>
+			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: changes waiting for a day",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues((p) => p.getByText("Starting later").first().waitFor({ timeout: 5_000 })),
+	},
+	// Turn off, edit and remove. The save button's name is exact: the row buttons carry longer names with the same start.
+	{
+		name: "settings editor: the turn off form (only the day)",
+		path: VALUES,
+		run: onValues(press("Turn off admin's phone number"), (p) =>
+			p.getByRole("heading", { level: 4, name: "Turn off admin's phone number" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a key that is turned off, every fold open",
+		path: `${VALUES}&settings=off`,
+		run: onValues(
+			(p) =>
+				p.evaluate(() => {
+					for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+				}),
+			(p) => p.getByText("Turned off").first().waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: editing a waiting change",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues(
+			press("Edit cushion change on Sun, Dec 20, 2026"),
+			(p) => p.getByRole("heading", { level: 4, name: "Edit the change to cushion" }).waitFor(),
+			typeValue("650"),
+			(p) => p.getByText("If you save").waitFor({ timeout: 5_000 }),
+			press("Save edit"),
+			(p) => p.getByText("Cushion change edited").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: the question before removing a waiting change",
+		path: `${VALUES}&settings=scheduled`,
+		run: onValues(press("Remove cushion change on Sun, Dec 20, 2026"), (p) =>
+			p.getByRole("group", { name: "Remove this change?" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+);
+
 // Help and Emergency: reached from the footer links on Partner's page and the dashboard, and from each other.
 interactions.push(
 	{
@@ -1306,6 +1419,8 @@ const result = await runA11yChecks({
 		"settings?as=admin&simplefin=connected",
 		"settings?as=admin&simplefin=nokey",
 		"settings?as=admin&mock=error",
+		"settings?as=admin&settings=scheduled",
+		"settings?as=admin&settings=bare",
 		"settings",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=empty",
@@ -1352,6 +1467,7 @@ const result = await runA11yChecks({
 		"",
 		"gallery",
 		"settings?as=admin&simplefin=connected",
+		"settings?as=admin&settings=scheduled",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=problems",
 		"recurring?as=admin",

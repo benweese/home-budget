@@ -112,6 +112,13 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
 	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
+	// The Settings editor (MR-121): its data, and a change (a new row from today or a later day). Written for real.
+	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },
+	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings" },
+	// Turn an optional key off from a day, edit a change that waits for a later day, remove one (its row is kept in the audit log).
+	{ method: "POST", path: "/api/settings/:key/off", access: "admin", action: "settings" },
+	{ method: "PUT", path: "/api/settings/:key/:day", access: "admin", action: "settings" },
+	{ method: "POST", path: "/api/settings/:key/:day/remove", access: "admin", action: "settings" },
 	{ method: "GET", path: "/api/reconcile", access: "admin", action: "reconcile" },
 	// The Reconcile page's buttons (Still coming, Skip this one, Ended, Drop this?): Admin only, written for real.
 	{ method: "POST", path: "/api/reconcile/actions", access: "admin", action: "reconcile" },
@@ -138,7 +145,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
-	{ method: "PUT", path: "/api/settings/:key", access: "admin", action: "settings", stub: true },
 	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/money-movements", access: "admin", action: "movements", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
