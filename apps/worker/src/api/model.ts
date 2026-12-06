@@ -85,6 +85,7 @@ export function forecastInput(
 			status: entry.status,
 			note: entry.note,
 			parts: entry.parts,
+			...(entry.fundReturn === true ? { fundReturn: true as const } : {}),
 			// An entry that names its recurring item but not the schedule's day stands for its own day.
 			...(entry.recurringId === undefined
 				? {}

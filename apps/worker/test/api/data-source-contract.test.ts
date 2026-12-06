@@ -1,7 +1,13 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { recentlyAdded, UNDO_MESSAGES } from "@home-budget/core";
-import { ALIAS_GONE_WORDS, aliasesSnapshotSchema, dashboardSnapshotSchema } from "@home-budget/core/wire";
+import { recentlyAdded, UNDO_MESSAGES, parseIsoDate } from "@home-budget/core";
+import {
+	ALIAS_GONE_WORDS,
+	ENVELOPE_GONE_WORDS,
+	aliasesSnapshotSchema,
+	dashboardSnapshotSchema,
+	envelopesSnapshotSchema,
+} from "@home-budget/core/wire";
 import { manicureRecurringId } from "../../src/dev/demo-reconcile.ts";
 import app from "../../src/index.ts";
 import { createApiDataSource, type ApiSourceOptions } from "../../../web/src/data/api-data-source.ts";
@@ -9,6 +15,8 @@ import { DataSourceError, type DataSource } from "../../../web/src/data/data-sou
 import { LOCAL_LOGINS, stubToken } from "../../../web/src/data/stub-token.ts";
 import { describeDataSourceContract, type Person } from "../../../web/test/contract/data-source-contract.ts";
 import { localBindings, NOW, seedApi, sql } from "./helpers.ts";
+
+const day = parseIsoDate;
 
 seedApi();
 
@@ -644,5 +652,105 @@ describe("the API source: the Aliases page", () => {
 				requestId: "contract-gone-0002",
 			}),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+// The Envelopes page's four calls, through the API source against the real Worker (the mock's own cases are in
+// `apps/web/test/mock-envelope-editor.test.ts`), so the two answer alike.
+describe("the API source: the Envelopes page", () => {
+	const NEW = {
+		name: "Spring picnic",
+		tag: "picnic",
+		kind: "budget",
+		start: day("2026-12-10"),
+		end: day("2026-12-20"),
+		cents: 15_000,
+		private: false,
+	} as const;
+
+	it("both people read a snapshot the wire schema accepts; the Member's copy hides the admin's private envelope", async () => {
+		const admin = await (await open("gomez")).envelopesEditorSnapshot();
+		const member = await (await open("morticia")).envelopesEditorSnapshot();
+		expect(envelopesSnapshotSchema.safeParse(admin).success).toBe(true);
+		expect(envelopesSnapshotSchema.safeParse(member).success).toBe(true);
+		expect(admin.envelopes.find((e) => e.tag === "trains")?.mine).toBe(true);
+		expect(member.envelopes.some((e) => e.hidden)).toBe(true);
+		expect(JSON.stringify(member)).not.toContain("train");
+	});
+
+	it("saves a new envelope once (the same request id is the same answer), then changes it, with its version", async () => {
+		const source = await open("morticia");
+		const first = await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" });
+		expect(first.kind).toBe("saved");
+		expect(await source.saveEnvelope({ ...NEW, requestId: "contract-env-0001" })).toEqual(first);
+		const rows = (await source.envelopesEditorSnapshot()).envelopes.filter((e) => e.tag === "picnic");
+		expect(rows).toHaveLength(1);
+		const id = first.kind === "saved" ? first.id : "";
+		const row = rows[0];
+		const edited = await source.saveEnvelope({
+			...NEW,
+			id,
+			version: row?.version ?? -1,
+			name: "Picnic weekend",
+			requestId: "contract-env-0002",
+		});
+		expect(edited).toEqual({ kind: "saved", id });
+		const after = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+		expect(after?.name).toBe("Picnic weekend");
+		expect(after?.version).toBe((row?.version ?? 0) + 1);
+		// The version it was made from is now old.
+		expect(
+			await source.saveEnvelope({ ...NEW, id, version: row?.version ?? -1, requestId: "contract-env-0003" }),
+		).toMatchObject({ kind: "stale" });
+	});
+
+	it("refuses a form that isn't good with core's words, and says gone for an envelope that isn't there", async () => {
+		const source = await open("gomez");
+		const snapshot = await source.envelopesEditorSnapshot();
+		expect(await source.saveEnvelope({ ...NEW, name: " ", requestId: "contract-env-0010" })).toMatchObject({
+			kind: "refused",
+			first: "name",
+		});
+		expect(await source.envelopesEditorSnapshot()).toEqual(snapshot);
+		expect(
+			await source.saveEnvelope({ ...NEW, id: "nothing", version: 0, requestId: "contract-env-0011" }),
+		).toEqual({ kind: "gone", message: ENVELOPE_GONE_WORDS });
+	});
+
+	it("closes and reopens (the row is kept), and a weekly envelope is blocked", async () => {
+		const source = await open("gomez");
+		const made = await source.saveEnvelope({ ...NEW, tag: "outing", requestId: "contract-env-0020" });
+		const id = made.kind === "saved" ? made.id : "";
+		const version =
+			(await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id)?.version ?? -1;
+		expect(await source.closeEnvelope(id, { requestId: "contract-env-0021", version })).toEqual({
+			kind: "closed",
+		});
+		expect(await source.closeEnvelope(id, { requestId: "contract-env-0021", version })).toEqual({
+			kind: "closed",
+		});
+		const closed = (await source.envelopesEditorSnapshot()).envelopes.find((e) => e.id === id);
+		expect(closed?.closedOn).not.toBeNull();
+		expect(
+			await source.reopenEnvelope(id, { requestId: "contract-env-0022", version: closed?.version ?? -1 }),
+		).toEqual({
+			kind: "reopened",
+		});
+		expect(
+			await source.closeEnvelope("groceries", { requestId: "contract-env-0023", version: 0 }),
+		).toMatchObject({ kind: "blocked" });
+	});
+
+	it("a request id belongs to one press: the same id for another write is a 409", async () => {
+		const source = await open("gomez");
+		await source.saveEnvelope({ ...NEW, tag: "gala", requestId: "contract-env-0030" });
+		const error: unknown = await source
+			.saveEnvelope({ ...NEW, tag: "gala", cents: 99_900, requestId: "contract-env-0030" })
+			.then(
+				() => undefined,
+				(e: unknown) => e,
+			);
+		expect(error).toBeInstanceOf(DataSourceError);
+		expect(error instanceof DataSourceError ? error.status : 0).toBe(409);
 	});
 });

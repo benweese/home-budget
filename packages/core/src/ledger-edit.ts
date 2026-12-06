@@ -9,8 +9,8 @@
  *   status (any of the four, by hand) and Private. A bank-sourced entry's amount is the bank's: read-only. Income has no
  *   envelope. Which way the money goes (out or in) is not changed by editing. A recurring item's entry changes that one entry
  *   only. An entry split across envelopes keeps its split: its amount and envelope are read-only.
- * - **Locked** (Posted and confirmed by the bank): read-only, except Private, and the note when the entry needed one (it stays
- *   open after it is filled in, in case it was filled in wrong).
+ * - **Locked** (Posted and confirmed by the bank): read-only, except Private, the note when the entry needed one or has no
+ *   name (it stays open after it is filled in, in case it was filled in wrong), and the envelope of a money-out line with none.
  * - **Withheld** (Private, and ticked by someone else): read-only. Only the person who ticked Private can untick it.
  *
  * The add form's own rules do the field checks (`checkLedgerFields`), so an add and an edit can't drift. A day that is posted
@@ -49,6 +49,9 @@ export const REMOVE_NO = "Keep it";
 /** Under the buttons of a Pending or Posted entry, which has no Remove. */
 export const REMOVE_NOT_OFFERED =
 	"Pending and Posted transactions can't be removed. To remove one, set it back to Charged first.";
+/** Said under every lock: there is no unlock in the app yet (the Worker's unlock routes are stubs), so it promises none. */
+export const UNLOCK_WORDS = "Nothing in the app unlocks it yet.";
+
 /** What the status note says on every entry that isn't locked. */
 export const STATUS_HINT =
 	"You can set any status by hand, for when the bank is slow. The bank updates it too, and Posted locks once the bank confirms it.";
@@ -210,10 +213,12 @@ export function ledgerEditForm(
 	const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 	const hints = add.directions.find((d) => d.value === direction);
 	const { id: envelopeId, split } = envelopeOf(entry);
-	const adminName = ctx.home.admin.name;
-	const noteOpen = mode === "locked" && (view.needsNote || facts.neededNote === true);
+	const noteOpen =
+		mode === "locked" && (view.needsNote || facts.neededNote === true || isNameless(entry.note));
 	const bank = facts.source === "bank";
-	const envelopeOpen = mode === "locked" && lockedEnvelopeOpen(facts, direction, envelopeId, split);
+	const envelopeOpen =
+		mode === "locked" &&
+		lockedEnvelopeOpen(facts, direction, envelopeId, split, entry.recurring !== undefined);
 
 	const values: LedgerEditValues = {
 		amountText: centsText(entry.amountCents),
@@ -264,7 +269,7 @@ export function ledgerEditForm(
 							`The bank confirmed it as posted, so the ${fixedWords(noteOpen, envelopeOpen)} can't change and it can't be removed.` +
 							(noteOpen ? " The note stays open because it needed one, in case you get it wrong." : "") +
 							(envelopeOpen ? ENVELOPE_OPEN_WORDS : "") +
-							` Only ${adminName} can unlock it. Private is always available.`,
+							` ${UNLOCK_WORDS} Private is always available.`,
 					}
 				: undefined;
 
@@ -286,7 +291,7 @@ export function ledgerEditForm(
 			editable: mode === "open" || noteOpen,
 			hint:
 				mode === "locked"
-					? view.needsNote
+					? view.needsNote || isNameless(entry.note)
 						? NEEDS_NOTE_HINT
 						: FIX_NOTE_HINT
 					: view.recurring
@@ -337,7 +342,7 @@ function envelopeLabel(snapshot: LedgerSnapshot, now: Date, parts: readonly Enve
 	return `in ${label}`;
 }
 
-/** What the banner says is still open on a locked bank line with no envelope: an envelope is a label, never money. */
+/** What the banner says is still open on a locked line with no envelope: an envelope is a label, never money. */
 const ENVELOPE_OPEN_WORDS = " The envelope stays open: it only labels the spending, it does not move money.";
 const ENVELOPE_OPEN_HINT = "The bank confirmed it, but you can still say which envelope it was for.";
 
@@ -353,10 +358,15 @@ function fixedWords(noteOpen: boolean, envelopeOpen: boolean): string {
 	return `${fixed.slice(0, -1).join(", ")} and ${fixed.at(-1) ?? ""}`;
 }
 
+/** A line with no name: its note is empty (a typed line the bank confirmed, or a bank line from before the pull flagged these). */
+function isNameless(note: string): boolean {
+	return note.trim() === "";
+}
+
 /**
- * Whether a locked entry's envelope can still be picked: a bank line that brought none, or one whose line "needed filling in"
- * (`neededNote`, set by a nameless pull add, a note that needed one, or an envelope given here, so it can be fixed again like
- * a note), that is money out, not split and not a money movement. An envelope is a label on spending the
+ * Whether a locked entry's envelope can still be picked: a line (bank or typed) that has none, or one whose line "needed
+ * filling in" (`neededNote`, set by a nameless pull add, a note that needed one, a nameless line named here, or an envelope
+ * given here, so it can be fixed again like a note), that is money out, not split, not a money movement and not a recurring item's typed line. An envelope is a label on spending the
  * bank already took, so it moves no balance and no day (it does change what that envelope shows spent).
  */
 function lockedEnvelopeOpen(
@@ -364,9 +374,12 @@ function lockedEnvelopeOpen(
 	direction: LedgerDirection,
 	envelopeId: string,
 	split: boolean,
+	recurring: boolean,
 ): boolean {
+	// A typed line that stands for a recurring item (a set-aside, a bill) has no envelope on purpose; only a bank line's
+	// own flags can open it, so such a line is never offered one by its lock alone.
+	if (recurring && facts.source !== "bank" && facts.neededNote !== true) return false;
 	return (
-		facts.source === "bank" &&
 		facts.movement !== true &&
 		direction === "out" &&
 		!split &&
@@ -618,9 +631,9 @@ export const undoneWords = (name: string): string => `Undone. ${name} is back as
 
 /**
  * Checks the Private tick, and the note on a locked transaction that needed one, and plans the write (MR-116). Anyone may tick
- * Private; only the person who ticked it may untick it. The note is open only on a locked entry that needed one (it stays
+ * Private; only the person who ticked it may untick it. The note is open only on a locked entry that needed one or has no name (it stays
  * open after it is filled in): it can't be blank, can't still say nothing (a bare Venmo), can't pass the length and can't add
- * or drop a #tag. The envelope is open only on a locked bank line that is money out, not split, and has none (or was given
+ * or drop a #tag. The envelope is open only on a locked line (not a recurring item's typed one) that is money out, not split, and has none (or was given
  * one here): it is a label on spending the bank already took, so no balance or day changes. Nothing else on the entry changes.
  */
 export function ledgerPrivateCheck(
@@ -635,7 +648,8 @@ export function ledgerPrivateCheck(
 	if (!canChangePrivate(facts, viewerId)) return refused(privateWords(snapshot, facts));
 	const locked = isLocked(entryOf(entry, facts));
 	const wasNeeded = needsPaymentNote(entry.note);
-	const noteOpen = locked && (wasNeeded || facts.neededNote === true);
+	const wasNameless = locked && isNameless(entry.note);
+	const noteOpen = locked && (wasNeeded || wasNameless || facts.neededNote === true);
 	let note = entry.note;
 	if (request.note !== undefined) {
 		const typed = request.note.replace(/\s+/g, " ").trim();
@@ -681,7 +695,8 @@ export function ledgerPrivateCheck(
 	if (request.envelopeId !== undefined && request.envelopeId !== current.id) {
 		const direction: LedgerDirection = entry.amountCents < 0 ? "out" : "in";
 		if (!locked) return refused("Use Save changes on the edit form to change the envelope.");
-		if (!lockedEnvelopeOpen(facts, direction, current.id, current.split)) return refused(ENVELOPE_LOCKED);
+		if (!lockedEnvelopeOpen(facts, direction, current.id, current.split, entry.recurring !== undefined))
+			return refused(ENVELOPE_LOCKED);
 		const options = ledgerAddForm(snapshot, now).envelopeOptions;
 		if (request.envelopeId === "" || !options.some((o) => o.value === request.envelopeId)) {
 			return fieldsFailed([{ field: "envelope", message: ENVELOPE_NOT_AVAILABLE }]);
@@ -700,7 +715,7 @@ export function ledgerPrivateCheck(
 		confirmed: facts.confirmed,
 		...(privateBy === undefined ? {} : { privateBy }),
 		// A bank line that was filled in here stays fixable afterwards, like a note that needed one.
-		neededNote: facts.neededNote === true || wasNeeded || filledEnvelope,
+		neededNote: facts.neededNote === true || wasNeeded || wasNameless || filledEnvelope,
 	};
 	return {
 		ok: true,

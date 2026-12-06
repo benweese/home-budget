@@ -272,6 +272,7 @@ const entryRowSchema: z.ZodType<EntryRow> = z.object({
 	createdBy: nullable(z.string()),
 	privateBy: nullable(z.string()),
 	neededNote: z.boolean(),
+	fundReturn: nullable(z.literal(1)),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 	archivedAt: nullable(z.string()),
