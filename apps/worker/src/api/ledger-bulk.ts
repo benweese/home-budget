@@ -14,17 +14,15 @@
 
 import {
 	bulkFixCheck,
-	bulkFixSummary,
+	bulkFixAnswer,
 	bulkUndoSummary,
 	LEDGER_AUDIT_NOTES,
 	LEDGER_UNDO_GONE,
-	SEARCH_WORDS,
-	tallyBulk,
 	type BulkFixRequest,
 	type BulkLineResult,
 	type LedgerSnapshot,
 } from "@home-budget/core";
-import type { BulkFixAnswer, BulkSkippedLine, BulkUndoAnswer } from "@home-budget/core/wire";
+import type { BulkFixAnswer, BulkUndoAnswer } from "@home-budget/core/wire";
 import { inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/index.ts";
@@ -207,28 +205,12 @@ export async function bulkFix(
 		results.set(o.id, done ? "fixed" : "stale");
 		if (done) undoIds.push(answer.undoId);
 	}
-	const tally = tallyBulk([...results.values()]);
-	const skipped: BulkSkippedLine[] = plan.outcomes.flatMap((o): BulkSkippedLine[] => {
-		const result = results.get(o.id);
-		if (result === undefined || result === "fixed" || result === "same") return [];
-		const own = o.kind === "skip" ? o : undefined;
-		return [
-			{
-				id: o.id,
-				name: result === "gone" ? "(a line that is gone)" : nameOf(snapshot, o.id),
-				why: result,
-				message: own?.message ?? (result === "stale" ? SEARCH_WORDS.staleLine : SEARCH_WORDS.notThere),
-			},
-		];
-	});
-	const answer: BulkFixAnswer = {
-		ok: true,
+	const answer = bulkFixAnswer({
 		batchId: requestId,
-		envelopeLabel: plan.envelopeLabel,
-		...tally,
-		summary: bulkFixSummary(tally, plan.envelopeLabel),
-		skipped,
-	};
+		plan,
+		results,
+		nameOf: (id) => nameOf(snapshot, id),
+	});
 	await saveBatchRequest(db, { requestId, kind: "bulk-fix", viewer, clock, answer: { ...answer, undoIds } });
 	return answer;
 }

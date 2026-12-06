@@ -11,11 +11,15 @@ import {
 	SEARCH_PAGE_DEFAULT,
 	SEARCH_PAGE_MAX,
 	SEARCH_TEXT_MAX,
+	type BulkFixAnswer,
+	type BulkUndoAnswer,
 	type LedgerSearchAnswer,
 	type LedgerSearchQuery,
 	type LedgerSearchRow,
 	type SearchEnvelopeChoice,
 } from "./ledger-search.ts";
+
+export type { BulkFixAnswer, BulkFixDone, BulkSkippedLine, BulkUndoAnswer } from "./ledger-search.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
 z.config({ jitless: true });
@@ -122,31 +126,6 @@ export const bulkFixBodySchema = z
 	})
 	.strict();
 
-export interface BulkSkippedLine {
-	readonly id: string;
-	/** What it was called, for the admin's own list. */
-	readonly name: string;
-	readonly why: "stale" | "gone" | "refused";
-	readonly message: string;
-}
-
-export interface BulkFixDone {
-	readonly ok: true;
-	/** The id to undo the whole batch with (the press's request id). */
-	readonly batchId: string;
-	readonly envelopeLabel: string;
-	readonly fixed: number;
-	readonly same: number;
-	readonly stale: number;
-	readonly gone: number;
-	readonly refused: number;
-	/** "18 fixed, 2 changed meanwhile and were skipped." */
-	readonly summary: string;
-	readonly skipped: readonly BulkSkippedLine[];
-}
-
-export type BulkFixAnswer = BulkFixDone | { readonly ok: false; readonly message: string };
-
 const count = z.number().int().min(0);
 
 export const bulkFixAnswerSchema: z.ZodType<BulkFixAnswer> = z.union([
@@ -176,10 +155,6 @@ export const bulkFixAnswerSchema: z.ZodType<BulkFixAnswer> = z.union([
 export const bulkUndoBodySchema = z
 	.object({ requestId: requestIdSchema, batchId: z.string().min(1).max(128) })
 	.strict();
-
-export type BulkUndoAnswer =
-	| { readonly kind: "undone"; readonly undone: number; readonly refused: number; readonly message: string }
-	| { readonly kind: "refused"; readonly message: string };
 
 export const bulkUndoAnswerSchema: z.ZodType<BulkUndoAnswer> = z.union([
 	z.object({ kind: z.literal("undone"), undone: count, refused: count, message: z.string() }),

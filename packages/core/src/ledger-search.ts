@@ -731,3 +731,67 @@ export function bulkUndoSummary(undone: number, refused: number): string {
 
 /** Words for the count of lines picked: "3 lines picked". */
 export const pickedWords = (count: number): string => `${plural(count, "line", "lines")} picked`;
+
+export interface BulkSkippedLine {
+	readonly id: string;
+	/** What it was called, for the admin's own list. */
+	readonly name: string;
+	readonly why: "stale" | "gone" | "refused";
+	readonly message: string;
+}
+
+export interface BulkFixDone {
+	readonly ok: true;
+	/** The id to undo the whole batch with (the press's request id). */
+	readonly batchId: string;
+	readonly envelopeLabel: string;
+	readonly fixed: number;
+	readonly same: number;
+	readonly stale: number;
+	readonly gone: number;
+	readonly refused: number;
+	/** "18 fixed, 2 changed meanwhile and were skipped." */
+	readonly summary: string;
+	readonly skipped: readonly BulkSkippedLine[];
+}
+
+export type BulkFixAnswer = BulkFixDone | { readonly ok: false; readonly message: string };
+
+export type BulkUndoAnswer =
+	| { readonly kind: "undone"; readonly undone: number; readonly refused: number; readonly message: string }
+	| { readonly kind: "refused"; readonly message: string };
+
+/**
+ * What a press answers once its lines are written: the counts, the words and the list of what was skipped and why. Shared by the
+ * Worker and the mock so the two can't say different things. `nameOf` is what a line is called in the admin's own list.
+ */
+export function bulkFixAnswer(args: {
+	readonly batchId: string;
+	readonly plan: BulkFixPlan;
+	readonly results: ReadonlyMap<string, BulkLineResult>;
+	readonly nameOf: (id: string) => string;
+}): BulkFixDone {
+	const { batchId, plan, results, nameOf } = args;
+	const tally = tallyBulk([...results.values()]);
+	const skipped = plan.outcomes.flatMap((o): BulkSkippedLine[] => {
+		const result = results.get(o.id);
+		if (result === undefined || result === "fixed" || result === "same") return [];
+		return [
+			{
+				id: o.id,
+				name: result === "gone" ? "(a line that is gone)" : nameOf(o.id),
+				why: result,
+				message:
+					o.kind === "skip" ? o.message : result === "stale" ? SEARCH_WORDS.staleLine : SEARCH_WORDS.notThere,
+			},
+		];
+	});
+	return {
+		ok: true,
+		batchId,
+		envelopeLabel: plan.envelopeLabel,
+		...tally,
+		summary: bulkFixSummary(tally, plan.envelopeLabel),
+		skipped,
+	};
+}

@@ -34,6 +34,10 @@ import {
 	movementRemoveResultSchema,
 	movementSaveResultSchema,
 	movementsSnapshotSchema,
+	bulkFixAnswerSchema,
+	bulkUndoAnswerSchema,
+	ledgerSearchAnswerSchema,
+	searchParamsOf,
 	ledgerAddAnswerSchema,
 	ledgerChangeUndoAnswerSchema,
 	ledgerEditAnswerSchema,
@@ -98,6 +102,10 @@ import type {
 } from "@home-budget/core/wire";
 import { AVATAR_KEYS } from "@home-budget/core";
 import type {
+	BulkFixAnswer,
+	BulkUndoAnswer,
+	LedgerSearchAnswer,
+	LedgerSearchQuery,
 	AccountProfile,
 	MovementsSnapshot,
 	AddChargeResult,
@@ -126,6 +134,8 @@ import {
 	type AddEntryResult,
 	type AddTransactionRequest,
 	type AddTransactionResult,
+	type BulkFixRequest,
+	type BulkUndoRequest,
 	type EditTransactionRequest,
 	type EditTransactionResult,
 	type LedgerChangeUndoResult,
@@ -512,6 +522,38 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 						json: { requestId: request.requestId },
 					}),
 					ledgerLockAnswerSchema,
+				),
+			),
+
+		searchLedger: (query: LedgerSearchQuery): Promise<LedgerSearchAnswer> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger.search.$get({ query: searchParamsOf(query) }),
+					ledgerSearchAnswerSchema,
+				),
+			),
+
+		bulkFixEnvelopes: (request: BulkFixRequest): Promise<BulkFixAnswer> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger["bulk-fix"].$post({
+						json: {
+							requestId: request.requestId,
+							envelopeId: request.envelopeId,
+							lines: request.lines.map((l) => ({ id: l.id, updatedAt: l.updatedAt })),
+						},
+					}),
+					bulkFixAnswerSchema,
+				),
+			),
+
+		undoBulkFix: (request: BulkUndoRequest): Promise<BulkUndoAnswer> =>
+			call(async () =>
+				parsed(
+					await client.api.ledger["bulk-fix"].undo.$post({
+						json: { requestId: request.requestId, batchId: request.batchId },
+					}),
+					bulkUndoAnswerSchema,
 				),
 			),
 
