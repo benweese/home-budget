@@ -53,7 +53,13 @@ export function SiteHeader({
 			{/* No box at all when there is nothing to show, so a phone gets no empty grid row. */}
 			{(demo || (person === undefined && failed)) && (
 				<div class="site-person">
-					{demo && <DemoLoginBar reloadKey={person?.id} />}
+					{demo && (
+						<DemoLoginBar
+							reloadKey={
+								person === undefined ? undefined : `${person.id}|${person.name}|${person.avatar ?? ""}`
+							}
+						/>
+					)}
 					{person === undefined && failed && (
 						<p class="site-person-note">Couldn't load your name. Some links may be missing.</p>
 					)}

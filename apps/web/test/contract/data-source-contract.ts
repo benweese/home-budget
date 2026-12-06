@@ -941,6 +941,149 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 			});
 		});
 
+		describe("Your account (the person's own name, picture, phone and cards)", () => {
+			// Digit runs are built from parts: nothing here is a real phone or card number.
+			const phone = (tail: string): string => ["555", "010", tail].join("");
+			const freshCard = (): string => String(7000 + (counter += 1));
+
+			it("reads only the signed-in person's own details, with a masked phone", async () => {
+				const mine = await (await world.open("morticia")).accountProfile();
+				expect(mine).toMatchObject({ name: "Morticia", avatar: "badge-2", phoneEnd: null });
+				expect(mine.cards.every((c) => /^[0-9]{4}$/.test(c.last4))).toBe(true);
+				const theirs = await (await world.open("gomez")).accountProfile();
+				expect(theirs.name).toBe("Gomez");
+				expect(theirs.cards.map((c) => c.id)).not.toEqual(
+					expect.arrayContaining(mine.cards.map((c) => c.id)),
+				);
+			});
+
+			it("changes the name, trims it, and the session shows it at once; the owner's other details stay", async () => {
+				const source = await world.open("morticia");
+				const answer = await source.saveAccountProfile({ field: "name", name: "  Morticia Addams  " });
+				expect(answer).toMatchObject({
+					kind: "saved",
+					profile: { name: "Morticia Addams", avatar: "badge-2" },
+				});
+				expect((await source.session()).displayNames["morticia"]).toBe("Morticia Addams");
+				expect((await source.accountProfile()).name).toBe("Morticia Addams");
+				await source.saveAccountProfile({ field: "name", name: "Morticia" });
+			});
+
+			it("refuses a name another person has (any capitals), a blank one and a long one, each on its field", async () => {
+				const source = await world.open("morticia");
+				for (const name of ["gomez", "WEDNESDAY", "", "a".repeat(41)]) {
+					const answer = await source.saveAccountProfile({ field: "name", name });
+					expect(answer.kind, name).toBe("refused");
+					if (answer.kind === "refused") {
+						expect(answer.field).toBe("name");
+						expect(answer.error).not.toBe("");
+					}
+				}
+				expect((await source.accountProfile()).name).toBe("Morticia");
+			});
+
+			it("picks a built-in picture or Initials, and refuses anything else", async () => {
+				const source = await world.open("morticia");
+				expect(await source.saveAccountProfile({ field: "avatar", avatar: "badge-5" })).toMatchObject({
+					kind: "saved",
+					profile: { avatar: "badge-5" },
+				});
+				expect((await source.session()).avatars["morticia"]).toBe("badge-5");
+				expect(await source.saveAccountProfile({ field: "avatar", avatar: "initials" })).toMatchObject({
+					kind: "saved",
+					profile: { avatar: null },
+				});
+				expect(
+					await source.saveAccountProfile({ field: "avatar", avatar: "https://example.com/a.png" }),
+				).toMatchObject({
+					kind: "refused",
+					field: "avatar",
+				});
+				await source.saveAccountProfile({ field: "avatar", avatar: "badge-2" });
+			});
+
+			it("keeps the phone write-only: the answers carry its last four digits and never the number", async () => {
+				const source = await world.open("morticia");
+				const set = await source.saveAccountProfile({ field: "phone", phone: "(555) 010-" + "4567" });
+				expect(set).toMatchObject({ kind: "saved", profile: { phoneEnd: "4567" } });
+				expect(JSON.stringify(set)).not.toContain(phone("4567"));
+				expect(JSON.stringify(await source.accountProfile())).not.toContain("555");
+				const bad = await source.saveAccountProfile({ field: "phone", phone: "12" });
+				expect(bad).toMatchObject({ kind: "refused", field: "phone" });
+				expect(JSON.stringify(bad)).not.toContain('12"');
+				const removed = await source.saveAccountProfile({ field: "phone", phone: null });
+				expect(removed).toMatchObject({ kind: "saved", profile: { phoneEnd: null } });
+				// Nobody else's phone moved.
+				expect((await (await world.open("gomez")).accountProfile()).phoneEnd).toBeNull();
+			});
+
+			it("adds a card for the signed-in person, once per press, and removes it again", async () => {
+				const source = await world.open("morticia");
+				const last4 = freshCard();
+				const press = requestId();
+				const added = await source.addAccountCard(last4, press);
+				expect(added.kind).toBe("saved");
+				const listed = (await source.accountProfile()).cards.filter((c) => c.last4 === last4);
+				expect(listed).toHaveLength(1);
+				// The same press again writes once.
+				await source.addAccountCard(last4, press);
+				expect((await source.accountProfile()).cards.filter((c) => c.last4 === last4)).toHaveLength(1);
+				// It is hers, not Gomez's.
+				expect((await (await world.open("gomez")).accountProfile()).cards.map((c) => c.last4)).not.toContain(
+					last4,
+				);
+				const id = listed.at(0)?.id ?? "";
+				expect(await source.removeAccountCard(id)).toMatchObject({ kind: "saved" });
+				expect((await source.accountProfile()).cards.map((c) => c.last4)).not.toContain(last4);
+				// Removing it twice changes nothing and says it is gone.
+				expect(await source.removeAccountCard(id)).toMatchObject({ kind: "gone" });
+			});
+
+			it("a request id used again with other digits is a clash, not a quiet 'saved'", async () => {
+				const source = await world.open("morticia");
+				const press = requestId();
+				const first = freshCard();
+				expect((await source.addAccountCard(first, press)).kind).toBe("saved");
+				const other = freshCard();
+				const error: unknown = await source.addAccountCard(other, press).then(
+					() => undefined,
+					(e: unknown) => e,
+				);
+				expect(error).toBeInstanceOf(DataSourceError);
+				if (error instanceof DataSourceError) expect(error.status).toBe(409);
+				expect((await source.accountProfile()).cards.map((c) => c.last4)).not.toContain(other);
+				// The same digits again (spaces and all) are still the same press.
+				expect((await source.addAccountCard(` ${first} `, press)).kind).toBe("saved");
+			});
+
+			it("refuses a last four already on an active card of anyone, in words that never say whose", async () => {
+				const source = await world.open("morticia");
+				const gomezCard = (await (await world.open("gomez")).accountProfile()).cards.at(0)?.last4 ?? "";
+				expect(gomezCard).toMatch(/^[0-9]{4}$/);
+				const answer = await source.addAccountCard(gomezCard, requestId());
+				expect(answer).toEqual({
+					kind: "refused",
+					field: "card",
+					error: "That card is already on an account.",
+				});
+				for (const bad of ["123", "12345", "12ab", ""]) {
+					expect(await source.addAccountCard(bad, requestId())).toMatchObject({
+						kind: "refused",
+						field: "card",
+					});
+				}
+			});
+
+			it("can't remove somebody else's card: it is just gone, and theirs is untouched", async () => {
+				const gomez = await world.open("gomez");
+				const theirs = (await gomez.accountProfile()).cards.at(0);
+				const answer = await (await world.open("morticia")).removeAccountCard(theirs?.id ?? "");
+				expect(answer.kind).toBe("gone");
+				expect((await gomez.accountProfile()).cards.map((c) => c.id)).toContain(theirs?.id);
+				expect((await (await world.open("morticia")).removeAccountCard("no-such-card")).kind).toBe("gone");
+			});
+		});
+
 		describe("failures", () => {
 			it("every read and write rejects with a DataSourceError that has words", async () => {
 				const source = await world.failing();
@@ -954,6 +1097,10 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 						source.addCharge({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					saveNote: () => source.saveNote({ entryId: "pay-1", amountCents: -1, text: "x" }),
 					undo: () => source.undo("entry-x", requestId()),
+					accountProfile: () => source.accountProfile(),
+					saveAccountProfile: () => source.saveAccountProfile({ field: "avatar", avatar: "initials" }),
+					addAccountCard: () => source.addAccountCard("4321", requestId()),
+					removeAccountCard: () => source.removeAccountCard("card-x"),
 					ledgerSnapshot: () => source.ledgerSnapshot(),
 					addTransaction: () =>
 						source.addTransaction({
