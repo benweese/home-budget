@@ -34,6 +34,10 @@ import {
 	ledgerRemoveAnswerSchema,
 	ledgerSnapshotSchema,
 	moveResultSchema,
+	recurringEndResultSchema,
+	recurringRemoveResultSchema,
+	recurringSaveResultSchema,
+	recurringSnapshotSchema,
 	partnerAddAnswerSchema,
 	partnerSnapshotSchema,
 	pullNowResultSchema,
@@ -65,6 +69,10 @@ import type {
 	MovementSaveBody,
 	MovementSaveResult,
 	ReconcileActionResult,
+	RecurringEndResult,
+	RecurringRemoveResult,
+	RecurringSaveBody,
+	RecurringSaveResult,
 	SettingEditBody,
 	SettingEditResult,
 	SettingOffBody,
@@ -80,6 +88,8 @@ import type {
 	AliasesSnapshot,
 	EnvelopesSnapshot,
 	DashboardSnapshot,
+	IsoDate,
+	RecurringSnapshot,
 	LedgerSnapshot,
 	MovableWidgetId,
 	MoveResult,
@@ -220,6 +230,28 @@ function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> 
 		cardPayment: body.cardPayment,
 		notes: body.notes,
 		...(body.again === undefined ? {} : { again: body.again }),
+	};
+}
+
+/** The save's body with exactly the fields the Worker's strict schema takes (nothing stray rides along). */
+function recurringSaveJson(body: RecurringSaveBody): Record<string, unknown> {
+	const s = body.schedule;
+	return {
+		requestId: body.requestId,
+		...(body.id === undefined ? {} : { id: body.id }),
+		...(body.basis === undefined ? {} : { basis: body.basis }),
+		name: body.name,
+		amountCents: body.amountCents,
+		kind: body.kind,
+		...(body.paycheck === undefined ? {} : { paycheck: body.paycheck }),
+		schedule: {
+			unit: s.unit,
+			every: s.every,
+			...(s.unit === "week" ? { weekday: s.weekday } : { day: s.day }),
+			start: s.start,
+			...(s.end === undefined ? {} : { end: s.end }),
+			shift: s.shift,
+		},
 	};
 }
 
@@ -539,6 +571,38 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/${encodeURIComponent(id)}/remove`, { requestId }),
 					aliasRemoveResultSchema,
+				),
+			),
+
+		// The Recurring items routes, the same way (the id is URL-encoded by hand).
+		recurringSnapshot: (): Promise<RecurringSnapshot> =>
+			call(async () =>
+				parsed(await sendWithLogin(`${base}/api/recurring/snapshot`), recurringSnapshotSchema),
+			),
+
+		saveRecurring: (body: RecurringSaveBody): Promise<RecurringSaveResult> =>
+			call(async () =>
+				parsed(await sendJson(`${base}/api/recurring`, recurringSaveJson(body)), recurringSaveResultSchema),
+			),
+
+		endRecurring: (
+			id: string,
+			requestId: string,
+			basis: string,
+			on: IsoDate | null,
+		): Promise<RecurringEndResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/end`, { requestId, basis, on }),
+					recurringEndResultSchema,
+				),
+			),
+
+		removeRecurring: (id: string, requestId: string, basis: string): Promise<RecurringRemoveResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/recurring/${encodeURIComponent(id)}/remove`, { requestId, basis }),
+					recurringRemoveResultSchema,
 				),
 			),
 
