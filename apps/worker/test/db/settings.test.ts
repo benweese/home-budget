@@ -5,6 +5,8 @@ import * as t from "../../src/db/schema.ts";
 import { seedAddams } from "../../src/db/seed.ts";
 import {
 	householdSettings,
+	optionalCentsHistory,
+	optionalSettingOn,
 	settingCents,
 	settingCount,
 	settingList,
@@ -104,6 +106,30 @@ describe("typed reads", () => {
 	});
 });
 
+describe("turned-off optional keys (a blank row)", () => {
+	const rows = [
+		row("set_aside", "2026-01-01", "20000"),
+		row("set_aside", "2026-12-01", ""),
+		row("set_aside", "2027-02-01", "30000"),
+	];
+
+	test("a blank row is none: optionalSettingOn skips it, until a later value starts", () => {
+		expect(optionalSettingOn(rows, "set_aside", d("2026-11-30"))?.value).toBe("20000");
+		expect(optionalSettingOn(rows, "set_aside", d("2026-12-01"))).toBeUndefined();
+		expect(optionalSettingOn(rows, "set_aside", d("2027-02-01"))?.value).toBe("30000");
+		expect(optionalSettingOn(rows, "nothing", d("2027-02-01"))).toBeUndefined();
+	});
+
+	test("the set-aside history keeps the off day as an `off` entry, in day order", () => {
+		expect(optionalCentsHistory(rows, "set_aside")).toEqual([
+			{ from: d("2026-01-01"), cents: 20000 },
+			{ from: d("2026-12-01"), cents: 0, off: true },
+			{ from: d("2027-02-01"), cents: 30000 },
+		]);
+		expect(optionalCentsHistory([], "set_aside")).toEqual([]);
+	});
+});
+
 describe("householdSettings, read from the seeded database", () => {
 	const db = testDb();
 	beforeAll(async () => {
@@ -129,6 +155,20 @@ describe("householdSettings, read from the seeded database", () => {
 			settingsProblems: [],
 			bankLineWords,
 		});
+	});
+
+	test("every optional reader reads a blank as none: no cap, no Text link, no problem, no aliases, no set-aside", async () => {
+		const all = await db.select().from(t.settings);
+		const blank = (key: string): SettingRow => row(key, "2026-12-03", "");
+		const off = householdSettings(
+			[...all, blank("add_sanity_cap"), blank("admin_phone"), blank("tag_aliases"), blank("set_aside")],
+			demoToday,
+		);
+		expect(off).not.toHaveProperty("sanityCapCents");
+		expect(off).not.toHaveProperty("adminSmsLink");
+		expect(off).not.toHaveProperty("setAsideCents");
+		expect(off.tagAliases).toEqual({});
+		expect(off.settingsProblems).toEqual([]);
 	});
 
 	test("admin_phone is optional and only ever becomes the ready-made link, never a field of its own", async () => {

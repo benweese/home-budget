@@ -16,6 +16,7 @@ import {
 	type SettingsController,
 } from "./settings-controller.ts";
 import { SETTINGS_WORDS as W } from "./settings-words.ts";
+import { ValuesEditor } from "./ValuesEditor.tsx";
 
 /** Everything the SimpleFIN card needs besides the status: what is typed, what is on its way, what to say, and what a press does. */
 export interface SettingsUi {
@@ -270,6 +271,7 @@ function AdminSettings({ source }: { source: DataSource }) {
 			<AppLink href={PATHS.dashboard} class="hb-footer-link">
 				Back to the dashboard
 			</AppLink>
+			<ValuesEditor source={source} />
 			<SettingsBody ctrl={ctrl} />
 		</div>
 	);

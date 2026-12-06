@@ -595,6 +595,25 @@ describe("the set-aside setting", () => {
 		expect(day(later, "2026-12-18").changeCents).toBe(-1);
 	});
 
+	it("goes back to the item's own amount from the day the setting was turned off, and an off row skips the cents check", () => {
+		const f = buildForecast(
+			input({
+				recurring: [setAside],
+				setAside: [
+					{ from: d("2026-12-01"), cents: 70_000 },
+					{ from: d("2026-12-15"), cents: 0, off: true },
+				],
+			}),
+		);
+		expect(day(f, "2026-12-04").changeCents).toBe(-70_000);
+		expect(day(f, "2026-12-18").changeCents).toBe(-72_500);
+		expect(
+			buildForecast(
+				input({ recurring: [setAside], setAside: [{ from: d("2026-12-01"), cents: -5, off: true }] }),
+			),
+		).toBeDefined();
+	});
+
 	it("allows a set-aside of $0", () => {
 		const f = buildForecast(
 			input({ recurring: [setAside], setAside: [{ from: d("2026-01-01"), cents: 0 }] }),
@@ -1194,6 +1213,17 @@ describe("amountInForce", () => {
 		expect(amountInForce(amounts, parseIsoDate("2027-01-01"))).toBe(200);
 		expect(amountInForce(amounts, parseIsoDate("2026-06-01"))).toBe(100);
 		expect(amountInForce(amounts, parseIsoDate("2026-05-31"))).toBe(50);
+	});
+	it("is nothing from a day it was turned off, and the amount again when a later one starts", () => {
+		const turnedOff = [
+			{ from: parseIsoDate("2026-01-01"), cents: 50 },
+			{ from: parseIsoDate("2026-06-01"), cents: 0, off: true as const },
+			{ from: parseIsoDate("2027-01-01"), cents: 200 },
+		];
+		expect(amountInForce(turnedOff, parseIsoDate("2026-05-31"))).toBe(50);
+		expect(amountInForce(turnedOff, parseIsoDate("2026-06-01"))).toBeUndefined();
+		expect(amountInForce(turnedOff, parseIsoDate("2026-12-31"))).toBeUndefined();
+		expect(amountInForce(turnedOff, parseIsoDate("2027-01-01"))).toBe(200);
 	});
 	it("keeps the first one listed when two start the same day", () => {
 		const twice = [

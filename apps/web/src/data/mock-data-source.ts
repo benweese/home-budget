@@ -111,6 +111,7 @@ import {
 import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
+import { createMockSettings, type MockSettings } from "./mock-settings.ts";
 import { createMockEnvelopeEditor, type MockEnvelopeEditor } from "./mock-envelope-editor.ts";
 import { createMockSimplefin } from "./mock-simplefin.ts";
 
@@ -138,6 +139,8 @@ export interface MockDataSource extends DataSource {
 	/** The Aliases page's earlier entries as they are now (an apply changes them), and a way to change one after the question. */
 	aliasEntries: MockAliases["aliasEntries"];
 	changeAliasEntryMeanwhile: MockAliases["changeAliasEntryMeanwhile"];
+	/** The Settings rows as stored (the admin's number whole), for tests to look at. */
+	storedSettings: MockSettings["storedSettings"];
 	/** What the Worker would write in the audit log for each Envelopes change, in order: who, what, and the envelope's id. */
 	envelopeAudit: MockEnvelopeEditor["envelopeAudit"];
 	/**
@@ -867,6 +870,13 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		},
 		...createMockSimplefin(role, options.simplefin, () => (broken ? unreachable() : undefined)),
 		...createMockAliases(role, options.aliases, () => (broken ? unreachable() : undefined)),
+		...createMockSettings(
+			role,
+			options.settings,
+			() => (broken ? unreachable() : undefined),
+			() => dateInZone(clock, reconcileStart.timeZone),
+			reconcileStart.timeZone,
+		),
 		...createMockEnvelopeEditor({
 			personId,
 			start: options.envelopes,

@@ -13,6 +13,13 @@ import {
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
+	maskedSettingValue,
+	settingFormCheck,
+	settingSpec,
+	settingValueCheck,
+	SETTING_STALE_WORDS,
+	SETTING_UNKNOWN_WORDS,
+	valueInForce,
 } from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
@@ -25,12 +32,19 @@ import {
 	aliasesSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
+	settingEditBodySchema,
+	settingOffBodySchema,
+	settingRemoveBodySchema,
+	settingSaveBodySchema,
+	settingSaveResultSchema,
+	settingsSnapshotSchema,
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
 	type AliasApplyPreviewResult,
 	type AliasRemoveResult,
 	type AliasSaveResult,
 	type ReconcileActionResult,
+	type SettingSaveResult,
 	type SimplefinConnectResult,
 	type SimplefinDisconnectResult,
 	type SimplefinStatus,
@@ -55,6 +69,9 @@ import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { persistReconcileAction, replayByRequest } from "../item-writes.ts";
 import { loadHousehold } from "../load.ts";
+import { loadSettingsSnapshot } from "../settings-data.ts";
+import { editSetting, removeSetting, turnOffSetting } from "../setting-actions.ts";
+import { persistSetting, replaySetting } from "../setting-writes.ts";
 import { smallBody } from "./pages.ts";
 import {
 	jobHealthView,
@@ -69,6 +86,7 @@ import {
 	dateParam,
 	emptyQuery,
 	idParam,
+	keyDayParam,
 	keyParam,
 	reconcileQuery,
 	validate,
@@ -97,12 +115,14 @@ const notBuilt = (): never => {
 export const adminRoutes = new Hono<AppEnv>()
 	.get("/settings", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
 		const today = c.get("clock").today;
-		const rows = await c
+		const stored = await c
 			.get("db")
 			.select(t.settingColumns)
 			.from(t.settings)
 			.where(ne(t.settings.key, SIMPLEFIN_KEY))
 			.orderBy(asc(t.settings.key), asc(t.settings.effectiveFrom));
+		// The admin's phone number is masked here as in the editor ("A number ending in NN"); a turned-off (blank) row stays blank.
+		const rows = stored.map((r) => ({ ...r, value: maskedSettingValue(r.key, r.value) }));
 		const keys = [...new Set(rows.map((r) => r.key))];
 		const settings: SettingView[] = keys.map((key) => {
 			const own = rows.filter((r) => r.key === key);
@@ -119,6 +139,166 @@ export const adminRoutes = new Hono<AppEnv>()
 		});
 		return c.json({ today, settings });
 	})
+
+	// The Settings editor's data (MR-121): every key the app reads with its rows (the admin's phone number masked, the sealed
+	// SimpleFIN row never selected). Checked on the way out against the wire schema the page parses.
+	.get("/settings/snapshot", requireAdmin("settings"), validate("query", emptyQuery), async (c) => {
+		const { snapshot } = await loadSettingsSnapshot(c.get("db"), c.get("clock"));
+		return c.json(settingsSnapshotSchema.parse(snapshot));
+	})
+
+	// Change one setting: a NEW row from today or a later day, never an edit of an old one. Admin only (checked before the body is
+	// read). Core's form check runs again on the Worker's own rows: a refusal, a stale save, a question to confirm and an
+	// unknown key are 200 answers that write nothing. A repeat of the request id gets the first answer and writes once; the same
+	// id for other changes is a 409.
+	.put(
+		"/settings/:key",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyParam),
+		validate("json", settingSaveBodySchema),
+		async (c) => {
+			const { key } = c.req.valid("param");
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const spec = settingSpec(key);
+			if (spec === undefined) {
+				const unknown: SettingSaveResult = { kind: "unknown", message: SETTING_UNKNOWN_WORDS };
+				return c.json(unknown);
+			}
+			// What was asked, in a fixed order. A sensitive value is left out (the stored row is compared instead).
+			const request = JSON.stringify([
+				key,
+				spec.sensitive ? null : body.value.trim(),
+				body.effectiveFrom,
+				body.expected,
+			]);
+			const first = await replaySetting(db, body.requestId, viewer, request, settingSaveResultSchema);
+			if (first !== undefined) {
+				if (spec.sensitive && first.kind === "saved") {
+					const typed = settingValueCheck(spec, body.value);
+					const [row] = await db
+						.select({ value: t.settings.value })
+						.from(t.settings)
+						.where(and(eq(t.settings.key, key), eq(t.settings.effectiveFrom, first.effectiveFrom)));
+					if (!typed.ok || row?.value !== typed.stored) {
+						throw new ApiError(
+							409,
+							"conflict",
+							"That request id was already used for something else. Make a new request.",
+						);
+					}
+				}
+				return c.json(first);
+			}
+			const { snapshot, rows } = await loadSettingsSnapshot(db, clock);
+			const checked = settingFormCheck(snapshot, {
+				key,
+				value: body.value,
+				effectiveFrom: body.effectiveFrom,
+				expected: body.expected,
+			});
+			if (!checked.ok) {
+				const answer: SettingSaveResult =
+					checked.kind === "refused"
+						? { kind: "refused", errors: checked.errors, first: checked.first }
+						: { kind: checked.kind, message: checked.message };
+				return c.json(answer);
+			}
+			// Going live is asked first, and the server holds to it: no "yes" in the body, nothing is written.
+			if (checked.confirm !== undefined && body.confirmed !== true) {
+				const ask: SettingSaveResult = { kind: "confirm", confirm: checked.confirm };
+				return c.json(ask);
+			}
+			const own = rows.filter((r) => r.key === key);
+			const saved: SettingSaveResult = {
+				kind: "saved",
+				key,
+				effectiveFrom: checked.request.effectiveFrom,
+			};
+			const before = valueInForce(own, checked.request.effectiveFrom)?.value ?? null;
+			const wrote = await persistSetting(db, {
+				key,
+				day: checked.request.effectiveFrom,
+				value: checked.stored,
+				label: checked.label,
+				before,
+				sensitive: spec.sensitive,
+				rowCount: own.length,
+				newest: own.at(-1)?.effectiveFrom ?? "none",
+				requestId: body.requestId,
+				request,
+				viewer,
+				clock,
+				answer: saved,
+			});
+			if (wrote) return c.json(saved);
+			// Nothing written: a copy of this very press may have just written it, else the key changed under us.
+			const raced = await replaySetting(db, body.requestId, viewer, request, settingSaveResultSchema);
+			if (raced !== undefined) return c.json(raced);
+			const stale: SettingSaveResult = { kind: "stale", message: SETTING_STALE_WORDS };
+			return c.json(stale);
+		},
+	)
+
+	// Turn an optional key off from a day (a new blank row). Admin only, before the body is read; core's check runs on the
+	// Worker's own rows. A repeat of the request id gets the first answer.
+	.post(
+		"/settings/:key/off",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyParam),
+		validate("json", settingOffBodySchema),
+		async (c) => {
+			const { key } = c.req.valid("param");
+			const answer = await turnOffSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				c.req.valid("json"),
+			);
+			return c.json(answer);
+		},
+	)
+
+	// Edit the value of a change that waits for a day after today (its key and day never change). Same rules as a save.
+	.put(
+		"/settings/:key/:day",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyDayParam),
+		validate("json", settingEditBodySchema),
+		async (c) => {
+			const { key, day } = c.req.valid("param");
+			const answer = await editSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				parseIsoDate(day),
+				c.req.valid("json"),
+			);
+			return c.json(answer);
+		},
+	)
+
+	// Take back a change that waits for a day after today: its row is written to the audit log, then removed (migration 0007).
+	.post(
+		"/settings/:key/:day/remove",
+		requireAdmin("settings"),
+		smallBody,
+		validate("param", keyDayParam),
+		validate("json", settingRemoveBodySchema),
+		async (c) => {
+			const { key, day } = c.req.valid("param");
+			const answer = await removeSetting(
+				{ db: c.get("db"), viewer: c.get("viewer"), clock: c.get("clock") },
+				key,
+				parseIsoDate(day),
+				c.req.valid("json"),
+			);
+			return c.json(answer);
+		},
+	)
 
 	.get("/reconcile", requireAdmin("reconcile"), validate("query", reconcileQuery), async (c) => {
 		const { run } = c.req.valid("query");
