@@ -1061,7 +1061,7 @@ interactions.push(
 		name: "recurring: a blank form saved (every mistake on its field)",
 		path: RECURRING,
 		run: onRecurring(press("Add an item"), press("Save item"), (p) =>
-			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+			p.getByText("Enter a name.").first().waitFor({ timeout: 5_000 }),
 		),
 	},
 	{

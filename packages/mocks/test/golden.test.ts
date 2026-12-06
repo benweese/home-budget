@@ -14,6 +14,7 @@ import {
 	recurringFormFor,
 	recurringPage,
 	recurringPreview,
+	recurringSummary,
 	aliasApplyPlan,
 	familyLoanMove,
 	familyLoanOwed,
@@ -1327,6 +1328,36 @@ describe("the Recurring items page (MR-124)", () => {
 			expect(recurringPage(history, { showEnded: true }).rows.at(-1)?.statusText).toBe("Ended Oct 31, 2026");
 		},
 	);
+});
+
+describe("the Recurring list by type (MR-171)", () => {
+	rule("MR-171", "the Addams items by type, each group's month, and the next day in words", () => {
+		const summary = recurringSummary(recurringSnapshot());
+		expect(summary.groups.map((g) => [g.heading, g.countText, g.monthlyText])).toEqual([
+			["Money out", "4 items", "About $1,932.89 a month out."],
+			["Money in", "2 items", "About $8,166.67 a month in."],
+			["Transfers", "1 item", "About $43.33 a month out."],
+		]);
+		const snapshot = recurringSnapshot();
+		const nameOf = (id: string): string | undefined => snapshot.items.find((i) => i.id === id)?.name;
+		expect(summary.groups.at(0)?.ids.map(nameOf)).toEqual([
+			"Mortgage set-aside",
+			"Thing's manicure",
+			"Electric (Fester's light bulbs)",
+			"Crypt insurance",
+		]);
+		const next = (name: string): string | undefined => {
+			const id = snapshot.items.find((i) => i.name === name)?.id;
+			return id === undefined ? undefined : summary.items[id]?.nextText;
+		};
+		expect(next("Mortgage set-aside")).toBe("Dec 4, tomorrow");
+		expect(next("Thing's manicure")).toBe("Dec 5, in 2 days");
+		expect(next("Electric (Fester's light bulbs)")).toBe("Dec 20, in 2 weeks");
+		expect(next("Morticia's gallery")).toBe("Dec 15, in 1 week");
+		// An old row ended: its own group, no total.
+		const history = recurringSummary(recurringSnapshot("history"));
+		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
+	});
 });
 
 describe("Also apply to earlier entries (MR-123)", () => {
