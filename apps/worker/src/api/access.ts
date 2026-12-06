@@ -140,6 +140,11 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/aliases/apply-preview", access: "admin", action: "aliases" },
 	{ method: "POST", path: "/api/aliases/:id/remove", access: "admin", action: "aliases" },
 	{ method: "GET", path: "/api/cards", access: "admin", action: "cards" },
+	// The Cards page (MR-126): its data, saving a row, ending one (or clearing its last day) and removing (archiving) one. Written for real.
+	{ method: "GET", path: "/api/cards/snapshot", access: "admin", action: "cards" },
+	{ method: "POST", path: "/api/cards", access: "admin", action: "cards" },
+	{ method: "POST", path: "/api/cards/:id/end", access: "admin", action: "cards" },
+	{ method: "POST", path: "/api/cards/:id/remove", access: "admin", action: "cards" },
 	{ method: "GET", path: "/api/money-movements", access: "admin", action: "movements" },
 	// The Money movements page (MR-122): its data, saving a row and removing (archiving) one. Written for real.
 	{ method: "GET", path: "/api/money-movements/snapshot", access: "admin", action: "movements" },
@@ -153,7 +158,6 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	// Local only: one hourly tick at the X-Now moment (404 unless NOW_OVERRIDE=allowed); see routes/dev-jobs.ts.
 	{ method: "POST", path: "/api/dev/run-jobs", access: "admin", action: "reconcile" },
 	// Writes that come with later work: the guard is in place and tested; nothing is written.
-	{ method: "POST", path: "/api/cards", access: "admin", action: "cards", stub: true },
 	{ method: "POST", path: "/api/simplefin/test", access: "admin", action: "simplefin", stub: true },
 	{ method: "POST", path: "/api/days/:date/unlock", access: "admin", action: "unlock", stub: true },
 	{

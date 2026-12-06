@@ -32,6 +32,9 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	cardFormCheck,
+	cardLookup,
+	cardsPage,
 	movementCatches,
 	movementFormCheck,
 	movementTryLine,
@@ -67,6 +70,7 @@ import {
 	isLockedDay,
 	isOpenOn,
 	judgeFreshness,
+	pullOverdue,
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerEditForm,
@@ -134,6 +138,7 @@ import {
 	aliasApplyEntries,
 	aliasRecords,
 	aliasesSnapshot,
+	cardsSnapshot,
 	recurringSnapshot,
 	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
@@ -162,6 +167,9 @@ import {
 	withDashboardFacts,
 	envelopesSnapshot,
 } from "../src/index.ts";
+
+/** A made-up terminal number on a bank line, built from parts. */
+const TERMINAL = ["S", "0000", "5821"].join("");
 
 const d = parseIsoDate;
 
@@ -924,6 +932,48 @@ describe("reconcile items and undo (MR-103, MR-104)", () => {
 		});
 
 	rule(
+		"MR-170",
+		"a pull slot is missed 90 minutes after its hour, and an old good pull, mode off or no bank say nothing",
+		() => {
+			const input = (now: string, over: Partial<Parameters<typeof pullOverdue>[0]> = {}) => ({
+				now: new Date(now),
+				timeZone: settings.timeZone,
+				mode: "live" as const,
+				pullHours: [3, 9, 15, 21],
+				// 3:00 AM on Thu Dec 3 in New York (UTC-5).
+				lastGoodPullAt: new Date("2026-12-03T08:00:00Z"),
+				...over,
+			});
+			// 9:00 AM is 14:00Z: at 10:30 AM (the grace's end) nothing is overdue, a minute after it the 9:00 AM pull is.
+			expect(pullOverdue(input("2026-12-03T15:30:00Z"))).toEqual({ overdue: false });
+			expect(pullOverdue(input("2026-12-03T15:31:00Z"))).toMatchObject({
+				overdue: true,
+				latest: { slot: "2026-12-03T09" },
+			});
+			// By midnight three have gone by, and the newest is the 9:00 PM one.
+			const midnight = pullOverdue(input("2026-12-04T05:00:00Z"));
+			expect(midnight.overdue && midnight.missed.map((m) => m.slot)).toEqual([
+				"2026-12-03T09",
+				"2026-12-03T15",
+				"2026-12-03T21",
+			]);
+			expect(midnight.overdue && midnight.latest.slot).toBe("2026-12-03T21");
+			// A pull that worked at 9:05 AM clears the 9:00 AM slot; the 3:00 PM one is next.
+			const later = input("2026-12-03T20:00:00Z", { lastGoodPullAt: new Date("2026-12-03T14:05:00Z") });
+			expect(pullOverdue(later)).toEqual({ overdue: false });
+			expect(pullOverdue({ ...later, now: new Date("2026-12-03T21:31:00Z") })).toMatchObject({
+				overdue: true,
+				latest: { slot: "2026-12-03T15" },
+			});
+			// Nothing is expected with reconcile off, or when no pull has ever worked.
+			expect(pullOverdue(input("2026-12-10T12:00:00Z", { mode: "off" }))).toEqual({ overdue: false });
+			expect(pullOverdue(input("2026-12-10T12:00:00Z", { lastGoodPullAt: undefined }))).toEqual({
+				overdue: false,
+			});
+		},
+	);
+
+	rule(
 		"MR-103",
 		"the manicure is Didn't post on Thu Dec 10 (not Wed Dec 9); Still coming starts over; Ended ends the item the day before",
 		() => {
@@ -1110,6 +1160,48 @@ describe("the Reconcile page (MR-106)", () => {
 			tone: "bad",
 			outcomeText: "The latest bank pull failed.",
 		});
+	});
+});
+
+describe("the Cards page (MR-126)", () => {
+	rule("MR-126", "the Addams registry lists, checks and looks up a card as the rule says", () => {
+		const snapshot = cardsSnapshot();
+		const page = cardsPage(snapshot, { showEnded: true });
+		expect(page.rows.map((r) => [r.last4, r.ownerLabel, r.statusText])).toEqual([
+			["1031", "Morticia", "In use"],
+			["1313", "Gomez", "In use"],
+			["0666", "Morticia", "Ended Sep 30, 2026"],
+		]);
+		expect(page.countText).toBe("2 cards.");
+		expect(page.problemText).toBe("");
+		// Rows that need fixing say so in words.
+		const bad = cardsPage(cardsSnapshot("problems"), { showEnded: true });
+		expect(bad.problemText).toBe("4 need fixing.");
+		expect(bad.rows.filter((r) => r.problems.length > 0).map((r) => r.last4)).toEqual([
+			"13",
+			"1313",
+			"1313",
+			"2468",
+		]);
+		// A second row for the card that is always Gomez's overlaps it: the form refuses it.
+		const second = cardFormCheck(snapshot, {
+			last4: "1313",
+			owner: "morticia",
+			from: "2026-12-03",
+			to: "",
+			notes: "",
+		});
+		expect(second.ok).toBe(false);
+		// The look-up: Morticia's old card on its last day, and on the day after.
+		const line = (last4: string) => `Purchase authorized on 12/01 HEMLOCK & CO NJ ${TERMINAL} Card ${last4}`;
+		const owner = (last4: string, day: string) => {
+			const result = cardLookup(snapshot, { text: line(last4), day, moneyIn: false });
+			return result.kind === "read" ? [result.ownerLabel, result.rule] : [result.kind];
+		};
+		expect(owner("1031", "2026-12-03")).toEqual(["Morticia", "card"]);
+		expect(owner("1031", "2026-09-30")).toEqual(["Household", "default"]);
+		expect(owner("0666", "2026-09-30")).toEqual(["Morticia", "card"]);
+		expect(owner("0666", "2026-10-01")).toEqual(["Household", "default"]);
 	});
 });
 

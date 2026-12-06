@@ -27,6 +27,7 @@ import { LinkButton } from "./components/LinkButton.tsx";
 import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
+import { cardsStates } from "./gallery-cards.tsx";
 import { recurringStates } from "./gallery-recurring.tsx";
 import { valuesStates } from "./gallery-values.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
@@ -1228,6 +1229,22 @@ export function Gallery() {
 					Try a bank line, loading and an error.
 				</p>
 				{aliasesStates().map(([title, node]) => (
+					<State key={title} title={title}>
+						{node}
+					</State>
+				))}
+			</section>
+
+			<section class="gallery-section" aria-labelledby="g-cards">
+				<h2 id="g-cards">Cards page states</h2>
+				<p>
+					The list (with rows that need fixing, ended cards shown, a filter, none shown and none at all), the
+					add and change form (nothing typed, every field wrong, ready, with its heads-up), a save on its way,
+					after saving, a refusal, the End box (a card in use, one with a last day, a day that isn't allowed),
+					after ending, Remove asking first, after removing, a card that changed, a call that failed, a list
+					that may be out of date, every answer of the look-up, loading and an error.
+				</p>
+				{cardsStates().map(([title, node]) => (
 					<State key={title} title={title}>
 						{node}
 					</State>
