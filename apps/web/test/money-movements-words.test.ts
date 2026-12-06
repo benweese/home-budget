@@ -53,9 +53,8 @@ describe("the page's words", () => {
 		expect(question).toContain("stops matching");
 		expect(question).toContain("kept in the history, not deleted");
 		expect(MOVEMENTS_WORDS.removedBody).toBe("It no longer matches anything.");
-		expect(MOVEMENTS_WORDS.winsNote).toBe(
-			"A money movement always wins over an alias when a line fits both.",
-		);
+		expect(MOVEMENTS_WORDS.howRead).toContain("a money movement always beats an alias");
+		expect(MOVEMENTS_WORDS.howRead).toContain("longest Match");
 	});
 });
 
