@@ -207,7 +207,10 @@ export function wordsMatch(match: readonly string[], text: readonly string[], tr
 	return false;
 }
 
-/** A row's Match as words, worked out once per row: the same table is searched for every line of a pull. */
+/**
+ * A row's Match as words, worked out once per row: the same table is searched for every line of a pull. Rows are not
+ * changed in place (an edit is a new row object), so the answer never goes stale.
+ */
 const matchWordsOf = new WeakMap<object, { readonly words: string[]; readonly length: number }>();
 function wordsOfRow(row: { readonly match: string }): { readonly words: string[]; readonly length: number } {
 	const known = matchWordsOf.get(row);

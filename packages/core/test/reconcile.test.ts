@@ -765,7 +765,7 @@ describe("entriesInReach", () => {
 		const line = bank("b1", -100, "Purchase authorized on 11/30 Hemlock & Co Gloomsville NJ", "2026-12-02");
 		expect(ids(entriesInReach([line], all, w, words))).toEqual(["e-2026-11-27"]);
 		const early = bank("b2", -100, "Moon Mart", "2026-11-25");
-		expect(ids(entriesInReach([early], all, w, words))).toEqual(["e-2026-11-26", "e-2026-11-27"].slice(0, 2));
+		expect(ids(entriesInReach([early], all, w, words))).toEqual(["e-2026-11-26", "e-2026-11-27"]);
 	});
 
 	it("counts a pending line on today", () => {
