@@ -56,7 +56,8 @@ jobs:
   app:
     name: app
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The accessibility run is one check per page state at four widths and grows with each page; 15 minutes was already the edge.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

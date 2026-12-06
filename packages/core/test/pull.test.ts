@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	parseIsoDate,
 	pullReconcile,
+	spendDay,
 	type AliasRow,
 	type BankItem,
 	type BankLineWords,
@@ -189,5 +190,53 @@ describe("pullReconcile: entries the bank doesn't show", () => {
 	it("rolls nothing while the bank has posted nothing", () => {
 		const r = run([bank("b1", -1, "Unrelated")], [entry("e1", "2026-12-05", -3_500, "manicure")]);
 		expect(r.moves).toEqual([]);
+	});
+});
+
+describe("pullReconcile: the day a rolled charge was spent, run after run", () => {
+	// A Charged line from Fri Dec 4 the bank hasn't shown rolls to Mon Dec 7; the next run finds it pending at the bank.
+	const friday = entry("e1", "2026-12-04", -3_500, "manicure");
+	const first = run([bank("b0", -1, "Unrelated", "2026-12-06")], [friday], { today: d("2026-12-07") });
+	const onMonday = { ...friday, date: d("2026-12-07") };
+
+	it("rolls unmatched, then the day it was spent survives the pending match and counts in the week it was spent", () => {
+		expect(first.moves).toEqual([{ entryId: "e1", to: "2026-12-07", reason: "not posted" }]);
+		const second = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure")],
+			[onMonday],
+			{ today: d("2026-12-08") },
+			first.nextRollState,
+		);
+		expect(second.nextRollState.get("e1")).toEqual({ origin: "2026-12-04" });
+		const moved = second.moves.find((m) => m.entryId === "e1");
+		expect(moved?.to).toBe("2026-12-08");
+		const spentOn = second.nextRollState.get("e1")?.origin;
+		expect(spentOn).toBeDefined();
+		if (spentOn === undefined) return;
+		expect(
+			spendDay({ date: d("2026-12-08"), amountCents: -3_500, parts: [], status: "pending", spentOn }),
+		).toBe("2026-12-04");
+	});
+
+	it("first moved by a pending match: the move records the day it was spent", () => {
+		const r = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure")],
+			[entry("e1", "2026-12-05", -3_500, "manicure")],
+			{
+				today: d("2026-12-08"),
+			},
+		);
+		expect(r.moves.find((m) => m.entryId === "e1")).toMatchObject({ to: "2026-12-08", reason: "pending" });
+		expect(r.nextRollState.get("e1")).toEqual({ origin: "2026-12-05" });
+	});
+
+	it("posts: the bank's posted match clears the state, and the line counts where the bank put it", () => {
+		const r = run(
+			[bank("b0", -1, "Unrelated", "2026-12-07"), bank("b1", -3_500, "manicure", "2026-12-07")],
+			[onMonday],
+			{ today: d("2026-12-08") },
+			first.nextRollState,
+		);
+		expect(r.nextRollState.has("e1")).toBe(false);
 	});
 });

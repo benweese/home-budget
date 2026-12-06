@@ -37,6 +37,7 @@ import * as t from "../../db/schema.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import { ApiError, errorBody } from "../errors.ts";
 import { addedSince, loadChangedEntryIds } from "../added.ts";
+import { closeUsedUpEnvelopes } from "../envelope-writes.ts";
 import { changedSinceAdd, persistUndo, pullMoveOf, replayByRequest } from "../item-writes.ts";
 import { notYours } from "../ledger-writes.ts";
 import { loadHousehold } from "../load.ts";
@@ -170,6 +171,8 @@ export const pageRoutes = new Hono<AppEnv>()
 			if (raced !== undefined) return c.json(withEntryId(raced, id));
 			throw error;
 		}
+		// A charge may use an envelope up: it closes by itself now, not on the next change made on the Envelopes page.
+		await closeUsedUpEnvelopes(db, clock);
 		return c.json(withEntryId(result, id));
 	})
 

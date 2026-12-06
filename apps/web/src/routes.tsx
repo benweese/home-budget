@@ -16,6 +16,7 @@ import { HelpPage } from "./pages/help/HelpPage.tsx";
 import { loadHelp, loadRole } from "./pages/help/load.ts";
 import { DashboardPage } from "./pages/dashboard/DashboardPage.tsx";
 import { AliasesPage } from "./pages/aliases/AliasesPage.tsx";
+import { EnvelopesPage } from "./pages/envelopes/EnvelopesPage.tsx";
 import { LedgerPage } from "./pages/ledger/LedgerPage.tsx";
 import { ReconcilePage } from "./pages/reconcile/ReconcilePage.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
@@ -206,6 +207,30 @@ export function AliasesRoute({ load = getDataSource }: { load?: () => Promise<Da
 }
 
 /**
+ * Envelopes: both people use it, so it only needs the role to pick its back link. It fits a phone (stacked cards), so no
+ * desktop-only wrapper.
+ */
+export function EnvelopesRoute({ load = getDataSource }: { load?: () => Promise<DataSource> }) {
+	const loadWho = useCallback(
+		() => load().then(async (source) => ({ source, role: (await source.session()).role })),
+		[load],
+	);
+	const [state, retry] = useLoaded(loadWho);
+	if (state.kind === "ready") return <EnvelopesPage role={state.value.role} source={state.value.source} />;
+	return (
+		<div class="route-note">
+			<h1 class="page-title">Envelopes</h1>
+			<LoadStatus
+				state={state.kind}
+				title="Couldn't load the page"
+				message="Check the connection and try again."
+				onRetry={retry}
+			/>
+		</div>
+	);
+}
+
+/**
  * Account: who is signed in, their role, and Log out. Everyone has it (no role check: it shows only the viewer's own
  * facts). It reads the session itself, since the name and the sign-out address come from it. A session with no name for
  * the person gets the same "Couldn't load" note with Try again as any page.
@@ -274,6 +299,12 @@ export const routes: readonly Route[] = [
 		title: "The Lynx Ledger",
 		nav: "The Lynx Ledger",
 		render: () => <LedgerRoute />,
+	},
+	{
+		path: PATHS.envelopes,
+		title: "Envelopes",
+		nav: "Envelopes",
+		render: () => <EnvelopesRoute />,
 	},
 	{
 		path: PATHS.reconcile,

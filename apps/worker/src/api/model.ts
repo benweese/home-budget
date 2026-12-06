@@ -85,11 +85,14 @@ export function forecastInput(
 			status: entry.status,
 			note: entry.note,
 			parts: entry.parts,
+			...(entry.fundReturn === true ? { fundReturn: true as const } : {}),
 			// An entry that names its recurring item but not the schedule's day stands for its own day.
 			...(entry.recurringId === undefined
 				? {}
 				: { recurring: { itemId: entry.recurringId, scheduled: entry.scheduledDate ?? entry.date } }),
 			...(mortgage === undefined ? {} : { mortgage }),
+			// Where an unposted charge that rolled forward was first spent: it counts in that day's envelope week.
+			...(entry.spentOn === undefined ? {} : { spentOn: entry.spentOn }),
 		};
 	});
 	const recurring = household.recurring.map((item): ForecastRecurring => ({

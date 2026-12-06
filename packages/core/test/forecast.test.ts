@@ -14,6 +14,7 @@ import {
 	mortgagePot,
 	nextPayday,
 	parseIsoDate,
+	reserveHoldDay,
 	scariestDay,
 	spendHorizon,
 	type Envelope,
@@ -227,14 +228,14 @@ describe("entries", () => {
 	it("puts entries before recurring lines before reserves on a day", () => {
 		const f = buildForecast(
 			input({
-				entries: [entry({ id: "e", date: d("2026-12-08"), amountCents: -1 })],
+				entries: [entry({ id: "e", date: d("2026-12-11"), amountCents: -1 })],
 				recurring: [
-					item("r", -2, { unit: "month", every: 1, day: 8, start: d("2026-01-01"), shift: "none" }),
+					item("r", -2, { unit: "month", every: 1, day: 11, start: d("2026-01-01"), shift: "none" }),
 				],
 				envelopes: [weekly("groceries", 22_500)],
 			}),
 		);
-		expect(day(f, "2026-12-08").lines.map((l) => l.kind)).toEqual(["entry", "recurring", "reserve"]);
+		expect(day(f, "2026-12-11").lines.map((l) => l.kind)).toEqual(["entry", "recurring", "reserve"]);
 	});
 });
 
@@ -705,18 +706,21 @@ describe("envelope reserves", () => {
 			x.lines.flatMap((l) => (l.kind === "reserve" ? [[x.date, l.envelopeId, l.amountCents] as const] : [])),
 		);
 
-	it("holds back what's left this week today, then the full amount on each coming Tuesday", () => {
+	it("holds back what's left this week on its Friday, then the full amount on each coming Friday", () => {
 		const f = buildForecast(input({ envelopes: [groceries], entries: [charged("g", "2026-12-01", 8_740)] }));
 		const lines = reserves(f);
-		expect(lines).toHaveLength(14);
-		expect(lines.at(0)).toEqual(["2026-12-03", "groceries", -13_760]);
-		expect(lines.slice(1, 4).map((l) => l[0])).toEqual(["2026-12-08", "2026-12-15", "2026-12-22"]);
+		expect(lines).toHaveLength(13);
+		expect(lines.at(0)).toEqual(["2026-12-04", "groceries", -13_760]);
+		expect(lines.slice(1, 4).map((l) => l[0])).toEqual(["2026-12-11", "2026-12-18", "2026-12-25"]);
 		expect(lines.slice(1).every((l) => l[2] === -22_500)).toBe(true);
-		expect(lines.at(-1)?.[0]).toBe("2027-03-02");
+		expect(lines.at(-1)?.[0]).toBe("2027-02-26");
 		// The charge itself counts once, today (it's dated before today and hasn't posted).
-		expect(end(f)).toBe(100_000 - 8_740 - 13_760 - 13 * 22_500);
-		const reserve = day(f, "2026-12-03").lines.find((l) => l.kind === "reserve");
+		expect(end(f)).toBe(100_000 - 8_740 - 13_760 - 12 * 22_500);
+		const reserve = day(f, "2026-12-04").lines.find((l) => l.kind === "reserve");
 		expect(reserve).toMatchObject({ periodStart: "2026-12-01" });
+		// Nothing is held on today or on a Tuesday.
+		expect(day(f, "2026-12-03").lines.map((l) => l.kind)).toEqual(["entry"]);
+		expect(day(f, "2026-12-08").lines).toEqual([]);
 	});
 
 	it("holds what's left as of today, so a charge planned later counts on top (this week and future weeks)", () => {
@@ -728,18 +732,18 @@ describe("envelope reserves", () => {
 				entries: [planned("sat", "2026-12-05"), planned("next", "2026-12-09")],
 			}),
 		);
-		expect(day(f, "2026-12-03").changeCents).toBe(-22_500);
+		expect(day(f, "2026-12-04").changeCents).toBe(-22_500);
 		expect(day(f, "2026-12-05").changeCents).toBe(-10_000);
 		expect(day(f, "2026-12-05").endingCents).toBe(100_000 - 22_500 - 10_000);
-		expect(day(f, "2026-12-08").changeCents).toBe(-22_500);
 		expect(day(f, "2026-12-09").changeCents).toBe(-10_000);
+		expect(day(f, "2026-12-11").changeCents).toBe(-22_500);
 	});
 
 	it("holds nothing back for a week that's over, and takes a move into account", () => {
 		const over = buildForecast(
 			input({ envelopes: [groceries], entries: [charged("g", "2026-12-02", 30_000)] }),
 		);
-		expect(reserves(over).at(0)?.[0]).toBe("2026-12-08");
+		expect(reserves(over).at(0)?.[0]).toBe("2026-12-11");
 		const move: EnvelopeMove = {
 			periodStart: d("2026-12-01"),
 			from: "shopping",
@@ -755,34 +759,15 @@ describe("envelope reserves", () => {
 				moves: [move],
 			}),
 		);
-		expect(reserves(moved).filter((l) => l[0] === "2026-12-03")).toEqual([
-			["2026-12-03", "groceries", -2_500],
+		expect(reserves(moved).filter((l) => l[0] === "2026-12-04")).toEqual([
+			["2026-12-04", "groceries", -2_500],
 		]);
 		// Shopping gave away more than it had: nothing to hold back this week.
 		expect(
 			reserves(moved)
 				.filter((l) => l[1] === "shopping")
 				.at(0)?.[0],
-		).toBe("2026-12-08");
-	});
-
-	it("holds back last week's leftover through its first Wednesday, then drops it", () => {
-		const prev = charged("g", "2026-11-25", 5_000);
-		// Tue Dec 1: last week (Nov 24–30) is open through Wed Dec 2.
-		const tue = buildForecast(input({ today: d("2026-12-01"), envelopes: [groceries], entries: [prev] }));
-		expect(reserves(tue).slice(0, 2)).toEqual([
-			["2026-12-01", "groceries", -17_500],
-			["2026-12-01", "groceries", -22_500],
-		]);
-		const wed = buildForecast(input({ today: d("2026-12-02"), envelopes: [groceries], entries: [prev] }));
-		expect(reserves(wed).slice(0, 2)).toEqual([
-			["2026-12-02", "groceries", -17_500],
-			["2026-12-02", "groceries", -22_500],
-		]);
-		const thu = buildForecast(input({ envelopes: [groceries], entries: [prev] }));
-		expect(reserves(thu).filter((l) => l[0] === "2026-12-03")).toEqual([
-			["2026-12-03", "groceries", -22_500],
-		]);
+		).toBe("2026-12-11");
 	});
 
 	it("reserves a custom envelope on its start day, or today when it has started", () => {
@@ -818,12 +803,12 @@ describe("envelope reserves", () => {
 	it("stops reserving from the day an envelope closes", () => {
 		const closing = weekly("groceries", 22_500, { closedOn: d("2026-12-15") });
 		const f = buildForecast(input({ envelopes: [closing] }));
-		expect(reserves(f).map((l) => l[0])).toEqual(["2026-12-03", "2026-12-08"]);
+		expect(reserves(f).map((l) => l[0])).toEqual(["2026-12-04", "2026-12-11"]);
 		// Closing the day after a period starts still reserves that period.
 		const dayAfter = buildForecast(
 			input({ envelopes: [weekly("groceries", 22_500, { closedOn: d("2026-12-09") })] }),
 		);
-		expect(reserves(dayAfter).map((l) => l[0])).toEqual(["2026-12-03", "2026-12-08"]);
+		expect(reserves(dayAfter).map((l) => l[0])).toEqual(["2026-12-04", "2026-12-11"]);
 		const closedToday = buildForecast(input({ envelopes: [weekly("g", 100, { closedOn: today })] }));
 		expect(reserves(closedToday)).toEqual([]);
 	});
@@ -833,9 +818,9 @@ describe("envelope reserves", () => {
 			cadence: { kind: "weekly", amounts: [{ from: d("2027-01-12"), cents: 500 }] },
 		});
 		const f = buildForecast(input({ envelopes: [later] }));
-		// Weeks starting Tue Jan 12 on.
-		expect(reserves(f)[0]).toEqual(["2027-01-12", "g", -500]);
-		expect(reserves(f).every((l) => l[0] >= "2027-01-12")).toBe(true);
+		// Weeks starting Tue Jan 12 on, held on their Fridays.
+		expect(reserves(f)[0]).toEqual(["2027-01-15", "g", -500]);
+		expect(reserves(f).every((l) => l[0] >= "2027-01-15")).toBe(true);
 		expect(
 			buildForecast(
 				input({ envelopes: [weekly("g", 100, { cadence: { kind: "weekly", amounts: [] } })] }),
@@ -911,6 +896,9 @@ describe("years of history", () => {
 					: weekStartsThrough(addDays(today, FORECAST_DAYS - 1));
 			for (const start of starts) {
 				const summary = envelopeSummary(envelope, start, today, entries, [], envelopes);
+				// A weekly period holds nothing once its Friday has passed, and shows nothing when its Friday is past the window.
+				const hold = summary ? reserveHoldDay(envelope, summary.period, today) : undefined;
+				if (summary && (hold === undefined || hold > addDays(today, FORECAST_DAYS - 1))) continue;
 				const reserve = summary ? envelopeReserve(envelope, summary, today) : 0;
 				if (summary && reserve > 0) held.set(`${envelope.id}|${summary.period.start}`, reserve);
 			}
@@ -948,6 +936,175 @@ describe("years of history", () => {
 		// Measured on a laptop: about 3 ms against about 20 ms, and about 430 ms before the dates got cheaper. The ratio
 		// leaves a slow runner plenty of room (both sides slow down together) and catches a return to scanning everything.
 		expect(indexed).toBeLessThan(scanning / 2);
+	});
+});
+
+describe("envelope reserve day: the week's Friday", () => {
+	const groceries = weekly("groceries", 22_500);
+	const shopping = weekly("shopping", 9_000);
+	const eating = weekly("eating", 7_500);
+	const three = [groceries, shopping, eating];
+	const reserves = (f: Forecast) =>
+		f.days.flatMap((x) =>
+			x.lines.flatMap((l) => (l.kind === "reserve" ? [[x.date, l.envelopeId, l.amountCents] as const] : [])),
+		);
+	const spend = (id: string, date: string, cents: number, envelopeId: string): ForecastEntry =>
+		entry({
+			id,
+			date: d(date),
+			amountCents: -cents,
+			status: "charged",
+			parts: [{ envelopeId, cents }],
+		});
+
+	it("holds next week's three envelopes on that week's Friday, not its Tuesday", () => {
+		// Thu Dec 3: this week (Dec 1-7) has Friday Dec 4 ahead; next week (Dec 8-14) has Friday Dec 11.
+		const f = buildForecast(input({ envelopes: three }));
+		expect(day(f, "2026-12-08").lines).toEqual([]);
+		expect(day(f, "2026-12-08").changeCents).toBe(0);
+		const friday = day(f, "2026-12-11");
+		expect(friday.changeCents).toBe(-(22_500 + 9_000 + 7_500));
+		expect(friday.lines.map((l) => l.kind)).toEqual(["reserve", "reserve", "reserve"]);
+		expect(friday.lines.at(0)).toMatchObject({ periodStart: "2026-12-08" });
+		// Next Friday's balance is the Sheet's: nothing is held in between.
+		expect(day(f, "2026-12-10").endingCents).toBe(day(f, "2026-12-04").endingCents);
+	});
+
+	it("holds what's left on this week's Friday when today is before it", () => {
+		const f = buildForecast(
+			input({ envelopes: three, entries: [spend("g", "2026-12-02", 8_740, "groceries")] }),
+		);
+		expect(day(f, "2026-12-03").lines).toEqual([expect.objectContaining({ kind: "entry", entryId: "g" })]);
+		expect(
+			day(f, "2026-12-04").lines.map((l) => (l.kind === "reserve" ? [l.envelopeId, l.amountCents] : l.kind)),
+		).toEqual([
+			["groceries", -13_760],
+			["shopping", -9_000],
+			["eating", -7_500],
+		]);
+	});
+
+	it("holds what's left on today when today is the Friday", () => {
+		const f = buildForecast(input({ today: d("2026-12-04"), envelopes: [groceries] }));
+		expect(reserves(f).at(0)).toEqual(["2026-12-04", "groceries", -22_500]);
+		expect(reserves(f).at(1)).toEqual(["2026-12-11", "groceries", -22_500]);
+	});
+
+	it("holds nothing for this week once its Friday has passed (Saturday on)", () => {
+		for (const [on, firstHold] of [
+			["2026-12-05", "2026-12-11"],
+			["2026-12-07", "2026-12-11"],
+			["2026-12-08", "2026-12-11"],
+		] as const) {
+			const f = buildForecast(input({ today: d(on), envelopes: three }));
+			expect(reserves(f).at(0)?.[0]).toBe(firstHold);
+			expect(day(f, on).lines).toEqual([]);
+		}
+		// And not last week's leftover either, even on the Tuesday and Wednesday it used to be held through.
+		const tue = buildForecast(
+			input({
+				today: d("2026-12-01"),
+				envelopes: [groceries],
+				entries: [spend("p", "2026-11-25", 5_000, "groceries")],
+			}),
+		);
+		expect(reserves(tue).at(0)).toEqual(["2026-12-04", "groceries", -22_500]);
+		const wed = buildForecast(
+			input({
+				today: d("2026-12-02"),
+				envelopes: [groceries],
+				entries: [spend("p", "2026-11-25", 5_000, "groceries")],
+			}),
+		);
+		expect(reserves(wed).at(0)).toEqual(["2026-12-04", "groceries", -22_500]);
+	});
+
+	it("holds a Monday-start week on its Friday (start + 4), the bridge week on its first Friday, a Tuesday week on start + 3", () => {
+		const old: Envelope = weekly("old", 10_000, {
+			cadence: { kind: "weekly", amounts: [{ from: d("2026-11-02"), cents: 10_000 }] },
+		});
+		// Mon Nov 9 starts a Monday week (Nov 9-15, Friday Nov 13); the bridge week is Nov 16-23 (Friday Nov 20);
+		// Tue Nov 24 starts the first Tuesday week (Friday Nov 27).
+		const f = buildForecast(input({ today: d("2026-11-09"), envelopes: [old] }));
+		expect(reserves(f).slice(0, 4)).toEqual([
+			["2026-11-13", "old", -10_000],
+			["2026-11-20", "old", -10_000],
+			["2026-11-27", "old", -10_000],
+			["2026-12-04", "old", -10_000],
+		]);
+		// Inside the bridge week, before its Friday: what's left on that Friday.
+		const bridge = buildForecast(input({ today: d("2026-11-23"), envelopes: [old] }));
+		expect(reserves(bridge).at(0)).toEqual(["2026-11-27", "old", -10_000]);
+	});
+
+	it("leaves a custom envelope where it was (its start day, or today when it has passed); a fund holds back only what was put in", () => {
+		const fund: Envelope = weekly("fund", 0, {
+			kind: "fund",
+			builtIn: false,
+			cadence: { kind: "custom", start: d("2026-12-09"), end: d("2026-12-31"), cents: 25_000 },
+		});
+		const running: Envelope = weekly("run", 0, {
+			builtIn: false,
+			cadence: { kind: "custom", start: d("2026-12-01"), end: d("2026-12-31"), cents: 40_000 },
+		});
+		const f = buildForecast(input({ envelopes: [fund, running] }));
+		expect(reserves(f)).toEqual([["2026-12-03", "run", -40_000]]);
+	});
+});
+
+describe("a charge that rolled forward still counts in its own week", () => {
+	const groceries = weekly("groceries", 22_500);
+	const reserves = (f: Forecast) =>
+		f.days.flatMap((x) =>
+			x.lines.flatMap((l) => (l.kind === "reserve" ? [[x.date, l.envelopeId, l.amountCents] as const] : [])),
+		);
+	// Spent Fri Dec 4 (the original day), rolled by the bank pull to Mon Dec 7.
+	const rolled = (status: ForecastEntry["status"], cents = 30_000): ForecastEntry =>
+		entry({
+			id: "rolled",
+			date: d("2026-12-07"),
+			spentOn: d("2026-12-04"),
+			amountCents: -cents,
+			status,
+			parts: [{ envelopeId: "groceries", cents }],
+		});
+
+	it("on the Saturday it is overspent only because the rolled charge counts, and nothing is held for the week", () => {
+		const sat = d("2026-12-05");
+		const summary = envelopeSummary(groceries, sat, sat, [rolled("charged")], [], [groceries]);
+		expect(summary).toMatchObject({ spent: 30_000, left: -7_500, over: true });
+		const f = buildForecast(input({ today: sat, envelopes: [groceries], entries: [rolled("charged")] }));
+		// The charge itself lands on Monday once; the week holds nothing (its Friday is behind us).
+		expect(day(f, "2026-12-07").lines.map((l) => l.kind)).toEqual(["entry"]);
+		expect(reserves(f).at(0)?.[0]).toBe("2026-12-11");
+		expect(day(f, "2026-12-07").endingCents).toBe(100_000 - 30_000);
+	});
+
+	it("does not hold the envelope's money on top of the charge on the Friday itself (no double hold)", () => {
+		const fri = d("2026-12-04");
+		const f = buildForecast(input({ today: fri, envelopes: [groceries], entries: [rolled("charged")] }));
+		// Over once the charge counts: nothing held for this week.
+		expect(reserves(f).at(0)?.[0]).toBe("2026-12-11");
+		expect(day(f, "2026-12-04").lines).toEqual([]);
+		// A smaller charge leaves only what is left: 225 - 60 = 165 on the Friday, not 225.
+		const small = buildForecast(
+			input({ today: fri, envelopes: [groceries], entries: [rolled("pending", 6_000)] }),
+		);
+		expect(reserves(small).at(0)).toEqual(["2026-12-04", "groceries", -16_500]);
+	});
+
+	it("still holds the full amount for a planned line dated after today (a planned line counts only up to today)", () => {
+		const fri = d("2026-12-04");
+		const planned = entry({
+			id: "plan",
+			date: d("2026-12-07"),
+			spentOn: d("2026-12-04"),
+			amountCents: -30_000,
+			status: "planned",
+			parts: [{ envelopeId: "groceries", cents: 30_000 }],
+		});
+		const f = buildForecast(input({ today: fri, envelopes: [groceries], entries: [planned] }));
+		expect(reserves(f).at(0)).toEqual(["2026-12-04", "groceries", -22_500]);
 	});
 });
 

@@ -1,0 +1,126 @@
+/**
+ * What the Envelopes page reads (MR-130 to MR-133), built from the household's rows: each envelope's numbers from the envelope
+ * rules, then cut for the viewer through `privacyFor`, so another person's private envelope reaches them as an opaque id with
+ * only its amount, spent and left. One loader serves the page's read and the write's re-check, so a save is checked against the
+ * data the page was shown (plus every tag, which the viewer may not be told about).
+ */
+
+import {
+	envelopeSummary,
+	envelopesSnapshotOf,
+	normalizeEnvelopeTag,
+	type EnvelopeFacts,
+	type EnvelopesSnapshot,
+	type TakenTag,
+} from "@home-budget/core";
+import { sql } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import * as t from "../db/schema.ts";
+import { everyTagAlias } from "../db/settings.ts";
+import type { Clock, Viewer } from "./env.ts";
+import { loadHousehold, type Household } from "./load.ts";
+import { privacyFor, type Privacy } from "./privacy.ts";
+
+/** Each envelope's version: how many lines its history holds. A save made from an older count is stale. */
+export async function loadEnvelopeVersions(db: Db): Promise<Map<string, number>> {
+	const rows = await db
+		.select({ id: t.auditLog.recordId, n: sql<number>`count(*)` })
+		.from(t.auditLog)
+		.where(sql`${t.auditLog.tableName} = 'envelopes'`)
+		.groupBy(t.auditLog.recordId);
+	return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+/** Every envelope that isn't archived, with its numbers, before any privacy applies. Only the Worker's own checks read this. */
+export function envelopeFactsOf(
+	household: Household,
+	versions: ReadonlyMap<string, number>,
+	clock: Clock,
+): EnvelopeFacts[] {
+	const moves = household.moves.map((m) => m.move);
+	return household.envelopes.map((e): EnvelopeFacts => {
+		const cadence = e.cadence;
+		const at = cadence.kind === "custom" ? cadence.start : clock.today;
+		const summary = envelopeSummary(e, at, clock.today, household.entries, moves, household.envelopes);
+		return {
+			id: e.id,
+			name: e.name,
+			tag: e.tag,
+			kind: e.kind,
+			cadence: cadence.kind,
+			...(cadence.kind === "custom" ? { start: cadence.start, end: cadence.end } : {}),
+			amountCents: summary?.budget ?? null,
+			spentCents: summary?.spent ?? 0,
+			leftCents: summary?.left ?? null,
+			// A fund's three parts and the total it was expected to get (the form's Total). Core worked them out.
+			...(summary?.fund === undefined || cadence.kind !== "custom"
+				? {}
+				: {
+						fund: {
+							putInCents: summary.fund.putIn,
+							spentCents: summary.fund.spent,
+							returnedCents: summary.fund.returned,
+							expectedCents: cadence.cents,
+						},
+					}),
+			...(e.closedOn === undefined ? {} : { closedOn: e.closedOn }),
+			private: e.private,
+			createdBy: e.createdBy,
+			builtIn: e.builtIn,
+			version: versions.get(e.id) ?? 0,
+		};
+	});
+}
+
+/**
+ * The words a tag may not be. `forViewer` is what the page may be told: another person's private envelope contributes nothing,
+ * and neither do the other spellings of its tag, so the list never says what it holds. Without it (the Worker's own check) every
+ * tag counts, and an envelope is named only when the viewer may see it.
+ */
+export function takenTags(household: Household, privacy: Privacy, forViewer: boolean): TakenTag[] {
+	const envelopeTags = household.everyEnvelope.flatMap((e): TakenTag[] => {
+		if (!privacy.hides(e.id)) return [{ tag: e.tag, by: e.name }];
+		return forViewer ? [] : [{ tag: e.tag }];
+	});
+	const hiddenTags = new Set(
+		household.everyEnvelope.filter((e) => privacy.hides(e.id)).map((e) => normalizeEnvelopeTag(e.tag)),
+	);
+	const spellings = Object.entries(everyTagAlias(household.settingRows)).flatMap(([tag, words]) =>
+		forViewer && hiddenTags.has(normalizeEnvelopeTag(tag)) ? [] : [tag, ...words],
+	);
+	const own = new Set(envelopeTags.map((x) => normalizeEnvelopeTag(x.tag)));
+	const words = ["none", "private", "household", ...household.people.map((p) => p.tag), ...spellings].filter(
+		(w) => !own.has(normalizeEnvelopeTag(w)),
+	);
+	return [...envelopeTags, ...words.map((tag): TakenTag => ({ tag, word: true }))];
+}
+
+/** The page's data for one viewer, from rows already read. */
+export function envelopesSnapshotFrom(
+	household: Household,
+	versions: ReadonlyMap<string, number>,
+	clock: Clock,
+	viewer: Viewer,
+): EnvelopesSnapshot {
+	const privacy = privacyFor(household, viewer);
+	return envelopesSnapshotOf(
+		{
+			today: clock.today,
+			viewerId: viewer.id,
+			people: household.people.map((p) => ({ id: p.id, name: p.name })),
+			facts: envelopeFactsOf(household, versions, clock),
+			taken: takenTags(household, privacy, true),
+		},
+		privacy,
+	);
+}
+
+/** Reads everything the Envelopes page needs, fresh. */
+export async function loadEnvelopesSnapshot(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+): Promise<EnvelopesSnapshot> {
+	const [household, versions] = await Promise.all([loadHousehold(db), loadEnvelopeVersions(db)]);
+	return envelopesSnapshotFrom(household, versions, clock, viewer);
+}

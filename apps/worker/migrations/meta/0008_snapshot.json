@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "860d7876-7b09-49bc-83eb-0c2fb063a84a",
+  "id": "6ec568f5-c9b4-40c6-9329-1b52f16e7404",
   "prevId": "43bd01da-eb01-4db6-a654-2614442210b1",
   "tables": {
     "accounts": {
@@ -623,6 +623,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "fund_return": {
+          "name": "fund_return",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -735,6 +742,10 @@
         "entries_timestamps": {
           "name": "entries_timestamps",
           "value": "(\"entries\".\"created_at\" IS NULL OR (substr(\"entries\".\"created_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"created_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"created_at\", 1, 10)) IS substr(\"entries\".\"created_at\", 1, 10)\n\t\tAND substr(\"entries\".\"created_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"created_at\", 12, 8)) IS substr(\"entries\".\"created_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"created_at\") = 20 AND substr(\"entries\".\"created_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"created_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"created_at\", 20, 1) = '.' AND substr(\"entries\".\"created_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"created_at\", 21, length(\"entries\".\"created_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"updated_at\" IS NULL OR (substr(\"entries\".\"updated_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"updated_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"updated_at\", 1, 10)) IS substr(\"entries\".\"updated_at\", 1, 10)\n\t\tAND substr(\"entries\".\"updated_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"updated_at\", 12, 8)) IS substr(\"entries\".\"updated_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"updated_at\") = 20 AND substr(\"entries\".\"updated_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"updated_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"updated_at\", 20, 1) = '.' AND substr(\"entries\".\"updated_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"updated_at\", 21, length(\"entries\".\"updated_at\") - 21) NOT GLOB '*[^0-9]*')))) AND (\"entries\".\"archived_at\" IS NULL OR (substr(\"entries\".\"archived_at\", 11, 1) = 'T'\n\t\tAND substr(\"entries\".\"archived_at\", 1, 10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(substr(\"entries\".\"archived_at\", 1, 10)) IS substr(\"entries\".\"archived_at\", 1, 10)\n\t\tAND substr(\"entries\".\"archived_at\", 12, 8) GLOB '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' AND time(substr(\"entries\".\"archived_at\", 12, 8)) IS substr(\"entries\".\"archived_at\", 12, 8)\n\t\tAND ((length(\"entries\".\"archived_at\") = 20 AND substr(\"entries\".\"archived_at\", 20, 1) = 'Z')\n\t\t\tOR (length(\"entries\".\"archived_at\") BETWEEN 22 AND 30 AND substr(\"entries\".\"archived_at\", 20, 1) = '.' AND substr(\"entries\".\"archived_at\", -1) = 'Z'\n\t\t\t\tAND substr(\"entries\".\"archived_at\", 21, length(\"entries\".\"archived_at\") - 21) NOT GLOB '*[^0-9]*'))))"
+        },
+        "entries_fund_return": {
+          "name": "entries_fund_return",
+          "value": "\"entries\".\"fund_return\" IS NULL OR (\"entries\".\"fund_return\" = 1 AND \"entries\".\"amount_cents\" < 0)"
         }
       }
     },

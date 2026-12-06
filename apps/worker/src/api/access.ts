@@ -104,6 +104,13 @@ export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "POST", path: "/api/ledger/transactions/:id/remove", access: "any" },
 	{ method: "POST", path: "/api/ledger/transactions/:id/undo-add", access: "any" },
 	{ method: "POST", path: "/api/ledger/undo/:id", access: "any" },
+	// The Envelopes page (MR-130 to MR-133): its data, saving an envelope, closing and reopening one. Member and Admin; see routes/envelope-editor.ts.
+	{ method: "GET", path: "/api/envelope-editor", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/close", access: "any" },
+	{ method: "POST", path: "/api/envelope-editor/:id/reopen", access: "any" },
+	// A fund's money in and its check back (MR-135): a typed entry tagged to the fund.
+	{ method: "POST", path: "/api/envelope-editor/:id/fund-money", access: "any" },
 	{ method: "GET", path: "/api/settings", access: "admin", action: "settings" },
 	// The Settings editor (MR-121): its data, and a change (a new row from today or a later day). Written for real.
 	{ method: "GET", path: "/api/settings/snapshot", access: "admin", action: "settings" },

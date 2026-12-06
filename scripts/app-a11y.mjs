@@ -683,6 +683,142 @@ interactions.push(
 	},
 );
 
+// Envelopes: the add form, a blank form saved, a saved envelope, Close asking first then closing, Reopen, a fund's money forms, the Member's view, and the menu.
+const ENVELOPES = "envelopes?as=admin";
+const onEnvelopes =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an envelope" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+interactions.push(
+	{
+		name: "envelopes: the add form open",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(press("Add an envelope"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New envelope" }).waitFor(),
+		),
+	},
+	{
+		name: "envelopes: a blank form saved (every mistake on its field)",
+		path: ENVELOPES,
+		run: onEnvelopes(press("Add an envelope"), press("Save envelope"), (p) =>
+			p.getByText("Enter a name.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a saved envelope",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(
+			press("Add an envelope"),
+			(p) => p.getByLabel("Name", { exact: true }).fill("Spring picnic"),
+			(p) => p.getByLabel("Last day").fill("2027-02-01"),
+			(p) => p.getByLabel("Total", { exact: true }).fill("150"),
+			press("Save envelope"),
+			(p) => p.getByText("Added Spring picnic.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: Edit shows the tag locked and a heads-up for a total under what is spent",
+		path: ENVELOPES,
+		run: onEnvelopes(
+			press("Edit Family reunion"),
+			(p) => p.getByLabel("Total", { exact: true }).fill("100"),
+			(p) => p.getByText("Heads up").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: Close asks first",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(press("Close Family reunion"), (p) =>
+			p.getByRole("button", { name: "Yes, close it" }).waitFor(),
+		),
+	},
+	{
+		name: "envelopes: Close then Yes, close it",
+		path: ENVELOPES,
+		run: onEnvelopes(press("Close Family reunion"), press("Yes, close it"), (p) =>
+			p.getByText("Closed Family reunion.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: Reopen a closed envelope",
+		path: ENVELOPES,
+		run: onEnvelopes(press("Reopen Science fair"), (p) =>
+			p.getByText("Reopened Science fair.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's Add money form open",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(press("Add money to Uncle Fester's gift"), (p) =>
+			p.getByRole("heading", { name: "Add money to Uncle Fester's gift" }).waitFor(),
+		),
+	},
+	{
+		name: "envelopes: a fund's blank deposit saved (the mistake on its field)",
+		path: ENVELOPES,
+		run: onEnvelopes(press("Add money to Uncle Fester's gift"), press("Save deposit"), (p) =>
+			p.getByText("Enter an amount in dollars and cents, like 12.50.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's deposit saved",
+		path: ENVELOPES,
+		forced: true,
+		run: onEnvelopes(
+			press("Add money to Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("40"),
+			press("Save deposit"),
+			(p) => p.getByText("Added money to Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a check back over what the fund holds is refused on its field",
+		path: ENVELOPES,
+		run: onEnvelopes(
+			press("Give money back from Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("999"),
+			press("Save check back"),
+			(p) =>
+				p.getByText("The fund holds only $250.00. Give back that much or less.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: a fund's check back saved",
+		path: ENVELOPES,
+		run: onEnvelopes(
+			press("Give money back from Uncle Fester's gift"),
+			(p) => p.getByLabel("Amount", { exact: true }).fill("50"),
+			press("Save check back"),
+			(p) => p.getByText("Recorded a check back from Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: the Member sees a private envelope hidden and uses the page",
+		path: "envelopes?as=member",
+		forced: true,
+		run: onEnvelopes(
+			(p) => p.getByText("Gomez made a private envelope").waitFor({ timeout: 5_000 }),
+			press("Close Uncle Fester's gift"),
+			press("Yes, close it"),
+			(p) => p.getByText("Closed Uncle Fester's gift.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "envelopes: the Menu lists Envelopes for both",
+		path: ENVELOPES,
+		run: onEnvelopes(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
+		}),
+	},
+);
+
 // Settings editor: the list, a change form (good, mistaken, a later day), going live asking first, a saved change, waiting changes, and turn off, edit and remove.
 const VALUES = "settings?as=admin";
 const onValues =
@@ -1163,6 +1299,12 @@ const result = await runA11yChecks({
 		"aliases?as=admin&mock=loading",
 		"aliases?as=admin&mock=error",
 		"aliases",
+		"envelopes?as=admin",
+		"envelopes?as=admin&envelopes=empty",
+		"envelopes?as=admin&mock=loading",
+		"envelopes?as=admin&mock=error",
+		"envelopes?as=member",
+		"envelopes",
 		"account?as=admin",
 		"account?as=member",
 		"account?mock=error",
@@ -1192,6 +1334,8 @@ const result = await runA11yChecks({
 		"settings?as=admin&settings=scheduled",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=problems",
+		"envelopes?as=admin",
+		"envelopes?as=member",
 		"account?as=admin",
 		"spend",
 		"spend?mock=stale",
