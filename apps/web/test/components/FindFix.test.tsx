@@ -242,6 +242,18 @@ test("partly fixed: a caution with the skipped lines named in words", () => {
 	expect(box?.querySelector(".find-skipped")?.textContent).toContain("It changed meanwhile.");
 });
 
+test("the buttons after a result sit outside the coloured banner (their light text would not read on the caution fill)", () => {
+	const root = show({
+		...findPicked([]),
+		outcome: { kind: "applied", answer: findDone(2, 1) },
+		canUndo: true,
+	});
+	expect(root.querySelector(".hb-banner--caution .hb-button")).toBeNull();
+	expect(root.querySelectorAll(".find-result .find-buttons .hb-button").length).toBe(2);
+	const stale = show({ ...FIND_BASE, stale: true });
+	expect(stale.querySelector(".hb-banner--caution .hb-button")).toBeNull();
+});
+
 test("a batch with nothing fixed offers no Undo", () => {
 	show({ ...findPicked([]), outcome: { kind: "applied", answer: findDone(0, 2) }, canUndo: false });
 	expect(page.getByRole("button", { name: "Undo this batch" }).elements().length).toBe(0);

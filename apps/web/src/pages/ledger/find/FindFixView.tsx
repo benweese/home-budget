@@ -223,11 +223,14 @@ export function FindFixView({ ui, actions }: { ui: FindUi; actions: FindActions 
 						{resultsHeading(ui.total, ui.rows.length)}
 					</h3>
 					{ui.stale && (
-						<Banner tone="caution" title={FIND_WORDS.staleList}>
-							<Button variant="secondary" onPress={actions.retry}>
-								Try again
-							</Button>
-						</Banner>
+						<>
+							<Banner tone="caution" title={FIND_WORDS.staleList} />
+							<div class="find-buttons">
+								<Button variant="secondary" onPress={actions.retry}>
+									Try again
+								</Button>
+							</div>
+						</>
 					)}
 					{ui.rows.length === 0 && <p class="find-none">{FIND_WORDS.none}</p>}
 					{ui.rows.length > 0 && (
@@ -452,19 +455,24 @@ function Result({ ui, actions }: { ui: FindUi; actions: FindActions }) {
 			{ui.applying && <p>{FIND_WORDS.applying}</p>}
 			{ui.undoing && <p>{FIND_WORDS.undoing}</p>}
 			{outcome?.kind === "applied" && (
-				<Banner tone={outcome.answer.skipped.length > 0 ? "caution" : "good"} title={outcome.answer.summary}>
-					{outcome.answer.skipped.length > 0 && (
-						<>
-							<p class="find-result-sub">{FIND_WORDS.skippedTitle}</p>
-							<ul class="find-skipped">
-								{outcome.answer.skipped.map((line) => (
-									<li key={line.id}>
-										{line.name}: {line.message}
-									</li>
-								))}
-							</ul>
-						</>
-					)}
+				<>
+					<Banner
+						tone={outcome.answer.skipped.length > 0 ? "caution" : "good"}
+						title={outcome.answer.summary}
+					>
+						{outcome.answer.skipped.length > 0 && (
+							<>
+								<p class="find-result-sub">{FIND_WORDS.skippedTitle}</p>
+								<ul class="find-skipped">
+									{outcome.answer.skipped.map((line) => (
+										<li key={line.id}>
+											{line.name}: {line.message}
+										</li>
+									))}
+								</ul>
+							</>
+						)}
+					</Banner>
 					<div class="find-buttons">
 						{ui.canUndo && (
 							<Button variant="secondary" busy={ui.undoing} onPress={actions.undo}>
@@ -476,21 +484,27 @@ function Result({ ui, actions }: { ui: FindUi; actions: FindActions }) {
 						</Button>
 					</div>
 					{ui.canUndo && <p class="hb-hint">{FIND_WORDS.undoHint}</p>}
-				</Banner>
+				</>
 			)}
 			{outcome?.kind === "undone" && (
-				<Banner tone="info" title={outcome.message}>
-					<Button variant="secondary" onPress={actions.dismiss}>
-						{FIND_WORDS.dismiss}
-					</Button>
-				</Banner>
+				<>
+					<Banner tone="info" title={outcome.message} />
+					<div class="find-buttons">
+						<Button variant="secondary" onPress={actions.dismiss}>
+							{FIND_WORDS.dismiss}
+						</Button>
+					</div>
+				</>
 			)}
 			{outcome?.kind === "problem" && (
-				<Banner tone="bad" title={outcome.message}>
-					<Button variant="secondary" onPress={actions.dismiss}>
-						{FIND_WORDS.dismiss}
-					</Button>
-				</Banner>
+				<>
+					<Banner tone="bad" title={outcome.message} />
+					<div class="find-buttons">
+						<Button variant="secondary" onPress={actions.dismiss}>
+							{FIND_WORDS.dismiss}
+						</Button>
+					</div>
+				</>
 			)}
 		</div>
 	);

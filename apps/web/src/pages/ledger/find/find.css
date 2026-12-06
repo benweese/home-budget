@@ -167,6 +167,10 @@
 	gap: var(--hb-space-3);
 	align-items: center;
 }
+.find-result {
+	display: grid;
+	gap: var(--hb-space-3);
+}
 .find-result:empty {
 	position: absolute;
 	width: 1px;
