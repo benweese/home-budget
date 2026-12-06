@@ -41,9 +41,10 @@ test("money out wears a minus and red, money in has no sign and green", () => {
 	const root = show(FIND_BASE);
 	const out = root.querySelector(".find-amount--out");
 	const money = root.querySelector(".find-amount--in");
-	expect(out?.textContent.startsWith("−$")).toBe(true);
-	expect(money?.textContent).toBe("$15.00");
-	expect(getComputedStyle(out as Element).color).not.toBe(getComputedStyle(money as Element).color);
+	if (out === null || money === null) throw new Error("the amounts are missing");
+	expect(out.textContent.startsWith("−$")).toBe(true);
+	expect(money.textContent).toBe("$15.00");
+	expect(getComputedStyle(out).color).not.toBe(getComputedStyle(money).color);
 });
 
 test("every control is 44px tall at least, and the phone layout has no sideways scroll", async () => {

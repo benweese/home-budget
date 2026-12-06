@@ -10,6 +10,7 @@ import {
 	bulkFixPreview,
 	bulkFixSummary,
 	EMPTY_SEARCH_FORM,
+	parseIsoDate,
 	searchAmount,
 	tallyBulk,
 	type BulkFixDone,
@@ -38,7 +39,7 @@ const row = (
 	stateText = "Posted, locked",
 ): LedgerSearchRow => ({
 	id: `line-${String(n)}`,
-	date: date as LedgerSearchRow["date"],
+	date: parseIsoDate(date),
 	dayText,
 	name,
 	amountCents: cents,
