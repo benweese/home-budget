@@ -4,8 +4,10 @@ import {
 	monthlyCentsOf,
 	parseIsoDate,
 	recurringSummary,
+	type IsoDate,
 	type RecurringRecord,
 	type Schedule,
+	type Shift,
 } from "../src/index.ts";
 
 const d = parseIsoDate;
@@ -19,7 +21,13 @@ const item = (id: string, over: Partial<RecurringRecord> & { schedule: Schedule 
 	entriesAhead: 0,
 	...over,
 });
-const monthly = (day: number | "last", extra: Partial<Schedule> = {}): Schedule => ({
+interface Extra {
+	every?: number;
+	start?: IsoDate;
+	end?: IsoDate;
+	shift?: Shift;
+}
+const monthly = (day: number | "last", extra: Extra = {}): Schedule => ({
 	unit: "month",
 	every: 1,
 	day,
@@ -27,7 +35,8 @@ const monthly = (day: number | "last", extra: Partial<Schedule> = {}): Schedule 
 	shift: "none",
 	...extra,
 });
-const weekly = (every: number, extra: Partial<Schedule> = {}): Schedule => ({
+const yearly = (extra: Extra = {}): Schedule => ({ ...monthly(1, extra), unit: "year", day: 1 });
+const weekly = (every: number, extra: Extra = {}): Schedule => ({
 	unit: "week",
 	every,
 	weekday: 5,
@@ -48,22 +57,20 @@ describe("a month's share of an item (MR-171)", () => {
 		// every 3 months: a third
 		expect(monthlyCentsOf({ amountCents: -10_000, schedule: monthly(1, { every: 3 }) })).toBe(-3_333);
 		// once a year: a twelfth
-		expect(monthlyCentsOf({ amountCents: 120_000, schedule: { ...monthly(1), unit: "year" } })).toBe(10_000);
+		expect(monthlyCentsOf({ amountCents: 120_000, schedule: yearly() })).toBe(10_000);
 		// every 2 years: a twenty-fourth
-		expect(
-			monthlyCentsOf({ amountCents: 240_000, schedule: { ...monthly(1), unit: "year", every: 2 } }),
-		).toBe(10_000);
+		expect(monthlyCentsOf({ amountCents: 240_000, schedule: yearly({ every: 2 }) })).toBe(10_000);
 	});
 
 	it("rounds half away from zero, the same for money out and money in", () => {
 		// 1 cent a year over 12 months: 1/12 rounds to 0; 6 cents: exactly half a cent rounds away from zero
-		const yearly: Schedule = { ...monthly(1), unit: "year" };
-		expect(monthlyCentsOf({ amountCents: 5, schedule: yearly })).toBe(0);
-		expect(monthlyCentsOf({ amountCents: 6, schedule: yearly })).toBe(1);
-		expect(monthlyCentsOf({ amountCents: -6, schedule: yearly })).toBe(-1);
-		expect(monthlyCentsOf({ amountCents: -7, schedule: yearly })).toBe(-1);
-		expect(monthlyCentsOf({ amountCents: 17, schedule: yearly })).toBe(1);
-		expect(monthlyCentsOf({ amountCents: 18, schedule: yearly })).toBe(2);
+		const yearlySchedule = yearly();
+		expect(monthlyCentsOf({ amountCents: 5, schedule: yearlySchedule })).toBe(0);
+		expect(monthlyCentsOf({ amountCents: 6, schedule: yearlySchedule })).toBe(1);
+		expect(monthlyCentsOf({ amountCents: -6, schedule: yearlySchedule })).toBe(-1);
+		expect(monthlyCentsOf({ amountCents: -7, schedule: yearlySchedule })).toBe(-1);
+		expect(monthlyCentsOf({ amountCents: 17, schedule: yearlySchedule })).toBe(1);
+		expect(monthlyCentsOf({ amountCents: 18, schedule: yearlySchedule })).toBe(2);
 	});
 
 	it("is exact at the biggest amount: no floating point drift", () => {
