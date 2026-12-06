@@ -1,0 +1,190 @@
+/* The Envelopes page (both people). One column in reading order at every width; the form is a rule above and below, not a box,
+   so large text keeps the words a usable column. Colours, sizes and spacing come from the tokens; no animation; no inline styles
+   (the CSP). */
+
+.env {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	justify-items: start;
+}
+.env > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.env-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-4);
+	align-content: start;
+	width: 100%;
+	max-width: 48rem;
+}
+.env-body > * {
+	min-width: 0;
+	margin: 0;
+	box-sizing: border-box;
+}
+.env-intro,
+.env-muted {
+	color: var(--hb-color-text-muted);
+}
+.env-muted {
+	margin: 0;
+}
+
+/* The status box stays in the page while empty (zero height, not display: none), so words that arrive in it are announced. */
+.env-notice-box:empty {
+	display: block;
+	height: 0;
+	overflow: hidden;
+}
+/* Focus lands here after a press, by script: it shows a ring too (:focus, not only :focus-visible), so it is never lost. */
+.env-notice-box:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.env-working {
+	margin: 0;
+	color: var(--hb-color-text-muted);
+}
+
+/* Cards */
+.env-list-card,
+.env-weekly-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.env-list-card > *,
+.env-weekly-card > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.env-count {
+	font-weight: 700;
+}
+.env-add {
+	justify-self: start;
+}
+.env-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-2);
+}
+
+/* The list: stacked cards at every width, so a phone never needs sideways scrolling. */
+.env-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+}
+.env-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	padding: var(--hb-space-3);
+	border: 1px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-raised);
+	min-width: 0;
+}
+.env-row > * {
+	margin: 0;
+	min-width: 0;
+}
+.env-row-title {
+	overflow-wrap: anywhere;
+}
+.env-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--hb-space-1);
+}
+/* A label in words with a 2px outline: never colour alone. */
+.env-chip {
+	border: 2px solid var(--hb-color-border);
+	border-radius: var(--hb-radius-pill);
+	padding: 0 var(--hb-space-2);
+	font-size: var(--hb-text-sm);
+	font-weight: 700;
+}
+.env-status {
+	font-weight: 700;
+}
+.env-facts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-1) var(--hb-space-4);
+	margin: 0;
+}
+.env-facts > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.env-facts dt {
+	color: var(--hb-color-text-muted);
+}
+.env-facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+@media (min-width: 40rem) {
+	.env-facts {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.env-confirm {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, not a bar beside: at the largest text a bar and its padding leave the words too narrow a column. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.env-confirm > * {
+	margin: 0;
+}
+.env-empty {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+}
+.env-empty > * {
+	margin: 0;
+}
+
+/* The form: a rule above and below, not a box. */
+.env-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	justify-items: start;
+	padding-block: var(--hb-space-3);
+	border-block: 2px solid var(--hb-color-border);
+	min-width: 0;
+}
+.env-form > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+}
+.env-form > div[data-env-focus],
+.env-form .hb-field {
+	width: 100%;
+}
+.env-form > div[data-env-focus] > .env-muted {
+	margin-top: var(--hb-space-1);
+}

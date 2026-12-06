@@ -18,6 +18,7 @@ import {
 	SPLIT_HINT,
 	REMOVE_NOT_OFFERED,
 	redactLedgerFor,
+	type EnvelopePart,
 	type ForecastEntry,
 	type LedgerEditRequest,
 	type LedgerEditResult,
@@ -183,6 +184,20 @@ const edit = (id: string, extra: Partial<LedgerEditRequest> = {}): LedgerEditReq
 const withFacts = (id: string, change: Partial<LedgerEntryFacts>): LedgerSnapshot => ({
 	...snapshot,
 	entryFacts: snapshot.entryFacts.map((f) => (f.entryId === id ? { ...f, ...change } : f)),
+});
+
+/** The snapshot with one entry's note changed. */
+const withNote = (id: string, note: string, base: LedgerSnapshot = snapshot): LedgerSnapshot => ({
+	...base,
+	ledger: { ...base.ledger, entries: base.ledger.entries.map((e) => (e.id === id ? { ...e, note } : e)) },
+});
+/** The snapshot with one entry's envelope parts changed. */
+const withParts = (id: string, parts: readonly EnvelopePart[]): LedgerSnapshot => ({
+	...snapshot,
+	ledger: {
+		...snapshot.ledger,
+		entries: snapshot.ledger.entries.map((e) => (e.id === id ? { ...e, parts } : e)),
+	},
 });
 
 const form = (id: string, s: LedgerSnapshot = snapshot) => {
@@ -377,7 +392,7 @@ describe("the edit form: a locked entry", () => {
 		expect(f.banner).toEqual({
 			icon: "lock",
 			lead: "Locked.",
-			text: "The bank confirmed it as posted, so the amount, day, status and note can't change and it can't be removed. The envelope stays open: it only labels the spending, it does not move money. Only Gomez can unlock it. Private is always available.",
+			text: "The bank confirmed it as posted, so the amount, day, status and note can't change and it can't be removed. The envelope stays open: it only labels the spending, it does not move money. Nothing in the app unlocks it yet. Private is always available.",
 		});
 		expect([
 			f.amount.editable,
@@ -1031,17 +1046,63 @@ describe("the envelope on a locked bank line", () => {
 		expect(f.banner?.text).not.toContain("The envelope stays open");
 	});
 
-	it("keeps it closed on someone else's Private line and on a typed line the bank confirmed", () => {
+	it("keeps it closed on someone else's Private line", () => {
 		expect(form("hidden")).toMatchObject({ mode: "withheld", envelope: { editable: false } });
 		expect(form("hidden").banner?.text).not.toContain("envelope stays open");
-		expect(form("typed-locked")).toMatchObject({ mode: "locked", envelope: { editable: false } });
-		expect(form("typed-locked").banner?.text).toContain(
-			"so the amount, day, envelope, status and note can't change",
-		);
+	});
+
+	it("opens it on a typed line the bank confirmed that has none, and keeps it closed once it has one", () => {
+		const f = form("typed-locked");
+		expect(f).toMatchObject({ mode: "locked", envelope: { editable: true } });
+		expect(f.banner?.text).toContain("The envelope stays open");
+		const labelled = withParts("typed-locked", [{ envelopeId: "groceries", cents: 600 }]);
+		expect(form("typed-locked", labelled).envelope.editable).toBe(false);
 		expect(
 			refused(
-				ledgerPrivateCheck(snapshot, { entryId: "typed-locked", private: false, envelopeId: "shopping" }),
+				privateCheck(labelled, { entryId: "typed-locked", private: false, envelopeId: "shopping" }, now),
 			),
+		).toBe(ENVELOPE_LOCKED);
+		const plan = saved(
+			ledgerPrivateCheck(snapshot, { entryId: "typed-locked", private: false, envelopeId: "shopping" }),
+		);
+		expect(plan.write.parts).toEqual([{ envelopeId: "shopping", cents: 600 }]);
+		expect(plan.write.neededNote).toBe(true);
+	});
+
+	it("keeps it closed on a typed line that stands for a recurring item, unless it was flagged", () => {
+		const recurringLine: LedgerSnapshot = {
+			...snapshot,
+			ledger: {
+				...snapshot.ledger,
+				entries: snapshot.ledger.entries.map((e) =>
+					e.id === "typed-locked" ? { ...e, recurring: { itemId: "ins", scheduled: d("2026-11-29") } } : e,
+				),
+			},
+		};
+		expect(form("typed-locked", recurringLine).envelope.editable).toBe(false);
+		expect(
+			refused(
+				privateCheck(recurringLine, { entryId: "typed-locked", private: false, envelopeId: "shopping" }, now),
+			),
+		).toBe(ENVELOPE_LOCKED);
+		const flagged = {
+			...recurringLine,
+			entryFacts: withFacts("typed-locked", { neededNote: true }).entryFacts,
+		};
+		expect(form("typed-locked", flagged).envelope.editable).toBe(true);
+		// A bank line the recurring item was matched to may still be labelled.
+		const bankRecurring = {
+			...recurringLine,
+			entryFacts: withFacts("typed-locked", { source: "bank" }).entryFacts,
+		};
+		expect(form("typed-locked", bankRecurring).envelope.editable).toBe(true);
+	});
+
+	it("keeps it closed on a typed money movement", () => {
+		const s = withFacts("typed-locked", { movement: true });
+		expect(form("typed-locked", s).envelope.editable).toBe(false);
+		expect(
+			refused(privateCheck(s, { entryId: "typed-locked", private: false, envelopeId: "shopping" }, now)),
 		).toBe(ENVELOPE_LOCKED);
 	});
 
@@ -1149,6 +1210,95 @@ describe("the envelope on a locked bank line", () => {
 			envelopeId: "shopping",
 		});
 		expect(result.ok).toBe(false);
+	});
+});
+
+describe("a locked line with no name", () => {
+	const nameless = (id: string) => withNote(id, "");
+
+	it("opens the note and the envelope on a typed money-out line, with the hint for an empty note", () => {
+		const f = form("typed-locked", nameless("typed-locked"));
+		expect(f.mode).toBe("locked");
+		expect(f.note.editable).toBe(true);
+		expect(f.envelope.editable).toBe(true);
+		expect(f.amount.editable).toBe(false);
+		expect(f.day.editable).toBe(false);
+		expect(f.status.editable).toBe(false);
+		expect(f.banner?.text).toContain("The note stays open because it needed one");
+	});
+
+	it("opens the note, not the envelope, on money in", () => {
+		const f = form("locked-in", nameless("locked-in"));
+		expect(f.note.editable).toBe(true);
+		expect(f.envelope).toMatchObject({ editable: false, hint: "Income has no envelope." });
+	});
+
+	it("opens the note on a bank line and on a money movement with none", () => {
+		expect(form("plain", nameless("plain")).note.editable).toBe(true);
+		expect(form("transfer", nameless("transfer")).note.editable).toBe(true);
+		expect(form("transfer", nameless("transfer")).envelope.editable).toBe(false);
+	});
+
+	it("treats a note of only spaces as none", () => {
+		expect(form("plain", withNote("plain", "   ")).note.editable).toBe(true);
+	});
+
+	it("keeps the note closed on a locked line that has a name", () => {
+		expect(form("typed-locked").note.editable).toBe(false);
+	});
+
+	it("saves a name and an envelope on a typed line, and keeps them open to fix again", () => {
+		const s = nameless("typed-locked");
+		const plan = saved(
+			privateCheck(
+				s,
+				{ entryId: "typed-locked", private: false, note: " Gloom Coffee ", envelopeId: "shopping" },
+				now,
+			),
+		);
+		expect(plan.write).toMatchObject({
+			note: "Gloom Coffee",
+			parts: [{ envelopeId: "shopping", cents: 600 }],
+			confirmed: true,
+			status: "posted",
+			neededNote: true,
+		});
+		expect(plan.confirmation).toBe("Saved. Gloom Coffee, in Shopping.");
+	});
+
+	it("saves a name on money in, and keeps it open to fix again", () => {
+		const plan = saved(
+			privateCheck(nameless("locked-in"), { entryId: "locked-in", private: false, note: "Gift card" }, now),
+		);
+		expect(plan.write).toMatchObject({ note: "Gift card", amountCents: 5_000, neededNote: true });
+		expect(plan.confirmation).toBe("Saved. Gift card.");
+	});
+
+	it("lets the envelope be given while the note stays empty, and refuses a #tag change", () => {
+		const s = nameless("typed-locked");
+		const only = saved(
+			privateCheck(s, { entryId: "typed-locked", private: false, note: "", envelopeId: "shopping" }, now),
+		);
+		expect(only.write).toMatchObject({ note: "", parts: [{ envelopeId: "shopping", cents: 600 }] });
+		expect(
+			fields(privateCheck(s, { entryId: "typed-locked", private: false, note: "Lunch #xmas" }, now)).problems,
+		).toEqual([
+			{ field: "note", message: "A locked transaction's #tags can't change. Keep the tags as they are." },
+		]);
+	});
+
+	it("does not mark an open entry with an empty note as one that needed filling in", () => {
+		const s = withNote("hand", "");
+		const plan = saved(privateCheck(s, { entryId: "hand", private: true }, now));
+		expect(plan.write.neededNote).toBe(false);
+	});
+
+	it("keeps the note closed on someone else's Private line", () => {
+		const s = withNote("hidden", "");
+		expect(form("hidden", s).mode).toBe("withheld");
+		expect(refused(privateCheck(s, { entryId: "hidden", private: true, note: "Gift" }, now))).toContain(
+			"Private",
+		);
 	});
 });
 
