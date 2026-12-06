@@ -44,14 +44,31 @@ function bodies(source: string, selector: string): string {
 }
 
 describe("the header grid and the Menu", () => {
-	it("is a grid with two rows under 40rem (name and Menu, then the login) and one row from 40rem", () => {
+	it("is a grid with two rows under 40rem (name, Menu and avatar, then the login) and one row from 40rem", () => {
 		const header = bodies(css, ".site-header");
 		expect(header).toContain("display: grid");
-		expect(header).toContain('"title menu"');
-		expect(header).toContain('"person person"');
+		expect(header).toContain('"title menu account"');
+		expect(header).toContain('"person person person"');
 		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-header")));
-		expect(body(wide, ".site-header")).toContain('"title menu . person"');
+		expect(body(wide, ".site-header")).toContain('"title menu . person account"');
 		expect(body(wide, ".site-header .site-person")).toContain("justify-self: end");
+	});
+
+	it("puts the menu bar on its own row from 56rem and beside the name from 90rem", () => {
+		const bar = css.slice(css.indexOf("@media (min-width: 56rem)", css.indexOf(".site-header")));
+		expect(body(bar, ".site-header")).toContain('"title person account"');
+		expect(body(bar, ".site-header")).toContain('"menu menu menu"');
+		expect(body(bar, ".site-header .site-nav")).toContain("justify-self: stretch");
+		const wider = css.slice(css.indexOf("@media (min-width: 90rem)", css.indexOf(".site-header")));
+		expect(body(wider, ".site-header")).toContain('"title menu person account"');
+	});
+
+	it("drops the Menu to its own row on a very narrow screen or at large text (in rem), its list left-aligned", () => {
+		const narrow = css.slice(css.indexOf("@media (max-width: 23rem)", css.indexOf(".site-header")));
+		expect(body(narrow, ".site-header")).toContain('"title account"');
+		expect(body(narrow, ".site-header")).toContain('"menu menu"');
+		expect(body(narrow, ".site-header .site-nav")).toContain("justify-self: start");
+		expect(body(narrow, ".site-header .site-nav-list")).toContain("left: 0");
 	});
 
 	it("keeps every header track shrinkable, so nothing overlaps at 320px or at large text", () => {
@@ -66,8 +83,29 @@ describe("the header grid and the Menu", () => {
 
 	it("opens the list under the button, right-aligned on a phone and left-aligned from 40rem", () => {
 		expect(body(css, ".site-nav-list")).toContain("right: 0");
-		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-nav-list")));
+		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf("\n.site-nav-list {")));
 		expect(body(wide, ".site-nav-list")).toContain("left: 0");
+	});
+
+	it("opens the avatar menu's panel under its button, right-aligned at every width (the button is at the right edge)", () => {
+		const panel = body(css, ".site-account-panel");
+		expect(panel).toContain("right: 0");
+		expect(panel).toContain("position: absolute");
+		expect(panel).toContain("calc(100vw - 2rem)");
+	});
+
+	it("draws the avatar button's name and chevron only from 40rem (the name is still in its accessible name)", () => {
+		expect(body(css, ".site-account-name")).toContain("display: none");
+		const wide = css.slice(css.indexOf("@media (min-width: 40rem)", css.indexOf(".site-account-name")));
+		expect(body(wide, ".site-account-name")).toContain("display: inline-flex");
+		expect(body(css, ".site-account-summary")).toContain("min-height: var(--hb-target-min)");
+		expect(body(css, ".site-account-summary")).toContain("min-width: var(--hb-target-min)");
+	});
+
+	it("marks the current page in the menu bar with weight and an underline, not colour alone", () => {
+		const current = body(css, '.site-menubar-link[aria-current="page"]');
+		expect(current).toContain("font-weight: 700");
+		expect(current).toContain("underline");
 	});
 
 	it("marks the current page with weight and an underline, not colour alone", () => {

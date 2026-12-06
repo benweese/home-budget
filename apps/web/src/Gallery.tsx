@@ -28,6 +28,7 @@ import { SignedIn } from "./components/SignedIn.tsx";
 import { AccountPage } from "./pages/account/AccountPage.tsx";
 import { aliasesStates } from "./gallery-aliases.tsx";
 import { envelopeEditorStates } from "./gallery-envelope-editor.tsx";
+import { AccountMenu } from "./components/AccountMenu.tsx";
 import { SiteNav } from "./components/SiteNav.tsx";
 import { StateScope, useLabelledBy } from "./components/StateScope.tsx";
 import { LoadStatus } from "./components/LoadStatus.tsx";
@@ -408,6 +409,12 @@ const MENU_LINKS = [
 	{ path: "/reconcile", label: "Reconcile", current: false, desktopOnly: true },
 ] as const;
 
+/** The avatar menu's pages, made up like the page menu's: Account (the page you are on) and, for the admin, Settings. */
+const ACCOUNT_LINKS = [
+	{ path: "/account", label: "Account", current: true, desktopOnly: false },
+	{ path: "/settings", label: "Settings", current: false, desktopOnly: false },
+] as const;
+
 /** The demo login as the header has it, flipping between the two people like the real one (without a page change). */
 function GalleryLogin({ people }: { people: readonly DemoPerson[] }) {
 	const [current, setCurrent] = useState<DemoPerson["as"]>("admin");
@@ -765,28 +772,62 @@ export function Gallery() {
 			</section>
 
 			<section class="gallery-section" aria-labelledby="g-header">
-				<h2 id="g-header">Header: the Menu and the demo login</h2>
+				<h2 id="g-header">Header: the page menu, the avatar menu and the demo login</h2>
 				<p>
-					The page menu is one native button, "Menu" (three lines and the word), at every width; its list of
-					pages is a navigation, with the page you are on bold and underlined. The demo login is one button,
-					"Logged in as" and the name, with the avatar after the name; pressing it flips to the other person
-					and back.
+					On a phone the page navigation is one native button, "Menu" (three lines and the word), and its list
+					of pages is a navigation, with the page you are on bold and underlined. From 56rem it is a menu bar:
+					the pages side by side. Your avatar is a second button at the right edge: under it, who is signed
+					in, then Account, Settings (admin) and Log out (real app). The demo login is one button, "Logged in
+					as" and the name, with the avatar after the name; pressing it flips to the other person and back.
 				</p>
-				<State title="Menu, closed">
-					<SiteNav links={MENU_LINKS} label="Switch page, closed example" />
+				<State title="Menu, closed (the phone's hamburger)">
+					<SiteNav links={MENU_LINKS} label="Switch page, closed example" forceMenu />
 				</State>
 				<State title="Menu, open: the current page marked">
 					<div class="gallery-menu-room">
-						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen />
+						<SiteNav links={MENU_LINKS} label="Switch page, open example" startOpen forceMenu />
 					</div>
 				</State>
-				<State title="Menu, open on the real app: Account, then Log out last (the demo has no Log out)">
+				<State title="Menu bar (from 56rem)">
+					<SiteNav links={MENU_LINKS} label="Switch page, menu bar example" />
+				</State>
+				<State title="Avatar menu, closed">
+					<AccountMenu
+						person={AVATAR_PEOPLE[0] ?? LONG_NAME}
+						links={ACCOUNT_LINKS}
+						logOutHref={EXAMPLE_LOG_OUT}
+						label="Account menu, closed example"
+					/>
+				</State>
+				<State title="Avatar menu, open on the real app: Account, Settings, then Log out last">
 					<div class="gallery-menu-room">
-						<SiteNav
-							links={MENU_LINKS}
-							label="Switch page, open example with Log out"
-							startOpen
+						<AccountMenu
+							person={AVATAR_PEOPLE[0] ?? LONG_NAME}
+							links={ACCOUNT_LINKS}
 							logOutHref={EXAMPLE_LOG_OUT}
+							label="Account menu, open example"
+							startOpen
+						/>
+					</div>
+				</State>
+				<State title="Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)">
+					<div class="gallery-menu-room">
+						<AccountMenu
+							person={INITIALS_PEOPLE[0] ?? LONG_NAME}
+							links={ACCOUNT_LINKS.slice(0, 1)}
+							label="Account menu, member example"
+							startOpen
+						/>
+					</div>
+				</State>
+				<State title="Avatar menu when the name can't be read: a plain Account button, with Log out">
+					<div class="gallery-menu-room">
+						<AccountMenu
+							person={undefined}
+							links={ACCOUNT_LINKS.slice(0, 1)}
+							logOutHref={EXAMPLE_LOG_OUT}
+							label="Account menu, unnamed example"
+							startOpen
 						/>
 					</div>
 				</State>

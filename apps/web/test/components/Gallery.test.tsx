@@ -192,33 +192,50 @@ test("the envelope cards have a state for each case: collapsed, open, wide, over
 	expect(section?.querySelectorAll(".spend-envelope--dimmed").length).toBeGreaterThan(0);
 });
 
-test("the header's Menu and demo login have their states: closed, open with the current page marked, a login with an avatar, a long name", async () => {
+test("the header's page menu, avatar menu and demo login have their states", async () => {
+	await page.viewport(1280, 900);
 	const root = mount(<Gallery />);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Component gallery" })).toBeVisible();
 	const section = root.querySelector("section[aria-labelledby='g-header']");
 	const states = [...(section?.querySelectorAll(".gallery-state") ?? [])];
 	expect(states.map((s) => s.querySelector(".gallery-state-title")?.textContent)).toEqual([
-		"Menu, closed",
+		"Menu, closed (the phone's hamburger)",
 		"Menu, open: the current page marked",
-		"Menu, open on the real app: Account, then Log out last (the demo has no Log out)",
+		"Menu bar (from 56rem)",
+		"Avatar menu, closed",
+		"Avatar menu, open on the real app: Account, Settings, then Log out last",
+		"Avatar menu, open on the demo, a member: only Account (no Log out, no Settings)",
+		"Avatar menu when the name can't be read: a plain Account button, with Log out",
 		"Demo login as a person with an avatar (press it to flip)",
 		"Demo login with a name too long for one line",
 	]);
 	expect(states.map((s) => s.querySelector("details")?.open)).toEqual([
 		false,
 		true,
+		undefined,
+		false,
+		true,
+		true,
 		true,
 		undefined,
 		undefined,
 	]);
 	expect(states.at(1)?.querySelector("[aria-current='page']")?.textContent).toBe("Dashboard");
-	// The extra menus have their own landmark names, so the page's real "Switch page" navigation stays unique.
+	// The menu bar (wide screens) has the links showing, with no button.
+	expect(states.at(2)?.querySelector("summary")).toBeNull();
+	expect(states.at(2)?.querySelectorAll("nav a").length).toBeGreaterThan(1);
+	// The extra menus have their own landmark names, so the page's real navigations stay unique.
 	const names = [...root.querySelectorAll("nav[aria-label]")].map((n) => n.getAttribute("aria-label"));
 	expect(new Set(names).size).toBe(names.length);
-	// The real app's Menu: the pages, then Log out last, as a plain link.
-	expect([...(states.at(2)?.querySelectorAll("nav a") ?? [])].at(-1)?.textContent).toBe("Log out");
-	expect(states.at(3)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
-	expect(states.at(4)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
+	// The real app's avatar menu: Account, Settings, then Log out last, as a plain link.
+	expect([...(states.at(4)?.querySelectorAll("nav a") ?? [])].map((a) => a.textContent)).toEqual([
+		"Account",
+		"Settings",
+		"Log out",
+	]);
+	expect(states.at(6)?.querySelector("summary")?.textContent).toBe("Account");
+	expect(states.at(7)?.querySelector("button")?.textContent).toBe("Logged in as Sample 1");
+	expect(states.at(8)?.querySelector("button")?.textContent).toContain("Logged in as Maximilian");
 });
 
 test("the Aliases states show every kind of catch and every answer of Try a bank line, each in words", async () => {

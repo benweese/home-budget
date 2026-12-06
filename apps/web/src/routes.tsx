@@ -322,17 +322,19 @@ export const routes: readonly Route[] = [
 		render: () => <AliasesRoute />,
 	},
 	{
+		path: PATHS.account,
+		title: "Your account",
+		nav: "Account",
+		accountMenu: true,
+		render: () => <AccountRoute />,
+	},
+	{
 		path: PATHS.settings,
 		title: "Settings",
 		nav: "Settings",
 		audience: "admin",
+		accountMenu: true,
 		render: () => <SettingsRoute />,
-	},
-	{
-		path: PATHS.account,
-		title: "Your account",
-		nav: "Account",
-		render: () => <AccountRoute />,
 	},
 	{
 		path: PATHS.help,

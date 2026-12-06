@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { matchRoute, navLinks, normalizePath, offeredTo, type Route } from "../src/route-match.ts";
+import {
+	accountLinks,
+	matchRoute,
+	navLinks,
+	normalizePath,
+	offeredTo,
+	type Route,
+} from "../src/route-match.ts";
 
 const page = (path: string): Route => ({ path, title: path, render: () => null });
 const routes = [page("/"), page("/spend"), page("/gallery")];
@@ -78,5 +85,25 @@ describe("navLinks by role", () => {
 		expect(offeredTo(route, "admin")).toBe(true);
 		expect(offeredTo(route, "member")).toBe(false);
 		expect(offeredTo(route, undefined)).toBe(false);
+	});
+});
+
+describe("the avatar menu's links", () => {
+	const listed: Route[] = [
+		{ ...page("/dashboard"), nav: "Dashboard" },
+		{ ...page("/account"), nav: "Account", accountMenu: true },
+		{ ...page("/settings"), nav: "Settings", audience: "admin", accountMenu: true },
+		page("/gallery"),
+	];
+	it("keeps the pages under the avatar out of the page menu, and the page menu's out of the avatar's", () => {
+		expect(navLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/dashboard"]);
+		expect(accountLinks(listed, "/", "admin").map((l) => l.path)).toEqual(["/account", "/settings"]);
+	});
+	it("follows the role: a member and an unknown role get Account only", () => {
+		expect(accountLinks(listed, "/", "member").map((l) => l.path)).toEqual(["/account"]);
+		expect(accountLinks(listed, "/").map((l) => l.path)).toEqual(["/account"]);
+	});
+	it("marks the page you are on", () => {
+		expect(accountLinks(listed, "/settings/", "admin").map((l) => l.current)).toEqual([false, true]);
 	});
 });

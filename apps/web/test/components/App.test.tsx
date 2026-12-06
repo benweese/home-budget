@@ -124,46 +124,76 @@ test("the demo header says who is logged in: a button with the written name firs
 	expect(button?.textContent).toBe("Logged in as Morticia");
 	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
-	// In the demo this button is the whole login: no second "Signed in as" line next to it.
-	expect(root.querySelector(".site-header .signed-in")).toBeNull();
+	// In the demo this button is the whole login: no second "Signed in as" line next to it (the avatar menu has its own, inside its panel).
+	expect(root.querySelector(".site-header .site-person .signed-in")).toBeNull();
 });
 
-test("the header's order: the brand and app name, the Menu button, then who is using the app", async () => {
+test("the header's order: the brand and app name, the page navigation, the demo login, then the avatar menu", async () => {
 	history.replaceState(null, "", "/spend?as=member");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
-	await expect.poll(() => root.querySelector(".site-header .site-person button") !== null).toBe(true);
+	await expect.poll(() => root.querySelector(".site-header .site-account") !== null).toBe(true);
 	const order = [...root.querySelectorAll(".site-header > *")].map((el) => el.className);
-	expect(order).toEqual(["site-brand", "site-nav", "site-person"]);
+	expect(order).toEqual(["site-brand", "site-nav", "site-person", "site-account"]);
 });
 
-test("on the real app (no demo) the same slot is the 'Signed in as <name>' line: the name, with the avatar beside it", () => {
+test("on the real app (no demo) there is no login button: the avatar menu says 'Signed in as <name>' with the avatar beside it", () => {
 	const root = mount(
 		<SiteHeader
 			links={[{ path: "/spend", label: "Can I spend this?", current: true, desktopOnly: false }]}
+			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
+			known
 			person={{ id: "morticia", name: "Morticia", avatar: "badge-2" }}
 			failed={false}
 			demo={false}
+			logOutHref="/example/log-out"
 		/>,
 	);
 	const line = root.querySelector(".site-header .signed-in");
 	expect(line?.textContent).toBe("Signed in as Morticia");
 	expect(line?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-	expect(root.querySelector(".site-person button")).toBeNull();
+	expect(root.querySelector(".site-person")).toBeNull();
 	expect(root.querySelector("nav[aria-label='Switch page'] summary")?.textContent).toBe("Menu");
+	// The avatar button: the written name first, then "account menu" (for a screen reader), the avatar is decoration.
+	const button = root.querySelector(".site-account-summary");
+	expect(button?.textContent).toBe("Morticia, account menu");
+	expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+	expect(button?.querySelector("svg")?.getAttribute("data-avatar")).toBe("badge-2");
 });
 
-test("when the name can't be read the slot says so quietly, in the demo and on the real app", () => {
+test("when the name can't be read the slot says so quietly, in the demo and on the real app; the avatar menu is a plain Account button", () => {
 	for (const demo of [false, true]) {
-		const root = mount(<SiteHeader links={[]} person={undefined} failed demo={demo} />);
+		const root = mount(
+			<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed demo={demo} />,
+		);
 		expect(root.querySelector(".site-person-note")?.textContent).toBe(
 			"Couldn't load your name. Some links may be missing.",
 		);
+		expect(root.querySelector(".site-account-summary")?.textContent).toBe("Account");
 	}
 });
 
-test("while the name is still loading on the real app the header has no empty person box (no empty grid row on a phone)", () => {
-	const root = mount(<SiteHeader links={[]} person={undefined} failed={false} demo={false} />);
+test("while the session is still loading the header has no empty person box and no avatar button (no empty grid row on a phone, nothing that changes under a finger)", () => {
+	const root = mount(
+		<SiteHeader links={[]} accountLinks={[]} known={false} person={undefined} failed={false} demo={false} />,
+	);
 	expect(root.querySelector(".site-person")).toBeNull();
+	expect(root.querySelector(".site-account")).toBeNull();
 	expect([...root.querySelectorAll(".site-header > *")].map((el) => el.className)).toEqual(["site-brand"]);
+});
+
+test("a login with no name on file (the session is known, the person is not) still gets the avatar button, as plain Account", () => {
+	const root = mount(
+		<SiteHeader
+			links={[]}
+			accountLinks={[{ path: "/account", label: "Account", current: false, desktopOnly: false }]}
+			known
+			person={undefined}
+			failed={false}
+			demo={false}
+			logOutHref="/example/log-out"
+		/>,
+	);
+	expect(root.querySelector(".site-account-summary")?.textContent).toBe("Account");
+	expect(root.querySelector(".site-person")).toBeNull();
 });

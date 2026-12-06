@@ -45,47 +45,51 @@ afterEach(() => {
 });
 
 const menuLinks = (root: HTMLElement) =>
-	[...root.querySelectorAll('nav[aria-label="Switch page"] .site-nav-list a')].map((a) => ({
+	[...root.querySelectorAll('nav[aria-label="Account menu"] a')].map((a) => ({
 		text: a.textContent,
 		href: a.getAttribute("href"),
 	}));
+/** The avatar button, once the shell has drawn it. */
+const openAvatarMenu = async (root: HTMLElement): Promise<void> => {
+	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
+	const summary = root.querySelector(".site-account-summary");
+	if (!(summary instanceof HTMLElement)) throw new Error("no avatar button");
+	summary.click();
+};
 
-test("the real app's Menu ends with Log out, a plain link to the address the session carries", async () => {
+test("the real app's avatar menu ends with Log out, a plain link to the address the session carries", async () => {
 	control.signOutUrl = "/example/log-out";
 	const root = mount(<App />);
+	await openAvatarMenu(root);
 	await expect.element(page.getByText("Signed in as").first()).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
 	await expect.poll(() => menuLinks(root).at(-1)).toEqual({ text: "Log out", href: "/example/log-out" });
-	expect(menuLinks(root).map((l) => l.text)).toEqual([
-		"Dashboard",
-		"Can I spend this?",
-		"The Lynx Ledger",
-		"Envelopes",
-		"Account",
-		"Log out",
-	]);
-	// The Account page, where the Menu's Account entry points, is marked as the current page.
+	// A member: Account and Log out (Settings is the admin's). The page menu holds none of them.
+	expect(menuLinks(root).map((l) => l.text)).toEqual(["Account", "Log out"]);
+	const pageMenu = [...root.querySelectorAll('nav[aria-label="Switch page"] a')].map((a) => a.textContent);
+	expect(pageMenu).toEqual(["Dashboard", "Can I spend this?", "The Lynx Ledger", "Envelopes"]);
+	// The Account page, where the Account entry points, is marked as the current page.
 	expect(root.querySelector('nav a[aria-current="page"]')?.textContent).toBe("Account");
 });
 
-test("no sign-out address (a local setup): no Log out in the Menu, and the page says it isn't available", async () => {
+test("no sign-out address (a local setup): no Log out in the avatar menu, and the page says it isn't available", async () => {
 	control.signOutUrl = undefined;
 	const root = mount(<App />);
+	await openAvatarMenu(root);
 	await expect.element(page.getByText("Signed in as").first()).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
-	await expect.poll(() => menuLinks(root).length).toBe(5);
+	await expect.poll(() => menuLinks(root).length).toBe(1);
 	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
 	await expect.element(page.getByText("Logging out isn't available in this setup.")).toBeVisible();
 });
 
-test("the session can't be read (a login with no person here): the Menu still has Log out, from the fallback address", async () => {
+test("the session can't be read (a login with no person here): the avatar menu still has Log out, from the fallback address", async () => {
 	control.failing = true;
 	control.fallback = "/example/fallback-log-out";
 	history.replaceState(null, "", "/spend");
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
+	await expect.poll(() => root.querySelector(".site-account-summary")?.textContent).toBe("Account");
+	await page.getByText("Account", { exact: true }).first().click();
 	await expect
 		.poll(() => menuLinks(root).at(-1))
 		.toEqual({ text: "Log out", href: "/example/fallback-log-out" });
@@ -97,6 +101,6 @@ test("the session can't be read and there is no fallback (the demo, a local setu
 	navigate("/spend", { replace: true });
 	const root = mount(<App />);
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
+	await expect.poll(() => root.querySelector(".site-account-summary") !== null).toBe(true);
 	expect(menuLinks(root).map((l) => l.text)).not.toContain("Log out");
 });

@@ -11,7 +11,7 @@ import type { Role } from "./data/data-source.ts";
 import { personOfSession, readSession } from "./data/signed-in.ts";
 import { MOCK_MODE, signOutFallback } from "./data/index.ts";
 import { checkHealth, statusLine, type ApiStatus } from "./health.ts";
-import { matchRoute, navLinks } from "./route-match.ts";
+import { accountLinks, matchRoute, navLinks } from "./route-match.ts";
 import { currentPath } from "./router.ts";
 import { routes } from "./routes.tsx";
 
@@ -107,6 +107,8 @@ export function App() {
 			</a>
 			<SiteHeader
 				links={navLinks(routes, currentPath.value, role)}
+				accountLinks={accountLinks(routes, currentPath.value, role)}
+				known={role !== undefined}
 				person={person}
 				failed={failed}
 				demo={MOCK_MODE}

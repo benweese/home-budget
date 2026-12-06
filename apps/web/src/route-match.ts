@@ -16,6 +16,11 @@ export interface Route {
 	readonly audience?: Extract<Role, "admin">;
 	/** True for a page that needs a wide screen: a phone shows "This screen is desktop only" instead. */
 	readonly desktopOnly?: true;
+	/**
+	 * True for a page that lives under the avatar (Account, Settings) instead of in the page menu. It still needs a
+	 * `nav` label (the words in the avatar menu) and still follows `audience`.
+	 */
+	readonly accountMenu?: true;
 	readonly render: () => ComponentChild;
 }
 
@@ -46,15 +51,30 @@ export function offeredTo(route: Route, role: Role | undefined): boolean {
 	return route.audience === undefined || route.audience === role;
 }
 
-/**
- * The pages that have a `nav` label and are offered to this role, in the registry's order, marking the one at `path`.
- * A role that isn't known yet (still loading, or unreadable) gets what everyone gets: nothing admin-only.
- */
-export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+function linksOf(
+	routes: readonly Route[],
+	path: string,
+	role: Role | undefined,
+	account: boolean,
+): NavLink[] {
 	const here = normalizePath(path);
 	return routes.flatMap((r) =>
-		r.nav === undefined || !offeredTo(r, role)
+		r.nav === undefined || !offeredTo(r, role) || (r.accountMenu === true) !== account
 			? []
 			: [{ path: r.path, label: r.nav, current: r.path === here, desktopOnly: r.desktopOnly === true }],
 	);
+}
+
+/**
+ * The pages of the page menu: those with a `nav` label that are offered to this role and don't live under the avatar,
+ * in the registry's order, marking the one at `path`. A role that isn't known yet (still loading, or unreadable) gets
+ * what everyone gets: nothing admin-only.
+ */
+export function navLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+	return linksOf(routes, path, role, false);
+}
+
+/** The pages under the avatar (Account, Settings for the admin), same rules as {@link navLinks}. */
+export function accountLinks(routes: readonly Route[], path: string, role?: Role): NavLink[] {
+	return linksOf(routes, path, role, true);
 }

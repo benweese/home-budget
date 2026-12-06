@@ -109,3 +109,11 @@ Updated: the Switch page navigation described above is now one hamburger `<detai
 a row of plain links on a phone and a menu from 56rem. A `desktopOnly` page is still offered only from 56rem; below
 that the Menu leaves it out. Everything else in the Decision stands (the registry is the one source, the links are real
 `<a href>`s, Escape and leaving it close the menu).
+
+## Addendum: the menu bar and the avatar menu
+
+Updated: from 56rem the Switch page navigation is a menu bar (the pages side by side, always showing, plain links);
+below 56rem it is the hamburger `<details>` described above. Account, Settings and Log out moved out of the page list
+into an avatar menu at the right edge of the header (a route says so with `accountMenu: true`; `navLinks` and
+`accountLinks` split the registry). The avatar menu is a native `<details>` too, named "&lt;name&gt;, account menu", and
+shows nothing until the session is read. The registry is still the one source and the links are still real `<a href>`s.

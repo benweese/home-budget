@@ -70,8 +70,11 @@ afterEach(() => {
 	navigate("/", { replace: true });
 });
 
+/** Every link of the page menu (a menu bar at this width) and then of the avatar menu, in page order. */
 const menuTexts = (root: HTMLElement) =>
-	[...root.querySelectorAll('nav[aria-label="Switch page"] .site-nav-list a')].map((a) => a.textContent);
+	[...root.querySelectorAll('nav[aria-label="Switch page"] a, nav[aria-label="Account menu"] a')].map(
+		(a) => a.textContent,
+	);
 
 const ADMIN_MENU = [
 	"Dashboard",
@@ -80,8 +83,8 @@ const ADMIN_MENU = [
 	"Envelopes",
 	"Reconcile",
 	"Aliases",
-	"Settings",
 	"Account",
+	"Settings",
 ];
 
 async function openShell(path: string): Promise<HTMLElement> {
@@ -95,7 +98,7 @@ async function openShell(path: string): Promise<HTMLElement> {
 test("the session can't be read: the page opens, the menu has no Reconcile, a quiet line says why, nothing is thrown", async () => {
 	const root = await openShell("/spend");
 	await expect.element(page.getByText("Couldn't load your name. Some links may be missing.")).toBeVisible();
-	await page.getByText("Menu", { exact: true }).click();
+	await expect.poll(() => menuTexts(root).length).toBe(5);
 	expect(menuTexts(root)).toEqual([
 		"Dashboard",
 		"Can I spend this?",
