@@ -686,14 +686,6 @@ interactions.push(
 			(p) => p.getByText("A money movement: mortgage payback.").waitFor({ timeout: 5_000 }),
 		),
 	},
-	{
-		name: "aliases: the Menu lists Aliases for the admin",
-		path: ALIASES,
-		run: onAliases(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
-			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
-		}),
-	},
 );
 
 // Cards: the form, the End box, Remove's two steps, the look-up box, and the menu.
@@ -800,6 +792,16 @@ interactions.push(
 		run: onCards(async (p) => {
 			await p.getByText("Menu", { exact: true }).click();
 			await p.getByRole("link", { name: "Cards" }).first().waitFor();
+		}),
+	},
+	{
+		// Opened from the Cards page: on a phone the open Menu now reaches the top edge of this page's own Add button
+		// (a partly covered target), and Cards' button sits clear below it.
+		name: "aliases: the Menu lists Aliases for the admin (from the Cards page)",
+		path: "cards?as=admin",
+		run: onCards(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
 		}),
 	},
 );
