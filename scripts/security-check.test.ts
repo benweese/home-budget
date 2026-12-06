@@ -599,12 +599,36 @@ describe("CORS", () => {
 		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("fail");
 	});
 
-	test("a * on Access's own redirect still fails (it is a * either way)", async () => {
-		const { fetcher } = site(
-			() =>
-				new Response(null, { status: 302, headers: { location: LOGIN, "access-control-allow-origin": "*" } }),
+	test.each([
+		["*", "*"],
+		["the caller's own origin", OTHER_ORIGIN],
+		["null", "null"],
+	])(
+		"%s on Access's own redirect is unseen, not a fail (the Worker was never reached)",
+		async (_what, value) => {
+			const { fetcher } = site(
+				() =>
+					new Response(null, {
+						status: 302,
+						headers: { location: LOGIN, "access-control-allow-origin": value },
+					}),
+			);
+			expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("unseen");
+		},
+	);
+
+	test("an Access redirect that reflects the origin does not hide a * from the Worker's own answer", async () => {
+		const { fetcher } = site((path) =>
+			path === "/api/health"
+				? json(200, { status: "ok" }, { ...GOOD, "access-control-allow-origin": "*" })
+				: new Response(null, {
+						status: 302,
+						headers: { location: LOGIN, "access-control-allow-origin": OTHER_ORIGIN },
+					}),
 		);
-		expect(byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin").status).toBe("fail");
+		const result = byName(await runChecks(ORIGIN, fetcher), "Access-Control-Allow-Origin");
+		expect(result.status).toBe("fail");
+		expect(result.detail).toContain("/api/health");
 	});
 
 	test("Access-Control-Allow-Origin: null fails", async () => {

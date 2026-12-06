@@ -393,6 +393,8 @@ redirect.
 - ✅ `PASS` on the three `GET /api/...` lines: Access sends a stranger to its login and no data comes back.
 - `UNSEEN` on the rest: the Worker's health answer and headers, `/api/dev/*`, the `X-Now` refusal and the cross-origin rule. Access answers
   every request first, so the Worker never gets to speak. This is expected, not a fault.
+  Even if Access's login redirect carries an `Access-Control-Allow-Origin` header of its own (it can echo the caller's origin), the
+  cross-origin line stays `UNSEEN`: that redirect has no data and isn't the Worker's setting, so only answers that are not Access's are judged.
 - ✅ The last line reads `RESULT: PASS, BUT 12 CHECKS COULD NOT BE SEEN (3 passed)`: nothing is wrong, and nothing more is proved.
 
 **What you should see when the Worker answers for itself** (a local `wrangler dev`, or a deploy where Access is off or the
