@@ -18,6 +18,7 @@ these pages record the rules and why the app is built the way it is.
 - [The Lynx Ledger](./ledger-page): the day-by-day view, the Danger zone, moving between days and Add a transaction.
 - [The Reconcile page](./reconcile-page): what each button does, what needs a decision, the last run and the run history.
 - [The Aliases page](./aliases-page): the admin's list of bank words that name a merchant, what a new Match would catch, and Try a bank line.
+- [The Settings editor](./settings-page): the admin's form for the household settings: effective-dated changes, going live asking first, and the admin's phone number kept masked.
 - [The Envelopes page](./envelopes-page): making, changing, closing and reopening custom and fund envelopes, private ones, and what the server checks.
 - [The Money movements page](./money-movements-page): the admin's list of words that mean a transfer, a loan or an allowance, what a new Match would catch, and Try a bank line.
 - [Money rules](./money-rules): the rules the money math follows, each with a worked example, and what is and isn't built.

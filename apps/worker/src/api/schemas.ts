@@ -64,6 +64,8 @@ export const emptyQuery = z.object({}).strict();
 
 export const idParam = z.object({ id: z.string().min(1).max(64) });
 export const keyParam = z.object({ key: z.string().min(1).max(64) });
+/** A setting's key and the day of one of its rows. */
+export const keyDayParam = z.object({ key: z.string().min(1).max(64), day: isoDateSchema });
 export const dateParam = z.object({ date: isoDateSchema });
 
 /** A Zod error as the API's issues: one per field. */

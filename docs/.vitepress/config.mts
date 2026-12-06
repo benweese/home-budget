@@ -49,6 +49,7 @@ export default defineConfig({
 					{ text: "The Lynx Ledger", link: "/ledger-page" },
 					{ text: "The Reconcile page", link: "/reconcile-page" },
 					{ text: "The Aliases page", link: "/aliases-page" },
+					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },
 					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "Deploying", link: "/deploy" },

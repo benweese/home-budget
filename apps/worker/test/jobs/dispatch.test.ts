@@ -139,6 +139,30 @@ describe("Settings drive the schedule and the mode", () => {
 		expect(jobScheduleFrom(after, parseIsoDate("2026-12-09")).pullHours).toEqual([3, 9, 15, 21]);
 	});
 
+	test("a turned-off (blank) row is the default again, and nothing is reported as bad", async () => {
+		const blank = (key: string, from: string) => ({
+			key,
+			effectiveFrom: from,
+			value: "",
+			label: key,
+			notes: "",
+		});
+		const rows = [
+			...(await db().select().from(t.settings)),
+			blank(JOB_SETTING_KEYS.pullHours, "2026-12-11"),
+			blank(JOB_SETTING_KEYS.jobHealthHour, "2026-12-11"),
+			blank(JOB_SETTING_KEYS.backupHour, "2026-12-11"),
+		];
+		const bad: string[] = [];
+		expect(jobScheduleFrom(rows, parseIsoDate("2026-12-10"), (k) => bad.push(k)).pullHours).toEqual([7, 22]);
+		expect(jobScheduleFrom(rows, parseIsoDate("2026-12-11"), (k) => bad.push(k))).toEqual({
+			pullHours: [3, 9, 15, 21],
+			jobHealthHour: 6,
+			backupHour: 4,
+		});
+		expect(bad).toEqual([]);
+	});
+
 	test("the configured hours are the ones that run, in the household's zone", async () => {
 		// 2026-12-10 12:00Z = 07:00 local: the 07:00 pull (dry-run), health 06 caught up; backup at 23 not yet.
 		const tick = await runDueJobs(db(), at("2026-12-10T12:00:00Z"));

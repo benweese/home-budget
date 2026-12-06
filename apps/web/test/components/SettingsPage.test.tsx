@@ -39,7 +39,7 @@ const paste = async (text = TOKEN): Promise<void> => {
 
 test("loading: a status says Loading… and none of the page's card is there", async () => {
 	const { root } = await open({ scenario: "loading" });
-	await expect.element(page.getByText("Loading…")).toBeVisible();
+	await expect.element(page.getByText("Loading…").first()).toBeVisible();
 	expect(root.querySelector("h2")).toBeNull();
 	expect(root.querySelector("[role=status]")).not.toBeNull();
 });
