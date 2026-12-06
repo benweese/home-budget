@@ -605,6 +605,39 @@ describe("the API source: the Aliases page", () => {
 		});
 	});
 
+	it("asks 'Also apply to N earlier entries?' and applies on Yes: the same request id is the same answer, a Member is 403", async () => {
+		const at = "2026-11-20T12:00:00.000Z";
+		for (const id of ["contract-apply-a", "contract-apply-b"]) {
+			await sql(
+				`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_at, updated_at)
+				 VALUES ('${id}', '2026-11-21', -1500, 'posted', 'bank', 0, 'QUILL AND INK SUPPLY ${id}', 'household', '${at}', '${at}')`,
+			);
+		}
+		const form = { match: "Quill And Ink", merchant: "Quill And Ink Supply", cardPayment: false, notes: "" };
+		const source = await open("gomez");
+		const question = await source.previewAliasApply(form);
+		expect(question).toMatchObject({
+			kind: "preview",
+			count: 2,
+			question: "Also apply to 2 earlier entries?",
+		});
+		if (question.kind !== "preview") throw new Error("no preview");
+		expect(await source.previewAliasApply({ ...form, match: " " })).toMatchObject({ kind: "refused" });
+		expect(await source.previewAliasApply({ ...form, id: "alias-404" })).toEqual({
+			kind: "gone",
+			message: ALIAS_GONE_WORDS,
+		});
+		const apply = { asOf: question.asOf, count: question.count };
+		const yes = await source.saveAlias({ ...form, requestId: "contract-apply-0001", apply });
+		expect(yes).toMatchObject({ kind: "saved", applied: { applied: 2, skipped: 0, rest: 0 } });
+		expect(await source.saveAlias({ ...form, requestId: "contract-apply-0001", apply })).toEqual(yes);
+		expect((await source.previewAliasApply({ ...form, id: yes.kind === "saved" ? yes.id : "" })).kind).toBe(
+			"preview",
+		);
+		const member = await open("morticia");
+		expect((await failure(() => member.previewAliasApply(form))).status).toBe(403);
+	});
+
 	it("removes (archives) a row once; another request finds it gone, and an edit of it is gone too", async () => {
 		const source = await open("gomez");
 		expect(await source.removeAlias("alias-002", "contract-remove-0001")).toEqual({ kind: "removed" });

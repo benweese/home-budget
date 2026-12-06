@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	addDays,
+	aliasApplyPlan,
 	entryMovement,
 	movementName,
 	type MovementRow,
@@ -120,7 +121,10 @@ import {
 	dashboardSnapshot,
 	demoNow,
 	reconcileSnapshot,
+	aliasApplyEntries,
+	aliasRecords,
 	aliasesSnapshot,
+	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
 	demoToday,
 	entries,
@@ -1152,6 +1156,80 @@ describe("the Aliases page (MR-118)", () => {
 			movement: "mortgage payback",
 		});
 	});
+});
+
+describe("Also apply to earlier entries (MR-123)", () => {
+	const snapshot = aliasesSnapshot();
+	const today = ALIAS_APPLY_TODAY;
+	const graveside = aliasRecords().find((a) => a.id === "alias-1");
+	if (graveside === undefined) throw new Error("no Graveside alias");
+
+	rule(
+		"MR-123",
+		"a new alias names the entries it fits; hand-set, locked and longer-alias entries stay, and the cap holds",
+		() => {
+			const entries = aliasApplyEntries();
+			// A new "Cobweb" alias: the three Cobweb entries, newest first.
+			const cobweb = aliasApplyPlan({
+				snapshot,
+				after: { id: "draft", match: "Cobweb", merchant: "Cobweb Subscription Box", notes: "" },
+				today,
+				envelopes,
+				entries,
+			});
+			expect(cobweb.question).toBe("Also apply to 3 earlier entries?");
+			expect(cobweb.changes.map((c) => [c.entryId, c.date, c.merchant])).toEqual([
+				["bank-0008", "2026-12-01", "Cobweb Subscription Box"],
+				["bank-0007", "2026-11-15", "Cobweb Subscription Box"],
+				["bank-0006", "2026-10-15", "Cobweb Subscription Box"],
+			]);
+			expect(cobweb.heldWords).toEqual([]);
+
+			// "Graveside" moved to Shopping with Gomez as owner: one entry changes; the rest are left alone, and counted.
+			const edited = aliasApplyPlan({
+				snapshot,
+				before: graveside,
+				after: { ...graveside, envelopeId: "shopping", owner: "gomez" },
+				today,
+				envelopes,
+				entries,
+			});
+			expect(edited.changes.map((c) => [c.entryId, c.envelopeId, c.owner])).toEqual([
+				["bank-0001", "shopping", "gomez"],
+			]);
+			expect(edited.heldWords).toEqual([
+				"2 entries keep what a person set by hand.",
+				"1 locked entry keeps what the bank confirmed.",
+				"1 entry is kept by a longer alias.",
+			]);
+			// Entries dated after today are never earlier entries.
+			expect(entries.some((e) => e.date > today)).toBe(true);
+			expect(edited.changes.some((c) => c.date > today)).toBe(false);
+
+			// The cap: the newest are applied now, the rest wait for "Apply the rest".
+			const capped = aliasApplyPlan({
+				snapshot,
+				after: { id: "draft", match: "Cobweb", merchant: "Cobweb Subscription Box", notes: "" },
+				today,
+				envelopes,
+				entries,
+				cap: 2,
+			});
+			expect(capped.changes.map((c) => c.entryId)).toEqual(["bank-0008", "bank-0007"]);
+			expect([capped.total, capped.rest]).toEqual([3, 1]);
+			// An edit that changes nothing an entry keeps asks nothing, unless asked again.
+			const notesOnly = {
+				snapshot,
+				before: graveside,
+				after: { ...graveside, notes: "New" },
+				today,
+				envelopes,
+				entries,
+			};
+			expect(aliasApplyPlan(notesOnly).count).toBe(0);
+			expect(aliasApplyPlan({ ...notesOnly, again: true }).count).toBe(0);
+		},
+	);
 });
 
 describe("the Money movements page (MR-122)", () => {

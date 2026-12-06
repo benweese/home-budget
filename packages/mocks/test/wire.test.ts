@@ -8,6 +8,8 @@ import {
 } from "@home-budget/core";
 import {
 	addChargeResultSchema,
+	aliasApplyPreviewBodySchema,
+	aliasApplyPreviewResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
@@ -405,6 +407,56 @@ describe("the Aliases page on the wire", () => {
 		// A new row's id is made from the request id, and an id is at most 64 characters: 54 plus the Worker's prefix.
 		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(54) }).success).toBe(true);
 		expect(aliasSaveBodySchema.safeParse({ ...body, requestId: "r".repeat(55) }).success).toBe(false);
+	});
+
+	it("takes an apply on a save, and refuses a bad one", () => {
+		const body = { requestId: "r1", match: "Cobweb", merchant: "Cobweb Box", cardPayment: false, notes: "" };
+		const apply = { asOf: "2026-12-03T15:00:00.000Z", count: 3 };
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 0 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 201 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 200 } }).success).toBe(true);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, count: 1.5 } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, asOf: "" } }).success).toBe(false);
+		expect(aliasSaveBodySchema.safeParse({ ...body, apply: { ...apply, extra: 1 } }).success).toBe(false);
+		const applied = {
+			applied: 2,
+			skipped: 1,
+			rest: 0,
+			words: "2 applied, 1 changed meanwhile and was skipped.",
+		};
+		expect(aliasSaveResultSchema.safeParse({ kind: "saved", id: "alias-9", applied }).success).toBe(true);
+		expect(
+			aliasSaveResultSchema.safeParse({ kind: "saved", id: "alias-9", applied: { ...applied, rest: -1 } })
+				.success,
+		).toBe(false);
+	});
+
+	it("takes a preview of the question and reads its three answers", () => {
+		const body = { match: "Cobweb", merchant: "Cobweb Box", cardPayment: false, notes: "" };
+		expect(aliasApplyPreviewBodySchema.safeParse(body).success).toBe(true);
+		expect(aliasApplyPreviewBodySchema.safeParse({ ...body, id: "alias-1", again: true }).success).toBe(true);
+		expect(aliasApplyPreviewBodySchema.safeParse({ ...body, requestId: "r1" }).success).toBe(false);
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 1,
+			total: 1,
+			rest: 0,
+			question: "Also apply to 1 earlier entry?",
+			sample: ["Tue, Dec 1: x"],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		expect(aliasApplyPreviewResultSchema.safeParse(preview).success).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ ...preview, count: -1 }).success).toBe(false);
+		expect(
+			aliasApplyPreviewResultSchema.safeParse({ kind: "refused", errors: { match: "No." }, first: "match" })
+				.success,
+		).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "other" }).success).toBe(false);
 	});
 
 	it("takes a remove with only the press's id", () => {

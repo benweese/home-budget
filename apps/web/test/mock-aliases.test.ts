@@ -1,5 +1,10 @@
 import { aliasFormCheck, aliasesPage } from "@home-budget/core";
-import { aliasSaveResultSchema, aliasesSnapshotSchema, ALIAS_GONE_WORDS } from "@home-budget/core/wire";
+import {
+	aliasApplyPreviewResultSchema,
+	aliasSaveResultSchema,
+	aliasesSnapshotSchema,
+	ALIAS_GONE_WORDS,
+} from "@home-budget/core/wire";
 import { aliasesSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
@@ -244,5 +249,93 @@ describe("removing", () => {
 				requestId: "request-0015",
 			}),
 		).toMatchObject({ kind: "gone" });
+	});
+});
+
+describe("also apply to earlier entries", () => {
+	const FORM = {
+		match: NEW.match,
+		merchant: NEW.merchant,
+		cardPayment: false,
+		notes: "",
+	} as const;
+	const merchants = (source: ReturnType<typeof admin>): (string | undefined)[] =>
+		source.aliasEntries().map((e) => e.merchant);
+
+	it("the question counts what the alias would change, with a sample, and changes nothing", async () => {
+		const source = admin();
+		const before = merchants(source);
+		const preview = await source.previewAliasApply(FORM);
+		expect(preview).toMatchObject({
+			kind: "preview",
+			count: 3,
+			question: "Also apply to 3 earlier entries?",
+		});
+		if (preview.kind !== "preview") throw new Error("no preview");
+		expect(preview.sample).toHaveLength(3);
+		expect(aliasApplyPreviewResultSchema.safeParse(preview).success).toBe(true);
+		expect(merchants(source)).toEqual(before);
+		expect(await source.aliasesSnapshot()).toEqual(aliasesSnapshot("list"));
+	});
+
+	it("an alias that fits nothing asks nothing: count 0", async () => {
+		const preview = await admin().previewAliasApply({ ...FORM, match: "Hearse", merchant: "Hearse Rental" });
+		expect(preview).toMatchObject({ kind: "preview", count: 0 });
+	});
+
+	it("a bad form is refused with core's words and a row that is not there is gone, as on a save", async () => {
+		const source = admin();
+		expect(await source.previewAliasApply({ ...FORM, match: " " })).toMatchObject({
+			kind: "refused",
+			first: "match",
+		});
+		expect(await source.previewAliasApply({ ...FORM, id: "alias-404" })).toEqual({
+			kind: "gone",
+			message: ALIAS_GONE_WORDS,
+		});
+	});
+
+	it("Yes saves and applies in one step, and the same request id answers the same and applies once", async () => {
+		const source = admin();
+		const preview = await source.previewAliasApply(FORM);
+		if (preview.kind !== "preview") throw new Error("no preview");
+		const apply = { asOf: preview.asOf, count: preview.count };
+		const first = await source.saveAlias({ ...NEW, apply });
+		expect(first).toMatchObject({ kind: "saved", applied: { applied: 3, skipped: 0, rest: 0 } });
+		expect(aliasSaveResultSchema.safeParse(first).success).toBe(true);
+		expect(merchants(source).filter((m) => m === NEW.merchant)).toHaveLength(3);
+		const again = await source.saveAlias({ ...NEW, apply });
+		expect(again).toEqual(first);
+		expect(merchants(source).filter((m) => m === NEW.merchant)).toHaveLength(3);
+	});
+
+	it("saving without an apply leaves the earlier entries as they were", async () => {
+		const source = admin();
+		const before = merchants(source);
+		const saved = await source.saveAlias(NEW);
+		expect(saved).toEqual({ kind: "saved", id: "alias-new-1" });
+		expect(merchants(source)).toEqual(before);
+	});
+
+	it("an entry changed after the question is skipped and counted, and the rest are applied", async () => {
+		const source = admin();
+		const preview = await source.previewAliasApply(FORM);
+		if (preview.kind !== "preview") throw new Error("no preview");
+		source.changeAliasEntryMeanwhile("bank-0007");
+		const saved = await source.saveAlias({ ...NEW, apply: { asOf: preview.asOf, count: preview.count } });
+		expect(saved).toMatchObject({
+			kind: "saved",
+			applied: { applied: 2, skipped: 1, rest: 0, words: "2 applied, 1 changed meanwhile and was skipped." },
+		});
+		expect(source.aliasEntries().find((e) => e.id === "bank-0007")?.merchant).toBeUndefined();
+	});
+
+	it("a Member's question is a 403, and the error scenario is the server's words", async () => {
+		await expect(createMockDataSource({ as: "member" }).previewAliasApply(FORM)).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(
+			createMockDataSource({ as: "admin", scenario: "error" }).previewAliasApply(FORM),
+		).rejects.toThrow("Can't reach the server right now.");
 	});
 });

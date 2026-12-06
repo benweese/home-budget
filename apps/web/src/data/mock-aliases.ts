@@ -7,23 +7,48 @@
  * A Member's calls reject 403, like every admin-only call.
  */
 
-import { aliasFormCheck, type AliasRecord, type AliasesSnapshot } from "@home-budget/core";
+import {
+	ALIAS_APPLY_CAP,
+	aliasApplyPlan,
+	aliasApplyResultWords,
+	aliasFormCheck,
+	type AliasApplyEntry,
+	type AliasRecord,
+	type AliasesSnapshot,
+} from "@home-budget/core";
 import {
 	ALIAS_GONE_WORDS,
+	type AliasApplyPreviewBody,
+	type AliasApplyPreviewResult,
 	type AliasRemoveResult,
 	type AliasSaveBody,
 	type AliasSaveResult,
 } from "@home-budget/core/wire";
-import { aliasesSnapshot, type AliasesScenario } from "@home-budget/mocks";
+import {
+	ALIAS_APPLY_TODAY,
+	aliasApplyEntries,
+	aliasesSnapshot,
+	envelopes,
+	type AliasesScenario,
+} from "@home-budget/mocks";
 import { DataSourceError, type Role } from "./data-source.ts";
 
 export interface MockAliases {
 	aliasesSnapshot(): Promise<AliasesSnapshot>;
 	saveAlias(body: AliasSaveBody): Promise<AliasSaveResult>;
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
+	/** The question before a save: how many earlier entries the alias would change (nothing is written). */
+	previewAliasApply(body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult>;
 	/** The aliases that were removed (archived), oldest first, for tests to look at. */
 	archivedAliases(): readonly AliasRecord[];
+	/** The earlier entries as they are now (an apply changes them), for tests to look at. */
+	aliasEntries(): readonly AliasApplyEntry[];
+	/** For tests: someone changes this entry after the question was asked, so an apply skips it and says so. */
+	changeAliasEntryMeanwhile(id: string): void;
 }
+
+/** The moment the demo's question is asked at (the demo's own now). */
+const DEMO_ASKED_AT = "2026-12-03T15:00:00.000Z";
 
 const NOT_FOR_YOU = "Only the admin can use the Aliases page.";
 
@@ -36,6 +61,9 @@ export function createMockAliases(
 	const seed = aliasesSnapshot(start ?? "list");
 	let rows: readonly AliasRecord[] = seed.aliases;
 	const archived: AliasRecord[] = [];
+	let entries: readonly AliasApplyEntry[] = aliasApplyEntries();
+	/** Entries someone changed after the question: an apply leaves them alone. */
+	const changedMeanwhile = new Set<string>();
 	/** Answers by request id, kept only for a press that wrote (a refusal or a "gone" can be pressed again with the same id). */
 	const seenSaves = new Map<string, AliasSaveResult>();
 	const seenRemoves = new Map<string, AliasRemoveResult>();
@@ -43,6 +71,62 @@ export function createMockAliases(
 	const guard = (): Promise<never> | undefined =>
 		role === "admin" ? fail() : Promise.reject(new DataSourceError(NOT_FOR_YOU, { status: 403 }));
 	const read = (): AliasesSnapshot => ({ ...seed, aliases: rows });
+	const planFor = (
+		before: AliasRecord | undefined,
+		request: Omit<AliasRecord, "id">,
+		again: boolean,
+		cap: number,
+	) =>
+		aliasApplyPlan({
+			snapshot: read(),
+			...(before === undefined ? {} : { before }),
+			after: {
+				id: before?.id ?? "draft",
+				match: request.match,
+				merchant: request.merchant,
+				...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+				...(request.owner === undefined ? {} : { owner: request.owner }),
+				...(request.cardPayment === undefined ? {} : { cardPayment: request.cardPayment }),
+				notes: request.notes,
+			},
+			today: ALIAS_APPLY_TODAY,
+			envelopes,
+			entries,
+			again,
+			cap,
+		});
+	/** Applies the plan for the saved row to the entries, skipping any that changed meanwhile. */
+	const applyTo = (before: AliasRecord | undefined, row: AliasRecord, expected: number) => {
+		const plan = planFor(before, row, true, Number.MAX_SAFE_INTEGER);
+		const fresh = plan.changes.filter((c) => !changedMeanwhile.has(c.entryId));
+		const chosen = fresh.slice(0, expected);
+		const byId = new Map(chosen.map((c) => [c.entryId, c]));
+		entries = entries.map((entry) => {
+			const change = byId.get(entry.id);
+			if (change === undefined) return entry;
+			return {
+				...entry,
+				...(change.merchant === undefined ? {} : { merchant: change.merchant }),
+				...(change.owner === undefined ? {} : { owner: change.owner }),
+				...(change.envelopeId === undefined
+					? {}
+					: {
+							parts:
+								change.envelopeId === null
+									? []
+									: [{ envelopeId: change.envelopeId, cents: -entry.amountCents }],
+						}),
+			};
+		});
+		const skipped = Math.max(0, expected - chosen.length);
+		const rest = fresh.length - chosen.length;
+		return {
+			applied: chosen.length,
+			skipped,
+			rest,
+			words: aliasApplyResultWords(chosen.length, skipped, rest),
+		};
+	};
 
 	return {
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
@@ -79,10 +163,56 @@ export function createMockAliases(
 				cardPayment,
 				notes: text.notes,
 			};
+			const before = rows.find((r) => r.id === given);
+			// "Yes": the entries the question named, minus any that changed since, in the same step as the save.
+			const applied = request.apply === undefined ? undefined : applyTo(before, row, request.apply.count);
 			rows = given === undefined ? [...rows, row] : rows.map((r) => (r.id === given ? row : r));
-			const result: AliasSaveResult = { kind: "saved", id };
+			const result: AliasSaveResult = {
+				kind: "saved",
+				id,
+				...(applied === undefined ? {} : { applied }),
+			};
 			seenSaves.set(requestId, result);
 			return Promise.resolve(result);
+		},
+		previewAliasApply: (body) => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			if (body.id !== undefined && !rows.some((r) => r.id === body.id)) {
+				return Promise.resolve({ kind: "gone", message: ALIAS_GONE_WORDS });
+			}
+			const checked = aliasFormCheck(read(), {
+				...(body.id === undefined ? {} : { id: body.id }),
+				match: body.match,
+				merchant: body.merchant,
+				envelopeId: body.envelopeId ?? "",
+				owner: body.owner ?? "",
+				cardPayment: body.cardPayment,
+				notes: body.notes,
+			});
+			if (!checked.ok) {
+				return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+			}
+			const before = rows.find((r) => r.id === body.id);
+			const plan = planFor(
+				before,
+				{ ...checked.request, notes: checked.request.notes },
+				body.again === true,
+				ALIAS_APPLY_CAP,
+			);
+			changedMeanwhile.clear();
+			return Promise.resolve({
+				kind: "preview",
+				asOf: DEMO_ASKED_AT,
+				count: plan.count,
+				total: plan.total,
+				rest: plan.rest,
+				question: plan.question,
+				sample: plan.sample,
+				sampleMore: plan.sampleMore,
+				heldWords: plan.heldWords,
+				capWords: plan.capWords,
+			});
 		},
 		removeAlias: (id, requestId) => {
 			const blocked = guard();
@@ -98,5 +228,9 @@ export function createMockAliases(
 			return Promise.resolve(result);
 		},
 		archivedAliases: () => archived,
+		aliasEntries: () => entries,
+		changeAliasEntryMeanwhile: (id) => {
+			changedMeanwhile.add(id);
+		},
 	};
 }

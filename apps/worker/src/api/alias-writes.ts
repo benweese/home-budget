@@ -9,10 +9,11 @@
  * has this request id yet, and the row's UPDATE goes through only when this request's line was written.
  */
 
-import type { AliasRecord } from "@home-budget/core";
+import { aliasApplyResultWords, type AliasRecord } from "@home-budget/core";
+import type { AliasApplied } from "@home-budget/core/wire";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { z } from "zod";
+import { z } from "zod";
 import type { Db } from "../db/index.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
@@ -21,6 +22,12 @@ import { auditWhen } from "./item-writes.ts";
 
 /** The id a new alias gets from the request that made it (its own prefix, so it never meets a seeded id). */
 export const aliasIdFor = (requestId: string): string => `alias-req-${requestId}`;
+
+/** What the alias's audit line keeps about an apply, so a repeat of the answer can be worked out from the log. */
+const applyNoteSchema = z.object({ apply: z.object({ expected: z.number(), rest: z.number() }) });
+
+const applyNote = (apply: AliasApplyWrite | undefined): { apply?: { expected: number; rest: number } } =>
+	apply === undefined ? {} : { apply: { expected: apply.expected, rest: apply.rest } };
 
 /** The row's fields as stored: no field is ever `undefined`, a missing choice is `null`. */
 export interface AliasFields {
@@ -102,16 +109,166 @@ interface Common {
 	readonly answer: unknown;
 }
 
-export interface NewAliasWrite extends Common {
+/** One earlier entry the alias is applied to: what it was read as (the guard) and what it becomes. */
+export interface EntryApply {
+	readonly entryId: string;
+	/** The entry's `updated_at` as read: the write goes through only while it is still this. */
+	readonly updatedAt: string;
+	readonly amountCents: number;
+	readonly before: {
+		readonly merchant: string | null;
+		readonly owner: string;
+		/** The one envelope part it had, if any. */
+		readonly envelopeId: string | null;
+	};
+	readonly merchant?: string;
+	readonly owner?: string;
+	/** The envelope to put it in (`null` = none). Left out = leave the envelope alone. */
+	readonly envelopeId?: string | null;
+}
+
+/** "Also apply to earlier entries" (MR-123): the entries to change in the same write, and what the answer will say about them. */
+export interface AliasApplyWrite {
+	/** How many the admin said yes to: what a repeat of the answer measures the entries applied against. */
+	readonly expected: number;
+	/** How many more are waiting after this (the cap held them back). */
+	readonly rest: number;
+	readonly entries: readonly EntryApply[];
+}
+
+interface Applies {
+	readonly apply?: AliasApplyWrite;
+}
+
+export interface NewAliasWrite extends Common, Applies {
 	readonly fields: AliasFields;
+}
+
+/** Inside the alias's own batch: this request's alias line was written at this moment (so its entries may follow). */
+const entryTouched = (entryId: string, at: string) =>
+	sql`EXISTS (SELECT 1 FROM entries WHERE id = ${entryId} AND updated_at = ${at})`;
+
+/**
+ * The statements that apply the alias to its earlier entries, after the alias's own two. Each entry: its UPDATE (merchant, owner,
+ * the change moment), guarded on the `updated_at` it was read at, on not being archived or locked, and on this request's alias
+ * line having been written; then its envelope part and its audit line, only while that UPDATE landed. An entry that changed
+ * meanwhile is skipped whole, leaving nothing behind; the whole batch is atomic.
+ */
+function applyStatements(
+	db: Db,
+	aliasId: string,
+	write: Common,
+	apply: AliasApplyWrite,
+): BatchItem<"sqlite">[] {
+	const { requestId, viewer, clock } = write;
+	const at = clock.now.toISOString();
+	const out: BatchItem<"sqlite">[] = [];
+	for (const e of apply.entries) {
+		const landed = entryTouched(e.entryId, at);
+		out.push(
+			db
+				.update(t.entries)
+				.set({
+					...(e.merchant === undefined ? {} : { merchant: e.merchant }),
+					...(e.owner === undefined ? {} : { owner: e.owner }),
+					updatedAt: at,
+				})
+				.where(
+					and(
+						eq(t.entries.id, e.entryId),
+						isNull(t.entries.archivedAt),
+						eq(t.entries.updatedAt, e.updatedAt),
+						sql`NOT (${t.entries.status} = 'posted' AND ${t.entries.confirmed} = 1)`,
+						lineWritten(aliasId, requestId, at),
+					),
+				),
+		);
+		if (e.envelopeId !== undefined) {
+			if (e.envelopeId === null) {
+				out.push(
+					db
+						.delete(t.entryParts)
+						.where(and(eq(t.entryParts.entryId, e.entryId), eq(t.entryParts.position, 0), landed)),
+				);
+			} else if (e.before.envelopeId === null) {
+				out.push(
+					db
+						.insert(t.entryParts)
+						.select(sql`SELECT ${e.entryId}, 0, ${e.envelopeId}, ${-e.amountCents} WHERE ${landed}`),
+				);
+			} else {
+				out.push(
+					db
+						.update(t.entryParts)
+						.set({ envelopeId: e.envelopeId })
+						.where(and(eq(t.entryParts.entryId, e.entryId), eq(t.entryParts.position, 0), landed)),
+				);
+			}
+		}
+		out.push(
+			db.insert(t.auditLog).select(
+				sql`SELECT NULL, ${at}, 'person', ${viewer.id}, 'update', 'entries', ${e.entryId},
+					${JSON.stringify(e.before)},
+					${JSON.stringify({
+						what: "Alias applied.",
+						viaAlias: aliasId,
+						requestId,
+						merchant: e.merchant ?? null,
+						owner: e.owner ?? null,
+						envelopeId: e.envelopeId,
+					})}, NULL WHERE ${landed}`,
+			),
+		);
+	}
+	return out;
+}
+
+/**
+ * What an apply did, from the audit log (so a repeat of the request says the same as the first answer): the entries whose
+ * lines carry this request id were changed, the others the admin said yes to were skipped.
+ */
+export async function appliedFor(
+	db: Db,
+	aliasId: string,
+	requestId: string,
+): Promise<AliasApplied | undefined> {
+	const line = await db
+		.select({ after: t.auditLog.after })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, "aliases"),
+				eq(t.auditLog.recordId, aliasId),
+				sql`json_extract(${t.auditLog.after}, '$.requestId') = ${requestId}`,
+			),
+		)
+		.get();
+	// The line was written by `applyNote`; one without an apply (a plain save) says nothing was asked.
+	const noted = applyNoteSchema.safeParse(line?.after == null ? undefined : JSON.parse(line.after));
+	if (!noted.success) return undefined;
+	const { expected, rest } = noted.data.apply;
+	const done = await db
+		.select({ n: sql<number>`count(*)` })
+		.from(t.auditLog)
+		.where(
+			and(
+				eq(t.auditLog.tableName, "entries"),
+				sql`json_extract(${t.auditLog.after}, '$.viaAlias') = ${aliasId}`,
+				sql`json_extract(${t.auditLog.after}, '$.requestId') = ${requestId}`,
+			),
+		)
+		.get();
+	const applied = done?.n ?? 0;
+	const skipped = Math.max(0, expected - applied);
+	return { applied, skipped, rest, words: aliasApplyResultWords(applied, skipped, rest) };
 }
 
 /** Inserts a new alias and its audit line. Returns the new id. A second copy of the request throws (the id is taken). */
 export async function persistNewAlias(db: Db, write: NewAliasWrite): Promise<string> {
-	const { requestId, request, viewer, clock, fields, answer } = write;
+	const { requestId, request, viewer, clock, fields, answer, apply } = write;
 	const id = aliasIdFor(requestId);
 	const at = clock.now.toISOString();
-	await db.batch([
+	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		db.insert(t.aliases).values({ id, ...fields, createdAt: at }),
 		db.insert(t.auditLog).values({
 			at,
@@ -121,13 +278,15 @@ export async function persistNewAlias(db: Db, write: NewAliasWrite): Promise<str
 			tableName: "aliases",
 			recordId: id,
 			before: null,
-			after: JSON.stringify({ ...fields, requestId, request, answer }),
+			after: JSON.stringify({ ...fields, requestId, request, answer, ...applyNote(apply) }),
 		}),
-	]);
+		...(apply === undefined ? [] : applyStatements(db, id, write, apply)),
+	];
+	await db.batch(statements);
 	return id;
 }
 
-export interface ChangeAliasWrite extends Common {
+export interface ChangeAliasWrite extends Common, Applies {
 	readonly id: string;
 	readonly before: AliasFields;
 	readonly fields: AliasFields;
@@ -135,7 +294,7 @@ export interface ChangeAliasWrite extends Common {
 
 /** Changes an active alias, with its audit line. Returns false when the row isn't active any more (or the line was already written). */
 export async function persistAliasChange(db: Db, write: ChangeAliasWrite): Promise<boolean> {
-	const { id, requestId, request, viewer, clock, before, fields, answer } = write;
+	const { id, requestId, request, viewer, clock, before, fields, answer, apply } = write;
 	const at = clock.now.toISOString();
 	const statements: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
 		auditWhen(
@@ -147,7 +306,7 @@ export async function persistAliasChange(db: Db, write: ChangeAliasWrite): Promi
 				table: "aliases",
 				recordId: id,
 				before,
-				after: { ...fields, requestId, request, answer },
+				after: { ...fields, requestId, request, answer, ...applyNote(apply) },
 			},
 			sql`${activeRow(id)} AND ${requestUnseen(requestId)}`,
 		),
@@ -156,6 +315,7 @@ export async function persistAliasChange(db: Db, write: ChangeAliasWrite): Promi
 			.set(fields)
 			.where(and(eq(t.aliases.id, id), isNull(t.aliases.archivedAt), lineWritten(id, requestId, at)))
 			.returning({ id: t.aliases.id }),
+		...(apply === undefined ? [] : applyStatements(db, id, write, apply)),
 	];
 	const results: unknown[] = await db.batch(statements);
 	const changed = results.at(1);
