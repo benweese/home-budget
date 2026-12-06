@@ -51,6 +51,7 @@ export default defineConfig({
 					{ text: "The Aliases page", link: "/aliases-page" },
 					{ text: "The Settings editor", link: "/settings-page" },
 					{ text: "The Envelopes page", link: "/envelopes-page" },
+					{ text: "The Money movements page", link: "/money-movements-page" },
 					{ text: "Deploying", link: "/deploy" },
 					{ text: "Operations runbook", link: "/ops-runbook" },
 				],

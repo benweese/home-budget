@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { RECONCILE_ACTIONS, parseIsoDate } from "@home-budget/core";
-import { aliasesSnapshot, demoNow, envelopesSnapshot, settingsSnapshot } from "@home-budget/mocks";
+import {
+	aliasesSnapshot,
+	demoNow,
+	envelopesSnapshot,
+	movementsSnapshot,
+	settingsSnapshot,
+} from "@home-budget/mocks";
 import { createMockDataSource } from "../src/data/mock-data-source.ts";
 import { createApiDataSource } from "../src/data/api-data-source.ts";
 import { DataSourceError } from "../src/data/data-source.ts";
@@ -1193,6 +1199,148 @@ describe("the Settings editor", () => {
 			throw new TypeError("Failed to fetch");
 		}).open();
 		for (const call of [() => down.settingsSnapshot(), () => down.saveSetting("cushion", body)]) {
+			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
+describe("the Money movements page", () => {
+	const admin = (answer: Parameters<typeof fakeServer>[0]) => fakeServer(answer, "admin");
+	const table = movementsSnapshot("list");
+	const body = { requestId: "press-movement-0001", match: "Weekly treat", moneyOut: "savings out" } as const;
+
+	it("reads GET /api/money-movements/snapshot and sends nothing with it", async () => {
+		const server = admin(() => json(table));
+		const read = await (await server.open()).movementsSnapshot();
+		expect(read).toEqual(table);
+		expect(server.calls).toEqual([{ method: "GET", path: "/api/money-movements/snapshot", body: undefined }]);
+	});
+
+	it("an answer that isn't a Money movements snapshot is refused in words, quoting nothing", async () => {
+		for (const odd of [{ movements: "none", secret: "do-not-quote" }, [], "text"]) {
+			const source = await admin(() => json(odd)).open();
+			const error: unknown = await source.movementsSnapshot().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(String(error)).toContain("wasn't what this page expects");
+			expect(String(error)).not.toContain("do-not-quote");
+		}
+	});
+
+	it("a save posts exactly the row's fields and the press's request id to /api/money-movements, and reads saved", async () => {
+		const server = admin(() => json({ kind: "saved", id: "movement-9" }));
+		const source = await server.open();
+		const result = await source.saveMovement({
+			...body,
+			id: "movement-9",
+			moneyIn: "savings in",
+			moneyOut: "allowance",
+			personId: "pugsley",
+		});
+		expect(result).toEqual({ kind: "saved", id: "movement-9" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/money-movements",
+				body: {
+					requestId: "press-movement-0001",
+					id: "movement-9",
+					match: "Weekly treat",
+					moneyIn: "savings in",
+					moneyOut: "allowance",
+					personId: "pugsley",
+				},
+			},
+		]);
+	});
+
+	it("a new row sends no id, kind or person it doesn't have, and nothing stray rides along", async () => {
+		const server = admin(() => json({ kind: "saved", id: "movement-10" }));
+		const source = await server.open();
+		const withStray = { ...body, stray: "x" };
+		await source.saveMovement(withStray);
+		expect(server.calls.at(0)?.body).toEqual({
+			requestId: "press-movement-0001",
+			match: "Weekly treat",
+			moneyOut: "savings out",
+		});
+	});
+
+	it("a refusal and a gone row are answers with the server's words, not errors", async () => {
+		const refused = {
+			kind: "refused",
+			errors: {
+				match: "Enter the words the bank or the note shows for this movement.",
+				person: "Pick the person this allowance is for.",
+			},
+			first: "match",
+		};
+		expect(await (await admin(() => json(refused)).open()).saveMovement(body)).toEqual(refused);
+		const gone = {
+			kind: "gone",
+			message: "That money movement is already gone. The list has been read again.",
+		};
+		expect(await (await admin(() => json(gone)).open()).saveMovement({ ...body, id: "movement-9" })).toEqual(
+			gone,
+		);
+		expect(
+			await (await admin(() => json(gone)).open()).removeMovement("movement-9", "press-movement-0002"),
+		).toEqual(gone);
+	});
+
+	it("an odd save answer (an unknown field name, an unknown kind) is refused in words", async () => {
+		for (const odd of [
+			{ kind: "refused", errors: { colour: "red" }, first: "match" },
+			{ kind: "refused", errors: {}, first: "colour" },
+			{ kind: "maybe" },
+		]) {
+			const source = await admin(() => json(odd)).open();
+			await expect(source.saveMovement(body)).rejects.toThrow("wasn't what this page expects");
+		}
+	});
+
+	it("a removal posts the request id to the row's own route, with the id URL-encoded, and reads removed", async () => {
+		const server = admin(() => json({ kind: "removed" }));
+		const source = await server.open();
+		expect(await source.removeMovement("movement/../me", "press-movement-0003")).toEqual({ kind: "removed" });
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/money-movements/movement%2F..%2Fme/remove",
+				body: { requestId: "press-movement-0003" },
+			},
+		]);
+	});
+
+	it("a Member's calls are the server's 403 in its own words, with status and code", async () => {
+		const forbidden = () =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Money movements page." } }, 403);
+		const source = await fakeServer(forbidden).open();
+		for (const call of [
+			() => source.movementsSnapshot(),
+			() => source.saveMovement(body),
+			() => source.removeMovement("movement-1", "press-movement-0004"),
+		]) {
+			await expect(call()).rejects.toMatchObject({
+				message: "Only an Admin can use the Money movements page.",
+				status: 403,
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("a reused request id (409) reads in its words; no connection is unreachable", async () => {
+		const reused = await admin(() =>
+			json({ error: { code: "request-id-reused", message: "That request id was already used." } }, 409),
+		).open();
+		await expect(reused.saveMovement(body)).rejects.toMatchObject({ status: 409, code: "request-id-reused" });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		for (const call of [
+			() => down.movementsSnapshot(),
+			() => down.saveMovement(body),
+			() => down.removeMovement("movement-1", "press-movement-0005"),
+		]) {
 			await expect(call()).rejects.toMatchObject({ message: "Can't reach the server right now." });
 		}
 	});

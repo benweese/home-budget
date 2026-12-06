@@ -4,7 +4,12 @@
  * caller says mock mode is on, so a production build ignores them.
  */
 
-import type { AliasesScenario, EnvelopesScenario, SettingsScenario } from "@home-budget/mocks";
+import type {
+	AliasesScenario,
+	EnvelopesScenario,
+	MovementsScenario,
+	SettingsScenario,
+} from "@home-budget/mocks";
 import type { Role } from "./data-source.ts";
 
 export const MOCK_SCENARIOS = [
@@ -51,6 +56,8 @@ export interface MockOptions {
 	readonly settings?: SettingsScenario;
 	/** Which envelopes the Envelopes page starts with (`?envelopes=list|empty`); none = the usual household. */
 	readonly envelopes?: EnvelopesScenario;
+	/** Which table the Money movements page starts with (`?movements=list|empty|problems`); none = the usual list. */
+	readonly movements?: MovementsScenario;
 }
 
 /** The states the mock Settings editor can start in (`?settings=...`). */
@@ -71,6 +78,13 @@ export const MOCK_ALIASES_STARTS = [
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
 
+/** The tables the mock Money movements page can start with (`?movements=...`). */
+export const MOCK_MOVEMENTS_STARTS = [
+	"list",
+	"empty",
+	"problems",
+] as const satisfies readonly MovementsScenario[];
+
 /** The states a mock SimpleFIN connection can start in. */
 export const MOCK_SIMPLEFIN_STARTS = ["connected", "nokey", "badkey", "unreadable"] as const;
 export type MockSimplefinStart = (typeof MOCK_SIMPLEFIN_STARTS)[number];
@@ -85,6 +99,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
+	const movements = MOCK_MOVEMENTS_STARTS.find((s) => s === params.get("movements"));
 	const raw = params.get("now");
 	const now = raw === null || raw === "" ? undefined : new Date(raw);
 	return {
@@ -96,5 +111,6 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(aliases === undefined ? {} : { aliases }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),
+		...(movements === undefined ? {} : { movements }),
 	};
 }

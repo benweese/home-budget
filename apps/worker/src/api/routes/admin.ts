@@ -10,6 +10,7 @@ import {
 	ALIAS_APPLY_CAP,
 	aliasFormCheck,
 	isLocked,
+	movementFormCheck,
 	parseIsoDate,
 	parseReconcileItemId,
 	planReconcileAction,
@@ -30,6 +31,12 @@ import {
 	aliasSaveBodySchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
+	MOVEMENT_GONE_WORDS,
+	movementRemoveBodySchema,
+	movementRemoveResultSchema,
+	movementSaveBodySchema,
+	movementSaveResultSchema,
+	movementsSnapshotSchema,
 	reconcileActionBodySchema,
 	reconcileActionResultSchema,
 	settingEditBodySchema,
@@ -43,6 +50,8 @@ import {
 	type AliasApplyPreviewResult,
 	type AliasRemoveResult,
 	type AliasSaveResult,
+	type MovementRemoveResult,
+	type MovementSaveResult,
 	type ReconcileActionResult,
 	type SettingSaveResult,
 	type SimplefinConnectResult,
@@ -64,6 +73,15 @@ import {
 	replayAlias,
 	type AliasApplyWrite,
 } from "../alias-writes.ts";
+import {
+	movementFieldsOf,
+	movementIdFor,
+	persistMovementChange,
+	persistMovementRemove,
+	persistNewMovement,
+	replayMovement,
+} from "../movement-writes.ts";
+import { loadMovementsSnapshot } from "../movements-data.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -760,6 +778,121 @@ export const adminRoutes = new Hono<AppEnv>()
 			})),
 		});
 	})
+
+	// The Money movements page's data (MR-122): the active rows with their ids, everyone an allowance may be for, the aliases (to
+	// warn about shared words), the bank words and the recent bank lines. Checked on the way out against the wire schema.
+	.get("/money-movements/snapshot", requireAdmin("movements"), validate("query", emptyQuery), async (c) => {
+		const snapshot = await loadMovementsSnapshot(c.get("db"), c.get("clock"), c.get("viewer"));
+		return c.json(movementsSnapshotSchema.parse(snapshot));
+	})
+
+	// Save a row (no `id` = a new one). Admin only (checked before the body is read). The form is checked again by core on the
+	// Worker's own rows: a refusal is a 200 answer with core's words and writes nothing; a row that isn't there is `gone`. A
+	// repeat of the request id gets the first answer and writes once; the same id with other changes is a 409.
+	.post(
+		"/money-movements",
+		requireAdmin("movements"),
+		smallBody,
+		validate("json", movementSaveBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			// What was asked, in a fixed field order: a repeat must match it exactly.
+			const request = JSON.stringify([
+				body.id ?? null,
+				body.match,
+				body.moneyIn ?? null,
+				body.moneyOut ?? null,
+				body.personId ?? null,
+			]);
+			const first = await replayMovement(db, body.requestId, viewer, request, movementSaveResultSchema);
+			if (first !== undefined) return c.json(first);
+
+			const snapshot = await loadMovementsSnapshot(db, clock, viewer);
+			const current = body.id === undefined ? undefined : snapshot.movements.find((m) => m.id === body.id);
+			const gone: MovementSaveResult = { kind: "gone", message: MOVEMENT_GONE_WORDS };
+			if (body.id !== undefined && current === undefined) return c.json(gone);
+			const checked = movementFormCheck(snapshot, {
+				...(body.id === undefined ? {} : { id: body.id }),
+				match: body.match,
+				moneyIn: body.moneyIn ?? "",
+				moneyOut: body.moneyOut ?? "",
+				personId: body.personId ?? "",
+			});
+			if (!checked.ok) {
+				const refused: MovementSaveResult = { kind: "refused", errors: checked.errors, first: checked.first };
+				return c.json(refused);
+			}
+			const fields = movementFieldsOf(checked.request);
+			const write = { requestId: body.requestId, request, viewer, clock };
+			const again = async () => {
+				const raced = await replayMovement(db, body.requestId, viewer, request, movementSaveResultSchema);
+				return raced === undefined ? undefined : c.json(raced);
+			};
+
+			if (current === undefined) {
+				try {
+					const id = await persistNewMovement(db, {
+						...write,
+						fields,
+						answer: { kind: "saved", id: movementIdFor(body.requestId) },
+					});
+					const saved: MovementSaveResult = { kind: "saved", id };
+					return c.json(saved);
+				} catch (error) {
+					// Two copies of one press: the second insert is refused, and the first one's answer is the answer.
+					const raced = await again();
+					if (raced === undefined) throw error;
+					return raced;
+				}
+			}
+			const saved: MovementSaveResult = { kind: "saved", id: current.id };
+			const changed = await persistMovementChange(db, {
+				...write,
+				id: current.id,
+				before: movementFieldsOf(current),
+				fields,
+				answer: saved,
+			});
+			if (changed) return c.json(saved);
+			const raced = await again();
+			return raced ?? c.json(gone);
+		},
+	)
+
+	// Remove a row: it is archived (it leaves the list and stops matching), never deleted. Same request-id rules as a save.
+	.post(
+		"/money-movements/:id/remove",
+		requireAdmin("movements"),
+		smallBody,
+		validate("param", idParam),
+		validate("json", movementRemoveBodySchema),
+		async (c) => {
+			const { id } = c.req.valid("param");
+			const { requestId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayMovement(db, requestId, viewer, id, movementRemoveResultSchema);
+			if (first !== undefined) return c.json(first);
+			const removed: MovementRemoveResult = { kind: "removed" };
+			const done = await persistMovementRemove(db, {
+				id,
+				requestId,
+				request: id,
+				viewer,
+				clock,
+				answer: removed,
+			});
+			if (done) return c.json(removed);
+			const raced = await replayMovement(db, requestId, viewer, id, movementRemoveResultSchema);
+			// Not written: the row isn't active (never was, or already removed), unless a copy of this very press just wrote it.
+			const gone: MovementRemoveResult = { kind: "gone", message: MOVEMENT_GONE_WORDS };
+			return c.json(raced ?? gone);
+		},
+	)
 
 	// "Pull now": the same pull and reconcile as the schedule, on demand, in the mode Settings say. One at a time (see
 	// `pull/now.ts`); every outcome is a 200 with plain words, so the page can show it.
