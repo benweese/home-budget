@@ -7,6 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { SettingsPage } from "../../src/pages/settings/SettingsPage.tsx";
 import { SETTINGS_WORDS as W } from "../../src/pages/settings/settings-words.ts";
+import { PAGE_WORDS as P, VALUES_WORDS } from "../../src/pages/settings/values-words.ts";
 import { mount } from "./render.tsx";
 
 // The setup token is the base64 of a claim URL on a placeholder host; built here, not written out.
@@ -19,9 +20,15 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<SettingsPage role="admin" source={source} />);
 	return { root, source };
 }
+/** The page has loaded. The sections are folds (the first open): the connection is in Bank, Disconnect in Risky changes, so open them all. */
 const ready = async (): Promise<void> => {
-	await expect.element(page.getByRole("heading", { level: 2, name: W.heading })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 2, name: VALUES_WORDS.heading })).toBeVisible();
+	for (const fold of document.querySelectorAll<HTMLDetailsElement>("details.sv-group")) fold.open = true;
+	await expect.element(page.getByRole("heading", { level: 3, name: P.connectionHeading })).toBeVisible();
 };
+/** The setup token's box (the page's "Find a setting" box is an input too). */
+const tokenInput = (root: HTMLElement): HTMLInputElement | null =>
+	root.querySelector<HTMLInputElement>(".set-conn input");
 
 const statusBox = (root: HTMLElement): HTMLElement => {
 	const found = root.querySelector<HTMLElement>(".set-notice-box");
@@ -86,7 +93,7 @@ test("not connected: says so in words, with a labelled token field, hint and a C
 	await expect.element(connectButton()).toBeVisible();
 	expect(root.querySelector("button[aria-disabled=true]")).toBeNull();
 	// The field is described by its hint, and the label is visible text tied to it.
-	const input = root.querySelector("input");
+	const input = tokenInput(root);
 	expect(input?.getAttribute("aria-describedby")).toBeTruthy();
 	expect(root.querySelector(`label[for="${input?.id ?? "x"}"]`)?.textContent).toBe(W.tokenLabel);
 	// A pasted token is code, not words: the phone must not spell-check, capitalise or auto-correct it.
@@ -94,8 +101,9 @@ test("not connected: says so in words, with a labelled token field, hint and a C
 	expect(input?.getAttribute("autocapitalize")).toBe("off");
 	expect(input?.getAttribute("autocorrect")).toBe("off");
 	expect(input?.getAttribute("autocomplete")).toBe("off");
-	// Nothing is said about disconnecting.
-	expect(root.textContent).not.toContain(W.disconnect);
+	// Nothing can be disconnected: no button for it, and the risky section says so.
+	expect(page.getByRole("button", { name: W.disconnect }).elements()).toHaveLength(0);
+	await expect.element(page.getByText(P.riskyNotConnected)).toBeVisible();
 	// The status box is in the page before it has words.
 	expect(statusBox(root).getAttribute("role")).toBe("status");
 	expect(statusBox(root).textContent).toBe("");
@@ -128,7 +136,7 @@ test("connected: the status says Connected, the notice is in the status box with
 	expect(root.querySelector(".set-status")?.textContent).toBe(`${W.statusLabel}: ${W.connected}`);
 	expect(document.activeElement).toBe(statusBox(root));
 	// The pasted token is nowhere on the page any more, and there is no field for it.
-	expect(root.querySelector("input")).toBeNull();
+	expect(tokenInput(root)).toBeNull();
 	expect(root.innerHTML).not.toContain(TOKEN);
 	await expect.element(page.getByText(W.connectedHelp)).toBeVisible();
 	await expect.element(page.getByRole("button", { name: W.disconnect })).toBeVisible();
@@ -139,7 +147,7 @@ test("a connection that was already there reads Connected from the start, and ne
 	const { root } = await open({ simplefin: "connected" });
 	await ready();
 	expect(root.querySelector(".set-status")?.textContent).toBe(`${W.statusLabel}: ${W.connected}`);
-	expect(root.querySelector("input")).toBeNull();
+	expect(tokenInput(root)).toBeNull();
 	expect(root.textContent).not.toMatch(/https?:|@|password/i);
 });
 
@@ -172,7 +180,7 @@ test("a token that was already used: says so and what to do in SimpleFIN Bridge"
 	await expect.element(page.getByText(/Disable that token in SimpleFIN Bridge/)).toBeVisible();
 	expect(statusBox(root).textContent).toContain("already used");
 	// A used token is not kept in the field.
-	expect(root.querySelector("input")?.value).toBe("");
+	expect(tokenInput(root)?.value).toBe("");
 });
 
 test("an empty paste is said on the field itself, with focus there, and nothing is sent", async () => {
@@ -183,8 +191,8 @@ test("an empty paste is said on the field itself, with focus there, and nothing 
 	await ready();
 	await connectButton().click();
 	await expect.element(page.getByText(/Paste the setup token first/)).toBeVisible();
-	expect(root.querySelector("input")?.getAttribute("aria-invalid")).toBe("true");
-	expect(document.activeElement).toBe(root.querySelector("input"));
+	expect(tokenInput(root)?.getAttribute("aria-invalid")).toBe("true");
+	expect(document.activeElement).toBe(tokenInput(root));
 	expect(send).not.toHaveBeenCalled();
 });
 
@@ -198,7 +206,7 @@ test("a call that fails says nothing changed, keeps the token and the form", asy
 	await connectButton().click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
 	expect(statusBox(root).textContent).toContain("Couldn't reach the server, so nothing changed.");
-	expect(root.querySelector("input")?.value).toBe(TOKEN);
+	expect(tokenInput(root)?.value).toBe(TOKEN);
 });
 
 test("no key: a notice says why, Connect is unavailable with its reason in view, and pressing it sends nothing", async () => {
@@ -366,7 +374,7 @@ test("keyboard: Tab reaches the field then Connect, Enter in the field sends it"
 	await page.viewport(390, 844);
 	const root = mount(<SettingsPage role="admin" source={source} />);
 	await ready();
-	root.querySelector("input")?.focus();
+	tokenInput(root)?.focus();
 	await userEvent.keyboard(TOKEN);
 	await userEvent.keyboard("{Enter}");
 	await expect.element(page.getByText(W.connectedNoticeTitle)).toBeVisible();

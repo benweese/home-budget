@@ -17,8 +17,13 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<ValuesEditor source={source} />);
 	return { root, source };
 }
-const ready = async (): Promise<void> => {
+/** The editor has loaded. The sections are folds (the first open): a test that needs a button inside one has them all opened. */
+const readyClosed = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: W.heading })).toBeVisible();
+};
+const ready = async (): Promise<void> => {
+	await readyClosed();
+	for (const fold of document.querySelectorAll<HTMLDetailsElement>("details.sv-group")) fold.open = true;
 };
 const statusBox = (root: HTMLElement): HTMLElement => {
 	const found = root.querySelector<HTMLElement>(".sv-notice-box");
@@ -26,7 +31,9 @@ const statusBox = (root: HTMLElement): HTMLElement => {
 	return found;
 };
 const changeButton = (name: string) => page.getByRole("button", { name: `Change ${name}`, exact: true });
-const valueField = (name: RegExp | string = /./) => page.getByRole("textbox", { name }).first();
+/** The open form's field (the page's "Find a setting" box is a textbox too, so a bare textbox lookup would find it first). */
+const valueField = (name: RegExp | string = /./) =>
+	page.getByRole("form").getByRole("textbox", { name }).first();
 const saveButton = () => page.getByRole("button", { name: /^Save change|^Saving the change/ });
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 const rowOf = (root: HTMLElement, label: string): HTMLElement => {
@@ -103,11 +110,20 @@ test("a Member sees 'This page is for the admin' and the editor never asks for i
 // ---------------------------------------------------------------------------------------------------------------
 // The list
 
-test("ready: the featured settings come first, each with its value in force, its help and its history", async () => {
+test("ready: the sections come in order, each setting with its value in force, its help and its history", async () => {
 	const { root } = await open();
 	await ready();
-	const featured = [...root.querySelectorAll<HTMLElement>(".sv-section")].at(0);
-	const titles = [...(featured?.querySelectorAll("h3.sv-row-title") ?? [])].map((h) => h.textContent);
+	const folds = [...root.querySelectorAll("details.sv-group")];
+	expect(folds.map((fold) => fold.querySelector("summary")?.textContent?.replace(/ \(\d+\)$/, ""))).toEqual([
+		"Money",
+		"Bank",
+		"Jobs",
+		"People",
+		"Words the app looks for",
+		"Household",
+		"Risky changes",
+	]);
+	const titles = [...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent);
 	expect(titles).toContain("Cushion");
 	expect(titles).toContain("Reconcile mode");
 	expect(titles).toContain("Admin's phone number");
@@ -140,7 +156,7 @@ test("changes waiting for a day show under 'Starting later' with their day", asy
 	await ready();
 	const cushion = rowOf(root, "Cushion");
 	expect(cushion.textContent).toContain(W.laterTerm);
-	expect(cushion.querySelector(".sv-facts")?.textContent).toMatch(/From .*2026/);
+	expect(cushion.querySelector(".sv-facts")?.textContent).toMatch(/Starts .*2026/);
 });
 
 test("a household with only the required settings says which others have no value yet, or shows them as not set", async () => {
@@ -150,12 +166,12 @@ test("a household with only the required settings says which others have no valu
 	expect(root.querySelectorAll(".sv-row").length).toBeGreaterThan(10);
 });
 
-test("the groups are native folds, closed until opened", async () => {
+test("the sections are native folds: the first is open, the others closed until opened", async () => {
 	const { root } = await open();
-	await ready();
+	await readyClosed();
 	const groups = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")];
-	expect(groups.length).toBeGreaterThan(0);
-	expect(groups.every((g) => !g.open)).toBe(true);
+	expect(groups.length).toBe(7);
+	expect(groups.map((g) => g.open)).toEqual([true, false, false, false, false, false, false]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -186,7 +202,7 @@ test("an amount that isn't one says so under the field and puts focus there; not
 	await changeButton("cushion").click();
 	await valueField().fill("abc");
 	await saveButton().click();
-	expect(root.querySelector(".hb-error, [role=alert], .field-error")?.textContent).toBeTruthy();
+	expect(root.querySelector("form .hb-error, form [role=alert], form .field-error")?.textContent).toBeTruthy();
 	await expect.element(valueField()).toHaveFocus();
 	expect(sent).toEqual([]);
 });
@@ -725,7 +741,7 @@ test("'No, keep it' puts the question away and focus back on Remove", async () =
 	expect(document.activeElement?.getAttribute("aria-label")).toBe(
 		"Remove cushion change on Sun, Dec 20, 2026",
 	);
-	expect(rowOf(root, "Cushion").textContent).toContain("From");
+	expect(rowOf(root, "Cushion").textContent).toContain("Starts");
 });
 
 test("'Yes, remove it' removes the change, says so and where it is kept, and focus is on the status", async () => {

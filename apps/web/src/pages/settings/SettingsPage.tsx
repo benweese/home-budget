@@ -326,8 +326,13 @@ function AdminSettings({ source }: { source: DataSource }) {
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
-	// What the connection says after a press (Disconnect is in another section) is in the Bank section: keep it open.
-	const bankNews = ctrl.notice.value !== undefined;
+	// Bank holds what the connection says: after a press (Disconnect is in another section), when it can't be read, and when the
+	// key or the saved connection has a problem. A fold never hides those.
+	const connection = ctrl.load.value;
+	const bankNews =
+		ctrl.notice.value !== undefined ||
+		connection.kind === "error" ||
+		(connection.kind === "ready" && (connection.status.key !== "ready" || connection.status.unreadable));
 	return (
 		<div class="set">
 			<h1 class="page-title">{W.title}</h1>
