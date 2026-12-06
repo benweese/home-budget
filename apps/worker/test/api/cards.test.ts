@@ -405,6 +405,24 @@ describe("the writes keep one card's days from overlapping (two admin tabs savin
 		).toBe("card-req-touch-5");
 	});
 
+	test("ending on the day another row starts shares that day: overlap", async () => {
+		const last4 = fresh();
+		await otherTab("tab-d", last4, "2026-06-15", null);
+		const before = await counts();
+		const fields = (to: string) => ({
+			last4,
+			owner: "gomez",
+			from: parseIsoDate("2026-05-01"),
+			to: parseIsoDate(to),
+			notes: "",
+		});
+		expect(await persistNewCard(db, { ...common("share-1"), fields: fields("2026-06-15") })).toBeUndefined();
+		expect(await persistNewCard(db, { ...common("share-2"), fields: fields("2026-06-14") })).toBe(
+			"card-req-share-2",
+		);
+		expect(await counts()).toEqual({ cards: before.cards + 1, audit: before.audit + 1 });
+	});
+
 	test("a copy of the same press writes once and answers undefined the second time, with one audit line", async () => {
 		const last4 = fresh();
 		const write = { ...common("same-press-1"), fields: { last4, owner: "gomez", notes: "" } };
