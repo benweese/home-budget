@@ -33,8 +33,7 @@ export const GALLERY_PARTS = {
 	aliases: { title: "Aliases", sections: ["g-aliases"] },
 	cards: { title: "Cards", sections: ["g-cards"] },
 	recurring: { title: "Recurring items", sections: ["g-recurring"] },
-	envelopes: { title: "Envelopes", sections: ["g-envelopes-page"] },
-	charges: { title: "Envelope charges", sections: ["g-envelope-charges"] },
+	envelopes: { title: "Envelopes", sections: ["g-envelopes-page", "g-envelope-charges"] },
 	movements: { title: "Money movements", sections: ["g-movements"] },
 } as const satisfies Record<string, { title: string; sections: readonly string[] }>;
 
