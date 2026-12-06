@@ -204,10 +204,12 @@
 }
 /* Dimmed = the numbers may be out of date: the muted colour (still ≥ 4.5:1), plus "As of …" in words. */
 .spend-envelope--dimmed .spend-envelope-name,
-.spend-envelope--dimmed .spend-envelope-big {
+.spend-envelope--dimmed .spend-envelope-big,
+.spend-envelope--dimmed .hb-money--in {
 	color: var(--hb-color-text-muted);
 }
-.spend-envelope--dimmed.spend-envelope--over .spend-over {
+.spend-envelope--dimmed.spend-envelope--over .spend-over,
+.spend-envelope--dimmed .hb-money--out {
 	color: var(--hb-color-bad);
 }
 .spend-more {
@@ -246,7 +248,8 @@
 	font-size: var(--hb-text-lg);
 }
 /* Stale numbers: the same muted colour as the dimmed cards (the "As of" words say why). */
-.spend-env-open--dimmed strong {
+.spend-env-open--dimmed strong,
+.spend-env-open--dimmed .hb-money--in {
 	color: var(--hb-color-text-muted);
 }
 .spend-more summary {

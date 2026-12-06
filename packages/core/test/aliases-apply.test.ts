@@ -116,7 +116,7 @@ describe("aliasApplyPlan", () => {
 				merchant: "Graveside Grocer",
 				envelopeId: "groceries",
 				owner: "household",
-				text: "Tue, Dec 1: GRAVESIDE GROCER #12, -$84.12. Merchant becomes Graveside Grocer. Owner becomes Household (was Gomez). Envelope becomes Groceries (was No envelope).",
+				text: "Tue, Dec 1: GRAVESIDE GROCER #12, −$84.12. Merchant becomes Graveside Grocer. Owner becomes Household (was Gomez). Envelope becomes Groceries (was No envelope).",
 			},
 		]);
 		expect(result.sample).toEqual([result.changes.at(0)?.text]);
@@ -384,7 +384,7 @@ describe("aliasApplyPlan", () => {
 
 	it("names an entry with no words", () => {
 		const result = plan([entry("e1", "#groceries Graveside")]);
-		expect(result.changes.at(0)?.text.startsWith("Tue, Dec 1: Graveside, -$84.12.")).toBe(true);
+		expect(result.changes.at(0)?.text.startsWith("Tue, Dec 1: Graveside, −$84.12.")).toBe(true);
 		// A note that is only tags has no words to match, so no alias fits it.
 		expect(plan([entry("e2", "#groceries")]).count).toBe(0);
 	});

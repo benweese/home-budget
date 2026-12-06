@@ -1,8 +1,7 @@
 # The Reconcile page
 
 The admin's page for what the bank pulls and reconcile found. It is **admin only** and **desktop width only** (`/reconcile`):
-it is in the admin's Menu from 56rem up, and a phone shows the "This screen is desktop only" card with links to
-the pages that fit a phone. Anyone else who opens it sees "This page is for the admin" and none of the data. On a phone the card is there from the first paint, while the app is still finding out who is using it (no "Loading…" line first). Until the role is known the card offers no links (they are the admin's), and if the role can't be read it says so and has its own "Try again" button. A Member who lands there sees that card for that moment and then "This page is for the admin". The page itself is only built from 56rem up, so a phone never builds it or reads its data.
+it is in the admin's Menu from 56rem up, and a phone shows the "This screen is desktop only" card (its words say what to do; the Menu goes to the pages that fit a phone). Anyone else who opens it sees "This page is for the admin" and none of the data. On a phone the card is there from the first paint, while the app is still finding out who is using it (no "Loading…" line first). If the role can't be read it says so and has its own "Try again" button. A Member who lands there sees that card for that moment and then "This page is for the admin". The page itself is only built from 56rem up, so a phone never builds it or reads its data.
 
 It reads one thing, the Reconcile snapshot (`GET /api/reconcile`), and core's `reconcilePage` turns it into words
 ([MR-106](./money-rules)). The page decides nothing.
@@ -41,7 +40,7 @@ since the page was read, the press writes nothing and the page says so in words.
 
 Nothing of the data. The Reconcile page is admin only. A member who opens the address sees "This page is for the admin",
 and the server refuses their request before it reads anything. On the dashboard their **Reconcile** button is switched off
-and says who can open it. Anyone on a phone sees "This screen is desktop only" with links to the pages that fit.
+and says who can open it. Anyone on a phone sees "This screen is desktop only".
 
 ### When there is nothing to do
 

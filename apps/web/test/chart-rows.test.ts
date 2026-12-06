@@ -21,7 +21,7 @@ describe("dayRows", () => {
 		const rows = dayRows(await chartFor());
 		const byDate = (d: string) => rows.find((r) => r.date === d)?.notes;
 		expect(byDate("2026-12-03")).toContain("Today");
-		expect(byDate("2026-12-04")).toEqual(expect.arrayContaining(["Mortgage payday +$3,100.00"]));
+		expect(byDate("2026-12-04")).toEqual(expect.arrayContaining(["Mortgage payday $3,100.00"]));
 		expect(byDate("2026-12-05")).toContain("Weekend");
 		expect(byDate("2026-12-25")).toContain("Bank holiday: Christmas Day");
 		expect(byDate("2026-12-09")).toEqual([]);
@@ -52,7 +52,7 @@ describe("dayRows", () => {
 			summary: "",
 		};
 		expect(dayRows(chart).map((r) => r.notes)).toEqual([
-			["Payday +$50.00 (2 checks)", "Under the cushion"],
+			["Payday $50.00 (2 checks)", "Under the cushion"],
 			["Payday", "Under the cushion"],
 			["Today", "Under the cushion"],
 		]);

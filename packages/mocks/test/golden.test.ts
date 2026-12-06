@@ -122,6 +122,10 @@ import {
 	addWidget,
 	isMovableWidget,
 	moveWidgetStep,
+	moneyDirection,
+	owedTitle,
+	partsText,
+	signedMoney,
 } from "@home-budget/core";
 import {
 	accounts,
@@ -690,7 +694,7 @@ describe("Pending lifecycle and reconcile", () => {
 describe("Money movement", () => {
 	const read = (text: string, cents: number) => matchLine(text, cents, aliases, movementRows, bankLineWords);
 
-	rule("MR-090", "+$150 'borrow mortgage' is a mortgage borrow; −$150 back is a payback; no envelope", () => {
+	rule("MR-090", "$150 'borrow mortgage' is a mortgage borrow; −$150 back is a payback; no envelope", () => {
 		expect(read("borrow mortgage", 15_000)).toMatchObject({ kind: "movement", movement: "mortgage borrow" });
 		expect(read("to mortgage", -15_000)).toMatchObject({ kind: "movement", movement: "mortgage payback" });
 		expect(read("borrow mortgage", -15_000).kind).toBe("merchant");
@@ -729,7 +733,7 @@ describe("Money movement", () => {
 
 	rule(
 		"MR-095",
-		"Dec 4 −$725 '…9903 Mortgage' is the set-aside; Dec 16 +$150 '…borrow mortgage' a borrow",
+		"Dec 4 −$725 '…9903 Mortgage' is the set-aside; Dec 16 $150 '…borrow mortgage' a borrow",
 		() => {
 			const on = (date: string) => {
 				const line = checkingTransferLines.find((l) => l.date === date);
@@ -756,7 +760,7 @@ describe("Money movement", () => {
 		expect(kind("to mortgage", -15_000)).toBe("payback");
 	});
 
-	rule("MR-097", "Dec 2 −$100 is confirmed by +$100 on Dec 3; Dec 9 +$200 is reported", () => {
+	rule("MR-097", "Dec 2 −$100 is confirmed by $100 on Dec 3; Dec 9 $200 is reported", () => {
 		const toSavings = checkingTransferLines.filter(
 			(l) => transfer(l.text, l.amountCents)?.account.role === "savings",
 		);
@@ -1057,11 +1061,11 @@ describe("recently added (MR-105)", () => {
 			expect(
 				rows.map((r) => [r.label, r.amountText, r.addedBy.name, r.addedText, r.canUndo, r.undoReason]),
 			).toEqual([
-				["socks", "$15.00", "Morticia", "today, 9:00 AM", true, undefined],
-				["tea", "$7.00", "Gomez", "yesterday, 2:00 PM", false, "not-yours"],
-				["lunch", "$12.50", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
-				["bus pass", "$30.00", "Morticia", "Sun, Nov 29, 10:00 AM", false, "changed"],
-				["Private", "$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
+				["socks", "−$15.00", "Morticia", "today, 9:00 AM", true, undefined],
+				["tea", "−$7.00", "Gomez", "yesterday, 2:00 PM", false, "not-yours"],
+				["lunch", "−$12.50", "Morticia", "Tue, Dec 1, 10:00 AM", false, "locked"],
+				["bus pass", "−$30.00", "Morticia", "Sun, Nov 29, 10:00 AM", false, "changed"],
+				["Private", "−$25.00", "Gomez", "Sat, Nov 28, 10:00 AM", false, "not-yours"],
 			]);
 			expect(rows.map((r) => r.envelope)).toEqual([
 				"Shopping",
@@ -1113,18 +1117,18 @@ describe("the Reconcile page (MR-106)", () => {
 			[
 				"Didn't post",
 				"Thing's manicure",
-				"$35.00",
+				"−$35.00",
 				"Waiting 6 business days.",
 				["Still coming", "Skip this one", "Ended"],
 			],
 			[
 				"Didn't post",
 				"Gomez's dividends",
-				"+$1,250.00",
+				"$1,250.00",
 				"Waiting 5 business days.",
 				["Still coming", "Skip this one", "Ended"],
 			],
-			["Drop this?", "Cobweb subscription box", "$18.00", "Gone for 9 days.", ["Drop this?"]],
+			["Drop this?", "Cobweb subscription box", "−$18.00", "Gone for 9 days.", ["Drop this?"]],
 		]);
 		// Only entries with a button count; the two with none are listed for reading, never counted.
 		expect(items.needs.count).toBe(3);
@@ -1134,13 +1138,15 @@ describe("the Reconcile page (MR-106)", () => {
 				g.items.map((i) => [i.kindLabel, i.label, i.amountText, i.ageText, i.actions.map((a) => a.label)]),
 			),
 		).toEqual([
-			["Not at bank", "Hardware store", "$27.60", "Dated 8 days ago.", []],
-			["Amount differs", "Electric company", "$142.18", "Dated 2 days ago.", []],
+			["Not at bank", "Hardware store", "−$27.60", "Dated 8 days ago.", []],
+			["Amount differs", "Electric company", "−$142.18", "Dated 2 days ago.", []],
 		]);
 		expect(items.info.count).toBe(2);
 		expect(items.info.groups.at(1)?.items.at(0)?.amounts).toEqual({
-			nowText: "$142.18",
-			wasText: "$140.00",
+			nowText: "−$142.18",
+			wasText: "−$140.00",
+			nowCents: -14_218,
+			wasCents: -14_000,
 		});
 		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "dry-run").history.rows).toHaveLength(2);
 		expect(reconcilePage(reconcileSnapshot("items"), demoNow, "failed").history.rows).toHaveLength(1);
@@ -1277,13 +1283,13 @@ describe("the Recurring items page (MR-124)", () => {
 			expect(page.problemText).toBe("");
 			expect(page.notes).toEqual([]);
 			expect(page.rows.map((r) => [r.name, r.amountText, r.scheduleText])).toEqual([
-				["Crypt insurance", "-$98.00", "On the last day of every month"],
-				["Electric (Fester's light bulbs)", "-$213.50", "On the 20th of every month"],
-				["Gomez's dividends", "+$3,100.00", "Every 2 weeks on Friday"],
-				["Mortgage set-aside", "-$725.00", "Every 2 weeks on Friday"],
-				["Morticia's gallery", "+$1,450.00", "On the 15th of every month"],
-				["Pugsley's allowance", "-$10.00", "Every Sunday"],
-				["Thing's manicure", "-$35.00", "Every 3 weeks on Saturday"],
+				["Crypt insurance", "−$98.00", "On the last day of every month"],
+				["Electric (Fester's light bulbs)", "−$213.50", "On the 20th of every month"],
+				["Gomez's dividends", "$3,100.00", "Every 2 weeks on Friday"],
+				["Mortgage set-aside", "−$725.00", "Every 2 weeks on Friday"],
+				["Morticia's gallery", "$1,450.00", "On the 15th of every month"],
+				["Pugsley's allowance", "−$10.00", "Every Sunday"],
+				["Thing's manicure", "−$35.00", "Every 3 weeks on Saturday"],
 			]);
 			// Rows that need fixing say so in words.
 			const bad = recurringPage(recurringSnapshot("problems"));
@@ -1557,13 +1563,13 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			expect(v.header.checking).toMatchObject({ text: "$1,089.90", tone: "ok", words: "Above the cushion" });
 			expect(ledgerBalance(50_000, 50_000)).toMatchObject({ tone: "ok", words: "At the cushion" });
 			expect(ledgerBalance(49_999, 50_000)).toMatchObject({ tone: "under", words: "Under the cushion" });
-			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "-$0.01" });
+			expect(ledgerBalance(-1, 50_000)).toMatchObject({ tone: "below", words: "Below zero", text: "−$0.01" });
 			// Sat Dec 5 and Sun Dec 6 are columns of their own until Monday comes; Monday ends where it always did.
 			const ahead = ledgerView(gomez, demoNow, d("2026-12-07"));
-			expect(column(ahead, "2026-12-05").totals).toMatchObject({ inText: "$0.00", outText: "$70.35" });
-			expect(column(ahead, "2026-12-06").totals).toMatchObject({ inText: "$0.00", outText: "$379.30" });
+			expect(column(ahead, "2026-12-05").totals).toMatchObject({ inText: "$0.00", outText: "−$70.35" });
+			expect(column(ahead, "2026-12-06").totals).toMatchObject({ inText: "$0.00", outText: "−$379.30" });
 			const monday = column(ahead, "2026-12-07");
-			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "$60.55" });
+			expect(monday.totals).toMatchObject({ inText: "$0.00", outText: "−$60.55" });
 			expect(monday.end?.text).toBe("$2,622.35");
 			expect(Object.keys(monday.totals)).toEqual(["inCents", "inText", "outCents", "outText"]);
 		},
@@ -1576,10 +1582,10 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			const nov30 = column(ledgerView(gomez, demoNow, d("2026-11-30")), "2026-11-30").entries;
 			const named = (name: string) => nov30.find((e) => e.name === name);
 			expect(named("Graveside Grocer")).toMatchObject({
-				amountText: "-$64.90",
+				amountText: "−$64.90",
 				lock: true,
 				markWords: "Locked.",
-				amountChanged: { text: "Amount changed to the bank's. Was -$62.00." },
+				amountChanged: { text: "Amount changed to the bank's. Was −$62.00." },
 			});
 			expect(named("Venmo")).toMatchObject({ lock: true, needsNote: true });
 			expect(named("Fester's Bulb Barn")).toMatchObject({
@@ -1601,7 +1607,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			);
 			expect(dividends).toMatchObject({
 				virtual: true,
-				amountText: "+$3,100.00",
+				amountText: "$3,100.00",
 				directionWords: "Money in",
 			});
 		},
@@ -1631,7 +1637,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			).toEqual([
 				"Sat Dec 12: $273.15 (under the cushion)",
 				"Sun Dec 13: $145.80 (under the cushion)",
-				"Mon Dec 14: -$335.05 (below zero)",
+				"Mon Dec 14: −$335.05 (below zero)",
 			]);
 			const none = ledgerView(emptyLedgerSnapshot(gomez), demoNow).danger;
 			expect(none).toMatchObject({
@@ -1662,7 +1668,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 		expect(v.envelopes.open).toEqual({ cents: 83_250, text: "Open $832.50" });
 		expect(v.envelopes.cards.map((c) => c.big)).toEqual(["$137.60 left", "$15.90 left", "$29.00 left"]);
 		const over = ledgerView(overLedgerSnapshot(gomez), demoNow);
-		expect(over.envelopes.cards.at(0)?.big).toBe("$12.40 over");
+		expect(over.envelopes.cards.at(0)?.big).toBe("−$12.40 left");
 		expect(over.envelopes.open).toEqual({ cents: 69_490, text: "Open $694.90" });
 	});
 
@@ -1675,7 +1681,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			name: "Private transaction",
 			withheld: true,
 			private: true,
-			amountText: "-$48.00",
+			amountText: "−$48.00",
 			statusWord: "Planned",
 			envelope: "Shopping",
 		});
@@ -1760,7 +1766,7 @@ describe("the Lynx Ledger (MR-107 to MR-119)", () => {
 			} as const;
 			const hand = ledgerEditCheck(gomez, request, demoNow);
 			expect(hand.ok && hand.plan.confirmation).toBe(
-				"Saved. Lurch Hardware, -$35.00, Posted. It locks once the bank confirms it.",
+				"Saved. Lurch Hardware, −$35.00, Posted. It locks once the bank confirms it.",
 			);
 			expect(hand.ok && hand.plan.write).toMatchObject({ amountCents: -3_500, confirmed: false });
 			// The bank's pending charge keeps the bank's amount and can be set back to Charged by hand.
@@ -2124,7 +2130,7 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		expect(reunion?.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
 			"Dates: Dec 1, 2026 to Jan 3, 2027",
 			"Total: $600.00",
-			"Spent: $145.50",
+			"Spent: −$145.50",
 			"Left: $454.50 left",
 			"Tag: #reunion",
 			"Made by: Gomez",
@@ -2177,7 +2183,7 @@ describe("the Envelopes page (MR-130 to MR-133)", () => {
 		});
 		expect(hidden?.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
 			"Total: $400.00",
-			"Spent: $129.00",
+			"Spent: −$129.00",
 			"Left: $271.00 left",
 		]);
 		expect(JSON.stringify(envelopesSnapshot("morticia"))).not.toMatch(/train/i);
@@ -2359,5 +2365,33 @@ describe("Fund envelopes and archiving (MR-135, MR-136)", () => {
 		if (science === undefined) throw new Error("no science fair envelope");
 		expect(reopenCheck(science, demoToday)).toEqual({ ok: true });
 		expect(reopenCheck(science, d("2026-12-08"))).toEqual({ ok: false, message: ARCHIVED_WORDS });
+	});
+});
+
+describe("showing money (MR-160)", () => {
+	rule("MR-160", "out has a minus and in has none, on every page, and zero has neither", () => {
+		// Recently added: the socks are out, with the minus; no plus anywhere.
+		const rows = recentlyAdded(recentSnapshot(partnerSnapshot("morticia")), demoNow).rows;
+		expect(rows.at(0)?.amountText).toBe("\u2212$15.00");
+		expect(rows.every((r) => !r.amountText.includes("+") && !r.amountText.includes("-"))).toBe(true);
+		// The formatter: out, in and zero, and the words a screen reader hears before a flow.
+		expect(signedMoney(-1_500)).toEqual({ text: "\u2212$15.00", direction: "out", words: "Money out" });
+		expect(signedMoney(310_000)).toEqual({ text: "$3,100.00", direction: "in", words: "Money in" });
+		expect(signedMoney(0)).toEqual({ text: "$0.00", direction: "zero", words: "" });
+		expect(moneyDirection(-0)).toBe("zero");
+		// The dashboard: a family loan owed to Uncle Fester is out, and a balance below zero is out.
+		const home = dashboardHome(dashboardSnapshot("gomez"), demoNow);
+		expect(home.owedToFamily).toMatchObject({
+			title: "Owed to Uncle Fester",
+			balanceCents: -1_300_000,
+			text: "Owed to Uncle Fester: \u2212$13,000.00",
+		});
+		expect(owedTitle(undefined)).toBe("Owed to family");
+		// A figure sent in parts reads, as text, the same as the page shows it.
+		expect(partsText([{ cents: -2_000 }, " over"])).toBe("\u2212$20.00 over");
+		// The Settings editor lists the optional lender key.
+		const page = settingsPage(settingsSnapshot());
+		const keys = page.featured.concat(...page.groups.map((g) => g.rows)).map((r) => r.key);
+		expect(keys).toContain("family_lender_name");
 	});
 });

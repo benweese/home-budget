@@ -178,7 +178,8 @@ describe("the next payday", () => {
 		};
 		const home = partnerHome(s, now);
 		expect(home.nextPayday).toEqual({ date: "2026-12-15", cents: 200_000 });
-		expect(home.paydayLine).toBe("Next payday: Tue, Dec 15 (+$2,000.00)");
+		expect(home.paydayLine).toBe("Next payday: Tue, Dec 15 ($2,000.00)");
+		expect(home.paydayParts).toEqual(["Next payday: Tue, Dec 15 (", { cents: 200_000 }, ")"]);
 		expect(partnerHome(base, now).nextPayday).toBeUndefined();
 	});
 });
@@ -244,7 +245,7 @@ describe("home cards", () => {
 		expect(cards.at(0)).toMatchObject({
 			status: "over",
 			overCents: 7_500,
-			big: "$75.00 over",
+			big: "−$75.00 left",
 			small: "of $225.00",
 			leftCents: 0,
 		});
@@ -876,7 +877,7 @@ describe("the move form's data", () => {
 		expect(options.find((o) => o.value === "shopping")).toEqual({
 			value: "shopping",
 			label: "Shopping",
-			leftText: "$10.00 over",
+			leftText: "−$10.00 left",
 			leftCents: 0,
 		});
 		expect(options.find((o) => o.value === "blank")).toEqual({

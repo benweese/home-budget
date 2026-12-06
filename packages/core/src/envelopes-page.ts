@@ -15,7 +15,7 @@
 import { compareDates, isIsoDate, type IsoDate } from "./dates.ts";
 import { fundSettlement } from "./fund.ts";
 import { isArchived, reopenableThrough } from "./envelopes.ts";
-import { formatMoney, parseAmountText } from "./format.ts";
+import { formatMoney, parseAmountText, partsText, type MoneyPart } from "./format.ts";
 
 /** Longest name, tag and total the page takes (the Worker enforces the same). */
 export const ENVELOPE_MAX_NAME = 60;
@@ -203,7 +203,22 @@ const plural = (n: number, one: string, many: string): string => `${String(n)} $
 export interface EnvelopeFact {
 	readonly term: string;
 	readonly text: string;
+	/** `text` in parts when it holds an amount, so the page draws the figure red or green (MR-160). */
+	readonly parts?: readonly MoneyPart[];
 }
+
+/** A fact made of parts: the text is the same words. */
+const factOf = (term: string, parts: readonly MoneyPart[]): EnvelopeFact => ({
+	term,
+	text: partsText(parts),
+	parts,
+});
+
+/** What an envelope has, as money in (a total, an amount put in); never a sign. */
+const hasFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents }]);
+
+/** What was spent or given back: money out, so the figure wears the minus. */
+const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents: -cents }]);
 
 export interface EnvelopeRowView {
 	readonly id: string;
@@ -271,10 +286,17 @@ export function reopenCheck(
 	return { ok: true };
 }
 
-function leftText(e: EnvelopeRecord): string {
-	if (e.leftCents === null) return "No amount set";
-	return e.leftCents < 0 ? `${formatMoney(-e.leftCents)} over` : `${formatMoney(e.leftCents)} left`;
+function leftFact(e: EnvelopeRecord): EnvelopeFact {
+	if (e.leftCents === null) return { term: "Left", text: "No amount set" };
+	// Always "left": a figure below zero wears the minus, and "−$12.50 over" would read as a double negative.
+	return factOf("Left", [{ cents: e.leftCents }, " left"]);
 }
+
+const totalFact = (term: string, e: EnvelopeRecord): EnvelopeFact =>
+	e.amountCents === null ? { term, text: "No amount set" } : hasFact(term, e.amountCents);
+
+/** Said in words beside a negative "left" figure, so nothing rests on the sign or the colour alone. */
+const OVER_WORDS = " It is over its amount.";
 
 function statusOf(e: EnvelopeRecord, today: IsoDate): string {
 	if (e.closedOn !== null) {
@@ -283,13 +305,15 @@ function statusOf(e: EnvelopeRecord, today: IsoDate): string {
 			? base
 			: `${base} It can be reopened through ${envelopeDay(reopenableThrough(e.closedOn))}; after that it is archived.`;
 	}
-	if (e.builtIn) return "Open every week.";
-	if (isUsedUp(e)) return "Used up. It closes by itself.";
-	if (e.start !== null && compareDates(e.start, today) > 0) return `Starts on ${envelopeDay(e.start)}.`;
+	const over = e.leftCents !== null && e.leftCents < 0 ? OVER_WORDS : "";
+	if (e.builtIn) return `Open every week.${over}`;
+	if (isUsedUp(e)) return `Used up. It closes by itself.${over}`;
+	if (e.start !== null && compareDates(e.start, today) > 0)
+		return `Starts on ${envelopeDay(e.start)}.${over}`;
 	if (e.end !== null && compareDates(e.end, today) < 0) {
-		return "Past its last day. Close it to free what is left.";
+		return `Past its last day. Close it to free what is left.${over}`;
 	}
-	return "Open.";
+	return `Open.${over}`;
 }
 
 /** One envelope as a row. */
@@ -301,11 +325,7 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 	if (e.closedOn !== null) chips.push("Closed");
 	const facts: EnvelopeFact[] = [];
 	if (e.hidden) {
-		facts.push(
-			{ term: "Total", text: e.amountCents === null ? "No amount set" : formatMoney(e.amountCents) },
-			{ term: "Spent", text: formatMoney(e.spentCents) },
-			{ term: "Left", text: leftText(e) },
-		);
+		facts.push(totalFact("Total", e), outFact("Spent", e.spentCents), leftFact(e));
 	} else {
 		if (e.start !== null && e.end !== null) {
 			facts.push({ term: "Dates", text: `${envelopeDay(e.start)} to ${envelopeDay(e.end)}` });
@@ -313,20 +333,17 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		if (e.fund !== null) {
 			// A fund: the tally in three parts. The total the givers were expected to give is only what was hoped for.
 			facts.push(
-				{ term: "Expected", text: formatMoney(e.fund.expectedCents) },
-				{ term: "Put in", text: formatMoney(e.fund.putInCents) },
-				{ term: "Spent", text: formatMoney(e.fund.spentCents) },
-				{ term: "Given back", text: formatMoney(e.fund.returnedCents) },
-				{ term: "Left", text: leftText(e) },
+				hasFact("Expected", e.fund.expectedCents),
+				hasFact("Put in", e.fund.putInCents),
+				outFact("Spent", e.fund.spentCents),
+				outFact("Given back", e.fund.returnedCents),
+				leftFact(e),
 			);
 		} else {
 			facts.push(
-				{
-					term: e.builtIn ? "This week's amount" : "Total",
-					text: e.amountCents === null ? "No amount set" : formatMoney(e.amountCents),
-				},
-				{ term: "Spent", text: formatMoney(e.spentCents) },
-				{ term: "Left", text: leftText(e) },
+				totalFact(e.builtIn ? "This week's amount" : "Total", e),
+				outFact("Spent", e.spentCents),
+				leftFact(e),
 			);
 		}
 		if (e.tag !== null) facts.push({ term: "Tag", text: `#${e.tag}` });

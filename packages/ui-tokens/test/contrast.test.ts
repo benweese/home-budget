@@ -88,3 +88,16 @@ describe("the Lynx Ledger's Danger zone button", () => {
 		}
 	});
 });
+
+describe("money (MR-160): red for out, green for in, on every surface an amount sits on", () => {
+	const surfaces = ["bg", "surfaceRaised", "surfaceInner"] as const;
+	for (const fg of ["bad", "good"] as const) {
+		for (const bg of surfaces) {
+			test(`${fg} text on ${bg} is 4.5:1 or better, in the default and the Increase Contrast palettes`, () => {
+				expect(pairs.some((p) => p.fg === fg && p.bg === bg && p.min >= MIN_TEXT)).toBe(true);
+				expect(contrastRatio(color[fg], color[bg])).toBeGreaterThanOrEqual(MIN_TEXT);
+				expect(contrastRatio(colorMoreContrast[fg], colorMoreContrast[bg])).toBeGreaterThanOrEqual(MIN_TEXT);
+			});
+		}
+	}
+});

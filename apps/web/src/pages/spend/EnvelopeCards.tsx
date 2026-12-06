@@ -1,6 +1,7 @@
 import type { EnvelopeCard } from "@home-budget/core";
 import { useId, useState } from "preact/hooks";
 import { Icon } from "../../components/Icon.tsx";
+import { Money, MoneyParts } from "../../components/Money.tsx";
 import { ENVELOPES_WIDE, useMatchMedia } from "../../use-match-media.ts";
 
 /** One envelope as a sentence in reading order: "Groceries, $127.60 left of $245.00". */
@@ -17,7 +18,8 @@ function Card({ card, asOf }: { card: EnvelopeCard; asOf: string | undefined }) 
 				{card.private && card.name !== "Private" && <span class="spend-tag">Private</span>}
 				<span class={`spend-envelope-big hb-amount${over ? " spend-over" : ""}`}>
 					{over && <Icon name="alert" />}
-					{card.big}
+					{over && <span class="visually-hidden">Over budget, </span>}
+					<MoneyParts parts={card.bigParts} />
 				</span>{" "}
 				<span class={`spend-envelope-small${unset ? "" : " hb-amount"}`}>{card.small}</span>
 				{asOf !== undefined && <span class="spend-envelope-asof">{asOf}</span>}
@@ -31,8 +33,8 @@ export interface EnvelopeCardsHome {
 	readonly envelopes: {
 		readonly cards: readonly EnvelopeCard[];
 		readonly more: readonly EnvelopeCard[];
-		/** What the forecast still holds back for these cards, as money ("$258.50"): core's Open total. */
-		readonly openText: string;
+		/** What the forecast still holds back for these cards, in cents: core's Open total (the page draws it as money). */
+		readonly openCents: number;
 	};
 	readonly admin: { readonly name: string };
 	readonly freshness: { readonly asOfText?: string };
@@ -52,7 +54,7 @@ export interface EnvelopeCardsViewProps {
  * The weekly envelopes, then the open custom ones behind a native "More envelopes" control, under their own heading.
  *
  * **Phone only (`narrow`):** the heading holds one native toggle button (`aria-expanded`, a written label, 44px).
- * Collapsed, the cards are `hidden` and the Open total (core's `openText`: what the forecast still holds back) shows as
+ * Collapsed, the cards are `hidden` and the Open total (core's `openCents`: what the forecast still holds back) shows as
  * text under the heading (read once, after the heading: the button is not described by it). When the numbers may be out of date it is dimmed like the cards. **From 60rem there is no toggle:** a plain heading and the
  * cards, always. Only one of the two headings is ever rendered (a screen reader hears one), and nothing animates.
  * Whether it is open is this mount's own state (`startOpen`), not saved. A household with no envelopes has nothing to
@@ -61,7 +63,7 @@ export interface EnvelopeCardsViewProps {
 export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: EnvelopeCardsViewProps) {
 	const [open, setOpen] = useState(startOpen);
 	const bodyId = useId();
-	const { cards, more, openText } = home.envelopes;
+	const { cards, more, openCents } = home.envelopes;
 	const asOf = home.freshness.asOfText;
 	const none = cards.length === 0 && more.length === 0;
 	const toggles = narrow && !none;
@@ -89,7 +91,10 @@ export function EnvelopeCardsView({ home, titleId, startOpen = false, narrow }: 
 			{asOf !== undefined && <p class="spend-asof">{asOf}</p>}
 			{collapsed && (
 				<p class={`spend-env-open${asOf !== undefined ? " spend-env-open--dimmed" : ""}`}>
-					Open <strong class="hb-amount">{openText}</strong>
+					Open{" "}
+					<strong>
+						<Money cents={openCents} />
+					</strong>
 					<span class="visually-hidden"> held back for this week's envelopes</span>
 				</p>
 			)}

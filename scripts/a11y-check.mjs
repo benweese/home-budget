@@ -112,8 +112,11 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 
 	async function report(where, page, skipRules = []) {
 		checks++;
+		// Only violations are read, so axe keeps one example node for the rest: a very large page (/gallery) otherwise returns
+		// a result too big for the browser to hand back ("Object is too large to be returned by value").
 		const axe = new AxeBuilder({ page })
 			.withTags(site.bestPractice ? [...TAGS, "best-practice"] : TAGS)
+			.options({ resultTypes: ["violations"] })
 			.disableRules(skipRules);
 		// A page with no frames is scanned in one go (legacy mode). The frame-by-frame scan loses its page
 		// ("Execution context was destroyed") on a very large DOM such as /gallery, with no navigation at all.

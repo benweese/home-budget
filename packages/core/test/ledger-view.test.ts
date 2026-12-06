@@ -49,6 +49,7 @@ describe("the header", () => {
 			date: "2026-12-03",
 			cents: 100_000,
 			text: "Lowest day ahead: $1,000.00 on Thu Dec 3",
+			parts: ["Lowest day ahead: ", { cents: 100_000 }, " on Thu Dec 3"],
 		});
 		expect(v.header.updatedText).toBe("Updated today, 5:00 AM");
 		expect(v.header.paydayLine).toBe("Next payday: not set up yet");
@@ -94,7 +95,7 @@ describe("a balance's tone", () => {
 		expect(ledgerBalance(-1, 50_000)).toMatchObject({
 			tone: "below",
 			words: "Below zero",
-			text: "-$0.01",
+			text: "−$0.01",
 			icon: "alert",
 		});
 	});
@@ -307,7 +308,7 @@ describe("balances and totals", () => {
 			],
 		});
 		const c = col(ledgerView(s, now), "2026-12-04");
-		expect(c.totals).toEqual({ inCents: 5_000, inText: "$50.00", outCents: 2_000, outText: "$20.00" });
+		expect(c.totals).toEqual({ inCents: 5_000, inText: "$50.00", outCents: 2_000, outText: "−$20.00" });
 		expect(Object.keys(c.totals)).not.toContain("open");
 		// The Open money is in the balance (the week's $200 hold) but not in the totals.
 		expect(c.end?.cents).toBe(100_000 - 20_000 + 5_000 - 2_000);
@@ -321,7 +322,7 @@ describe("balances and totals", () => {
 			],
 		});
 		const c = col(ledgerView(s, now, d("2026-11-30")), "2026-11-30");
-		expect(c.totals.outText).toBe("$35.00");
+		expect(c.totals.outText).toBe("−$35.00");
 		expect(c.end?.text).toBe("$1,000.00");
 	});
 
@@ -355,7 +356,7 @@ describe("balances and totals", () => {
 		expect(col(v, "2026-12-03").bar).toBe("ok");
 		expect(col(v, "2026-12-04").bar).toBe("under");
 		expect(col(v, "2026-12-07").bar).toBe("below");
-		expect(col(v, "2026-12-07").end).toMatchObject({ cents: -10_000, text: "-$100.00", tone: "below" });
+		expect(col(v, "2026-12-07").end).toMatchObject({ cents: -10_000, text: "−$100.00", tone: "below" });
 	});
 
 	it("bar a column for a folded day that dips lower than its end of day, and say so", () => {
@@ -420,7 +421,7 @@ describe("entries and their marks", () => {
 			direction: "out",
 			directionWords: "Money out",
 			amountCents: -5_830,
-			amountText: "-$58.30",
+			amountText: "−$58.30",
 			status: "posted",
 			statusWord: "Posted",
 			lock: true,
@@ -489,7 +490,7 @@ describe("entries and their marks", () => {
 		expect(v).toMatchObject({
 			direction: "in",
 			directionWords: "Money in",
-			amountText: "+$3,100.00",
+			amountText: "$3,100.00",
 			recurring: true,
 		});
 	});
@@ -503,7 +504,7 @@ describe("entries and their marks", () => {
 		const [v] = viewOf([e]).entries;
 		expect(v?.amountChanged).toEqual({
 			previousCents: -6_200,
-			text: "Amount changed to the bank's. Was -$62.00.",
+			text: "Amount changed to the bank's. Was −$62.00.",
 		});
 	});
 
@@ -676,7 +677,7 @@ describe("entries and their marks", () => {
 			status: "planned",
 			statusWord: "Planned",
 			recurring: true,
-			amountText: "+$3,100.00",
+			amountText: "$3,100.00",
 			lock: false,
 			private: false,
 			needsNote: false,
@@ -753,7 +754,7 @@ describe("Private", () => {
 			name: "Private transaction",
 			withheld: true,
 			private: true,
-			amountText: "-$48.00",
+			amountText: "−$48.00",
 			statusWord: "Planned",
 			madeBy: { id: "morticia", name: "Morticia" },
 			date: "2026-12-04",
@@ -903,7 +904,7 @@ describe("a day lock", () => {
 		const friday = col(v, "2026-11-27");
 		expect(friday.locked).toBe(true);
 		expect(friday.tags.map((t) => t.text)).toEqual(["Day posted and locked", "Thanksgiving Day"]);
-		expect(friday.totals.outText).toBe("$170.70");
+		expect(friday.totals.outText).toBe("−$170.70");
 		expect(friday.entries.map((e) => e.foldedTag)).toEqual(["Thu", undefined]);
 		const half = [rows[0], lockedEntry("2026-11-27", -1_000)];
 		const one = entry("2026-11-27", -1_000, { status: "posted" });
@@ -1002,8 +1003,8 @@ describe("the danger list", () => {
 		expect(danger.tone).toBe("red");
 		expect(danger.headline).toBe("2 days under the $500.00 cushion, at least one below zero");
 		expect(danger.items.map((i) => i.text)).toEqual([
-			"Wed Dec 9: -$100.00 (below zero)",
-			"Thu Dec 10: -$100.00 (below zero)",
+			"Wed Dec 9: −$100.00 (below zero)",
+			"Thu Dec 10: −$100.00 (below zero)",
 		]);
 		const mixed = ledgerOf({
 			entries: [
@@ -1074,7 +1075,7 @@ describe("the danger list", () => {
 		expect(redDanger.items.map((i) => i.tone)).toEqual(["under", "below"]);
 		expect(redDanger.items.at(1)).toMatchObject({ date: "2026-12-06", cents: -10_000 });
 		expect(redDanger.items.at(1)?.announcement).toBe(
-			"Danger zone 2 of 2: Sun Dec 6. End of day -$100.00, $600.00 under the cushion, below zero.",
+			"Danger zone 2 of 2: Sun Dec 6. End of day −$100.00, $600.00 under the cushion, below zero.",
 		);
 	});
 
@@ -1110,7 +1111,7 @@ describe("the danger list", () => {
 	it("announces a day below zero as such, and nothing for an empty list", () => {
 		const { danger } = ledgerView(dip(110_000), now);
 		expect(danger.items.at(0)?.announcement).toBe(
-			"Danger zone 1 of 2: Wed Dec 9. End of day -$100.00, $600.00 under the cushion, below zero.",
+			"Danger zone 1 of 2: Wed Dec 9. End of day −$100.00, $600.00 under the cushion, below zero.",
 		);
 		expect(ledgerDangerJump(ledgerView(ledgerOf(), now).danger)).toBeUndefined();
 	});
@@ -1158,7 +1159,7 @@ describe("the Open total", () => {
 
 	it("counts an over-spent envelope as nothing held back", () => {
 		const v = ledgerView(ledgerOf({ envelopes: envs, entries: [spend(25_000)] }), now);
-		expect(v.envelopes.cards.at(0)).toMatchObject({ status: "over", overCents: 5_000, big: "$50.00 over" });
+		expect(v.envelopes.cards.at(0)).toMatchObject({ status: "over", overCents: 5_000, big: "−$50.00 left" });
 		expect(v.envelopes.open.cents).toBe(40_000);
 	});
 
@@ -1411,7 +1412,7 @@ describe("edges found by the mutation sweep", () => {
 		expect(sun.map((e) => [e.name, e.foldedTag, e.direction, e.directionWords])).toEqual([
 			["Weekend tips", undefined, "in", "Money in"],
 		]);
-		expect([...sat, ...sun].map((e) => e.amountText)).toEqual(["-$10.00", "+$25.00"]);
+		expect([...sat, ...sun].map((e) => e.amountText)).toEqual(["−$10.00", "$25.00"]);
 	});
 
 	it("orders a 1 cent income before a charge, and leaves a nothing entry in the order given", () => {
@@ -1424,7 +1425,7 @@ describe("edges found by the mutation sweep", () => {
 		});
 		const rows = col(ledgerView(s, now), "2026-12-03").entries;
 		expect(rows.map((e) => e.name)).toEqual(["A cent", "Charge", "Nothing"]);
-		expect(rows.map((e) => e.amountText)).toEqual(["+$0.01", "-$5.00", "$0.00"]);
+		expect(rows.map((e) => e.amountText)).toEqual(["$0.01", "−$5.00", "$0.00"]);
 		expect(rows.map((e) => e.direction)).toEqual(["in", "out", "in"]);
 	});
 

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { EnvelopeCards, EnvelopeCardsView } from "../../src/pages/spend/EnvelopeCards.tsx";
 import { galleryEnvelopes, type GalleryEnvelopes } from "../../src/gallery-envelopes.ts";
-import { mount } from "./render.tsx";
+import { mount, visibleText } from "./render.tsx";
 
 afterEach(async () => {
 	await page.viewport(414, 800);
@@ -186,7 +186,9 @@ test("over-spent: the red amount and alert icon show when open, and the Open tot
 	const root = widget("over");
 	await expectOpen("$395.00");
 	await toggle().click();
-	await expect.element(page.getByText("$55.00 over")).toBeVisible();
+	await expect.element(page.getByText(/\$55\.00 left/)).toBeVisible();
+	const card = root.querySelector(".spend-envelope--over");
+	expect(card && visibleText(card)).toContain("−$55.00 left");
 	expect(root.querySelector(".spend-envelope--over svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 

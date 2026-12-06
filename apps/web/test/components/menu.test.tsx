@@ -3,7 +3,6 @@ import { page, userEvent } from "vitest/browser";
 import "../../src/app.css";
 import { App } from "../../src/App.tsx";
 import { DesktopOnly } from "../../src/components/DesktopOnly.tsx";
-import { LayoutLink } from "../../src/components/LayoutLink.tsx";
 import { PATHS } from "../../src/paths.ts";
 import { matchRoute } from "../../src/route-match.ts";
 import { navigate } from "../../src/router.ts";
@@ -447,19 +446,10 @@ test("phone, admin: Reconcile shows the card in plain words and the page itself 
 	// The page's own content is display: none, so a screen reader never meets it either.
 	const stub = [...root.querySelectorAll(".desktop-only-page *")].filter(shown);
 	expect(stub).toEqual([]);
-	const links = [...root.querySelectorAll(".desktop-only-card a")];
-	expect(texts(links)).toEqual(["Open the dashboard", "Open Can I spend this?"]);
-	expect(links.map((a) => a.getAttribute("href"))).toEqual(["/dashboard?as=admin", "/spend?as=admin"]);
-	for (const a of links) expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-});
-
-test("phone: the card's link goes to the other page without a reload and focus lands on main", async () => {
-	await page.viewport(390, 844);
-	await readyShell("/reconcile", "?as=admin");
-	await page.getByRole("link", { name: "Open the dashboard" }).click();
-	await expect.poll(() => location.pathname).toBe("/dashboard");
-	expect(location.search).toBe("?as=admin");
-	expect(document.activeElement?.id).toBe("main");
+	expect(root.textContent).toContain("Use the Menu for pages that fit.");
+	// The card has no links: the page menu is the way to the pages that fit.
+	expect(root.querySelectorAll(".desktop-only-card a")).toHaveLength(0);
+	expect(root.querySelector(".desktop-only-card")?.textContent).not.toContain("You can use these pages");
 });
 
 test("desktop, admin: the page is shown and the card is not", async () => {
@@ -533,47 +523,18 @@ test("a card with no links leaves out the 'pages you can use' words and the list
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The link between the two layouts
+// No link between the two layouts: the menu is the way
 
-test("Partner's page: the admin gets 'Open the dashboard', keeping the query, and it goes there", async () => {
-	await page.viewport(390, 844);
-	const root = await readyShell("/spend", "?as=admin");
-	const link = page.getByRole("link", { name: "Open the dashboard" });
-	await expect.element(link).toHaveAttribute("href", "/dashboard?as=admin");
-	expect(root.querySelectorAll(".layout-link")).toHaveLength(1);
-	await link.click();
-	await expect.poll(() => location.pathname).toBe("/dashboard");
-	await expect.element(page.getByRole("link", { name: "Open Can I spend this?" })).toBeVisible();
-});
-
-test("Partner's page: a member has no dashboard link at all", async () => {
-	await page.viewport(390, 844);
-	const root = await readyShell("/spend", "?as=member");
-	await expect.element(page.getByRole("button", { name: "Check" })).toBeVisible();
-	expect(root.querySelector(".layout-link")).toBeNull();
-	expect(root.textContent).not.toContain("Open the dashboard");
-});
-
-test("the dashboard: 'Open Can I spend this?' goes back to Partner's page", async () => {
-	await page.viewport(1280, 900);
-	await readyShell("/dashboard", "?as=admin");
-	const link = page.getByRole("link", { name: "Open Can I spend this?" });
-	await expect.element(link).toHaveAttribute("href", "/spend?as=admin");
-	await link.click();
-	await expect.poll(() => location.pathname).toBe("/spend");
-	await expect.element(page.getByRole("link", { name: "Open the dashboard" })).toBeVisible();
-});
-
-test("the dashboard keeps its link in the error state's absence: no link while it can't load", async () => {
-	await page.viewport(390, 844);
-	const root = await openShell("/dashboard", "?as=admin&mock=error");
-	await expect.element(page.getByText("Couldn't load the page")).toBeVisible();
-	expect(root.querySelector(".layout-link")).toBeNull();
-});
-
-test("a layout link is a 44px target with its words", () => {
-	const root = mount(<LayoutLink href="/spend">Open Can I spend this?</LayoutLink>);
-	const a = root.querySelector("a");
-	expect(a?.textContent).toBe("Open Can I spend this?");
-	expect(a?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-});
+for (const [path, search] of [
+	["/spend", "?as=admin"],
+	["/spend", "?as=member"],
+	["/dashboard", "?as=admin"],
+] as const) {
+	test(`${path}${search}: no 'Open the dashboard' or 'Open Can I spend this?' link: the menu is the way between pages`, async () => {
+		await page.viewport(1280, 900);
+		const root = await readyShell(path, search);
+		const names = [...root.querySelectorAll("main a")].map((a) => a.textContent);
+		expect(names).not.toContain("Open the dashboard");
+		expect(names).not.toContain("Open Can I spend this?");
+	});
+}

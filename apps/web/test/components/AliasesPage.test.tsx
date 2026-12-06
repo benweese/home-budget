@@ -7,7 +7,7 @@ import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { AliasesPage } from "../../src/pages/aliases/AliasesPage.tsx";
 import { ALIASES_WORDS as W } from "../../src/pages/aliases/aliases-words.ts";
-import { mount, unmountAll } from "./render.tsx";
+import { mount, spokenText, unmountAll } from "./render.tsx";
 
 /** The page as the admin, in a mock state. `wrap` changes what the source does. */
 async function open(options: MockOptions = {}, wrap: (source: DataSource) => DataSource = (s) => s) {
@@ -87,7 +87,7 @@ test("a Member sees 'This page is for the admin' and the page never asks for its
 	expect(read).not.toHaveBeenCalled();
 	expect(root.querySelector(".ali")).toBeNull();
 	expect(root.querySelectorAll("button, input, select")).toHaveLength(0);
-	await expect.element(page.getByRole("link", { name: W.openSpend })).toBeVisible();
+	expect(root.querySelectorAll("a")).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -492,7 +492,11 @@ test("the catches panel: its summary is the live part, and typing the Match upda
 	const lines = [...root.querySelectorAll(".ali-catch")];
 	expect(lines).toHaveLength(1);
 	expect(lines.at(0)?.textContent).toContain("COBWEB SUBSCRIPTION BOX");
-	expect(lines.at(0)?.textContent).toContain("-$18.00");
+	expect(lines.at(0)?.textContent).toContain("−$18.00");
+	// A bank line is money moving: red with the minus, and a screen reader hears "Money out" once, not the sign too.
+	const amount = lines.at(0)?.querySelector(".hb-money");
+	expect(amount?.classList.contains("hb-money--out")).toBe(true);
+	expect(amount && spokenText(amount)).toBe("Money out $18.00");
 	expect(lines.at(0)?.textContent).toContain("Becomes Cobweb Subscription Box.");
 	// The line already read as that name today, so there is nothing to say about a change.
 	expect(lines.at(0)?.textContent).not.toContain("Today it reads as:");

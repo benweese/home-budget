@@ -652,11 +652,14 @@ interactions.push(
 		}),
 	},
 	{
-		name: "spend: the dashboard link (admin) leads to the dashboard",
+		name: "spend: the admin has no in-page link to the dashboard (the menu is the way)",
 		path: "spend?as=admin",
 		run: onSpend(async (p) => {
-			await p.getByRole("link", { name: "Open the dashboard" }).click();
-			await p.getByRole("link", { name: "Open Can I spend this?" }).waitFor({ timeout: 5_000 });
+			if ((await p.getByRole("link", { name: "Open the dashboard" }).count()) > 0) {
+				throw new Error("Partner's page still has an Open the dashboard link");
+			}
+			await openPageMenu(p);
+			await menuLink(p, "Dashboard").waitFor();
 		}),
 	},
 	{

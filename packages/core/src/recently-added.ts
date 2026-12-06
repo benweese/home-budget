@@ -11,7 +11,7 @@ import { addDays, dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import { envelopeNameFor } from "./envelopes.ts";
 import type { EntryStatus } from "./entries.ts";
 import { stripNoteTags } from "./tags.ts";
-import { formatDay, formatMoment, formatMoney } from "./format.ts";
+import { formatDay, formatMoment, signedMoney } from "./format.ts";
 import { updatedAtOf } from "./freshness.ts";
 import type { PartnerPerson, PartnerSnapshot } from "./partner.ts";
 import { canUndo, type UndoFacts, type UndoRefusal, type UndoVerdict, type UndoViewer } from "./undo.ts";
@@ -48,7 +48,7 @@ export interface RecentRow {
 	readonly label: string;
 	/** Signed cents, as stored (money out is negative). */
 	readonly amountCents: number;
-	/** "$12.50" for money out, "+$12.50" for money in. */
+	/** "−$12.50" for money out, "$12.50" for money in (MR-160): the page draws it red or green from `amountCents`. */
 	readonly amountText: string;
 	/** The envelope(s) it is drawn on ("Private" for another person's private one); none when it has no envelope. */
 	readonly envelope?: string;
@@ -137,7 +137,6 @@ export function recentlyAdded(snapshot: PartnerSnapshot, now: Date): RecentlyAdd
 		});
 		const note = foreignPrivate ? "Private" : stripNoteTags(entry.note);
 		const verdict = checkUndo(snapshot, fact.entryId);
-		const income = entry.amountCents > 0;
 		return [
 			{
 				at,
@@ -147,7 +146,7 @@ export function recentlyAdded(snapshot: PartnerSnapshot, now: Date): RecentlyAdd
 					dayText: formatDay(entry.date),
 					label: note === "" ? "No note" : note,
 					amountCents: entry.amountCents,
-					amountText: `${income ? "+" : ""}${formatMoney(Math.abs(entry.amountCents))}`,
+					amountText: signedMoney(entry.amountCents).text,
 					...(names.length === 0 ? {} : { envelope: names.join(" + ") }),
 					addedBy: {
 						id: fact.addedBy,

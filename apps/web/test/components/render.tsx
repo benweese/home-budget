@@ -41,3 +41,19 @@ export function unmountAll(): void {
 }
 
 afterEach(unmountAll);
+
+/** What the eye sees of an element: its text without the screen-reader-only words (`.visually-hidden`). */
+export function visibleText(el: Element): string {
+	const copy = el.cloneNode(true);
+	if (!(copy instanceof Element)) throw new Error("not an element");
+	for (const hidden of copy.querySelectorAll(".visually-hidden")) hidden.remove();
+	return copy.textContent;
+}
+
+/** What a screen reader says of an element: its text without what is `aria-hidden`, whitespace tidied. */
+export function spokenText(el: Element): string {
+	const copy = el.cloneNode(true);
+	if (!(copy instanceof Element)) throw new Error("not an element");
+	for (const hidden of copy.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+	return copy.textContent.replace(/\s+/g, " ").trim();
+}

@@ -7,7 +7,6 @@ import type {
 	FundMoneyInput,
 	FundMoneyKind,
 } from "@home-budget/core";
-import { AppLink } from "../../components/AppLink.tsx";
 import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { CheckboxField } from "../../components/CheckboxField.tsx";
@@ -15,10 +14,10 @@ import { ChoiceField } from "../../components/ChoiceField.tsx";
 import { DateField } from "../../components/DateField.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
+import { MoneyParts } from "../../components/Money.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource, Role } from "../../data/data-source.ts";
-import { PATHS } from "../../paths.ts";
 import {
 	createEnvelopesController,
 	type EnvelopesController,
@@ -215,7 +214,7 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 				{row.facts.map((fact) => (
 					<div key={fact.term}>
 						<dt>{fact.term}</dt>
-						<dd>{fact.text}</dd>
+						<dd>{fact.parts === undefined ? fact.text : <MoneyParts parts={fact.parts} />}</dd>
 					</div>
 				))}
 			</dl>
@@ -613,7 +612,7 @@ export function EnvelopesBody({ ctrl }: { ctrl: EnvelopesController }) {
  * Envelopes: the list of custom and fund envelopes, with a form to make or change one, and Close and Reopen. Both the admin and
  * the member use it. Another person's private envelope shows only its amount, spent and left.
  */
-export function EnvelopesPage({ role, source }: { role: Role; source: DataSource }) {
+export function EnvelopesPage({ source }: { role: Role; source: DataSource }) {
 	const [ctrl] = useState(() => createEnvelopesController(source));
 	useEffect(() => {
 		void ctrl.start();
@@ -621,9 +620,6 @@ export function EnvelopesPage({ role, source }: { role: Role; source: DataSource
 	return (
 		<div class="env">
 			<h1 class="page-title">{W.title}</h1>
-			<AppLink href={role === "admin" ? PATHS.dashboard : PATHS.spend} class="hb-footer-link">
-				{role === "admin" ? W.backToDashboard : W.backToSpend}
-			</AppLink>
 			<EnvelopesBody ctrl={ctrl} />
 		</div>
 	);

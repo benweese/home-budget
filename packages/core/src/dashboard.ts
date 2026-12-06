@@ -44,7 +44,7 @@ import {
 	type SetAsideAmount,
 } from "./forecast.ts";
 import { familyLoanOwed, type FamilyLoanMove } from "./family-loan.ts";
-import { formatDay, formatMoney, formatMoment } from "./format.ts";
+import { formatDay, formatMoney, formatMoment, partsText, signedMoney, type MoneyPart } from "./format.ts";
 import {
 	isMemberFreshness,
 	updatedAtOf,
@@ -101,6 +101,8 @@ export interface DashboardSnapshot extends PartnerSnapshot {
 	readonly savings?: SavingsFacts;
 	/** The `family_loan_owed` setting (typed by hand), effective-dated. */
 	readonly familyLoanOwed: readonly SetAsideAmount[];
+	/** The optional `family_lender_name` setting: who the family loan is owed to. None = "family". Never in the code. */
+	readonly familyLenderName?: string;
 	/** Entries a money movement row reads as family loan in / payback: they add to and take from the amount (MR-137). */
 	readonly familyLoanMoves?: readonly FamilyLoanMove[];
 	/**
@@ -260,7 +262,7 @@ function verdictOf(
 				(underCushionDays === 0
 					? ""
 					: ` It dips under the ${formatMoney(cushionCents)} cushion on ${String(underCushionDays)} ${plural(underCushionDays, "day", "days")}.`)
-			: `Below zero ${String(belowZeroDays)} ${plural(belowZeroDays, "day", "days")} from today on. Lowest is ${formatMoney(low.cents)} on ${formatDay(low.date)}.`;
+			: `Below zero ${String(belowZeroDays)} ${plural(belowZeroDays, "day", "days")} from today on. Lowest is ${signedMoney(low.cents).text} on ${formatDay(low.date)}.`;
 	return { ...dashboardVerdict(belowZeroDays), reason, belowZeroDays, underCushionDays };
 }
 
@@ -274,8 +276,12 @@ export interface DashboardTile {
 	readonly label: string;
 	/** The big words: "$5,447.50", "Fri, Dec 4", "Locked until Fri, Dec 4". */
 	readonly value: string;
+	/** `value` in parts when it holds an amount, so a page draws the figure red or green (MR-160). */
+	readonly valueParts: readonly MoneyPart[];
 	/** The small line under it; "" when there's nothing to add. */
 	readonly sub: string;
+	/** `sub` in parts, as `valueParts`. */
+	readonly subParts: readonly MoneyPart[];
 	/** "lock" on the mortgage tile in the lock window (the words say Locked too). */
 	readonly icon?: "lock";
 	/** The numbers may be out of date: dim the tile (the muted colour still reads at 4.5:1). */
@@ -319,56 +325,77 @@ function mortgageFacts(forecast: Forecast, escrow: readonly SetAsideAmount[]): D
 	};
 }
 
+/** A tile from its parts: `value` and `sub` are the same words as plain text. */
+function tileOf(
+	t: Pick<DashboardTile, "id" | "label" | "dimmed"> & {
+		readonly valueParts: readonly MoneyPart[];
+		readonly subParts?: readonly MoneyPart[];
+		readonly icon?: "lock";
+	},
+): DashboardTile {
+	const subParts = t.subParts ?? [];
+	return {
+		id: t.id,
+		label: t.label,
+		value: partsText(t.valueParts),
+		valueParts: t.valueParts,
+		sub: partsText(subParts),
+		subParts,
+		...(t.icon === undefined ? {} : { icon: t.icon }),
+		dimmed: t.dimmed,
+	};
+}
+
 function tilesOf(numbers: DashboardNumbers, dimmed: boolean): DashboardTile[] {
 	const { mortgage: m, nextPayday: pay, scariest } = numbers;
 	const mortgageTile: DashboardTile = m.locked
-		? {
+		? tileOf({
 				id: "mortgage",
 				label: "Mortgage",
-				value:
+				valueParts: [
 					m.lockedUntil === undefined
 						? "Locked until next month's first paycheck"
 						: `Locked until ${formatDay(m.lockedUntil)}`,
-				sub: "",
+				],
 				icon: "lock",
 				dimmed,
-			}
-		: {
+			})
+		: tileOf({
 				id: "mortgage",
 				label: "Mortgage",
-				value:
-					(m.targetCents === undefined
-						? formatMoney(m.potCents)
-						: `${formatMoney(m.potCents)} of ${formatMoney(m.targetCents)}`) + " · borrowable",
-				sub: m.targetCents === undefined ? "Set the escrow amount in Settings" : "",
+				valueParts:
+					m.targetCents === undefined
+						? [{ cents: m.potCents }, " · borrowable"]
+						: [{ cents: m.potCents }, " of ", { cents: m.targetCents, plain: true }, " · borrowable"],
+				subParts: m.targetCents === undefined ? ["Set the escrow amount in Settings"] : [],
 				dimmed,
-			};
+			});
 	return [
-		{
+		tileOf({
 			id: "checking",
 			label: "Checking today",
-			value: formatMoney(numbers.checkingCents),
+			valueParts: [{ cents: numbers.checkingCents }],
 			// The bank's posted balance beside it: today's end-of-day number is that less what hasn't posted and the reserves.
-			sub: `In the bank: ${formatMoney(numbers.inBankCents)}`,
+			subParts: ["In the bank: ", { cents: numbers.inBankCents }],
 			dimmed,
-		},
-		{
+		}),
+		tileOf({
 			id: "scariest",
 			label: "Scariest day",
-			value: formatMoney(scariest.cents),
-			sub: formatDay(scariest.date),
+			valueParts: [{ cents: scariest.cents }],
+			subParts: [formatDay(scariest.date)],
 			dimmed,
-		},
-		{
+		}),
+		tileOf({
 			id: "next-payday",
 			label: "Next payday",
-			value: pay === undefined ? "None set up yet" : formatDay(pay.date),
-			sub:
+			valueParts: [pay === undefined ? "None set up yet" : formatDay(pay.date)],
+			subParts:
 				pay === undefined
-					? ""
-					: `+${formatMoney(pay.cents)}${pay.checks > 1 ? ` (${String(pay.checks)} checks)` : ""}`,
+					? []
+					: [{ cents: pay.cents }, ...(pay.checks > 1 ? [` (${String(pay.checks)} checks)`] : [])],
 			dimmed,
-		},
+		}),
 		mortgageTile,
 	];
 }
@@ -481,8 +508,8 @@ function chartOf(whole: Forecast, cushionCents: number, count?: number): Balance
 		yMaxCents: high + room,
 		summary:
 			`Checking balance from ${formatDay(forecast.today)} to ${formatDay(forecast.last)}. ` +
-			`The first day ends at ${formatMoney(points.at(0)?.cents ?? 0)}. ` +
-			`The lowest is ${formatMoney(lowest.cents)} on ${formatDay(lowest.date)}; the highest is ${formatMoney(highest.cents)} on ${formatDay(highest.date)}. ` +
+			`The first day ends at ${signedMoney(points.at(0)?.cents ?? 0).text}. ` +
+			`The lowest is ${signedMoney(lowest.cents).text} on ${formatDay(lowest.date)}; the highest is ${signedMoney(highest.cents).text} on ${formatDay(highest.date)}. ` +
 			(below === 0
 				? "It never goes below zero. "
 				: `It ends below zero on ${String(below)} ${plural(below, "day", "days")}. `) +
@@ -651,8 +678,20 @@ export interface SavingsWidget {
 
 export interface OwedToFamilyWidget {
 	readonly status: "ok" | "not set up";
+	/**
+	 * The card's heading. Owed (above zero) or even: "Owed to family", or "Owed to <name>" when the `family_lender_name`
+	 * setting is filled in. More paid back than was owed (below zero): "<name> owes the household" ("Family owes the
+	 * household" with no name), so a credit never reads as a debt (MR-137, MR-160).
+	 */
+	readonly title: string;
+	/** What is owed, from the loan rule: above zero is a debt, below zero is a credit (more was paid back than was owed). */
 	readonly cents?: number;
-	/** "Owed to family: $13,000.00", or "Owed to family: not set up yet". */
+	/**
+	 * What the household's side of it is: the amount owed below zero (red with the minus, MR-160), a credit above zero
+	 * (green, no sign), and exactly zero when it is paid off (neutral).
+	 */
+	readonly balanceCents?: number;
+	/** "Owed to family: −$13,000.00", "Family owes the household: $250.00", or "Owed to family: not set up yet". */
 	readonly text: string;
 	/** Shown at desktop width only (also in the layout). */
 	readonly desktopOnly: true;
@@ -666,15 +705,36 @@ function savingsOf(snapshot: DashboardSnapshot, today: IsoDate): SavingsWidget {
 		status: "ok",
 		cents: savings.cents,
 		asOf,
-		text: `Savings: ${formatMoney(savings.cents)} · as of ${formatMoment(asOf)}`,
+		text: `Savings: ${signedMoney(savings.cents).text} · as of ${formatMoment(asOf)}`,
 	};
+}
+
+/**
+ * The card's heading: the lender's name when Settings has one (it is never in the code), else "family". When more has
+ * been paid back than was owed (`cents` below zero) the household is the one owed: "<name> owes the household".
+ */
+export function owedTitle(lenderName: string | undefined, cents = 0): string {
+	const name = lenderName?.trim() ?? "";
+	if (cents < 0) return `${name === "" ? "Family" : name} owes the household`;
+	return `Owed to ${name === "" ? "family" : name}`;
 }
 
 function owedOf(snapshot: DashboardSnapshot, today: IsoDate): OwedToFamilyWidget {
 	const cents = familyLoanOwed(snapshot.familyLoanOwed, snapshot.familyLoanMoves ?? [], today);
-	return cents === undefined
-		? { status: "not set up", text: "Owed to family: not set up yet", desktopOnly: true }
-		: { status: "ok", cents, text: `Owed to family: ${formatMoney(cents)}`, desktopOnly: true };
+	if (cents === undefined) {
+		const title = owedTitle(snapshot.familyLenderName);
+		return { status: "not set up", title, text: `${title}: not set up yet`, desktopOnly: true };
+	}
+	const title = owedTitle(snapshot.familyLenderName, cents);
+	const balanceCents = 0 - cents; // never -0
+	return {
+		status: "ok",
+		title,
+		cents,
+		balanceCents,
+		text: `${title}: ${signedMoney(balanceCents).text}`,
+		desktopOnly: true,
+	};
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -20,7 +20,7 @@ import type { AccountRole } from "./accounts.ts";
 import type { AvatarKey } from "./avatars.ts";
 import { dateInZone, daysBetween, type IsoDate } from "./dates.ts";
 import type { EntryStatus } from "./entries.ts";
-import { formatDay, formatMoment, formatMoney } from "./format.ts";
+import { formatDay, formatMoment, formatMoney, signedMoney } from "./format.ts";
 import { updatedAtOf, type ReconcileMode } from "./freshness.ts";
 import {
 	actionLabel,
@@ -238,8 +238,8 @@ export function datedWords(date: IsoDate, today: IsoDate): string {
 	return days > 0 ? `Dated ${plural(days, "day", "days")} ago.` : `Dated in ${plural(-days, "day", "days")}.`;
 }
 
-/** "$12.50" for money out, "+$12.50" for money in. */
-const signedMoney = (cents: number): string => `${cents > 0 ? "+" : ""}${formatMoney(Math.abs(cents))}`;
+/** "−$12.50" for money out, "$12.50" for money in (MR-160). */
+const signedText = (cents: number): string => signedMoney(cents).text;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The view model
@@ -263,14 +263,21 @@ export interface ItemView {
 	readonly dayText: string;
 	/** What the entry is for (its note without #tags); "No note" when empty. */
 	readonly label: string;
-	/** "$12.50" or "+$12.50". */
+	/** "−$12.50" for money out, "$12.50" for money in (MR-160). */
 	readonly amountText: string;
+	/** The entry's signed cents: the page draws the amount red or green from it (MR-160). */
+	readonly amountCents: number;
 	/** Why it is here, in plain words. */
 	readonly reason: string;
 	/** How long it has been waiting, in plain words. */
 	readonly ageText: string;
 	/** Amount differs: the bank's amount and what it was. */
-	readonly amounts?: { readonly nowText: string; readonly wasText: string };
+	readonly amounts?: {
+		readonly nowText: string;
+		readonly wasText: string;
+		readonly nowCents: number;
+		readonly wasCents: number;
+	};
 	readonly addedBy?: ReconcilePerson;
 	readonly actions: readonly ActionView[];
 }
@@ -445,14 +452,17 @@ function itemOf(
 		entryId: entry.id,
 		dayText,
 		label,
-		amountText: signedMoney(entry.amountCents),
+		amountText: signedText(entry.amountCents),
+		amountCents: entry.amountCents,
 		reason,
 		ageText,
 		...(kind === "amount-differs" && entry.previousAmountCents !== null
 			? {
 					amounts: {
-						nowText: signedMoney(entry.amountCents),
-						wasText: signedMoney(entry.previousAmountCents),
+						nowText: signedText(entry.amountCents),
+						wasText: signedText(entry.previousAmountCents),
+						nowCents: entry.amountCents,
+						wasCents: entry.previousAmountCents,
 					},
 				}
 			: {}),
@@ -512,7 +522,7 @@ function groupsOf(
 			{ kind: "amount-differs", entryId: entry.id, entry },
 			was === null
 				? "Reconcile set the bank's amount."
-				: `Reconcile set the bank's amount: now ${signedMoney(entry.amountCents)}, was ${signedMoney(was)}.`,
+				: `Reconcile set the bank's amount: now ${signedText(entry.amountCents)}, was ${signedText(was)}.`,
 			datedWords(entry.date, today),
 			people,
 		);

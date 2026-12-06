@@ -39,7 +39,7 @@ Both people can do all of it. There is no approval step: the audit history recor
    left goes back to your cash flow.
 4. **Reopen.** A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing left says to
    raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
-5. **A fund's money.** A fund row shows Expected (the total typed on the form), Put in, Spent, Given back and Left. **Add money**
+5. **A fund's money.** A fund row shows Expected (the total typed on the form), Put in, Spent, Given back and Left. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Add money**
    and **Give money back** open a small form (amount, day, note) under the row; a check back can't be more than the fund holds.
 6. **The weekly envelopes.** In their own card, with no buttons: they are never closed, renamed or archived here, and their
    amounts are set by the admin.

@@ -261,6 +261,25 @@ ul.gallery-row {
 	margin: 0;
 	padding: 0;
 }
+/* The Money section: the three surfaces an amount sits on (the page, a card, a tile inside a card). */
+.gallery-money-rows {
+	display: grid;
+	gap: var(--hb-space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.gallery-money-inner {
+	margin-top: var(--hb-space-3);
+	padding: var(--hb-space-3);
+	border-radius: var(--hb-radius-control);
+	background: var(--hb-color-surface-inner);
+}
+.gallery-money-surface h3,
+.gallery-money-inner h4,
+.card h3 {
+	margin-top: 0;
+}
 /* One state of a view the gallery shows several times: its caption, then the view. */
 .gallery-state {
 	display: grid;
@@ -622,12 +641,6 @@ ul.gallery-row {
 	.desktop-only-card {
 		border: 1px solid CanvasText;
 	}
-}
-
-/* The link from one layout to the other (Partner's page and the dashboard). */
-.layout-link {
-	grid-column: 1 / -1;
-	margin: 0;
 }
 
 /* Who is using the app, in the header's last grid area: the demo's login button, or the "Signed in as" line. */

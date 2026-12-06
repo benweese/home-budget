@@ -5,6 +5,7 @@ import {
 	CHART_PADDING_PERCENT,
 	dashboardAddCharge,
 	dashboardHome,
+	owedTitle,
 	dashboardLayout,
 	dashboardVerdict,
 	formatDay,
@@ -250,7 +251,7 @@ describe("the verdict", () => {
 			tone: "tight",
 			headline: "It's tight",
 			icon: "alert",
-			reason: "Below zero 1 day from today on. Lowest is -$2,000.00 on Sat, Dec 5.",
+			reason: "Below zero 1 day from today on. Lowest is −$2,000.00 on Sat, Dec 5.",
 			belowZeroDays: 1,
 		});
 	});
@@ -275,7 +276,7 @@ describe("the verdict", () => {
 			headline: "Not okay",
 			icon: "cross",
 			belowZeroDays: 3,
-			reason: "Below zero 3 days from today on. Lowest is -$2,000.00 on Sat, Dec 5.",
+			reason: "Below zero 3 days from today on. Lowest is −$2,000.00 on Sat, Dec 5.",
 		});
 	});
 
@@ -326,7 +327,7 @@ describe("the verdict", () => {
 			const overdrawn = withLedger({ recurring: [], openingCents: -250_000 });
 			const v = home(overdrawn).verdict;
 			expect(v).toMatchObject({ tone: "bad", headline: "Not okay", icon: "cross", belowZeroDays: 90 });
-			expect(v.reason).toMatch(/^Below zero 90 days from today on\. Lowest is -\$2,500\.00/);
+			expect(v.reason).toMatch(/^Below zero 90 days from today on\. Lowest is −\$2,500\.00/);
 			expect("noVerdict" in v).toBe(false);
 			// Overdrawn by a planned charge today (the tile's "Checking today"), not just by the bank's balance.
 			const today = withLedger({ recurring: [], entries: [planned("fee", "2026-12-03", -1_050_000)] });
@@ -464,8 +465,15 @@ describe("the tiles", () => {
 		expect(h.tiles.map((t) => [t.id, t.label, t.value, t.sub])).toEqual([
 			["checking", "Checking today", "$6,000.00", "In the bank: $6,000.00"],
 			["scariest", "Scariest day", "$100.00", "Sat, Dec 5"],
-			["next-payday", "Next payday", "Fri, Dec 4", "+$3,100.00"],
+			["next-payday", "Next payday", "Fri, Dec 4", "$3,100.00"],
 			["mortgage", "Mortgage", "Locked until Fri, Dec 4", ""],
+		]);
+		// The figures are also in parts, so the page draws them green or red (MR-160); the text is the same words.
+		expect(h.tiles.map((t) => [t.id, t.valueParts, t.subParts])).toEqual([
+			["checking", [{ cents: 600_000 }], ["In the bank: ", { cents: 600_000 }]],
+			["scariest", [{ cents: 10_000 }], ["Sat, Dec 5"]],
+			["next-payday", ["Fri, Dec 4"], [{ cents: 310_000 }]],
+			["mortgage", ["Locked until Fri, Dec 4"], []],
 		]);
 		expect(h.numbers).toMatchObject({
 			checkingCents: 600_000,
@@ -500,14 +508,14 @@ describe("the tiles", () => {
 			],
 		});
 		const h = home(s);
-		expect(tile(h, "next-payday")).toMatchObject({ value: "Fri, Dec 4", sub: "+$5,100.00 (2 checks)" });
+		expect(tile(h, "next-payday")).toMatchObject({ value: "Fri, Dec 4", sub: "$5,100.00 (2 checks)" });
 		expect(h.numbers.nextPayday).toEqual({ date: "2026-12-04", cents: 510_000, checks: 2 });
 		expect(h.chart.paydays.at(0)).toMatchObject({ date: "2026-12-04", checks: 2 });
 		// A paycheck of nothing isn't a check.
 		const zero = home(withLedger({ recurring: [monthly("a", "A", 4, 310_000), monthly("b", "B", 4, 0)] }));
 		expect(zero.numbers.nextPayday?.checks).toBe(1);
 		const single = home(withLedger({ recurring: mortgagePaydays }));
-		expect(tile(single, "next-payday")?.sub).toBe("+$3,100.00");
+		expect(tile(single, "next-payday")?.sub).toBe("$3,100.00");
 	});
 
 	it("says so when no payday is set up", () => {
@@ -543,7 +551,9 @@ describe("the tiles", () => {
 				id: "mortgage",
 				label: "Mortgage",
 				value: "Locked until Fri, Dec 4",
+				valueParts: ["Locked until Fri, Dec 4"],
 				sub: "",
+				subParts: [],
 				icon: "lock",
 				dimmed: false,
 			});
@@ -570,7 +580,9 @@ describe("the tiles", () => {
 				id: "mortgage",
 				label: "Mortgage",
 				value: "$725.00 of $1,500.00 · borrowable",
+				valueParts: [{ cents: 72_500 }, " of ", { cents: 150_000, plain: true }, " · borrowable"],
 				sub: "",
+				subParts: [],
 				dimmed: false,
 			});
 		});
@@ -766,7 +778,7 @@ describe("the balance chart", () => {
 			entries: [planned("big", "2026-12-05", -1_200_000), planned("pay", "2026-12-06", 1_300_000)],
 		});
 		expect(home(s).chart.summary).toContain(
-			"The lowest is -$2,000.00 on Sat, Dec 5; the highest is $11,000.00 on Sun, Dec 6.",
+			"The lowest is −$2,000.00 on Sat, Dec 5; the highest is $11,000.00 on Sun, Dec 6.",
 		);
 		expect(home(s).chart.summary).toContain("It ends below zero on 1 day.");
 		const two = withLedger({
@@ -1141,8 +1153,10 @@ describe("Savings and Owed to family", () => {
 		};
 		expect(home(s).owedToFamily).toEqual({
 			status: "ok",
+			title: "Owed to family",
 			cents: 1_300_000,
-			text: "Owed to family: $13,000.00",
+			balanceCents: -1_300_000,
+			text: "Owed to family: −$13,000.00",
 			desktopOnly: true,
 		});
 		// Entries a money movement reads as family loan in / payback move it from the day after the amount was typed.
@@ -1153,18 +1167,88 @@ describe("Savings and Owed to family", () => {
 				{ date: d("2026-12-09"), cents: 10_000 },
 			],
 		});
-		expect(moved.owedToFamily).toMatchObject({ cents: 1_275_000, text: "Owed to family: $12,750.00" });
+		expect(moved.owedToFamily).toMatchObject({
+			cents: 1_275_000,
+			balanceCents: -1_275_000,
+			text: "Owed to family: \u2212$12,750.00",
+		});
 		expect(home({ ...base, familyLoanOwed: [] }).owedToFamily).toEqual({
 			status: "not set up",
+			title: "Owed to family",
 			text: "Owed to family: not set up yet",
 			desktopOnly: true,
 		});
 	});
 
+	it("names the lender from the optional setting, and says family without one (a blank or spaces is none)", () => {
+		const owed = (name: string | undefined) =>
+			home({
+				...base,
+				familyLoanOwed: [{ from: d("2026-01-01"), cents: 1_300_000 }],
+				...(name === undefined ? {} : { familyLenderName: name }),
+			}).owedToFamily;
+		expect(owed("Uncle Fester")).toMatchObject({
+			title: "Owed to Uncle Fester",
+			text: "Owed to Uncle Fester: \u2212$13,000.00",
+			balanceCents: -1_300_000,
+		});
+		expect(owed("  Uncle Fester  ").title).toBe("Owed to Uncle Fester");
+		expect(owed(undefined).title).toBe("Owed to family");
+		expect(owed("").title).toBe("Owed to family");
+		expect(owed("   ").title).toBe("Owed to family");
+		expect(owedTitle("Aunt Hester")).toBe("Owed to Aunt Hester");
+		const none = home({ ...base, familyLoanOwed: [], familyLenderName: "Uncle Fester" }).owedToFamily;
+		expect(none).toMatchObject({ status: "not set up", title: "Owed to Uncle Fester" });
+		expect(none.text).toBe("Owed to Uncle Fester: not set up yet");
+	});
+
+	it("reads a credit (more paid back than was owed) as the family owing the household: green, no sign, never a debt", () => {
+		const credit = (name: string | undefined, paidBack: number) =>
+			home({
+				...base,
+				familyLoanOwed: [{ from: d("2026-01-01"), cents: 1_300_000 }],
+				familyLoanMoves: [{ date: d("2026-12-02"), cents: -paidBack }],
+				...(name === undefined ? {} : { familyLenderName: name }),
+			}).owedToFamily;
+		// $13,000.00 owed, $13,250.00 paid back: the household is $250.00 ahead.
+		expect(credit("Uncle Fester", 1_325_000)).toEqual({
+			status: "ok",
+			title: "Uncle Fester owes the household",
+			cents: -25_000,
+			balanceCents: 25_000,
+			text: "Uncle Fester owes the household: $250.00",
+			desktopOnly: true,
+		});
+		expect(credit(undefined, 1_325_000)).toMatchObject({
+			title: "Family owes the household",
+			text: "Family owes the household: $250.00",
+		});
+		expect(credit("   ", 1_325_000).title).toBe("Family owes the household");
+		// One cent either side of paid off: a debt of one cent is red, a credit of one cent is green.
+		expect(credit("Uncle Fester", 1_299_999)).toMatchObject({
+			title: "Owed to Uncle Fester",
+			text: "Owed to Uncle Fester: \u2212$0.01",
+		});
+		expect(credit("Uncle Fester", 1_300_001)).toMatchObject({
+			title: "Uncle Fester owes the household",
+			text: "Uncle Fester owes the household: $0.01",
+		});
+		// Exactly paid off: neutral, still "Owed to", no sign.
+		expect(credit("Uncle Fester", 1_300_000)).toMatchObject({
+			title: "Owed to Uncle Fester",
+			cents: 0,
+			balanceCents: 0,
+			text: "Owed to Uncle Fester: $0.00",
+		});
+		expect(owedTitle("Aunt Hester", -1)).toBe("Aunt Hester owes the household");
+		expect(owedTitle("Aunt Hester", 0)).toBe("Owed to Aunt Hester");
+		expect(owedTitle(undefined, -1)).toBe("Family owes the household");
+	});
+
 	it("shows both to a Member as they are", () => {
 		const member = home({ ...base, viewerId: "morticia" });
 		expect(member.savings.text).toBe("Savings: $8,400.00 · as of today, 7:00 AM");
-		expect(member.owedToFamily.text).toBe("Owed to family: $13,000.00");
+		expect(member.owedToFamily.text).toBe("Owed to family: −$13,000.00");
 	});
 });
 
@@ -1182,7 +1266,7 @@ describe("the envelopes and the Add a charge form", () => {
 
 	it("has Partner's envelope cards, over ones included", () => {
 		expect(home(s).envelopes.cards.map((c) => [c.name, c.big, c.small])).toEqual([
-			["Groceries", "$75.00 over", "of $225.00"],
+			["Groceries", "−$75.00 left", "of $225.00"],
 			["Shopping", "$90.00 left", "of $90.00"],
 		]);
 		expect(home(s).envelopes.more).toEqual([]);

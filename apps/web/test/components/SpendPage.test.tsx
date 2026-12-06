@@ -5,7 +5,7 @@ import { demoNow, partnerSnapshot } from "@home-budget/mocks";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import type { MockOptions } from "../../src/data/mock-options.ts";
 import { SpendPage } from "../../src/pages/spend/SpendPage.tsx";
-import { mount } from "./render.tsx";
+import { mount, spokenText, visibleText } from "./render.tsx";
 
 afterEach(async () => {
 	await page.viewport(414, 800);
@@ -63,7 +63,7 @@ test("home: the title, the Updated line, the form, the envelopes, the next payda
 	await expect.element(page.getByLabelText("What is it?")).toBeVisible();
 	await expect.element(page.getByRole("radio", { name: "Today" })).toBeChecked();
 	await expect.element(page.getByLabelText("Which envelope?")).toBeVisible();
-	await expect.element(page.getByText(/^Fri, Dec 4, \+\$3,100\.00$/)).toBeVisible();
+	await expect.element(page.getByText(/^Fri, Dec 4, \$3,100\.00$/)).toBeVisible();
 	await expect.element(page.getByText("$127.60 left")).toBeVisible();
 	await expect.element(page.getByText("of $245.00")).toBeVisible();
 	await expect.element(page.getByText("More envelopes (2)")).toBeVisible();
@@ -230,14 +230,16 @@ test("on a phone width the page is one column in reading order: payday, envelope
 test("an over envelope in a narrow card keeps its amount whole and inside the card", async () => {
 	const root = await openAtPhoneWidth({ scenario: "over" });
 	const over = root.querySelector(".spend-over");
-	const text = [...(over?.childNodes ?? [])].find((n) => n.nodeType === Node.TEXT_NODE);
-	expect(text?.textContent).toMatch(/^\$[\d,.]+ over$/);
+	const amount = over?.querySelector(".hb-money");
+	expect(amount && visibleText(amount)).toMatch(/^\u2212\$[\d,.]+$/);
+	expect(over && visibleText(over)).toMatch(/^\u2212\$[\d,.]+ left$/);
 	// The amount is never split across lines (the word "over" may wrap) ...
-	const amountEnd = (text?.textContent ?? "").indexOf(" over");
 	const range = document.createRange();
-	range.setStart(text ?? root, 0);
-	range.setEnd(text ?? root, amountEnd);
-	expect(new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size).toBe(1);
+	range.selectNodeContents(amount ?? root);
+	const rects = [...range.getClientRects()].filter((r) => r.width > 1);
+	// On one line the boxes (the drawn minus, the figure) sit within a pixel or two; a wrap would move one down a line.
+	const tops = rects.map((r) => r.top);
+	expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(5);
 	// ... and nothing pokes out of its card.
 	for (const card of root.querySelectorAll(".spend-envelope")) {
 		expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
@@ -325,8 +327,11 @@ test("empty: no payday set up, nothing needs a note, no more envelopes", async (
 
 test("over: the envelope says how much over, with an icon and words", async () => {
 	const { root } = await open({ scenario: "over" });
-	await expect.element(page.getByText("$12.40 over")).toBeVisible();
-	expect(root.querySelector(".spend-envelope--over svg")?.getAttribute("aria-hidden")).toBe("true");
+	// "left" with the minus (never "−$12.40 over", a double negative); the icon and the written "Over budget" say over.
+	const card = root.querySelector(".spend-envelope--over");
+	expect(card && visibleText(card)).toContain("−$12.40 left");
+	expect(card && spokenText(card)).toContain("Over budget, minus $12.40 left");
+	expect(card?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("the admin's own page has no Text button (nobody to text) and shows the private envelope by name", async () => {
