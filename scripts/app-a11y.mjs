@@ -140,6 +140,15 @@ const seeHeading = (name) => (page) =>
 /** A page link inside the header's "Switch page" menu (other links on a page can have the same words). */
 const menuLink = (page, name) =>
 	page.getByRole("navigation", { name: "Switch page" }).getByRole("link", { name, exact: true });
+/** Opens the page navigation where it is a hamburger (a phone); on a wide screen it is a menu bar and already open. */
+const openPageMenu = async (page) => {
+	const hamburger = page.getByRole("navigation", { name: "Switch page" }).locator("summary");
+	if ((await hamburger.count()) > 0) await hamburger.click();
+};
+/** An entry of the avatar menu (Account, Settings, Log out). */
+const accountLink = (page, name) =>
+	page.getByRole("navigation", { name: "Account menu" }).getByRole("link", { name, exact: true });
+const openAvatarMenu = (page) => page.locator(".site-account-summary").click();
 const press = (name) => (page) => page.getByRole("button", { name }).click();
 const interactions = [
 	{ name: "spend: Yes", path: SPEND, forced: true, run: onSpend(check("40", "shoes"), seeHeading("Yes")) },
@@ -446,11 +455,48 @@ interactions.push(
 		),
 	},
 	{
-		name: "dashboard: the Menu open (phone and desktop)",
+		name: "dashboard: the Menu open (a hamburger on a phone, a menu bar on desktop)",
 		path: DASH,
 		run: onDash(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open lists Account and Settings for the admin",
+		path: DASH,
+		run: onDash(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			await accountLink(p, "Settings").waitFor();
+			await p.getByText("Signed in as").first().waitFor();
+		}),
+	},
+	{
+		name: "spend: the avatar menu has Account and no Settings for a member",
+		path: "spend",
+		run: onSpend(async (p) => {
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			if ((await accountLink(p, "Settings").count()) > 0) throw new Error("a member sees Settings");
+		}),
+	},
+	{
+		name: "dashboard: the avatar menu open at the largest text stays on screen",
+		path: DASH,
+		run: onDash(async (p) => {
+			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
+			await openAvatarMenu(p);
+			await accountLink(p, "Account").waitFor();
+			const edge = await p.evaluate(() => {
+				const panel = document.querySelector(".site-account-panel")?.getBoundingClientRect();
+				return panel === undefined ? undefined : { left: panel.left, right: panel.right, width: innerWidth };
+			});
+			if (edge === undefined) throw new Error("the open avatar menu has no panel");
+			if (edge.left < 0 || edge.right > edge.width + 0.5)
+				throw new Error(
+					`the open avatar menu runs off the screen (left ${String(edge.left)}, right ${String(edge.right)}, screen ${String(edge.width)})`,
+				);
 		}),
 	},
 	{
@@ -460,10 +506,11 @@ interactions.push(
 		path: DASH,
 		run: onDash(async (p) => {
 			await p.evaluate(() => document.documentElement.style.setProperty("font-size", "310%", "important"));
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			const edge = await p.evaluate(() => {
-				const list = document.querySelector(".site-nav-list")?.getBoundingClientRect();
+				// A hamburger's list at the largest text (a menu bar, on a wide screen, wraps and has no list).
+				const list = document.querySelector(".site-nav-list, .site-menubar-list")?.getBoundingClientRect();
 				return list === undefined ? undefined : { left: list.left, right: list.right, width: innerWidth };
 			});
 			if (edge === undefined) throw new Error("the open Menu has no list");
@@ -541,7 +588,7 @@ interactions.push(
 		path: "reconcile?as=admin",
 		run: async (p) => {
 			await p.getByRole("heading", { level: 1, name: "Reconcile" }).first().waitFor({ timeout: 10_000 });
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			if ((p.viewportSize()?.width ?? 0) >= 900) await menuLink(p, "Reconcile").waitFor();
 			else {
 				await p.getByRole("heading", { level: 2, name: "This screen is desktop only" }).waitFor();
@@ -553,7 +600,7 @@ interactions.push(
 		name: "spend: the Menu has no Reconcile for a member",
 		path: "spend",
 		run: onSpend(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await menuLink(p, "Can I spend this?").waitFor();
 			if ((await menuLink(p, "Reconcile").count()) > 0) throw new Error("a member sees Reconcile");
 		}),
@@ -677,7 +724,7 @@ interactions.push(
 		name: "aliases: the Menu lists Aliases for the admin",
 		path: ALIASES,
 		run: onAliases(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Aliases" }).first().waitFor();
 		}),
 	},
@@ -813,7 +860,7 @@ interactions.push(
 		name: "envelopes: the Menu lists Envelopes for both",
 		path: ENVELOPES,
 		run: onEnvelopes(async (p) => {
-			await p.getByText("Menu", { exact: true }).click();
+			await openPageMenu(p);
 			await p.getByRole("link", { name: "Envelopes" }).first().waitFor();
 		}),
 	},
