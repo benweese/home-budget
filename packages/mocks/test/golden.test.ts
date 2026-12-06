@@ -32,6 +32,9 @@ import {
 	aliasCatches,
 	aliasFormCheck,
 	aliasesPage,
+	cardFormCheck,
+	cardLookup,
+	cardsPage,
 	movementCatches,
 	movementFormCheck,
 	movementTryLine,
@@ -131,6 +134,7 @@ import {
 	aliasApplyEntries,
 	aliasRecords,
 	aliasesSnapshot,
+	cardsSnapshot,
 	recurringSnapshot,
 	ALIAS_APPLY_TODAY,
 	settingsSnapshot,
@@ -159,6 +163,9 @@ import {
 	withDashboardFacts,
 	envelopesSnapshot,
 } from "../src/index.ts";
+
+/** A made-up terminal number on a bank line, built from parts. */
+const TERMINAL = ["S", "0000", "5821"].join("");
 
 const d = parseIsoDate;
 
@@ -1147,6 +1154,48 @@ describe("the Reconcile page (MR-106)", () => {
 			tone: "bad",
 			outcomeText: "The latest bank pull failed.",
 		});
+	});
+});
+
+describe("the Cards page (MR-126)", () => {
+	rule("MR-126", "the Addams registry lists, checks and looks up a card as the rule says", () => {
+		const snapshot = cardsSnapshot();
+		const page = cardsPage(snapshot, { showEnded: true });
+		expect(page.rows.map((r) => [r.last4, r.ownerLabel, r.statusText])).toEqual([
+			["1031", "Morticia", "In use"],
+			["1313", "Gomez", "In use"],
+			["0666", "Morticia", "Ended Sep 30, 2026"],
+		]);
+		expect(page.countText).toBe("2 cards.");
+		expect(page.problemText).toBe("");
+		// Rows that need fixing say so in words.
+		const bad = cardsPage(cardsSnapshot("problems"), { showEnded: true });
+		expect(bad.problemText).toBe("4 need fixing.");
+		expect(bad.rows.filter((r) => r.problems.length > 0).map((r) => r.last4)).toEqual([
+			"13",
+			"1313",
+			"1313",
+			"2468",
+		]);
+		// A second row for the card that is always Gomez's overlaps it: the form refuses it.
+		const second = cardFormCheck(snapshot, {
+			last4: "1313",
+			owner: "morticia",
+			from: "2026-12-03",
+			to: "",
+			notes: "",
+		});
+		expect(second.ok).toBe(false);
+		// The look-up: Morticia's old card on its last day, and on the day after.
+		const line = (last4: string) => `Purchase authorized on 12/01 HEMLOCK & CO NJ ${TERMINAL} Card ${last4}`;
+		const owner = (last4: string, day: string) => {
+			const result = cardLookup(snapshot, { text: line(last4), day, moneyIn: false });
+			return result.kind === "read" ? [result.ownerLabel, result.rule] : [result.kind];
+		};
+		expect(owner("1031", "2026-12-03")).toEqual(["Morticia", "card"]);
+		expect(owner("1031", "2026-09-30")).toEqual(["Household", "default"]);
+		expect(owner("0666", "2026-09-30")).toEqual(["Morticia", "card"]);
+		expect(owner("0666", "2026-10-01")).toEqual(["Household", "default"]);
 	});
 });
 

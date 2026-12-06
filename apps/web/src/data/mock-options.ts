@@ -6,6 +6,7 @@
 
 import type {
 	AliasesScenario,
+	CardsScenario,
 	EnvelopesScenario,
 	RecurringScenario,
 	MovementsScenario,
@@ -53,6 +54,8 @@ export interface MockOptions {
 	readonly simplefin?: MockSimplefinStart;
 	/** Which table the Aliases page starts with (`?aliases=list|empty|problems`); none = the usual list. */
 	readonly aliases?: AliasesScenario;
+	/** Which table the Cards page starts with (`?cards=list|empty|problems`); none = the usual list. */
+	readonly cards?: CardsScenario;
 	/** Which table the Recurring items page starts with (`?recurring=list|empty|problems|history`); none = the usual list. */
 	readonly recurring?: RecurringScenario;
 	/** Which rows the Settings editor starts with (`?settings=list|bare|scheduled|off`); none = the usual rows. */
@@ -88,6 +91,8 @@ export const MOCK_ALIASES_STARTS = [
 	"problems",
 ] as const satisfies readonly AliasesScenario[];
 
+/** The tables the mock Cards page can start with (`?cards=...`). */
+export const MOCK_CARDS_STARTS = ["list", "empty", "problems"] as const satisfies readonly CardsScenario[];
 /** The tables the mock Money movements page can start with (`?movements=...`). */
 export const MOCK_MOVEMENTS_STARTS = [
 	"list",
@@ -107,6 +112,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 	const as = (["member", "admin"] as const).find((r) => r === params.get("as"));
 	const simplefin = MOCK_SIMPLEFIN_STARTS.find((s) => s === params.get("simplefin"));
 	const aliases = MOCK_ALIASES_STARTS.find((s) => s === params.get("aliases"));
+	const cards = MOCK_CARDS_STARTS.find((s) => s === params.get("cards"));
 	const recurring = MOCK_RECURRING_STARTS.find((s) => s === params.get("recurring"));
 	const settings = MOCK_SETTINGS_STARTS.find((s) => s === params.get("settings"));
 	const envelopes = MOCK_ENVELOPES_STARTS.find((s) => s === params.get("envelopes"));
@@ -120,6 +126,7 @@ export function mockOptionsFromSearch(search: string, enabled: boolean): MockOpt
 		...(params.get("avatars") === "none" ? { noAvatars: true } : {}),
 		...(simplefin === undefined ? {} : { simplefin }),
 		...(aliases === undefined ? {} : { aliases }),
+		...(cards === undefined ? {} : { cards }),
 		...(recurring === undefined ? {} : { recurring }),
 		...(settings === undefined ? {} : { settings }),
 		...(envelopes === undefined ? {} : { envelopes }),

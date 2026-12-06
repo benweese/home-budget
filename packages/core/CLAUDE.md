@@ -26,6 +26,8 @@ them. Integer cents, `'YYYY-MM-DD'` calendar dates. Every rule has an id in `doc
   the settings' owner, card payment → household, debit card → Cards registry on that date) > household. The
   reason comes back with the owner and is never stored. People are ids from settings; reading the bank line
   (virtual card? card payment? which card?) happens before these rules.
+- **Cards page** (`cards-page.ts`, `cards-wire.ts`; `docs/cards-page.md`, MR-126): the admin's Cards registry editor. `cardsPage(snapshot, { filter, showEnded })` words the list (problems come from `cardRowProblems`, plus an owner who isn't a person),
+  `cardFormCheck` / `cardSaveCheck` / `cardEndCheck` (a day, or `null` for no last day) / `cardRemoveCheck` check a form or a write (the Worker runs them again on its own rows; a stale write is refused by `cardBasis`), and `cardLookup(snapshot, { text, day, moneyIn })` reads a pasted bank line with `matchLine` then `resolveOwner`, the same calls reconcile makes, so the answer is what reconcile will do. The pasted line is never in a snapshot, request or answer.
 - **Mortgage pot:** `mortgagePot` = set-asides − borrows + paybacks (= −the sum of their signed entry amounts) from the 1st through
   the day; each month starts at 0. A set-aside on a payday shifted into another month counts on its scheduled
   date (`mortgagePaydayShifts`). `isInLockWindow`: from the month's last mortgage payday to the day before next

@@ -696,6 +696,114 @@ interactions.push(
 	},
 );
 
+// Cards: the form, the End box, Remove's two steps, the look-up box, and the menu.
+const CARDS = "cards?as=admin";
+const onCards =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add a card" }).waitFor({ timeout: 10_000 });
+		for (const step of steps) await step(page);
+	};
+const typeCard = (last4, owner) => async (page) => {
+	await page.getByLabel("Last 4 digits", { exact: true }).fill(last4);
+	await page.getByLabel("Belongs to", { exact: true }).selectOption({ label: owner });
+};
+interactions.push(
+	{
+		name: "cards: the add form open",
+		path: CARDS,
+		forced: true,
+		run: onCards(press("Add a card"), (p) =>
+			p.getByRole("heading", { level: 3, name: "New card" }).waitFor(),
+		),
+	},
+	{
+		name: "cards: a blank form saved (every mistake on its field)",
+		path: CARDS,
+		run: onCards(press("Add a card"), press("Save card"), (p) =>
+			p.getByText("Enter the last 4 digits of the card.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: a saved card",
+		path: CARDS,
+		forced: true,
+		run: onCards(press("Add a card"), typeCard("2468", "Gomez"), press("Save card"), (p) =>
+			p.getByText("Saved Card ending 2468.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: the End box",
+		path: CARDS,
+		forced: true,
+		run: onCards(press(/^End Card ending 1313,/), (p) => p.getByLabel("Last day", { exact: true }).waitFor()),
+	},
+	{
+		name: "cards: a card ended on a day",
+		path: CARDS,
+		run: onCards(
+			press(/^End Card ending 1313,/),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			press("End on this day"),
+			(p) => p.getByText(/^Ended Card ending 1313\./).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: Remove asks first",
+		path: CARDS,
+		forced: true,
+		run: onCards(press(/^Remove Card ending 1313,/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
+		),
+	},
+	{
+		name: "cards: Remove then Yes, remove it",
+		path: CARDS,
+		run: onCards(press(/^Remove Card ending 1031,/), press("Yes, remove it"), (p) =>
+			p.getByText("Removed Card ending 1031.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: a filter that finds nothing",
+		path: CARDS,
+		run: onCards(
+			(p) => p.getByLabel("Find a card").fill("zzzz"),
+			(p) => p.getByText("No card has those words.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: Look up (a card in use, then a card nobody listed)",
+		path: CARDS,
+		forced: true,
+		run: onCards(
+			(p) =>
+				p
+					.getByLabel("Bank line", { exact: true })
+					.fill("Purchase authorized on 12/03 CORNER SHOP NJ Card 1313"),
+			press("Look it up"),
+			(p) => p.getByText("Card ending 1313 belongs to Gomez.").first().waitFor({ timeout: 5_000 }),
+			(p) =>
+				p
+					.getByLabel("Bank line", { exact: true })
+					.fill("Purchase authorized on 12/03 CORNER SHOP NJ Card 3333"),
+			press("Look it up"),
+			(p) =>
+				p
+					.getByText(/reconcile flags it/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "cards: the Menu lists Cards for the admin",
+		path: CARDS,
+		run: onCards(async (p) => {
+			await p.getByText("Menu", { exact: true }).click();
+			await p.getByRole("link", { name: "Cards" }).first().waitFor();
+		}),
+	},
+);
+
 // Recurring items: the form (new, and a new rule on a running item), the preview, End's day box, Remove's two steps, and the menu.
 const RECURRING = "recurring?as=admin";
 const onRecurring =
@@ -1478,6 +1586,11 @@ interactions.push(
 	},
 );
 
+// An open Menu is a dropdown laid over the page, so it partly covers whatever sits under it, and axe's target-size
+// rule reads that as "partially obscured" for a button the Menu happens to cross (it moves with every link added).
+// The Menu's own links keep the 44px check below, which does not depend on what is behind them.
+for (const i of interactions) if (i.name.includes("the Menu")) i.skipRules = ["target-size"];
+
 const result = await runA11yChecks({
 	origin,
 	base: "/",
@@ -1524,6 +1637,12 @@ const result = await runA11yChecks({
 		"aliases?as=admin&mock=loading",
 		"aliases?as=admin&mock=error",
 		"aliases",
+		"cards?as=admin",
+		"cards?as=admin&cards=empty",
+		"cards?as=admin&cards=problems",
+		"cards?as=admin&mock=loading",
+		"cards?as=admin&mock=error",
+		"cards",
 		"recurring?as=admin",
 		"recurring?as=admin&recurring=empty",
 		"recurring?as=admin&recurring=problems",
@@ -1572,6 +1691,8 @@ const result = await runA11yChecks({
 		"settings?as=admin&settings=scheduled",
 		"aliases?as=admin",
 		"aliases?as=admin&aliases=problems",
+		"cards?as=admin",
+		"cards?as=admin&cards=problems",
 		"recurring?as=admin",
 		"recurring?as=admin&recurring=problems",
 		"envelopes?as=admin",
