@@ -1,5 +1,6 @@
 # release-please: on every push to main, opens or updates a release PR (version bump + CHANGELOG.md from the
-# Conventional Commit titles), and when that PR is merged, tags the version and publishes a GitHub Release.
+# Conventional Commit titles). It never merges that PR and never publishes a release: both happen only as part of a
+# deploy (deploy.yml merges the PR, tags the version and publishes the GitHub Release once a person approves the run).
 # Uses a fine-grained PAT scoped to this repo (Contents + Pull requests read/write), because PRs opened with
 # GITHUB_TOKEN don't trigger CI. googleapis/release-please-action is allow-listed by name; this file pins the SHA.
 # Docs: https://github.com/googleapis/release-please-action
@@ -33,3 +34,5 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Releases are made by the deploy workflow, never here, so a hand-merged release PR doesn't publish by itself.
+          skip-github-release: true

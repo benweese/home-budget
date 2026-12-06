@@ -1309,6 +1309,10 @@ const onValues =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+		// The sections are folds with only the first open: the buttons these steps press are in the others.
+		await page.evaluate(() => {
+			for (const fold of document.querySelectorAll("details.sv-group")) fold.open = true;
+		});
 		for (const step of steps) await step(page);
 	};
 const typeValue = (text) => async (page) => {
@@ -1370,6 +1374,43 @@ interactions.push(
 		run: onValues(press("Change admin's phone number"), (p) =>
 			p.getByText("The saved number isn't shown here.").waitFor({ timeout: 5_000 }),
 		),
+	},
+	{
+		name: "settings editor: Find a setting narrows the list and says how many",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("cushion"),
+			(p) => p.getByText("Showing 1 of 22.", { exact: false }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: Find a setting with no match, then Clear",
+		path: VALUES,
+		run: onValues(
+			(p) => p.getByRole("textbox", { name: "Find a setting" }).fill("zzzz"),
+			press("Clear the search"),
+			(p) => p.getByRole("heading", { level: 3, name: "Cushion" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: two mistakes at once show There is a problem",
+		path: VALUES,
+		run: onValues(
+			press("Change cushion"),
+			typeValue("abc"),
+			(p) => p.locator("form.sv-form input[type=date]").fill("2026-01-01"),
+			press("Save change"),
+			(p) => p.getByRole("group", { name: /^There is a problem/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "settings editor: a jump link opens its section",
+		path: VALUES,
+		run: async (page) => {
+			await page.getByRole("heading", { level: 2, name: "Household settings" }).waitFor({ timeout: 10_000 });
+			await page.getByRole("link", { name: "Risky changes" }).click();
+			await page.getByRole("heading", { level: 3, name: "Turn off a setting" }).waitFor({ timeout: 5_000 });
+		},
 	},
 	{
 		name: "settings editor: changes waiting for a day",

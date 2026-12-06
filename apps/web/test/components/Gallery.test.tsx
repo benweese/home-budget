@@ -111,7 +111,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-recurring")).toBe(32);
 	expect(count("g-envelopes-page")).toBe(35);
 	expect(count("g-movements")).toBe(36);
-	expect(count("g-values")).toBe(36);
+	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(30);
 });
@@ -395,6 +395,13 @@ test("the Settings editor states show the form, every kind of mistake, going liv
 		"That isn't a setting you can change",
 		"The settings may be out of date",
 		"Starting later",
+		"Jump to",
+		"Risky changes",
+		"Disconnect the bank",
+		"There is a problem",
+		"No setting matches that.",
+		"Showing 1 of 22.",
+		"Go to escrow",
 	]) {
 		expect(text, words).toContain(words);
 	}
