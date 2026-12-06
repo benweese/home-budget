@@ -308,9 +308,7 @@ test("Previous week and Next week step between weeks; at this week Next says why
 	expect(root.querySelector(".envc-period")?.textContent).toBe("Tue Nov 24 to Mon Nov 30");
 	await expect.element(next).not.toHaveAttribute("aria-disabled");
 	// A live line says where it went, and focus stays on the button that was pressed.
-	expect(root.querySelector("[role=status]")?.textContent).toBe(
-		"Showing last week, Tue Nov 24 to Mon Nov 30.",
-	);
+	expect(root.querySelector("[role=status]")?.textContent).toBe("Tue Nov 24 to Mon Nov 30");
 	expect(document.activeElement?.textContent).toBe("Previous week");
 	await next.click();
 	await expect.element(page.getByRole("heading", { level: 2, name: /This week/ })).toBeVisible();

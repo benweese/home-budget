@@ -27,6 +27,4 @@ export const CHARGES_WORDS = {
 		maker === undefined
 			? "Only the person who made this envelope can see its name and what is charged to it. The totals are the household's."
 			: `${maker} made this envelope private. Only ${maker} can see its name and what is charged to it. The totals are the household's.`,
-	/** What the live line says after a week button is pressed. */
-	showing: (period: string, label: string) => `Showing ${label.toLowerCase()}, ${period}.`,
 } as const;

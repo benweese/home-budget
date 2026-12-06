@@ -130,14 +130,11 @@ export function EnvelopeChargesView({ charges, onWeek }: EnvelopeChargesViewProp
 	return (
 		<>
 			<section class="card envc-summary" aria-labelledby={summaryLabel}>
-				<h2 id={summaryId}>
-					{charges.periodLabel}
-					{charges.cadence === "weekly" && <span class="envc-period">{charges.periodText}</span>}
-				</h2>
+				<h2 id={summaryId}>{charges.periodLabel}</h2>
 				<WeekSwitch view={charges} onWeek={onWeek} />
 				{charges.cadence === "weekly" && (
-					<p class="visually-hidden" role="status">
-						{W.showing(charges.periodText, charges.periodLabel)}
+					<p class="envc-period" role="status">
+						{charges.periodText}
 					</p>
 				)}
 				<p class={`envc-left${over ? " envc-left--over" : ""}`}>

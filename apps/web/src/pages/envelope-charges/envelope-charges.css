@@ -30,9 +30,6 @@
 	min-width: 0;
 }
 .envc-period {
-	display: block;
-	font-size: var(--hb-text-md);
-	font-weight: 400;
 	color: var(--hb-color-text-muted);
 }
 .envc-muted {
@@ -152,7 +149,7 @@
 		grid-template-areas:
 			"day name who status amount"
 			"notes notes notes notes notes";
-		align-items: baseline;
+		align-items: center;
 	}
 	.envc-status {
 		text-align: left;
