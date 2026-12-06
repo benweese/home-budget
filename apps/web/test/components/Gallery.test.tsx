@@ -594,4 +594,5 @@ test("the gallery draws every state of the envelope charges page, with the money
 	);
 	expect(new Set(names).size).toBe(names.length);
 	expect(section?.querySelectorAll("[style]")).toHaveLength(0);
-});
+	// It draws the whole gallery: 15s was not enough on a busy machine.
+}, 60_000);
