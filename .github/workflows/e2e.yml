@@ -1,14 +1,19 @@
 # End-to-end tests (home-budget-e2e, Playwright) against THIS pull request's own code, on a local `wrangler dev`:
-# never production, never a remote database. Chromium only, so it stays cheap: the desktop and phone-sized projects
-# on the demo build, and the local-API project (a fresh local D1 and the stub login). The WebKit projects (iPhone,
-# iPad) run nightly in home-budget-e2e. The test code is home-budget-e2e's main.
-# The Chromium download is cached; only runs on main write the cache, never a pull request.
+# never production, never a remote database. Chromium runs every time (the desktop and phone-sized projects on the demo
+# build, and the local-API project: a fresh local D1 and the stub login). The WebKit projects (iPhone, iPad) run on a
+# pull request that changes how the web app looks or behaves (apps/web, packages/ui-tokens, or this workflow), and when
+# started by hand: there is no nightly run any more, because code only changes in pull requests. The test code is
+# home-budget-e2e's main.
+# The browser download is cached (Chromium and WebKit under one key); only runs on main write the cache, never a pull
+# request, so a push to main is what keeps it warm.
 name: e2e
 
 on:
   pull_request:
+    branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -21,13 +26,38 @@ jobs:
   e2e:
     name: e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: on a pull request the checkout is the merge with main, and its first parent is main.
+          fetch-depth: 2
+      # Does this run need WebKit (iPhone, iPad)? A pull request that touches the web app or its look, or a manual run.
+      # A push to main only installs WebKit (to keep the cache warm) and still runs Chromium only.
+      - name: Work out the browsers
+        id: browsers
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          webkit=false
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            webkit=true
+          elif [ "$EVENT" = "pull_request" ]; then
+            # If the diff can't be read, play safe and run WebKit.
+            if ! files="$(git diff --name-only HEAD^1 HEAD)"; then webkit=true; fi
+            echo "$files"
+            if echo "$files" | grep -Eq '^(apps/web/|packages/ui-tokens/|\.github/workflows/e2e\.yml$)'; then webkit=true; fi
+          fi
+          echo "webkit=$webkit" >> "$GITHUB_OUTPUT"
+          if [ "$webkit" = "true" ] || [ "$EVENT" = "push" ]; then
+            echo "install=chromium webkit" >> "$GITHUB_OUTPUT"
+          else
+            echo "install=chromium" >> "$GITHUB_OUTPUT"
+          fi
+          echo "WebKit tests: $webkit"
       - name: Check out the tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,24 +81,47 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}-chromium
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}-chromium-webkit
       # System libraries aren't cached, so they go in every time; the browser download is skipped on a cache hit.
-      - run: npx playwright install-deps chromium
+      - run: |
+          # Word splitting is wanted: BROWSERS is a list ("chromium" or "chromium webkit").
+          # shellcheck disable=SC2086
+          npx playwright install-deps $BROWSERS
         working-directory: e2e
-      - run: npx playwright install --only-shell chromium
+        env:
+          BROWSERS: ${{ steps.browsers.outputs.install }}
+      - run: |
+          # shellcheck disable=SC2086
+          npx playwright install --only-shell $BROWSERS
         working-directory: e2e
+        env:
+          BROWSERS: ${{ steps.browsers.outputs.install }}
       - name: Save the browsers
         if: github.event_name != 'pull_request' && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
-      - name: Run the tests (Chromium only)
+      - name: Run the tests (Chromium)
         run: npx playwright test --project=desktop --project=phone --project=api
         working-directory: e2e
         env:
           APP_DIR: ${{ github.workspace }}
-      - if: failure()
+      # WebKit is informational for now: on 5 December the nightly already failed 7 tests, all of them the /gallery page
+      # timing out on load in WebKit (it holds tens of thousands of nodes). Those failures are not what a pull request
+      # changed, so they don't turn the required check red; they show as a warning on the run and in the report.
+      - name: Run the WebKit tests (iPhone, iPad)
+        id: webkit-tests
+        if: steps.browsers.outputs.webkit == 'true'
+        continue-on-error: true
+        run: npx playwright test --project=iphone --project=ipad
+        working-directory: e2e
+        env:
+          APP_DIR: ${{ github.workspace }}
+      - name: Say so when WebKit failed
+        if: steps.webkit-tests.outcome == 'failure'
+        run: echo "::warning title=WebKit tests failed::The iPhone/iPad projects failed. Chromium passed. Open the playwright-report artifact; known cause so far is the /gallery page timing out on load in WebKit."
+      - if: failure() || steps.webkit-tests.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report

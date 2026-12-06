@@ -11,7 +11,7 @@ import { demoToday, recurring } from "./addams.ts";
 const d = parseIsoDate;
 
 /** The states the page shows: the usual list, no items yet, rows with problems, and one with a rule that changed once. */
-export type RecurringScenario = "list" | "empty" | "problems" | "history";
+export type RecurringScenario = "list" | "empty" | "problems" | "history" | "kinds";
 
 /** Entries already tied to an item and dated today or later (the page warns before a change leaves them behind). */
 const tied: Readonly<Record<string, number>> = { "Thing's manicure": 1, "Mortgage set-aside": 2 };
@@ -103,6 +103,55 @@ export function recurringSnapshot(scenario: RecurringScenario = "list"): Recurri
 						kind: "variable bill",
 						entriesAhead: 0,
 						schedule: { unit: "month", every: 1, day: 20, start: d("2026-11-01"), shift: "none" },
+					},
+				],
+			};
+		case "kinds":
+			return {
+				today: demoToday,
+				items: [
+					...items,
+					// Subscriptions (they feed the page's subscriptions line), an Other item, and one bill that falls twice a month,
+					// once on each of two paydays: the same name on different days is not a duplicate.
+					{
+						id: "recurring-030",
+						name: "Cobweb TV",
+						amountCents: -1_599,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 3, start: d("2026-01-01"), shift: "after" },
+					},
+					{
+						id: "recurring-031",
+						name: "Spider times",
+						amountCents: -9_900,
+						kind: "subscription",
+						entriesAhead: 0,
+						schedule: { unit: "year", every: 1, day: 1, start: d("2026-03-01"), shift: "after" },
+					},
+					{
+						id: "recurring-032",
+						name: "Cousin Itt's tip jar",
+						amountCents: 2_000,
+						kind: "other",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 10, start: d("2026-06-01"), shift: "after" },
+					},
+					{
+						id: "recurring-033",
+						name: "Hearse payment",
+						amountCents: -22_500,
+						kind: "fixed",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 1, start: d("2026-01-01"), shift: "after" },
+					},
+					{
+						id: "recurring-034",
+						name: "Hearse payment",
+						amountCents: -22_500,
+						kind: "fixed",
+						entriesAhead: 0,
+						schedule: { unit: "month", every: 1, day: 15, start: d("2026-01-01"), shift: "before" },
 					},
 				],
 			};

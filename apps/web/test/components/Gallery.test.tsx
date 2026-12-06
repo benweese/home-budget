@@ -98,7 +98,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
-	expect(count("g-aliases")).toBe(35);
+	expect(count("g-aliases")).toBe(45);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(32);
 	expect(count("g-envelopes-page")).toBe(35);
@@ -267,9 +267,21 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 		"Paste a bank line to see what the aliases make of it.",
 		"Needs fixing",
 		"No aliases yet",
+		"There is a problem",
+		"Nothing needs fixing.",
+		"Nothing that matches needs fixing.",
+		"Show all that match",
+		"No match. No alias has those words.",
+		"Saved now",
+		"Editing now",
+		"Aliases",
 	]) {
 		expect(text, words).toContain(words);
 	}
+	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
+	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
+	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(3);
 	// The question and what follows it.
 	for (const words of [
 		"Also apply to 3 earlier entries?",

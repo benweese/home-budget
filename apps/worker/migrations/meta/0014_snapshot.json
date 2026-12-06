@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "eb3e3878-0cb4-4a25-8e61-63ea9ed5a8e1",
+  "id": "ec96c07c-035a-455e-aa90-bbc309634c97",
   "prevId": "11f12ce5-5162-483e-a7c7-17c9f2c5602e",
   "tables": {
     "accounts": {
@@ -610,14 +610,6 @@
           "autoincrement": false,
           "default": false
         },
-        "unlocked": {
-          "name": "unlocked",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -738,10 +730,6 @@
         "entries_confirmed": {
           "name": "entries_confirmed",
           "value": "\"entries\".\"confirmed\" IN (0, 1) AND (\"entries\".\"confirmed\" = 0 OR \"entries\".\"status\" = 'posted')"
-        },
-        "entries_unlocked": {
-          "name": "entries_unlocked",
-          "value": "\"entries\".\"unlocked\" IN (0, 1) AND (\"entries\".\"unlocked\" = 0 OR (\"entries\".\"status\" = 'posted' AND \"entries\".\"confirmed\" = 0))"
         },
         "entries_owner": {
           "name": "entries_owner",
@@ -2010,6 +1998,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "subkind": {
+          "name": "subkind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2024,6 +2019,10 @@
         "recurring_kind": {
           "name": "recurring_kind",
           "value": "\"recurring\".\"kind\" IN ('fixed', 'variable bill', 'flex', 'transfer', 'income')"
+        },
+        "recurring_subkind": {
+          "name": "recurring_subkind",
+          "value": "\"recurring\".\"subkind\" IS NULL OR (\"recurring\".\"subkind\" IN ('subscription', 'other') AND ((\"recurring\".\"subkind\" = 'subscription' AND \"recurring\".\"kind\" = 'fixed') OR (\"recurring\".\"subkind\" = 'other' AND \"recurring\".\"kind\" = 'transfer')))"
         },
         "recurring_paycheck": {
           "name": "recurring_paycheck",

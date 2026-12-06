@@ -2,6 +2,7 @@ import "@home-budget/ui-tokens/tokens.css";
 import "@home-budget/ui-tokens/base.css";
 import "./app.css";
 import "./components/components.css";
+import "./components/list-kit.css";
 import "./pages/spend/spend.css";
 import "./pages/dashboard/dashboard.css";
 import "./pages/help/help.css";

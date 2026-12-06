@@ -126,28 +126,36 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				}
 			});
 
-			it("a person's own order of the dashboard's cards is saved for them only, and an empty list puts the usual one back", async () => {
+			it("a person's own layouts of the dashboard are saved for them only, one per screen, and null puts the usual one back", async () => {
 				const gomez = await world.open("gomez");
 				const morticia = await world.open("morticia");
-				const order = [
-					"add-charge",
-					"chart",
-					"verdict",
-					"job-health",
-					"tiles",
-					"savings",
-					"owed-to-family",
-					"envelopes",
+				const wide = [
+					{ id: "chart", span: 2 },
+					{ id: "verdict" },
+					{ id: "tiles", tiles: ["checking", "mortgage"] },
+					{ id: "savings", hidden: true },
 				] as const;
-				await gomez.saveDashboardOrder(order);
-				expect((await gomez.dashboardSnapshot()).dashboardOrder).toEqual(order);
-				expect((await morticia.dashboardSnapshot()).dashboardOrder).toBeUndefined();
+				const phone = [{ id: "verdict" }, { id: "owed-to-family" }, { id: "chart", chartDays: 30 }] as const;
+				await gomez.saveDashboardLayout("wide", wide);
+				expect((await gomez.dashboardSnapshot()).dashboardLayout).toEqual({ wide });
+				expect((await morticia.dashboardSnapshot()).dashboardLayout).toBeUndefined();
+				// The phone's list is its own: saving it leaves the wide one, and the home shows both.
+				await gomez.saveDashboardLayout("phone", phone);
+				expect((await gomez.dashboardSnapshot()).dashboardLayout).toEqual({ wide, phone });
 				const home = dashboardHome(await gomez.dashboardSnapshot(), gomez.now());
-				expect(movableOrder(home.layout)).toEqual(order);
-				expect(home.arranged).toBe(true);
-				await gomez.saveDashboardOrder([]);
-				expect((await gomez.dashboardSnapshot()).dashboardOrder).toBeUndefined();
-				expect(dashboardHome(await gomez.dashboardSnapshot(), gomez.now()).arranged).toBe(false);
+				expect(movableOrder(home.layouts.wide).at(0)).toBe("chart");
+				expect(home.layouts.wide.find((w) => w.id === "chart")?.span).toBe(2);
+				expect(home.layouts.wide.find((w) => w.id === "savings")?.hidden).toBe(true);
+				expect(home.layouts.phone.find((w) => w.id === "owed-to-family")?.hidden).toBe(false);
+				expect(home.customized).toEqual({ wide: true, phone: true });
+				await gomez.saveDashboardLayout("wide", null);
+				expect((await gomez.dashboardSnapshot()).dashboardLayout).toEqual({ phone });
+				await gomez.saveDashboardLayout("phone", null);
+				expect((await gomez.dashboardSnapshot()).dashboardLayout).toBeUndefined();
+				expect(dashboardHome(await gomez.dashboardSnapshot(), gomez.now()).customized).toEqual({
+					wide: false,
+					phone: false,
+				});
 			});
 
 			it("another person's private envelope is Private to the Member's view of the Admin's, and plain to its creator", async () => {
@@ -1286,7 +1294,7 @@ export function describeDataSourceContract(name: string, makeWorld: () => Contra
 				const attempts: Record<string, () => Promise<unknown>> = {
 					partnerSnapshot: () => source.partnerSnapshot(),
 					dashboardSnapshot: () => source.dashboardSnapshot(),
-					saveDashboardOrder: () => source.saveDashboardOrder(["chart"]),
+					saveDashboardLayout: () => source.saveDashboardLayout("wide", [{ id: "chart" }]),
 					addEntry: () =>
 						source.addEntry({ amountCents: 100, note: "x", date: "2026-12-03", requestId: requestId() }),
 					addCharge: () =>
