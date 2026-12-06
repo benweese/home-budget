@@ -12,7 +12,10 @@ import {
 	aliasApplyPlan,
 	aliasApplyResultWords,
 	aliasFormCheck,
+	aliasMergeApplyPlan,
+	aliasMergeCheck,
 	type AliasApplyEntry,
+	type AliasApplyPlan,
 	type AliasRecord,
 	type AliasesSnapshot,
 } from "@home-budget/core";
@@ -20,6 +23,10 @@ import {
 	ALIAS_GONE_WORDS,
 	type AliasApplyPreviewBody,
 	type AliasApplyPreviewResult,
+	type AliasMergeBody,
+	type AliasMergePreviewBody,
+	type AliasMergePreviewResult,
+	type AliasMergeResult,
 	type AliasRemoveResult,
 	type AliasSaveBody,
 	type AliasSaveResult,
@@ -39,6 +46,10 @@ export interface MockAliases {
 	removeAlias(id: string, requestId: string): Promise<AliasRemoveResult>;
 	/** The question before a save: how many earlier entries the alias would change (nothing is written). */
 	previewAliasApply(body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult>;
+	/** Merges the picked aliases into one name (MR-175), the same way the Worker does; the rows the kept words catch are archived. */
+	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
+	/** The question before a merge: how many earlier entries the merged rows would change (nothing is written). */
+	previewAliasMerge(body: AliasMergePreviewBody): Promise<AliasMergePreviewResult>;
 	/** The aliases that were removed (archived), oldest first, for tests to look at. */
 	archivedAliases(): readonly AliasRecord[];
 	/** The earlier entries as they are now (an apply changes them), for tests to look at. */
@@ -96,8 +107,9 @@ export function createMockAliases(
 			cap,
 		});
 	/** Applies the plan for the saved row to the entries, skipping any that changed meanwhile. */
-	const applyTo = (before: AliasRecord | undefined, row: AliasRecord, expected: number) => {
-		const plan = planFor(before, row, true, Number.MAX_SAFE_INTEGER);
+	const applyTo = (before: AliasRecord | undefined, row: AliasRecord, expected: number) =>
+		applyPlan(planFor(before, row, true, Number.MAX_SAFE_INTEGER), expected);
+	const applyPlan = (plan: AliasApplyPlan, expected: number) => {
 		// Cut to the window the question showed first, then drop what changed meanwhile (as the Worker does).
 		const window = plan.changes.slice(0, expected);
 		const chosen = window.filter((c) => !changedMeanwhile.has(c.entryId));
@@ -128,6 +140,17 @@ export function createMockAliases(
 			words: aliasApplyResultWords(chosen.length, skipped, rest),
 		};
 	};
+
+	const mergePlanFor = (body: AliasMergePreviewBody | AliasMergeBody) =>
+		aliasMergeCheck(read(), {
+			ids: body.ids,
+			keepId: body.keepId,
+			merchant: body.merchant,
+			envelopeId: body.envelopeId ?? "",
+			owner: body.owner ?? "",
+			removeCovered: body.removeCovered,
+		});
+	const seenMerges = new Map<string, AliasMergeResult>();
 
 	return {
 		aliasesSnapshot: () => guard() ?? Promise.resolve(read()),
@@ -214,6 +237,85 @@ export function createMockAliases(
 				heldWords: plan.heldWords,
 				capWords: plan.capWords,
 			});
+		},
+		previewAliasMerge: (body) => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			if (body.ids.some((id) => !rows.some((r) => r.id === id))) {
+				return Promise.resolve({ kind: "gone", message: ALIAS_GONE_WORDS });
+			}
+			const checked = mergePlanFor(body);
+			if (!checked.ok) {
+				return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+			}
+			const plan = aliasMergeApplyPlan({
+				snapshot: read(),
+				plan: checked.plan,
+				today: ALIAS_APPLY_TODAY,
+				envelopes,
+				entries,
+				cap: ALIAS_APPLY_CAP,
+				...(body.again === true ? { again: true } : {}),
+			});
+			changedMeanwhile.clear();
+			return Promise.resolve({
+				kind: "preview",
+				asOf: DEMO_ASKED_AT,
+				count: plan.count,
+				total: plan.total,
+				rest: plan.rest,
+				question: plan.question,
+				sample: plan.sample,
+				sampleMore: plan.sampleMore,
+				heldWords: plan.heldWords,
+				capWords: plan.capWords,
+			});
+		},
+		mergeAliases: (body) => {
+			const blocked = guard();
+			if (blocked !== undefined) return blocked;
+			const first = seenMerges.get(body.requestId);
+			if (first !== undefined) return Promise.resolve(first);
+			if (body.ids.some((id) => !rows.some((r) => r.id === id))) {
+				return Promise.resolve({ kind: "gone", message: ALIAS_GONE_WORDS });
+			}
+			const checked = mergePlanFor(body);
+			if (!checked.ok) {
+				return Promise.resolve({ kind: "refused", errors: checked.errors, first: checked.first });
+			}
+			const { plan } = checked;
+			// "Yes": the entries the question named, read on the table as the merge leaves it, in the same step as the merge.
+			const applied =
+				body.apply === undefined
+					? undefined
+					: applyPlan(
+							aliasMergeApplyPlan({
+								snapshot: read(),
+								plan,
+								today: ALIAS_APPLY_TODAY,
+								envelopes,
+								entries,
+								again: true,
+								cap: Number.MAX_SAFE_INTEGER,
+							}),
+							body.apply.count,
+						);
+			for (const id of plan.removedIds) {
+				const row = rows.find((r) => r.id === id);
+				if (row !== undefined) archived.push(row);
+			}
+			rows = rows.flatMap((r) =>
+				plan.removedIds.includes(r.id) ? [] : [plan.survivors.find((s) => s.id === r.id) ?? r],
+			);
+			const result: AliasMergeResult = {
+				kind: "merged",
+				id: plan.kept.id,
+				removed: plan.removedIds.length,
+				changed: plan.changed,
+				...(applied === undefined ? {} : { applied }),
+			};
+			seenMerges.set(body.requestId, result);
+			return Promise.resolve(result);
 		},
 		removeAlias: (id, requestId) => {
 			const blocked = guard();

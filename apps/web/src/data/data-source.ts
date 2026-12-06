@@ -45,6 +45,10 @@ import type {
 	AccountResult,
 	AliasApplyPreviewBody,
 	AliasApplyPreviewResult,
+	AliasMergeBody,
+	AliasMergePreviewBody,
+	AliasMergePreviewResult,
+	AliasMergeResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -361,6 +365,17 @@ export interface DataSource {
 	 * as the save's `apply` to say Yes. A form that isn't good comes back `refused`, a row that is gone `gone`.
 	 */
 	previewAliasApply(body: AliasApplyPreviewBody): Promise<AliasApplyPreviewResult>;
+	/**
+	 * The question before a merge (admin only, MR-175): how many earlier entries the merged rows would change, as
+	 * {@link previewAliasApply} does for one alias. Writes nothing. Hand the answer's `asOf` and `count` back as the merge's `apply`.
+	 */
+	previewAliasMerge(body: AliasMergePreviewBody): Promise<AliasMergePreviewResult>;
+	/**
+	 * Merges several aliases into one name, envelope and owner (admin only, MR-175). The rows the kept words already catch are
+	 * archived, never deleted, and with `apply` the earlier entries change too, all in one write. A merge that isn't good comes
+	 * back `refused` with core's words, a row that is no longer there `gone`. Hand in the `requestId` of the press so a retry writes once.
+	 */
+	mergeAliases(body: AliasMergeBody): Promise<AliasMergeResult>;
 	/**
 	 * Removes one alias (admin only). It is archived, never deleted: it stops matching and leaves the list. A row that is no
 	 * longer there comes back as `gone`. Hand in the `requestId` of the press so a retry writes once.

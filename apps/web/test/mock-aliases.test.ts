@@ -1,6 +1,7 @@
 import { aliasFormCheck, aliasesPage } from "@home-budget/core";
 import {
 	aliasApplyPreviewResultSchema,
+	aliasMergeResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
 	ALIAS_GONE_WORDS,
@@ -352,5 +353,100 @@ describe("also apply to earlier entries", () => {
 		await expect(
 			createMockDataSource({ as: "admin", scenario: "error" }).previewAliasApply(FORM),
 		).rejects.toThrow("Can't reach the server right now.");
+	});
+});
+
+describe("merging aliases (MR-175)", () => {
+	const SEEDS = [
+		["Cobweb", "Cobweb Box"],
+		["Cobweb Subscription", "Cobweb Subscription"],
+		["Cobweb Subscription Box", "Cobweb Subscription Box Co"],
+	] as const;
+	async function seeded() {
+		const source = admin();
+		let n = 0;
+		for (const [match, merchant] of SEEDS) {
+			await source.saveAlias({ ...NEW, requestId: `seed-${String((n += 1))}`, match, merchant });
+		}
+		const snapshot = await source.aliasesSnapshot();
+		const ids = SEEDS.map(([match]) => snapshot.aliases.find((a) => a.match === match)?.id ?? "");
+		const body = {
+			ids,
+			keepId: ids.at(0) ?? "",
+			merchant: "Cobweb Subscription Box",
+			removeCovered: true,
+		};
+		return { source, ids, body };
+	}
+
+	it("previews what 'Also apply' would change on the table as the merge leaves it, and writes nothing", async () => {
+		const { source, body } = await seeded();
+		const before = await source.aliasesSnapshot();
+		const preview = await source.previewAliasMerge(body);
+		expect(aliasApplyPreviewResultSchema.safeParse(preview).success).toBe(true);
+		expect(preview).toMatchObject({
+			kind: "preview",
+			count: 3,
+			question: "Also apply to 3 earlier entries?",
+		});
+		expect(await source.aliasesSnapshot()).toEqual(before);
+	});
+
+	it("merges: the covered rows leave the table, the kept row has the new name, and a repeat of the request id gets the first answer", async () => {
+		const { source, body } = await seeded();
+		const first = await source.mergeAliases({ ...body, requestId: "request-0100" });
+		expect(aliasMergeResultSchema.safeParse(first).success).toBe(true);
+		expect(first).toMatchObject({ kind: "merged", id: body.keepId, removed: 2 });
+		const after = await source.aliasesSnapshot();
+		expect(after.aliases.map((a) => a.match)).not.toContain("Cobweb Subscription");
+		expect(after.aliases.find((a) => a.id === body.keepId)?.merchant).toBe("Cobweb Subscription Box");
+		expect(await source.mergeAliases({ ...body, requestId: "request-0100" })).toEqual(first);
+		expect((await source.aliasesSnapshot()).aliases).toEqual(after.aliases);
+	});
+
+	it("'Yes' applies to the entries the question named, in the same step", async () => {
+		const { source, body } = await seeded();
+		const preview = await source.previewAliasMerge(body);
+		if (preview.kind !== "preview") throw new Error("no preview");
+		const result = await source.mergeAliases({
+			...body,
+			requestId: "request-0101",
+			apply: { asOf: preview.asOf, count: preview.count },
+		});
+		expect(result).toMatchObject({ kind: "merged", applied: { applied: 3, skipped: 0, rest: 0 } });
+		expect(source.aliasEntries().filter((e) => e.merchant === "Cobweb Subscription Box")).toHaveLength(3);
+	});
+
+	it("refuses what core refuses (no name, one row) and says gone for a row that isn't there", async () => {
+		const { source, body } = await seeded();
+		expect(await source.mergeAliases({ ...body, merchant: " ", requestId: "request-0102" })).toMatchObject({
+			kind: "refused",
+			first: "merchant",
+		});
+		expect(await source.previewAliasMerge({ ...body, ids: body.ids.slice(0, 1) })).toMatchObject({
+			kind: "refused",
+			first: "ids",
+		});
+		expect(
+			await source.mergeAliases({ ...body, ids: [...body.ids, "alias-nope"], requestId: "request-0103" }),
+		).toEqual({ kind: "gone", message: ALIAS_GONE_WORDS });
+		expect(await source.previewAliasMerge({ ...body, ids: [...body.ids, "alias-nope"] })).toEqual({
+			kind: "gone",
+			message: ALIAS_GONE_WORDS,
+		});
+	});
+
+	it("a Member's merge is a 403, and the error scenario is the server's words", async () => {
+		const { body } = await seeded();
+		const member = createMockDataSource({ as: "member" });
+		await expect(member.mergeAliases({ ...body, requestId: "request-0104" })).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(member.previewAliasMerge(body)).rejects.toMatchObject({ status: 403 });
+		const down = createMockDataSource({ as: "admin", scenario: "error" });
+		await expect(down.mergeAliases({ ...body, requestId: "request-0105" })).rejects.toThrow(
+			"Can't reach the server right now.",
+		);
+		await expect(down.previewAliasMerge(body)).rejects.toThrow("Can't reach the server right now.");
 	});
 });

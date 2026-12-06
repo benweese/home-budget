@@ -108,7 +108,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-reconcile")).toBe(17);
 	expect(count("g-settings")).toBe(15);
 	expect(count("g-account")).toBe(28);
-	expect(count("g-aliases")).toBe(45);
+	expect(count("g-aliases")).toBe(57);
 	expect(count("g-cards")).toBe(35);
 	expect(count("g-recurring")).toBe(45);
 	expect(count("g-envelopes-page")).toBe(35);
@@ -314,7 +314,19 @@ test("the Aliases states show every kind of catch and every answer of Try a bank
 	// Both renderings of the list are shown, each in its own states: a table and the compact rows.
 	expect(section?.querySelectorAll("table.hb-table").length).toBeGreaterThanOrEqual(4);
 	expect(section?.querySelectorAll(".hb-rows").length).toBeGreaterThanOrEqual(10);
-	expect(section?.querySelectorAll(".hb-panel").length).toBe(3);
+	// The form beside the table, the question in it, and the merge panel beside it.
+	expect(section?.querySelectorAll(".hb-panel").length).toBe(4);
+	// Merging several aliases into one: the button, the picks, the panel and what each row becomes.
+	for (const words of [
+		"Merge aliases",
+		"2 aliases picked.",
+		"Merge 3 aliases into one",
+		"Removed",
+		"Stays",
+		"Kept",
+	]) {
+		expect(text, words).toContain(words);
+	}
 	// The question and what follows it.
 	for (const words of [
 		"Also apply to 3 earlier entries?",

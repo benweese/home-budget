@@ -11,10 +11,12 @@
 import {
 	addDays,
 	aliasApplyPlan,
+	aliasMergeApplyPlan,
 	stripNoteTags,
 	type AliasApplyEntry,
 	type AliasApplyPlan,
 	type AliasChoice,
+	type AliasMergePlan,
 	type AliasRecord,
 	type AliasSaveRequest,
 	type AliasesSnapshot,
@@ -233,6 +235,36 @@ export async function readApply(
 		envelopes: household.envelopes,
 		entries: known.map((c) => c.fact),
 		again: args.again,
+		cap: args.cap,
+	});
+	return { plan, stored: new Map(known.map((c) => [c.stored.id, c.stored])) };
+}
+
+/**
+ * What a merge would change on the earlier entries (MR-175, MR-123 for the group): the same reading as {@link readApply}, over the
+ * table as the merge leaves it. Only entries that existed at `shownAt` are looked at.
+ */
+export async function readMergeApply(
+	db: Db,
+	clock: Clock,
+	viewer: Viewer,
+	snapshot: AliasesSnapshot,
+	args: {
+		readonly plan: AliasMergePlan;
+		readonly shownAt?: number;
+		readonly cap: number;
+	},
+): Promise<ApplyReading> {
+	const household = await loadHousehold(db);
+	const all = await loadApplyCandidates(db, household, clock, viewer);
+	const { shownAt } = args;
+	const known = shownAt === undefined ? all : all.filter((c) => Date.parse(c.stored.createdAt) <= shownAt);
+	const plan = aliasMergeApplyPlan({
+		snapshot,
+		plan: args.plan,
+		today: clock.today,
+		envelopes: household.envelopes,
+		entries: known.map((c) => c.fact),
 		cap: args.cap,
 	});
 	return { plan, stored: new Map(known.map((c) => [c.stored.id, c.stored])) };

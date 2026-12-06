@@ -10,10 +10,15 @@ import { batch, signal } from "@preact/signals";
 import {
 	aliasCatches,
 	aliasFormCheck,
+	aliasMergeCheck,
+	aliasMergeDefaults,
 	aliasesPage,
 	tryLine,
 	type AliasFormField,
 	type AliasFormInput,
+	type AliasMergeCheck,
+	type AliasMergeField,
+	type AliasMergeRequest,
 	type AliasSaveRequest,
 	type AliasesPage,
 	type AliasesSnapshot,
@@ -88,6 +93,24 @@ export interface FocusTarget {
 	readonly seq: number;
 }
 
+/** What the merge panel holds (MR-175): which picked row keeps its words, the one name, envelope and owner, and whether to remove the covered rows. */
+export interface MergeFormValues {
+	readonly keepId: string;
+	readonly merchant: string;
+	/** "" is "no envelope" / "not set", as in the alias form. */
+	readonly envelopeId: string;
+	readonly owner: string;
+	readonly removeCovered: boolean;
+}
+
+export type MergeErrors = Readonly<Partial<Record<AliasMergeField, string>>>;
+
+/** "Also apply to N earlier entries?" for a merge, while it waits for an answer: the merge as asked and what the server said. */
+export interface MergeAsk {
+	readonly request: AliasMergeRequest;
+	readonly preview: AliasApplyPreview;
+}
+
 /** The line the person asked about: what they typed, and which way the money went. */
 export interface Tried {
 	readonly text: string;
@@ -132,6 +155,15 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	const tryMoneyIn = signal(false);
 	/** What was asked at the last press of "Try it"; the answer is read from the table as it is now. */
 	const tried = signal<Tried | undefined>(undefined);
+	/** Merge mode (MR-175): rows show a box to pick them, and the merge bar is drawn. */
+	const picking = signal(false);
+	/** The ids of the picked rows. A new set each time, so a signal sees the change. */
+	const picked = signal<ReadonlySet<string>>(new Set());
+	/** The merge panel is open with these values, or none. */
+	const merging = signal<MergeFormValues | undefined>(undefined);
+	const mergeErrors = signal<MergeErrors>({});
+	/** The question "Also apply to N earlier entries?" for a merge, while it waits for an answer. */
+	const mergeAsk = signal<MergeAsk | undefined>(undefined);
 	/** The request id of each write that hasn't been answered yet: a retry of the very same press reuses it, so it writes once. */
 	const requestIds = new Map<string, string>();
 
@@ -292,10 +324,25 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	/** While a save or a removal is in flight the form and the rows stay as they are: the answer lands on what was sent. */
 	const inFlight = (): boolean =>
-		saving.value || applying.value || ask.value !== undefined || removing.value !== undefined;
+		saving.value ||
+		applying.value ||
+		ask.value !== undefined ||
+		mergeAsk.value !== undefined ||
+		removing.value !== undefined;
+
+	/** Leaves merge mode: no boxes, nothing picked, no panel. Nothing is sent. */
+	const leavePicking = (): void => {
+		batch(() => {
+			picking.value = false;
+			picked.value = new Set();
+			merging.value = undefined;
+			mergeErrors.value = {};
+		});
+	};
 
 	const openAdd = (): void => {
 		if (snapshotOf() === undefined || inFlight()) return;
+		leavePicking();
 		batch(() => {
 			editing.value = { kind: "new" };
 			form.value = BLANK_FORM;
@@ -309,6 +356,7 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 	const openEdit = (id: string): void => {
 		const row = snapshotOf()?.aliases.find((a) => a.id === id);
 		if (row === undefined || inFlight()) return;
+		leavePicking();
 		batch(() => {
 			editing.value = { kind: "edit", id };
 			form.value = {
@@ -501,6 +549,16 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	/** "Yes": save the alias and apply it to the entries the question named. */
 	const answerYes = async (): Promise<void> => {
+		const merge = mergeAsk.value;
+		if (merge !== undefined) {
+			if (applying.value) return;
+			await commitMerge(
+				merge.request,
+				{ asOf: merge.preview.asOf, count: merge.preview.count },
+				merge.preview.capWords,
+			);
+			return;
+		}
 		const asked = ask.value;
 		if (asked === undefined || applying.value) return;
 		await commit(
@@ -514,6 +572,12 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	/** "No, save only the alias": the entries stay as they are. */
 	const answerNo = async (): Promise<void> => {
+		const merge = mergeAsk.value;
+		if (merge !== undefined) {
+			if (applying.value) return;
+			await commitMerge(merge.request, undefined, W.mergedAlone);
+			return;
+		}
 		const asked = ask.value;
 		if (asked === undefined || asked.rest || applying.value) return;
 		await commit(asked.request, asked.warnings, undefined, W.savedAlone, false);
@@ -521,6 +585,12 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 
 	/** Back from the question: to the form, or (for "Apply the rest") to the button that asked. */
 	const cancelAsk = (): void => {
+		if (mergeAsk.value !== undefined) {
+			if (applying.value) return;
+			mergeAsk.value = undefined;
+			moveFocus("merge-save");
+			return;
+		}
 		const asked = ask.value;
 		if (asked === undefined || applying.value) return;
 		ask.value = undefined;
@@ -625,6 +695,320 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		tried.value = { text: tryText.value, moneyIn: tryMoneyIn.value };
 	};
 
+	// -------------------------------------------------------------------------------------------------------------
+	// Merge aliases (MR-175)
+	// -------------------------------------------------------------------------------------------------------------
+
+	const pickedIds = (): readonly string[] => {
+		const all = snapshotOf()?.aliases ?? [];
+		// In the table's order, so the request and the words read the same on every press.
+		return all.filter((a) => picked.value.has(a.id)).map((a) => a.id);
+	};
+
+	/** The picked rows' words, in the table's order: the merge panel's "keep these words" choices. */
+	const pickedRows = (): readonly { readonly id: string; readonly match: string }[] =>
+		(snapshotOf()?.aliases ?? [])
+			.filter((a) => picked.value.has(a.id))
+			.map((a) => ({ id: a.id, match: a.match }));
+
+	/** "Merge aliases": the rows get boxes to pick them. Not while a form or a question is open. */
+	const startPicking = (): void => {
+		if (snapshotOf() === undefined || inFlight() || editing.value !== undefined) return;
+		batch(() => {
+			picking.value = true;
+			picked.value = new Set();
+			merging.value = undefined;
+			mergeErrors.value = {};
+			notice.value = undefined;
+			restOffer.value = undefined;
+			confirmingRemove.value = undefined;
+		});
+		moveFocus("pick-bar");
+	};
+
+	/** "Cancel" on the merge bar: back to the plain list, and focus to the button that started it. */
+	const stopPicking = (): void => {
+		if (inFlight()) return;
+		leavePicking();
+		moveFocus("merge-start");
+	};
+
+	const togglePick = (id: string, on: boolean): void => {
+		const snapshot = snapshotOf();
+		if (snapshot === undefined || !picking.value || inFlight()) return;
+		const next = new Set(picked.value);
+		if (on) next.add(id);
+		else next.delete(id);
+		batch(() => {
+			picked.value = next;
+			const open = merging.value;
+			// The row that keeps its words was unpicked: the shortest Match of those left takes over.
+			if (open !== undefined && !next.has(open.keepId)) {
+				merging.value = { ...open, keepId: aliasMergeDefaults(snapshot, [...next]).keepId };
+			}
+		});
+	};
+
+	/** "Pick the ones shown": every row the search and Show leave on the screen. */
+	const pickShown = (): void => {
+		if (!picking.value || inFlight()) return;
+		const rows = list()?.rows ?? [];
+		picked.value = new Set([...picked.value, ...rows.map((row) => row.id)]);
+	};
+
+	const clearPicks = (): void => {
+		if (!picking.value || inFlight()) return;
+		batch(() => {
+			picked.value = new Set();
+			merging.value = undefined;
+			mergeErrors.value = {};
+		});
+		moveFocus("pick-bar");
+	};
+
+	/** "Merge N aliases": opens the panel with what most of the picked rows already say. */
+	const openMerge = (): void => {
+		const snapshot = snapshotOf();
+		const ids = pickedIds();
+		if (snapshot === undefined || !picking.value || inFlight() || ids.length < 2) return;
+		// Already open: the press only takes you back to it, so what was typed stays.
+		if (merging.value !== undefined) {
+			moveFocus("merge-form");
+			return;
+		}
+		const start = aliasMergeDefaults(snapshot, ids);
+		batch(() => {
+			merging.value = { ...start, removeCovered: true };
+			mergeErrors.value = {};
+			notice.value = undefined;
+		});
+		moveFocus("merge-form");
+	};
+
+	const cancelMerge = (): void => {
+		if (merging.value === undefined || inFlight()) return;
+		batch(() => {
+			merging.value = undefined;
+			mergeErrors.value = {};
+		});
+		moveFocus("merge-open");
+	};
+
+	const setMergeField = <K extends keyof MergeFormValues>(field: K, value: MergeFormValues[K]): void => {
+		const open = merging.value;
+		if (open === undefined || inFlight()) return;
+		batch(() => {
+			merging.value = { ...open, [field]: value };
+			const key: AliasMergeField | undefined =
+				field === "keepId"
+					? "keep"
+					: field === "envelopeId"
+						? "envelope"
+						: field === "removeCovered"
+							? undefined
+							: field;
+			if (key !== undefined && mergeErrors.value[key] !== undefined) {
+				mergeErrors.value = Object.fromEntries(
+					Object.entries(mergeErrors.value).filter(([name]) => name !== key),
+				);
+			}
+		});
+	};
+
+	/** The merge as core checks it, for the panel's live words (the same call the save makes). */
+	let mergeMemo:
+		| {
+				readonly snapshot: AliasesSnapshot;
+				readonly picked: ReadonlySet<string>;
+				readonly values: MergeFormValues;
+				readonly check: AliasMergeCheck;
+		  }
+		| undefined;
+	const mergeCheck = (): AliasMergeCheck | undefined => {
+		const snapshot = snapshotOf();
+		const values = merging.value;
+		if (snapshot === undefined || values === undefined) return undefined;
+		const ids = picked.value;
+		if (mergeMemo?.snapshot === snapshot && mergeMemo.picked === ids && mergeMemo.values === values) {
+			return mergeMemo.check;
+		}
+		const check = aliasMergeCheck(snapshot, { ids: pickedIds(), ...values });
+		mergeMemo = { snapshot, picked: ids, values, check };
+		return check;
+	};
+
+	/** Focus after a merge was refused: with two or more mistakes the summary, with one the field itself. */
+	const focusMergeMistakes = (mistakes: MergeErrors, first: AliasMergeField): void => {
+		moveFocus(Object.keys(mistakes).length >= ERROR_SUMMARY_FROM ? "summary" : `merge-field:${first}`);
+	};
+
+	const goToMergeField = (field: AliasMergeField): void => {
+		moveFocus(`merge-field:${field}`);
+	};
+
+	/** What the status box says once a merge is done. */
+	const mergedNotice = (
+		merchant: string,
+		count: number,
+		removed: number,
+		applied: AliasApplied | undefined,
+		extra: string,
+	): Notice => ({
+		kind: applied !== undefined && applied.skipped > 0 ? "partial" : "saved",
+		title: W.merged(count, merchant),
+		lines: [
+			...(removed === 0 ? [] : [W.mergedRemoved(removed)]),
+			...(applied === undefined ? [] : [applied.words]),
+			...(extra === "" ? [] : [extra]),
+		],
+	});
+
+	/** The merge itself, with "Yes" (`apply`) or without it. One request id per exact press, so a retry writes once. */
+	const commitMerge = async (
+		request: AliasMergeRequest,
+		apply: { readonly asOf: string; readonly count: number } | undefined,
+		extra: string,
+	): Promise<void> => {
+		const key = `merge|${JSON.stringify(request)}|${apply === undefined ? "alone" : `${apply.asOf}|${String(apply.count)}`}`;
+		for (const known of [...requestIds.keys()])
+			if (known.startsWith("merge|") && known !== key) requestIds.delete(known);
+		const requestId = requestIdFor(key);
+		// What the kept row is now, so "Apply the rest" can ask about it afterwards.
+		const kept = snapshotOf()?.aliases.find((a) => a.id === request.keepId);
+		batch(() => {
+			mergeErrors.value = {};
+			applying.value = true;
+			notice.value = {
+				kind: "working",
+				title: apply === undefined ? W.workingMerge : W.workingApply,
+				lines: [],
+			};
+		});
+		const done = (): void => {
+			batch(() => {
+				mergeAsk.value = undefined;
+				merging.value = undefined;
+				picking.value = false;
+				picked.value = new Set();
+			});
+		};
+		try {
+			const result = await source.mergeAliases({
+				...request,
+				requestId,
+				...(apply === undefined ? {} : { apply }),
+			});
+			requestIds.delete(key);
+			await refresh();
+			if (result.kind === "merged") {
+				const left = result.applied?.rest ?? 0;
+				done();
+				batch(() => {
+					notice.value = mergedNotice(
+						request.merchant,
+						request.ids.length,
+						result.removed,
+						result.applied,
+						extra,
+					);
+					restOffer.value =
+						left > 0 && kept !== undefined
+							? {
+									request: {
+										id: result.id,
+										match: kept.match,
+										merchant: request.merchant,
+										...(request.envelopeId === undefined ? {} : { envelopeId: request.envelopeId }),
+										...(request.owner === undefined ? {} : { owner: request.owner }),
+										cardPayment: kept.cardPayment === true,
+										notes: kept.notes,
+									},
+									count: left,
+								}
+							: undefined;
+				});
+				moveFocus("status");
+			} else if (result.kind === "refused") {
+				batch(() => {
+					mergeAsk.value = undefined;
+					mergeErrors.value = result.errors;
+					notice.value = { kind: "refused", title: W.mergeRefusedTitle, lines: [W.refusedBody] };
+				});
+				focusMergeMistakes(result.errors, result.first);
+			} else {
+				done();
+				batch(() => {
+					restOffer.value = undefined;
+					notice.value = { kind: "gone", title: W.goneTitle, lines: [result.message] };
+				});
+				moveFocus("status");
+			}
+		} catch (error) {
+			if (error instanceof DataSourceError && error.status !== undefined) requestIds.delete(key);
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			applying.value = false;
+		}
+	};
+
+	/**
+	 * "Merge": the merge is checked, then the server is asked what it would change on the earlier entries. Something to change puts
+	 * the question up and waits for the answer; nothing to change merges at once.
+	 */
+	const saveMerge = async (): Promise<void> => {
+		if (merging.value === undefined || saving.value || applying.value || mergeAsk.value !== undefined) return;
+		const check = mergeCheck();
+		if (check === undefined) return;
+		if (!check.ok) {
+			batch(() => {
+				mergeErrors.value = check.errors;
+				notice.value = undefined;
+			});
+			focusMergeMistakes(check.errors, check.first);
+			return;
+		}
+		const { request } = check.plan;
+		batch(() => {
+			mergeErrors.value = {};
+			saving.value = true;
+			restOffer.value = undefined;
+			notice.value = { kind: "working", title: W.workingCheck, lines: [] };
+		});
+		let next: (() => Promise<void>) | undefined;
+		try {
+			const preview = await source.previewAliasMerge({ ...request });
+			if (preview.kind === "refused") {
+				batch(() => {
+					mergeErrors.value = preview.errors;
+					notice.value = { kind: "refused", title: W.mergeRefusedTitle, lines: [W.refusedBody] };
+				});
+				focusMergeMistakes(preview.errors, preview.first);
+			} else if (preview.kind === "gone") {
+				await refresh();
+				batch(() => {
+					leavePicking();
+					notice.value = { kind: "gone", title: W.goneTitle, lines: [preview.message] };
+				});
+				moveFocus("status");
+			} else if (preview.count === 0) {
+				next = () => commitMerge(request, undefined, W.nothingEarlier);
+			} else {
+				batch(() => {
+					mergeAsk.value = { request, preview };
+					notice.value = undefined;
+				});
+				moveFocus("ask");
+			}
+		} catch (error) {
+			notice.value = { kind: "problem", title: W.problemTitle, lines: [messageOf(error, W.unreachable)] };
+			moveFocus("status");
+		} finally {
+			saving.value = false;
+		}
+		if (next !== undefined) await next();
+	};
+
 	return {
 		load,
 		filter,
@@ -644,6 +1028,11 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		tryText,
 		tryMoneyIn,
 		tried,
+		picking,
+		picked,
+		merging,
+		mergeErrors,
+		mergeAsk,
 		page,
 		list,
 		catches,
@@ -672,6 +1061,19 @@ export function createAliasesController(source: DataSource, makeRequestId: () =>
 		setTryText,
 		setTryMoneyIn,
 		tryIt,
+		pickedIds,
+		pickedRows,
+		startPicking,
+		stopPicking,
+		togglePick,
+		pickShown,
+		clearPicks,
+		openMerge,
+		cancelMerge,
+		setMergeField,
+		mergeCheck,
+		goToMergeField,
+		saveMerge,
 	};
 }
 

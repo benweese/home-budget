@@ -15,6 +15,7 @@ import type {
 } from "./aliases-page.ts";
 import { ALIAS_MAX_MATCH, ALIAS_MAX_MERCHANT, ALIAS_MAX_NOTES } from "./aliases-page.ts";
 import { ALIAS_APPLY_CAP } from "./aliases-apply.ts";
+import type { AliasMergeField, AliasMergeRequest } from "./aliases-merge.ts";
 import { MOVEMENT_KINDS, type BankLineWords, type MovementKind, type MovementRow } from "./matching.ts";
 
 // See simplefin-wire.ts: set before any schema is built (the CSP forbids `eval`).
@@ -230,5 +231,123 @@ export const aliasApplyPreviewResultSchema: z.ZodType<AliasApplyPreviewResult> =
 		errors: z.partialRecord(z.enum(FIELDS), z.string()),
 		first: z.enum(FIELDS),
 	}),
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Merge aliases (MR-175)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A merge: the request core checks, the press's id (so a retry writes once) and, for "Yes, also apply it", the answer to the question. */
+export interface AliasMergeBody extends AliasMergeRequest {
+	readonly requestId: string;
+	readonly apply?: AliasApplyAsk;
+}
+
+const MERGE_FIELDS = [
+	"ids",
+	"keep",
+	"merchant",
+	"envelope",
+	"owner",
+] as const satisfies readonly AliasMergeField[];
+
+// A body is read leniently on the ids' count (core says "Pick at least 2" in words); the sizes only keep a body small.
+const mergeRequestShape = {
+	ids: z.array(z.string().min(1).max(100)).max(200),
+	keepId: z.string().max(100),
+	merchant: z.string().max(ALIAS_MAX_MERCHANT * 2),
+	envelopeId: opt(z.string().min(1).max(100)),
+	owner: opt(z.string().min(1).max(100)),
+	removeCovered: z.boolean(),
+};
+
+export const aliasMergeBodySchema: z.ZodType<AliasMergeBody> = z
+	.object({
+		...mergeRequestShape,
+		requestId: z.string().min(1).max(100),
+		apply: opt(
+			z
+				.object({ asOf: z.string().min(1).max(40), count: z.number().int().min(1).max(ALIAS_APPLY_CAP) })
+				.strict(),
+		),
+	})
+	.strict();
+
+/** The question before a merge: the request alone; `again` asks even when the first answer was "nothing to apply". */
+export interface AliasMergePreviewBody extends AliasMergeRequest {
+	readonly again?: boolean;
+}
+
+export const aliasMergePreviewBodySchema: z.ZodType<AliasMergePreviewBody> = z
+	.object({ ...mergeRequestShape, again: opt(z.boolean()) })
+	.strict();
+
+export type AliasMergeResult =
+	| {
+			readonly kind: "merged";
+			/** The row that kept its words. */
+			readonly id: string;
+			/** How many rows were archived, and how many rows were saved with other fields. */
+			readonly removed: number;
+			readonly changed: number;
+			readonly applied?: AliasApplied;
+	  }
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<AliasMergeField, string>>>;
+			readonly first: AliasMergeField;
+	  }
+	/** One of the rows isn't there any more (removed, or never was). */
+	| { readonly kind: "gone"; readonly message: string };
+
+const mergeRefusedSchema = z.object({
+	kind: z.literal("refused"),
+	errors: z.partialRecord(z.enum(MERGE_FIELDS), z.string()),
+	first: z.enum(MERGE_FIELDS),
+});
+
+export const aliasMergeResultSchema: z.ZodType<AliasMergeResult> = z.union([
+	z.object({
+		kind: z.literal("merged"),
+		id: z.string(),
+		removed: z.number().int().min(0),
+		changed: z.number().int().min(0),
+		applied: opt(
+			z.object({
+				applied: z.number().int().min(0),
+				skipped: z.number().int().min(0),
+				rest: z.number().int().min(0),
+				words: z.string(),
+			}),
+		),
+	}),
+	mergeRefusedSchema,
+	z.object({ kind: z.literal("gone"), message: z.string() }),
+]);
+
+export type AliasMergePreviewResult =
+	| AliasApplyPreview
+	| {
+			readonly kind: "refused";
+			readonly errors: Readonly<Partial<Record<AliasMergeField, string>>>;
+			readonly first: AliasMergeField;
+	  }
+	| { readonly kind: "gone"; readonly message: string };
+
+export const aliasMergePreviewResultSchema: z.ZodType<AliasMergePreviewResult> = z.union([
+	z.object({
+		kind: z.literal("preview"),
+		asOf: z.string(),
+		count: z.number().int().min(0),
+		total: z.number().int().min(0),
+		rest: z.number().int().min(0),
+		question: z.string(),
+		sample: z.array(z.string()),
+		sampleMore: z.string(),
+		heldWords: z.array(z.string()),
+		capWords: z.string(),
+	}),
+	mergeRefusedSchema,
 	z.object({ kind: z.literal("gone"), message: z.string() }),
 ]);

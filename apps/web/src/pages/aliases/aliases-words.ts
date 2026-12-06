@@ -95,6 +95,8 @@ export const ALIASES_WORDS = {
 	askIntro:
 		"Entries keep what the alias said when they were added. Yes changes the earlier ones to match. Locked entries and anything set by hand stay as they are.",
 	askSampleLabel: "A few of the changes",
+	askMergeIntro:
+		"Entries keep what the alias said when they were added. Yes changes the earlier ones to the merged name, envelope and owner. Locked entries and anything set by hand stay as they are.",
 	yesApply: (count: number): string => `Yes, apply to ${String(count)}`,
 	noSaveAlone: "No, save only the alias",
 	backToForm: "Back to the form",
@@ -104,6 +106,51 @@ export const ALIASES_WORDS = {
 	nothingMoreTitle: "Nothing more to apply.",
 	applyTheRest: (count: number): string => `Apply the rest (${String(count)} more)`,
 	restHint: "The most that is applied at once is the newest entries. The rest wait for this.",
+
+	// Merge aliases (MR-175)
+	mergeStart: "Merge aliases",
+	mergeBarHeading: "Merge aliases",
+	mergeBarIntro:
+		"Tick the aliases that are really one company. Then choose the one name, envelope and owner they all get.",
+	mergePickShown: "Pick the ones shown",
+	mergeClearPicks: "Clear the picks",
+	mergeCancelPicking: "Cancel the merge",
+	pickedCount: (count: number): string =>
+		count === 1 ? "1 alias picked." : `${String(count)} aliases picked.`,
+	mergeOpen: (count: number): string => `Merge ${String(count)} aliases`,
+	mergeNeedTwo: "Pick at least two aliases to merge.",
+	pickLabel: (match: string): string => `Pick ${match}`,
+	pickColumn: "Pick for the merge",
+	pickCompact: "Pick for the merge",
+	mergeHeading: (count: number): string => `Merge ${String(count)} aliases into one`,
+	mergeNameLabel: "One name for all of them",
+	mergeNameHint: "The merchant name every picked alias will give.",
+	mergeKeepLabel: "Keep these words",
+	mergeKeepHint: "The Match that stays. The others that contain these words can go.",
+	mergeEnvelopeLabel: "Envelope for all of them",
+	mergeOwnerLabel: "Owner for all of them",
+	mergeRemoveLabel: "Remove the aliases the kept words already catch",
+	mergeRemoveHint:
+		"They are archived, not deleted. Only the ones that can go without changing how any line reads are removed; the others stay and get the new name.",
+	mergePlanHeading: "What would happen",
+	mergeSave: "Merge",
+	mergeSaving: "Merging…",
+	mergeSavingLabel: "Merging aliases",
+	mergeBackToPicking: "Back to the list",
+	mergeNoPlan: "Fix the fields marked above to see what would happen.",
+	workingMerge: "Merging…",
+	mergeRefusedTitle: "Nothing was merged",
+	noMergeAlone: "No, only merge the aliases",
+	backToMerge: "Back to the merge",
+	mergedAlone: "The earlier entries were not changed.",
+	merged: (count: number, merchant: string): string => `Merged ${String(count)} aliases into ${merchant}.`,
+	mergedRemoved: (removed: number): string =>
+		`${String(removed)} ${removed === 1 ? "alias was" : "aliases were"} removed. They are kept in the history, not deleted.`,
+	mergeFate: {
+		kept: "Kept",
+		stays: "Stays",
+		removed: "Removed",
+	},
 
 	// What a press says (in the status box)
 	workingSave: "Saving…",

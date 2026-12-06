@@ -6,14 +6,22 @@
 
 import {
 	aliasCatches,
+	aliasMergeCheck,
 	aliasesPage,
 	tryLine,
 	type AliasFormInput,
+	type AliasMergeInput,
 	type AliasesSnapshot,
 } from "@home-budget/core";
 import type { ComponentChildren } from "preact";
 import { AliasesView, type AliasesUi } from "./pages/aliases/AliasesPage.tsx";
-import { BLANK_FORM, type Ask, type AliasFormValues } from "./pages/aliases/aliases-controller.ts";
+import {
+	BLANK_FORM,
+	type Ask,
+	type AliasFormValues,
+	type MergeAsk,
+	type MergeFormValues,
+} from "./pages/aliases/aliases-controller.ts";
 import { aliasesList } from "./pages/aliases/aliases-list.ts";
 import { ALIASES_WORDS as W } from "./pages/aliases/aliases-words.ts";
 
@@ -83,6 +91,31 @@ const PROBLEMS: AliasesSnapshot = {
 		{ id: "a-10", match: "to mortgage", merchant: "Mortgage", notes: "" },
 	],
 };
+/** One market under four spellings: the rows a merge folds into one (made-up names). */
+const MERGEABLE: AliasesSnapshot = {
+	...BASE,
+	aliases: [
+		{ id: "a-1", match: "Maple", merchant: "Maple Market", envelopeId: "groceries", notes: "" },
+		{
+			id: "a-13",
+			match: "Maple Market Online",
+			merchant: "Maple Market Online",
+			envelopeId: "shopping",
+			notes: "",
+		},
+		{ id: "a-14", match: "MPL*Market", merchant: "Mpl Market", notes: "How the bank cuts it." },
+		{ id: "a-3", match: "Pine & Co", merchant: "Pine & Co.", envelopeId: "shopping", notes: "" },
+		{ id: "a-7", match: "ATM", merchant: "Cash", notes: "" },
+	],
+};
+const MERGE_IDS = ["a-1", "a-13", "a-14"] as const;
+const MERGE_VALUES: MergeFormValues = {
+	keepId: "a-1",
+	merchant: "Maple Market",
+	envelopeId: "groceries",
+	owner: "",
+	removeCovered: true,
+};
 /** Two aliases of the same length for different merchants: a line that fits both is a tie. */
 const TIED: AliasesSnapshot = {
 	...BASE,
@@ -103,6 +136,13 @@ const UI: AliasesUi = {
 	saving: false,
 	ask: undefined,
 	restOffer: undefined,
+	picking: false,
+	picked: new Set<string>(),
+	pickedRows: [],
+	merging: undefined,
+	mergeCheck: undefined,
+	mergeErrors: {},
+	mergeAsk: undefined,
 	confirmingRemove: undefined,
 	removing: undefined,
 	notice: undefined,
@@ -117,6 +157,16 @@ const UI: AliasesUi = {
 	onShowAll: () => {},
 	onGoToField: () => {},
 	onAdd: () => {},
+	onStartPicking: () => {},
+	onStopPicking: () => {},
+	onPick: () => {},
+	onPickShown: () => {},
+	onClearPicks: () => {},
+	onOpenMerge: () => {},
+	onCancelMerge: () => {},
+	onMergeField: () => {},
+	onGoToMergeField: () => {},
+	onSaveMerge: () => {},
 	onEdit: () => {},
 	onField: () => {},
 	onSave: () => {},
@@ -178,6 +228,59 @@ function editor(
 		layout,
 	);
 }
+
+/** The merge: `ids` picked, the panel open on `values` (none = still picking), read through core's own check. */
+function merge(
+	ids: readonly string[],
+	values: Partial<MergeFormValues> | undefined,
+	ui: Partial<AliasesUi> = {},
+	layout: "list" | "table" = "list",
+	snapshot: AliasesSnapshot = MERGEABLE,
+): ComponentChildren {
+	const merging = values === undefined ? undefined : { ...MERGE_VALUES, ...values };
+	const input: AliasMergeInput | undefined = merging === undefined ? undefined : { ids, ...merging };
+	return view(
+		snapshot,
+		{
+			picking: true,
+			picked: new Set(ids),
+			pickedRows: snapshot.aliases
+				.filter((a) => ids.includes(a.id))
+				.map((a) => ({ id: a.id, match: a.match })),
+			...(merging === undefined || input === undefined
+				? {}
+				: { merging, mergeCheck: aliasMergeCheck(snapshot, input) }),
+			...ui,
+		},
+		layout,
+	);
+}
+
+/** "Also apply to N earlier entries?" for the Maple merge. */
+const MERGE_QUESTION: MergeAsk = {
+	request: {
+		ids: MERGE_IDS,
+		keepId: "a-1",
+		merchant: "Maple Market",
+		envelopeId: "groceries",
+		removeCovered: true,
+	},
+	preview: {
+		kind: "preview",
+		asOf: "2026-12-03T15:00:00.000Z",
+		count: 4,
+		total: 4,
+		rest: 0,
+		question: "Also apply to 4 earlier entries?",
+		sample: [
+			"Tue, Dec 1: Purchase authorized on 12/01 MAPLE MARKET ONLINE NJ, −$18.00. Merchant becomes Maple Market. Envelope becomes Groceries (was Shopping).",
+			"Mon, Nov 30: Purchase authorized on 11/30 MPL*MARKET NJ, −$7.50. Merchant becomes Maple Market. Envelope becomes Groceries (was No envelope).",
+		],
+		sampleMore: "And 2 more.",
+		heldWords: ["1 locked entry keeps what the bank confirmed."],
+		capWords: "",
+	},
+};
 
 const ACORN = { match: "Acorn", merchant: "Acorn Bakery" } as const;
 
@@ -243,6 +346,49 @@ export const aliasesStates = (): readonly (readonly [string, ComponentChildren])
 
 const aliasesStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
 	["The list", view(LIST)],
+	["Merge aliases: the button that starts it", view(MERGEABLE)],
+	["Merge aliases: pick the rows, none picked yet", merge([], undefined)],
+	["Merge aliases: pick the rows, two picked", merge(["a-1", "a-13"], undefined)],
+	["Merge aliases: pick the rows as a table (from 56rem)", merge(["a-1", "a-13"], undefined, {}, "table")],
+	["Merge aliases: the panel, three picked", merge(MERGE_IDS, {})],
+	["Merge aliases: the panel beside the list (from 56rem)", merge(MERGE_IDS, {}, {}, "table")],
+	["Merge aliases: the panel, rows kept as they are", merge(MERGE_IDS, { removeCovered: false })],
+	[
+		"Merge aliases: the panel, name missing",
+		merge(
+			MERGE_IDS,
+			{ merchant: "" },
+			{
+				mergeErrors: { merchant: "Enter the name to use for this merchant." },
+			},
+		),
+	],
+	[
+		"Merge aliases: the panel, nothing to merge",
+		merge(["a-3", "a-7"], { keepId: "a-3", merchant: "Cash", envelopeId: "", removeCovered: false }),
+	],
+	["Merge aliases: the question about earlier entries", merge(MERGE_IDS, {}, { mergeAsk: MERGE_QUESTION })],
+	[
+		"Merge aliases: merging",
+		merge(
+			MERGE_IDS,
+			{},
+			{
+				saving: true,
+				notice: { kind: "working", title: W.workingMerge, lines: [] },
+			},
+		),
+	],
+	[
+		"Merge aliases: after merging",
+		view(MERGEABLE, {
+			notice: {
+				kind: "saved",
+				title: W.merged(3, "Maple Market"),
+				lines: [W.mergedRemoved(1), "Applied to 4 entries."],
+			},
+		}),
+	],
 	["The list as a table (from 56rem)", view(LIST, {}, "table")],
 	["No aliases yet", view(EMPTY)],
 	["Rows that need fixing", view(PROBLEMS)],

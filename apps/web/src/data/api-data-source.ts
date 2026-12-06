@@ -18,6 +18,8 @@ import {
 	accountResultSchema,
 	addChargeResultSchema,
 	aliasApplyPreviewResultSchema,
+	aliasMergePreviewResultSchema,
+	aliasMergeResultSchema,
 	aliasRemoveResultSchema,
 	aliasSaveResultSchema,
 	aliasesSnapshotSchema,
@@ -65,6 +67,10 @@ import type {
 	AccountResult,
 	AliasApplyPreviewBody,
 	AliasApplyPreviewResult,
+	AliasMergeBody,
+	AliasMergePreviewBody,
+	AliasMergePreviewResult,
+	AliasMergeResult,
 	AliasRemoveResult,
 	AliasSaveBody,
 	AliasSaveResult,
@@ -250,6 +256,18 @@ function aliasPreviewJson(body: AliasApplyPreviewBody): Record<string, unknown> 
 		cardPayment: body.cardPayment,
 		notes: body.notes,
 		...(body.again === undefined ? {} : { again: body.again }),
+	};
+}
+
+/** The merge's request fields, as the Worker's strict schema takes them (the same for the question and the write). */
+function aliasMergeRequestJson(body: AliasMergePreviewBody): Record<string, unknown> {
+	return {
+		ids: [...body.ids],
+		keepId: body.keepId,
+		merchant: body.merchant,
+		...(body.envelopeId === undefined ? {} : { envelopeId: body.envelopeId }),
+		...(body.owner === undefined ? {} : { owner: body.owner }),
+		removeCovered: body.removeCovered,
 	};
 }
 
@@ -639,6 +657,31 @@ export async function createApiDataSource(options: ApiSourceOptions = {}): Promi
 				parsed(
 					await sendJson(`${base}/api/aliases/apply-preview`, aliasPreviewJson(body)),
 					aliasApplyPreviewResultSchema,
+				),
+			),
+
+		previewAliasMerge: (body: AliasMergePreviewBody): Promise<AliasMergePreviewResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/merge-preview`, {
+						...aliasMergeRequestJson(body),
+						...(body.again === undefined ? {} : { again: body.again }),
+					}),
+					aliasMergePreviewResultSchema,
+				),
+			),
+
+		mergeAliases: (body: AliasMergeBody): Promise<AliasMergeResult> =>
+			call(async () =>
+				parsed(
+					await sendJson(`${base}/api/aliases/merge`, {
+						requestId: body.requestId,
+						...aliasMergeRequestJson(body),
+						...(body.apply === undefined
+							? {}
+							: { apply: { asOf: body.apply.asOf, count: body.apply.count } }),
+					}),
+					aliasMergeResultSchema,
 				),
 			),
 

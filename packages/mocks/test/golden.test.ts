@@ -21,6 +21,9 @@ import {
 	recurringPreview,
 	recurringSummary,
 	aliasApplyPlan,
+	aliasMergeApplyPlan,
+	aliasMergeCheck,
+	aliasMergeDefaults,
 	familyLoanMove,
 	familyLoanOwed,
 	entryMovement,
@@ -1441,6 +1444,107 @@ describe("Also apply to earlier entries (MR-123)", () => {
 			};
 			expect(aliasApplyPlan(notesOnly).count).toBe(0);
 			expect(aliasApplyPlan({ ...notesOnly, again: true }).count).toBe(0);
+		},
+	);
+});
+
+describe("Merge aliases (MR-175)", () => {
+	const today = ALIAS_APPLY_TODAY;
+	// The Addams table plus three spellings of one company: the short one catches the others' words.
+	const withCobwebs = (): ReturnType<typeof aliasesSnapshot> => {
+		const base = aliasesSnapshot();
+		const row = (id: string, match: string, merchant: string, extra: object = {}) => ({
+			id,
+			match,
+			merchant,
+			notes: "",
+			...extra,
+		});
+		return {
+			...base,
+			aliases: [
+				...base.aliases,
+				row("cob-1", "Cobweb", "Cobweb Box", { envelopeId: "shopping" }),
+				row("cob-2", "Cobweb Subscription", "Cobweb Subscription", { envelopeId: "shopping" }),
+				row("cob-3", "Cobweb Subscription Box", "Cobweb Box Co", { owner: "gomez" }),
+			],
+		};
+	};
+	const ids = ["cob-1", "cob-2", "cob-3"];
+
+	rule(
+		"MR-175",
+		"several spellings of one company become one name, envelope and owner; rows the kept words catch are removed, the rest stay and say why",
+		() => {
+			const snapshot = withCobwebs();
+			// The shortest Match is kept; the name, envelope and owner most rows share are offered.
+			expect(aliasMergeDefaults(snapshot, ids)).toMatchObject({
+				keepId: "cob-1",
+				merchant: "Cobweb Box",
+				envelopeId: "shopping",
+				owner: "",
+			});
+			const checked = aliasMergeCheck(snapshot, {
+				ids,
+				keepId: "cob-1",
+				merchant: "Cobweb Subscription Box",
+				envelopeId: "shopping",
+				owner: "",
+				removeCovered: true,
+			});
+			if (!checked.ok) throw new Error("the merge was refused");
+			const { plan } = checked;
+			expect(plan.summary).toBe("3 aliases become Cobweb Subscription Box: 2 removed, 1 changed.");
+			expect(plan.rows.map((r) => [r.match, r.fate])).toEqual([
+				["Cobweb", "kept"],
+				["Cobweb Subscription", "removed"],
+				["Cobweb Subscription Box", "removed"],
+			]);
+			// Nothing is deleted: the rows are archived, and only the kept row is left in the table.
+			expect(plan.removedIds).toEqual(["cob-2", "cob-3"]);
+			expect(plan.survivors.map((r) => [r.id, r.merchant, r.envelopeId, r.owner])).toEqual([
+				["cob-1", "Cobweb Subscription Box", "shopping", undefined],
+			]);
+
+			// Keep the rows as they are: every row takes the one name, and none is removed.
+			const kept = aliasMergeCheck(snapshot, {
+				ids,
+				keepId: "cob-1",
+				merchant: "Cobweb Subscription Box",
+				envelopeId: "shopping",
+				owner: "",
+				removeCovered: false,
+			});
+			if (!kept.ok) throw new Error("the merge was refused");
+			expect(kept.plan.removedIds).toEqual([]);
+			expect(kept.plan.survivors.map((r) => r.merchant)).toEqual(Array(3).fill("Cobweb Subscription Box"));
+
+			// A merge needs two rows, a name and choices the list offers; the first mistake is named.
+			const refused = aliasMergeCheck(snapshot, {
+				ids: ["cob-1"],
+				keepId: "cob-1",
+				merchant: "",
+				envelopeId: "nonsense",
+				owner: "",
+				removeCovered: true,
+			});
+			expect(refused.ok).toBe(false);
+			if (!refused.ok) expect(Object.keys(refused.errors).sort()).toEqual(["envelope", "ids", "merchant"]);
+
+			// "Also apply to earlier entries": the three Cobweb bank entries get the one name, read on the merged table.
+			const apply = aliasMergeApplyPlan({
+				snapshot,
+				plan,
+				today,
+				envelopes,
+				entries: aliasApplyEntries(),
+			});
+			expect(apply.question).toBe("Also apply to 3 earlier entries?");
+			expect(apply.changes.map((c) => [c.entryId, c.merchant])).toEqual([
+				["bank-0008", "Cobweb Subscription Box"],
+				["bank-0007", "Cobweb Subscription Box"],
+				["bank-0006", "Cobweb Subscription Box"],
+			]);
 		},
 	);
 });
