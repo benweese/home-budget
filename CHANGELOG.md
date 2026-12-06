@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.6.0](https://github.com/benweese/home-budget/compare/v0.5.0...v0.6.0) (2026-12-06)
+
+
+### Features
+
+* allow one recurring name on different days; add Subscription and Other kinds ([#172](https://github.com/benweese/home-budget/issues/172)) ([0feeec8](https://github.com/benweese/home-budget/commit/0feeec838359b305f46ad10aa73913fe851b9b12))
+* dashboard widget grid with widths, hide and add, card settings, and separate phone and desktop layouts ([#173](https://github.com/benweese/home-budget/issues/173)) ([bf56e76](https://github.com/benweese/home-budget/commit/bf56e76debb6725787372b7d61a436421a3cae93))
+* let each person edit their own name, picture, phone and cards on the Account page ([#161](https://github.com/benweese/home-budget/issues/161)) ([75494e3](https://github.com/benweese/home-budget/commit/75494e35749ca042c3a4309773ddd5f5777440ef))
+* owed to family starts from Settings and moves with tagged entries; funds cannot be private ([#170](https://github.com/benweese/home-budget/issues/170)) ([25ce5e0](https://github.com/benweese/home-budget/commit/25ce5e0c31937f5f942287341bc08a3b9fbcfe52))
+* **web:** avatar menu for Account, Settings and Log out; menu bar with a Manage group on wide screens ([#163](https://github.com/benweese/home-budget/issues/163)) ([6da9e9c](https://github.com/benweese/home-budget/commit/6da9e9c806326d7249b00676c095c66b304b5caf))
+* **web:** redesign the Money movements page with the list kit ([#176](https://github.com/benweese/home-budget/issues/176)) ([10367f7](https://github.com/benweese/home-budget/commit/10367f7d6937dc97b13ab6057d9ae4275d95f402))
+* **web:** shared list kit and a redesigned Aliases page ([#175](https://github.com/benweese/home-budget/issues/175)) ([d3f0181](https://github.com/benweese/home-budget/commit/d3f01815294c15e7d247d39883eaa5b91f40054c))
+
+
+### Bug fixes
+
+* **worker:** keep the status and host of a bank redirect, and retry once ([#182](https://github.com/benweese/home-budget/issues/182)) ([b1c706c](https://github.com/benweese/home-budget/commit/b1c706c00dd67437f124654a70b19e34df56e0f9))
+
+
+### Documentation
+
+* **readme:** add version, e2e and deploy badges ([#179](https://github.com/benweese/home-budget/issues/179)) ([0801b51](https://github.com/benweese/home-budget/commit/0801b510a12cc77c1ed4b97a31f2f82052bb2eef))
+* **readme:** pin workflow badges to main, clearer alt text ([#180](https://github.com/benweese/home-budget/issues/180)) ([2662729](https://github.com/benweese/home-budget/commit/26627298c8be3de257af006d0c216de91a3a55e4))
+
 ## [0.5.0](https://github.com/benweese/home-budget/compare/v0.4.0...v0.5.0) (2026-12-06)
 
 
