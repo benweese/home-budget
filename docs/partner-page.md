@@ -17,7 +17,7 @@ through. Expect the answers' wording, the button names and the messages to chang
 3. **Next payday** and **Envelopes this week**. Each envelope is a dark card with a thin outline, inside the outlined Envelopes card, saying what is left ("$X left of $Y"); an envelope spent past its amount says "−$X left" in red with a warning icon and, for a screen reader, "Over budget" in front (MR-160: the minus on "left", never "−$X over", a double negative). On a phone the cards start open and stack one per row, full width, and the "Envelopes this week" button closes them to a single "Open $X" line; on a wide screen (60rem and up) there is no button, the cards sit in a row, and Next payday (narrow, left) and Envelopes (wide, right) share the top row. The dashboard shows the same cards.
 4. **The question form,** then the answer, then the "Added" message. On a wide screen they fill the left column; the form card stops at a readable width.
 5. **Move money** and **Needs a note**, in the right column on a wide screen (below the form on a phone, in this order).
-6. **Recently added** (the last five; one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button), after Needs a note on a phone, and under the form in the left column on a wide screen.
+6. **Recently added** (the last five; one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button), after Needs a note on a phone, and on a wide screen a full-width row under both columns.
 7. **Help and Emergency** links at the very end. They are there even when the page can't load.
 
 ## Asking
