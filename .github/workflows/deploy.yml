@@ -216,7 +216,7 @@ jobs:
             echo "### Dry run: nothing was sent to Cloudflare"
             echo "No release PR merged, no tag, no migrations applied, no deploy. A real run would:"
             echo "- apply any of these migrations that the remote database hasn't seen:"
-            ls apps/worker/migrations/*.sql | sed 's|.*/|  - |'
+            for f in apps/worker/migrations/*.sql; do echo "  - ${f##*/}"; done
             echo "- deploy the Worker, then the demo's files (if ticked)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the token and list the migrations still to apply
