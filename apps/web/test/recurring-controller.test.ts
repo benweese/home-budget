@@ -1009,3 +1009,139 @@ describe("the error summary counts only the fields the form draws", () => {
 		]);
 	});
 });
+
+describe("the two views (Upcoming and All items)", () => {
+	it("opens on Upcoming, and the View choice switches without moving focus", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.view.value).toBe("upcoming");
+		const seq = ctrl.focusTarget.value.seq;
+		ctrl.setView("all");
+		expect(ctrl.view.value).toBe("all");
+		ctrl.setView("upcoming");
+		expect(ctrl.view.value).toBe("upcoming");
+		expect(ctrl.focusTarget.value.seq).toBe(seq);
+	});
+
+	it("has nothing until the table has loaded, then core's list of what falls in the next 30 days from the table's own today", async () => {
+		const ctrl = createRecurringController(createMockDataSource({ as: "admin" }));
+		expect(ctrl.upcoming()).toBeUndefined();
+		await ctrl.start();
+		const upcoming = ctrl.upcoming();
+		expect(upcoming?.countText).toBe("15 coming up in the next 30 days.");
+		expect(upcoming?.groups.map((g) => g.heading)).toEqual([
+			"Within a week",
+			"In 1 to 2 weeks",
+			"In 2 to 4 weeks",
+		]);
+		expect(ctrl.upcoming()).toBe(upcoming);
+	});
+
+	it("reads again after a write: a new item falling soon appears, and the empty table says nothing is due", async () => {
+		const { ctrl } = await ready();
+		const before = ctrl.upcoming();
+		ctrl.openAdd();
+		ctrl.setField("name", "Cobweb dusting");
+		ctrl.setField("amount", "45.00");
+		ctrl.setField("day", "12");
+		await ctrl.save();
+		expect(ctrl.upcoming()).not.toBe(before);
+		expect(ctrl.upcoming()?.groups.flatMap((g) => g.lines.map((l) => l.name))).toContain("Cobweb dusting");
+		const empty = await ready({ recurring: "empty" });
+		expect(empty.ctrl.upcoming()?.none).toBe(true);
+	});
+
+	it("'Show the ones that need fixing' opens All items, so the rows it narrows to are on screen", async () => {
+		const { ctrl } = await ready({ recurring: "problems" });
+		expect(ctrl.view.value).toBe("upcoming");
+		ctrl.showProblems();
+		expect(ctrl.view.value).toBe("all");
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value.id).toBe("show");
+	});
+
+	it("a form open keeps the view, and Cancel goes back to the Edit button it came from", async () => {
+		const { ctrl } = await ready();
+		const id = ids(ctrl).at(0) ?? "";
+		ctrl.openEdit(id);
+		expect(ctrl.view.value).toBe("upcoming");
+		ctrl.cancel();
+		expect(ctrl.focusTarget.value.id).toBe(`edit:${id}`);
+	});
+
+	it("End and Remove sit in the form: Cancel drops a question left open, and an End that went through closes the form", async () => {
+		const { ctrl } = await ready();
+		const id = ids(ctrl).at(0) ?? "";
+		ctrl.openEdit(id);
+		ctrl.askRemove(id);
+		expect(ctrl.confirmingRemove.value).toBe(id);
+		ctrl.cancel();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		expect(ctrl.editing.value).toBeUndefined();
+		ctrl.openEdit(id);
+		ctrl.openEnd(id);
+		ctrl.cancel();
+		expect(ctrl.ending.value).toBeUndefined();
+		// An End that is answered changes the row the form was opened on, so the form closes with it.
+		ctrl.openEdit(id);
+		ctrl.openEnd(id);
+		await ctrl.confirmEnd();
+		expect(ctrl.notice.value?.kind).toBe("saved");
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("status");
+	});
+
+	it("an End on another item (the same-name problem's button) leaves the open form alone", async () => {
+		const { ctrl } = await ready();
+		const [first, second] = ids(ctrl);
+		ctrl.openEdit(first ?? "");
+		ctrl.openEnd(second ?? "");
+		await ctrl.confirmEnd();
+		expect(ctrl.editing.value).toMatchObject({ kind: "edit", id: first });
+	});
+
+	it("an End the server refuses leaves the form open on the item, with the End box as it was", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			endRecurring: () => Promise.resolve({ kind: "refused", message: "Server words." }),
+		}));
+		const id = ids(ctrl).at(0) ?? "";
+		ctrl.openEdit(id);
+		ctrl.openEnd(id);
+		await ctrl.confirmEnd();
+		expect(ctrl.notice.value?.kind).toBe("refused");
+		expect(ctrl.editing.value).toMatchObject({ kind: "edit", id });
+	});
+
+	it("the edited item follows the form from one item to another, and an ended item is read too", async () => {
+		const { ctrl } = await ready({ recurring: "history" });
+		const [first, second] = ids(ctrl);
+		ctrl.openEdit(first ?? "");
+		expect(ctrl.editedRow()?.id).toBe(first);
+		ctrl.openEdit(second ?? "");
+		expect(ctrl.editedRow()?.id).toBe(second);
+		// The ended row is not in the list until Show ended items is ticked, but its form still reads it.
+		const open = new Set((ctrl.page()?.rows ?? []).map((r) => r.id));
+		ctrl.setShowEnded(true);
+		const endedId = (ctrl.page()?.rows ?? []).find((r) => !open.has(r.id))?.id ?? "";
+		ctrl.setShowEnded(false);
+		expect(endedId).not.toBe("");
+		ctrl.openEdit(endedId);
+		expect(ctrl.editedRow()?.id).toBe(endedId);
+	});
+
+	it("the edited item is read in core's words whatever Find hides, and is none while no item is being changed", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.editedRow()).toBeUndefined();
+		const id = ids(ctrl).at(0) ?? "";
+		ctrl.openEdit(id);
+		const row = ctrl.editedRow();
+		expect(row?.id).toBe(id);
+		expect(ctrl.editedRow()).toBe(row);
+		ctrl.setFilter("zzzz");
+		expect(ctrl.page()?.rows).toHaveLength(0);
+		expect(ctrl.editedRow()?.name).toBe(row?.name);
+		ctrl.cancel();
+		ctrl.openAdd();
+		expect(ctrl.editedRow()).toBeUndefined();
+	});
+});

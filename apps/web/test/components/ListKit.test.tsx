@@ -223,6 +223,21 @@ test("the toolbar is Find, then the Show radio group, then one Add button, in th
 	expect(root.querySelectorAll("[data-test-focus=show] input[type=radio]")).toHaveLength(2);
 });
 
+test("the toolbar draws no Add button when the page keeps its own (both left out)", async () => {
+	await page.viewport(390, 844);
+	const root = mount(
+		<ListToolbar
+			findLabel="Find a thing"
+			find=""
+			onFind={() => {}}
+			show={{ legend: "Show", options: [{ value: "all", label: "All" }], value: "all", onChange: () => {} }}
+		/>,
+	);
+	await expect.element(page.getByRole("textbox", { name: "Find a thing" })).toBeVisible();
+	expect(root.querySelector(".hb-toolbar-add")).toBeNull();
+	expect(page.getByRole("button").elements()).toHaveLength(0);
+});
+
 test("the toolbar's Find field has the search keyboard and no hint under it, and Show is a native radio group the arrows move through", async () => {
 	await page.viewport(390, 844);
 	const onShow = vi.fn();

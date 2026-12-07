@@ -233,3 +233,82 @@
 	gap: var(--hb-space-1);
 	font-weight: 700;
 }
+
+/* The View choice and the one Add button: level, the Add button at the end of the row; the button wraps under the choice when there is
+   no room (a phone at large text). */
+.rci-viewbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--hb-space-3);
+}
+.rci-viewbar > * {
+	min-width: 0;
+	margin: 0;
+}
+
+/* A phone's open form covers the list: Back at the top, then the form in one card. */
+.rci-back {
+	justify-self: start;
+}
+.rci-cover {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+
+/* End and Remove, under the form (they are not part of Save). A rule above, like the questions they open. */
+.rci-more {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	min-width: 0;
+	padding-top: var(--hb-space-3);
+	border-top: 2px solid var(--hb-color-border);
+}
+.rci-more > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.rci-more .rci-confirm {
+	width: 100%;
+}
+
+/* One row per item: the words on the left and the Edit button level with them on the right, when the card is at least 18rem wide
+   (a 402px phone; its card is about 20rem). A container query, not a media query, so it follows the text size as well as the
+   screen: at 320px, at 200% and 300% zoom and with the largest text the button sits under the words, and nothing is squeezed to a
+   few letters per line or pushed sideways. */
+.rci-rows {
+	container-type: inline-size;
+}
+@container (min-width: 18rem) {
+	.rci-rows .hb-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: var(--hb-space-3);
+		align-items: start;
+	}
+	.rci-rows .hb-row > * {
+		grid-column: 1;
+	}
+	.rci-rows .hb-row > .hb-row-actions {
+		grid-column: 2;
+		grid-row: 1 / span 3;
+		margin-top: 0;
+	}
+	.rci-rows .hb-row > .rci-confirm {
+		grid-column: 1 / -1;
+	}
+}
+
+/* In a table the Edit button keeps its word whole: the column is as wide as the button, however long the notes beside it run. */
+.rci-rows .hb-table .hb-cell-actions {
+	min-width: max-content;
+}
+.rci-rows .hb-table .hb-cell-actions .hb-button {
+	white-space: nowrap;
+	overflow-wrap: normal;
+	word-break: normal;
+}

@@ -9,6 +9,9 @@ function allWords(): [string, string][] {
 	}
 	const W = RECURRING_WORDS;
 	out.push(
+		["upcomingIntro", W.upcomingIntro(30)],
+		["upcomingCaption", W.upcomingCaption("Within a week")],
+		["editOnLabel", W.editOnLabel("Gallery", "Fri, Dec 4")],
 		["endGroup", W.endGroup("Gallery")],
 		["editLabel", W.editLabel("Gallery")],
 		["endLabelFor", W.endLabelFor("Gallery")],

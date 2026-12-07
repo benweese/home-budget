@@ -1,9 +1,11 @@
 import { expect, test, vi } from "vitest";
 import {
+	parseIsoDate,
 	recurringBasis,
 	recurringBlankForm,
 	recurringPage,
 	recurringSummary,
+	recurringUpcoming,
 	type RecurringSnapshot,
 } from "@home-budget/core";
 import { recurringSnapshot } from "@home-budget/mocks";
@@ -24,8 +26,22 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<RecurringPage role="admin" source={source} />);
 	return { root, source, mock };
 }
+/** The page opens on Upcoming: most of these tests are about the list for managing, so this switches to All items first. */
 const ready = async (): Promise<void> => {
+	await expect.element(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+	// An empty table has no view choice: its one card is the list's.
+	const choice = page.getByRole("radio", { name: W.viewAll });
+	if (choice.elements().length > 0) await choice.click();
 	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
+};
+/** End and Remove are in the item's form: open it with its Edit button, then press the one asked for. */
+const pressMore = async (which: "end" | "remove", name: string): Promise<void> => {
+	await page.getByRole("button", { name: W.editLabel(name), exact: true }).click();
+	const label = which === "end" ? W.endLabelFor(name) : W.removeLabel(name);
+	await page.getByRole("button", { name: label, exact: true }).click();
+};
+const readyUpcoming = async (): Promise<void> => {
+	await expect.element(page.getByRole("heading", { level: 2, name: W.upcomingHeading })).toBeVisible();
 };
 const statusBox = (root: HTMLElement): HTMLElement => {
 	const found = root.querySelector<HTMLElement>(".rci-notice-box");
@@ -61,7 +77,7 @@ const addButton = () => page.getByRole("button", { name: W.add, exact: true });
 const saveButton = () => page.getByRole("button", { name: /^Save item|^Saving item/ });
 const openAdd = async (): Promise<void> => {
 	await addButton().click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
 };
 const fillGood = async (name = "Cobweb dusting"): Promise<void> => {
 	await field(W.nameLabel).fill(name);
@@ -113,7 +129,7 @@ test("a Member sees 'This page is for the admin' and the page never asks for its
 
 test("opening the page doesn't move focus: it stays where it was until a press asks for it", async () => {
 	const { root } = await open();
-	await ready();
+	await readyUpcoming();
 	await flush();
 	expect(document.activeElement).toBe(document.body);
 	expect(root.contains(document.activeElement)).toBe(false);
@@ -130,10 +146,13 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	expect(rows(root)).toHaveLength(7);
 	const mortgage = rowFor(root, "Mortgage set-aside");
 	// A compact row: the name, the amount and the next day, the status in words, and what it repeats as.
-	for (const words of ["Next Dec 4, tomorrow", "Running", "Fixed bill", "Every 2 weeks on Friday"]) {
+	for (const words of ["Next Dec 4, tomorrow", "Fixed bill", "Every 2 weeks on Friday"]) {
 		expect(mortgage.textContent, words).toContain(words);
 	}
-	expect(mortgage.textContent).toContain("2 entries dated today or later are tied to it.");
+	// A plain running item says nothing about it: only a start, an end or a problem is worth a chip.
+	expect(mortgage.textContent).not.toContain("Running");
+	// One row, one button: Edit. End and Remove are in the form (below).
+	expect([...mortgage.querySelectorAll("button")].map((b) => b.textContent)).toEqual([W.edit]);
 	// The amount follows the money rule: what goes out is red with the minus, and a screen reader hears "minus".
 	const amount = mortgage.querySelector(".hb-money");
 	expect(amount?.classList.contains("hb-money--out")).toBe(true);
@@ -164,6 +183,9 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	// Opening a row's form has every fact in words, as a summary list.
 	await page.getByRole("button", { name: W.editLabel("Mortgage set-aside"), exact: true }).click();
 	const saved = root.querySelector(".rci-saved");
+	// What is tied to the item, and where its amount comes from, are in the form now (the row stays one line).
+	expect(root.textContent).toContain("2 entries dated today or later are tied to it.");
+	expect(root.textContent).toContain("Its amount comes from the Settings page");
 	for (const term of [W.amountTerm, W.kindTerm, W.repeatsTerm, W.statusTerm, W.comingTerm]) {
 		expect(saved?.textContent, term).toContain(term);
 	}
@@ -174,14 +196,15 @@ test("list: the heading, the intro, the count, and each item with every fact in 
 	expect(root.textContent).not.toMatch(/envelope placeholder/i);
 });
 
-test("each row's buttons name the item, so a list of buttons can be told apart", async () => {
+test("each Edit button names its item, and End and Remove, in the form, name it too", async () => {
 	await open();
 	await ready();
-	for (const label of [
-		W.editLabel("Crypt insurance"),
-		W.endLabelFor("Crypt insurance"),
-		W.removeLabel("Crypt insurance"),
-	]) {
+	await expect
+		.element(page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }))
+		.toBeVisible();
+	expect(page.getByRole("button", { name: /^(End|Remove) /i }).elements()).toHaveLength(0);
+	await page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).click();
+	for (const label of [W.endLabelFor("Crypt insurance"), W.removeLabel("Crypt insurance")]) {
 		await expect.element(page.getByRole("button", { name: label, exact: true })).toBeVisible();
 	}
 });
@@ -526,7 +549,7 @@ test("Edit on a running item opens the form with its values, asks for the day a 
 	const { root } = await open();
 	await ready();
 	await page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.formEditHeading })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: W.formEditHeading })).toBeVisible();
 	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
 	expect(typed(W.nameLabel).value).toBe("Crypt insurance");
 	expect(typed(W.amountLabel).value).toBe("98.00");
@@ -549,7 +572,9 @@ test("a new name alone is changed where it is: the plan says so and the row keep
 	await saveButton().click();
 	await expect.element(page.getByText("Saved Thing's nails.")).toBeVisible();
 	expect(statusBox(root).textContent).toContain(W.savedEdited);
-	expect(rowFor(root, "Thing's nails").textContent).toContain("1");
+	// The entry tied to it is still tied to it: the form says so.
+	await page.getByRole("button", { name: W.editLabel("Thing's nails"), exact: true }).click();
+	expect(root.textContent).toContain("1 entry dated today or later is tied to it.");
 });
 
 test("a new amount on a running item ends the old row the day before and starts a new one, said before and after saving", async () => {
@@ -620,7 +645,7 @@ test("End opens a labelled day box with focus on the day; Cancel puts focus back
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "endRecurring");
 	await ready();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	const box = root.querySelector("[role=group][aria-label='End Crypt insurance']");
 	expect(box).not.toBeNull();
 	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
@@ -636,7 +661,7 @@ test("End on a good day ends the item: the box closes, the status says so and ta
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "endRecurring");
 	await ready();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
 	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	await expect.element(page.getByText(W.ended("Crypt insurance", "Dec 31, 2026"))).toBeVisible();
@@ -649,7 +674,7 @@ test("End on a day before the item starts says so beside the day and sends nothi
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "endRecurring");
 	await ready();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2025-06-30");
 	await expect.poll(() => dateField(W.endDayLabel).getAttribute("aria-invalid")).toBe("true");
 	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
@@ -663,7 +688,7 @@ test("an End whose connection fails says nothing changed and keeps the box open"
 		endRecurring: () => Promise.reject(new Error("offline")),
 	}));
 	await ready();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
 	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
@@ -672,18 +697,18 @@ test("an End whose connection fails says nothing changed and keeps the box open"
 
 /** Ends Crypt insurance on Dec 31 through the page, then opens its End box again (it now has a last day to clear). */
 async function endCryptThenReopen(): Promise<void> {
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-31");
 	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
 	await expect.element(page.getByText(W.ended("Crypt insurance", "Dec 31, 2026"))).toBeVisible();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 }
 const noEnd = () => page.getByRole("button", { name: W.noEndLabel("Crypt insurance"), exact: true });
 
 test("No end is not offered for an item that has no last day", async () => {
 	const { root } = await open();
 	await ready();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	expect(root.querySelector("[role=group][aria-label='End Crypt insurance']")).not.toBeNull();
 	expect(root.textContent).not.toContain(W.noEndHint);
 	await expect.element(noEnd()).not.toBeInTheDocument();
@@ -714,9 +739,10 @@ test("No end for a row a new rule took over from says why beside the button, and
 	await ready();
 	await page.getByRole("checkbox", { name: W.showEnded }).click();
 	const old = rows(root).find((r) => r.textContent.includes("Ended Oct 31, 2026"));
-	const endButton = old?.querySelector<HTMLElement>("button[aria-label^='End ']");
-	if (endButton === undefined || endButton === null) throw new Error("no End button on the ended row");
-	await userEvent.click(endButton);
+	const editButton = old?.querySelector<HTMLElement>("button[aria-label^='Edit ']");
+	if (editButton === undefined || editButton === null) throw new Error("no Edit button on the ended row");
+	await userEvent.click(editButton);
+	await page.getByRole("button", { name: /^End Electric/ }).click();
 	const button = page.getByRole("button", { name: /^No end for / });
 	await expect.element(button).toBeVisible();
 	expect(button.element().getAttribute("aria-disabled")).toBe("true");
@@ -773,7 +799,7 @@ test("Remove asks first, with focus on 'No, keep it'; keeping goes back to Remov
 	const { root, source } = await open();
 	const send = vi.spyOn(source, "removeRecurring");
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await expect.element(page.getByText(W.removeQuestion("Crypt insurance"))).toBeVisible();
 	await expect
 		.poll(() => document.activeElement)
@@ -783,13 +809,13 @@ test("Remove asks first, with focus on 'No, keep it'; keeping goes back to Remov
 		page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).element(),
 	);
 	expect(send).not.toHaveBeenCalled();
-	expect(rows(root)).toHaveLength(7);
+	expect(root.querySelector("[role=group][aria-label^='Remove ']")).toBeNull();
 });
 
 test("'Yes, remove it' archives the item: the list loses it, the status box says so and takes focus, and the row is kept in the history", async () => {
 	const { root, mock } = await open();
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.element(page.getByText(W.removed("Crypt insurance"))).toBeVisible();
 	expect(document.activeElement).toBe(statusBox(root));
@@ -804,10 +830,11 @@ test("a removal that fails says nothing changed, keeps the item and puts focus b
 		removeRecurring: () => Promise.reject(new Error("offline")),
 	}));
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.element(page.getByText(W.problemTitle)).toBeVisible();
-	expect(rowTitles(root)).toContain("Crypt insurance");
+	// The form is still open on the item, and nothing was archived.
+	expect(root.querySelector(".rci-editor")).not.toBeNull();
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).element());
@@ -820,7 +847,7 @@ test("an item that is already gone says so in the server's words, and the list i
 			Promise.resolve({ kind: "gone", message: "That item is already gone. The list has been read again." }),
 	}));
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.element(page.getByText(W.goneTitle)).toBeVisible();
 	await expect
@@ -835,7 +862,7 @@ test("an item that changed first says so when removing, and stays listed", async
 		removeRecurring: () => Promise.resolve({ kind: "stale", message: "That item changed first." }),
 	}));
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await page.getByRole("button", { name: W.yesRemove }).click();
 	await expect.element(page.getByText(W.staleNoticeTitle)).toBeVisible();
 	expect(rowTitles(root)).toContain("Crypt insurance");
@@ -863,6 +890,31 @@ test("when the list can't be read again after a save, the rows stay with a 'may 
 
 const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
 	["the list", {}, () => Promise.resolve()],
+	[
+		"upcoming",
+		{},
+		async () => {
+			await page.getByRole("radio", { name: W.viewUpcoming }).click();
+		},
+	],
+	[
+		"upcoming, rows that need fixing",
+		{ recurring: "problems" },
+		async () => {
+			await page.getByRole("radio", { name: W.viewUpcoming }).click();
+		},
+	],
+	[
+		"upcoming, the change form",
+		{},
+		async () => {
+			await page.getByRole("radio", { name: W.viewUpcoming }).click();
+			await page
+				.getByRole("button", { name: /^Edit Mortgage set-aside, / })
+				.first()
+				.click();
+		},
+	],
 	["no items", { recurring: "empty" }, () => Promise.resolve()],
 	["problem rows", { recurring: "problems" }, () => Promise.resolve()],
 	[
@@ -892,7 +944,7 @@ const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
 		"the End box",
 		{},
 		async () => {
-			await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+			await pressMore("end", "Crypt insurance");
 			await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2025-06-30");
 		},
 	],
@@ -907,7 +959,7 @@ const STATES: [string, MockOptions, (page: HTMLElement) => Promise<void>][] = [
 		"a remove question",
 		{},
 		async () => {
-			await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+			await pressMore("remove", "Crypt insurance");
 		},
 	],
 ];
@@ -941,7 +993,7 @@ test("every control is at least 44px by 44px at a phone and a desktop width, in 
 			root.remove();
 		}
 	}
-});
+}, 60_000);
 
 test("native controls with visible labels: no div buttons, every control has a label, no animation or transition anywhere", async () => {
 	for (const [name, options, steps] of STATES) {
@@ -972,7 +1024,7 @@ test("native controls with visible labels: no div buttons, every control has a l
 		}
 		root.remove();
 	}
-});
+}, 60_000);
 
 test("a phone needs no sideways scrolling, also at 200% text, with the form open", async () => {
 	for (const fontSize of ["16px", "32px"]) {
@@ -995,7 +1047,7 @@ test("a phone needs no sideways scrolling, also at 200% text, with the form open
 			document.documentElement.style.fontSize = "";
 		}
 	}
-});
+}, 60_000);
 
 test("words before colour: a problem, a notice and a preview each have words, and problems and notices an icon", async () => {
 	const { root } = await open({ recurring: "problems" });
@@ -1042,7 +1094,8 @@ test("the toolbar is Find, then Show (All, Needs fixing, and Ended only when som
 	const controls = [...root.querySelectorAll<HTMLElement>(".hb-toolbar input, .hb-toolbar button")].map(
 		(el) => `${el.getAttribute("type") ?? ""}:${el.getAttribute("value") ?? el.textContent}`,
 	);
-	expect(controls).toEqual(["text:", "radio:all", "radio:fixing", `button:${W.add}`]);
+	// The one Add button is above, beside the View choice (in both views), not in the toolbar.
+	expect(controls).toEqual(["text:", "radio:all", "radio:fixing"]);
 	await expect.element(showRadio(W.showAll)).toBeChecked();
 	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
 	unmountAll();
@@ -1108,7 +1161,7 @@ test("empty: says what the page is for and why it is empty, has the page's one A
 	expect(root.querySelector(".hb-toolbar")).toBeNull();
 	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
 	await addButton().click();
-	await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+	await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
 	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
 });
 
@@ -1220,25 +1273,26 @@ test("in the panel, mistakes show 'There is a problem' with focus on it, and eac
 	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
 });
 
-test("from 56rem Remove asks under its row, with focus on 'No, keep it', and the row's own Remove stays", async () => {
+test("from 56rem Remove asks in the panel's form, with focus on 'No, keep it', and the form's own Remove stays", async () => {
 	const { root } = await wide();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	const keep = page.getByRole("button", { name: W.noKeep });
 	await expect.element(keep).toBeVisible();
 	await expect.poll(() => document.activeElement).toBe(keep.element());
-	const extra = root.querySelector("tr.hb-table-extra");
-	expect(extra?.previousElementSibling?.querySelector("th")?.textContent).toBe("Crypt insurance");
+	expect(root.querySelector(".hb-panel [role=group][aria-label^='Remove ']")).not.toBeNull();
+	expect(root.querySelector("tr.hb-table-extra")).toBeNull();
 	await keep.click();
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).element());
 });
 
-test("the End box opens under the row on a wide screen too, and Cancel returns to that row's End", async () => {
+test("the End box opens in the panel's form on a wide screen too, and Cancel returns to that form's End", async () => {
 	const { root } = await wide();
-	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await pressMore("end", "Crypt insurance");
 	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
-	expect(root.querySelector("tr.hb-table-extra .rci-confirm")).not.toBeNull();
+	expect(root.querySelector(".hb-panel .rci-confirm")).not.toBeNull();
+	expect(root.querySelector("tr.hb-table-extra")).toBeNull();
 	await page.getByRole("button", { name: W.endCancel }).click();
 	await expect
 		.poll(() => document.activeElement)
@@ -1251,8 +1305,10 @@ test("the form follows the width: an open form moves from the panel into the pag
 	await field(W.nameLabel).fill("Cobweb dusting");
 	await page.viewport(390, 844);
 	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
-	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
-	expect(root.querySelector(".rci-list-card > .rci-editor")).not.toBeNull();
+	// On a phone the form covers the list: a Back button, then the form alone.
+	await expect.poll(() => root.querySelector(".rci-cover > .rci-editor")).not.toBeNull();
+	expect(root.querySelector(".hb-rows")).toBeNull();
+	await expect.element(page.getByRole("button", { name: W.back, exact: true })).toBeVisible();
 	expect(typed(W.nameLabel).value).toBe("Cobweb dusting");
 	expect(root.querySelector(".hb-table")).toBeNull();
 });
@@ -1275,7 +1331,7 @@ test("the wide layout needs no sideways scrolling, with the panel open, at the w
 		await ready();
 		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
 		await addButton().click();
-		await expect.element(page.getByRole("heading", { level: 3, name: W.formAddHeading })).toBeVisible();
+		await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
 		expect(document.documentElement.scrollWidth, String(width)).toBeLessThanOrEqual(
 			document.documentElement.clientWidth,
 		);
@@ -1307,6 +1363,7 @@ test("a same-name problem offers 'Edit this one' and 'End this one' for that row
 		kind: "",
 		showEnded: false,
 		show: "all",
+		view: "all",
 		editing: undefined,
 		form: recurringBlankForm(snapshot.today),
 		errors: {},
@@ -1327,6 +1384,7 @@ test("a same-name problem offers 'Edit this one' and 'End this one' for that row
 		onKind: () => {},
 		onShowEnded: () => {},
 		onShow: () => {},
+		onView: () => {},
 		onShowProblems: () => {},
 		onClearSearch: () => {},
 		onShowAll: () => {},
@@ -1352,6 +1410,8 @@ test("a same-name problem offers 'Edit this one' and 'End this one' for that row
 			message=""
 			view={pageView}
 			list={recurringList(pageView, recurringSummary(snapshot), "all", snapshot.items.length)}
+			upcoming={recurringUpcoming(snapshot)}
+			editedRow={undefined}
 			ui={ui}
 			focus={{ id: "status", seq: 0 }}
 			onRetry={() => {}}
@@ -1434,22 +1494,41 @@ test("a search with the Show only kind alone says it is the kind; with words too
 
 // Crossing 56rem swaps the table and the compact rows (and the panel and the page): what had focus is rebuilt, and focus
 // goes back to the same place.
-test("crossing the width keeps focus on the row's Edit, End or Remove button", async () => {
-	for (const name of ["Edit", "End", "Remove"] as const) {
-		const label = { Edit: W.editLabel, End: W.endLabelFor, Remove: W.removeLabel }[name]("Crypt insurance");
+test("crossing the width keeps focus on the row's Edit button", async () => {
+	const label = W.editLabel("Crypt insurance");
+	const { root } = await open();
+	await ready();
+	const phoneButton = page.getByRole("button", { name: label, exact: true });
+	phoneButton.element().focus();
+	expect(document.activeElement).toBe(phoneButton.element());
+	await page.viewport(1280, 900);
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: label, exact: true }).element());
+	expect(root.querySelector(".hb-table")?.contains(document.activeElement)).toBe(true);
+	await page.viewport(390, 844);
+	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: label, exact: true }).element());
+});
+
+test("crossing the width keeps focus on the form's End or Remove button", async () => {
+	for (const name of ["End", "Remove"] as const) {
+		const label = { End: W.endLabelFor, Remove: W.removeLabel }[name]("Crypt insurance");
 		const { root } = await open();
 		await ready();
+		await page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }).click();
 		const phoneButton = page.getByRole("button", { name: label, exact: true });
 		phoneButton.element().focus();
-		expect(document.activeElement).toBe(phoneButton.element());
 		await page.viewport(1280, 900);
-		await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+		await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(page.getByRole("button", { name: label, exact: true }).element());
-		expect(root.querySelector(".hb-table")?.contains(document.activeElement)).toBe(true);
 		await page.viewport(390, 844);
-		await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+		await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(page.getByRole("button", { name: label, exact: true }).element());
@@ -1460,12 +1539,12 @@ test("crossing the width keeps focus on the row's Edit, End or Remove button", a
 test("crossing the width keeps focus on 'No, keep it' and on the End box's day", async () => {
 	const { root } = await open();
 	await ready();
-	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await pressMore("remove", "Crypt insurance");
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.noKeep }).element());
 	await page.viewport(1280, 900);
-	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	await expect.poll(() => root.querySelector(".hb-panel")).not.toBeNull();
 	await expect
 		.poll(() => document.activeElement)
 		.toBe(page.getByRole("button", { name: W.noKeep }).element());
@@ -1473,7 +1552,7 @@ test("crossing the width keeps focus on 'No, keep it' and on the End box's day",
 	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
 	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
 	await page.viewport(390, 844);
-	await expect.poll(() => root.querySelector(".hb-rows")).not.toBeNull();
+	await expect.poll(() => root.querySelector(".hb-panel")).toBeNull();
 	await expect.poll(() => document.activeElement).toBe(dateField(W.endDayLabel));
 });
 
@@ -1519,4 +1598,278 @@ test("a transfers group that goes both ways says what goes out and what comes in
 	expect(transfers?.querySelector(".rci-group-facts")?.textContent).toBe(
 		"2 items.About $43.33 a month out and $108.33 a month in.",
 	);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The two views: Upcoming first, All items for managing; Edit on every item in both
+
+const upcomingLines = (root: HTMLElement): HTMLElement[] => [
+	...root.querySelectorAll<HTMLElement>(".hb-row"),
+];
+/** The day a line says it falls on ("Fri, Dec 4"): the first words of its facts after the amount. */
+const lineDay = (line: HTMLElement): string =>
+	(line.querySelector(".hb-row-facts")?.textContent ?? "").split("\u00b7").at(1)?.trim() ?? "";
+const bucketTitles = (root: HTMLElement): (string | null)[] =>
+	[...root.querySelectorAll(".rci-group-title")].map((h) => h.textContent);
+
+test("the page opens on Upcoming: what falls in the next 30 days, by how soon, with the amounts through Money", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	await expect.element(page.getByRole("radio", { name: W.viewUpcoming })).toBeChecked();
+	await expect.element(page.getByRole("group", { name: W.viewLegend })).toBeVisible();
+	await expect.element(page.getByText("15 coming up in the next 30 days.")).toBeVisible();
+	await expect.element(page.getByText(W.upcomingIntro(30))).toBeVisible();
+	expect(bucketTitles(root)).toEqual(["Within a week", "In 1 to 2 weeks", "In 2 to 4 weeks"]);
+	expect(root.querySelector(".rci-group-title")?.tagName).toBe("H3");
+	expect(upcomingLines(root)).toHaveLength(15);
+	// The first line: name, the amount (money in or out by the sign), the day and how far off it is, the kind in words.
+	const first = upcomingLines(root).at(0);
+	expect(first?.querySelector("h4")?.textContent).toBe("Gomez's dividends");
+	expect(first?.textContent).toContain("Fri, Dec 4");
+	expect(first?.textContent).toContain("tomorrow");
+	expect(first?.textContent).toContain("Income");
+	expect(first?.querySelector(".hb-money--in")).not.toBeNull();
+	expect(spokenText(first?.querySelector(".hb-money") ?? root)).toContain("Money in");
+	const out = upcomingLines(root).at(1);
+	expect(out?.querySelector(".hb-money--out")).not.toBeNull();
+	expect(visibleText(out?.querySelector(".hb-money") ?? root)).toBe("\u2212$725.00");
+	// The list for managing is not in the page at the same time.
+	expect(page.getByRole("heading", { level: 2, name: W.listHeading }).elements()).toHaveLength(0);
+	expect(root.querySelector(".hb-toolbar")).toBeNull();
+});
+
+test("every upcoming line has an Edit button with the word on it, named for the item and the day", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	const lines = upcomingLines(root);
+	for (const line of lines) {
+		const buttons = [...line.querySelectorAll("button")];
+		expect(buttons.map((b) => b.textContent)).toEqual([W.edit]);
+		const name = line.querySelector("h4")?.textContent ?? "";
+		// The name starts with the word on the button, then the item, then the day ("Fri, Dec 4").
+		const label = buttons.at(0)?.getAttribute("aria-label") ?? "";
+		expect(label.startsWith(`${W.edit} ${name}, `), label).toBe(true);
+		expect(label.slice(`${W.edit} ${name}, `.length)).toBe(lineDay(line));
+		expect(buttons.at(0)?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+	}
+	// A weekly item has a line each time, and each Edit button says which day (so no two buttons share a name).
+	const names = lines.map((l) => l.querySelector("button")?.getAttribute("aria-label"));
+	expect(new Set(names).size).toBe(names.length);
+	expect(names.filter((n) => n?.startsWith("Edit Pugsley's allowance, ")).length).toBeGreaterThan(2);
+});
+
+test("one Add an item button sits near the top of both views, before the list", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	const add = page.getByRole("button", { name: W.add, exact: true }).element();
+	const list = root.querySelector(".rci-list-card");
+	expect(add.compareDocumentPosition(list ?? add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	expect(add.getBoundingClientRect().top).toBeLessThan(500);
+	await page.getByRole("radio", { name: W.viewAll }).click();
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(1);
+	await expect.element(addButton()).toBeVisible();
+	await addButton().click();
+	await expect.element(page.getByRole("heading", { name: W.formAddHeading })).toBeVisible();
+});
+
+test("the View choice is a native radio group: arrow keys switch, and focus stays on the checked choice", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	page.getByRole("radio", { name: W.viewUpcoming }).element().focus();
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.element(page.getByRole("radio", { name: W.viewAll })).toBeChecked();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
+	expect(document.activeElement).toBe(page.getByRole("radio", { name: W.viewAll }).element());
+	await userEvent.keyboard("{ArrowLeft}");
+	await expect.element(page.getByRole("heading", { level: 2, name: W.upcomingHeading })).toBeVisible();
+	expect(document.activeElement).toBe(page.getByRole("radio", { name: W.viewUpcoming }).element());
+	expect(root.querySelector("[role=tab], [role=tablist]")).toBeNull();
+});
+
+test("Edit on an upcoming line opens the form over the list on a phone: Back returns focus to that Edit, nothing is sent", async () => {
+	const { root, source } = await open();
+	const save = vi.spyOn(source, "saveRecurring");
+	await readyUpcoming();
+	await page
+		.getByRole("button", { name: /^Edit Mortgage set-aside, / })
+		.first()
+		.click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formEditHeading })).toBeVisible();
+	await expect.poll(() => document.activeElement).toBe(field(W.nameLabel).element());
+	// The list, the choice and the Add button are covered; a Back button is the way out at the top.
+	expect(root.querySelector(".hb-rows")).toBeNull();
+	expect(page.getByRole("radio", { name: W.viewAll }).elements()).toHaveLength(0);
+	expect(page.getByRole("button", { name: W.add }).elements()).toHaveLength(0);
+	const back = page.getByRole("button", { name: W.back, exact: true });
+	await expect.element(back).toBeVisible();
+	expect(back.element().getBoundingClientRect().top).toBeLessThan(
+		field(W.nameLabel).element().getBoundingClientRect().top,
+	);
+	await back.click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.upcomingHeading })).toBeVisible();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(
+			page
+				.getByRole("button", { name: /^Edit Mortgage set-aside, / })
+				.first()
+				.element(),
+		);
+	expect(save).not.toHaveBeenCalled();
+	expect(root.querySelector(".rci-editor")).toBeNull();
+});
+
+test("the headings never skip a level on the phone form: the form is level 2, its mistakes and More actions level 3", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	await page
+		.getByRole("button", { name: /^Edit Mortgage set-aside, / })
+		.first()
+		.click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.formEditHeading })).toBeVisible();
+	await field(W.nameLabel).fill("");
+	await field(W.amountLabel).fill("");
+	await saveButton().click();
+	await expect.element(page.getByRole("group", { name: /There is a problem/ })).toBeVisible();
+	const levels = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => Number(h.tagName.slice(1)));
+	expect(levels.length).toBeGreaterThan(2);
+	levels.forEach((level, i) => {
+		expect(level - (levels.at(i - 1) ?? 0), `heading ${String(i)}`).toBeLessThanOrEqual(1);
+	});
+	expect(page.getByRole("heading", { level: 3, name: W.moreHeading }).elements()).toHaveLength(1);
+	expect(page.getByRole("heading", { level: 3, name: /There is a problem/ }).elements()).toHaveLength(1);
+});
+
+test("from 56rem Upcoming is a table per bucket and Edit opens the form in a panel beside it, Cancel back to that Edit", async () => {
+	const { root } = await open();
+	await page.viewport(1280, 900);
+	await readyUpcoming();
+	await expect.poll(() => root.querySelector(".hb-table")).not.toBeNull();
+	expect(root.querySelector(".hb-rows")).toBeNull();
+	const table = root.querySelector(".hb-table");
+	expect([...(table?.querySelectorAll("thead th") ?? [])].map((th) => th.textContent)).toEqual([
+		W.nameTerm,
+		W.dayTerm,
+		W.amountTerm,
+		W.kindTerm,
+		W.actionsHeader,
+	]);
+	await page.getByRole("button", { name: /^Edit Crypt insurance, / }).click();
+	await expect.poll(() => root.querySelector(".hb-panel .rci-editor")).not.toBeNull();
+	expect(root.querySelector(".hb-table")).not.toBeNull();
+	await expect.poll(() => document.activeElement).toBe(root.querySelector("[data-rci-focus=form-heading]"));
+	await page.getByRole("button", { name: W.cancel, exact: true }).click();
+	await expect
+		.poll(() => document.activeElement)
+		.toBe(page.getByRole("button", { name: /^Edit Crypt insurance, / }).element());
+});
+
+test("Cancel from a weekly item's later line returns to that item's first Edit, the one that carries the focus mark", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	const marked = [...root.querySelectorAll("[data-rci-focus^='edit:']")];
+	// One mark for each item that falls: seven items, however many lines they have.
+	expect(marked).toHaveLength(7);
+	const allowance = page.getByRole("button", { name: /^Edit Pugsley's allowance, / }).elements();
+	expect(allowance.length).toBeGreaterThan(2);
+	const firstLabel = allowance.at(0)?.getAttribute("aria-label");
+	await userEvent.click(allowance.at(2) ?? document.body);
+	await page.getByRole("button", { name: W.cancel, exact: true }).click();
+	await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe(firstLabel);
+	expect(document.activeElement?.closest("[data-rci-focus]")?.getAttribute("data-rci-focus")).toMatch(
+		/^edit:/,
+	);
+});
+
+test("Remove is reachable from Upcoming through Edit, and asks first", async () => {
+	const { root, mock } = await open();
+	await readyUpcoming();
+	await page.getByRole("button", { name: /^Edit Crypt insurance, / }).click();
+	await page.getByRole("button", { name: W.removeLabel("Crypt insurance"), exact: true }).click();
+	await expect.element(page.getByText(W.removeQuestion("Crypt insurance"))).toBeVisible();
+	await page.getByRole("button", { name: W.yesRemove }).click();
+	await expect.element(page.getByText(W.removed("Crypt insurance"))).toBeVisible();
+	expect(document.activeElement).toBe(statusBox(root));
+	expect(mock.archivedRecurring().map((r) => r.name)).toEqual(["Crypt insurance"]);
+	expect(upcomingLines(root).map((l) => l.querySelector("h4")?.textContent)).not.toContain("Crypt insurance");
+});
+
+test("End is reachable from the form too, and ending the item closes the form and says so", async () => {
+	const { root, source } = await open();
+	const send = vi.spyOn(source, "endRecurring");
+	await readyUpcoming();
+	await page.getByRole("button", { name: /^Edit Crypt insurance, / }).click();
+	await page.getByRole("button", { name: W.endLabelFor("Crypt insurance"), exact: true }).click();
+	await page.getByLabelText(W.endDayLabel, { exact: true }).fill("2026-12-10");
+	await page.getByRole("button", { name: W.endItLabel("Crypt insurance"), exact: true }).click();
+	await expect.element(page.getByText(W.ended("Crypt insurance", "Dec 10, 2026"))).toBeVisible();
+	expect(send).toHaveBeenCalledTimes(1);
+	expect(root.querySelector(".rci-editor")).toBeNull();
+	// It ends before its Dec 31 time, so Upcoming has no line for it any more.
+	expect(upcomingLines(root).map((l) => l.querySelector("h4")?.textContent)).not.toContain("Crypt insurance");
+});
+
+test("a saved change shows in Upcoming: a new item that falls soon is listed and the form closes", async () => {
+	const { root } = await open();
+	await readyUpcoming();
+	await openAdd();
+	await fillGood("Cobweb dusting");
+	await saveButton().click();
+	await expect.element(page.getByText("Saved Cobweb dusting.")).toBeVisible();
+	expect(upcomingLines(root).map((l) => l.querySelector("h4")?.textContent)).toContain("Cobweb dusting");
+	expect(root.querySelector(".rci-editor")).toBeNull();
+});
+
+test("nothing due in 30 days says so and points to All items", async () => {
+	const { root } = await open({}, (s) => ({
+		...s,
+		recurringSnapshot: async () => {
+			const snapshot = await s.recurringSnapshot();
+			return {
+				...snapshot,
+				items: snapshot.items
+					.filter((i) => i.name === "Crypt insurance")
+					.map((i) => ({ ...i, schedule: { ...i.schedule, start: parseIsoDate("2027-03-01") } })),
+			};
+		},
+	}));
+	await readyUpcoming();
+	await expect.element(page.getByText("Nothing is due in the next 30 days.")).toBeVisible();
+	await expect.element(page.getByText(W.upcomingNone)).toBeVisible();
+	expect(upcomingLines(root)).toHaveLength(0);
+	expect(bucketTitles(root)).toEqual([]);
+	await page.getByRole("radio", { name: W.viewAll }).click();
+	await expect
+		.element(page.getByRole("button", { name: W.editLabel("Crypt insurance"), exact: true }))
+		.toBeVisible();
+});
+
+test("an upcoming line whose item needs fixing says why, in words, with a chip and an icon; the count button opens All items narrowed", async () => {
+	const { root } = await open({ recurring: "problems" });
+	await readyUpcoming();
+	const refund = upcomingLines(root).find((l) => l.querySelector("h4")?.textContent === "Cobweb refund");
+	expect(refund?.textContent).toContain(W.needsFixing);
+	expect(refund?.querySelector("svg[aria-hidden=true]")).not.toBeNull();
+	expect(refund?.querySelector(".rci-problems li")?.textContent).toMatch(/\.$/);
+	await expect.element(page.getByText("3 need fixing.")).toBeVisible();
+	await page.getByRole("button", { name: W.showProblems }).click();
+	await expect.element(page.getByRole("heading", { level: 2, name: W.listHeading })).toBeVisible();
+	await expect.element(showRadio(W.showFixing)).toBeChecked();
+	await expect.poll(() => document.activeElement).toBe(showRadio(W.showFixing).element());
+	expect(rows(root)).toHaveLength(3);
+});
+
+test("a table note and a stale list banner are above both views", async () => {
+	const { root } = await open({ recurring: "problems" }, (s) => ({
+		...s,
+		recurringSnapshot: async () => {
+			const snapshot = await s.recurringSnapshot();
+			return { ...snapshot, items: snapshot.items.filter((i) => i.paycheck === undefined) };
+		},
+	}));
+	await readyUpcoming();
+	expect(root.textContent).toContain("No paycheck is set up");
+	await page.getByRole("radio", { name: W.viewAll }).click();
+	expect(root.textContent).toContain("No paycheck is set up");
 });

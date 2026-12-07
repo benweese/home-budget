@@ -10,6 +10,7 @@ import type {
 	RecurringPage,
 	RecurringRowView,
 	RecurringSummary,
+	RecurringUpcoming,
 } from "@home-budget/core";
 import type { Show } from "./recurring-controller.ts";
 import { RECURRING_WORDS as W } from "./recurring-words.ts";
@@ -82,4 +83,19 @@ export function recurringList(
 		kind: rows.length > 0 ? "rows" : show === "ended" ? "none-ended" : "none-fixing",
 		searching,
 	};
+}
+
+/**
+ * The keys of the upcoming lines that carry their item's focus mark (`edit:<id>`): the first line of each item in the order drawn,
+ * so a form's Cancel lands on one Edit button even when a weekly item has several lines in the 30 days.
+ */
+export function firstLineKeys(upcoming: RecurringUpcoming): ReadonlySet<string> {
+	const seen = new Set<string>();
+	const keys = new Set<string>();
+	for (const line of upcoming.groups.flatMap((group) => group.lines)) {
+		if (seen.has(line.id)) continue;
+		seen.add(line.id);
+		keys.add(line.key);
+	}
+	return keys;
 }

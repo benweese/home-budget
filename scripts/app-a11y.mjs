@@ -1056,12 +1056,23 @@ interactions.push(
 	},
 );
 
-// Recurring items: the form (new, and a new rule on a running item), the preview, End's day box, Remove's two steps, and the menu.
+// Recurring items: the page opens on Upcoming; most steps first switch to All items. The form (new, and a new rule on a running item), the
+// preview, End's day box and Remove's two steps (both in the item's form, after its Edit button), the Back button, and the menu.
 const RECURRING = "recurring?as=admin";
 const onRecurring =
 	(...steps) =>
 	async (page) => {
 		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		await page.getByRole("radio", { name: "All items" }).check();
+		await page.getByRole("heading", { level: 2, name: "The list" }).waitFor({ timeout: 5_000 });
+		for (const step of steps) await step(page);
+	};
+/** The same, but on Upcoming (the first look), where the steps start. */
+const onRecurringUpcoming =
+	(...steps) =>
+	async (page) => {
+		await page.getByRole("button", { name: "Add an item" }).waitFor({ timeout: 10_000 });
+		await page.getByRole("heading", { level: 2, name: "Coming up" }).waitFor({ timeout: 5_000 });
 		for (const step of steps) await step(page);
 	};
 const typeItem = (name, amount) => async (page) => {
@@ -1114,14 +1125,17 @@ interactions.push(
 		name: "recurring: End asks for a day",
 		path: RECURRING,
 		forced: true,
-		run: onRecurring(press(/^End Crypt insurance$/), (p) => p.getByLabel("Last day").waitFor()),
+		run: onRecurring(press(/^Edit Crypt insurance$/), press(/^End Crypt insurance$/), (p) =>
+			p.getByLabel("Last day", { exact: true }).waitFor(),
+		),
 	},
 	{
 		name: "recurring: End on a good day",
 		path: RECURRING,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 		),
@@ -1131,10 +1145,12 @@ interactions.push(
 		path: RECURRING,
 		forced: true,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
 			(p) => p.getByRole("button", { name: /^No end for Crypt insurance$/ }).waitFor(),
 		),
@@ -1143,10 +1159,12 @@ interactions.push(
 		name: "recurring: No end clears the last day",
 		path: RECURRING,
 		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day").fill("2026-12-31"),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
+			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
 			press(/^No end for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance no longer has a last day.").waitFor({ timeout: 5_000 }),
@@ -1156,15 +1174,50 @@ interactions.push(
 		name: "recurring: Remove asks first",
 		path: RECURRING,
 		forced: true,
-		run: onRecurring(press(/^Remove Crypt insurance$/), (p) =>
+		run: onRecurring(press(/^Edit Crypt insurance$/), press(/^Remove Crypt insurance$/), (p) =>
 			p.getByRole("button", { name: "Yes, remove it" }).waitFor(),
 		),
 	},
 	{
 		name: "recurring: Remove then Yes, remove it",
 		path: RECURRING,
-		run: onRecurring(press(/^Remove Crypt insurance$/), press("Yes, remove it"), (p) =>
-			p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		run: onRecurring(
+			press(/^Edit Crypt insurance$/),
+			press(/^Remove Crypt insurance$/),
+			press("Yes, remove it"),
+			(p) => p.getByText("Removed Crypt insurance.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Upcoming, the first look",
+		path: RECURRING,
+		forced: true,
+		run: onRecurringUpcoming((p) =>
+			p.getByText("coming up in the next 30 days.").waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: Edit on an upcoming line opens the form, Back (a phone) or Cancel (wide) returns",
+		path: RECURRING,
+		run: onRecurringUpcoming(
+			press(/^Edit Crypt insurance, /),
+			(p) => p.getByRole("heading", { name: "Change an item" }).waitFor({ timeout: 5_000 }),
+			async (p) => {
+				// A phone covers the list with the form and a Back button; from 56rem the form sits beside the list and Cancel closes it.
+				const back = p.getByRole("button", { name: "Back to the list" });
+				await (
+					(await back.count()) > 0 ? back : p.getByRole("button", { name: "Cancel", exact: true })
+				).click();
+			},
+			(p) => p.getByRole("heading", { level: 2, name: "Coming up" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "recurring: the form's End and Remove, after Edit on an upcoming line",
+		path: RECURRING,
+		forced: true,
+		run: onRecurringUpcoming(press(/^Edit Crypt insurance, /), press(/^Remove Crypt insurance$/), (p) =>
+			p.getByRole("button", { name: "Yes, remove it" }).waitFor({ timeout: 5_000 }),
 		),
 	},
 	{
@@ -1216,7 +1269,7 @@ interactions.push(
 		run: onEnvelopes(
 			press("Add an envelope"),
 			(p) => p.getByLabel("Name", { exact: true }).fill("Spring picnic"),
-			(p) => p.getByLabel("Last day").fill("2027-02-01"),
+			(p) => p.getByLabel("Last day", { exact: true }).fill("2027-02-01"),
 			(p) => p.getByLabel("Total", { exact: true }).fill("150"),
 			press("Save envelope"),
 			(p) => p.getByText("Added Spring picnic.").waitFor({ timeout: 5_000 }),

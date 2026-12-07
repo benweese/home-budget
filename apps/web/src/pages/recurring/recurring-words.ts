@@ -14,6 +14,24 @@ export const RECURRING_WORDS = {
 	unreadable: "Can't load the Recurring items page right now. Check the connection and try again.",
 	unreachable: "Couldn't reach the server, so nothing changed. Try again.",
 
+	// The two views
+	viewLegend: "View",
+	viewUpcoming: "Upcoming",
+	viewAll: "All items",
+	upcomingHeading: "Coming up",
+	/** Under the Upcoming heading: how far ahead it looks. */
+	upcomingIntro: (days: number): string =>
+		`Every time an item falls in the next ${String(days)} days, nearest first. Press Edit to change one.`,
+	upcomingNone: "Nothing falls in that time. Open All items to see every item.",
+	upcomingCaption: (heading: string): string => `${heading}, nearest first`,
+	dayTerm: "Day",
+	/** The Edit button of an upcoming line: the day tells one time of a weekly item from the next. */
+	editOnLabel: (name: string, day: string): string => `Edit ${name}, ${day}`,
+	/** What a phone shows over the list while a form is open: a way out at the top, not only at the foot of a long form. */
+	back: "Back to the list",
+	/** The status a row that runs without end says nothing about: only a start, an end or a problem is worth a chip. */
+	runningStatus: "Running",
+
 	// The list
 	listHeading: "The list",
 	filterLabel: "Find an item (by name)",
@@ -80,6 +98,9 @@ export const RECURRING_WORDS = {
 	removing: "Removing…",
 
 	// The form
+	moreHeading: "End or remove this item",
+	moreHint:
+		"End stops it falling after a day you pick; earlier days keep it. Remove takes it out of the list and the forecast.",
 	formAddHeading: "New item",
 	formEditHeading: "Change an item",
 	nameLabel: "Name",
@@ -121,7 +142,7 @@ export const RECURRING_WORDS = {
 	noEnd: "No end",
 	noEndHint: "Takes the last day away, so the item keeps falling.",
 	endWorking: "Ending…",
-	endCancel: "Cancel",
+	endCancel: "Cancel ending",
 
 	// What a press says (in the status box)
 	workingSave: "Saving…",

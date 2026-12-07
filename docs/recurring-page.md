@@ -18,10 +18,17 @@ says how many an item has before a change or a removal.
 
 ## What is on it
 
-1. **The list.** A count ("7 items.", or "Showing 2 of 7." when Show is narrowed: always against the open items, the same base as the whole list; "Showing 1 of 2 ended items." under Ended) and, when some rows need fixing, "2 need
+1. **Two views.** A **View** choice (two native radio buttons, **Upcoming** and **All items**) sits above the list, with one
+   **Add an item** button beside it. **Upcoming** is the page's first view: every time an item falls in the next 30 days
+   (today included), nearest first, in three groups: **Within a week**, **In 1 to 2 weeks** and **In 2 to 4 weeks**
+   ([MR-172](./money-rules)). Each line says the day ("Fri, Dec 4, tomorrow"), the name, the amount (money out negative,
+   money in with a plus), the kind and a day that moved off a weekend; a weekly item shows once for each time it falls. Nothing
+   falls in that time: it says so and points to All items. **All items** is the list below: one compact row per item. Both
+   views carry an **Edit** button on every item, named with the item (and, in Upcoming, the day), so an item is always one press
+   from its form. "Today" is the day the data source reports, never the device's clock.
+2. **The list (All items).** A count ("7 items.", or "Showing 2 of 7." when Show is narrowed: always against the open items, the same base as the whole list; "Showing 1 of 2 ended items." under Ended) and, when some rows need fixing, "2 need
    fixing." (with a button that shows just those). The counts always cover the whole table, so a filter never hides a problem.
-   Above the list one toolbar: **Find an item (by name)**, **Show** (All, Needs fixing, and Ended when something has ended) and the
-   one **Add an item** button; under it **Show only** narrows to one kind (Fixed bill, Variable bill, Flex spending, Subscription,
+   Above the list one toolbar: **Find an item (by name)** and **Show** (All, Needs fixing, and Ended when something has ended); under it **Show only** narrows to one kind (Fixed bill, Variable bill, Flex spending, Subscription,
    Transfer, Income or Other). When some subscriptions are running one line says what they cost ("2 subscriptions cost about
    $24.24 a month ($290.88 a year)."); it always covers the whole table. **Show ended items** only appears when there are some; an ended item with a problem is always shown.
    The items are **grouped by type** ([MR-171](./money-rules)): **Money out**, **Money in**, **Transfers** and, apart, **Ended**.
@@ -31,13 +38,15 @@ says how many an item has before a change or a removal.
    Amount, Repeats, Next, Status and the buttons; the Name is the row's header); below it each item is a two-line row: the name,
    then the amount and the next day, with the status in words (Running, Starts Dec 21, Ended Nov 30) and Paycheck / Needs fixing
    as chips. Money out is negative, money in has a plus. A search finds nothing: "No match" (saying whether the words, the kind or both caused it) with **Clear the search**; no items at
-   all: what the page is for and one **Add an item** button.
-2. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
+   all: what the page is for and one **Add an item** button (no View choice until there is something to show).
+3. **Rows that need fixing.** A row says why, in words, under "Needs fixing": an amount of $0.00, a bill that comes in, income
    that goes out, a schedule mistake, an end day before the start day, two items with the same name running at the same time and falling on the same day (that problem also offers **Edit this one** and **End this one** right under it; each button also says the amount and the schedule, so twins can be told apart). The same name on different days is fine: a car payment on each of two paydays is two items, and neither is flagged.
    The table also notes when no paycheck or no mortgage paycheck is open, because the dashboard's verdict and the day lock start
    from them.
-3. **The form.** **Add an item** and each row's **Edit** open it: beside the list in a panel from 56rem (focus goes to its
-   heading, and Cancel returns to that row's Edit), in the page below the toolbar on a phone. An edit starts with a "Saved now"
+4. **The form.** **Add an item** and every **Edit** (in both views) open it: beside the list in a panel from 56rem (focus goes to its
+   heading, and Cancel returns to that Edit), over the list on a phone (a **Back to the list** button at the top, the form
+   alone under it, and Back or Cancel returns focus to the Edit that opened it). Nothing is typed into a row: the row only
+   has Edit. An edit starts with a "Saved now"
    fold that lists what the row says now. With two or more mistakes "There is a problem" at the top of the form links to each
    field and takes focus; with one, focus goes to that field. Fields: **Name**, which way the money goes, **Amount**,
    **Kind**, **Paycheck**, **Repeats every** (weeks, months or years) with **How many**, the day of the week or month, **When
@@ -45,18 +54,18 @@ says how many an item has before a change or a removal.
    Each mistake is also written on its own field. The server checks the form again, and a refusal from
    it is written on the fields it names. There is **no Envelope kind**: an envelope's reserve is computed, so nothing is stored
    for it.
-4. **What saving does.** Once the form is good, one sentence says what pressing Save will do: "A new item that starts Dec 3,
+5. **What saving does.** Once the form is good, one sentence says what pressing Save will do: "A new item that starts Dec 3,
    2026.", "The item is changed where it is.", or "The old rule ends Dec 9, 2026 and a new rule starts Dec 10, 2026." A "Heads
    up" notice says when entries already placed stay where they are.
-5. **When it falls.** Beside the form (under it on a phone), the next five days the typed rule falls on, the way the forecast
+6. **When it falls.** Beside the form (under it on a phone), the next five days the typed rule falls on, the way the forecast
    places them: a day moved off a weekend says so. One short summary line is live; the list under it is plain text.
-6. **End.** Each row's **End** asks for a last day (not before the item starts). Nothing after that day falls; earlier days keep
-   the rule. It does not delete anything.
+7. **End.** The edit form's **End** button (under "End or remove this item", below the form's own buttons) asks for a last day (not before the item starts). Nothing after that day falls; earlier days keep
+   the rule. It does not delete anything. Once it is answered the form closes and the status box says so.
    A row that has a last day also offers **No end** in the same box: it takes the last day away, so a mistaken End can be undone
    without going through Edit. The status says so ("Crypt insurance no longer has a last day."). It is refused (the
    button says why beside it, and presses do nothing) when the row would then fall on a day another item with its name falls on,
    which is the case for the old row of a rule change: end the other one, or change a name, first.
-7. **Remove.** Each row's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
+8. **Remove.** The same place's **Remove** asks first ("Yes, remove it" or "No, keep it"). Removing **archives** the item: it leaves
    the list and the forecast, and the row is kept in the history, not deleted.
 
 ## A rule change versus an edit in place
