@@ -111,8 +111,8 @@ jobs:
           echo "Redeploying the existing release $TAG; nothing new is released."
 
       # ---- The release (only after the approval above) -------------------------------------------------------
-      # release-please's PR is the only one this will merge: its label, its exact branch name (no component, per
-      # release-please-config.json), its "chore(main): release" title and this repository's own branch must all match, and
+      # release-please's PR is the only one this will merge: its label, its exact branch name (release-please adds the
+      # package's component, "home-budget", even with the component left out of the tag), its "chore(main): release" title and this repository's own branch must all match, and
       # it must sit directly on main's tip. The merge names the head commit it looked at, so a PR that changed meanwhile
       # is refused.
       - name: Merge the release PR
@@ -124,7 +124,7 @@ jobs:
         run: |
           rows=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '
             .[] | select((.head.repo.full_name == env.GH_REPO)
-              and .head.ref == "release-please--branches--main"
+              and .head.ref == "release-please--branches--main--components--home-budget"
               and (.title | startswith("chore(main): release "))
               and any(.labels[]; .name == "autorelease: pending"))
             | "\(.number) \(.head.sha) \(.title)"')
