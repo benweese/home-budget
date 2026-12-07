@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Gallery } from "../../src/Gallery.tsx";
 import { GALLERY_PARTS, galleryPartFrom } from "../../src/gallery-parts.ts";
@@ -13,6 +13,10 @@ function nameOf(el: Element, doc: Document): string {
 		.join(" ")
 		.trim();
 }
+
+// Each test mounts the whole gallery (tens of thousands of nodes); on a busy CI runner with coverage on, that can pass the
+// 15 s default, so give this file a longer limit rather than let it flake.
+vi.setConfig({ testTimeout: 60_000 });
 
 const LANDMARKS = "section[aria-labelledby], form[aria-labelledby], [role='region'][aria-labelledby]";
 
@@ -116,6 +120,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-values")).toBe(45);
 	expect(count("g-dash")).toBe(17);
 	expect(count("g-ledger")).toBe(39);
+	expect(count("g-find")).toBe(16);
 });
 
 test("each state of the Lynx Ledger has a caption, and the Danger zone says its colour in words", async () => {

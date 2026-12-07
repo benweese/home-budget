@@ -27,6 +27,9 @@ import type {
 	LedgerLockPlan,
 	LedgerPrivateRequest,
 	LedgerRemovePlan,
+	LedgerSearchAnswer,
+	LedgerSearchQuery,
+	BulkLineRequest,
 	LedgerSnapshot,
 	MoveRequest,
 	MoveResult,
@@ -42,6 +45,8 @@ import type {
 	UndoResult,
 } from "@home-budget/core";
 import type {
+	BulkFixAnswer,
+	BulkUndoAnswer,
 	AccountChangeBody,
 	AccountResult,
 	AliasApplyPreviewBody,
@@ -208,6 +213,19 @@ export type LedgerChangeUndoResult =
 	| { readonly kind: "undone"; readonly message: string }
 	| { readonly kind: "refused"; readonly message: string };
 
+/** One press of Find and fix's Fix them (admin only, MR-180): the envelope ("" = none) and the lines with the versions they were listed at. */
+export interface BulkFixRequest {
+	readonly requestId: string;
+	readonly envelopeId: string;
+	readonly lines: readonly BulkLineRequest[];
+}
+
+/** Undo of a whole batch: the batch is named by the press's own request id. */
+export interface BulkUndoRequest {
+	readonly requestId: string;
+	readonly batchId: string;
+}
+
 /**
  * Put one Ledger day's lines in order (MR-155). `expected` is the day's lines as the page drew them (core's `LedgerDay.order.ids`),
  * `order` the same lines in the new order; no `order` puts the day back in the usual order. `requestId` makes a retry write once.
@@ -284,6 +302,18 @@ export interface DataSource {
 	unlockTransaction(request: LockTransactionRequest): Promise<LockTransactionResult>;
 	/** Locks an unlocked line again, by hand (admin only, core's `ledgerRelockCheck`). */
 	relockTransaction(request: LockTransactionRequest): Promise<LockTransactionResult>;
+	/**
+	 * Find and fix (admin only, MR-180): one page of the lines that match, from every line the viewer may see (not just the
+	 * Ledger's weeks), newest first (core's `ledgerSearch`). A Member's call rejects with {@link DataSourceError} status 403.
+	 */
+	searchLedger(query: LedgerSearchQuery): Promise<LedgerSearchAnswer>;
+	/**
+	 * Puts many lines in one envelope, each through the single-line fix (core's `bulkFixCheck`, MR-141): a line that changed since it
+	 * was listed is skipped and counted, never an error. Admin only (a Member's call rejects 403). Idempotent on `requestId`.
+	 */
+	bulkFixEnvelopes(request: BulkFixRequest): Promise<BulkFixAnswer>;
+	/** Undoes a whole batch: each line's own Undo, right after the press. A refusal is an answer; the counts say how many went back. */
+	undoBulkFix(request: BulkUndoRequest): Promise<BulkUndoAnswer>;
 	/**
 	 * Undo of an edit, a Private change or a remove, right after it: puts the transaction back exactly as it was (a delete's
 	 * Undo creates it again, with the same id). Good only until anything else writes to that transaction. Hand in the

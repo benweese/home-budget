@@ -11,6 +11,7 @@
 import {
 	canUndo,
 	HOUSEHOLD,
+	ledgerSearch,
 	ledgerAddCheck,
 	ledgerEditCheck,
 	ledgerPrivateCheck,
@@ -40,6 +41,12 @@ import {
 	ledgerReorderAnswerSchema,
 	ledgerReorderBodySchema,
 	ledgerSnapshotSchema,
+	bulkFixAnswerSchema,
+	bulkFixBodySchema,
+	bulkUndoAnswerSchema,
+	bulkUndoBodySchema,
+	ledgerSearchAnswerSchema,
+	ledgerSearchQuerySchema,
 	undoBodySchema,
 	undoResultSchema,
 	type LedgerAddAnswer,
@@ -51,16 +58,18 @@ import {
 } from "@home-budget/core/wire";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import * as t from "../../db/schema.ts";
 import type { Db } from "../../db/index.ts";
 import { requireAdmin } from "../auth.ts";
 import type { AppEnv, Clock, Viewer } from "../env.ts";
 import type { Household } from "../load.ts";
 import { privacyFor } from "../privacy.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, errorBody } from "../errors.ts";
 import { changedSinceAdd } from "../item-writes.ts";
 import {
 	auditCountOf,
+	envelopeAuditName,
 	loadEntry,
 	notYours,
 	persistAdd,
@@ -74,10 +83,17 @@ import {
 	undoLedgerChange,
 	usedElsewhere,
 } from "../ledger-writes.ts";
+import { bulkFix, bulkUndo, hiddenFrom } from "../ledger-bulk.ts";
 import { dateParam, emptyQuery, idParam, validate } from "../schemas.ts";
 import { ledgerSnapshotOf } from "../snapshots.ts";
 import { entryIdFor } from "../writes.ts";
 import { readInput, smallBody } from "./pages.ts";
+
+/** A press of Fix them names up to 100 lines (an id and a version each): about 13 KB, so it gets a larger limit than a small write. */
+const bigBody = bodyLimit({
+	maxSize: 64 * 1024,
+	onError: (c) => c.json(errorBody("payload_too_large", "That request is too large."), 413),
+});
 
 const USED = new ApiError(409, "conflict", "That request id was already used. Make a new request.");
 const CHANGED = new ApiError(
@@ -355,6 +371,75 @@ export const ledgerRoutes = new Hono<AppEnv>()
 		},
 	)
 
+	// Find and fix (MR-180), the Admin only. The search reads every line the Admin may see (the snapshot's window doesn't apply);
+	// another person's Private line, or one in her private envelope, is left out, not masked.
+	.get("/ledger/search", requireAdmin("bulkFix"), validate("query", ledgerSearchQuerySchema), async (c) => {
+		const query = c.req.valid("query");
+		const input = await readInput(c.get("db"), c.get("clock"), c.get("viewer"));
+		const privacy = privacyFor(input.household, c.get("viewer"));
+		const snapshot = ledgerSnapshotOf(input, { whole: true });
+		const extras = input.household.entries.map((e) => ({
+			id: e.id,
+			merchant: e.merchant,
+			updatedAt: e.updatedAt,
+			...(hiddenFrom(privacy, e) ? { hidden: true as const } : {}),
+		}));
+		return c.json(ledgerSearchAnswerSchema.parse(ledgerSearch(snapshot, extras, query, c.get("clock").now)));
+	})
+
+	// Put many lines in one envelope with one press: each line goes through the single-line fix (MR-141); a line that changed
+	// since it was listed is skipped and counted. Idempotent on `requestId`.
+	.post(
+		"/ledger/bulk-fix",
+		requireAdmin("bulkFix"),
+		bigBody,
+		validate("json", bulkFixBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, body.requestId, "bulk-fix", viewer, clock, bulkFixAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, body.requestId)) throw USED;
+			const input = await readInput(db, clock, viewer);
+			try {
+				const answer = await bulkFix(db, {
+					viewer,
+					clock,
+					body,
+					snapshot: ledgerSnapshotOf(input, { whole: true }),
+					household: input.household,
+					privacy: privacyFor(input.household, viewer),
+				});
+				return c.json(bulkFixAnswerSchema.parse(answer));
+			} catch (error) {
+				// The same press arriving twice at once: the first one's answer is the answer.
+				const raced = await replayLedger(db, body.requestId, "bulk-fix", viewer, clock, bulkFixAnswerSchema);
+				if (raced !== undefined) return c.json(raced);
+				throw error;
+			}
+		},
+	)
+
+	// Undo the whole batch: each line's own Undo, right after (the same limits as a single Undo).
+	.post(
+		"/ledger/bulk-fix/undo",
+		requireAdmin("bulkFix"),
+		smallBody,
+		validate("json", bulkUndoBodySchema),
+		async (c) => {
+			const { requestId, batchId } = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const first = await replayLedger(db, requestId, "bulk-undo", viewer, clock, bulkUndoAnswerSchema);
+			if (first !== undefined) return c.json(first);
+			if (await usedElsewhere(db, requestId)) throw USED;
+			return c.json(bulkUndoAnswerSchema.parse(await bulkUndo(db, { viewer, clock, requestId, batchId })));
+		},
+	)
+
 	// Undo of a transaction just added: the same rule as Partner's Undo (who, and untouched), but it deletes for good.
 	.post(
 		"/ledger/transactions/:id/undo-add",
@@ -539,14 +624,6 @@ export const ledgerRoutes = new Hono<AppEnv>()
 			return c.json(await undoLedgerChange(db, { undoId, requestId, viewer, clock }));
 		},
 	);
-
-/** An envelope as the audit line names it: its tag, or "none", "split" or "private" (a private envelope's tag is not the log's to keep). */
-function envelopeAuditName(household: Household, parts: readonly { readonly envelopeId: string }[]): string {
-	if (parts.length === 0) return "none";
-	if (parts.length > 1) return "split";
-	const envelope = household.envelopes.find((e) => e.id === parts.at(0)?.envelopeId);
-	return envelope === undefined ? "unknown" : envelope.private ? "private" : envelope.tag;
-}
 
 /**
  * What a save changed on a locked line (MR-141): when the line was locked and its envelope or its note is not what it was, the

@@ -91,6 +91,14 @@ import {
 	ledgerUnlockCheck,
 	ledgerRelockCheck,
 	ledgerEntryState,
+	bulkEnvelopeChoices,
+	bulkFixCheck,
+	bulkFixPreview,
+	bulkFixSummary,
+	ledgerSearch,
+	type LedgerSearchQuery,
+	searchAmount,
+	tallyBulk,
 	applyLedgerWrite,
 	ledgerBalance,
 	ledgerDangerJump,
@@ -1652,7 +1660,7 @@ describe("the Money movements page (MR-122)", () => {
 	});
 });
 
-describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141)", () => {
+describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141, MR-180)", () => {
 	const gomez = ledgerSnapshot("gomez");
 	const morticia = ledgerSnapshot("morticia");
 	const column = (v: ReturnType<typeof ledgerView>, key: string) => {
@@ -2085,6 +2093,126 @@ describe("the Lynx Ledger (MR-107 to MR-119, MR-140, MR-141)", () => {
 			expect(!asMember.ok && asMember.kind === "refused" && asMember.message).toBe(
 				"The envelope can't change on this locked transaction.",
 			);
+		},
+	);
+
+	rule(
+		"MR-180",
+		"Find and fix: the admin searches every line, picks many and puts them in one envelope; a stale line is skipped and counted, another person's Private line is never listed",
+		() => {
+			const stamps = (snapshot: typeof gomez) =>
+				new Map(snapshot.ledger.entries.map((e) => [e.id, "v1"] as const));
+			const extras = (snapshot: typeof gomez) =>
+				snapshot.ledger.entries.map((e) => ({ id: e.id, updatedAt: "v1" }));
+			const all: LedgerSearchQuery = {
+				q: "",
+				tag: "",
+				envelope: "",
+				direction: "any",
+				offset: 0,
+				limit: 200,
+			};
+			const find = (snapshot: typeof gomez, query: Partial<LedgerSearchQuery>) =>
+				ledgerSearch(snapshot, extras(snapshot), { ...all, ...query }, demoNow);
+			// Words are found in the note, a tag by its #, and money out reads with a minus.
+			const venmo = find(gomez, { q: "venmo", direction: "out" }).rows.find((r) => r.date === "2026-11-29");
+			expect(venmo).toMatchObject({
+				name: "Venmo",
+				stateText: "Posted, locked",
+				envelopeLabel: "No envelope",
+				fix: { ok: true },
+			});
+			expect(searchAmount(venmo?.amountCents ?? 0)).toEqual({ text: "\u2212$18.00", direction: "out" });
+			expect(find(gomez, { tag: "#fester" }).rows.map((r) => r.name)).toEqual(["Fund deposit #fester"]);
+			// Newest first, paged, with every envelope the viewer may see (an archived one says so).
+			const page = find(gomez, { limit: 2 });
+			expect(page.rows.map((r) => r.date)).toEqual(["2027-03-02", "2027-03-01"]);
+			expect(page).toMatchObject({ offset: 0, limit: 2, nextOffset: 2 });
+			expect(page.envelopes.map((e) => e.label)).toContain("Halloween 2026 (archived)");
+			// Money in, and a line that is not locked yet, say why they can't be fixed here.
+			const income = find(gomez, { direction: "in", to: d("2026-11-30") }).rows.at(0);
+			expect(income?.fix).toEqual({ ok: false, reason: "Money in has no envelope." });
+			expect(find(gomez, { q: "lurch", to: d("2027-03-02") }).rows.at(0)?.fix).toEqual({
+				ok: false,
+				reason: "Not locked yet. Change it on the Ledger.",
+			});
+			// Another person's Private line is never listed for the admin, but its maker sees it.
+			const gift = "Birthday present for Gomez";
+			expect(find(gomez, { q: "birthday present" }).rows.map((r) => r.name)).not.toContain(gift);
+			expect(find(morticia, { q: "birthday present" }).rows.map((r) => r.name)).toContain(gift);
+			// The question and the picker: only envelopes that covered the day, the first five changes in words.
+			const picked = find(gomez, { q: "venmo", direction: "out", to: d("2026-11-30") }).rows;
+			expect(bulkEnvelopeChoices(picked, find(gomez, all).envelopes).all.map((c) => c.label)).toEqual([
+				"No envelope",
+				"Groceries",
+				"Shopping",
+				"Eating out",
+				"Science fair (closed)",
+				"Uncle Fester's gift",
+			]);
+			const preview = bulkFixPreview(picked, "science", "Science fair (closed)");
+			expect(preview.question).toBe(
+				`Put ${String(preview.count)} ${preview.count === 1 ? "line" : "lines"} in Science fair (closed)?`,
+			);
+			expect(preview.first.at(0)?.text).toContain("from no envelope to Science fair (closed).");
+			expect(preview.yesLabel).toBe("Yes, fix them");
+			// One press: the fresh line is fixed (one write), a line that changed meanwhile is skipped and counted, a Member's press is refused.
+			const id = venmo?.id ?? "";
+			const checked = bulkFixCheck(
+				gomez,
+				{
+					envelopeId: "science",
+					lines: [
+						{ id, updatedAt: "v1" },
+						{ id: "led-001", updatedAt: "old" },
+					],
+				},
+				new Map([...stamps(gomez), ["led-001", "v2"]]),
+				demoNow,
+			);
+			if (!checked.ok) throw new Error(checked.message);
+			expect(
+				checked.plan.outcomes.map((o) => (o.kind === "skip" ? `${o.id}:${o.why}` : `${o.id}:${o.kind}`)),
+			).toEqual([`${id}:fix`, "led-001:stale"]);
+			const fix = checked.plan.outcomes.at(0);
+			expect(fix?.kind === "fix" && fix.write).toMatchObject({
+				date: "2026-11-29",
+				status: "posted",
+				confirmed: true,
+				parts: [{ envelopeId: "science", cents: 1_800 }],
+			});
+			expect(bulkFixSummary(tallyBulk(["fixed", "fixed", "stale"]), "Science fair")).toBe(
+				"2 fixed, 1 changed meanwhile and was skipped.",
+			);
+			// An archived envelope is never offered to a line (it is refused for the line, in words); one nobody has heard of is refused whole.
+			const archived = bulkFixCheck(
+				gomez,
+				{ envelopeId: "halloween", lines: [{ id, updatedAt: "v1" }] },
+				stamps(gomez),
+				demoNow,
+			);
+			expect(archived.ok && archived.plan.outcomes).toEqual([
+				{
+					kind: "skip",
+					id,
+					why: "refused",
+					message: "Halloween 2026 (archived) didn't cover Sun, Nov 29, 2026.",
+				},
+			]);
+			const unknown = bulkFixCheck(
+				gomez,
+				{ envelopeId: "nope", lines: [{ id, updatedAt: "v1" }] },
+				stamps(gomez),
+				demoNow,
+			);
+			expect(!unknown.ok && unknown.message).toBe("That envelope isn't available. Search again.");
+			const asMember = bulkFixCheck(
+				morticia,
+				{ envelopeId: "science", lines: [{ id, updatedAt: "v1" }] },
+				stamps(morticia),
+				demoNow,
+			);
+			expect(!asMember.ok && asMember.message).toBe("Only Gomez can do that.");
 		},
 	);
 
