@@ -885,6 +885,24 @@ test("when the list can't be read again after a save, the rows stay with a 'may 
 	expect(root.textContent).not.toContain(W.staleTitle);
 });
 
+test("the 'may be out of date' banner stays above a form that covers the list on a phone", async () => {
+	let reads = 0;
+	const { root } = await open({}, (s) => ({
+		...s,
+		recurringSnapshot: () => (++reads === 2 ? Promise.reject(new Error("down")) : s.recurringSnapshot()),
+	}));
+	await readyUpcoming();
+	await page.getByRole("radio", { name: W.viewAll }).click();
+	await openAdd();
+	await fillGood();
+	await saveButton().click();
+	await expect.element(page.getByText(W.staleTitle)).toBeVisible();
+	await page.getByRole("button", { name: /^Edit Crypt insurance$/ }).click();
+	await expect.element(page.getByRole("button", { name: W.back, exact: true })).toBeVisible();
+	expect(root.querySelector(".rci-cover")).not.toBeNull();
+	await expect.element(page.getByText(W.staleTitle)).toBeVisible();
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Accessibility rules
 

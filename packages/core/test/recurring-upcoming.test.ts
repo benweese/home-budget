@@ -79,7 +79,7 @@ describe("what falls soon (MR-172)", () => {
 			["fortnight", "In 1 to 2 weeks", "Thu, Dec 10 to Wed, Dec 16", ["d7", "d13"]],
 			["month", "In 2 to 4 weeks", "Thu, Dec 17 to Fri, Jan 1", ["d14", "d29"]],
 		]);
-		expect(groups.map((g) => g.countText)).toEqual(["1 item", "2 items", "2 items"]);
+		expect(groups.map((g) => g.countText)).toEqual(["1 time", "2 times", "2 times"]);
 	});
 
 	it("leaves out a bucket with nothing in it", () => {

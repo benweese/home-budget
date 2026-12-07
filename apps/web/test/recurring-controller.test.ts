@@ -443,7 +443,7 @@ describe("saving", () => {
 });
 
 describe("End", () => {
-	it("opens on the day it ends, or today, moves focus to the day, and Cancel goes back to the End button", async () => {
+	it("opens on the day it ends, or today, moves focus to the day, and Cancel goes back to the button that opened it", async () => {
 		const { ctrl } = await ready({ recurring: "history" });
 		ctrl.openEnd("recurring-005");
 		expect(ctrl.ending.value).toEqual({ id: "recurring-005", on: "2026-12-03" });
@@ -454,7 +454,7 @@ describe("End", () => {
 		expect(ctrl.ending.value?.on).toBe("2026-12-31");
 		ctrl.cancelEnd();
 		expect(ctrl.ending.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("end:recurring-004");
+		expect(ctrl.focusTarget.value.id).toBe("fix-end:recurring-004");
 		ctrl.setEndDay("2026-12-31");
 		ctrl.cancelEnd();
 		expect(ctrl.ending.value).toBeUndefined();
@@ -1110,6 +1110,33 @@ describe("the two views (Upcoming and All items)", () => {
 		await ctrl.confirmEnd();
 		expect(ctrl.notice.value?.kind).toBe("refused");
 		expect(ctrl.editing.value).toMatchObject({ kind: "edit", id });
+	});
+
+	it("Cancel ending goes back to the button that opened the End box: the form's End, or the same-name problem's", async () => {
+		const { ctrl } = await ready();
+		const id = ids(ctrl).at(0) ?? "";
+		ctrl.openEnd(id);
+		ctrl.cancelEnd();
+		expect(ctrl.focusTarget.value.id).toBe(`fix-end:${id}`);
+		ctrl.openEdit(id);
+		ctrl.openEnd(id);
+		ctrl.cancelEnd();
+		expect(ctrl.focusTarget.value.id).toBe(`end:${id}`);
+	});
+
+	it("changing the view drops an End box a row's problem opened (it is drawn only in All items) but keeps the open form's", async () => {
+		const { ctrl } = await ready();
+		const [first, second] = ids(ctrl);
+		ctrl.openEnd(first ?? "");
+		ctrl.setView("upcoming");
+		expect(ctrl.ending.value).toBeUndefined();
+		ctrl.openEdit(second ?? "");
+		ctrl.openEnd(second ?? "");
+		ctrl.setView("all");
+		expect(ctrl.ending.value?.id).toBe(second);
+		ctrl.askRemove(second ?? "");
+		ctrl.setView("upcoming");
+		expect(ctrl.confirmingRemove.value).toBe(second);
 	});
 
 	it("the edited item follows the form from one item to another, and an ended item is read too", async () => {

@@ -75,7 +75,7 @@ export interface UpcomingGroup {
 	/** "Thu, Dec 3 to Wed, Dec 9". */
 	readonly rangeText: string;
 	readonly lines: readonly UpcomingLine[];
-	/** "2 items" / "1 item". */
+	/** "2 times" / "1 time": lines, not items (a weekly item falls more than once). */
 	readonly countText: string;
 }
 
@@ -138,7 +138,7 @@ export function recurringUpcoming(snapshot: RecurringSnapshot): RecurringUpcomin
 				heading: bucket.heading,
 				rangeText: `${formatDay(addDays(today, bucket.from))} to ${formatDay(addDays(today, bucket.to))}`,
 				lines: inBucket,
-				countText: plural(inBucket.length, "item", "items"),
+				countText: plural(inBucket.length, "time", "times"),
 			},
 		];
 	});

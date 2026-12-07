@@ -90,7 +90,7 @@ const ITEMS: readonly RecurringRecord[] = [
 	},
 ];
 const LIST: RecurringSnapshot = { today: TODAY, items: ITEMS };
-function record0(id: string): RecurringRecord {
+function sampleItem(id: string): RecurringRecord {
 	const found = ITEMS.find((i) => i.id === id);
 	if (found === undefined) throw new Error(`No sample item ${id}`);
 	return found;
@@ -125,7 +125,7 @@ const RULE_CHANGED: RecurringSnapshot = {
 	],
 };
 /** Items that all fall later than the Upcoming view looks: it says nothing is due. */
-const NOTHING_SOON: RecurringSnapshot = { today: TODAY, items: [record0("r-6")] };
+const NOTHING_SOON: RecurringSnapshot = { today: TODAY, items: [sampleItem("r-6")] };
 /** Items that are all still running: "Show: Ended" has nothing to show. */
 const EMPTY_ENDED: RecurringSnapshot = { today: TODAY, items: ITEMS.slice(0, 3) };
 const EMPTY: RecurringSnapshot = { today: TODAY, items: [] };

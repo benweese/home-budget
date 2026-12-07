@@ -1162,7 +1162,7 @@ export function RecurringView({
 		ui.editing === undefined ? undefined : table ? "form-heading" : "field:name";
 	/** Where focus goes when the one it asked for is gone: a row's own button can be (Find or Show has hidden the row, or the layout changed). */
 	const fallbacksFor = (id: string): readonly string[] =>
-		/^(edit|end|remove|keep|endday):/.test(id) ? ["find", "list-heading"] : [];
+		/^(edit|end|fix-end|remove|keep|endday):/.test(id) ? ["find", "list-heading"] : [];
 	useLayoutEffect(() => {
 		if (focus.seq === 0) return;
 		const id = focus.id === "form" ? (editorTarget() ?? "status") : focus.id;
@@ -1202,6 +1202,12 @@ export function RecurringView({
 					<div tabIndex={-1} role="status" class="rci-notice-box" data-rci-focus="status">
 						{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 					</div>
+					{ui.stale && (
+						<Banner tone="caution" title={W.staleTitle}>
+							<p>{W.staleBody}</p>
+							<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
+						</Banner>
+					)}
 					{covering ? (
 						<>
 							<div class="rci-back">
@@ -1218,12 +1224,6 @@ export function RecurringView({
 									{view.notes.map((note) => (
 										<p key={note}>{note}</p>
 									))}
-								</Banner>
-							)}
-							{ui.stale && (
-								<Banner tone="caution" title={W.staleTitle}>
-									<p>{W.staleBody}</p>
-									<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 								</Banner>
 							)}
 							{list.kind !== "empty" && <ViewBar ui={ui} />}

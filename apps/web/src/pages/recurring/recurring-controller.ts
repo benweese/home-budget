@@ -72,7 +72,7 @@ export type Show = "all" | "fixing" | "ended";
 /**
  * Where focus goes next. `status`, `form` (a form just opened: the first field in the page, the panel's heading beside the list),
  * `summary` (the error summary), `add`, `find` (the Find field), `show` (the checked "Show" choice), `field:<field>`, `edit:<id>`,
- * `end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. A row's own target can be gone (Find or Show has hidden the row): the page
+ * `end:<id>`, `fix-end:<id>`, `endday:<id>`, `remove:<id>`, `keep:<id>`. A row's own target can be gone (Find or Show has hidden the row): the page
  * then falls back to `find`, then to the list's heading.
  */
 export interface FocusTarget {
@@ -384,7 +384,20 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 
 	/** The View choice: Upcoming or All items. The choice itself keeps focus (the same radio, now checked). */
 	const setView = (value: View): void => {
-		view.value = value;
+		batch(() => {
+			view.value = value;
+			// A question a row's problem opened (End this one) is drawn only in the All view: leave none half open and unseen in the other.
+			// The ones in the open form (its End and Remove) stay.
+			const open = editing.value?.kind === "edit" ? editing.value.id : undefined;
+			if (ending.value !== undefined && ending.value.id !== open && endingNow.value === undefined)
+				ending.value = undefined;
+			if (
+				confirmingRemove.value !== undefined &&
+				confirmingRemove.value !== open &&
+				removing.value === undefined
+			)
+				confirmingRemove.value = undefined;
+		});
 	};
 
 	/** "Show the ones that need fixing": open All items narrowed to them, and focus the Show choice (now "Needs fixing"). */
@@ -608,7 +621,9 @@ export function createRecurringController(source: DataSource, makeRequestId: () 
 		const box = ending.value;
 		if (box === undefined || endingNow.value !== undefined) return;
 		ending.value = undefined;
-		moveFocus(`end:${box.id}`);
+		// The End box of the open form goes back to the form's End button; one a row's same-name problem opened, to that problem's button.
+		const inForm = editing.value?.kind === "edit" && editing.value.id === box.id;
+		moveFocus(`${inForm ? "end" : "fix-end"}:${box.id}`);
 	};
 
 	/** Sends an end (a day) or a clear (`null`) for the item the End box is open on, once its check has passed. */

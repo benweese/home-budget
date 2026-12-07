@@ -45,7 +45,7 @@ says how many an item has before a change or a removal.
    from them.
 4. **The form.** **Add an item** and every **Edit** (in both views) open it: beside the list in a panel from 56rem (focus goes to its
    heading, and Cancel returns to that Edit), over the list on a phone (a **Back to the list** button at the top, the form
-   alone under it, and Back or Cancel returns focus to the Edit that opened it). Nothing is typed into a row: the row only
+   alone under it, and Back or Cancel returns focus to that item's Edit; a weekly item has a line, and an Edit, for each time it falls, and focus goes back to the first of them). Nothing is typed into a row: the row only
    has Edit. An edit starts with a "Saved now"
    fold that lists what the row says now. With two or more mistakes "There is a problem" at the top of the form links to each
    field and takes focus; with one, focus goes to that field. Fields: **Name**, which way the money goes, **Amount**,

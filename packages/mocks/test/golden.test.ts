@@ -1383,9 +1383,9 @@ describe("What falls soon (MR-172)", () => {
 		const upcoming = recurringUpcoming(recurringSnapshot());
 		expect(upcoming.countText).toBe("15 coming up in the next 30 days.");
 		expect(upcoming.groups.map((g) => [g.heading, g.rangeText, g.countText])).toEqual([
-			["Within a week", "Thu, Dec 3 to Wed, Dec 9", "4 items"],
-			["In 1 to 2 weeks", "Thu, Dec 10 to Wed, Dec 16", "2 items"],
-			["In 2 to 4 weeks", "Thu, Dec 17 to Fri, Jan 1", "9 items"],
+			["Within a week", "Thu, Dec 3 to Wed, Dec 9", "4 times"],
+			["In 1 to 2 weeks", "Thu, Dec 10 to Wed, Dec 16", "2 times"],
+			["In 2 to 4 weeks", "Thu, Dec 17 to Fri, Jan 1", "9 times"],
 		]);
 		expect(upcoming.groups.at(0)?.lines.map((l) => [l.name, l.dayText, l.inText, l.amountCents])).toEqual([
 			["Gomez's dividends", "Fri, Dec 4", "tomorrow", 310_000],
