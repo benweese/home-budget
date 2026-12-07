@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/benweese/home-budget/compare/v0.6.0...v0.6.1) (2026-12-07)
+
+
+### Bug fixes
+
+* **web:** put Recently added last on Can I spend and keep the last five ([#199](https://github.com/benweese/home-budget/issues/199)) ([7ab5651](https://github.com/benweese/home-budget/commit/7ab5651f12e5b40d1552c50979cd35b26615d75e))
+
 ## [0.6.0](https://github.com/benweese/home-budget/compare/v0.5.0...v0.6.0) (2026-12-07)
 
 
