@@ -43,7 +43,7 @@ on:
         type: boolean
         default: true
       dry_run:
-        description: "Dry run: build, write the configs and check the token, but change nothing on Cloudflare"
+        description: "Dry run: build and check everything on this runner only. Makes no call to Cloudflare, no release and no tag"
         type: boolean
         default: false
 
@@ -207,7 +207,20 @@ jobs:
           # An unset optional secret arrives as an empty string, which the generator would refuse: unset it instead.
           [ -n "$CUSTOM_DOMAIN" ] || unset CUSTOM_DOMAIN
           node apps/worker/scripts/generate-config.mjs --mode production --out "$PWD/apps/worker/wrangler.prod.generated.jsonc"
+      # A dry run stops being a Cloudflare caller here: it gets no token, lists the migration files in the repo instead
+      # and prints what the real run would do.
+      - name: Dry run, what a real run would do
+        if: env.DRY_RUN == 'true'
+        run: |
+          {
+            echo "### Dry run: nothing was sent to Cloudflare"
+            echo "No release PR merged, no tag, no migrations applied, no deploy. A real run would:"
+            echo "- apply any of these migrations that the remote database hasn't seen:"
+            for f in apps/worker/migrations/*.sql; do echo "  - ${f##*/}"; done
+            echo "- deploy the Worker, then the demo's files (if ticked)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the token and list the migrations still to apply
+        if: env.DRY_RUN != 'true'
         working-directory: apps/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -224,8 +237,9 @@ jobs:
       - name: Deploy the Worker
         working-directory: apps/worker
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # A dry run gets no credentials at all, so it can't call Cloudflare even by accident.
+          CLOUDFLARE_API_TOKEN: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             npx --no-install wrangler deploy --dry-run -c wrangler.prod.generated.jsonc
@@ -261,8 +275,9 @@ jobs:
         if: env.DEPLOY_DEMO == 'true'
         working-directory: apps/worker
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # A dry run gets no credentials at all, so it can't call Cloudflare even by accident.
+          CLOUDFLARE_API_TOKEN: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.dry_run != true && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             npx --no-install wrangler deploy --dry-run -c wrangler.demo.generated.jsonc
