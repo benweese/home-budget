@@ -1,7 +1,7 @@
 /* Partner's page. Mobile first: one column in reading order (the DOM order is the reading and focus order, so nothing
    is reordered); from 60rem (rem, so large text keeps one column longer, and the width the envelope cards drop their
-   phone toggle at) a top row of Next payday (narrow) and Envelopes (wide), then the form side (the Check form, its answer,
-   Add it and Recently added) and the side column (Move money, Needs a note). Colours, sizes and spacing all come from
+   phone toggle at) a top row of Next payday (narrow) and Envelopes (wide), then the form side (the Check form, its
+   answer and Add it) and the side column (Move money, Needs a note), then Recently added last (full width under both). Colours, sizes and spacing all come from
    the tokens. */
 
 .spend {
@@ -45,6 +45,7 @@
 	.spend > .hb-banner,
 	.spend > .spend-updated,
 	.spend > .spend-top,
+	.spend > .spend-recent,
 	.spend > .load-status {
 		grid-column: 1 / -1;
 	}
