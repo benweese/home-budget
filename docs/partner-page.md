@@ -15,9 +15,10 @@ through. Expect the answers' wording, the button names and the messages to chang
    numbers we have." See [When the numbers are old](#when-the-numbers-are-old).
 2. **The "Updated" line:** the time of the last good bank pull on record, such as "Updated today, 9:02 AM" or "Not updated yet".
 3. **Next payday** and **Envelopes this week**. Each envelope is a dark card with a thin outline, inside the outlined Envelopes card, saying what is left ("$X left of $Y"); an envelope spent past its amount says "−$X left" in red with a warning icon and, for a screen reader, "Over budget" in front (MR-160: the minus on "left", never "−$X over", a double negative). On a phone the cards start open and stack one per row, full width, and the "Envelopes this week" button closes them to a single "Open $X" line; on a wide screen (60rem and up) there is no button, the cards sit in a row, and Next payday (narrow, left) and Envelopes (wide, right) share the top row. The dashboard shows the same cards.
-4. **The question form,** then the answer, then the "Added" message and **Recently added** (one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button). On a wide screen they fill the left column; the form card stops at a readable width.
-5. **Move money** and **Needs a note**, in the right column on a wide screen (below the rest on a phone, in this order).
-6. **Help and Emergency** links at the very end. They are there even when the page can't load.
+4. **The question form,** then the answer, then the "Added" message. On a wide screen they fill the left column; the form card stops at a readable width.
+5. **Move money** and **Needs a note**, in the right column on a wide screen (below the form on a phone, in this order).
+6. **Recently added** (the last five; one row per entry, with a thin line between rows, the amount at the right and Undo as an outlined button), after Needs a note on a phone, and on a wide screen a full-width row under both columns.
+7. **Help and Emergency** links at the very end. They are there even when the page can't load.
 
 ## Asking
 
@@ -85,7 +86,7 @@ amount and what it is for. Only an **Unknown** message also has the day.
 
 ## Undo and Recently added
 
-**Recently added** lists what the household added through the page in the last two weeks, newest first, up to ten, each with
+**Recently added** lists what the household added through the page in the last two weeks, newest first, up to five, each with
 the amount, the day, the envelope and who added it.
 
 A row has **Undo** only while it can still be taken back. When it can't, the reason is written beside it instead:

@@ -99,9 +99,9 @@ test("headings go h1, then h2s in reading order; no level is skipped", async () 
 		"H1 Can I spend this?",
 		"H2 Next payday",
 		"H2 Envelopes this week",
-		"H2 Recently added",
 		"H2 Move money",
 		"H2 Needs a note",
+		"H2 Recently added",
 	]);
 });
 
@@ -183,17 +183,21 @@ test("on a desktop width a slim payday strip and the Envelopes card are full wid
 	expect(Math.round(form.left)).toBe(Math.round(envelopes.left));
 	expect(Math.round(move.right)).toBe(Math.round(envelopes.right));
 	expect(Math.abs(form.width - move.width)).toBeLessThan(2);
-	// Recently added is under the form, as wide as it, and the focus order is the visual one (left column, then right).
-	expect(Math.round(recent.width)).toBe(Math.round(form.width));
+	// Recently added is last: under both columns, as wide as the page (the top row's edges), and last in the reading order.
+	expect(Math.round(recent.left)).toBe(Math.round(envelopes.left));
+	expect(Math.round(recent.right)).toBe(Math.round(envelopes.right));
 	expect(recent.top).toBeGreaterThan(form.bottom - 1);
-	expect(recent.left).toBeLessThan(move.left);
+	expect(recent.top).toBeGreaterThan(move.bottom - 1);
+	expect(recent.top).toBeGreaterThan(
+		(root.querySelector(".spend-notes")?.getBoundingClientRect().bottom ?? Infinity) - 1,
+	);
 	const order = [
 		".spend-payday",
 		".spend-envelopes-card",
 		".spend-form:not(.spend-move)",
-		".spend-recent",
 		".spend-move",
 		".spend-notes",
+		".spend-recent",
 	]
 		.map((selector) => root.querySelector(selector))
 		.filter((el): el is Element => el !== null);
@@ -209,15 +213,15 @@ test("on a desktop width a slim payday strip and the Envelopes card are full wid
 	expect(new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top))).size).toBe(1);
 });
 
-test("on a phone width the page is one column in reading order: payday, envelopes, form, recently added, move money, needs a note", async () => {
+test("on a phone width the page is one column in reading order: payday, envelopes, form, move money, needs a note, recently added", async () => {
 	const root = await openAtPhoneWidth();
 	const tops = [
 		".spend-payday",
 		".spend-envelopes-card",
 		".spend-form:not(.spend-move)",
-		".spend-recent",
 		".spend-move",
 		".spend-notes",
+		".spend-recent",
 	].map((selector) => root.querySelector(selector)?.getBoundingClientRect());
 	for (const [i, r] of tops.entries()) {
 		if (!r) throw new Error("a card is missing");
