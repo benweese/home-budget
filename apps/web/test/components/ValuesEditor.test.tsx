@@ -17,13 +17,21 @@ async function open(options: MockOptions = {}, wrap: (source: DataSource) => Dat
 	const root = mount(<ValuesEditor source={source} />);
 	return { root, source };
 }
-/** The editor has loaded. The sections are folds (the first open): a test that needs a button inside one has them all opened. */
+/** The editor has loaded: on a phone it shows the list of sections. */
 const readyClosed = async (): Promise<void> => {
 	await expect.element(page.getByRole("heading", { level: 2, name: W.heading })).toBeVisible();
 };
-const ready = async (): Promise<void> => {
+/** Opens a section from the list (a phone shows it as a page of its own, a wide screen beside the list). */
+const openSection = async (title: string): Promise<void> => {
+	// `title` is one of the section names written in the tests, never typed by a person.
+	// eslint-disable-next-line security/detect-non-literal-regexp
+	await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: title, exact: true })).toBeVisible();
+};
+/** The editor has loaded and `section` (Money unless said) is open: a test that needs a button inside another opens that one. */
+const ready = async (section: string | null = "Money"): Promise<void> => {
 	await readyClosed();
-	for (const fold of document.querySelectorAll<HTMLDetailsElement>("details.sv-group")) fold.open = true;
+	if (section !== null) await openSection(section);
 };
 const statusBox = (root: HTMLElement): HTMLElement => {
 	const found = root.querySelector<HTMLElement>(".sv-notice-box");
@@ -38,7 +46,7 @@ const saveButton = () => page.getByRole("button", { name: /^Save change|^Saving 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 const rowOf = (root: HTMLElement, label: string): HTMLElement => {
 	const found = [...root.querySelectorAll<HTMLElement>(".sv-row")].find(
-		(r) => r.querySelector("h3")?.textContent === label,
+		(r) => r.querySelector("h4")?.textContent === label,
 	);
 	if (found === undefined) throw new Error(`no row for ${label}`);
 	return found;
@@ -110,68 +118,154 @@ test("a Member sees 'This page is for the admin' and the editor never asks for i
 // ---------------------------------------------------------------------------------------------------------------
 // The list
 
-test("ready: the sections come in order, each setting with its value in force, its help and its history", async () => {
+const SECTION_TITLES = [
+	"Money",
+	"Bank",
+	"Jobs",
+	"People",
+	"Words the app looks for",
+	"Household",
+	"Risky changes",
+];
+const sectionButtons = (root: HTMLElement): HTMLButtonElement[] => [
+	...root.querySelectorAll<HTMLButtonElement>("button.sv-section-btn"),
+];
+
+test("ready on a phone: the list of sections in order, each with a one-line sum-up and none of its settings", async () => {
+	const { root } = await open();
+	await ready(null);
+	const buttons = sectionButtons(root);
+	expect(buttons.map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual(SECTION_TITLES);
+	// Money sums up its first two settings and says how many more there are.
+	expect(buttons.at(0)?.querySelector(".sv-section-sum")?.textContent).toMatch(
+		/^Cushion: \$[\d,.]+, Escrow: \$[\d,.]+ and \d+ more$/,
+	);
+	// Every section's sum-up is words, not an empty line.
+	for (const button of buttons) {
+		expect(button.querySelector(".sv-section-sum")?.textContent.length).toBeGreaterThan(5);
+	}
+	// A list, not a page of settings: no row, form or Back button yet.
+	expect(root.querySelector(".sv-row")).toBeNull();
+	expect(root.querySelector(".sv-pane")).toBeNull();
+	await expect.element(page.getByRole("button", { name: P.backToSections })).not.toBeInTheDocument();
+	// Short: the whole list fits in the first screen or two, not thousands of pixels.
+	expect(
+		root.querySelector<HTMLElement>(".sv-sections")?.getBoundingClientRect().height ?? 9999,
+	).toBeLessThan(900);
+});
+
+test("a section opens as a page of its own: Back, its name and what it is for, then each setting with its value, help and history", async () => {
 	const { root } = await open();
 	await ready();
-	const folds = [...root.querySelectorAll("details.sv-group")];
-	expect(folds.map((fold) => fold.querySelector("summary")?.textContent.replace(/ \(\d+\)$/, ""))).toEqual([
-		"Money",
-		"Bank",
-		"Jobs",
-		"People",
-		"Words the app looks for",
-		"Household",
-		"Risky changes",
-	]);
-	const titles = [...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent);
-	expect(titles).toContain("Cushion");
-	expect(titles).toContain("Reconcile mode");
-	expect(titles).toContain("Admin's phone number");
+	expect(sectionButtons(root)).toEqual([]);
+	await expect.element(page.getByRole("button", { name: P.backToSections })).toBeVisible();
+	await expect.element(page.getByRole("heading", { level: 3, name: "Money", exact: true })).toHaveFocus();
+	const titles = [...root.querySelectorAll("h4.sv-row-title")].map((h) => h.textContent);
+	expect(titles).toEqual(expect.arrayContaining(["Cushion", "Escrow"]));
+	// Only this section's settings are in the page.
+	expect(titles).not.toContain("Reconcile mode");
 	const cushion = rowOf(root, "Cushion");
 	expect(cushion.querySelector(".sv-value")?.textContent).toMatch(/^\$/);
 	expect(cushion.querySelector(".sv-help")?.textContent).not.toBe("");
-	// The history is a native fold with a count.
+	// What it does and the history are one native fold with a count.
 	expect(cushion.querySelector("details.sv-history summary")?.textContent).toBe(W.historySummary(2));
+	expect(cushion.querySelector("details.sv-history")?.textContent).toContain(W.historyTitle);
+});
+
+test("Back returns to the list, with focus on the section that was open", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	expect(root.querySelector(".sv-pane")).toBeNull();
+	expect(sectionButtons(root).length).toBe(7);
+	await expect.element(page.getByRole("button", { name: /^Money/ })).toHaveFocus();
+});
+
+test("pressing another section opens it in place of the first", async () => {
+	const { root } = await open();
+	await ready();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	await openSection("Jobs");
+	expect(root.querySelectorAll(".sv-pane").length).toBe(1);
+	expect(rowOf(root, "Job-health check hour")).toBeTruthy();
+	expect([...root.querySelectorAll("h4.sv-row-title")].map((h) => h.textContent)).not.toContain("Cushion");
 });
 
 test("the admin's number is only ever shown masked: no digits beyond the last two", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("People");
 	const phone = rowOf(root, "Admin's phone number");
 	const shown = phone.querySelector(".sv-value")?.textContent ?? "";
 	expect(shown).toContain("A number ending in");
 	expect(shown.replace(/\D/g, "").length).toBe(2);
 	expect(document.body.innerHTML).not.toContain("simplefin_access");
+	// The list's sum-up of People is masked too.
+	await page.getByRole("button", { name: P.backToSections }).click();
+	const sum = root.querySelector('[data-sv-section="people"] .sv-section-sum')?.textContent ?? "";
+	expect(sum.replace(/\D/g, "").length).toBeLessThanOrEqual(2);
 });
 
 test("a sealed row is never shown, and no change button is offered for it", async () => {
 	const { root } = await open();
-	await ready();
+	await ready(null);
 	expect(root.textContent.toLowerCase()).not.toContain("simplefin_access");
-	expect(root.textContent.toLowerCase()).not.toContain("sealed");
+	for (const title of SECTION_TITLES) {
+		await openSection(title);
+		expect(root.textContent.toLowerCase()).not.toContain("simplefin_access");
+		expect(root.textContent.toLowerCase()).not.toContain("sealed");
+		await page.getByRole("button", { name: P.backToSections }).click();
+	}
 });
 
-test("changes waiting for a day show under 'Starting later' with their day", async () => {
+test("changes waiting for a day show in a list named 'Starting later', with their day", async () => {
 	const { root } = await open({ settings: "scheduled" });
 	await ready();
 	const cushion = rowOf(root, "Cushion");
-	expect(cushion.textContent).toContain(W.laterTerm);
-	expect(cushion.querySelector(".sv-facts")?.textContent).toMatch(/Starts .*2026/);
+	const later = cushion.querySelector(".sv-row-later");
+	expect(later?.getAttribute("aria-label")).toBe(W.laterTerm);
+	expect(later?.textContent).toMatch(/Starts .*2026/);
 });
 
-test("a household with only the required settings says which others have no value yet, or shows them as not set", async () => {
+test("a household with only the required settings shows the others as not set", async () => {
 	const { root } = await open({ settings: "bare" });
 	await ready();
 	expect(rowOf(root, "Cushion").querySelector(".sv-value")?.textContent).toMatch(/^\$/);
-	expect(root.querySelectorAll(".sv-row").length).toBeGreaterThan(10);
+	expect(root.querySelectorAll(".sv-row").length).toBeGreaterThanOrEqual(4);
+	expect(root.textContent).toContain("Not set");
 });
 
-test("the sections are native folds: the first is open, the others closed until opened", async () => {
-	const { root } = await open();
+test("on a wide screen the list stays on the left with the first section open beside it, and a press changes the section", async () => {
+	await page.viewport(1100, 900);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ValuesEditor source={source} />);
 	await readyClosed();
-	const groups = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")];
-	expect(groups.length).toBe(7);
-	expect(groups.map((g) => g.open)).toEqual([true, false, false, false, false, false, false]);
+	await expect.element(page.getByRole("heading", { level: 3, name: "Money", exact: true })).toBeVisible();
+	// No Back: the list is always there.
+	expect(root.querySelector(".sv-back")).toBeNull();
+	expect(sectionButtons(root).length).toBe(7);
+	expect(sectionButtons(root).map((b) => b.getAttribute("aria-current"))).toEqual([
+		"true",
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+	]);
+	// The list is left of the section and they sit side by side.
+	const list = root.querySelector(".sv-nav")?.getBoundingClientRect();
+	const pane = root.querySelector(".sv-pane")?.getBoundingClientRect();
+	expect(list === undefined || pane === undefined || list.right <= pane.left + 1).toBe(true);
+	expect(Math.abs((list?.top ?? 0) - (pane?.top ?? Number.POSITIVE_INFINITY))).toBeLessThan(250);
+	await page.getByRole("button", { name: /^Jobs/ }).click();
+	await expect.element(page.getByRole("heading", { level: 3, name: "Jobs", exact: true })).toBeVisible();
+	expect(
+		sectionButtons(root)
+			.find((b) => b.dataset["svSection"] === "jobs")
+			?.getAttribute("aria-current"),
+	).toBe("true");
+	// Focus stays on the button that was pressed: the section changed beside it.
+	await expect.element(page.getByRole("button", { name: /^Jobs/ })).toHaveFocus();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -246,7 +340,7 @@ test("a day that has gone by is refused under the date field, with focus on it",
 
 test("a fixed list is a native select: the reconcile mode offers live, dry-run and off", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("Risky changes");
 	await changeButton("reconcile mode").click();
 	const select = root.querySelector<HTMLSelectElement>("form.sv-form select");
 	expect(select).not.toBeNull();
@@ -256,7 +350,7 @@ test("a fixed list is a native select: the reconcile mode offers live, dry-run a
 
 test("the admin's phone form starts empty and says the saved number isn't shown", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("People");
 	await changeButton("admin's phone number").click();
 	const field = root.querySelector<HTMLInputElement>(
 		"form.sv-form input[type=text], form.sv-form input[type=tel]",
@@ -268,7 +362,7 @@ test("the admin's phone form starts empty and says the saved number isn't shown"
 
 test("a phone that isn't a number is refused in words, and the typed digits are not echoed anywhere else", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("People");
 	await changeButton("admin's phone number").click();
 	await valueField().fill("12");
 	await saveButton().click();
@@ -291,7 +385,7 @@ test("opening a change for another key moves the form there", async () => {
 	await changeButton("cushion").click();
 	await changeButton("escrow").click();
 	expect(root.querySelectorAll("form.sv-form").length).toBe(1);
-	expect(root.querySelector("form.sv-form h4")?.textContent).toBe(W.formHeading("escrow"));
+	expect(root.querySelector("form.sv-form h5")?.textContent).toBe(W.formHeading("escrow"));
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -449,7 +543,7 @@ test("going to live asks first, in words, and sends nothing until the answer is 
 		Promise.resolve({ kind: "saved", key: "reconcile_mode", effectiveFrom: parseIsoDate("2030-01-01") }),
 	);
 	const { root } = await open({}, wrap);
-	await ready();
+	await ready("Risky changes");
 	await changeButton("reconcile mode").click();
 	await page.getByRole("combobox").selectOptions("live");
 	await saveButton().click();
@@ -466,7 +560,7 @@ test("going to live asks first, in words, and sends nothing until the answer is 
 
 test("'No, go back' closes the question, keeps the form and puts focus on the field", async () => {
 	const { root, source } = await open();
-	await ready();
+	await ready("Risky changes");
 	await changeButton("reconcile mode").click();
 	await page.getByRole("combobox").selectOptions("live");
 	await saveButton().click();
@@ -480,7 +574,7 @@ test("'No, go back' closes the question, keeps the form and puts focus on the fi
 
 test("changing the form while the question shows takes the question away", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("Risky changes");
 	await changeButton("reconcile mode").click();
 	await page.getByRole("combobox").selectOptions("live");
 	await saveButton().click();
@@ -526,10 +620,6 @@ test("the whole change can be done with the keyboard", async () => {
 // ---------------------------------------------------------------------------------------------------------------
 // Turn off, edit and remove
 
-/** The groups are folds; a test that needs a button inside one opens them all. */
-const openGroups = (root: HTMLElement): void => {
-	for (const group of root.querySelectorAll<HTMLDetailsElement>("details.sv-group")) group.open = true;
-};
 const turnOffButton = (name: string) => page.getByRole("button", { name: `Turn off ${name}`, exact: true });
 const editButton = (name: string) => page.getByRole("button", { name, exact: true });
 const buttonsIn = (el: HTMLElement): string[] =>
@@ -539,8 +629,9 @@ test("an optional key offers Turn off; a required key never does", async () => {
 	const { root } = await open();
 	await ready();
 	expect(buttonsIn(rowOf(root, "Cushion")).some((b) => /^Turn off/.test(b))).toBe(false);
+	await page.getByRole("button", { name: P.backToSections }).click();
+	await openSection("Risky changes");
 	expect(buttonsIn(rowOf(root, "Reconcile mode")).some((b) => /^Turn off/.test(b))).toBe(false);
-	openGroups(root);
 	await expect.element(turnOffButton("spending limit for add it")).toBeVisible();
 });
 
@@ -558,8 +649,7 @@ test("a key already turned off says Turned off and what the app does instead, an
 
 test("Turn off opens a form with only the day, says what happens, and focus is on the day", async () => {
 	const { root } = await open();
-	await ready();
-	openGroups(root);
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	expect(root.querySelectorAll("form.sv-form").length).toBe(1);
 	const form = root.querySelector<HTMLElement>("form.sv-form");
@@ -578,8 +668,7 @@ test("saving a turn off sends the day and the stamp, then says it is turned off 
 			return source.turnOffSetting(key, body);
 		},
 	}));
-	await ready();
-	openGroups(root);
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	await page.getByRole("button", { name: W.saveOff }).click();
 	await flush();
@@ -592,8 +681,7 @@ test("saving a turn off sends the day and the stamp, then says it is turned off 
 
 test("a day that has gone by is refused under the date field on a turn off", async () => {
 	const { root } = await open();
-	await ready();
-	openGroups(root);
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	await page.getByLabelText(W.stopsLabel).fill("2020-01-01");
 	await page.getByRole("button", { name: W.saveOff }).click();
@@ -602,8 +690,7 @@ test("a day that has gone by is refused under the date field on a turn off", asy
 
 test("Cancel on a turn off closes the form and puts focus back on Turn off", async () => {
 	const { root } = await open();
-	await ready();
-	openGroups(root);
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	await page.getByRole("button", { name: W.cancel }).click();
 	expect(root.querySelector("form.sv-form")).toBeNull();
@@ -796,7 +883,7 @@ test("a removal of a change that is gone or stale says so, and the page is read 
 
 test("the admin's phone: a waiting change shows only the mask, Edit starts empty, and no digits are in the page", async () => {
 	const { root } = await open({ settings: "scheduled" }, (source) => source);
-	await ready();
+	await ready("People");
 	const text = root.textContent;
 	expect(text).not.toMatch(/555/);
 	await page.getByRole("button", { name: "Change admin's phone number", exact: true }).click();
@@ -809,32 +896,18 @@ test("the admin's phone: a waiting change shows only the mask, Edit starts empty
 	expect(root.textContent).not.toMatch(/555|0177/);
 });
 
-test("a fold that was open stays open after Cancel, and focus is back on the button inside it", async () => {
+test("Cancel on a form in a section leaves that section open, and focus is back on the button inside it", async () => {
 	const { root } = await open();
-	await ready();
-	openGroups(root);
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	await page.getByRole("button", { name: W.cancel }).click();
-	const group = root.querySelector<HTMLDetailsElement>("details.sv-group");
-	expect(group?.open).toBe(true);
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
 	expect(document.activeElement?.getAttribute("aria-label")).toBe("Turn off spending limit for add it");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Sections, the index, Find a setting, the missing-value banner, the risky section
+// Sections, Find a setting, the missing-value banner, the risky section
 
-const foldOf = (root: HTMLElement, title: string): HTMLDetailsElement => {
-	const found = [...root.querySelectorAll<HTMLDetailsElement>("details.sv-group")].find((d) =>
-		d.querySelector("summary")?.textContent.startsWith(title),
-	);
-	if (found === undefined) throw new Error(`no section ${title}`);
-	return found;
-};
-const indexOf = (root: HTMLElement): HTMLElement => {
-	const found = root.querySelector<HTMLElement>("nav.hb-section-index");
-	if (found === null) throw new Error("no index");
-	return found;
-};
 const findBox = () => page.getByRole("textbox", { name: "Find a setting" });
 /** The same snapshot with the escrow rows gone: a required setting with no value. */
 const withoutEscrow = (source: DataSource): DataSource => ({
@@ -848,66 +921,39 @@ const withoutEscrow = (source: DataSource): DataSource => ({
 	},
 });
 
-test("the index: on a phone a 'Jump to' list above the folds, from 56rem a column on their left, the same links", async () => {
-	for (const [width, wide] of [
-		[390, false],
-		[1280, true],
-	] as const) {
-		await page.viewport(width, 900);
-		const source = createMockDataSource({ as: "admin" });
-		const root = mount(<ValuesEditor source={source} />);
-		await readyClosed();
-		const nav = indexOf(root);
-		expect(nav.getAttribute("aria-labelledby")).toBeTruthy();
-		expect(nav.textContent).toContain("Jump to");
-		const links = [...nav.querySelectorAll("a")].map((a) => a.textContent);
-		expect(links).toEqual([
-			"Money",
-			"Bank",
-			"Jobs",
-			"People",
-			"Words the app looks for",
-			"Household",
-			"Risky changes",
-		]);
-		const navBox = nav.getBoundingClientRect();
-		const firstFold = foldOf(root, "Money").getBoundingClientRect();
-		if (wide) {
-			expect(navBox.right, "beside the folds").toBeLessThanOrEqual(firstFold.left + 1);
-			expect(Math.abs(navBox.top - firstFold.top), "level with the first fold").toBeLessThan(40);
-		} else {
-			expect(navBox.bottom, "above the folds").toBeLessThanOrEqual(firstFold.top + 1);
-		}
-		for (const a of nav.querySelectorAll("a")) {
-			expect(a.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-		}
-		// Tab order is the reading order: the index comes before the folds in the page.
-		expect(
-			nav.compareDocumentPosition(foldOf(root, "Money")) & Node.DOCUMENT_POSITION_FOLLOWING,
-		).toBeTruthy();
-		root.remove();
-	}
-});
-
-test("a link in the index opens its closed section and puts focus on its title", async () => {
+test("the list: Find a setting first, then the sections, each a native button of at least 44px that reads its name and sum-up", async () => {
 	const { root } = await open();
-	await readyClosed();
-	expect(foldOf(root, "People").open).toBe(false);
-	await page.getByRole("link", { name: "People" }).click();
-	expect(foldOf(root, "People").open).toBe(true);
-	expect(document.activeElement).toBe(foldOf(root, "People").querySelector("summary"));
-	// The first section stays as it was.
-	expect(foldOf(root, "Money").open).toBe(true);
+	await ready(null);
+	const find = root.querySelector<HTMLElement>(".sv-find");
+	const list = root.querySelector<HTMLElement>(".sv-sections");
+	if (find === null || list === null) throw new Error("no list");
+	// Tab order is the reading order: the search comes before the list.
+	expect(find.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	for (const button of sectionButtons(root)) {
+		expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+		// The name a screen reader says is the words on the button: the section, then its sum-up.
+		expect(button.textContent.startsWith(button.querySelector(".sv-section-name")?.textContent ?? "?")).toBe(
+			true,
+		);
+	}
+	expect(list.getAttribute("aria-label")).toBe(P.sectionsLabel);
+	// A phone's list is not the wide screen's: nothing is marked current.
+	expect(root.querySelector("[aria-current]")).toBeNull();
 });
 
-test("each setting is a summary list: its name, the value now and since when, and a Change button named for it", async () => {
+test("each setting is a compact row: its name, the value now and since when, and one Change button named for it", async () => {
 	const { root } = await open();
 	await ready();
 	const cushion = rowOf(root, "Cushion");
-	const terms = [...cushion.querySelectorAll("dt")].map((dt) => dt.textContent);
-	expect(terms).toEqual([W.nowTerm]);
-	expect(cushion.querySelector("dd")?.textContent).toMatch(/^\$.*Since /);
+	expect(cushion.querySelector("dt, dd, dl")).toBeNull();
+	expect(cushion.querySelector(".sv-row-value")?.textContent).toMatch(/^\$.*Since /);
 	expect(buttonsIn(cushion)).toEqual(["Change cushion"]);
+	// The button sits beside the name and value, not under a paragraph.
+	const text = cushion.querySelector(".sv-row-text")?.getBoundingClientRect();
+	const change = cushion.querySelector(".sv-row-change")?.getBoundingClientRect();
+	expect(change !== undefined && text !== undefined && change.top < text.bottom).toBe(true);
+	// A row is short: a setting no longer takes a 340px card.
+	expect(cushion.getBoundingClientRect().height).toBeLessThan(200);
 });
 
 test("a change that waits is a 'Starts <day>: <value>' badge with its Edit and Remove, in the same row", async () => {
@@ -915,23 +961,31 @@ test("a change that waits is a 'Starts <day>: <value>' badge with its Edit and R
 	await ready();
 	const cushion = rowOf(root, "Cushion");
 	expect(cushion.querySelector(".hb-chip")?.textContent).toBe("Starts Sun, Dec 20, 2026: $600.00");
-	expect([...cushion.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual([W.nowTerm, W.laterTerm]);
+	expect(cushion.querySelector(".sv-row-later")?.getAttribute("aria-label")).toBe(W.laterTerm);
 	expect(rowOf(root, "Escrow").querySelector(".hb-chip")).toBeNull();
 });
 
-test("Find a setting narrows the settings, says how many show, opens what has a match, and Clear brings them back", async () => {
+const rowTitles = (root: HTMLElement): (string | null)[] =>
+	[...root.querySelectorAll("h4.sv-row-title")].map((h) => h.textContent);
+
+test("Find a setting narrows the list of sections, says how many settings show, and Clear brings them back", async () => {
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("cushion");
 	await expect.element(page.getByText("Showing 1 of 23.", { exact: false })).toBeVisible();
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual(["Cushion"]);
-	// Sections with nothing to show are gone from the folds and from the index.
-	expect([...indexOf(root).querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Money"]);
+	// Sections with nothing to show are gone from the list, and the one left sums up only what matched.
+	expect(sectionButtons(root).map((b) => b.querySelector(".sv-section-name")?.textContent)).toEqual([
+		"Money",
+	]);
+	expect(root.querySelector(".sv-section-sum")?.textContent).toBe("Cushion: $500.00");
+	await openSection("Money");
+	expect(rowTitles(root)).toEqual(["Cushion"]);
+	await page.getByRole("button", { name: P.backToSections }).click();
 	await findBox().fill("zzzz");
 	await expect.element(page.getByText("No setting matches that.", { exact: false })).toBeVisible();
-	expect(root.querySelector("details.sv-group")).toBeNull();
+	expect(sectionButtons(root)).toEqual([]);
 	await page.getByRole("button", { name: "Clear the search" }).click();
-	expect(root.querySelectorAll("h3.sv-row-title").length).toBeGreaterThan(10);
+	expect(sectionButtons(root).length).toBe(7);
 	await expect.element(findBox()).toHaveFocus();
 	await expect.element(findBox()).toHaveValue("");
 });
@@ -940,28 +994,31 @@ test("a search matches what a setting does and its value, not only its name", as
 	const { root } = await open();
 	await readyClosed();
 	await findBox().fill("danger zone");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toContain("Cushion");
+	await openSection("Money");
+	expect(rowTitles(root)).toContain("Cushion");
+	await page.getByRole("button", { name: P.backToSections }).click();
 	await findBox().fill("America/New_York");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
-		"Household time zone",
-	]);
+	await openSection("Household");
+	expect(rowTitles(root)).toEqual(["Household time zone"]);
 });
 
-test("a required setting with no value is a banner that links to its row, and a search never hides it", async () => {
+test("a required setting with no value is a banner that links to its row, flags its section in the list, and a search never hides it", async () => {
 	const { root } = await open({}, withoutEscrow);
 	await readyClosed();
 	await expect.element(page.getByText(W.missingTitle)).toBeVisible();
 	const banner = [...root.querySelectorAll(".hb-banner")].find((b) => b.textContent.includes(W.missingTitle));
 	const link = banner?.querySelector("a");
 	expect(link?.textContent).toBe("Go to escrow");
+	// The list says which section needs a value, in words.
+	expect(root.querySelector('[data-sv-section="money"] .sv-section-flag')?.textContent).toBe(P.flagMissing);
+	expect(root.querySelector('[data-sv-section="bank"] .sv-section-flag')).toBeNull();
 	await findBox().fill("cushion");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
-		"Cushion",
-		"Escrow",
-	]);
 	await page.getByRole("link", { name: "Go to escrow" }).click();
 	await expect.element(changeButton("escrow")).toHaveFocus();
+	expect(rowTitles(root)).toEqual(["Cushion", "Escrow"]);
 	expect(rowOf(root, "Escrow").querySelector(".sv-value")?.textContent).toBe("Not set");
+	// Inside its section the banner is out of the way (it is the list's).
+	expect(banner?.isConnected).toBe(false);
 });
 
 test("the banner's link opens the section its row is in", async () => {
@@ -976,39 +1033,47 @@ test("the banner's link opens the section its row is in", async () => {
 		},
 	}));
 	await readyClosed();
-	expect(foldOf(root, "Jobs").open).toBe(false);
+	expect(root.querySelector(".sv-pane")).toBeNull();
 	await page.getByRole("link", { name: "Go to roll cap" }).click();
-	expect(foldOf(root, "Jobs").open).toBe(true);
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Jobs");
 	await expect.element(changeButton("roll cap")).toHaveFocus();
 });
 
 test("the link to a setting that has a change waiting puts focus on its Change button, not on the waiting change's Edit", async () => {
 	const { root } = await open({ settings: "scheduled" });
-	await ready();
-	expect(rowOf(root, "Reconcile mode").textContent).toContain(W.laterTerm);
+	await ready("Bank");
 	await page.getByRole("link", { name: P.reconcileLink }).click();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
+	expect(rowOf(root, "Reconcile mode").querySelector(".sv-row-later")?.getAttribute("aria-label")).toBe(
+		W.laterTerm,
+	);
 	await expect.element(changeButton("reconcile mode")).toHaveFocus();
 });
 
-test("a section's count is how many of its settings are drawn, also while a search narrows the words", async () => {
+test("a section's sum-up follows the search: only what matched is named, and counted", async () => {
 	const { root } = await open();
-	await ready();
-	const words = (): string =>
-		foldOf(root, "Words the app looks for").querySelector("summary")?.textContent ?? "";
-	const all = Number(/\((\d+)\)$/.exec(words())?.[1]);
-	expect(all).toBeGreaterThan(1);
+	await readyClosed();
+	const sum = (): string =>
+		root.querySelector('[data-sv-section="words"] .sv-section-sum')?.textContent ?? "";
+	expect(sum()).toMatch(/ and 7 more$/);
 	await findBox().fill("transfer");
-	const drawn = foldOf(root, "Words the app looks for").querySelectorAll("h3.sv-row-title").length;
-	expect(drawn).toBeLessThan(all);
-	expect(words().endsWith(`(${String(drawn)})`)).toBe(true);
+	expect(sum()).not.toMatch(/more$/);
+	await openSection("Words the app looks for");
+	const drawn = root.querySelectorAll("h4.sv-row-title").length;
+	expect(drawn).toBeLessThan(9);
+	expect(drawn).toBeGreaterThan(0);
 });
 
 test("the risky changes are the last section: going live, turning a setting off and, on the page, Disconnect", async () => {
 	const { root } = await open();
-	await ready();
-	const risky = foldOf(root, "Risky changes");
-	expect(root.querySelector("details.sv-group:last-of-type")).toBe(risky);
-	expect([...risky.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+	await ready("Risky changes");
+	expect(sectionButtons(root)).toEqual([]);
+	await page.getByRole("button", { name: P.backToSections }).click();
+	expect(sectionButtons(root).at(-1)?.querySelector(".sv-section-name")?.textContent).toBe("Risky changes");
+	await openSection("Risky changes");
+	const risky = root.querySelector<HTMLElement>(".sv-pane");
+	if (risky === null) throw new Error("no pane");
+	expect([...risky.querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
 		"Live bank writes",
 		"Reconcile mode",
 		"Turn off a setting",
@@ -1016,54 +1081,137 @@ test("the risky changes are the last section: going live, turning a setting off 
 	expect(buttonsIn(risky)).toContain("Change reconcile mode");
 	expect(buttonsIn(risky).filter((b) => /^Turn off/.test(b)).length).toBeGreaterThan(3);
 	// Nowhere else: Bank only points at the reconcile mode, and no everyday row has a Turn off.
-	const bank = foldOf(root, "Bank");
-	expect(bank.querySelector("h3.sv-row-title")?.textContent).toBe("Bank pull hours");
-	expect(buttonsIn(bank)).not.toContain("Change reconcile mode");
-	expect(bank.textContent).toContain("Reconcile mode");
-	expect(bank.textContent).toContain("Dry run");
-	for (const fold of root.querySelectorAll<HTMLElement>("details.sv-group")) {
-		if (fold === risky) continue;
+	for (const title of SECTION_TITLES.slice(0, -1)) {
+		await page.getByRole("button", { name: P.backToSections }).click();
+		await openSection(title);
+		const pane = root.querySelector<HTMLElement>(".sv-pane");
 		expect(
-			buttonsIn(fold).some((b) => /^Turn off/.test(b)),
-			fold.querySelector("summary")?.textContent,
+			buttonsIn(pane ?? risky).some((b) => /^Turn off/.test(b)),
+			title,
 		).toBe(false);
+		if (title === "Bank") {
+			expect(rowTitles(root).at(0)).toBe("Bank pull hours");
+			expect(buttonsIn(pane ?? risky)).not.toContain("Change reconcile mode");
+			expect(pane?.textContent).toContain("Reconcile mode");
+			expect(pane?.textContent).toContain("Dry run");
+		}
 	}
 });
 
 test("Bank's pointer to the reconcile mode is a link that opens the risky section on that row", async () => {
 	const { root } = await open();
-	await readyClosed();
-	expect(foldOf(root, "Risky changes").open).toBe(false);
-	await page.getByRole("link", { name: "Bank" }).click();
+	await ready("Bank");
 	await page.getByRole("link", { name: "Go to reconcile mode" }).click();
-	expect(foldOf(root, "Risky changes").open).toBe(true);
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
 	await expect.element(changeButton("reconcile mode")).toHaveFocus();
 });
 
 test("a turn-off form opens in place, under its own line in the risky section, and keeps that section open", async () => {
 	const { root } = await open();
-	await readyClosed();
-	await page.getByRole("link", { name: "Risky changes" }).click();
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
-	const risky = foldOf(root, "Risky changes");
-	const form = risky.querySelector("form.sv-form");
+	const form = root.querySelector(".sv-pane form.sv-form");
 	expect(form).not.toBeNull();
 	expect(form?.closest("li")?.className).toBe("sv-off-row");
 	expect(form?.closest("li")?.textContent).toContain("Spending limit for Add it");
 	await expect.element(page.getByRole("form", { name: "Turn off spending limit for add it" })).toBeVisible();
 	await page.getByRole("button", { name: W.cancel }).click();
-	expect(foldOf(root, "Risky changes").open).toBe(true);
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Risky changes");
 });
 
-test("only one form is open at a time: a Change elsewhere takes the turn-off form away", async () => {
+test("only one form is open at a time: a Change in the same section takes the turn-off form away", async () => {
 	const { root } = await open();
-	await ready();
+	await ready("Risky changes");
 	await turnOffButton("spending limit for add it").click();
 	expect(root.querySelectorAll("form.sv-form")).toHaveLength(1);
-	await changeButton("cushion").click();
+	await changeButton("reconcile mode").click();
 	expect(root.querySelectorAll("form.sv-form")).toHaveLength(1);
-	await expect.element(page.getByRole("form", { name: "Change cushion" })).toBeVisible();
-	expect(foldOf(root, "Money").querySelector("form.sv-form")).not.toBeNull();
+	await expect.element(page.getByRole("form", { name: "Change reconcile mode" })).toBeVisible();
+});
+
+test("Back closes a form that is open in the section, so it can't come back by itself", async () => {
+	const { root } = await open();
+	await ready();
+	await changeButton("cushion").click();
+	expect(root.querySelector("form.sv-form")).not.toBeNull();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	expect(root.querySelector("form.sv-form")).toBeNull();
+	expect(root.querySelector(".sv-pane")).toBeNull();
+	await expect.element(page.getByRole("button", { name: /^Money/ })).toHaveFocus();
+	await openSection("Money");
+	expect(root.querySelector("form.sv-form")).toBeNull();
+});
+
+test("Back closes the question before removing a waiting change", async () => {
+	const { root } = await open({ settings: "scheduled" });
+	await ready();
+	await editButton("Remove cushion change on Sun, Dec 20, 2026").click();
+	expect(root.querySelector('[role="group"]')).not.toBeNull();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	expect(root.querySelector(".sv-pane")).toBeNull();
+	await openSection("Money");
+	expect(root.querySelector(".sv-confirm")).toBeNull();
+});
+
+test("choosing another section on a wide screen closes a form open in the one beside it", async () => {
+	await page.viewport(1100, 900);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ValuesEditor source={source} />);
+	await readyClosed();
+	await changeButton("cushion").click();
+	expect(root.querySelector("form.sv-form")).not.toBeNull();
+	await page.getByRole("button", { name: /^Jobs/ }).click();
+	expect(root.querySelector("form.sv-form")).toBeNull();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Jobs");
+});
+
+test("Back says why it can't act while a save is on its way, and the form stays", async () => {
+	let release: (value: SettingSaveResult) => void = () => {};
+	const { wrap } = recording(
+		() =>
+			new Promise<SettingSaveResult>((resolve) => {
+				release = resolve;
+			}),
+	);
+	const { root } = await open({}, wrap);
+	await ready();
+	await changeButton("cushion").click();
+	await valueField().fill("600");
+	await saveButton().click();
+	const back = page.getByRole("button", { name: P.backToSections });
+	await expect.element(back).toHaveAttribute("aria-disabled", "true");
+	await expect.element(page.getByText(P.backBusy)).toBeVisible();
+	// The button stays focusable but says no: pressing it does nothing (a script's click, since the browser tool won't press it).
+	const el = back.element();
+	if (!(el instanceof HTMLElement)) throw new Error("no button");
+	el.click();
+	expect(root.querySelector("form.sv-form")).not.toBeNull();
+	release({ kind: "stale", message: "x" });
+	await flush();
+});
+
+test("choosing another section on a wide screen while a save is on its way changes nothing", async () => {
+	let release: (value: SettingSaveResult) => void = () => {};
+	const { wrap } = recording(
+		() =>
+			new Promise<SettingSaveResult>((resolve) => {
+				release = resolve;
+			}),
+	);
+	await page.viewport(1100, 900);
+	const root = mount(<ValuesEditor source={wrap(createMockDataSource({ as: "admin" }))} />);
+	await readyClosed();
+	await changeButton("cushion").click();
+	await valueField().fill("600");
+	await saveButton().click();
+	await page.getByRole("button", { name: /^Jobs/ }).click();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Money");
+	expect(root.querySelector("form.sv-form")).not.toBeNull();
+	release({ kind: "stale", message: "x" });
+	await flush();
+	// The press was ignored, not queued: when the save is over the section is still the one that was open.
+	expect(root.querySelector("form.sv-form")).toBeNull();
+	expect(root.querySelector(".sv-pane h3")?.textContent).toBe("Money");
 });
 
 test("the form opens in place, under its row, at a phone width and at a wide one", async () => {
@@ -1072,6 +1220,7 @@ test("the form opens in place, under its row, at a phone width and at a wide one
 		const source = createMockDataSource({ as: "admin" });
 		const root = mount(<ValuesEditor source={source} />);
 		await readyClosed();
+		await openSection("Money");
 		await changeButton("cushion").click();
 		const row = rowOf(root, "Cushion");
 		expect(row.querySelector("form.sv-form"), String(width)).not.toBeNull();
@@ -1113,13 +1262,61 @@ test("one mistake has no summary: focus goes straight to the field", async () =>
 });
 
 test("while a form is open on a row, a search that hides the row keeps it (the form can't vanish)", async () => {
-	const { root } = await open();
-	await ready();
+	// Find sits beside the open section on a wide screen (a phone's section page has no search).
+	await page.viewport(1100, 900);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ValuesEditor source={source} />);
+	await readyClosed();
 	await changeButton("cushion").click();
 	await findBox().fill("escrow");
-	expect([...root.querySelectorAll("h3.sv-row-title")].map((h) => h.textContent)).toEqual([
-		"Cushion",
-		"Escrow",
-	]);
+	expect(rowTitles(root)).toEqual(["Cushion", "Escrow"]);
 	expect(root.querySelector("form.sv-form")).not.toBeNull();
+});
+
+test("a section's page has no search, a wide screen's list does: Find is only ever where the sections are listed", async () => {
+	const { root } = await open();
+	await ready();
+	expect(root.querySelector(".sv-find")).toBeNull();
+	await page.getByRole("button", { name: P.backToSections }).click();
+	expect(root.querySelector(".sv-find")).not.toBeNull();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Large text and narrow screens
+
+/** The elements that stick out past the right edge of the screen (an overflow would scroll the page sideways). */
+const sticksOut = (root: HTMLElement, width: number): string[] =>
+	[...root.querySelectorAll("*")]
+		.filter((el) => el.getBoundingClientRect().right > width + 1)
+		.slice(0, 3)
+		.map((el) => `${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? ""}`);
+
+test("nothing sticks out sideways at 402px, 320px, 200% zoom (201px) and 300% zoom (134px): the list, a section, an open form", async () => {
+	for (const width of [402, 320, 201, 134]) {
+		await page.viewport(width, 800);
+		const source = createMockDataSource({ as: "admin", settings: "scheduled" });
+		const root = mount(<ValuesEditor source={source} />);
+		await readyClosed();
+		expect(sticksOut(root, width), `the list at ${String(width)}`).toEqual([]);
+		await openSection("Money");
+		expect(sticksOut(root, width), `Money at ${String(width)}`).toEqual([]);
+		await changeButton("cushion").click();
+		expect(sticksOut(root, width), `a form at ${String(width)}`).toEqual([]);
+		await page.getByRole("button", { name: P.backToSections }).click();
+		await openSection("Words the app looks for");
+		expect(sticksOut(root, width), `Words at ${String(width)}`).toEqual([]);
+		root.remove();
+	}
+});
+
+test("the first screen of a phone holds the heading, Find a setting and the first sections (key content near the top)", async () => {
+	await page.viewport(402, 874);
+	const source = createMockDataSource({ as: "admin" });
+	const root = mount(<ValuesEditor source={source} />);
+	await readyClosed();
+	const second = sectionButtons(root).at(2)?.getBoundingClientRect();
+	expect(second?.bottom ?? Number.POSITIVE_INFINITY).toBeLessThan(874);
+	expect(
+		root.querySelector<HTMLElement>(".sv-find")?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY,
+	).toBeLessThan(500);
 });

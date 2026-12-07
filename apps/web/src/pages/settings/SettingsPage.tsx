@@ -11,11 +11,12 @@ import {
 	createSettingsController,
 	type FocusTarget,
 	type Notice,
+	type NoticeFrom,
 	type SettingsController,
 } from "./settings-controller.ts";
 import type { SectionId } from "./settings-sections.ts";
 import { SETTINGS_WORDS as W } from "./settings-words.ts";
-import { ValuesEditor } from "./ValuesEditor.tsx";
+import { ValuesEditor, type SectionHints } from "./ValuesEditor.tsx";
 import { PAGE_WORDS as P } from "./values-words.ts";
 
 /** Everything the SimpleFIN card needs besides the status: what is typed, what is on its way, what to say, and what a press does. */
@@ -27,6 +28,8 @@ export interface SettingsUi {
 	/** "Disconnect" asked first: the two-step question is showing. */
 	readonly confirming: boolean;
 	readonly notice: Notice | undefined;
+	/** Which press the notice answers: a Disconnect still on its way, or one that failed, is said beside Disconnect, everything else in Bank. */
+	readonly noticeFrom: NoticeFrom;
 	readonly onToken: (value: string) => void;
 	readonly onConnect: () => void;
 	readonly onAskDisconnect: () => void;
@@ -67,6 +70,10 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 }
 
 /** The encryption key's state, when it isn't ready, and a stored connection the key can't open. */
+/** The part of a notice Disconnect says beside its own button: that it is on its way, or didn't go. The rest is said in Bank. */
+const isDisconnectNews = (ui: SettingsUi): boolean =>
+	ui.noticeFrom === "disconnect" && (ui.notice?.kind === "working" || ui.notice?.kind === "problem");
+
 function KeyNotices({ status }: { status: SimplefinStatus }) {
 	return (
 		<>
@@ -142,11 +149,15 @@ export function ConnectionPanel({
 	status,
 	ui,
 	focus,
+	level = 3,
 }: {
 	status: SimplefinStatus;
 	ui: SettingsUi;
 	focus: FocusTarget;
+	/** The heading's level: 3 on its own, 4 inside a Settings section (whose own title is the 3). */
+	level?: 3 | 4;
 }) {
+	const Heading = level === 3 ? "h3" : "h4";
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const root = useRef<HTMLElement>(null);
@@ -159,7 +170,7 @@ export function ConnectionPanel({
 	const keyReady = status.key === "ready";
 	return (
 		<section ref={root} class="set-conn" aria-labelledby={labelledBy}>
-			<h3 id={titleId}>{P.connectionHeading}</h3>
+			<Heading id={titleId}>{P.connectionHeading}</Heading>
 			<p class="set-intro">{W.intro}</p>
 			<p class={`set-status set-status--${status.connected ? "good" : "off"}`}>
 				<Icon name={status.connected ? "check" : "info"} />
@@ -170,7 +181,7 @@ export function ConnectionPanel({
 			{status.connected && <p class="set-help">{W.connectedHelp}</p>}
 			<KeyNotices status={status} />
 			<div tabIndex={-1} role="status" class="set-notice-box" data-set-focus="status">
-				{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
+				{ui.notice !== undefined && !isDisconnectNews(ui) && <NoticeBanner notice={ui.notice} />}
 			</div>
 			{!status.connected && (
 				<form
@@ -222,6 +233,9 @@ export function DisconnectPanel({
 	const canDisconnect = status.connected || status.unreadable;
 	return (
 		<div ref={root} class="set-disc">
+			<div role="status" class="set-notice-box">
+				{ui.notice !== undefined && isDisconnectNews(ui) && <NoticeBanner notice={ui.notice} />}
+			</div>
 			{canDisconnect ? <Disconnect ui={ui} /> : <p class="set-help">{P.riskyNotConnected}</p>}
 		</div>
 	);
@@ -265,6 +279,7 @@ function uiOf(ctrl: SettingsController): SettingsUi {
 		disconnecting: ctrl.disconnecting.value,
 		confirming: ctrl.confirming.value,
 		notice: ctrl.notice.value,
+		noticeFrom: ctrl.noticeFrom.value,
 		onToken: ctrl.setToken,
 		onConnect: () => {
 			void ctrl.connect();
@@ -291,7 +306,7 @@ export function ConnectionBody({ ctrl }: { ctrl: SettingsController }) {
 				}}
 			/>
 			{state.kind === "ready" && (
-				<ConnectionPanel status={state.status} ui={uiOf(ctrl)} focus={ctrl.focusTarget.value} />
+				<ConnectionPanel status={state.status} ui={uiOf(ctrl)} focus={ctrl.focusTarget.value} level={4} />
 			)}
 		</>
 	);
@@ -327,16 +342,24 @@ function AdminSettings({ source }: { source: DataSource }) {
 		void ctrl.start();
 	}, [ctrl]);
 	// Bank holds what the connection says: after a press (Disconnect is in another section), when it can't be read, and when the
-	// key or the saved connection has a problem. A fold never hides those.
+	// key or the saved connection has a problem. A search never hides those, and a problem that stays is flagged in the list.
 	const connection = ctrl.load.value;
-	const bankNews =
-		ctrl.notice.value !== undefined ||
+	const bankProblem =
 		connection.kind === "error" ||
 		(connection.kind === "ready" && (connection.status.key !== "ready" || connection.status.unreadable));
-	// The fold with the connection's news, and the one asking "Disconnect?", stay open and in the page whatever the search says.
-	const keepOpen: SectionId[] = [];
-	if (bankNews) keepOpen.push("bank");
-	if (ctrl.confirming.value) keepOpen.push("risky");
+	const keepSlots: SectionId[] = [];
+	if (bankProblem || ctrl.notice.value !== undefined) keepSlots.push("bank");
+	if (ctrl.confirming.value) keepSlots.push("risky");
+	// What a press says lands in the status box in Bank (Disconnect is pressed under Risky changes): that section opens to show it.
+	const pressed = ctrl.focusTarget.value;
+	const hints: SectionHints = {
+		keepSlots,
+		attention: bankProblem ? ["bank"] : [],
+		...(connection.kind === "ready"
+			? { facts: { bank: P.bankFact(connection.status.connected ? W.connected : W.notConnected) } }
+			: {}),
+		...(pressed.id === "status" ? { showSection: { id: "bank", seq: pressed.seq } } : {}),
+	};
 	return (
 		<div class="set">
 			<h1 class="page-title">{W.title}</h1>
@@ -344,7 +367,7 @@ function AdminSettings({ source }: { source: DataSource }) {
 				source={source}
 				bank={<ConnectionBody ctrl={ctrl} />}
 				risky={<DisconnectBody ctrl={ctrl} />}
-				forceOpen={keepOpen}
+				hints={hints}
 			/>
 		</div>
 	);

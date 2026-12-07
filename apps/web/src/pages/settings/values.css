@@ -1,5 +1,6 @@
-/* The Settings editor (admin), the card of the Settings page: sections as native folds, each setting a summary-list row with its form
-   in place under it. A phone has a "Jump to" list above the folds; from 56rem the index is a column down the left (SectionIndex).
+/* The Settings editor (admin), the card of the Settings page: a list of sections (each a native button with a one-line sum-up), and the
+   open section's settings as compact rows (name, value, one Change button) with their forms in place under them. A phone shows the list
+   OR one section (a page of its own, with Back); from 56rem the list is a column on the left and the open section sits beside it.
    Never a table that forces sideways scrolling. Colours, sizes and spacing come from the tokens; no animation; no shadow; no inline
    styles (the CSP). */
 
@@ -22,33 +23,116 @@
 	gap: var(--hb-space-3);
 	align-content: start;
 }
-.sv-card > *,
-.sv-sections > * {
+.sv-card > * {
 	margin: 0;
 	min-width: 0;
 	box-sizing: border-box;
 }
-/* The index and the folds: one column on a phone (the index first), the index beside the folds from 56rem. */
+/* The list and the open section: one column on a phone (the list, or the section), side by side from 56rem. */
 .sv-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--hb-space-3);
+	gap: var(--hb-space-4);
 	align-items: start;
 }
 .sv-layout > * {
 	min-width: 0;
 }
-.sv-sections {
+.sv-nav {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-3);
 	align-content: start;
 }
+.sv-nav > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
 @media (min-width: 56rem) {
 	.sv-layout {
-		grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
-		column-gap: var(--hb-space-4);
+		grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr);
 	}
+	/* The open section is the page's inner surface with an outline (never a shadow), like the editors' side panels. */
+	.sv-pane {
+		background: var(--hb-color-surface-inner);
+		border: 1px solid var(--hb-color-border);
+		border-radius: var(--hb-radius-control);
+		padding: var(--hb-space-3);
+	}
+}
+/* The list of sections: one row each, a 44px-or-taller native button across the whole row. */
+.sv-sections {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.sv-sections li {
+	min-width: 0;
+	border-top: 1px solid var(--hb-color-border);
+}
+.sv-sections li:last-child {
+	border-bottom: 1px solid var(--hb-color-border);
+}
+.sv-section-btn {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: var(--hb-space-2);
+	row-gap: var(--hb-space-1);
+	align-items: baseline;
+	width: 100%;
+	min-height: var(--hb-target-min);
+	box-sizing: border-box;
+	margin: 0;
+	padding: var(--hb-space-2) var(--hb-space-2);
+	font: inherit;
+	text-align: start;
+	color: var(--hb-color-text);
+	background: none;
+	border: 0;
+	border-radius: var(--hb-radius-control);
+	cursor: pointer;
+}
+.sv-section-btn > * {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.sv-section-name {
+	font-weight: 700;
+}
+.sv-section-chev {
+	color: var(--hb-color-brand);
+	font-weight: 700;
+}
+.sv-section-flag {
+	grid-column: 1 / -1;
+}
+.sv-section-sum {
+	grid-column: 1 / -1;
+	color: var(--hb-color-text-muted);
+}
+/* The section open beside the list has a brand outline and the inner surface, and says so to a screen reader (aria-current). */
+.sv-section-btn[aria-current="true"] {
+	background: var(--hb-color-surface-inner);
+	outline: 2px solid var(--hb-color-brand);
+	outline-offset: -2px;
+}
+.sv-pane {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-3);
+	align-content: start;
+}
+.sv-pane > * {
+	margin: 0;
+	min-width: 0;
+	box-sizing: border-box;
+}
+.sv-pane-title:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
 }
 .sv-find {
 	max-width: 40rem;
@@ -135,26 +219,48 @@
 .sv-list {
 	gap: var(--hb-space-3);
 }
+/* One setting: a line with its name and value and one Change button beside them (below, when there is no room), a rule above. */
 .sv-row {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: var(--hb-space-2);
-	padding: var(--hb-space-3);
-	border: 1px solid var(--hb-color-border);
-	border-radius: var(--hb-radius-control);
-	background: var(--hb-color-surface-raised);
+	padding-block: var(--hb-space-3);
+	border-top: 1px solid var(--hb-color-border);
 	min-width: 0;
+}
+.sv-row:first-child {
+	border-top: 0;
+	padding-block-start: 0;
 }
 .sv-row > * {
 	margin: 0;
 	min-width: 0;
 }
+.sv-row-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--hb-space-2) var(--hb-space-3);
+}
+.sv-row-text {
+	flex: 1 1 9rem;
+	display: grid;
+	gap: var(--hb-space-1);
+	min-width: 0;
+}
+.sv-row-text > * {
+	margin: 0;
+}
+.sv-row-change {
+	flex: 0 0 auto;
+}
 .sv-row-title {
 	overflow-wrap: anywhere;
 }
-/* The summary list (the kit's) sits inside the row: a phone stacks term over value; from 40rem the term has its own column. */
-.sv-facts {
-	min-width: 0;
+.sv-row-value,
+.sv-row-meanwhile {
+	overflow-wrap: anywhere;
 }
 .sv-value {
 	font-weight: 700;
@@ -162,21 +268,21 @@
 .sv-help {
 	color: var(--hb-color-text-muted);
 }
-.sv-history summary,
-.sv-group summary {
+.sv-history-title {
+	font-weight: 700;
+}
+.sv-history summary {
 	cursor: pointer;
 	min-height: 2.75rem;
 	display: flex;
 	align-items: center;
 	font-weight: 700;
 }
-.sv-history > *:not(summary),
-.sv-group > *:not(summary) {
+.sv-history > *:not(summary) {
 	margin-block: var(--hb-space-2) 0;
 }
-.sv-group {
-	border-top: 2px solid var(--hb-color-border);
-	padding-block-start: var(--hb-space-1);
+.sv-back {
+	display: flex;
 }
 
 .sv-actions {

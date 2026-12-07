@@ -5,17 +5,22 @@ import { Banner, type BannerTone } from "../../components/Banner.tsx";
 import { Button } from "../../components/Button.tsx";
 import { ListCounts, NoMatch } from "../../components/ListStates.tsx";
 import { LoadStatus } from "../../components/LoadStatus.tsx";
-import { SectionIndex } from "../../components/SectionIndex.tsx";
+import { Chip } from "../../components/Chip.tsx";
 import { useLabelledBy } from "../../components/StateScope.tsx";
 import { SummaryList } from "../../components/SummaryList.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { DataSource } from "../../data/data-source.ts";
+import { useMatchMedia, WIDE_SCREEN } from "../../use-match-media.ts";
 import { rowDomId, SettingRow, TurnOffRow } from "./SettingRows.tsx";
 import {
 	allRows,
+	pickSection,
 	planSections,
 	rowMatches,
 	RECONCILE_KEY,
+	sectionEntry,
+	sectionHolding,
+	sectionOf,
 	type SectionId,
 	type SectionPlan,
 } from "./settings-sections.ts";
@@ -57,33 +62,6 @@ const connectionMatches = (find: string, words: string): boolean => {
 
 /** A required setting with no value in force: a banner names it and links to its row, and a search never hides it. */
 const isMissing = (row: SettingRowView): boolean => settingSpec(row.key)?.required === true && !row.inForce;
-
-interface SectionProps {
-	readonly id: string;
-	readonly title: string;
-	readonly intro: string;
-	/** The number after the title, for a section that is only settings. */
-	readonly count: number | undefined;
-	readonly first: boolean;
-	/** Open whatever its own state: a search, a jump, a notice that lands here. */
-	readonly forced: boolean;
-	/** A form or a question of this section's is open: it stays open, so the form can't be hidden under a closed fold. */
-	readonly holdsForm: boolean;
-	readonly children: ComponentChildren;
-}
-
-/** One section: a native fold. The first is open; one that held a form stays open (closing it on Cancel would hide the button focus returns to). */
-function Section({ id, title, intro, count, first, forced, holdsForm, children }: SectionProps) {
-	const [pinned, setPinned] = useState(false);
-	if ((holdsForm || forced) && !pinned) setPinned(true);
-	return (
-		<details class="sv-group" id={id} open={first || pinned ? true : undefined}>
-			<summary>{count === undefined ? title : `${title} (${String(count)})`}</summary>
-			<p class="sv-muted">{intro}</p>
-			{children}
-		</details>
-	);
-}
 
 function RowList({
 	rows,
@@ -185,7 +163,7 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 				<RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />
 				{bankWords.length > 0 && (
 					<>
-						<h3 class="sv-block-title">{P.bankWordsTitle}</h3>
+						<h4 class="sv-block-title">{P.bankWordsTitle}</h4>
 						<p class="sv-muted">{plan.bankIntro}</p>
 						<RowList rows={bankWords} view={view} ui={ui} idPrefix={idPrefix} />
 					</>
@@ -199,13 +177,13 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 			<>
 				{rows.length > 0 && (
 					<>
-						<h3 class="sv-block-title">{P.riskyLiveHeading}</h3>
+						<h4 class="sv-block-title">{P.riskyLiveHeading}</h4>
 						<RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />
 					</>
 				)}
 				{canOff.length > 0 && (
 					<>
-						<h3 class="sv-block-title">{P.riskyOffHeading}</h3>
+						<h4 class="sv-block-title">{P.riskyOffHeading}</h4>
 						<p class="sv-muted">{P.riskyOffIntro}</p>
 						<ul class="sv-list">
 							{canOff.map((row) => (
@@ -217,7 +195,7 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 				{risky !== undefined &&
 					(draw.keep.includes("risky") || connectionMatches(find, DISCONNECT_WORDS)) && (
 						<>
-							<h3 class="sv-block-title">{P.riskyDisconnectHeading}</h3>
+							<h4 class="sv-block-title">{P.riskyDisconnectHeading}</h4>
 							<div class="sv-slot">{risky}</div>
 						</>
 					)}
@@ -225,15 +203,6 @@ function sectionBody(plan: SectionPlan, draw: DrawProps, visible: (row: SettingR
 		);
 	}
 	return <RowList rows={rows} view={view} ui={ui} idPrefix={idPrefix} />;
-}
-
-/** The settings a section draws a form or a question under: its own, and (risky changes) the ones that can be switched off. */
-function shownIn(plan: SectionPlan, view: SettingsPageView, ui: ValuesUi): readonly SettingRowView[] {
-	return [
-		...plan.rows,
-		...plan.bankWords,
-		...(plan.id === "risky" ? allRows(view).filter((r) => canSwitchOff(r, ui)) : []),
-	];
 }
 
 /** A setting the risky section lists to turn off: one that can be, or one whose turn-off form is open. */
@@ -260,8 +229,98 @@ function hasContent(plan: SectionPlan, draw: DrawProps, visible: (row: SettingRo
 	return false;
 }
 
-/** The sections a settings plan puts in the page, and the ones that only hold settings show how many. */
-const COUNTED: ReadonlySet<SectionId> = new Set(["money", "jobs", "people", "words", "household"]);
+/** Where focus goes once the page has drawn what a press changed: a setting's Change button, a section's title (it just opened), a section's button in the list (it just closed). */
+type Pending =
+	| { readonly kind: "row"; readonly key: string }
+	| { readonly kind: "title" }
+	| { readonly kind: "button"; readonly id: SectionId };
+
+/** What the page knows that the editor doesn't (it reads the bank connection itself), and where it starts. */
+export interface SectionHints {
+	/** Sections whose slot has news: a search never hides it (the bank's connection, the question asking "Disconnect?"). */
+	readonly keepSlots?: readonly SectionId[];
+	/** Sections to flag "Needs a look" in the list: a problem that stays until it is fixed (the encryption key, a connection it can't open). */
+	readonly attention?: readonly SectionId[];
+	/** One fact to lead a section's line in the list with (the connection's state in Bank). */
+	readonly facts?: Readonly<Partial<Record<SectionId, string>>>;
+	/** A press elsewhere answered in this section (Disconnect says so in Bank): it opens, whenever `seq` moves. */
+	readonly showSection?: { readonly id: SectionId; readonly seq: number };
+	/** The section a narrow screen starts in, instead of the list (the gallery shows each section this way). */
+	readonly startSection?: SectionId;
+}
+
+/** One section's list entry: a native button with its name, a flag if something in it needs a look, and a sum-up. */
+function SectionButton({
+	entry,
+	current,
+	onChoose,
+}: {
+	entry: ReturnType<typeof sectionEntry>;
+	current: boolean;
+	onChoose: (id: SectionId) => void;
+}) {
+	return (
+		<li>
+			<button
+				type="button"
+				class="sv-section-btn"
+				data-sv-section={entry.id}
+				aria-current={current ? "true" : undefined}
+				onClick={() => {
+					onChoose(entry.id);
+				}}
+			>
+				<span class="sv-section-name">{entry.title}</span>
+				<span class="sv-section-chev" aria-hidden="true">
+					›
+				</span>
+				{entry.flag !== undefined && (
+					<span class="sv-section-flag">
+						<Chip tone="caution" icon="alert">
+							{entry.flag === "missing" ? P.flagMissing : P.flagAttention}
+						</Chip>
+					</span>
+				)}
+				<span class="sv-section-sum">{entry.summary}</span>
+			</button>
+		</li>
+	);
+}
+
+/** An open section: Back (a narrow screen only), its name, what it is for, and its settings. */
+function SectionPane({
+	plan,
+	narrow,
+	saving,
+	onBack,
+	children,
+}: {
+	plan: SectionPlan;
+	narrow: boolean;
+	saving: boolean;
+	onBack: () => void;
+	children: ComponentChildren;
+}) {
+	const titleId = useId();
+	const labelledBy = useLabelledBy(titleId);
+	return (
+		<section class="sv-pane" aria-labelledby={labelledBy}>
+			{narrow && (
+				<div class="sv-back">
+					<Button variant="secondary" onPress={onBack} {...(saving ? { unavailableReason: P.backBusy } : {})}>
+						<span aria-hidden="true">‹ </span>
+						{P.backToSections}
+					</Button>
+				</div>
+			)}
+			<h3 id={titleId} class="sv-pane-title" tabIndex={-1} data-sv-focus="section-title">
+				{plan.title}
+			</h3>
+			<p class="sv-muted">{plan.intro}</p>
+			{children}
+		</section>
+	);
+}
 
 function EditorCard({
 	view,
@@ -269,21 +328,25 @@ function EditorCard({
 	idPrefix,
 	bank,
 	risky,
-	forceOpen,
-	onGoToSection,
-	onGoToRow,
+	hints,
+	root,
 }: {
 	view: SettingsPageView;
 	ui: ValuesUi;
 	idPrefix: string;
 	bank: ComponentChildren;
 	risky: ComponentChildren;
-	forceOpen: readonly SectionId[];
-	onGoToSection: (id: string) => void;
-	onGoToRow: (key: string) => void;
+	hints: SectionHints;
+	root: { readonly current: HTMLElement | null };
 }) {
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
+	const wide = useMatchMedia(WIDE_SCREEN);
+	const [chosen, setChosen] = useState<SectionId | undefined>(hints.startSection);
+	const [, setPressed] = useState(0);
+	const pending = useRef<Pending | undefined>(undefined);
+	const keepSlots = hints.keepSlots ?? [];
+	const attention = hints.attention ?? [];
 	const rows = allRows(view);
 	const missing = rows.filter(isMissing);
 	const finding = ui.find.trim() !== "";
@@ -292,18 +355,90 @@ function EditorCard({
 	// A search never hides a problem (a required setting with no value) or the row a form is open on.
 	const visible = (row: SettingRowView): boolean =>
 		rowMatches(row, ui.find) || isMissing(row) || holdsKey(row);
-	const draw: DrawProps = { view, ui, idPrefix, find: ui.find, bank, risky, onGoToRow, keep: forceOpen };
+	const draw: DrawProps = {
+		view,
+		ui,
+		idPrefix,
+		find: ui.find,
+		bank,
+		risky,
+		onGoToRow: goToRow,
+		keep: keepSlots,
+	};
 	const plans = planSections(view).filter((plan) => hasContent(plan, draw, visible));
 	const shown = rows.filter(visible).length;
-	const sectionDomId = (id: string): string => `${idPrefix}-section-${id}`;
+	const holding = sectionHolding(rows, ui.editing, ui.removing?.key);
+	const open = pickSection({ available: plans.map((p) => p.id), chosen, holding, wide });
+	const openPlan = plans.find((p) => p.id === open);
+	const showList = wide || open === undefined;
+	const entries = plans.map((plan) =>
+		sectionEntry({
+			plan,
+			shown: [...plan.rows, ...plan.bankWords].filter(visible),
+			missing: missing.filter((r) => sectionOf(r) === plan.id),
+			...(hints.facts?.[plan.id] === undefined ? {} : { fact: hints.facts[plan.id] }),
+			attention: attention.includes(plan.id),
+		}),
+	);
+
+	// An answer that belongs to another section (Disconnect is pressed under Risky changes, its words are in Bank) opens that one.
+	const showSeq = hints.showSection?.seq ?? 0;
+	const showId = hints.showSection?.id;
+	useLayoutEffect(() => {
+		if (showSeq > 0 && showId !== undefined) setChosen(showId);
+	}, [showSeq]);
+
+	// Focus goes where the press that just changed the page said, once the page has drawn it.
+	useLayoutEffect(() => {
+		const next = pending.current;
+		if (next === undefined || root.current === null) return;
+		pending.current = undefined;
+		const find = (selector: string): HTMLElement | null =>
+			root.current?.querySelector<HTMLElement>(selector) ?? null;
+		if (next.kind === "row") {
+			const row = find(`[id="${rowDomId(idPrefix, next.key)}"]`);
+			(
+				row?.querySelector<HTMLElement>('[data-sv-focus^="change:"] button') ??
+				row?.querySelector<HTMLElement>("button") ??
+				row
+			)?.focus();
+		} else if (next.kind === "title") {
+			find('[data-sv-focus="section-title"]')?.focus();
+		} else {
+			find(`[data-sv-section="${next.id}"]`)?.focus();
+		}
+	});
+
+	/** Leaving the section a form or a question is open in closes it (Back would hide it). A save on its way can't be left. */
+	function leave(target: SectionId | undefined): boolean {
+		if (holding === undefined || holding === target) return true;
+		if (ui.saving) return false;
+		if (ui.removing !== undefined) ui.onRemoveNo();
+		else ui.onCancel();
+		return true;
+	}
+	function go(next: Pending, section: SectionId | undefined): void {
+		pending.current = next;
+		setChosen(section);
+		setPressed((n) => n + 1);
+	}
+	function choose(id: SectionId): void {
+		if (leave(id)) go(wide ? { kind: "button", id } : { kind: "title" }, id);
+	}
+	function back(): void {
+		if (open !== undefined && leave(undefined)) go({ kind: "button", id: open }, undefined);
+	}
+	function goToRow(key: string): void {
+		const row = rows.find((r) => r.key === key);
+		if (row === undefined) return;
+		const target = sectionOf(row);
+		if (leave(target)) go({ kind: "row", key }, target);
+	}
+
 	return (
 		<section class="card sv-card" aria-labelledby={labelledBy}>
 			<h2 id={titleId}>{W.heading}</h2>
-			<p class="sv-muted">{W.intro}</p>
-			<ListCounts
-				countText={`${view.countText} ${view.todayText}${finding ? ` ${P.showing(shown, rows.length)}` : ""}`}
-				problemText=""
-			/>
+			{showList && <p class="sv-muted">{W.intro}</p>}
 			<div tabIndex={-1} role="status" class="sv-notice-box" data-sv-focus="status">
 				{ui.notice !== undefined && <NoticeBanner notice={ui.notice} />}
 			</div>
@@ -313,7 +448,7 @@ function EditorCard({
 					<Button onPress={ui.onRefresh}>{W.tryAgain}</Button>
 				</Banner>
 			)}
-			{missing.length > 0 && (
+			{showList && missing.length > 0 && (
 				<Banner tone="caution" title={W.missingTitle}>
 					<p>{W.missingBody(view.missing)}</p>
 					<ul class="sv-missing-links">
@@ -323,7 +458,7 @@ function EditorCard({
 									href={`#${rowDomId(idPrefix, row.key)}`}
 									onClick={(event) => {
 										event.preventDefault();
-										onGoToRow(row.key);
+										goToRow(row.key);
 									}}
 								>
 									{P.missingLinkLabel(row.label.toLowerCase())}
@@ -333,47 +468,45 @@ function EditorCard({
 					</ul>
 				</Banner>
 			)}
-			<div class="sv-find" data-sv-focus="find">
-				<TextField
-					label={P.findLabel}
-					value={ui.find}
-					onInput={ui.onFind}
-					inputMode="search"
-					autoComplete="off"
-				/>
-			</div>
-			{plans.length === 0 ? (
-				<NoMatch text={P.noMatchText} clearLabel={P.clearSearch} onClear={ui.onClearFind} />
-			) : (
-				<div class="sv-layout">
-					<SectionIndex
-						heading={P.jumpTo}
-						items={plans.map((plan) => ({ id: sectionDomId(plan.id), label: plan.title }))}
-						onPick={onGoToSection}
-					/>
-					<div class="sv-sections">
-						{plans.map((plan, index) => (
-							<Section
-								key={plan.id}
-								id={sectionDomId(plan.id)}
-								title={plan.title}
-								intro={plan.intro}
-								count={
-									COUNTED.has(plan.id)
-										? plan.rows.filter(visible).length + plan.bankWords.filter(visible).length
-										: undefined
-								}
-								first={index === 0}
-								forced={finding || forceOpen.includes(plan.id)}
-								holdsForm={shownIn(plan, view, ui).some(holdsKey)}
-							>
-								{sectionBody(plan, draw, visible)}
-							</Section>
-						))}
+			<div class="sv-layout">
+				{showList && (
+					<div class="sv-nav">
+						<ListCounts
+							countText={`${view.countText} ${view.todayText}${finding ? ` ${P.showing(shown, rows.length)}` : ""}`}
+							problemText=""
+						/>
+						<div class="sv-find" data-sv-focus="find">
+							<TextField
+								label={P.findLabel}
+								value={ui.find}
+								onInput={ui.onFind}
+								inputMode="search"
+								autoComplete="off"
+							/>
+						</div>
+						{plans.length === 0 ? (
+							<NoMatch text={P.noMatchText} clearLabel={P.clearSearch} onClear={ui.onClearFind} />
+						) : (
+							<ul class="sv-sections" aria-label={P.sectionsLabel}>
+								{entries.map((entry) => (
+									<SectionButton
+										key={entry.id}
+										entry={entry}
+										current={wide && entry.id === open}
+										onChoose={choose}
+									/>
+								))}
+							</ul>
+						)}
 					</div>
-				</div>
-			)}
-			{view.otherText !== "" && <p class="sv-muted">{view.otherText}</p>}
+				)}
+				{openPlan !== undefined && (
+					<SectionPane plan={openPlan} narrow={!wide} saving={ui.saving} onBack={back}>
+						{sectionBody(openPlan, draw, visible)}
+					</SectionPane>
+				)}
+			</div>
+			{showList && view.otherText !== "" && <p class="sv-muted">{view.otherText}</p>}
 		</section>
 	);
 }
@@ -391,8 +524,8 @@ export interface ValuesViewProps {
 	readonly bank?: ComponentChildren;
 	/** Disconnect, drawn with the risky changes. */
 	readonly risky?: ComponentChildren;
-	/** Sections to hold open (a notice landed in one; the gallery). */
-	readonly forceOpen?: readonly SectionId[];
+	/** What the page knows about the sections (the bank connection's state, where to start); the editor alone has none. */
+	readonly hints?: SectionHints;
 }
 
 /** The editor from plain props (so `/gallery` and the tests can show every state). */
@@ -405,7 +538,7 @@ export function ValuesView({
 	onRetry,
 	bank,
 	risky,
-	forceOpen = [],
+	hints = {},
 }: ValuesViewProps) {
 	const root = useRef<HTMLDivElement>(null);
 	const idPrefix = useId();
@@ -420,29 +553,6 @@ export function ValuesView({
 			: (target?.querySelector<HTMLElement>("input, select, button") ?? target)
 		)?.focus();
 	}, [focus.id, focus.seq]);
-	/** Opens the fold that holds `element` (a link may point into a closed one), then runs `then`. */
-	const reveal = (element: HTMLElement | null, then: (el: HTMLElement) => void): void => {
-		if (element === null) return;
-		const fold = element.closest("details");
-		if (fold !== null) fold.open = true;
-		then(element);
-	};
-	const goToSection = (id: string): void => {
-		const section = root.current?.querySelector<HTMLElement>(`[id="${id}"]`) ?? null;
-		reveal(section, (el) => {
-			el.querySelector<HTMLElement>("summary")?.focus();
-		});
-	};
-	const goToRow = (key: string): void => {
-		const row = root.current?.querySelector<HTMLElement>(`[id="${rowDomId(idPrefix, key)}"]`) ?? null;
-		reveal(row, (el) => {
-			(
-				el.querySelector<HTMLElement>('[data-sv-focus^="change:"] button') ??
-				el.querySelector<HTMLElement>("button") ??
-				el
-			).focus();
-		});
-	};
 	return (
 		<div class="sv-body" ref={root}>
 			<LoadStatus state={state} title={W.loadErrorTitle} message={message} onRetry={onRetry} />
@@ -453,9 +563,8 @@ export function ValuesView({
 					idPrefix={idPrefix}
 					bank={bank}
 					risky={risky}
-					forceOpen={forceOpen}
-					onGoToSection={goToSection}
-					onGoToRow={goToRow}
+					hints={hints}
+					root={root}
 				/>
 			)}
 		</div>
@@ -467,12 +576,12 @@ export function ValuesBody({
 	ctrl,
 	bank,
 	risky,
-	forceOpen,
+	hints,
 }: {
 	ctrl: ValuesController;
 	bank?: ComponentChildren;
 	risky?: ComponentChildren;
-	forceOpen?: readonly SectionId[];
+	hints?: SectionHints;
 }) {
 	const state = ctrl.load.value;
 	const preview = ctrl.preview();
@@ -484,7 +593,7 @@ export function ValuesBody({
 			focus={ctrl.focusTarget.value}
 			bank={bank}
 			risky={risky}
-			{...(forceOpen === undefined ? {} : { forceOpen })}
+			{...(hints === undefined ? {} : { hints })}
 			ui={{
 				editing: ctrl.editing.value,
 				form: ctrl.form.value,
@@ -527,23 +636,21 @@ export function ValuesBody({
 	);
 }
 
-/** The Settings editor for the admin: every key the app reads, in sections, with the value in force, what is scheduled, and a form to change one. */
+/** The Settings editor for the admin: every key the app reads, in sections that open, with the value in force, what is scheduled, and a form to change one. */
 export function ValuesEditor({
 	source,
 	bank,
 	risky,
-	forceOpen,
+	hints,
 }: {
 	source: DataSource;
 	bank?: ComponentChildren;
 	risky?: ComponentChildren;
-	forceOpen?: readonly SectionId[];
+	hints?: SectionHints;
 }) {
 	const [ctrl] = useState(() => createValuesController(source));
 	useEffect(() => {
 		void ctrl.start();
 	}, [ctrl]);
-	return (
-		<ValuesBody ctrl={ctrl} bank={bank} risky={risky} {...(forceOpen === undefined ? {} : { forceOpen })} />
-	);
+	return <ValuesBody ctrl={ctrl} bank={bank} risky={risky} {...(hints === undefined ? {} : { hints })} />;
 }
