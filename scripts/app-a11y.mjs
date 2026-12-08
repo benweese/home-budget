@@ -1126,7 +1126,7 @@ interactions.push(
 		path: RECURRING,
 		forced: true,
 		run: onRecurring(press(/^Edit Crypt insurance$/), press(/^End Crypt insurance$/), (p) =>
-			p.getByLabel("Last day", { exact: true }).waitFor(),
+			p.getByLabel("End on this day").waitFor(),
 		),
 	},
 	{
@@ -1135,7 +1135,7 @@ interactions.push(
 		run: onRecurring(
 			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 		),
@@ -1147,7 +1147,7 @@ interactions.push(
 		run: onRecurring(
 			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 			press(/^Edit Crypt insurance$/),
@@ -1161,7 +1161,7 @@ interactions.push(
 		run: onRecurring(
 			press(/^Edit Crypt insurance$/),
 			press(/^End Crypt insurance$/),
-			(p) => p.getByLabel("Last day", { exact: true }).fill("2026-12-31"),
+			(p) => p.getByLabel("End on this day").fill("2026-12-31"),
 			press(/^End it for Crypt insurance$/),
 			(p) => p.getByText("Crypt insurance now ends Dec 31, 2026.").waitFor({ timeout: 5_000 }),
 			press(/^Edit Crypt insurance$/),

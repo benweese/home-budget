@@ -136,7 +136,7 @@ export const RECURRING_WORDS = {
 
 	// End
 	endGroup: (name: string): string => `End ${name}`,
-	endDayLabel: "Last day",
+	endDayLabel: "End on this day",
 	endDayHint: "Nothing after this day falls. Earlier days keep the rule.",
 	endIt: "End it",
 	noEnd: "No end",
