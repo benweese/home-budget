@@ -261,9 +261,8 @@ them. Then do this on a computer or in a phone browser (the GitHub mobile app ca
    works, because the deploy workflow asks for its own permissions. Don't add a tag ruleset that stops the Actions bot creating
    `v*` tags: the deploy run creates the release's tag. A pushed tag starts no deploy (the workflow runs from the button only).
 5. **Try it without changing anything.** Actions, deploy, Run workflow, tick **Dry run**. It builds, writes the configs,
-   lists the database's migrations (which proves the token can read your D1 database) and stops before changing anything on
-   Cloudflare. It does **not** prove the Workers permission: `wrangler deploy --dry-run` makes no call to Cloudflare, so a missing
-   permission shows up on the first real run. Then run it for real.
+   runs `wrangler deploy --dry-run` and lists the migration files, with no token and no call to Cloudflare at all. It does
+   **not** prove the token or its permissions: a missing one shows up on the first real run. Then run it for real.
 
    This repository is public, and so are its run logs. Everything from a secret is hidden there, but the demo's
    `workers.dev` address (which holds your account's subdomain) is not a secret. Read the first run's log; if anything private is

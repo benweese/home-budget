@@ -29,7 +29,7 @@ const requestId = (): string => `added-req-${String((counter += 1)).padStart(4, 
 
 /**
  * Every test lives in its own "era": a clock 20 days after the last one's, so the 16-day window of one test never holds
- * another's entries (the tests share one database, and the list keeps only the newest ten).
+ * another's entries (the tests share one database, and the list keeps only the newest few).
  */
 interface Era {
 	/** The clock for the era (X-Now). */

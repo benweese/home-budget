@@ -10,6 +10,7 @@ import {
 	RECURRING_STALE_WORDS,
 	ALIAS_APPLY_CAP,
 	aliasFormCheck,
+	aliasMergeCheck,
 	cardEndCheck,
 	cardRemoveCheck,
 	cardSaveCheck,
@@ -35,6 +36,10 @@ import {
 	ALIAS_GONE_WORDS,
 	aliasApplyPreviewBodySchema,
 	aliasApplyPreviewResultSchema,
+	aliasMergeBodySchema,
+	aliasMergePreviewBodySchema,
+	aliasMergePreviewResultSchema,
+	aliasMergeResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
@@ -71,6 +76,8 @@ import {
 	simplefinRefusal,
 	simplefinTokenRequestSchema,
 	type AliasApplyPreviewResult,
+	type AliasMergePreviewResult,
+	type AliasMergeResult,
 	type AliasRemoveResult,
 	type AliasSaveResult,
 	type CardEndResult,
@@ -92,7 +99,8 @@ import { Hono } from "hono";
 import { kindFromColumns } from "../../db/map.ts";
 import * as t from "../../db/schema.ts";
 import { API_ROUTES } from "../access.ts";
-import { loadAliasesSnapshot, readApply, recordOfRequest } from "../aliases-data.ts";
+import { loadAliasesSnapshot, readApply, readMergeApply, recordOfRequest } from "../aliases-data.ts";
+import { applyWriteOf, persistAliasMerge } from "../alias-merge-writes.ts";
 import {
 	aliasIdFor,
 	appliedFor,
@@ -956,6 +964,169 @@ export const adminRoutes = new Hono<AppEnv>()
 				capWords: plan.capWords,
 			};
 			return c.json(aliasApplyPreviewResultSchema.parse(preview));
+		},
+	)
+
+	// The question before a merge (MR-175): how many earlier entries the merged rows would change, in words. Admin only, 403 before
+	// the body is read; it writes nothing. The same merge check as the write runs first, so a refusal reads the same.
+	.post(
+		"/aliases/merge-preview",
+		requireAdmin("aliases"),
+		smallBody,
+		validate("json", aliasMergePreviewBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			const snapshot = await loadAliasesSnapshot(db, clock, viewer);
+			if (body.ids.some((id) => !snapshot.aliases.some((a) => a.id === id))) {
+				const gone: AliasMergePreviewResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+				return c.json(gone);
+			}
+			const checked = aliasMergeCheck(snapshot, {
+				ids: body.ids,
+				keepId: body.keepId,
+				merchant: body.merchant,
+				envelopeId: body.envelopeId ?? "",
+				owner: body.owner ?? "",
+				removeCovered: body.removeCovered,
+			});
+			if (!checked.ok) {
+				const refused: AliasMergePreviewResult = {
+					kind: "refused",
+					errors: checked.errors,
+					first: checked.first,
+				};
+				return c.json(refused);
+			}
+			const asOf = clock.now.toISOString();
+			const { plan } = await readMergeApply(db, clock, viewer, snapshot, {
+				plan: checked.plan,
+				shownAt: clock.now.getTime(),
+				cap: ALIAS_APPLY_CAP,
+			});
+			const preview: AliasMergePreviewResult = {
+				kind: "preview",
+				asOf,
+				count: plan.count,
+				total: plan.total,
+				rest: plan.rest,
+				question: plan.question,
+				sample: plan.sample,
+				sampleMore: plan.sampleMore,
+				heldWords: plan.heldWords,
+				capWords: plan.capWords,
+			};
+			return c.json(aliasMergePreviewResultSchema.parse(preview));
+		},
+	)
+
+	// Merge aliases (MR-175): the picked rows take one name, envelope and owner, the rows the kept words already catch are archived,
+	// and (apply) the earlier entries are changed too, in one batch. Admin only (checked before the body is read). Core's check runs
+	// again on the Worker's own rows: a refusal is a 200 answer with core's words and writes nothing; a picked row that isn't
+	// there is `gone`. A repeat of the request id gets the first answer and writes once; the same id with other changes is a 409.
+	.post(
+		"/aliases/merge",
+		requireAdmin("aliases"),
+		smallBody,
+		validate("json", aliasMergeBodySchema),
+		async (c) => {
+			const body = c.req.valid("json");
+			const db = c.get("db");
+			const viewer = c.get("viewer");
+			const clock = c.get("clock");
+			// What was asked, in a fixed field order: a repeat must match it exactly.
+			const request = JSON.stringify([
+				"merge",
+				body.ids,
+				body.keepId,
+				body.merchant,
+				body.envelopeId ?? null,
+				body.owner ?? null,
+				body.removeCovered,
+				...(body.apply === undefined ? [] : [body.apply.asOf, body.apply.count]),
+			]);
+			const withApplied = async (merged: AliasMergeResult): Promise<AliasMergeResult> => {
+				if (merged.kind !== "merged" || body.apply === undefined) return merged;
+				const applied = await appliedFor(db, merged.id, body.requestId);
+				return applied === undefined ? merged : { ...merged, applied };
+			};
+			const first = await replayAlias(db, body.requestId, viewer, request, aliasMergeResultSchema);
+			if (first !== undefined) return c.json(await withApplied(first));
+
+			const snapshot = await loadAliasesSnapshot(db, clock, viewer);
+			if (body.ids.some((id) => !snapshot.aliases.some((a) => a.id === id))) {
+				const gone: AliasMergeResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+				return c.json(gone);
+			}
+			const checked = aliasMergeCheck(snapshot, {
+				ids: body.ids,
+				keepId: body.keepId,
+				merchant: body.merchant,
+				envelopeId: body.envelopeId ?? "",
+				owner: body.owner ?? "",
+				removeCovered: body.removeCovered,
+			});
+			if (!checked.ok) {
+				const refused: AliasMergeResult = { kind: "refused", errors: checked.errors, first: checked.first };
+				return c.json(refused);
+			}
+			const { plan } = checked;
+			const merged: AliasMergeResult = {
+				kind: "merged",
+				id: plan.kept.id,
+				removed: plan.removedIds.length,
+				changed: plan.changed,
+			};
+			let apply: AliasApplyWrite | undefined;
+			if (body.apply !== undefined) {
+				const shownAt = Math.min(Date.parse(body.apply.asOf), clock.now.getTime());
+				if (Number.isNaN(shownAt))
+					throw new ApiError(400, "invalid_request", "That moment isn't a real time.");
+				const reading = await readMergeApply(db, clock, viewer, snapshot, {
+					plan,
+					shownAt,
+					cap: Number.MAX_SAFE_INTEGER,
+				});
+				apply = applyWriteOf(reading, body.apply.count, shownAt);
+			}
+			const rows = snapshot.aliases.filter((a) => plan.request.ids.includes(a.id));
+			const writeRows = rows.map((before) => {
+				const after = plan.survivors.find((s) => s.id === before.id) ?? before;
+				return {
+					id: before.id,
+					before: fieldsOf(before),
+					after: fieldsOf(after),
+					removed: plan.removedIds.includes(before.id),
+				};
+			});
+			const again = async () => {
+				const raced = await replayAlias(db, body.requestId, viewer, request, aliasMergeResultSchema);
+				return raced === undefined ? undefined : c.json(await withApplied(raced));
+			};
+			try {
+				const done = await persistAliasMerge(db, {
+					requestId: body.requestId,
+					request,
+					viewer,
+					clock,
+					answer: merged,
+					keptId: plan.kept.id,
+					rows: writeRows,
+					...(apply === undefined ? {} : { apply }),
+				});
+				if (done) return c.json(await withApplied(merged));
+			} catch (error) {
+				const raced = await again();
+				if (raced === undefined) throw error;
+				return raced;
+			}
+			// Not written: a copy of this very press wrote it first, else a picked row isn't active any more.
+			const raced = await again();
+			if (raced !== undefined) return raced;
+			const gone: AliasMergeResult = { kind: "gone", message: ALIAS_GONE_WORDS };
+			return c.json(gone);
 		},
 	)
 

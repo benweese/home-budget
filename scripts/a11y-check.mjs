@@ -200,7 +200,7 @@ export async function runA11yChecks(/** @type {Site} */ fullSite) {
 				for (const el of document.querySelectorAll("main h1, main h2, main h3, main p, main label")) {
 					const text = (el.textContent ?? "").trim();
 					const r = el.getBoundingClientRect();
-					if (text.length < 12 || r.width === 0) continue;
+					if (text.length < 12 || r.width === 0 || el.matches(".visually-hidden, .sr-only")) continue;
 					if (r.width < rootSize * 5)
 						out.push(`text column too narrow (${Math.round(r.width)}px): "${text.slice(0, 40)}"`);
 				}

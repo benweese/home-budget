@@ -95,7 +95,7 @@ The second `DataSource` implementation (`src/data/api-data-source.ts`) reads and
   core's `UndoResult` (a refusal is an answer with words, not an error). Partner's snapshot gains an optional `added` list
   (`AddedFact`: entry id, who added it, when, when it last changed, confirmed by reconcile, a later audit line) for the
   entries people added through the app, because the ledger's entries carry none of that. Core's `recentlyAdded(snapshot, now)`
-  turns it into the "Recently added" rows (last 14 days, newest first, at most 10) with `canUndo` and the plain-words reason for
+  turns it into the "Recently added" rows (last 14 days, newest first, at most 5; it was 10 before) with `canUndo` and the plain-words reason for
   the viewer; an undone entry is archived, so it drops off by itself. `addEntry` may name the entry it wrote (`entryId`) so the
   "Added" message can offer Undo for it; a source that doesn't say still shows the entry, with its Undo, in the list. The API
   source sends the call; the Worker filling `added` (and `entryId`) from its rows is the one piece of wiring left for the

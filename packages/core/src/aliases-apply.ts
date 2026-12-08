@@ -82,6 +82,12 @@ export interface AliasApplyInput {
 	readonly again?: boolean;
 	/** Most entries to apply at once; default {@link ALIAS_APPLY_CAP}. */
 	readonly cap?: number;
+	/**
+	 * A merge (MR-175): the other rows that now say the same thing as `after` (same name, envelope and owner; ids that are in the
+	 * snapshot's table). An entry any of them fits and one of them wins is `after`'s, so a line the removed rows used to win is
+	 * not counted as "kept by a longer alias" when a row of the same group has it.
+	 */
+	readonly group?: readonly AliasRecord[];
 }
 
 /** One entry the alias would change, with what it would become. */
@@ -253,13 +259,16 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 		const alone = matchLine(text, cents, [row], [], words);
 		return alone.kind === "merchant" && alone.alias !== undefined;
 	};
+	// The rows that count as the alias: itself and, for a merge, the rest of its group (as they are in the table).
+	const groupIds = new Set((input.group ?? []).map((row) => row.id));
+	const members = table.filter((row) => row === draft || groupIds.has(row.id));
 
 	const held = { locked: 0, longer: 0, tie: 0, movement: 0, handSet: 0, envelopeClosed: 0 };
 	const changes: AliasApplyChange[] = [];
 	for (const entry of [...input.entries].sort(newestFirst)) {
 		if (compareDates(entry.date, today) > 0) continue;
 		const text = stripNoteTags(entry.note);
-		if (!fits(draft, text, entry.amountCents)) continue;
+		if (!members.some((member) => fits(member, text, entry.amountCents))) continue;
 		if (entry.movementKind !== undefined) {
 			held.movement += 1;
 			continue;
@@ -273,7 +282,7 @@ export function aliasApplyPlan(input: AliasApplyInput): AliasApplyPlan {
 			held.tie += 1;
 			continue;
 		}
-		if (read.alias !== draft) {
+		if (!members.some((member) => member === read.alias)) {
 			// The words fit this alias (checked above), yet another alias wins the line: a longer one.
 			held.longer += 1;
 			continue;

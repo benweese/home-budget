@@ -425,7 +425,7 @@ export function AccountDetailsBody({ ctrl, person }: { ctrl: AccountController; 
 
 /**
  * The person's own details, wired to a data source: reads them when it appears, and tells `onChanged` after each save so the
- * header and the "Signed in as" card show the new name and picture without a reload.
+ * header and the name-and-role card show the new name and picture without a reload.
  */
 export function AccountDetails({
 	source,

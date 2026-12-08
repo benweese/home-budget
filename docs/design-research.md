@@ -159,7 +159,41 @@ comes out of it goes into [Accessibility](./accessibility), an ADR or a money ru
   Home and End for min and max, Enter to collapse; value is the primary pane's size as a percentage (details from
   third-party copies of the pattern). <https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter>
 
-## 7. Many settings: a list of sections that open
+## 7. Low vision: contrast, zoom and forced colours
+
+Added 2026-12-06 for low-vision support. Tags as above; **[P-snip]** means a primary page seen only as a
+search excerpt (the build box still cannot open w3.org, developer.apple.com or most vendor sites; the two MDN pages
+were read in full).
+
+- **F38 [P]** MDN `prefers-contrast` has four values: `more`, `less`, `custom` and `no-preference`. `custom` matches
+  the palette of a user in `forced-colors: active`. Its example swaps a dashed outline for a solid one under `more`.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast>
+  Takeaway: under `more`, make edges and states stronger, not only text.
+- **F39 [P]** MDN `forced-colors`: `box-shadow` and `text-shadow` become none, non-URL `background-image` becomes
+  none, and colours follow native element semantics (a `div` with `role="button"` does not get `ButtonText`). Authors
+  should make small tweaks, not a separate design.
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors>
+  Takeaway: depth and state need real borders and words, never shadows or fills alone.
+- **F40 [P-snip]** Firefox: `prefers-contrast: more` matches when macOS Increase Contrast is on, or when forced colours
+  have a ratio above 7:1; the spec sets no cut-off, so browsers choose. <https://hacks.mozilla.org/2020/07/adding-prefers-contrast-to-firefox/>
+- **F41 [P-snip]** Apple HIG, Accessibility: use WCAG AA as a guide (4.5:1 for text up to 17pt), offer a higher
+  contrast scheme when Increase Contrast is on, and check both appearances.
+  <https://developer.apple.com/design/human-interface-guidelines/accessibility>
+  Takeaway: AA is the floor in the default palette; Increase Contrast should go clearly beyond it.
+- **F42 [P-snip]** WCAG 1.4.10 Reflow: no two-dimensional scrolling at 320 CSS px wide (1280px at 400% zoom), except
+  for content that needs a two-dimensional layout such as data tables. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
+  Takeaway: do not lean on the table exception for simple lists.
+- **F43 [P-snip]** WCAG 1.4.12 Text Spacing: nothing may be lost when line height is 1.5, paragraph spacing 2x, letter
+  spacing 0.12 and word spacing 0.16 (times the font size). Fixed-height rows and clipped labels are the usual failures.
+  <https://www.w3.org/WAI/WCAG22/Understanding/text-spacing>
+- **F44 [P-snip]** WCAG 1.4.4 Resize Text: text must reach 200% without assistive technology and without loss; beyond
+  that, page zoom does the job. <https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html>
+- **F45 [P-snip]** Carbon status indicators use distinct shapes plus colour, and the icon variant adds a label.
+  <https://www.carbondesignsystem.com/patterns/status-indicator-pattern>
+- **WCAG 1.4.6 (Contrast, Enhanced)** asks for 7:1 for text. It is level AAA, so Budget Bob does not claim it, but the
+  Increase Contrast palette now meets it for text (R34). (Cited from memory of the standard; not fetched.)
+
+## 8. Many settings: a list of sections that open
 
 Why Settings is a short list of sections, each opening to its own compact rows, and not one long page of cards. This
 subsection has its own tags, because the build box could reach only some sites this time: **[V]** the source page was read
@@ -167,54 +201,54 @@ subsection has its own tags, because the build box could reach only some sites t
 before quoting it in an ADR). The nngroup.com, w3.org, design-system.service.gov.uk and learn.microsoft.com hosts could not be
 opened.
 
-- **F38 [V]** Apple HIG, Lists and tables: "iOS Settings uses a hierarchy of lists to help people choose options"; to let
+- **F46 [V]** Apple HIG, Lists and tables: "iOS Settings uses a hierarchy of lists to help people choose options"; to let
   people drill into a row's subviews use a **disclosure indicator** (a chevron at the row's end), and an info button "doesn't
   support navigation". <https://developer.apple.com/design/human-interface-guidelines/lists-and-tables>
-- **F39 [V]** Same page: "If each item consists of a large amount of text, consider alternatives that help you avoid displaying
+- **F47 [V]** Same page: "If each item consists of a large amount of text, consider alternatives that help you avoid displaying
   over-large table rows. For example, you could list item titles only, letting people choose an item to reveal its content in a
   detail view." Also "Keep item text succinct" and, for a table that navigates a hierarchy, keep the selected row highlighted
   "to clarify the path people are taking".
-- **F40 [V]** Android design, Settings pattern: "Group settings in smaller relevant groups"; "For 15 or more settings, group
+- **F48 [V]** Android design, Settings pattern: "Group settings in smaller relevant groups"; "For 15 or more settings, group
   related settings under a subscreen"; subscreens are reached through a settings overview; "the label of the setting that opens
   a group must match the subscreen title"; add search for complex hierarchies; "If a setting requires a longer explanation, add
   a description on a second screen". Settings are "a manageable number of options".
   <https://developer.android.com/design/ui/mobile/guides/patterns/settings>
-- **F41 [V]** Same page, Adaptive layout: use the list-detail layout, "the settings overview provides the primary list, while
+- **F49 [V]** Same page, Adaptive layout: use the list-detail layout, "the settings overview provides the primary list, while
   subsequent subscreens adapt to detail panes", and do not let a single pane stretch to full width.
-- **F42 [V]** Android canonical list-detail layout: expanded widths show list and detail side by side and a selection updates the
+- **F50 [V]** Android canonical list-detail layout: expanded widths show list and detail side by side and a selection updates the
   detail pane; compact widths show "either the list or the detail", the detail replaces the list and Back returns to it; on a
   resize the open item is kept, and a widened list "indicates that the item corresponding to the content in the detail pane is
   selected". <https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts>
-- **F43 [V]** Same Android settings page, Write for settings: labels should not be generic verbs ("Set, Change, Edit ...") or
+- **F51 [V]** Same Android settings page, Write for settings: labels should not be generic verbs ("Set, Change, Edit ...") or
   repeat the section title. (Budget Bob's per-row button says "Change" but is named for the setting, "Change cushion", F28.)
-- **F44 [S]** W3C ARIA Authoring Practices, disclosure: a control (role button, `aria-expanded`, optional `aria-controls`)
+- **F52 [S]** W3C ARIA Authoring Practices, disclosure: a control (role button, `aria-expanded`, optional `aria-controls`)
   shows or hides a section of content; Enter and Space toggle it. A section list that swaps whole views is navigation, not a
   disclosure, so its buttons carry no `aria-expanded`; `aria-current` marks the open one beside the list.
   <https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/>
-- **F45 [S]** WCAG 2.2 SC 1.4.10 Reflow: vertical-scrolling content must work at 320 CSS px wide (a 1280px window at 400%)
+- **F53 [S]** WCAG 2.2 SC 1.4.10 Reflow: vertical-scrolling content must work at 320 CSS px wide (a 1280px window at 400%)
   without two-dimensional scrolling. A short list and one section at a time keep each screen's height small when text is
   enlarged. <https://www.w3.org/WAI/WCAG22/Understanding/reflow>
-- **F46 [S]** GOV.UK Details component: do not hide information most users need; details fit content only some people need,
+- **F54 [S]** GOV.UK Details component: do not hide information most users need; details fit content only some people need,
   and a series of questions belongs on separate pages. NN/g's progressive-disclosure article (search excerpt only) says the
   approach suits applications with many options when secondary items move to a secondary area.
   <https://design-system.service.gov.uk/components/details/> <https://www.nngroup.com/articles/progressive-disclosure/>
 
-- **R34. Settings is a short list of sections; a section opens to its rows (supersedes the "native fold, open on the first one"
-  of R21).** Twenty-three settings are well past the 15 that Android's pattern says to move to subscreens (F40), and Apple
-  lists titles and lets a person open one (F38, F39). Each list line is the section's name, a chevron and one line of what is in
+- **R36. Settings is a short list of sections; a section opens to its rows (supersedes the "native fold, open on the first one"
+  of R21).** Twenty-three settings are well past the 15 that Android's pattern says to move to subscreens (F48), and Apple
+  lists titles and lets a person open one (F46, F47). Each list line is the section's name, a chevron and one line of what is in
   it ("Cushion: $500.00, Escrow: $1,500.00 and 4 more"), and the button's own words are its accessible name. Keep the risky
-  section last (R23) and Find a setting on the list (F40).
-- **R35. One rendering at a time, by width.** Below 56rem the list and one open section are separate views (the section is a
+  section last (R23) and Find a setting on the list (F48).
+- **R37. One rendering at a time, by width.** Below 56rem the list and one open section are separate views (the section is a
   page with a Back button that returns to the list with focus on its button); from 56rem the list is a column and the open section
-  sits beside it, the first open, the open one marked by an outline and `aria-current` (F41, F42, F38). Never both renderings in
+  sits beside it, the first open, the open one marked by an outline and `aria-current` (F49, F50, F46). Never both renderings in
   the page.
-- **R36. A section is not a disclosure.** Use native buttons with no `aria-expanded` for a list that swaps views, and keep the
-  native `<details>` fold for the one place that is a true disclosure, a row's "What it does, and history" (F44, F46: that
+- **R38. A section is not a disclosure.** Use native buttons with no `aria-expanded` for a list that swaps views, and keep the
+  native `<details>` fold for the one place that is a true disclosure, a row's "What it does, and history" (F52, F54: that
   content is for people who want it).
-- **R37. Rows are short: name, value, one Change button.** The paragraph moves into the row's fold (F39) so a row stays one
+- **R39. Rows are short: name, value, one Change button.** The paragraph moves into the row's fold (F47) so a row stays one
   line plus a button; a waiting change, its Edit and Remove, and the form stay in the row, so nothing that was on the page is
-  lost. Keep "Change" named for its setting (F43, F28).
-- **R38. Check it at 320px and at 200% and 300% text** (F45): the list, one section and a section with a form open must not
+  lost. Keep "Change" named for its setting (F51, F28).
+- **R40. Check it at 320px and at 200% and 300% text** (F53): the list, one section and a section with a form open must not
   scroll sideways; the first screen holds the heading, Find and the first sections (R33).
 
 ## What we already do right
@@ -379,6 +413,16 @@ opened.
 - **R32.** 44px targets stay the rule (stricter than 24px in F35); inline links in a sentence are the only exception.
 - **R33.** The side panel, summary list and selection mode each get component tests for every state, and a pass
   through `npm run app:a11y` at phone and desktop widths and at the largest text.
+
+### Low vision: contrast and zoom
+
+- **R34. Increase Contrast goes to 7:1, not just 4.5:1.** Under `prefers-contrast: more` the muted text is already full
+  text colour and the borders are stronger; the links, focus ring, red and green are now paler too, so every text colour
+  is 7:1 or better on the page, the card and the inner tile, and dark button text on the periwinkle fill is 9:1. Same
+  hues; the minus sign still carries money out. The palette arithmetic is in `packages/ui-tokens/test/contrast.test.ts`; an axe pass at 402px with `prefers-contrast: more` (one-off, not in CI) found only these colours under 7:1. (F38, F40, F41, F11, F10)
+- **R35. Test at 320px, 200% and 300% zoom, and with the text-spacing values**, on every page; no page may scroll
+  sideways. A one-off Playwright pass over every page at 402, 320, 201 (200%) and 134 (300%) CSS px (not in CI) found no sideways scrolling.
+  (F42, F43, F44)
 
 ## Suggested order
 

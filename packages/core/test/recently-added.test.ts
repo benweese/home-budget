@@ -195,7 +195,7 @@ describe("recentlyAdded: the edges", () => {
 		expect(rows.map((r) => r.entryId)).toEqual(["a"]);
 	});
 
-	it("holds at most 10 rows, the newest ten", () => {
+	it("holds at most 5 rows, the newest five", () => {
 		const ids = Array.from({ length: 12 }, (_, i) => `e${String(i).padStart(2, "0")}`);
 		const added = ids.map((id, i) =>
 			fact(id, {
@@ -210,8 +210,8 @@ describe("recentlyAdded: the edges", () => {
 			),
 			now,
 		).rows;
-		expect(RECENT_ADDS_LIMIT).toBe(10);
-		expect(rows.map((r) => r.entryId)).toEqual(ids.slice(2).reverse());
+		expect(RECENT_ADDS_LIMIT).toBe(5);
+		expect(rows.map((r) => r.entryId)).toEqual(ids.slice(7).reverse());
 	});
 
 	it("two added in the same moment keep a steady order by id", () => {

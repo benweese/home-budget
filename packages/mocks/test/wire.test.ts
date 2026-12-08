@@ -11,6 +11,10 @@ import {
 	addChargeResultSchema,
 	aliasApplyPreviewBodySchema,
 	aliasApplyPreviewResultSchema,
+	aliasMergeBodySchema,
+	aliasMergePreviewBodySchema,
+	aliasMergePreviewResultSchema,
+	aliasMergeResultSchema,
 	aliasRemoveBodySchema,
 	aliasRemoveResultSchema,
 	aliasSaveBodySchema,
@@ -479,6 +483,71 @@ describe("the Aliases page on the wire", () => {
 		).toBe(true);
 		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
 		expect(aliasApplyPreviewResultSchema.safeParse({ kind: "other" }).success).toBe(false);
+	});
+
+	it("takes a merge, with or without the apply, and reads its answers (MR-175)", () => {
+		const body = { requestId: "r1", ids: ["a", "b"], keepId: "a", merchant: "Funko", removeCovered: true };
+		expect(aliasMergeBodySchema.safeParse(body).success).toBe(true);
+		expect(aliasMergeBodySchema.safeParse({ ...body, envelopeId: "hobbies", owner: "gomez" }).success).toBe(
+			true,
+		);
+		const apply = { asOf: "2026-12-03T15:00:00.000Z", count: 3 };
+		expect(aliasMergeBodySchema.safeParse({ ...body, apply }).success).toBe(true);
+		expect(aliasMergeBodySchema.safeParse({ ...body, apply: { ...apply, count: 201 } }).success).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, apply: { ...apply, count: 0 } }).success).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, requestId: "" }).success).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, removeCovered: "yes" }).success).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, ids: [""] }).success).toBe(false);
+		// Core says "Pick at least 2" in words, so the body may carry fewer; it may not be huge.
+		expect(aliasMergeBodySchema.safeParse({ ...body, ids: [] }).success).toBe(true);
+		expect(
+			aliasMergeBodySchema.safeParse({ ...body, ids: Array.from({ length: 201 }, () => "a") }).success,
+		).toBe(false);
+		expect(aliasMergeBodySchema.safeParse({ ...body, merchant: "x".repeat(161) }).success).toBe(false);
+		// The preview takes the request without the press's id.
+		const { requestId, ...request } = body;
+		expect(requestId).toBe(body.requestId);
+		expect(aliasMergePreviewBodySchema.safeParse(request).success).toBe(true);
+		expect(aliasMergePreviewBodySchema.safeParse({ ...request, again: true }).success).toBe(true);
+		expect(aliasMergePreviewBodySchema.safeParse(body).success).toBe(false);
+		const applied = { applied: 2, skipped: 0, rest: 0, words: "Applied to 2 entries." };
+		expect(
+			aliasMergeResultSchema.safeParse({ kind: "merged", id: "a", removed: 1, changed: 2 }).success,
+		).toBe(true);
+		expect(
+			aliasMergeResultSchema.safeParse({ kind: "merged", id: "a", removed: 1, changed: 2, applied }).success,
+		).toBe(true);
+		expect(
+			aliasMergeResultSchema.safeParse({ kind: "merged", id: "a", removed: -1, changed: 2 }).success,
+		).toBe(false);
+		expect(
+			aliasMergeResultSchema.safeParse({ kind: "refused", errors: { ids: "No." }, first: "ids" }).success,
+		).toBe(true);
+		expect(
+			aliasMergeResultSchema.safeParse({ kind: "refused", errors: { match: "No." }, first: "ids" }).success,
+		).toBe(false);
+		expect(aliasMergeResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(aliasMergePreviewResultSchema.safeParse({ kind: "gone", message: "Gone." }).success).toBe(true);
+		expect(
+			aliasMergePreviewResultSchema.safeParse({ kind: "refused", errors: { keep: "No." }, first: "keep" })
+				.success,
+		).toBe(true);
+		expect(aliasMergePreviewResultSchema.safeParse({ kind: "other" }).success).toBe(false);
+		expect(
+			aliasMergePreviewResultSchema.safeParse({
+				kind: "preview",
+				asOf: "2026-12-03T15:00:00.000Z",
+				count: 1,
+				total: 1,
+				rest: 0,
+				question: "Also apply to 1 earlier entry?",
+				sample: [],
+				sampleMore: "",
+				heldWords: [],
+				capWords: "",
+			}).success,
+		).toBe(true);
 	});
 
 	it("takes a remove with only the press's id", () => {

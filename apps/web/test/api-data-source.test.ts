@@ -455,6 +455,173 @@ describe("the Lynx Ledger", () => {
 	});
 });
 
+describe("Find and fix", () => {
+	const row = {
+		id: "led-1",
+		date: "2026-03-04",
+		dayText: "Wed, Mar 4, 2026",
+		name: "Cake #bfund",
+		amountCents: -4_218,
+		stateText: "Posted, locked",
+		envelopeId: "",
+		envelopeLabel: "No envelope",
+		updatedAt: "v1",
+		fix: { ok: true, envelopeIds: ["", "gifts"] },
+	};
+	const found = {
+		rows: [row],
+		total: 1,
+		offset: 0,
+		limit: 50,
+		envelopes: [{ value: "gifts", label: "Gifts" }],
+	};
+	const done = {
+		ok: true,
+		batchId: "press-bulk-0001",
+		envelopeLabel: "Gifts",
+		fixed: 1,
+		same: 0,
+		stale: 0,
+		gone: 0,
+		refused: 0,
+		summary: "1 fixed.",
+		skipped: [],
+	};
+
+	it("a search sends only what is set, as the query string, and reads the page", async () => {
+		const server = fakeServer(() => json(found), "admin");
+		const api = await server.open();
+		const page = await api.searchLedger({
+			q: "cake",
+			tag: "#bfund",
+			from: day("2026-01-01"),
+			envelope: "none",
+			direction: "out",
+			offset: 50,
+			limit: 50,
+		});
+		expect(page.rows.at(0)?.name).toBe("Cake #bfund");
+		const call = server.calls.at(-1);
+		expect(call?.method).toBe("GET");
+		expect(call?.path).toBe("/api/ledger/search");
+		await api.searchLedger({ q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 50 });
+		expect(server.calls.length).toBe(2);
+	});
+
+	it("the query string carries the fields and leaves the empty ones out", async () => {
+		let seen = "";
+		const send: typeof fetch = (input) => {
+			const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+			if (url.pathname === "/api/me")
+				return Promise.resolve(json({ person: { id: "gomez", name: "Gomez" }, role: "admin" }));
+			if (url.pathname === "/api/people")
+				return Promise.resolve(json({ people: [{ id: "gomez", name: "Gomez", avatar: null }] }));
+			seen = url.search;
+			return Promise.resolve(json(found));
+		};
+		const api = await createApiDataSource({ base: "http://localhost", fetch: send });
+		await api.searchLedger({ q: "cake", tag: "", envelope: "none", direction: "out", offset: 0, limit: 50 });
+		expect(new URLSearchParams(seen).get("q")).toBe("cake");
+		expect(new URLSearchParams(seen).get("envelope")).toBe("none");
+		expect(new URLSearchParams(seen).get("direction")).toBe("out");
+		expect(new URLSearchParams(seen).has("tag")).toBe(false);
+		expect(new URLSearchParams(seen).has("from")).toBe(false);
+	});
+
+	it("Fix them posts the envelope, the lines with their versions and the press's request id", async () => {
+		const server = fakeServer(() => json(done), "admin");
+		const answer = await (
+			await server.open()
+		).bulkFixEnvelopes({
+			requestId: "press-bulk-0001",
+			envelopeId: "gifts",
+			lines: [{ id: "led-1", updatedAt: "v1" }],
+		});
+		expect(answer).toEqual(done);
+		expect(server.calls.at(-1)).toEqual({
+			method: "POST",
+			path: "/api/ledger/bulk-fix",
+			body: { requestId: "press-bulk-0001", envelopeId: "gifts", lines: [{ id: "led-1", updatedAt: "v1" }] },
+		});
+	});
+
+	it("a refusal in the answer is an answer, and Undo posts the batch", async () => {
+		const refused = await (
+			await fakeServer(
+				() => json({ ok: false, message: "That envelope isn't available. Search again." }),
+				"admin",
+			).open()
+		).bulkFixEnvelopes({
+			requestId: "press-bulk-0002",
+			envelopeId: "x",
+			lines: [{ id: "led-1", updatedAt: "v1" }],
+		});
+		expect(refused).toEqual({ ok: false, message: "That envelope isn't available. Search again." });
+		const server = fakeServer(
+			() => json({ kind: "undone", undone: 1, refused: 0, message: "Undone. 1 line is back as it was." }),
+			"admin",
+		);
+		const undone = await (
+			await server.open()
+		).undoBulkFix({ requestId: "press-undo-0001", batchId: "press-bulk-0001" });
+		expect(undone).toEqual({
+			kind: "undone",
+			undone: 1,
+			refused: 0,
+			message: "Undone. 1 line is back as it was.",
+		});
+		expect(server.calls.at(-1)).toEqual({
+			method: "POST",
+			path: "/api/ledger/bulk-fix/undo",
+			body: { requestId: "press-undo-0001", batchId: "press-bulk-0001" },
+		});
+	});
+
+	it("a Member's 403, a reused request id, an odd answer and no connection are DataSourceErrors in words", async () => {
+		const query = { q: "", tag: "", envelope: "", direction: "any", offset: 0, limit: 50 } as const;
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only the admin can use Find and fix." } }, 403),
+		).open();
+		await expect(forbidden.searchLedger(query)).rejects.toMatchObject({ status: 403 });
+		const used = await fakeServer(
+			() =>
+				json(
+					{ error: { code: "conflict", message: "That request id was already used. Make a new request." } },
+					409,
+				),
+			"admin",
+		).open();
+		await expect(
+			used.bulkFixEnvelopes({
+				requestId: "press-bulk-0003",
+				envelopeId: "",
+				lines: [{ id: "a", updatedAt: "v1" }],
+			}),
+		).rejects.toMatchObject({ status: 409, code: "conflict" });
+		const odd = await fakeServer(() => json({ rows: "no" }), "admin").open();
+		await expect(odd.searchLedger(query)).rejects.toMatchObject({
+			message: "The server's answer wasn't what this page expects. Reload the page and try again.",
+		});
+		const down = await fakeServer(() => {
+			throw new TypeError("Failed to fetch");
+		}, "admin").open();
+		for (const attempt of [
+			() => down.searchLedger(query),
+			() =>
+				down.bulkFixEnvelopes({
+					requestId: "press-bulk-0004",
+					envelopeId: "",
+					lines: [{ id: "a", updatedAt: "v1" }],
+				}),
+			() => down.undoBulkFix({ requestId: "press-undo-0002", batchId: "b" }),
+		]) {
+			const error: unknown = await attempt().catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(DataSourceError);
+			expect(error).toMatchObject({ message: "Can't reach the server right now." });
+		}
+	});
+});
+
 describe("Move between envelopes", () => {
 	it("sends the move with the press's request id (or a fresh one), and reads the answer", async () => {
 		const move = moved;
@@ -868,6 +1035,89 @@ describe("the Aliases page", () => {
 			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
 		).open();
 		await expect(forbidden.previewAliasApply(form)).rejects.toMatchObject({ status: 403 });
+	});
+
+	it("a merge posts the picked rows, the kept row and the one name, envelope and owner to /api/aliases/merge (and the question to merge-preview)", async () => {
+		const merged = {
+			kind: "merged",
+			id: "alias-1",
+			removed: 2,
+			changed: 1,
+			applied: { applied: 3, skipped: 0, rest: 0, words: "Applied to 3 entries." },
+		};
+		const server = admin(() => json(merged));
+		const source = await server.open();
+		const merge = {
+			ids: ["alias-1", "alias-2", "alias-3"],
+			keepId: "alias-1",
+			merchant: "Cobweb Subscription Box",
+			envelopeId: "shopping",
+			owner: "gomez",
+			removeCovered: true,
+		};
+		expect(
+			await source.mergeAliases({
+				...merge,
+				requestId: "press-alias-0006",
+				apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+			}),
+		).toEqual(merged);
+		const preview = {
+			kind: "preview",
+			asOf: "2026-12-03T15:00:00.000Z",
+			count: 3,
+			total: 3,
+			rest: 0,
+			question: "Also apply to 3 earlier entries?",
+			sample: [],
+			sampleMore: "",
+			heldWords: [],
+			capWords: "",
+		};
+		const asked = admin(() => json(preview));
+		expect(await (await asked.open()).previewAliasMerge({ ...merge, again: true })).toEqual(preview);
+		expect(server.calls).toEqual([
+			{
+				method: "POST",
+				path: "/api/aliases/merge",
+				body: {
+					requestId: "press-alias-0006",
+					...merge,
+					apply: { asOf: "2026-12-03T15:00:00.000Z", count: 3 },
+				},
+			},
+		]);
+		expect(asked.calls).toEqual([
+			{ method: "POST", path: "/api/aliases/merge-preview", body: { ...merge, again: true } },
+		]);
+	});
+
+	it("a merge's refusal and gone answers are read as answers; an odd answer or a 403 is an error", async () => {
+		const merge = { ids: ["alias-1", "alias-2"], keepId: "alias-1", merchant: "Cobweb", removeCovered: true };
+		const refused = { kind: "refused", errors: { merchant: "Enter the name." }, first: "merchant" };
+		const gone = { kind: "gone", message: "That alias is already gone. The list has been read again." };
+		for (const answer of [refused, gone]) {
+			const source = await admin(() => json(answer)).open();
+			expect(await source.mergeAliases({ ...merge, requestId: "press-alias-0007" })).toEqual(answer);
+			expect(await source.previewAliasMerge(merge)).toEqual(answer);
+		}
+		const odd = await admin(() => json({ kind: "maybe" })).open();
+		await expect(odd.mergeAliases({ ...merge, requestId: "press-alias-0008" })).rejects.toThrow(
+			"wasn't what this page expects",
+		);
+		const forbidden = await fakeServer(() =>
+			json({ error: { code: "forbidden", message: "Only an Admin can use the Aliases page." } }, 403),
+		).open();
+		await expect(forbidden.mergeAliases({ ...merge, requestId: "press-alias-0009" })).rejects.toMatchObject({
+			status: 403,
+		});
+		await expect(forbidden.previewAliasMerge(merge)).rejects.toMatchObject({ status: 403 });
+		const down = await admin(() => {
+			throw new TypeError("Failed to fetch");
+		}).open();
+		await expect(down.mergeAliases({ ...merge, requestId: "press-alias-0010" })).rejects.toMatchObject({
+			message: "Can't reach the server right now.",
+		});
 	});
 
 	it("a refusal and a gone row are answers with the server's words, not errors", async () => {

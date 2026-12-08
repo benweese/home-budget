@@ -123,7 +123,6 @@ function Ready({
 				<CheckForm ctrl={ctrl} home={home} />
 				{checked !== undefined && <Result ctrl={ctrl} checked={checked} />}
 				<Notice ctrl={ctrl} recent={recent} />
-				<RecentlyAdded ctrl={ctrl} recent={recent} />
 			</div>
 			<div class="spend-side">
 				<MoveMoney
@@ -133,6 +132,8 @@ function Ready({
 				/>
 				<NeedsNote ctrl={ctrl} home={home} />
 			</div>
+			{/* Last on a phone (and in the focus order); on a wide screen it spans both columns, on a row under them. */}
+			<RecentlyAdded ctrl={ctrl} recent={recent} />
 		</>
 	);
 }

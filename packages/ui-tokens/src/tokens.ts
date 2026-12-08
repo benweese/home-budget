@@ -63,12 +63,20 @@ export const AVATAR_TONES = [
 
 export type ColorName = keyof typeof color;
 
-/** Overrides under `prefers-contrast: more` (iOS Increase Contrast): muted text goes full white, borders strong. */
+/**
+ * Overrides under `prefers-contrast: more` (iOS Increase Contrast): muted text goes full white, borders strong, and the
+ * link, focus and status colours are lightened so each is 7:1 or better (WCAG 1.4.6, the enhanced level) on the page, the
+ * card and the inner tile, not only the 4.5:1 of the default palette. Same hues, paler: red is still red, green still green.
+ */
 export const colorMoreContrast = {
 	...color,
 	textMuted: color.text,
 	border: color.borderStrong,
 	divider: color.border,
+	brand: "#a9b6f7",
+	focus: "#a9b6f7",
+	good: "#8bc599",
+	bad: "#eaa79f",
 } as const satisfies Record<ColorName, string>;
 
 /** Spacing scale on a 4px (0.25rem) base, in rem so it grows with the reader's text size. */

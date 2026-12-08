@@ -33,6 +33,7 @@ import type { Db } from "../db/index.ts";
 import { ENTRY_SOURCES, ENTRY_STATUSES, MOVEMENT_KINDS } from "../db/enums.ts";
 import * as t from "../db/schema.ts";
 import type { Clock, Viewer } from "./env.ts";
+import type { Household } from "./load.ts";
 import { ApiError } from "./errors.ts";
 
 export type EntryRow = typeof t.entries.$inferSelect;
@@ -59,7 +60,17 @@ const undoKey = (undoId: string): string => `undo:${undoId}`;
 
 /** What the three kinds of change are called in a stored request, so an id can't be reused for another kind. */
 export type LedgerRequestKind =
-	"add" | "edit" | "private" | "remove" | "undo-add" | "undo" | "reorder" | "unlock" | "relock";
+	| "add"
+	| "edit"
+	| "private"
+	| "remove"
+	| "undo-add"
+	| "undo"
+	| "reorder"
+	| "unlock"
+	| "relock"
+	| "bulk-fix"
+	| "bulk-undo";
 
 const USED = "That request id was already used. Make a new request.";
 const USED_OTHER = "That request id was already used for another change. Make a new request.";
@@ -147,6 +158,60 @@ export async function auditCountOf(db: Db, entryId: string): Promise<number> {
 		.where(and(eq(t.auditLog.tableName, "entries"), eq(t.auditLog.recordId, entryId)))
 		.get();
 	return row?.n ?? 0;
+}
+
+/** An envelope as the audit line names it: its tag, or "none", "split" or "private" (a private envelope's tag is not the log's to keep). */
+export function envelopeAuditName(
+	household: Household,
+	parts: readonly { readonly envelopeId: string }[],
+): string {
+	if (parts.length === 0) return "none";
+	if (parts.length > 1) return "split";
+	const envelope = household.envelopes.find((e) => e.id === parts.at(0)?.envelopeId);
+	return envelope === undefined ? "unknown" : envelope.private ? "private" : envelope.tag;
+}
+
+/**
+ * Stores the answer of a whole batch (a bulk fix or its undo) under its request id, so a retry gets the same words. `answer` may
+ * carry more than the page is told (the undo ids of a bulk fix): the replay parses it with the page's own schema, which drops them.
+ */
+export async function saveBatchRequest(
+	db: Db,
+	args: {
+		readonly requestId: string;
+		readonly kind: "bulk-fix" | "bulk-undo";
+		readonly viewer: Viewer;
+		readonly clock: Clock;
+		readonly answer: unknown;
+	},
+): Promise<void> {
+	const { requestId, kind, viewer, clock, answer } = args;
+	await runBatch(db, [
+		purge(db, clock),
+		requestRow(db, { requestId, kind, viewer, entryId: "batch", answer, at: stamp(clock) }, sql`1`),
+	]);
+}
+
+/** The stored answer of a batch the viewer made and that is still kept, whole (with what the page isn't told); none otherwise. */
+export async function readBatchRequest(
+	db: Db,
+	requestId: string,
+	kind: "bulk-fix",
+	viewer: Viewer,
+	clock: Clock,
+): Promise<unknown> {
+	const row = await db
+		.select({
+			actorId: t.ledgerWork.actorId,
+			payload: t.ledgerWork.payload,
+			createdAt: t.ledgerWork.createdAt,
+		})
+		.from(t.ledgerWork)
+		.where(eq(t.ledgerWork.key, requestKey(requestId)))
+		.get();
+	if (row === undefined || row.actorId !== viewer.id || !isKept(row.createdAt, clock)) return undefined;
+	const read = storedRequest.safeParse(safeJson(row.payload));
+	return read.success && read.data.kind === kind ? read.data.answer : undefined;
 }
 
 /** The entry's row and parts, as they are now (archived or not), or undefined when there is none. */

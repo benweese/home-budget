@@ -2044,6 +2044,102 @@ const ledgerEdits = () => [
 		),
 	},
 ];
+// Find and fix on the Lynx Ledger (admin only, MR-180): the panel, a search, a mistake, lines picked, an envelope chosen, the
+// question, the result and Undo. The Venmo on Sun Nov 29 is a locked line with no envelope, so it can be fixed.
+const FIND = "ledger?as=admin";
+const openFind = (page) => page.getByRole("button", { name: "Find and fix", exact: true }).click();
+const findDay = (day) => async (page) => {
+	await page.getByLabel("From day").fill(day);
+	await page.getByLabel("To day").fill(day);
+	await page.getByRole("button", { name: "Search", exact: true }).click();
+	await page.getByRole("heading", { level: 3, name: /lines? found/ }).waitFor({ timeout: 5_000 });
+};
+const findPick = async (page) => {
+	await page.getByRole("checkbox", { name: /^Select all/ }).check();
+	await page.getByText(/^\d+ lines? picked$/).waitFor({ timeout: 5_000 });
+};
+const findChoose = (label) => async (page) => {
+	await page.getByLabel("Envelope for the lines picked").selectOption({ label });
+	await page.getByRole("button", { name: "Review the change" }).click();
+	await page.getByRole("group", { name: /^Put \d+ lines? in / }).waitFor({ timeout: 5_000 });
+};
+interactions.push(
+	{
+		name: "ledger: Find and fix open, the newest lines",
+		path: FIND,
+		forced: true,
+		run: onLedger(openFind, (p) =>
+			p.getByRole("heading", { level: 3, name: /lines found/ }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Find and fix, no lines match",
+		path: FIND,
+		run: onLedger(
+			openFind,
+			(p) => p.getByLabel("Words in the note or the merchant").fill("zzzz-nothing"),
+			(p) => p.getByRole("button", { name: "Search", exact: true }).click(),
+			(p) => p.getByRole("heading", { level: 3, name: "No lines found" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Find and fix, a mistake in the days",
+		path: FIND,
+		forced: true,
+		run: onLedger(
+			openFind,
+			(p) => p.getByLabel("From day").fill("2026-12-01"),
+			(p) => p.getByLabel("To day").fill("2026-11-01"),
+			(p) => p.getByRole("button", { name: "Search", exact: true }).click(),
+			(p) =>
+				p
+					.getByText(/The last day can't be before the first/)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Find and fix, lines found for one day and picked",
+		path: FIND,
+		forced: true,
+		run: onLedger(openFind, findDay("2026-11-29"), findPick),
+	},
+	{
+		name: "ledger: Find and fix, the question before fixing",
+		path: FIND,
+		forced: true,
+		run: onLedger(openFind, findDay("2026-11-29"), findPick, findChoose("Groceries")),
+	},
+	{
+		name: "ledger: Find and fix, fixed with Undo this batch",
+		path: FIND,
+		run: onLedger(
+			openFind,
+			findDay("2026-11-29"),
+			findPick,
+			findChoose("Groceries"),
+			press("Yes, fix them"),
+			(p) => p.getByRole("button", { name: "Undo this batch" }).waitFor({ timeout: 5_000 }),
+		),
+	},
+	{
+		name: "ledger: Find and fix, undone",
+		path: FIND,
+		run: onLedger(
+			openFind,
+			findDay("2026-11-29"),
+			findPick,
+			findChoose("Groceries"),
+			press("Yes, fix them"),
+			press("Undo this batch"),
+			(p) =>
+				p
+					.getByText(/^Undone\./)
+					.first()
+					.waitFor({ timeout: 5_000 }),
+		),
+	},
+);
 interactions.push(
 	{ name: "ledger: Add a transaction open", path: LEDGER, forced: true, run: onLedger(openAdd) },
 	{

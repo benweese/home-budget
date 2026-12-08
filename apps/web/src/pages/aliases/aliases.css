@@ -253,3 +253,82 @@
 	font-weight: 700;
 	overflow-wrap: anywhere;
 }
+
+/* Merge several aliases into one: the button, the bar of picks, the box on each row, the plan. */
+.ali-merge-start {
+	display: flex;
+	flex-wrap: wrap;
+}
+.ali-merge-bar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	justify-items: start;
+	/* A rule above, like the questions: words keep their width at the largest text. */
+	border-top: 4px solid var(--hb-color-tight);
+	padding-top: var(--hb-space-2);
+}
+.ali-merge-bar:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ali-merge-bar > * {
+	margin: 0;
+	min-width: 0;
+	max-width: 100%;
+}
+.ali-picked-count {
+	font-weight: 700;
+}
+/* The pick box is the check kit's own: a 44px target (the input stretches over its label). */
+.ali-pick {
+	display: block;
+	min-width: var(--hb-target-min);
+}
+.ali-pick .hb-field {
+	margin: 0;
+}
+.ali-merge-picked {
+	min-width: 0;
+}
+.ali-merge-picked:empty {
+	display: none;
+}
+.ali-merge-picked:focus {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
+.ali-merge-plan-box {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--hb-space-2);
+	align-content: start;
+}
+.ali-merge-plan-box > * {
+	margin: 0;
+	min-width: 0;
+}
+.ali-merge-plan {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--hb-space-2);
+}
+.ali-merge-row {
+	display: grid;
+	gap: var(--hb-space-1);
+	padding-block-end: var(--hb-space-2);
+	border-bottom: 1px solid var(--hb-color-divider);
+}
+.ali-merge-row > * {
+	margin: 0;
+}
+.ali-merge-match {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--hb-space-1) var(--hb-space-2);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
