@@ -46,6 +46,15 @@ export interface ActionsCardProps {
 	onJump: () => void;
 	onToggleAdd: () => void;
 	addRef?: Ref<HTMLButtonElement> | undefined;
+	/** The admin's "Find and fix" button (MR-180): given only where the panel can open. */
+	find?: FindButton | undefined;
+}
+
+export interface FindButton {
+	readonly open: boolean;
+	readonly id: string;
+	readonly onToggle: () => void;
+	readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
 /**
@@ -53,7 +62,7 @@ export interface ActionsCardProps {
  * in words, "Add a transaction" and the payday line. With no day under the cushion the button is hidden and a line with a
  * check says so.
  */
-export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef }: ActionsCardProps) {
+export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef, find }: ActionsCardProps) {
 	const { danger } = view;
 	return (
 		<div class="card ledger-actions">
@@ -77,6 +86,18 @@ export function ActionsCard({ view, addOpen, addId, onJump, onToggleAdd, addRef 
 				>
 					<Icon name="plus" /> Add a transaction
 				</button>
+				{find !== undefined && (
+					<button
+						type="button"
+						class="hb-button hb-button--secondary"
+						aria-expanded={find.open}
+						aria-controls={find.id}
+						{...(find.buttonRef === undefined ? {} : { ref: find.buttonRef })}
+						onClick={find.onToggle}
+					>
+						Find and fix
+					</button>
+				)}
 			</div>
 			{danger.hidden ? (
 				<p class="ledger-line ledger-tone--ok">

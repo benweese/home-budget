@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.6.1](https://github.com/benweese/home-budget/compare/v0.6.0...v0.6.1) (2026-12-07)
+
+
+### Bug fixes
+
+* **web:** put Recently added last on Can I spend and keep the last five ([#199](https://github.com/benweese/home-budget/issues/199)) ([7ab5651](https://github.com/benweese/home-budget/commit/7ab5651f12e5b40d1552c50979cd35b26615d75e))
+
+## [0.6.0](https://github.com/benweese/home-budget/compare/v0.5.0...v0.6.0) (2026-12-07)
+
+
+### Features
+
+* allow one recurring name on different days; add Subscription and Other kinds ([#172](https://github.com/benweese/home-budget/issues/172)) ([0feeec8](https://github.com/benweese/home-budget/commit/0feeec838359b305f46ad10aa73913fe851b9b12))
+* **ci:** make the deploy run merge the release PR and release ([#185](https://github.com/benweese/home-budget/issues/185)) ([2bef69e](https://github.com/benweese/home-budget/commit/2bef69ee7fe6f592c43b70704bd141c640a55934))
+* click into an envelope to see this week's charges ([#165](https://github.com/benweese/home-budget/issues/165)) ([92513d4](https://github.com/benweese/home-budget/commit/92513d4a16912adaa624e361aff18043ca0ef60c))
+* dashboard widget grid with widths, hide and add, card settings, and separate phone and desktop layouts ([#173](https://github.com/benweese/home-budget/issues/173)) ([bf56e76](https://github.com/benweese/home-budget/commit/bf56e76debb6725787372b7d61a436421a3cae93))
+* find lines by text or tag and fix their envelopes in one go ([#181](https://github.com/benweese/home-budget/issues/181)) ([6246c07](https://github.com/benweese/home-budget/commit/6246c07bc6c5211db248989876cff823451d8dd9))
+* let each person edit their own name, picture, phone and cards on the Account page ([#161](https://github.com/benweese/home-budget/issues/161)) ([75494e3](https://github.com/benweese/home-budget/commit/75494e35749ca042c3a4309773ddd5f5777440ef))
+* let the admin unlock a line and fix envelopes on locked lines ([#160](https://github.com/benweese/home-budget/issues/160)) ([58ce7f4](https://github.com/benweese/home-budget/commit/58ce7f40847b85643d9333877d1384b368874f60))
+* merge several aliases into one ([#194](https://github.com/benweese/home-budget/issues/194)) ([b72091f](https://github.com/benweese/home-budget/commit/b72091f6a43ac5320d4c194e64503dbfe291d36d))
+* owed to family starts from Settings and moves with tagged entries; funds cannot be private ([#170](https://github.com/benweese/home-budget/issues/170)) ([25ce5e0](https://github.com/benweese/home-budget/commit/25ce5e0c31937f5f942287341bc08a3b9fbcfe52))
+* reorder the lines inside a Ledger day ([#174](https://github.com/benweese/home-budget/issues/174)) ([0e692f9](https://github.com/benweese/home-budget/commit/0e692f9f25f8acbe377a7187f82d5ef042075613))
+* show money out in red with a minus and money in in green, everywhere ([#167](https://github.com/benweese/home-budget/issues/167)) ([1081e4e](https://github.com/benweese/home-budget/commit/1081e4e6a1dadeffe42cec6a074f99a7216145e6))
+* **ui-tokens:** Increase Contrast palette reaches 7:1 for links, focus, red and green ([#192](https://github.com/benweese/home-budget/issues/192)) ([0029961](https://github.com/benweese/home-budget/commit/0029961c250296c23fbd28aab6715d4647c74bde))
+* **web:** avatar menu for Account, Settings and Log out; menu bar with a Manage group on wide screens ([#163](https://github.com/benweese/home-budget/issues/163)) ([6da9e9c](https://github.com/benweese/home-budget/commit/6da9e9c806326d7249b00676c095c66b304b5caf))
+* **web:** redesign the Money movements page with the list kit ([#176](https://github.com/benweese/home-budget/issues/176)) ([10367f7](https://github.com/benweese/home-budget/commit/10367f7d6937dc97b13ab6057d9ae4275d95f402))
+* **web:** redesign the Recurring page with groups by type, monthly totals and the list kit ([#183](https://github.com/benweese/home-budget/issues/183)) ([8215f75](https://github.com/benweese/home-budget/commit/8215f7547e5bd68d60c3feafa2c30a0da46378c9))
+* **web:** redesign the Settings page with sections, summary-list rows and a risky-changes section ([#177](https://github.com/benweese/home-budget/issues/177)) ([632f65e](https://github.com/benweese/home-budget/commit/632f65ed9141cabebbf15667c4f65de42ae07a84))
+* **web:** shared list kit and a redesigned Aliases page ([#175](https://github.com/benweese/home-budget/issues/175)) ([d3f0181](https://github.com/benweese/home-budget/commit/d3f01815294c15e7d247d39883eaa5b91f40054c))
+* **web:** show avatar and name in the header, drop Signed in as, share the Menu row on phones ([#189](https://github.com/benweese/home-budget/issues/189)) ([e4d1d7f](https://github.com/benweese/home-budget/commit/e4d1d7f625ba318555bdf5798a51d26483576b31))
+* **web:** show the balance chart facts as a short list, not a paragraph ([#187](https://github.com/benweese/home-budget/issues/187)) ([b477446](https://github.com/benweese/home-budget/commit/b477446d0f9297d606c1490b97ae7b423988dab9))
+
+
+### Bug fixes
+
+* **ci:** make a deploy dry run make no Cloudflare calls ([#195](https://github.com/benweese/home-budget/issues/195)) ([a7c73aa](https://github.com/benweese/home-budget/commit/a7c73aaf317ab2ae42bed22e1bbb846c35f559c5))
+* **ci:** match the release PR branch name in deploy ([#197](https://github.com/benweese/home-budget/issues/197)) ([7932380](https://github.com/benweese/home-budget/commit/793238034c01735c1a505ae04a6f864aa8d640e9))
+* close the gaps a fresh review found in the editor pages ([#166](https://github.com/benweese/home-budget/issues/166)) ([4b7594f](https://github.com/benweese/home-budget/commit/4b7594f50dcdf43d1bd12ac70be64eb5a095f92e))
+* **web:** drop the "Signed in as" heading from the Account page card ([#191](https://github.com/benweese/home-budget/issues/191)) ([27c5f5b](https://github.com/benweese/home-budget/commit/27c5f5b0fb231485a01a5e01b6fc17c9af72bbd7))
+* **web:** keep the Ledger's day buttons in one row and level the day picker on a phone ([#188](https://github.com/benweese/home-budget/issues/188)) ([6487346](https://github.com/benweese/home-budget/commit/64873467fab6fd6df72bca3f85f42b7242b2a460))
+* **web:** lay an envelope's facts out in columns on a phone ([#193](https://github.com/benweese/home-budget/issues/193)) ([563bbcc](https://github.com/benweese/home-budget/commit/563bbcc47defd553a0c19f03d9fe177992fbdbb5))
+* **web:** Money movements person text, focus on width change, honest tests ([#184](https://github.com/benweese/home-budget/issues/184)) ([c5022db](https://github.com/benweese/home-budget/commit/c5022db5ca90a85f76d886998b23671f1332e58c))
+* **web:** Settings Find keeps the connection in the page, counts what is drawn, focuses Change ([#186](https://github.com/benweese/home-budget/issues/186)) ([f0e8859](https://github.com/benweese/home-budget/commit/f0e885914fa0ef4b9395e235100161b50bafce85))
+* **worker:** keep the status and host of a bank redirect, and retry once ([#182](https://github.com/benweese/home-budget/issues/182)) ([b1c706c](https://github.com/benweese/home-budget/commit/b1c706c00dd67437f124654a70b19e34df56e0f9))
+
+
+### Documentation
+
+* design research for the page redesigns ([#168](https://github.com/benweese/home-budget/issues/168)) ([f400d88](https://github.com/benweese/home-budget/commit/f400d88439e35d6a4a983cb39ea104246a74cba0))
+* **readme:** add version, e2e and deploy badges ([#179](https://github.com/benweese/home-budget/issues/179)) ([0801b51](https://github.com/benweese/home-budget/commit/0801b510a12cc77c1ed4b97a31f2f82052bb2eef))
+* **readme:** pin workflow badges to main, clearer alt text ([#180](https://github.com/benweese/home-budget/issues/180)) ([2662729](https://github.com/benweese/home-budget/commit/26627298c8be3de257af006d0c216de91a3a55e4))
+
 ## [0.5.0](https://github.com/benweese/home-budget/compare/v0.4.0...v0.5.0) (2026-12-06)
 
 

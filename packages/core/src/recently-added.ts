@@ -18,7 +18,7 @@ import { canUndo, type UndoFacts, type UndoRefusal, type UndoVerdict, type UndoV
 import type { AvatarKey } from "./avatars.ts";
 
 /** How many rows the list holds. */
-export const RECENT_ADDS_LIMIT = 10;
+export const RECENT_ADDS_LIMIT = 5;
 /** How far back the list looks, in days (today and the 14 days before it). */
 export const RECENT_ADDS_DAYS = 14;
 

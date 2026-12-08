@@ -868,3 +868,4 @@ export * from "./envelopes-wire.ts";
 export * from "./movements-wire.ts";
 export * from "./pull-now-wire.ts";
 export * from "./account-wire.ts";
+export * from "./ledger-search-wire.ts";

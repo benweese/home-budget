@@ -112,6 +112,31 @@ person's edit after the entry was created, other than an apply, holds the envelo
   entry stops qualifying between the question and the save (for example the bank locks it), the entries behind it move up into
   the window: they qualified when the question was asked too, and nothing changed on them since.
 
+## Merging several aliases into one
+
+One company often has a row for each way the bank spells it. **Merge aliases** (under the toolbar, in the page) gives every row a
+box to pick it, with a count that is read out as it changes and a **Pick the ones shown** shortcut that follows the search. With two or more
+picked, **Merge N aliases** opens a panel (beside the table from 56rem, in the page on a phone): which picked row keeps its words, the one
+name, envelope and owner (offered from what most of the rows already say), and whether to remove the rows the kept words already catch.
+Under it, one line per picked row says what happens to it, in words and a chip (Kept, Stays, Removed), so the admin reads the result before
+pressing Merge. A row is only removed when that changes nothing about what the table reads (MR-175).
+
+Then the page asks the MR-123 question for the earlier entries, the same way a save does: Yes merges and applies in one write, No merges
+only, Back returns to the panel. Nothing is deleted: a removed row is archived. The status box says "Merged 3 aliases into Cobweb
+Subscription Box." with what was removed and applied.
+
+**On the server**, one batch writes the merge: an audit line on the kept row (guarded: every picked row must still be active and the
+request id unseen), the kept row, then each other row (archived or renamed) with its own audit line, then the entries. The same request id
+answers the same; other changes under it are refused. A row archived meanwhile makes the whole merge answer `gone`, and nothing is written.
+
+| Call                              | What it does                                                                                             |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `POST /api/aliases/merge-preview` | The question before a merge: the earlier entries it would change, a sample in words, what is left alone. |
+| `POST /api/aliases/merge`         | Merge the picked rows. Answers `merged`, `refused` or `gone`. With `apply` it also applies the new name. |
+
+**Known limits:** only the removed row's own words and the recent lines are checked, not every line that could ever come (a future line that holds its words together with another company's longer alias could read differently; turn off "remove" to keep every row); a row changed in another tab after the merge was worked out stops the whole merge (nothing is written and the page says it is gone and reads the list again); no Undo for a merge yet (a removed row can be added again by hand; the audit line keeps its old words); at most 40 rows a merge;
+the merge panel isn't offered while a form or a question is open.
+
 ## Where the recent lines come from
 
 "Recent lines" are what the page compares an alias against (how many a Match wins, what a new Match would catch). The Worker

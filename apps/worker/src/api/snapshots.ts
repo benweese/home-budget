@@ -136,10 +136,17 @@ const OPEN: Privacy = {
 	entryHidden: () => false,
 };
 
-export function partnerSnapshotOf(
-	input: SnapshotInput,
-	options: { readonly masked?: boolean } = {},
-): PartnerSnapshot {
+/**
+ * `masked: false` is for deciding what to store (see {@link OPEN}); `whole: true` keeps every entry, however old, instead of the
+ * pages' window (`entriesForSnapshot`): only the admin's Find and fix reads it (MR-180), so an old locked line is found and
+ * fixed by the same rules as a recent one. Never for a page's answer.
+ */
+export interface SnapshotOptions {
+	readonly masked?: boolean;
+	readonly whole?: boolean;
+}
+
+export function partnerSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): PartnerSnapshot {
 	const { household, clock, viewer, settings } = input;
 	const privacy = options.masked === false ? OPEN : privacyFor(household, viewer);
 	// `forecastInput` also throws 409 `balance_unknown` when the bank hasn't reported checking yet.
@@ -168,7 +175,10 @@ export function partnerSnapshotOf(
 			recurring: ledger.recurring,
 			setAside: ledger.setAside,
 			// Only the entries the pages can read (`entriesForSnapshot`): a year of history is most of the response.
-			entries: entriesForSnapshot(ledger.entries, clock.today, ledger.envelopes).map((e) => ({
+			entries: (options.whole === true
+				? ledger.entries
+				: entriesForSnapshot(ledger.entries, clock.today, ledger.envelopes)
+			).map((e) => ({
 				...e,
 				note: privacy.entryNote(e.id, e.note),
 				parts: e.parts.map((p) => ({ ...p, envelopeId: privacy.id(p.envelopeId) })),
@@ -207,7 +217,7 @@ function dashboardLayoutOf(input: SnapshotInput): StoredLayout {
 	}
 }
 
-export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
+export function dashboardSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): DashboardSnapshot {
 	const { household } = input;
 	const order = dashboardOrderOf(input);
 	const layout = dashboardLayoutOf(input);
@@ -216,7 +226,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
 	const savedAt = epoch(savings?.asOf);
 	const familyLoanMoves = familyLoanMovesOf(household);
 	return {
-		...partnerSnapshotOf(input),
+		...partnerSnapshotOf(input, options),
 		freshness: jobHealthFacts(input),
 		escrow: settingCentsHistory(household.settingRows, SETTING_KEYS.escrow),
 		...(savings?.balanceCents == null || savedAt === undefined
@@ -239,7 +249,7 @@ export function dashboardSnapshotOf(input: SnapshotInput): DashboardSnapshot {
  * `entryNote` of the viewer's `Privacy`, so every other read hides it the same way), and the amounts, days, statuses and
  * envelopes stay.
  */
-export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
+export function ledgerSnapshotOf(input: SnapshotInput, options: SnapshotOptions = {}): LedgerSnapshot {
 	const facts = input.household.entries.map((e): LedgerEntryFacts => ({
 		entryId: e.id,
 		source: e.source,
@@ -254,5 +264,5 @@ export function ledgerSnapshotOf(input: SnapshotInput): LedgerSnapshot {
 		...(e.postedOn === undefined ? {} : { postedOn: e.postedOn }),
 		...(e.sortOrder === undefined ? {} : { sortOrder: e.sortOrder }),
 	}));
-	return { ...dashboardSnapshotOf(input), entryFacts: facts };
+	return { ...dashboardSnapshotOf(input, options), entryFacts: facts };
 }

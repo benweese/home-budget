@@ -95,6 +95,7 @@ import {
 	unlockedSnapshot,
 	withDashboardFacts,
 } from "@home-budget/mocks";
+import type { LedgerSearchQuery } from "@home-budget/core";
 import {
 	DataSourceError,
 	LEDGER_UNDONE_MESSAGE,
@@ -103,6 +104,8 @@ import {
 	type AddEntryResult,
 	type AddTransactionRequest,
 	type AddTransactionResult,
+	type BulkFixRequest,
+	type BulkUndoRequest,
 	type DataSource,
 	type EditTransactionRequest,
 	type EditTransactionResult,
@@ -123,6 +126,7 @@ import type { DemoPerson } from "../components/DemoLogin.tsx";
 import type { MockOptions, MockScenario } from "./mock-options.ts";
 import { createMockAccount, type MockAccount } from "./mock-account.ts";
 import { createMockAliases, type MockAliases } from "./mock-aliases.ts";
+import { createMockBulkFix } from "./mock-bulk-fix.ts";
 import { createMockCards, type MockCards } from "./mock-cards.ts";
 import { createMockRecurring, type MockRecurring } from "./mock-recurring.ts";
 import { createMockSettings, type MockSettings } from "./mock-settings.ts";
@@ -598,6 +602,53 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		() => dateInZone(clock, reconcileStart.timeZone),
 	);
 
+	const undoLedgerChange = (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> => {
+		if (broken) return unreachable();
+		const mixed = claim(requestId, "undo");
+		if (mixed !== undefined) return Promise.reject(mixed);
+		const key = `${undoId}:${requestId}`;
+		const first = seenLedgerUndos.get(key);
+		if (first !== undefined) return Promise.resolve(first);
+		const answer = (result: LedgerChangeUndoResult): Promise<LedgerChangeUndoResult> => {
+			seenLedgerUndos.set(key, result);
+			return Promise.resolve(result);
+		};
+		const record = ledgerUndos.get(undoId);
+		if (usedLedgerUndos.has(undoId)) return answer({ kind: "refused", message: "That was already undone." });
+		if (record === undefined) return answer({ kind: "refused", message: LEDGER_UNDO_GONE });
+		if (versions.get(record.entryId) !== record.version) {
+			return answer({ kind: "refused", message: LEDGER_UNDO_STALE });
+		}
+		const { entryId, before, removed } = record;
+		if (removed === undefined) put(entryId, before, record.fact);
+		else if (removed.row === undefined) {
+			removedSeeds.delete(entryId);
+			editedSeeds.set(entryId, before);
+		} else {
+			written.splice(removed.index ?? written.length, 0, {
+				...removed.row,
+				entry: before.entry,
+				facts: before.facts,
+			});
+		}
+		bump(entryId);
+		usedLedgerUndos.add(undoId);
+		audit.push(LEDGER_AUDIT_NOTES.restore);
+		return answer({ kind: "undone", message: record.undone });
+	};
+
+	const bulk = createMockBulkFix({
+		admin: role === "admin",
+		now: clock,
+		readLedger,
+		versionOf: (id) => versions.get(id) ?? 0,
+		applyFix: (entryId, write, undone) => {
+			const saved = saveEdit({ write, confirmation: "", undone, undoName: "" }, LEDGER_AUDIT_NOTES.bulkFix);
+			return saved.ok ? saved.undoId : undefined;
+		},
+		undoOne: undoLedgerChange,
+	});
+
 	return {
 		scenario,
 		suggestedCheck:
@@ -751,41 +802,10 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 			changeLock(request.requestId, request.entryId, "unlock"),
 		relockTransaction: (request: LockTransactionRequest): Promise<LockTransactionResult> =>
 			changeLock(request.requestId, request.entryId, "relock"),
-		undoLedgerChange: (undoId: string, requestId: string): Promise<LedgerChangeUndoResult> => {
-			if (broken) return unreachable();
-			const mixed = claim(requestId, "undo");
-			if (mixed !== undefined) return Promise.reject(mixed);
-			const key = `${undoId}:${requestId}`;
-			const first = seenLedgerUndos.get(key);
-			if (first !== undefined) return Promise.resolve(first);
-			const answer = (result: LedgerChangeUndoResult): Promise<LedgerChangeUndoResult> => {
-				seenLedgerUndos.set(key, result);
-				return Promise.resolve(result);
-			};
-			const record = ledgerUndos.get(undoId);
-			if (usedLedgerUndos.has(undoId))
-				return answer({ kind: "refused", message: "That was already undone." });
-			if (record === undefined) return answer({ kind: "refused", message: LEDGER_UNDO_GONE });
-			if (versions.get(record.entryId) !== record.version) {
-				return answer({ kind: "refused", message: LEDGER_UNDO_STALE });
-			}
-			const { entryId, before, removed } = record;
-			if (removed === undefined) put(entryId, before, record.fact);
-			else if (removed.row === undefined) {
-				removedSeeds.delete(entryId);
-				editedSeeds.set(entryId, before);
-			} else {
-				written.splice(removed.index ?? written.length, 0, {
-					...removed.row,
-					entry: before.entry,
-					facts: before.facts,
-				});
-			}
-			bump(entryId);
-			usedLedgerUndos.add(undoId);
-			audit.push(LEDGER_AUDIT_NOTES.restore);
-			return answer({ kind: "undone", message: record.undone });
-		},
+		undoLedgerChange,
+		searchLedger: (query: LedgerSearchQuery) => (broken ? unreachable() : bulk.search(query)),
+		bulkFixEnvelopes: (request: BulkFixRequest) => (broken ? unreachable() : bulk.fix(request)),
+		undoBulkFix: (request: BulkUndoRequest) => (broken ? unreachable() : bulk.undo(request)),
 		reorderLedgerDay: (request: ReorderDayRequest): Promise<ReorderDayResult> => {
 			if (broken) return unreachable();
 			const { requestId, ...asked } = request;
