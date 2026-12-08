@@ -32,8 +32,8 @@ history and is never touched.
    section of its own yet) and **Risky changes** last. A section that holds a required setting with no value says "Needs a value";
    Bank says "Needs a look" while the encryption key or the saved connection has a problem that stays until it is fixed.
 2. **One section at a time.** On a phone a press opens the section as a page of its own (its name takes focus) with **Back to
-   Settings** at the top; Back returns to the list with focus on that section's button, and closes any form or question open in
-   the section (it says why while a save is on its way). From 56rem the list is a column on the left and the open section sits
+   Settings** at the top; Back returns to the list with focus on that section's button, and closes any form or Remove question open in
+   the section (a Disconnect question stays until it is answered; it says why while a save is on its way). From 56rem the list is a column on the left and the open section sits
    beside it (the first is open, the one open is marked and `aria-current`); there is no Back, and choosing another section closes
    a form open in the first. Nothing is saved between visits: it starts on the list.
 3. **Find a setting.** One labelled field above the list of sections (a phone's section page has none: Back returns to it). It looks

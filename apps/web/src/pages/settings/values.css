@@ -119,6 +119,11 @@
 	outline: 2px solid var(--hb-color-brand);
 	outline-offset: -2px;
 }
+/* The brand outline above would hide the focus ring (it is more specific): the section you are on keeps a ring that shows. */
+.sv-section-btn[aria-current="true"]:focus-visible {
+	outline: var(--hb-focus-width) solid var(--hb-color-focus);
+	outline-offset: 2px;
+}
 .sv-pane {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

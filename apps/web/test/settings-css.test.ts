@@ -57,6 +57,10 @@ describe("the Settings editor sheet", () => {
 		expect(body('.sv-section-btn[aria-current="true"]')).toMatch(/outline: 2px solid/);
 	});
 
+	it("keeps the focus ring visible on the open section's button (the brand outline is more specific than the global ring)", () => {
+		expect(body('.sv-section-btn[aria-current="true"]:focus-visible')).toContain("var(--hb-color-focus)");
+	});
+
 	it("has no shadow and no animation", () => {
 		expect(css).not.toMatch(/box-shadow|transition|animation/);
 	});

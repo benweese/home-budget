@@ -69,11 +69,11 @@ function NoticeBanner({ notice }: { notice: Notice }) {
 	}
 }
 
-/** The encryption key's state, when it isn't ready, and a stored connection the key can't open. */
 /** The part of a notice Disconnect says beside its own button: that it is on its way, or didn't go. The rest is said in Bank. */
 const isDisconnectNews = (ui: SettingsUi): boolean =>
 	ui.noticeFrom === "disconnect" && (ui.notice?.kind === "working" || ui.notice?.kind === "problem");
 
+/** The encryption key's state, when it isn't ready, and a stored connection the key can't open. */
 function KeyNotices({ status }: { status: SimplefinStatus }) {
 	return (
 		<>
