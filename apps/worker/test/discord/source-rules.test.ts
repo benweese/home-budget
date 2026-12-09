@@ -1,0 +1,72 @@
+import { describe, expect, test } from "vitest";
+
+// Rules about where the bot's secrets are touched, checked on the Worker's own source (like test/simplefin/source-rules.test.ts).
+const sources = import.meta.glob("../../src/**/*.ts", { query: "?raw", import: "default", eager: true });
+const files = Object.entries(sources).flatMap(([file, text]) =>
+	typeof text === "string" ? [[file.replace("../../src/", ""), text] as const] : [],
+);
+const filesWith = (pattern: RegExp): string[] =>
+	files
+		.filter(([, text]) => pattern.test(text))
+		.map(([file]) => file)
+		.sort();
+
+/** The source with `/* … *\/` and `// …` comments taken out, so a rule is about code, not about what a comment says. */
+const withoutComments = (text: string): string =>
+	text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+const codeFilesWith = (pattern: RegExp): string[] =>
+	files
+		.filter(([, text]) => pattern.test(withoutComments(text)))
+		.map(([file]) => file)
+		.sort();
+
+describe("where the Discord bot's secrets are touched", () => {
+	test("reads the source", () => {
+		expect(files.length).toBeGreaterThan(20);
+	});
+
+	test("DISCORD_PUBLIC_KEY is read by the route alone; DISCORD_APP_ID and DISCORD_GUILD_ID by interactions.ts alone; none is ever a literal", () => {
+		expect(filesWith(/\.DISCORD_PUBLIC_KEY\b/)).toEqual(["api/routes/discord.ts"]);
+		expect(filesWith(/\.DISCORD_APP_ID\b/)).toEqual(["discord/interactions.ts"]);
+		expect(filesWith(/\.DISCORD_GUILD_ID\b/)).toEqual(["discord/interactions.ts"]);
+		expect(filesWith(/DISCORD_(?:PUBLIC_KEY|APP_ID|GUILD_ID)\??:\s*string/)).toEqual(["api/env.ts"]);
+		expect(filesWith(/DISCORD_(?:PUBLIC_KEY|APP_ID|GUILD_ID)\s*[:=]\s*["'`]/)).toEqual([]);
+	});
+
+	test("no other way of reaching a secret: no destructuring, no brackets, no bare name outside the files that own it", () => {
+		// Any mention at all of a secret's name in code (not comments): `env.X`, `const { X } = env`, `env["X"]`, `X`.
+		expect(codeFilesWith(/DISCORD_PUBLIC_KEY/)).toEqual(["api/env.ts", "api/routes/discord.ts"]);
+		expect(codeFilesWith(/DISCORD_APP_ID/)).toEqual(["api/env.ts", "discord/interactions.ts"]);
+		expect(codeFilesWith(/DISCORD_GUILD_ID/)).toEqual(["api/env.ts", "discord/interactions.ts"]);
+		// A name built from pieces, or the whole env handed around by key, would dodge the lines above.
+		expect(codeFilesWith(/["'`]DISCORD_["'`]|["'`]DISCORD_\$\{/)).toEqual([]);
+		expect(codeFilesWith(/(?:Object\.(?:keys|values|entries)|\.\.\.)\s*\(?\s*(?:c\.)?env\b/)).toEqual([]);
+	});
+
+	test("the comment stripper keeps code and drops comments", () => {
+		expect(withoutComments("a // DISCORD_APP_ID\nb")).toBe("a \nb");
+		expect(withoutComments("a /* DISCORD_APP_ID */ b")).toBe("a  b");
+		expect(withoutComments('fetch("https://x/y") // z')).toContain("https://x/y");
+		expect(withoutComments("const { DISCORD_APP_ID } = env;")).toContain("DISCORD_APP_ID");
+	});
+
+	test("the bot never uses a bot token", () => {
+		const mine = files.filter(([file]) => file.startsWith("discord/") || file === "api/routes/discord.ts");
+		expect(mine.length).toBeGreaterThan(5);
+		for (const [file, text] of mine) expect(text, file).not.toMatch(/DISCORD_BOT_TOKEN|Authorization/i);
+	});
+
+	test("nothing under discord/ logs, and only discord/follow-up.ts talks to Discord's API", () => {
+		for (const [file, text] of files.filter(([file]) => file.startsWith("discord/"))) {
+			expect(text, file).not.toMatch(/\bconsole\s*\./);
+		}
+		expect(filesWith(/discord\.com\/api/)).toEqual(["discord/follow-up.ts"]);
+	});
+
+	test("only the route uses the signature check, and it comes before the body is parsed", () => {
+		expect(filesWith(/verifyDiscordSignature\(/)).toEqual(["api/routes/discord.ts", "discord/verify.ts"]);
+		const route = files.find(([file]) => file === "api/routes/discord.ts")?.[1] ?? "";
+		expect(route.indexOf("verifyDiscordSignature(")).toBeGreaterThan(-1);
+		expect(route.indexOf("verifyDiscordSignature(")).toBeLessThan(route.indexOf("JSON.parse"));
+	});
+});

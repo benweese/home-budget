@@ -320,6 +320,9 @@ delete the webhook in Discord. The secret is not in the nightly backup and is no
 `DISCORD_WEBHOOK_URL=<value>` only if you want to see a local `wrangler dev` tick post. The tests use made-up addresses and
 a fake network.
 
+**Ask Bob from Discord.** The same server can run slash commands (`/bob`, `/help`) through a bot; setup, the Cloudflare Access
+bypass it needs and troubleshooting are in [The Discord bot](./discord-bot) (ADR 0026). It is separate from these alerts.
+
 ## When a backup fails
 
 A failed night shows up as an Issue (above) and as a line in the audit log.

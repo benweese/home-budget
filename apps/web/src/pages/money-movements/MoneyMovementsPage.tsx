@@ -46,6 +46,8 @@ export interface MovementsUi {
 	readonly show: Show;
 	/** The add / edit form is open for this, or none. */
 	readonly editing: Editing | undefined;
+	/** The row the form is open on, in core's words from the whole table (Find or Show may hide it from the list). */
+	readonly editingRow: MovementRowView | undefined;
 	readonly form: MovementFormValues;
 	readonly errors: FormErrors;
 	/** Words from a good form that don't block saving (an alias uses the same words). */
@@ -139,38 +141,24 @@ function RowProblems({ row }: { row: MovementRowView }) {
 	);
 }
 
-/** Edit and Remove, each named for its row. A second press of Remove is harmless (it asks again). */
-function RowButtons({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
+/** The row's Edit button, named for the row. It is the row's one button: Remove is in the form it opens. */
+function EditButton({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
 	return (
-		<>
-			<span data-mov-focus={`edit:${row.id}`}>
-				<Button
-					onPress={() => {
-						ui.onEdit(row.id);
-					}}
-					variant="secondary"
-					label={W.editLabel(row.match)}
-				>
-					{W.edit}
-				</Button>
-			</span>
-			<span data-mov-focus={`remove:${row.id}`}>
-				<Button
-					onPress={() => {
-						ui.onAskRemove(row.id);
-					}}
-					variant="secondary"
-					busy={ui.removing === row.id}
-					label={W.removeLabel(row.match)}
-				>
-					{W.remove}
-				</Button>
-			</span>
-		</>
+		<span data-mov-focus={`edit:${row.id}`}>
+			<Button
+				onPress={() => {
+					ui.onEdit(row.id);
+				}}
+				variant="secondary"
+				label={W.editLabel(row.match)}
+			>
+				{W.edit}
+			</Button>
+		</span>
 	);
 }
 
-/** The two-step Remove question, under the row. Focus lands on the safe answer. */
+/** The two-step Remove question, in the form of the row it removes. Focus lands on the safe answer. */
 function RemoveQuestion({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
 	return (
 		<div class="mov-confirm" role="group" aria-label={W.removeGroup(row.match)}>
@@ -199,7 +187,28 @@ function RemoveQuestion({ row, ui }: { row: MovementRowView; ui: MovementsUi }) 
 	);
 }
 
-/** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the buttons. */
+/** Remove, in the form of the row it removes: a button, then (after a press) its question. A second press of the button is harmless. */
+function RemoveInForm({ row, ui }: { row: MovementRowView; ui: MovementsUi }) {
+	if (ui.confirmingRemove === row.id) return <RemoveQuestion row={row} ui={ui} />;
+	return (
+		<div class="mov-remove">
+			<span data-mov-focus={`remove:${row.id}`}>
+				<Button
+					onPress={() => {
+						ui.onAskRemove(row.id);
+					}}
+					variant="secondary"
+					busy={ui.removing === row.id}
+					label={W.removeLabel(row.match)}
+				>
+					{W.remove}
+				</Button>
+			</span>
+		</div>
+	);
+}
+
+/** The table's columns (from 56rem): the Match alone is the row's header (a header is read with every cell); Status holds the recent lines, the chips and why a row needs fixing; the last holds the row's one button, Edit. */
 function columnsFor(ui: MovementsUi): readonly ListColumn<MovementRowView>[] {
 	return [
 		{
@@ -230,14 +239,18 @@ function columnsFor(ui: MovementsUi): readonly ListColumn<MovementRowView>[] {
 			headerHidden: true,
 			cell: (row) => (
 				<div class="hb-cell-actions">
-					<RowButtons row={row} ui={ui} />
+					<EditButton row={row} ui={ui} />
 				</div>
 			),
 		},
 	];
 }
 
-/** One compact row (below 56rem): the Match, then "In: <side> \u00b7 Out: <side>", chips, and how many recent lines it decides. */
+/**
+ * One compact row (below 56rem): the Match with its Edit button on the same line, then "In: <side> \u00b7 Out: <side>", chips, and why a
+ * row needs fixing. How many recent lines it decides and Remove are in the form Edit opens ("Saved now"); the table from 56rem has the
+ * recent lines in its Status column.
+ */
 function compactRow(row: MovementRowView, ui: MovementsUi) {
 	const chips = chipsOf(row, ui);
 	return (
@@ -245,9 +258,8 @@ function compactRow(row: MovementRowView, ui: MovementsUi) {
 			title={row.match}
 			facts={movementFacts(row)}
 			{...(chips.length > 0 ? { chips } : {})}
-			actions={<RowButtons row={row} ui={ui} />}
+			trailing={<EditButton row={row} ui={ui} />}
 		>
-			<p class="mov-muted">{row.catchesText}</p>
 			<RowProblems row={row} />
 		</CompactRow>
 	);
@@ -322,8 +334,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 	const titleId = useId();
 	const labelledBy = useLabelledBy(titleId);
 	const adding = ui.editing?.kind !== "edit";
-	const editingId = ui.editing?.kind === "edit" ? ui.editing.id : undefined;
-	const saved = editingId === undefined ? undefined : view.rows.find((row) => row.id === editingId);
+	const saved = ui.editingRow;
 	const base = useId();
 	const idOf = (field: MovementFormField): string => `${base}-${field}`;
 	const mistakes = ERROR_ORDER.flatMap((field) => {
@@ -426,6 +437,7 @@ function MovementForm({ view, ui }: { view: MovementsPageView; ui: MovementsUi }
 				</div>
 			</form>
 			{ui.catches !== undefined && <CatchesPanel report={ui.catches} />}
+			{saved !== undefined && <RemoveInForm row={saved} ui={ui} />}
 		</div>
 	);
 }
@@ -566,7 +578,7 @@ function ListCard({
 					columns={columnsFor(ui)}
 					compact={(row) => compactRow(row, ui)}
 					layout={table ? "table" : "list"}
-					extra={(row) => (ui.confirmingRemove === row.id ? <RemoveQuestion row={row} ui={ui} /> : undefined)}
+					dense
 				/>
 			)}
 		</section>
@@ -690,6 +702,7 @@ export function MovementsBody({ ctrl }: { ctrl: MovementsController }) {
 				filter: ctrl.filter.value,
 				show: ctrl.show.value,
 				editing: ctrl.editing.value,
+				editingRow: ctrl.editingRow(),
 				form: ctrl.form.value,
 				errors: ctrl.errors.value,
 				warnings: ctrl.warnings(),
