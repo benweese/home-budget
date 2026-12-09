@@ -1136,3 +1136,4 @@ export {
 	type LedgerReorderRequest,
 	type LedgerReorderResult,
 } from "./ledger-reorder.ts";
+export * from "./bob/index.ts";

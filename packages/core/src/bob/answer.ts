@@ -1,0 +1,308 @@
+/**
+ * The orchestrator for a question typed in free text. The flow, each step pure apart from the injected model and loader:
+ *
+ *   refusal check -> the model picks a tool (JSON) -> the tool runs -> the model words the facts -> the validator
+ *   -> else the facts' own words
+ *
+ * A tool whose own words are the answer (the spend check) skips the second model call: Bob never rewords a verdict. If
+ * the model fails or its pick can't be read, the tool is guessed from keywords and the answer is the facts. If no tool can
+ * be guessed, the answer is "unavailable". Nothing here throws, and no step repeats the question or the model's text in a
+ * log field: a run reports codes, counts and the tool.
+ *
+ * It returns a {@link BobRun}: the answer plus what the Worker needs to count neurons and log (calls made, tokens used,
+ * which way the answer was made, why a fallback happened).
+ */
+
+import { dateInZone } from "../dates.ts";
+import type { PartnerSnapshot } from "../partner.ts";
+import { factsAnswer } from "./facts.ts";
+import { envelopeNameFor } from "../envelopes.ts";
+import { bobMentions, bobQuestionAmounts, bobQuestionSaysDay, guessToolCall } from "./guess.ts";
+import { BOB_NO_NUMBERS_WORDS } from "./chips.ts";
+import { buildPrompts, explainPrompt, parseToolCall, bobStripThinking } from "./prompts.ts";
+import { refusalFor } from "./refuse.ts";
+import { bobToolSpec, bobToolsForRole } from "./specs.ts";
+import { bobVerifiedAsker, runBobTool } from "./tools.ts";
+import { validateAnswer } from "./validate.ts";
+import {
+	BOB_QUESTION_MAX,
+	type BobAnswer,
+	type BobAsker,
+	type BobModel,
+	type BobSnapshotLoader,
+	type BobSnapshots,
+	type BobToolCall,
+	type BobToolName,
+	type BobRole,
+} from "./types.ts";
+
+/** An answer Bob's core can make (the Worker adds "resting"). */
+export type BobCoreAnswer = Extract<BobAnswer, { kind: "answer" | "refused" | "unavailable" }>;
+
+/** How the answer was made. */
+export type BobSource =
+	/** No model call and no tool: a fixed refusal or limit. */
+	| "rules"
+	/** The tool's facts in the app's own words. */
+	| "facts"
+	/** The model's wording, which passed the validator. */
+	| "model";
+
+/** Why the answer is the facts and not the model's words (absent when nothing went wrong). */
+export type BobFallback = "model-error" | "bad-tool-call" | "no-tool" | "invalid-text" | "tool-failed";
+
+/** What a run did, for the Worker to count and log. Holds codes and numbers only, never the question or any text. */
+export interface BobRun {
+	readonly answer: BobCoreAnswer;
+	readonly source: BobSource;
+	readonly tool?: BobToolName;
+	readonly fallback?: BobFallback;
+	/** The validator's reason, or the tool-call problem, when that is why the model's words weren't used. */
+	readonly detail?: string;
+	/** Model calls started, including one that failed: each may cost neurons. */
+	readonly modelCalls: number;
+	/** Tokens the model reported, summed. */
+	readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
+	/** False when a call reported no usage (or failed), so `usage` is a lower bound: count `modelCalls` at a worst case. */
+	readonly usageComplete: boolean;
+}
+
+export interface BobQuestionInput {
+	readonly question: string;
+	readonly asker: BobAsker;
+	/** Loads the asker's own snapshots, only the ones a tool reads. */
+	readonly snapshotFor: BobSnapshotLoader;
+	readonly now: Date;
+	readonly model: BobModel;
+}
+
+export const BOB_QUESTION_TOO_LONG_WORDS = `Please keep your question under ${String(BOB_QUESTION_MAX)} characters.`;
+export const BOB_EMPTY_QUESTION_WORDS = "Ask me a question about your balances, envelopes, paydays or bills.";
+export const BOB_NO_TOOL_WORDS =
+	"I couldn't tell which numbers you meant. Try one of the suggested questions, or ask it another way.";
+
+/** What Bob can look at for a role, for a question he can't map to a tool. */
+export const bobScopeWords = (role: BobRole): string =>
+	`${
+		role === "admin"
+			? "I can look up balances, the tightest day and why, envelopes, funds, paydays and bills, and report what the spend check says."
+			: "I can look up your envelopes and the next payday, and report what the spend check says."
+	} Try one of the suggested questions.`;
+
+/** What Bob says when the model picked a tool the asker's role may not use. */
+export const bobNotForYouWords = (role: BobRole): string =>
+	role === "admin"
+		? "I can't look that up."
+		: "That's not something I can show you here. I can look up your envelopes and the next payday, and report what the spend check says.";
+
+interface Tally {
+	calls: number;
+	input: number;
+	output: number;
+	complete: boolean;
+}
+
+const run = (
+	tally: Tally,
+	answer: BobCoreAnswer,
+	source: BobSource,
+	extra: { tool?: BobToolName; fallback?: BobFallback; detail?: string } = {},
+): BobRun => ({
+	answer,
+	source,
+	...(extra.tool === undefined ? {} : { tool: extra.tool }),
+	...(extra.fallback === undefined ? {} : { fallback: extra.fallback }),
+	...(extra.detail === undefined ? {} : { detail: extra.detail }),
+	modelCalls: tally.calls,
+	usage: { inputTokens: tally.input, outputTokens: tally.output },
+	usageComplete: tally.complete,
+});
+
+/** One model call, counted. Undefined when the model threw. */
+async function ask(
+	model: BobModel,
+	messages: Parameters<BobModel["complete"]>[0],
+	tally: Tally,
+): Promise<string | undefined> {
+	tally.calls += 1;
+	try {
+		const reply = await model.complete(messages);
+		const usage = reply.usage;
+		// A count that isn't a number (a model that reports something odd) is as good as none.
+		if (usage !== undefined && Number.isFinite(usage.inputTokens) && Number.isFinite(usage.outputTokens)) {
+			tally.input += usage.inputTokens;
+			tally.output += usage.outputTokens;
+		} else tally.complete = false;
+		return reply.text;
+	} catch {
+		tally.complete = false;
+		return undefined;
+	}
+}
+
+async function load<T>(get: (() => T | Promise<T>) | undefined): Promise<T | undefined> {
+	if (get === undefined) return undefined;
+	try {
+		return await get();
+	} catch {
+		return undefined;
+	}
+}
+
+/** Why a spend check isn't about what the question says, or nothing when it is (or the call isn't a spend check). */
+function spendProblem(call: BobToolCall, question: string, partner: PartnerSnapshot): string | undefined {
+	if (call.tool !== "can_i_spend") return undefined;
+	if (!bobQuestionAmounts(question).includes(call.amountCents)) return "amount-not-in-question";
+	if (call.envelope !== undefined && !envelopeInQuestion(call.envelope, question, partner)) {
+		return "envelope-not-in-question";
+	}
+	if (call.date !== undefined && !bobQuestionSaysDay(question, call.date)) return "date-not-in-question";
+	return undefined;
+}
+
+/** Whether the question names the envelope the call picked: by what was picked, or (for an id) by the name the asker sees. */
+function envelopeInQuestion(picked: string, question: string, partner: PartnerSnapshot): boolean {
+	if (bobMentions(question, picked)) return true;
+	const envelope = partner.ledger.envelopes.find((e) => e.id === picked);
+	if (envelope === undefined) return false;
+	const name = envelopeNameFor(envelope, partner.viewerId);
+	return name !== undefined && bobMentions(question, name);
+}
+
+/** The snapshots a call reads, loaded now. `partner` is already in hand. */
+async function snapshotsFor(
+	call: BobToolCall,
+	partner: BobSnapshots["partner"],
+	loader: BobSnapshotLoader,
+): Promise<BobSnapshots> {
+	switch (bobToolSpec(call.tool).need) {
+		case "partner":
+			return partner === undefined ? {} : { partner };
+		case "dashboard": {
+			const dashboard = await load(loader.dashboard);
+			return dashboard === undefined ? {} : { dashboard };
+		}
+		case "recurring": {
+			const recurring = await load(loader.recurring);
+			return recurring === undefined ? {} : { recurring };
+		}
+	}
+}
+
+/**
+ * Answers a typed question. See the file's header for the flow. The asker's snapshots come from `snapshotFor` (shaped for
+ * them, so what they may not see is already masked); a tool refuses a snapshot that isn't theirs. Never throws.
+ */
+export async function answerQuestion(input: BobQuestionInput): Promise<BobRun> {
+	const tally: Tally = { calls: 0, input: 0, output: 0, complete: true };
+	try {
+		return await answerWith(input, tally);
+	} catch {
+		// Anything unforeseen (a model that returns something that is not text, a snapshot that can't be read): Bob says he
+		// can't read the numbers; the question and the error are never carried out.
+		tally.complete = false;
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			fallback: "tool-failed",
+			detail: "error",
+		});
+	}
+}
+
+async function answerWith(input: BobQuestionInput, tally: Tally): Promise<BobRun> {
+	const { snapshotFor, now, model } = input;
+	const question = input.question.replace(/\s+/g, " ").trim();
+	if (question === "") return run(tally, { kind: "refused", text: BOB_EMPTY_QUESTION_WORDS }, "rules");
+	if (question.length > BOB_QUESTION_MAX) {
+		return run(tally, { kind: "refused", text: BOB_QUESTION_TOO_LONG_WORDS }, "rules");
+	}
+	const refusal = refusalFor(question);
+	if (refusal !== undefined) return run(tally, refusal, "rules", { detail: "refused" });
+
+	const partner = await load(snapshotFor.partner);
+	if (partner === undefined) {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			fallback: "tool-failed",
+			detail: "no-data",
+		});
+	}
+	// What the asker may do is what the snapshot's own people say, never just the asker's word.
+	const asker = bobVerifiedAsker(input.asker, partner);
+	let today: string | undefined;
+	try {
+		today = dateInZone(now, partner.timeZone);
+	} catch {
+		today = undefined;
+	}
+
+	// 1. The model picks a tool.
+	const picked = await ask(model, buildPrompts(question, asker, bobToolsForRole(asker.role), today), tally);
+	let call: BobToolCall | undefined;
+	let fallback: BobFallback | undefined;
+	let detail: string | undefined;
+	if (picked === undefined) {
+		fallback = "model-error";
+	} else {
+		const parsed = parseToolCall(picked, asker.role);
+		if (parsed.ok) {
+			// The model may not make up what a spend check is about: it takes the amount, the envelope and the day only
+			// when the question itself gave them.
+			const problem = spendProblem(parsed.call, question, partner);
+			if (problem === undefined) call = parsed.call;
+			else {
+				fallback = "bad-tool-call";
+				detail = problem;
+			}
+		} else if (parsed.reason === "not-allowed") {
+			return run(tally, { kind: "refused", text: bobNotForYouWords(asker.role) }, "rules", {
+				detail: "not-allowed",
+				...(parsed.tool === undefined ? {} : { tool: parsed.tool }),
+			});
+		} else if (parsed.reason === "none") {
+			return run(tally, { kind: "refused", text: bobScopeWords(asker.role) }, "rules", { detail: "none" });
+		} else {
+			fallback = "bad-tool-call";
+			detail = parsed.reason;
+		}
+	}
+
+	// A guess from keywords stands in when the model's pick is missing or unreadable.
+	if (call === undefined) {
+		const names = partner.ledger.envelopes.flatMap((e) => (e.private ? [] : [e.name]));
+		call = guessToolCall(question, asker.role, names);
+		if (call === undefined) {
+			return run(tally, { kind: "unavailable", text: BOB_NO_TOOL_WORDS }, "rules", {
+				fallback: fallback ?? "no-tool",
+				...(detail === undefined ? {} : { detail }),
+			});
+		}
+	}
+
+	// 2. The tool runs.
+	const snapshots = await snapshotsFor(call, partner, snapshotFor);
+	const result = runBobTool(call, snapshots, now, asker);
+	if (!result.ok) {
+		return run(tally, { kind: "unavailable", text: BOB_NO_NUMBERS_WORDS }, "rules", {
+			tool: call.tool,
+			fallback: "tool-failed",
+			detail: result.reason,
+		});
+	}
+	const facts = result.facts;
+	const own = factsAnswer(facts);
+	const base = {
+		tool: call.tool,
+		...(fallback === undefined ? {} : { fallback }),
+		...(detail === undefined ? {} : { detail }),
+	};
+	// A verdict is never reworded, and a fallback pick is not worth a second model call.
+	if (!bobToolSpec(call.tool).explain || fallback !== undefined) return run(tally, own, "facts", base);
+
+	// 3. The model words the facts; the validator keeps it honest.
+	const worded = await ask(model, explainPrompt(question, facts), tally);
+	if (worded === undefined) return run(tally, own, "facts", { tool: call.tool, fallback: "model-error" });
+	const text = bobStripThinking(worded).replace(/\s+/g, " ").trim();
+	const checked = validateAnswer(text, facts);
+	if (!checked.ok)
+		return run(tally, own, "facts", { tool: call.tool, fallback: "invalid-text", detail: checked.reason });
+	return run(tally, { kind: "answer", text }, "model", { tool: call.tool });
+}

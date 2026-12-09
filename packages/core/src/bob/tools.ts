@@ -1,0 +1,446 @@
+/**
+ * Bob's tools: pure functions from a snapshot (the one the page already reads) to facts. Every number comes from a view
+ * model or rule that already exists (`partnerHome`, `partnerCheck`, `dashboardHome`, `envelopeSummary` with `fundSentence`,
+ * `recurringUpcoming`, `buildForecast`); a tool only words what they return, and never adds, subtracts or rounds. A tool
+ * never sees the question, so the same snapshot and call always give the same facts.
+ *
+ * The role is checked here as well as in the prompt, and the snapshot must be the asker's own (its viewer is the asker and
+ * has the asker's role), so another person's private envelope stays masked as the asker would see it. An asker the
+ * snapshot has no person row for (the Discord bot asks as "the household") is a Member with no private envelopes of their
+ * own, and can never be an admin by saying so.
+ *
+ * Every name the household typed is cleaned before a tool runs (`withCleanNames`), and no ledger line is named by its
+ * note: the model never reads free text from a note.
+ *
+ * A new tool is one entry in `BOB_TOOL_RUNNERS` below, one spec in `BOB_TOOLS` and its name in `BOB_TOOL_NAMES`; see
+ * `docs/bob.md`.
+ */
+
+import { compareDates, dateInZone, addDays, type IsoDate, isIsoDate } from "../dates.ts";
+import { dashboardHome, type DashboardSnapshot } from "../dashboard.ts";
+import { envelopeNameFor, envelopeSummary, isArchived, type Envelope } from "../envelopes.ts";
+import { buildForecast, type ForecastLine } from "../forecast.ts";
+import { fundSentence, fundTally } from "../fund.ts";
+import { formatDay } from "../format.ts";
+import { partnerCheck, partnerHome, type PartnerCheckAnswer, type PartnerSnapshot } from "../partner.ts";
+import type { RecurringSnapshot } from "../recurring-page.ts";
+import { recurringUpcoming } from "../recurring-upcoming.ts";
+import { bobMoney, bobName, bobSentence } from "./facts.ts";
+import { bobRoleMayUse } from "./specs.ts";
+import type {
+	BobAsker,
+	BobFact,
+	BobFacts,
+	BobRole,
+	BobSnapshots,
+	BobToolCall,
+	BobToolName,
+} from "./types.ts";
+
+/** The note a spend check carries: the check wants one, and nothing is ever saved from Bob's. */
+const CHECK_NOTE = "Asked Bob";
+/** How many bills and paydays "upcoming" lists. */
+export const BOB_UPCOMING_LINES = 10;
+/** How many of the biggest charges "explain_low_point" names, and how many paydays. */
+export const BOB_LOW_POINT_CHARGES = 5;
+export const BOB_LOW_POINT_PAYDAYS = 4;
+
+export type BobToolResult =
+	| { readonly ok: true; readonly facts: BobFacts }
+	| { readonly ok: false; readonly reason: "not-allowed" | "wrong-viewer" | "no-data" | "failed" };
+
+const wrongViewer: BobToolResult = { ok: false, reason: "wrong-viewer" };
+
+const ok = (tool: BobToolName, facts: readonly BobFact[]): BobToolResult => ({
+	ok: true,
+	facts: { tool, facts },
+});
+
+/**
+ * One fact. Every household name in a sentence is already clean (`withCleanNames` cleans the snapshot before a tool runs),
+ * and `factsAnswer` cleans what is shown once more.
+ */
+const fact = (label: string, text: string, cents?: number): BobFact => ({
+	label,
+	text: bobSentence(text),
+	...(cents === undefined ? {} : { cents }),
+});
+
+/** A household name for a sentence; "Unnamed" when nothing is left of it. */
+const named = (name: string): string => bobName(name) || "Unnamed";
+
+/**
+ * The snapshot with every name a sentence can carry cleaned (`bobName`): the people's, the envelopes' and the bills'. The
+ * page's own functions write these names into their own words ("Groceries has $5.00 left, ..."), so cleaning them here, before
+ * those functions run, is the only way a name can't bring a link, a mention or a dollar figure along with it.
+ */
+function withCleanNames<S extends PartnerSnapshot>(snapshot: S): S {
+	return {
+		...snapshot,
+		people: snapshot.people.map((p) => ({ ...p, name: named(p.name) })),
+		ledger: {
+			...snapshot.ledger,
+			envelopes: snapshot.ledger.envelopes.map((e) => ({ ...e, name: named(e.name) })),
+			recurring: snapshot.ledger.recurring.map((r) => ({ ...r, name: named(r.name) })),
+		},
+	};
+}
+
+/** The stale banner as a fact, when the page would show one. */
+const staleFacts = (banner: { readonly text: string } | undefined): readonly BobFact[] =>
+	banner === undefined ? [] : [fact("Freshness", banner.text)];
+
+/**
+ * The asker as the snapshot knows them: the role is the person row's, never just the asker's word. A claimed admin with no
+ * admin row is a Member (the Discord bot's "household" has no row at all); an asker with no snapshot to check keeps their
+ * role (the Worker is then the one who resolved it).
+ */
+export function bobVerifiedAsker(asker: BobAsker, snapshot: PartnerSnapshot | undefined): BobAsker {
+	if (snapshot === undefined) return asker;
+	const isAdmin =
+		asker.role === "admin" && snapshot.people.some((p) => p.id === asker.id && p.role === "admin");
+	return asker.role === "member" || isAdmin ? asker : { ...asker, role: "member" };
+}
+
+/**
+ * The snapshot is the asker's own: its viewer is the asker, and when it has a person row for them the row says the same
+ * role. No row is a Member viewer with no private envelopes of their own; a claimed admin is already a Member by now.
+ */
+function isTheirs(snapshot: PartnerSnapshot, asker: BobAsker): boolean {
+	if (snapshot.viewerId !== asker.id) return false;
+	const me = snapshot.people.find((p) => p.id === asker.id);
+	return me === undefined || me.role === asker.role;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+function resolveDay(date: string | undefined, today: IsoDate): IsoDate | undefined {
+	if (date === undefined || date === "today") return today;
+	if (date === "tomorrow") return addDays(today, 1);
+	return isIsoDate(date) ? date : undefined;
+}
+
+function canISpend(
+	snapshot: PartnerSnapshot,
+	call: Extract<BobToolCall, { tool: "can_i_spend" }>,
+	now: Date,
+): readonly BobFact[] {
+	const home = partnerHome(snapshot, now);
+	const day = resolveDay(call.date, home.today);
+	if (day === undefined) {
+		return [fact("Check", "I couldn't read that day. Say today, tomorrow or a date like 2026-12-05")];
+	}
+	const options = home.envelopeOptions.filter((o) => o.value !== "");
+	let envelopeId: string | undefined;
+	let envelopeName: string | undefined;
+	if (call.envelope !== undefined) {
+		const wanted = call.envelope.trim().toLowerCase();
+		const found = options.find((o) => o.value === call.envelope || o.label.toLowerCase() === wanted);
+		if (found === undefined) {
+			const names = options.map((o) => o.label).join(", ");
+			return [fact("Check", `I couldn't match that envelope. The envelopes are ${names}`)];
+		}
+		envelopeId = found.value;
+		envelopeName = found.label;
+	}
+	const result = partnerCheck(
+		snapshot,
+		{
+			amountCents: call.amountCents,
+			note: CHECK_NOTE,
+			date: day,
+			...(envelopeId === undefined ? {} : { envelopeId }),
+		},
+		now,
+	);
+	if (!result.ok) return result.problems.map((problem) => fact("Check", `The check can't run: ${problem}`));
+	return [
+		fact(
+			"Purchase",
+			`Checking a ${bobMoney(call.amountCents)} purchase on ${formatDay(day)}${envelopeName === undefined ? "" : ` from ${envelopeName}`}`,
+			call.amountCents,
+		),
+		fact("The check says", verdictWords(result, home.admin.name)),
+		fact("Why", result.reason),
+		fact("Bob", "Bob only looks things up, so nothing was added or moved"),
+	];
+}
+
+/** What the check said, in words that report it and never grant it. */
+function verdictWords(result: PartnerCheckAnswer, adminName: string): string {
+	switch (result.answer) {
+		case "yes":
+			return "The check says yes";
+		case "ask":
+			return `The check says ask ${adminName}`;
+		case "no":
+			return "The check says no";
+		case "pull":
+			return "The check says the envelope is over, and offers to pull from another envelope";
+		case "unknown":
+			return "The check can't say";
+	}
+}
+
+function envelopesFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
+	const home = partnerHome(snapshot, now);
+	const lines: BobFact[] = [
+		fact(
+			"Week",
+			`This week runs ${formatDay(home.moveForm.week.start)} to ${formatDay(home.moveForm.week.end)}`,
+		),
+	];
+	for (const card of [...home.envelopes.cards, ...home.envelopes.more]) {
+		const name = card.name;
+		const through = card.cadence === "custom" ? ` (through ${formatDay(card.periodEnd)})` : "";
+		if (card.status === "not set up") {
+			lines.push(fact(name, `${name}${through} has no amount set. ${card.small}`));
+			continue;
+		}
+		const cents = card.status === "over" ? -(card.overCents ?? 0) : (card.leftCents ?? 0);
+		const over = card.status === "over" ? " (over its amount)" : "";
+		lines.push(fact(name, `${name}${through}: ${card.big}${over}, ${card.small}`, cents));
+	}
+	return [...lines, ...staleFacts(home.banner)];
+}
+
+function paydayFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
+	const home = partnerHome(snapshot, now);
+	const pay = home.nextPayday;
+	return [
+		pay === undefined
+			? fact("Next payday", "No payday is set up yet")
+			: fact(
+					"Next payday",
+					`Next payday is ${formatDay(pay.date)}, with ${bobMoney(pay.cents)} coming in`,
+					pay.cents,
+				),
+		...staleFacts(home.banner),
+	];
+}
+
+function balancesFacts(snapshot: DashboardSnapshot, now: Date): readonly BobFact[] {
+	const home = dashboardHome(snapshot, now);
+	const { numbers } = home;
+	const pay = numbers.nextPayday;
+	return [
+		fact("Checking today", `Checking today is ${bobMoney(numbers.checkingCents)}`, numbers.checkingCents),
+		fact("In the bank", `The bank's posted balance is ${bobMoney(numbers.inBankCents)}`, numbers.inBankCents),
+		fact(
+			"Tightest day",
+			`The tightest day coming is ${formatDay(numbers.scariest.date)}, when checking ends the day at ${bobMoney(numbers.scariest.cents)}`,
+			numbers.scariest.cents,
+		),
+		pay === undefined
+			? fact("Next payday", "No payday is set up yet")
+			: fact(
+					"Next payday",
+					`Next payday is ${formatDay(pay.date)}, with ${bobMoney(pay.cents)} coming in${pay.checks > 1 ? ` (${String(pay.checks)} paychecks)` : ""}`,
+					pay.cents,
+				),
+		fact("Verdict", `${home.verdict.headline}. ${home.verdict.reason}`),
+		...staleFacts(home.banner),
+	];
+}
+
+/** The day a fund's figures are read on: today, or its last day once that has passed; none before it starts. */
+function fundDay(envelope: Envelope, today: IsoDate): IsoDate | undefined {
+	if (envelope.cadence.kind !== "custom") return undefined;
+	const { start, end } = envelope.cadence;
+	if (compareDates(today, start) < 0) return undefined;
+	return compareDates(today, end) > 0 ? end : today;
+}
+
+function fundsFacts(snapshot: PartnerSnapshot, now: Date): readonly BobFact[] {
+	const today = dateInZone(now, snapshot.timeZone);
+	const { entries, moves, envelopes } = snapshot.ledger;
+	const lines: BobFact[] = [];
+	for (const envelope of envelopes) {
+		if (envelope.kind !== "fund" || isArchived(envelope, today)) continue;
+		const day = fundDay(envelope, today);
+		if (day === undefined) continue;
+		const figures = envelopeSummary(envelope, day, today, entries, moves, envelopes)?.fund;
+		if (figures === undefined) continue;
+		const name = envelopeNameFor(envelope, snapshot.viewerId) ?? "Private";
+		const closed = envelope.closedOn === undefined ? "" : " (closed)";
+		lines.push(fact(name, `${name}${closed}: ${fundSentence(figures)}`, fundTally(figures).tally));
+	}
+	return lines.length === 0 ? [fact("Funds", "There are no funds right now")] : lines;
+}
+
+function upcomingFacts(snapshot: RecurringSnapshot): readonly BobFact[] {
+	const upcoming = recurringUpcoming(snapshot);
+	const lines = upcoming.groups.flatMap((group) => group.lines);
+	const shown = lines.slice(0, BOB_UPCOMING_LINES);
+	return [
+		fact("Coming up", upcoming.countText),
+		...shown.map((line) =>
+			fact(
+				line.name,
+				`${line.dayText} (${line.inText}): ${line.name}, ${bobMoney(line.amountCents)}`,
+				line.amountCents,
+			),
+		),
+		...(lines.length > shown.length
+			? [fact("Showing", `Showing the first ${String(BOB_UPCOMING_LINES)}, soonest first`)]
+			: []),
+	];
+}
+
+/**
+ * A line's name for a sentence. An entry is never named by its note (free text the household typed, which another person
+ * may have marked Private, and which no model should read): it is "A paycheck" or "A transaction". A recurring item keeps
+ * its name and an envelope's reserve its envelope's, both cleaned.
+ */
+function lineName(line: ForecastLine, envelopes: readonly Envelope[], viewerId: string): string {
+	switch (line.kind) {
+		case "entry":
+			return line.paycheck === undefined ? "A transaction" : "A paycheck";
+		case "recurring":
+			return line.name;
+		case "reserve": {
+			const envelope = envelopes.find((e) => e.id === line.envelopeId);
+			const name = envelope === undefined ? "Private" : (envelopeNameFor(envelope, viewerId) ?? "Private");
+			return `Envelope reserve for ${name}`;
+		}
+	}
+}
+
+function lowPointFacts(snapshot: DashboardSnapshot, now: Date): readonly BobFact[] {
+	const home = dashboardHome(snapshot, now);
+	const low = home.numbers.scariest;
+	const forecast = buildForecast({ ...snapshot.ledger, today: home.today });
+	const through = forecast.days.filter((day) => compareDates(day.date, low.date) <= 0);
+	const lines = through.flatMap((day) => day.lines.map((line) => ({ day: day.date, line })));
+	const name = (line: ForecastLine): string => lineName(line, snapshot.ledger.envelopes, snapshot.viewerId);
+	const paydays = lines
+		.filter(({ line }) => line.kind !== "reserve" && line.paycheck !== undefined && line.amountCents > 0)
+		.slice(0, BOB_LOW_POINT_PAYDAYS);
+	// The biggest charges: the most money out first, then put back in date order.
+	const charges = lines
+		.filter(({ line }) => line.amountCents < 0)
+		.toSorted((a, b) => a.line.amountCents - b.line.amountCents)
+		.slice(0, BOB_LOW_POINT_CHARGES);
+	const inOrder = [...paydays, ...charges].toSorted((a, b) => compareDates(a.day, b.day));
+	return [
+		fact(
+			"Tightest day",
+			`The tightest day coming is ${formatDay(low.date)}, when checking ends the day at ${bobMoney(low.cents)}`,
+			low.cents,
+		),
+		fact(
+			"Checking today",
+			`Checking today is ${bobMoney(home.numbers.checkingCents)}`,
+			home.numbers.checkingCents,
+		),
+		fact("Verdict", `${home.verdict.headline}. ${home.verdict.reason}`),
+		...inOrder.map(({ day, line }) =>
+			fact(
+				name(line),
+				`${line.amountCents < 0 ? "Money out" : "Money in"} on ${formatDay(day)}: ${name(line)}, ${bobMoney(line.amountCents)}`,
+				line.amountCents,
+			),
+		),
+		fact("Note", "These are the paydays and the largest charges up to that day, not every line"),
+		...staleFacts(home.banner),
+	];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What a tool reads: the snapshot its spec says (`need`), and the call. Returns its facts. */
+export type BobRunner =
+	| {
+			readonly need: "partner";
+			readonly run: (snapshot: PartnerSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "dashboard";
+			readonly run: (snapshot: DashboardSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
+	  }
+	| {
+			readonly need: "recurring";
+			readonly run: (snapshot: RecurringSnapshot, call: BobToolCall, now: Date) => readonly BobFact[];
+	  };
+
+/**
+ * The tools' runners, one entry each: the snapshot it reads (it must match the tool's spec in `BOB_TOOLS`; a test checks)
+ * and its facts function. `runBobTool` looks a call up here, so a new tool needs no new branch. The record is keyed by
+ * `BobToolName`, so a name with no runner doesn't compile.
+ */
+export const BOB_TOOL_RUNNERS: { readonly [Name in BobToolName]: BobRunner } = {
+	can_i_spend: {
+		need: "partner",
+		run: (snapshot, call, now) => (call.tool === "can_i_spend" ? canISpend(snapshot, call, now) : []),
+	},
+	envelopes: { need: "partner", run: (snapshot, _call, now) => envelopesFacts(snapshot, now) },
+	next_payday: { need: "partner", run: (snapshot, _call, now) => paydayFacts(snapshot, now) },
+	funds: { need: "partner", run: (snapshot, _call, now) => fundsFacts(snapshot, now) },
+	balances: { need: "dashboard", run: (snapshot, _call, now) => balancesFacts(snapshot, now) },
+	explain_low_point: { need: "dashboard", run: (snapshot, _call, now) => lowPointFacts(snapshot, now) },
+	// `upcoming` reads the Recurring page's snapshot, which carries no viewer: nothing here can check whose it is. It is
+	// admin-only (the role gate above), and the caller (the Worker) builds it for the admin as the page does.
+	upcoming: { need: "recurring", run: (snapshot) => upcomingFacts(snapshot) },
+};
+
+/**
+ * Runs one tool call for one asker. `not-allowed` when the asker's role may not use the tool (the role is the snapshot's
+ * person row's, never just the asker's word: see `bobVerifiedAsker`), `wrong-viewer` when the snapshot isn't the asker's
+ * own, `no-data` when the snapshot the tool reads isn't there, `failed` when the page's own functions can't read the
+ * snapshot (a snapshot with no admin). Never throws.
+ */
+export function runBobTool(
+	call: BobToolCall,
+	snapshots: BobSnapshots,
+	now: Date,
+	asker: BobAsker,
+): BobToolResult {
+	const role: BobRole = bobVerifiedAsker(asker, snapshots.partner ?? snapshots.dashboard).role;
+	if (!bobRoleMayUse(role, call.tool)) return { ok: false, reason: "not-allowed" };
+	try {
+		return runAllowed(call, snapshots, now, asker);
+	} catch {
+		// A snapshot the page's own functions can't read (no admin among its people, say): Bob says so, he doesn't throw.
+		return { ok: false, reason: "failed" };
+	}
+}
+
+/**
+ * The snapshot with a Member row for its viewer when the people hold none (the page's own functions read the viewer from the
+ * people). The row is a Member with no private envelopes of their own, whatever role was claimed.
+ */
+function withViewerRow<S extends PartnerSnapshot>(snapshot: S, asker: BobAsker): S {
+	if (snapshot.people.some((p) => p.id === snapshot.viewerId)) return snapshot;
+	const row = { id: snapshot.viewerId, name: asker.name, role: "member" as const, avatar: null };
+	return { ...snapshot, people: [...snapshot.people, row] };
+}
+
+/** The Recurring snapshot with its bills' names cleaned (see `withCleanNames`). */
+const withCleanItems = (snapshot: RecurringSnapshot): RecurringSnapshot => ({
+	...snapshot,
+	items: snapshot.items.map((item) => ({ ...item, name: named(item.name) })),
+});
+
+function runAllowed(call: BobToolCall, snapshots: BobSnapshots, now: Date, asker: BobAsker): BobToolResult {
+	const runner = BOB_TOOL_RUNNERS[call.tool];
+	switch (runner.need) {
+		case "partner": {
+			const snapshot = snapshots.partner ?? snapshots.dashboard;
+			if (snapshot === undefined) return { ok: false, reason: "no-data" };
+			if (!isTheirs(snapshot, asker)) return wrongViewer;
+			return ok(call.tool, runner.run(withViewerRow(withCleanNames(snapshot), asker), call, now));
+		}
+		case "dashboard": {
+			const snapshot = snapshots.dashboard;
+			if (snapshot === undefined) return { ok: false, reason: "no-data" };
+			if (!isTheirs(snapshot, asker)) return wrongViewer;
+			return ok(call.tool, runner.run(withViewerRow(withCleanNames(snapshot), asker), call, now));
+		}
+		case "recurring": {
+			const snapshot = snapshots.recurring;
+			return snapshot === undefined
+				? { ok: false, reason: "no-data" }
+				: ok(call.tool, runner.run(withCleanItems(snapshot), call, now));
+		}
+	}
+}
