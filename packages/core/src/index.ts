@@ -199,6 +199,7 @@ export {
 	MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS,
 	MORTGAGE_TRANSFER_ID,
 	MORTGAGE_TRANSFER_NAME,
+	monthlyMortgageForMonth,
 	monthlyMortgageOn,
 	mortgageSplit,
 	type MonthlyMortgage,

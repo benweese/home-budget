@@ -4,6 +4,7 @@ import {
 	MORTGAGE_TRANSFER_ID,
 	MORTGAGE_TRANSFER_NAME,
 	buildForecast,
+	monthlyMortgageForMonth,
 	monthlyMortgageOn,
 	mortgagePaydayShifts,
 	mortgageSplit,
@@ -52,6 +53,19 @@ describe("monthlyMortgageOn", () => {
 		expect(monthlyMortgageOn(history, d("2026-09-01"))).toBeUndefined();
 		expect(monthlyMortgageOn(monthly(0), d("2026-12-01"))).toBeUndefined();
 		expect(monthlyMortgageOn([], d("2026-12-01"))).toBeUndefined();
+	});
+});
+
+describe("monthlyMortgageForMonth", () => {
+	const history: MonthlyMortgage[] = [
+		{ from: d("2026-01-01"), cents: 100_000 },
+		{ from: d("2026-12-05"), cents: 120_000 },
+	];
+	it("reads today's amount for this month and the 1st's for a later one", () => {
+		expect(monthlyMortgageForMonth(history, d("2026-12-18"), d("2026-12-03"))).toBe(100_000);
+		expect(monthlyMortgageForMonth(history, d("2026-12-18"), d("2026-12-10"))).toBe(120_000);
+		expect(monthlyMortgageForMonth(history, d("2027-01-08"), d("2026-12-03"))).toBe(120_000);
+		expect(monthlyMortgageForMonth(history, d("2026-12-08"), d("2026-12-20"))).toBe(120_000);
 	});
 });
 
@@ -382,6 +396,10 @@ describe("the split in the forecast", () => {
 		const plain: ForecastRecurring = { ...pay("plain", 310_000), paycheck: "paycheck" };
 		const off = buildForecast(base({ recurring: [plain], mortgageMonthly: [] }));
 		expect(off.mortgage.shifts.size).toBe(0);
+		const turnedOff = buildForecast(
+			base({ recurring: [plain], mortgageMonthly: [{ from: d("2026-01-01"), cents: 0, off: true }] }),
+		);
+		expect(turnedOff.mortgage.shifts.size).toBe(0);
 		expect(buildForecast(base({ recurring: [plain] })).mortgage.shifts.get(d("2026-12-31"))).toBe(
 			d("2027-01-01"),
 		);
@@ -406,6 +424,76 @@ describe("the split in the forecast", () => {
 			base({ today: d("2026-08-03"), recurring: [mid, tail], mortgageMonthly: monthly(200_000) }),
 		);
 		expect(out.find(([date]) => date === "2026-10-15")?.[1]).toBe(-100_000);
+	});
+
+	it("sizes a next-month paycheck paid early from all of its month, even when the forecast ends the day before", () => {
+		// Jan 1 2027's paycheck is paid Dec 31. With the forecast ending Dec 31 the other two January paychecks lie past it.
+		for (const today of ["2026-10-03", "2026-10-04"]) {
+			const out = transfers(base({ today: d(today), mortgageMonthly: monthly(145_000) }));
+			expect(out.find(([date]) => date === "2026-12-31")?.[1], today).toBe(-48_334);
+		}
+	});
+
+	it("moves a shifted set-aside to its scheduled month for any paycheck kind, even before today", () => {
+		const plain: ForecastRecurring = { ...pay("plain", 310_000), paycheck: "paycheck" };
+		const setAside: ForecastEntry = {
+			id: "dec31",
+			date: d("2026-12-31"),
+			amountCents: -72_500,
+			status: "posted",
+			note: "to trust",
+			parts: [],
+			mortgage: "set-aside",
+		};
+		for (const paycheck of ["paycheck", "mortgage paycheck"] as const) {
+			const out = transfers(
+				base({
+					today: d("2027-01-03"),
+					recurring: [{ ...plain, paycheck }],
+					entries: [setAside],
+					mortgageMonthly: monthly(145_000),
+				}),
+			);
+			// January already holds $725.00, so its two paychecks left share the other $725.00.
+			expect(out.slice(0, 2), paycheck).toEqual([
+				["2027-01-15", -36_250, MORTGAGE_TRANSFER_NAME],
+				["2027-01-29", -36_250, MORTGAGE_TRANSFER_NAME],
+			]);
+		}
+	});
+
+	const setAsideItem: ForecastRecurring = {
+		id: "sa",
+		name: "sa",
+		amountCents: -72_500,
+		schedule: biweeklyFriday,
+		setAside: true,
+	};
+	const itemLines = (input: ForecastInput) =>
+		buildForecast(input).days.flatMap((day) =>
+			day.lines.flatMap((line) =>
+				line.kind === "recurring" && line.itemId === "sa" ? [day.date as string] : [],
+			),
+		);
+
+	it("keeps the set-aside items in a month the monthly amount doesn't reach yet", () => {
+		// The amount starts Jan 15: December and January have none in force when they are read, so their set-asides stay.
+		const input = base({
+			recurring: [pay("pay", 310_000), setAsideItem],
+			setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
+			mortgageMonthly: [{ from: d("2027-01-15"), cents: 145_000 }],
+		});
+		expect(itemLines(input)).toEqual(expect.arrayContaining(["2027-01-15", "2027-01-29"]));
+		expect(transfers(input).filter(([date]) => date < "2027-02-01")).toEqual([]);
+	});
+
+	it("keeps the set-aside items when no paycheck qualifies, rather than losing the money", () => {
+		const input = base({
+			recurring: [pay("pay", 150_000), setAsideItem],
+			setAside: [{ from: d("2026-01-01"), cents: 72_500 }],
+		});
+		expect(transfers(input)).toEqual([]);
+		expect(itemLines(input).length).toBeGreaterThan(0);
 	});
 
 	it("refuses a monthly amount that isn't whole cents or is below zero", () => {

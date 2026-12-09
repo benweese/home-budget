@@ -41,7 +41,7 @@ import {
 	MORTGAGE_TRANSFER_ID,
 	MORTGAGE_TRANSFER_NAME,
 	mortgageSplit,
-	monthlyMortgageOn,
+	monthlyMortgageForMonth,
 } from "./mortgage-split.ts";
 import { scheduledDates, type Occurrence, type Schedule } from "./schedule.ts";
 import { spendHorizon, type DailyBalance, type MortgageFacts } from "./spend.ts";
@@ -264,20 +264,37 @@ export function buildForecast(input: ForecastInput): Forecast {
 		assertCents(amount.cents, "monthly mortgage cents");
 		if (amount.cents < 0) throw new RangeError("The monthly mortgage can't be below $0");
 	}
+	// The split reads every qualifying paycheck from the lock window's start (a shifted payday before today still moves a
+	// set-aside to its scheduled month) to the end of the month after the forecast's last (a next-month paycheck paid early
+	// inside the window must see all of its month's paychecks), plus a week for a shift after.
+	const splitOn = monthly.some((row) => row.off !== true && row.cents > 0);
+	const splitTo = addDays(monthEnd(addDays(lockTo, 1)), 7);
 	const splitPaychecks: Occurrence[] = [];
-	const splitTo = addDays(lockTo, 7);
+	if (splitOn) {
+		for (const item of input.recurring) {
+			if (item.paycheck !== undefined && item.amountCents >= MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS) {
+				splitPaychecks.push(...scheduledDates(item.schedule, lockFrom, splitTo));
+			}
+		}
+	}
+	// The months the split covers: a set-aside item is replaced only in these, so a month with no qualifying paycheck
+	// keeps its set-asides rather than losing the money.
+	const splitMonths = new Set(splitPaychecks.map((p) => p.scheduled.slice(0, 7)));
 	for (const item of input.recurring) {
 		assertCents(item.amountCents, "amountCents");
 		if (item.paycheck === "mortgage paycheck") {
 			mortgageOccurrences.push(...scheduledDates(item.schedule, lockFrom, lockTo));
 		}
-		if (item.paycheck !== undefined && item.amountCents >= MORTGAGE_SPLIT_MIN_PAYCHECK_CENTS) {
-			splitPaychecks.push(...scheduledDates(item.schedule, today, splitTo));
-		}
 		for (const { scheduled, actual } of scheduledDates(item.schedule, today, last)) {
 			if (represented.has(occurrenceKey(item.id, scheduled))) continue;
 			// The monthly amount replaces the set-aside items: counting both would put the money in twice.
-			if (item.setAside && monthlyMortgageOn(monthly, actual) !== undefined) continue;
+			if (
+				item.setAside &&
+				splitMonths.has(scheduled.slice(0, 7)) &&
+				monthlyMortgageForMonth(monthly, scheduled, today) !== undefined
+			) {
+				continue;
+			}
 			const setting = item.setAside ? amountInForce(input.setAside, actual) : undefined;
 			const amountCents = setting === undefined ? item.amountCents : 0 - setting;
 			mark(actual, item.paycheck);
@@ -295,7 +312,7 @@ export function buildForecast(input: ForecastInput): Forecast {
 
 	// The split's own paydays join the shift map only while it is on, so a household without it reads exactly as before.
 	const shifts = mortgagePaydayShifts(
-		monthly.length === 0 ? mortgageOccurrences : [...mortgageOccurrences, ...splitPaychecks],
+		splitOn ? [...mortgageOccurrences, ...splitPaychecks] : mortgageOccurrences,
 	);
 	for (const transfer of mortgageSplit({ today, monthly, paychecks: splitPaychecks, potEntries, shifts })) {
 		if (compareDates(transfer.actual, last) > 0) continue;

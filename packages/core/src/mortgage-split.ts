@@ -40,6 +40,19 @@ export function monthlyMortgageOn(history: readonly MonthlyMortgage[], day: IsoD
 	return best.cents;
 }
 
+/**
+ * The monthly amount that applies to the month of `scheduled`: the amount in force today for the current month (a change
+ * dated tomorrow isn't read yet), or on the month's 1st for a later one. A month already over has none to read here.
+ */
+export function monthlyMortgageForMonth(
+	history: readonly MonthlyMortgage[],
+	scheduled: IsoDate,
+	today: IsoDate,
+): number | undefined {
+	const first = parseIsoDate(`${monthOf(scheduled)}-01`);
+	return monthlyMortgageOn(history, compareDates(first, today) > 0 ? first : today);
+}
+
 /** One transfer to the trust the split makes. */
 export interface MortgageTransfer {
 	/** The day it is paid: the paycheck's day after the bank-closed shift. */
@@ -86,8 +99,8 @@ export function mortgageSplit(input: MortgageSplitInput): MortgageTransfer[] {
 		const left = input.paychecks.filter(
 			(p) => monthOf(p.scheduled) === month && compareDates(p.actual, today) >= 0,
 		);
-		const first = firstOfMonth(month);
-		const monthly = monthlyMortgageOn(input.monthly, compareDates(first, today) > 0 ? first : today);
+		if (left.length === 0) continue;
+		const monthly = monthlyMortgageForMonth(input.monthly, firstOfMonth(month), today);
 		if (monthly === undefined) continue;
 		const done = new Set(input.potEntries.filter((e) => e.kind === "set-aside").map((e) => e.date));
 		const open = left.filter((p) => !done.has(p.actual));
