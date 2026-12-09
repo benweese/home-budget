@@ -24,6 +24,9 @@ const surprise = async () => {
 };
 beforeAll(surprise);
 
+/** The Envelopes page's data: the Admin changes every envelope, so the Admin reads them all there and nowhere else. */
+const ADMIN_READS_ALL = "/api/envelope-editor";
+
 const envelopeList = async (as: "gomez" | "morticia") => {
 	const res = await client(as).api.envelopes.$get({ query: {} });
 	return ok(res, await res.json()).envelopes;
@@ -84,12 +87,29 @@ describe("a private envelope", () => {
 			["gomez", /surprise/i],
 		] as const) {
 			for (const path of paths) {
+				// The one exception: the Envelopes page shows the Admin every envelope, since the Admin changes them all (MR-132).
+				if (as === "gomez" && path === ADMIN_READS_ALL) continue;
 				const res = await call(path, { as });
 				expect(res.status, `${as} ${path}`).toBe(200);
 				const body = await res.text();
 				expect(body, `${as} must not see the other person's private envelope in ${path}`).not.toMatch(secret);
 			}
 		}
+	});
+
+	test("the Envelopes page is the one place the Admin reads a Member's private envelope, in full, to change it", async () => {
+		const seen = await (await call(ADMIN_READS_ALL, { as: "gomez" })).text();
+		expect(seen).toMatch(/Fester surprise/);
+		expect(seen).not.toMatch(/private-1/);
+		// Her page of it is unchanged, and the Admin's private envelope is still hidden from her there.
+		const hers = await (await call(ADMIN_READS_ALL, { as: "morticia" })).text();
+		expect(hers).toMatch(/Fester surprise/);
+		expect(hers).not.toMatch(/train/i);
+		// Nothing else changes for the Admin: the envelope's charges and its entries stay masked.
+		const charges = await (await call("/api/envelopes", { as: "gomez" })).text();
+		expect(charges).not.toMatch(/surprise/i);
+		const entries = await (await call("/api/entries?from=2026-12-02&to=2026-12-02", { as: "gomez" })).text();
+		expect(entries).not.toMatch(/surprise/i);
 	});
 
 	test("entries show it with a Private chip, and its tag in the note reads #private", async () => {

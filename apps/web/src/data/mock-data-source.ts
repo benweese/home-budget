@@ -1011,6 +1011,7 @@ export function createMockDataSource(options: MockOptions = {}): MockDataSource 
 		),
 		...createMockEnvelopeEditor({
 			personId,
+			role,
 			start: options.envelopes,
 			clock,
 			days,
