@@ -20,6 +20,7 @@ import {
 	recurringPage,
 	recurringPreview,
 	recurringSummary,
+	recurringUpcoming,
 	aliasApplyPlan,
 	aliasMergeApplyPlan,
 	aliasMergeCheck,
@@ -1385,6 +1386,32 @@ describe("the Recurring list by type (MR-171)", () => {
 		// An old row ended: its own group, no total.
 		const history = recurringSummary(recurringSnapshot("history"));
 		expect(history.groups.at(-1)).toMatchObject({ heading: "Ended", countText: "1 item", monthlyText: "" });
+	});
+});
+
+describe("What falls soon (MR-172)", () => {
+	rule("MR-172", "the Addams items that fall in the next 30 days, filed by how far off they are", () => {
+		const upcoming = recurringUpcoming(recurringSnapshot());
+		expect(upcoming.countText).toBe("15 coming up in the next 30 days.");
+		expect(upcoming.groups.map((g) => [g.heading, g.rangeText, g.countText])).toEqual([
+			["Within a week", "Thu, Dec 3 to Wed, Dec 9", "4 times"],
+			["In 1 to 2 weeks", "Thu, Dec 10 to Wed, Dec 16", "2 times"],
+			["In 2 to 4 weeks", "Thu, Dec 17 to Fri, Jan 1", "9 times"],
+		]);
+		expect(upcoming.groups.at(0)?.lines.map((l) => [l.name, l.dayText, l.inText, l.amountCents])).toEqual([
+			["Gomez's dividends", "Fri, Dec 4", "tomorrow", 310_000],
+			["Mortgage set-aside", "Fri, Dec 4", "tomorrow", -72_500],
+			["Thing's manicure", "Sat, Dec 5", "in 2 days", -3_500],
+			["Pugsley's allowance", "Sun, Dec 6", "in 3 days", -1_000],
+		]);
+		expect(upcoming.groups.at(1)?.lines.map((l) => [l.name, l.dayText, l.inText])).toEqual([
+			["Pugsley's allowance", "Sun, Dec 13", "in 1 week"],
+			["Morticia's gallery", "Tue, Dec 15", "in 1 week"],
+		]);
+		expect(recurringUpcoming(recurringSnapshot("empty"))).toMatchObject({
+			none: true,
+			countText: "Nothing is due in the next 30 days.",
+		});
 	});
 });
 

@@ -1,7 +1,7 @@
-import { recurringPage, recurringSummary } from "@home-budget/core";
+import { recurringPage, recurringSummary, recurringUpcoming } from "@home-budget/core";
 import { recurringSnapshot } from "@home-budget/mocks";
 import { describe, expect, it } from "vitest";
-import { recurringList } from "../src/pages/recurring/recurring-list.ts";
+import { firstLineKeys, recurringList } from "../src/pages/recurring/recurring-list.ts";
 
 const listFor = (
 	scenario: Parameters<typeof recurringSnapshot>[0],
@@ -97,5 +97,23 @@ describe("the grouped list the page draws", () => {
 		const { list } = listFor("list", "all");
 		const row = list.groups.at(0)?.rows.at(0);
 		expect(row === undefined ? undefined : list.summary.items[row.id]?.nextText).toBe("Dec 4, tomorrow");
+	});
+});
+
+describe("which upcoming line takes an item's focus mark", () => {
+	it("is the first line of each item, in the order drawn, so a returning focus lands on one Edit button", () => {
+		const upcoming = recurringUpcoming(recurringSnapshot());
+		const marked = firstLineKeys(upcoming);
+		const lines = upcoming.groups.flatMap((g) => g.lines);
+		// The weekly allowance falls several times in 30 days: only its first line is marked.
+		const allowance = lines.filter((l) => l.name === "Pugsley's allowance");
+		expect(allowance.length).toBeGreaterThan(2);
+		expect(allowance.map((l) => marked.has(l.key))).toEqual(allowance.map((_, i) => i === 0));
+		// One mark for each item that falls at all.
+		expect(marked.size).toBe(new Set(lines.map((l) => l.id)).size);
+	});
+
+	it("is empty when nothing falls", () => {
+		expect(firstLineKeys(recurringUpcoming(recurringSnapshot("empty"))).size).toBe(0);
 	});
 });

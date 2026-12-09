@@ -775,6 +775,14 @@ export {
 	type RecurringStatus,
 } from "./recurring-page.ts";
 export {
+	UPCOMING_DAYS,
+	recurringUpcoming,
+	type RecurringUpcoming,
+	type UpcomingBucketId,
+	type UpcomingGroup,
+	type UpcomingLine,
+} from "./recurring-upcoming.ts";
+export {
 	RECURRING_GROUP_ORDER,
 	inWords,
 	monthlyCentsOf,
