@@ -103,8 +103,94 @@ describe("the list, the filter and the ended cards", () => {
 	});
 });
 
+describe("Show, and the buttons of the list's own states", () => {
+	it("narrows the list to the rows that need fixing or to the ended ones, and counts them", async () => {
+		const { ctrl } = await ready({ cards: "problems" });
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.list()?.rows.map((r) => r.id)).toEqual(ids(ctrl));
+		ctrl.setShow("fixing");
+		expect(ctrl.list()?.rows.every((r) => r.problems.length > 0)).toBe(true);
+		expect(ctrl.list()?.countText).toBe("Showing 3 of 4.");
+		expect(ctrl.showEnded.value).toBe(false);
+		// "Ended" needs the ended cards in the list, so it turns "Show ended cards" on.
+		ctrl.setShow("ended");
+		expect(ctrl.showEnded.value).toBe(true);
+		expect(ctrl.list()?.rows.every((r) => r.status === "ended")).toBe(true);
+		// Hiding the ended cards again leaves the "Ended" choice with nothing to show, so it goes back to "All".
+		ctrl.setShowEnded(false);
+		expect(ctrl.show.value).toBe("all");
+		ctrl.setShow("fixing");
+		ctrl.setShowEnded(true);
+		ctrl.setShowEnded(false);
+		expect(ctrl.show.value).toBe("fixing");
+	});
+
+	it("has no list before the table is read", () => {
+		const ctrl = createCardsController(createMockDataSource({ as: "admin" }));
+		expect(ctrl.list()).toBeUndefined();
+		expect(ctrl.editingRow()).toBeUndefined();
+	});
+
+	it("goes back to All when the table is read and is empty", async () => {
+		const { ctrl } = await ready();
+		ctrl.setShowEnded(true);
+		ctrl.setShow("fixing");
+		for (const id of ids(ctrl)) await ctrl.remove(id ?? "");
+		expect(snapshotOf(ctrl).cards).toEqual([]);
+		expect(ctrl.show.value).toBe("all");
+	});
+
+	it("'Show the ones that need fixing' narrows the list and puts focus on the Show choice", async () => {
+		const { ctrl } = await ready({ cards: "problems" });
+		ctrl.showProblems();
+		expect(ctrl.show.value).toBe("fixing");
+		expect(ctrl.focusTarget.value.id).toBe("show");
+	});
+
+	it("'Clear the search' empties Find and goes back to All, with focus on the Find field", async () => {
+		const { ctrl } = await ready();
+		ctrl.setFilter("zzzz");
+		ctrl.setShow("fixing");
+		ctrl.clearSearch();
+		expect(ctrl.filter.value).toBe("");
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.focusTarget.value.id).toBe("find");
+	});
+
+	it("'Show all' goes back to All, keeps the search and puts focus on the Show choice", async () => {
+		const { ctrl } = await ready();
+		ctrl.setFilter("1313");
+		ctrl.setShow("fixing");
+		ctrl.showAll();
+		expect(ctrl.show.value).toBe("all");
+		expect(ctrl.filter.value).toBe("1313");
+		expect(ctrl.focusTarget.value.id).toBe("show");
+	});
+
+	it("a link in the error summary puts focus on its field", async () => {
+		const { ctrl } = await ready();
+		ctrl.goToField("to");
+		expect(ctrl.focusTarget.value.id).toBe("field:to");
+	});
+
+	it("keeps the open card in core's words even when Find or Show hides its row", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("card-2");
+		expect(ids(ctrl)).not.toContain("card-2");
+		expect(ctrl.editingRow()).toMatchObject({ id: "card-2", title: "Card ending 0666", status: "ended" });
+		const first = ctrl.editingRow();
+		expect(ctrl.editingRow()).toBe(first);
+		ctrl.openAdd();
+		expect(ctrl.editingRow()).toBeUndefined();
+		ctrl.openEdit("card-1");
+		expect(ctrl.editingRow()?.id).toBe("card-1");
+		await ctrl.refresh();
+		expect(ctrl.editingRow()).not.toBe(first);
+	});
+});
+
 describe("the form", () => {
-	it("Add opens a blank form with focus on the card, clears an old notice and mistakes and closes an End box", async () => {
+	it("Add opens a blank form with focus on its heading, clears an old notice and mistakes and closes an End box", async () => {
 		const { ctrl } = await ready();
 		ctrl.notice.value = { kind: "saved", title: "x", lines: [] };
 		ctrl.errors.value = { last4: "old" };
@@ -116,7 +202,7 @@ describe("the form", () => {
 		expect(ctrl.errors.value).toEqual({});
 		expect(ctrl.notice.value).toBeUndefined();
 		expect(ctrl.ending.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:last4");
+		expect(ctrl.focusTarget.value.id).toBe("form");
 	});
 
 	it("Edit fills the form from the row (an open day is ''), remembers what the row was, and closes a Remove question", async () => {
@@ -132,7 +218,7 @@ describe("the form", () => {
 			notes: "Replaced in the autumn.",
 		});
 		expect(ctrl.confirmingRemove.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:last4");
+		expect(ctrl.focusTarget.value.id).toBe("form");
 		ctrl.openEdit("card-99");
 		expect(ctrl.editing.value).toMatchObject({ id: "card-2" });
 	});
@@ -195,6 +281,25 @@ describe("the form", () => {
 });
 
 describe("saving", () => {
+	it("a new card is shown after it is saved, whatever Show was narrowed to", async () => {
+		const { ctrl } = await ready();
+		ctrl.setShow("fixing");
+		ctrl.openAdd();
+		fill(ctrl, "2468", "gomez");
+		await ctrl.save();
+		expect(ctrl.show.value).toBe("all");
+	});
+
+	it("a change in place leaves Show as it was", async () => {
+		const { ctrl } = await ready();
+		ctrl.setShow("fixing");
+		ctrl.openEdit("card-1");
+		ctrl.setField("notes", "A note.");
+		await ctrl.save();
+		expect(ctrl.notice.value?.kind).toBe("saved");
+		expect(ctrl.show.value).toBe("fixing");
+	});
+
 	it("with no form open there is nothing to save: nothing is checked, sent or said", async () => {
 		const { ctrl, source } = await ready();
 		const send = vi.spyOn(source, "saveCard");
@@ -215,9 +320,13 @@ describe("saving", () => {
 		if (expected.ok) throw new Error("a blank form should have mistakes");
 		expect(ctrl.errors.value).toEqual(expected.errors);
 		expect(ctrl.notice.value).toBeUndefined();
-		expect(ctrl.focusTarget.value.id).toBe("field:last4");
+		// Two or more mistakes: focus goes to the error summary, which links to each field.
+		expect(Object.keys(ctrl.errors.value).length).toBeGreaterThanOrEqual(2);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		// One mistake: focus goes to its field.
 		fill(ctrl, "2468", "");
 		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(["owner"]);
 		expect(ctrl.focusTarget.value.id).toBe("field:owner");
 		expect(send).not.toHaveBeenCalled();
 		expect(ctrl.saving.value).toBe(false);
@@ -383,6 +492,75 @@ describe("ending a card", () => {
 		expect(ctrl.ending.value).toMatchObject({ id: "card-2", day: "2026-09-30" });
 		ctrl.openEnd("card-99");
 		expect(ctrl.ending.value?.id).toBe("card-2");
+	});
+
+	it("opening the End box leaves the form that holds it open; closing the form takes the box and the question with it", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("card-1");
+		ctrl.openEnd("card-1");
+		expect(ctrl.editing.value).toMatchObject({ kind: "edit", id: "card-1" });
+		expect(ctrl.ending.value?.id).toBe("card-1");
+		ctrl.cancel();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.ending.value).toBeUndefined();
+		ctrl.openEdit("card-1");
+		ctrl.askRemove("card-1");
+		ctrl.cancel();
+		expect(ctrl.confirmingRemove.value).toBeUndefined();
+		// A box or question on another card is not the form's: it stays.
+		ctrl.openEdit("card-1");
+		ctrl.openEnd("card-3");
+		ctrl.askRemove("card-3");
+		ctrl.cancel();
+		expect(ctrl.confirmingRemove.value).toBe("card-3");
+		ctrl.openEdit("card-1");
+		ctrl.endError.value = "old";
+		ctrl.openEnd("card-1");
+		ctrl.cancel();
+		expect(ctrl.endError.value).toBeUndefined();
+	});
+
+	it("an End that goes through closes the form it was opened from", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit("card-1");
+		ctrl.openEnd("card-1");
+		ctrl.setEndDay("2026-12-31");
+		await ctrl.confirmEnd();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.ending.value).toBeUndefined();
+		expect(ctrl.notice.value?.kind).toBe("ended");
+		expect(ctrl.focusTarget.value.id).toBe("status");
+		// The form of another card stays when an End for this one goes through.
+		ctrl.openEdit("card-3");
+		ctrl.openEnd("card-1");
+		ctrl.setEndDay("2026-12-30");
+		await ctrl.confirmEnd();
+		expect(ctrl.editing.value).toMatchObject({ id: "card-3" });
+	});
+
+	it("an End the server refuses keeps the form and the box", async () => {
+		const { ctrl } = await ready({}, (source) => ({
+			...source,
+			endCard: () => Promise.resolve({ kind: "refused", message: "No." }),
+		}));
+		ctrl.openEdit("card-1");
+		ctrl.openEnd("card-1");
+		await ctrl.confirmEnd();
+		expect(ctrl.editing.value).toMatchObject({ id: "card-1" });
+		expect(ctrl.ending.value?.id).toBe("card-1");
+		expect(ctrl.endError.value).toBe("No.");
+	});
+
+	it("a changed or missing card closes the form with the box", async () => {
+		const { ctrl } = await ready({}, (source) => ({
+			...source,
+			endCard: () => Promise.resolve({ kind: "gone", message: "Gone." }),
+		}));
+		ctrl.openEdit("card-1");
+		ctrl.openEnd("card-1");
+		await ctrl.confirmEnd();
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.notice.value?.kind).toBe("gone");
 	});
 
 	it("typing a day clears its mistake; Cancel closes the box and returns focus to End", async () => {

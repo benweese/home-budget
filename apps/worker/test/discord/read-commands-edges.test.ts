@@ -36,7 +36,7 @@ describe("/funds", () => {
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'entry-951', 0, id, 4000 FROM envelopes WHERE kind = 'fund'`,
 		);
 		const res = await call("/api/envelope-editor", { as: "morticia", now: NOW.toISOString() });
-		const page = envelopesPage(envelopesSnapshotSchema.parse(await res.json()));
+		const page = envelopesPage(envelopesSnapshotSchema.parse(await res.json()), "member");
 		const row = [...page.open, ...page.closed].find((r) => r.chips.includes("Fund"));
 		const owed = row?.facts.find((f) => f.term === "Owed to checking");
 		expect(owed?.text).toBe("−$40.00");

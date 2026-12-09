@@ -54,6 +54,16 @@ const NEW = {
 	private: false,
 } as const;
 
+/**
+ * An envelope the Member made while Members could (the data keeps it): inserted by hand, since only the Admin makes one now.
+ * Its maker is Morticia; the Admin sees a private one in full and changes it like any other (MR-132).
+ */
+const madeByMember = (id: string, tag: string, name: string, isPrivate: boolean) =>
+	sql(
+		`INSERT INTO envelopes (id, name, tag, kind, cadence, custom_start, custom_end, custom_cents, private, built_in, created_by, created_at)
+		 VALUES ('${id}', '${name}', '${tag}', 'budget', 'custom', '2026-12-01', '2026-12-31', 50000, ${isPrivate ? "1" : "0"}, 0, 'morticia', '2026-12-01T12:00:00Z')`,
+	);
+
 let tagCount = 0;
 /** A tag no other test has used (letters only: a tag can't hold digits). */
 const freshTag = (): string => {
@@ -152,14 +162,29 @@ describe("GET /api/envelope-editor", () => {
 		);
 	});
 
-	test("a private envelope of hers is hidden from the Admin the same way", async () => {
-		const id = await created("morticia", { name: "Fester surprise", private: true });
+	test("the Admin sees a private envelope of hers in full: the Admin changes every envelope, so can't be left without its name", async () => {
+		const id = "fester-surprise";
+		await madeByMember(id, "festersurprise", "Fester surprise", true);
 		const own = await record("morticia", id);
 		expect(own).toMatchObject({ hidden: false, name: "Fester surprise", private: true, mine: true });
-		const text = await (await call("/api/envelope-editor", { as: "gomez" })).text();
-		expect(text).not.toMatch(/surprise/i);
-		const theirs = (await snapshot("gomez")).envelopes.find((e) => e.hidden && e.madeBy === "Morticia");
-		expect(theirs).toMatchObject({ name: null, tag: null, amountCents: 50_000, spentCents: 0 });
+		const seen = await record("gomez", id);
+		expect(seen).toMatchObject({
+			id,
+			hidden: false,
+			name: "Fester surprise",
+			tag: "festersurprise",
+			kind: "budget",
+			private: true,
+			mine: false,
+			madeBy: "Morticia",
+			amountCents: 50_000,
+			spentCents: 0,
+		});
+		const adminSees = await snapshot("gomez");
+		expect(adminSees.envelopes.some((e) => e.hidden)).toBe(false);
+		expect(adminSees.taken).toContainEqual({ tag: "festersurprise", by: "Fester surprise" });
+		// Hers is hers: it is still hidden from every Member who didn't make it, and the Admin's own is still hidden from her.
+		expect(JSON.stringify(await snapshot("morticia"))).not.toMatch(/train/i);
 	});
 
 	test("needs a login", async () => {
@@ -169,11 +194,8 @@ describe("GET /api/envelope-editor", () => {
 });
 
 describe("POST /api/envelope-editor: a new envelope", () => {
-	test("either person creates one, with no approval step, and the audit line says who", async () => {
-		for (const [as, who] of [
-			["gomez", "gomez"],
-			["morticia", "morticia"],
-		] as const) {
+	test("the Admin creates one, with no approval step, and the audit line says who", async () => {
+		for (const [as, who] of [["gomez", "gomez"]] as const) {
 			const tag = freshTag();
 			const before = await count("audit_log", "table_name = 'envelopes'");
 			const id = await created(as, { tag, name: `Made by ${who}`, kind: "fund" });
@@ -222,8 +244,9 @@ describe("POST /api/envelope-editor: a new envelope", () => {
 		expect(await count("audit_log", `record_id = '${first.kind === "saved" ? first.id : ""}'`)).toBe(1);
 		const other = await post("gomez", { ...body, name: "Something else" });
 		expect((await refused(other)).status).toBe(409);
+		// The other person's repeat is refused before anything is looked at.
 		const thief = await post("morticia", body);
-		expect((await refused(thief)).status).toBe(409);
+		expect((await refused(thief)).status).toBe(403);
 	});
 
 	test("two copies of one press at once write one envelope", async () => {
@@ -276,21 +299,23 @@ describe("POST /api/envelope-editor: a new envelope", () => {
 			first: "tag",
 		});
 		// A closed envelope keeps its tag.
-		expect(await save("morticia", { tag: "halloween" })).toMatchObject({ kind: "refused", first: "tag" });
+		expect(await save("gomez", { tag: "halloween" })).toMatchObject({ kind: "refused", first: "tag" });
 	});
 
-	test("a tag another person's private envelope has is refused without saying whose, or what", async () => {
-		const result = await save("morticia", { tag: "trains" });
-		expect(result).toEqual({
+	test("a tag a Member's private envelope has is refused by name for the Admin, who sees it; the Member is never told the Admin's", async () => {
+		await madeByMember("her-hidden", "herhidden", "Her hidden one", true);
+		expect(await save("gomez", { tag: "herhidden" })).toEqual({
 			kind: "refused",
-			errors: { tag: "That tag is already taken. Pick another." },
+			errors: { tag: `"Her hidden one" already uses that tag. Pick another.` },
 			first: "tag",
 		});
-		expect(JSON.stringify(result)).not.toMatch(/train set|gomez/i);
-		// The creator is told by name.
 		expect(await save("gomez", { tag: "trains" })).toMatchObject({
 			errors: { tag: `"Gomez's train set" already uses that tag. Pick another.` },
 		});
+		// The Member's own page never names the Admin's private envelope or its tag.
+		const seen = await snapshot("morticia");
+		expect(seen.taken.map((t) => t.tag)).not.toContain("trains");
+		expect(JSON.stringify(seen)).not.toMatch(/train/i);
 	});
 
 	test("words a note already uses are refused: none, private, people, the household and other spellings", async () => {
@@ -329,16 +354,16 @@ describe("POST /api/envelope-editor: a new envelope", () => {
 });
 
 describe("POST /api/envelope-editor: changing an envelope", () => {
-	test("either person changes a shared one: name, kind, dates, total; the tag stays; the audit line says who and what", async () => {
+	test("the Admin changes a shared one: name, kind, dates, total; the tag stays; the audit line says who and what", async () => {
 		const id = await created("gomez", { name: "Shared one" });
-		const version = await versionOf("morticia", id);
-		const res = await post("morticia", {
+		const version = await versionOf("gomez", id);
+		const res = await post("gomez", {
 			...NEW,
 			id,
 			version,
 			requestId: requestId(),
-			tag: (await record("morticia", id)).tag,
-			name: "Renamed by her",
+			tag: (await record("gomez", id)).tag,
+			name: "Renamed by him",
 			kind: "fund",
 			start: "2026-12-05",
 			end: "2026-12-31",
@@ -347,7 +372,7 @@ describe("POST /api/envelope-editor: changing an envelope", () => {
 		expect(envelopeSaveResultSchema.parse(await res.json())).toEqual({ kind: "saved", id });
 		const [row] = await rows(`SELECT * FROM envelopes WHERE id = '${id}'`);
 		expect(row).toMatchObject({
-			name: "Renamed by her",
+			name: "Renamed by him",
 			kind: "fund",
 			custom_start: "2026-12-05",
 			custom_end: "2026-12-31",
@@ -357,7 +382,7 @@ describe("POST /api/envelope-editor: changing an envelope", () => {
 		const audit = await rows(`SELECT * FROM audit_log WHERE record_id = '${id}' ORDER BY id`);
 		expect(audit.map((a) => [a["action"], a["actor_id"]])).toEqual([
 			["create", "gomez"],
-			["update", "morticia"],
+			["update", "gomez"],
 		]);
 		expect(JSON.parse(String(audit.at(1)?.["before"]))).toMatchObject({
 			name: "Shared one",
@@ -420,68 +445,99 @@ describe("POST /api/envelope-editor: changing an envelope", () => {
 	});
 
 	test("only the maker changes whether it is private, and it turns on and off", async () => {
-		const id = await created("gomez");
-		const tag = (await record("gomez", id)).tag ?? "";
-		const body = (as: Who, over: object, version: number) =>
-			post(as, { ...NEW, id, tag, version, requestId: requestId(), ...over });
-		const hers = envelopeSaveResultSchema.parse(await (await body("morticia", { private: true }, 1)).json());
-		expect(hers).toEqual({
+		// One a Member made earlier and shared: the Admin changes it, but not whether it is private.
+		await madeByMember("hers-shared", "hersshared", "Hers shared", false);
+		const herVersion = await versionOf("gomez", "hers-shared");
+		const notHis = envelopeSaveResultSchema.parse(
+			await (
+				await post("gomez", {
+					...NEW,
+					id: "hers-shared",
+					tag: "hersshared",
+					version: herVersion,
+					requestId: requestId(),
+					private: true,
+				})
+			).json(),
+		);
+		expect(notHis).toEqual({
 			kind: "refused",
-			errors: { private: "Only Gomez can change whether this envelope is private." },
+			errors: { private: "Only Morticia can change whether this envelope is private." },
 			first: "private",
 		});
-		expect((await record("gomez", id)).private).toBe(false);
-		expect(
-			envelopeSaveResultSchema.parse(await (await body("gomez", { private: true }, 1)).json()).kind,
-		).toBe("saved");
-		// Now it is private: she can no longer see or change it.
+		expect((await record("gomez", "hers-shared")).private).toBe(false);
+
+		const id = await created("gomez");
+		const tag = (await record("gomez", id)).tag ?? "";
+		const body = (over: object, version: number) =>
+			post("gomez", { ...NEW, id, tag, version, requestId: requestId(), ...over });
+		expect(envelopeSaveResultSchema.parse(await (await body({ private: true }, 1)).json()).kind).toBe(
+			"saved",
+		);
+		// Now it is private: she can no longer see it.
 		const seen = (await snapshot("morticia")).envelopes;
 		expect(seen.some((e) => e.id === id)).toBe(false);
 		expect(seen.filter((e) => e.hidden)).toHaveLength(2);
-		expect(
-			envelopeSaveResultSchema.parse(await (await body("gomez", { private: false }, 2)).json()).kind,
-		).toBe("saved");
+		expect(envelopeSaveResultSchema.parse(await (await body({ private: false }, 2)).json()).kind).toBe(
+			"saved",
+		);
 		expect((await record("morticia", id)).hidden).toBe(false);
 	});
 
-	test("nobody but the maker changes, closes or reopens a private envelope: not the Admin, not the Member", async () => {
-		// Her private one, changed by the Admin through its real id: blocked, in the same words as any hidden one.
-		const hers = await created("morticia", { private: true, name: "Her secret" });
-		const gomezEdit = await post("gomez", { ...NEW, id: hers, tag: "x", version: 1, requestId: requestId() });
-		const blocked = envelopeSaveResultSchema.parse(await gomezEdit.json());
-		expect(blocked).toEqual({ kind: "blocked", message: "Only Morticia can change a private envelope." });
-		// His, through the opaque id she was shown: there is no such envelope.
-		const opaque =
-			(await snapshot("morticia")).envelopes.find((e) => e.hidden && e.madeBy === "Gomez")?.id ?? "";
-		expect(opaque).toBe("private-1");
+	test("the Admin changes, closes and reopens a private envelope a Member made, but not whether it is private", async () => {
+		await madeByMember("her-secret", "hersecret", "Her secret", true);
+		const send = async (over: object, version: number) =>
+			envelopeSaveResultSchema.parse(
+				await (
+					await post("gomez", {
+						...NEW,
+						id: "her-secret",
+						tag: "hersecret",
+						version,
+						requestId: requestId(),
+						start: "2026-12-01",
+						end: "2026-12-31",
+						private: true,
+						...over,
+					})
+				).json(),
+			);
+		expect(await send({ private: false }, 0)).toEqual({
+			kind: "refused",
+			errors: { private: "Only Morticia can change whether this envelope is private." },
+			first: "private",
+		});
+		expect(await count("audit_log", "record_id = 'her-secret'")).toBe(0);
+		expect(await send({ name: "Her bigger secret", cents: 60_000 }, 0)).toEqual({
+			kind: "saved",
+			id: "her-secret",
+		});
+		expect(await record("gomez", "her-secret")).toMatchObject({
+			name: "Her bigger secret",
+			amountCents: 60_000,
+			private: true,
+			madeBy: "Morticia",
+		});
+		// Still hers: she reads it by name, and it is still private.
+		expect(await record("morticia", "her-secret")).toMatchObject({
+			hidden: false,
+			name: "Her bigger secret",
+			private: true,
+			mine: true,
+		});
+		const closed = await change("gomez", "her-secret", "close", { requestId: requestId(), version: 1 });
+		expect(envelopeChangeResultSchema.parse(await closed.json())).toEqual({ kind: "closed" });
+		const reopened = await change("gomez", "her-secret", "reopen", { requestId: requestId(), version: 2 });
+		expect(envelopeChangeResultSchema.parse(await reopened.json())).toEqual({ kind: "reopened" });
+		// Each write has an audit line, by the Admin.
+		expect(await count("audit_log", "record_id = 'her-secret' AND table_name = 'envelopes'")).toBe(3);
+		// An id that isn't one of the envelopes is gone, an opaque one included.
 		expect(
 			envelopeSaveResultSchema.parse(
-				await (await post("morticia", { ...NEW, id: opaque, version: 0, requestId: requestId() })).json(),
+				await (await post("gomez", { ...NEW, id: "private-1", version: 0, requestId: requestId() })).json(),
 			).kind,
 		).toBe("gone");
-		// His, through its real id (a guess): blocked, and nothing about it comes back.
-		for (const what of ["close", "reopen"] as const) {
-			const res = await change("morticia", "trains", what, { requestId: requestId(), version: 0 });
-			const answer = envelopeChangeResultSchema.parse(await res.json());
-			expect(answer).toEqual({ kind: "blocked", message: "Only Gomez can change a private envelope." });
-		}
-		const edit = await post("morticia", {
-			...NEW,
-			id: "trains",
-			tag: "trains",
-			version: 0,
-			requestId: requestId(),
-		});
-		expect(await edit.text()).not.toMatch(/train/i);
-		expect(
-			(await rows(`SELECT name, closed_on, custom_cents FROM envelopes WHERE id = 'trains'`)).at(0),
-		).toEqual({
-			name: "Gomez's train set",
-			closed_on: null,
-			custom_cents: 40_000,
-		});
-		expect(await count("audit_log", "record_id = 'trains'")).toBe(0);
-		// The maker may.
+		// His own private one changes for him, and stays hidden from her.
 		const own = await post("gomez", {
 			...NEW,
 			id: "trains",
@@ -557,7 +613,7 @@ describe("POST /api/envelope-editor: changing an envelope", () => {
 
 describe("close and reopen", () => {
 	test("close sets the closed day to today, keeps the row, and the audit line says who", async () => {
-		const id = await created("morticia", { name: "Close me" });
+		const id = await created("gomez", { name: "Close me" });
 		const res = await change("gomez", id, "close", { requestId: requestId(), version: 1 });
 		expect(envelopeChangeResultSchema.parse(await res.json())).toEqual({ kind: "closed" });
 		const [row] = await rows(`SELECT closed_on, archived_at FROM envelopes WHERE id = '${id}'`);
@@ -591,7 +647,7 @@ describe("close and reopen", () => {
 	test("reopen clears the closed day and writes a reopen line", async () => {
 		const id = await created("gomez");
 		await change("gomez", id, "close", { requestId: requestId(), version: 1 });
-		const res = await change("morticia", id, "reopen", { requestId: requestId(), version: 2 });
+		const res = await change("gomez", id, "reopen", { requestId: requestId(), version: 2 });
 		expect(envelopeChangeResultSchema.parse(await res.json())).toEqual({ kind: "reopened" });
 		expect((await rows(`SELECT closed_on FROM envelopes WHERE id = '${id}'`)).at(0)).toEqual({
 			closed_on: null,
@@ -600,7 +656,7 @@ describe("close and reopen", () => {
 		expect(audit.map((a) => [a["action"], a["actor_id"]])).toEqual([
 			["create", "gomez"],
 			["close", "gomez"],
-			["reopen", "morticia"],
+			["reopen", "gomez"],
 		]);
 	});
 
@@ -644,7 +700,7 @@ describe("close and reopen", () => {
 		expect(again).toEqual(first);
 		expect(await count("audit_log", `record_id = '${id}' AND action = 'close'`)).toBe(1);
 		expect((await refused(await change("gomez", id, "reopen", body))).status).toBe(409);
-		expect((await refused(await change("morticia", id, "close", body))).status).toBe(409);
+		expect((await refused(await change("gomez", id, "close", { ...body, version: 2 }))).status).toBe(409);
 	});
 
 	test("a body that isn't the shape is a 400", async () => {
@@ -666,5 +722,74 @@ describe("nothing is ever deleted", () => {
 	test("no envelope row was removed, and none is archived by this page", async () => {
 		expect(await count("envelopes", "archived_at IS NOT NULL")).toBe(0);
 		await expect(env.DB.prepare("DELETE FROM envelopes WHERE id = 'fester'").run()).rejects.toThrow();
+	});
+});
+
+describe("only the Admin changes envelopes (the Member views them)", () => {
+	const FORBIDDEN = "Only an Admin can change the envelopes.";
+	const writes: readonly (readonly [string, string, (as: Who) => Promise<Response>])[] = [
+		[
+			"save a new envelope",
+			"POST /api/envelope-editor",
+			(as) => post(as, { ...NEW, requestId: requestId() }),
+		],
+		[
+			"save a change",
+			"POST /api/envelope-editor (with an id)",
+			(as) => post(as, { ...NEW, id: "science", version: 0, requestId: requestId() }),
+		],
+		[
+			"close",
+			"POST /api/envelope-editor/:id/close",
+			(as) => change(as, "fester", "close", { requestId: requestId(), version: 0 }),
+		],
+		[
+			"reopen",
+			"POST /api/envelope-editor/:id/reopen",
+			(as) => change(as, "science", "reopen", { requestId: requestId(), version: 0 }),
+		],
+		[
+			"put money into a fund",
+			"POST /api/envelope-editor/:id/fund-money",
+			(as) =>
+				call("/api/envelope-editor/fester/fund-money", {
+					as,
+					method: "POST",
+					body: { requestId: requestId(), kind: "deposit", cents: 1_000, day: "2026-12-03", note: "" },
+				}),
+		],
+	];
+
+	test.each(writes)("a Member can't %s: 403, with nothing written (%s)", async (_what, _route, send) => {
+		const envelopesBefore = await count("envelopes");
+		const auditBefore = await count("audit_log");
+		const entriesBefore = await count("entries");
+		const answer = await refused(await send("morticia"));
+		expect(answer).toMatchObject({ status: 403, code: "forbidden", message: FORBIDDEN });
+		expect(await count("envelopes")).toBe(envelopesBefore);
+		expect(await count("audit_log")).toBe(auditBefore);
+		expect(await count("entries")).toBe(entriesBefore);
+	});
+
+	test("a Member's bad body is still 403: the refusal comes before the body is read", async () => {
+		const res = await call("/api/envelope-editor", {
+			as: "morticia",
+			method: "POST",
+			body: { nonsense: true },
+		});
+		expect((await refused(res)).status).toBe(403);
+	});
+
+	test("a Member still reads the page's data, with every envelope", async () => {
+		const snap = await snapshot("morticia");
+		expect(snap.envelopes.map((e) => e.id)).toEqual(
+			expect.arrayContaining(["science", "fester", "private-1"]),
+		);
+	});
+
+	test("the Admin still saves, closes, reopens and funds", async () => {
+		const id = await created("gomez", { name: "Admin's fund", kind: "fund" });
+		const closed = await change("gomez", id, "close", { requestId: requestId(), version: 1 });
+		expect(envelopeChangeResultSchema.parse(await closed.json())).toEqual({ kind: "closed" });
 	});
 });

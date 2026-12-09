@@ -102,12 +102,16 @@ export function envelopesSnapshotFromFacts(
 	facts: readonly EnvelopeFacts[],
 	today: IsoDate,
 ): EnvelopesSnapshot {
-	const hidden = facts.filter((f) => f.private && f.createdBy !== viewerId).map((f) => f.id);
+	// The admin changes every envelope, so the admin is told about all of them; anyone else loses another person's private ones.
+	const viewerRole = people.find((p) => p.id === viewerId)?.role === "admin" ? "admin" : "member";
+	const hidden =
+		viewerRole === "admin" ? [] : facts.filter((f) => f.private && f.createdBy !== viewerId).map((f) => f.id);
 	const seen = facts.filter((f) => !hidden.includes(f.id));
 	return envelopesSnapshotOf(
 		{
 			today,
 			viewerId,
+			viewerRole,
 			people: people.map((p) => ({ id: p.id, name: p.name })),
 			facts,
 			taken: [

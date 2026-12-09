@@ -171,7 +171,7 @@ export function fundLine(row: EnvelopeRowView): string {
 }
 
 export const funds: Handler = guarded(async ({ env, now }) => {
-	const page = envelopesPage(await envelopesView(env, now));
+	const page = envelopesPage(await envelopesView(env, now), "member");
 	// A fund is never private, and another person's private envelope's row carries no "Fund" chip (its kind is hidden).
 	const rows = [...page.open, ...page.closed].filter((r) => r.chips.includes("Fund"));
 	if (rows.length === 0) return say(NO_FUNDS);

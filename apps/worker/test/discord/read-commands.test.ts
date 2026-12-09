@@ -158,9 +158,10 @@ describe("what the Discord numbers are: the same as the Partner page's", () => {
 
 	test("/funds is the Envelopes page's fund row", async () => {
 		const snapshot = envelopesSnapshotSchema.parse(await asMorticia("/api/envelope-editor"));
-		const rows = [...envelopesPage(snapshot).open, ...envelopesPage(snapshot).closed].filter(
-			(r: EnvelopeRowView) => r.chips.includes("Fund"),
-		);
+		const rows = [
+			...envelopesPage(snapshot, "member").open,
+			...envelopesPage(snapshot, "member").closed,
+		].filter((r: EnvelopeRowView) => r.chips.includes("Fund"));
 		expect(rows).toHaveLength(1);
 		const [row] = rows;
 		const reply = await ask("funds");

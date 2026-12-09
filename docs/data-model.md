@@ -147,6 +147,7 @@ The app has two roles, set on the person's row in `people`. A person with no rol
 | Read Settings and the recurring items, aliases, cards, money movements         | Yes   | No     |
 | Read the SimpleFIN status and weekly envelope amounts                          | Yes   | No     |
 | Paste a SimpleFIN setup token, or disconnect SimpleFIN                         | Yes   | No     |
+| Add, change, close or reopen an envelope, or put money into a fund             | Yes   | No     |
 | Save or remove an alias (a removal archives it)                                | Yes   | No     |
 | Add, change, end or remove a recurring item (a removal archives it)            | Yes   | No     |
 | Open the Reconcile page and press its buttons                                  | Yes   | No     |
@@ -165,8 +166,10 @@ The Worker removes these before an answer leaves it, so the page never has them 
   good live run. No mode, login state, bank day or error text. The Reconcile link is there but disabled.
 - **Settings warnings.** Problems with a setting (a phone number that isn't one, a clashing tag spelling) go to the Admin only.
 - **Other people's private envelopes.** Only the person who made a private envelope sees its name, tag and id. Everyone
-  else, the Admin too, sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
-  so the totals still add up. Archiving never un-hides one.
+  else sees the name "Private", an opaque id, and `#private` where a note had its tag. The numbers stay,
+  so the totals still add up. Archiving never un-hides one. **One exception: the Envelopes page shows the Admin every
+  envelope in full, a Member's private one included, because the Admin changes every envelope (MR-132);** the Admin's
+  other views of it (its charges, the Ledger, the dashboard, notes) still read "Private".
 - **How someone else's entry has changed, in Recently added and Undo.** The facts behind those two (edited since it was
   added, confirmed by reconcile) go to the Admin and the person who added it. For anyone else the entry reads as untouched
   and Undo says it isn't theirs. This is only those two. The entries list (`/api/entries`) still returns every entry's
