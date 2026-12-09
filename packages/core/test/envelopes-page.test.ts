@@ -212,11 +212,23 @@ describe("envelopesPage (MR-130)", () => {
 			hidden: false,
 			chips: [],
 			status: "Starts on Dec 10, 2026.",
+			note: "Starts on Dec 10, 2026.",
+			alerts: [],
 			facts: [
 				{ term: "Dates", text: "Dec 10, 2026 to Dec 20, 2026" },
 				{ term: "Total", text: "$500.00", parts: [{ cents: 50_000 }] },
 				{ term: "Spent", text: "−$100.00", parts: [{ cents: -10_000 }] },
 				{ term: "Left", text: "$400.00 left", parts: [{ cents: 40_000 }, " left"] },
+				{ term: "Tag", text: "#reunion" },
+				{ term: "Made by", text: "Gomez" },
+			],
+			key: [
+				{ term: "Left", text: "$400.00 left", parts: [{ cents: 40_000 }, " left"] },
+				{ term: "Spent", text: "−$100.00", parts: [{ cents: -10_000 }] },
+				{ term: "Total", text: "$500.00", parts: [{ cents: 50_000 }] },
+			],
+			details: [
+				{ term: "Dates", text: "Dec 10, 2026 to Dec 20, 2026" },
 				{ term: "Tag", text: "#reunion" },
 				{ term: "Made by", text: "Gomez" },
 			],
@@ -283,11 +295,19 @@ describe("envelopesPage (MR-130)", () => {
 			hidden: true,
 			chips: ["Private"],
 			status: "Open.",
+			note: "",
+			alerts: [],
 			facts: [
 				{ term: "Total", text: "$400.00", parts: [{ cents: 40_000 }] },
 				{ term: "Spent", text: "−$129.00", parts: [{ cents: -12_900 }] },
 				{ term: "Left", text: "$271.00 left", parts: [{ cents: 27_100 }, " left"] },
 			],
+			key: [
+				{ term: "Left", text: "$271.00 left", parts: [{ cents: 27_100 }, " left"] },
+				{ term: "Spent", text: "−$129.00", parts: [{ cents: -12_900 }] },
+				{ term: "Total", text: "$400.00", parts: [{ cents: 40_000 }] },
+			],
+			details: [],
 			canEdit: false,
 			canClose: false,
 			canReopen: false,
@@ -317,6 +337,103 @@ describe("envelopesPage (MR-130)", () => {
 		expect(closed).toMatchObject({ canReopen: true, canClose: false, canEdit: true, reason: "" });
 		const spent = envelopeRow(record({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY);
 		expect(spent).toMatchObject({ canReopen: false, reason: NOTHING_LEFT_TO_REOPEN });
+	});
+});
+
+describe("a row's key figures, details, alerts and note (compact rows)", () => {
+	const termsOf = (list: readonly { term: string }[]): string[] => list.map((f) => f.term);
+	const fundRecord = (over: Partial<EnvelopeRecord> = {}): EnvelopeRecord =>
+		record({
+			kind: "fund",
+			name: "Gift fund",
+			tag: "gift",
+			amountCents: 30_000,
+			spentCents: 10_500,
+			leftCents: 19_500,
+			fund: { startCents: 30_000, spentCents: 5_500, returnedCents: 5_000, paidBackCents: 2_000 },
+			...over,
+		});
+
+	it("key is Left, Spent and the total; details is what is left of the facts, in their order", () => {
+		const row = envelopeRow(record(), TODAY);
+		expect(termsOf(row.key)).toEqual(["Left", "Spent", "Total"]);
+		expect(termsOf(row.details)).toEqual(["Dates", "Tag", "Made by"]);
+		const weekly = envelopeRow(record({ builtIn: true, cadence: "weekly", start: null, end: null }), TODAY);
+		expect(termsOf(weekly.key)).toEqual(["Left", "Spent", "This week's amount"]);
+		expect(termsOf(weekly.details)).toEqual(["Tag", "Made by"]);
+	});
+
+	it("a fund's key is Left, Spent and Started with; Given back and Owed to checking are details", () => {
+		const row = envelopeRow(fundRecord(), TODAY);
+		expect(termsOf(row.key)).toEqual(["Left", "Spent", "Started with"]);
+		expect(termsOf(row.details)).toEqual(["Dates", "Given back", "Owed to checking", "Tag", "Made by"]);
+		// Every fact is in exactly one of the two, and nothing else is.
+		expect([...row.key, ...row.details].map((f) => f.term).sort()).toEqual(
+			row.facts.map((f) => f.term).sort(),
+		);
+	});
+
+	it("no amount set reads as such in Left and in the total", () => {
+		const row = envelopeRow(record({ leftCents: null, amountCents: null }), TODAY);
+		expect(row.key.map((f) => f.text)).toEqual(["No amount set", "−$100.00", "No amount set"]);
+	});
+
+	it("alerts: over its amount, and past its last day, only for an open envelope", () => {
+		const alerts = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).alerts;
+		expect(alerts({})).toEqual([]);
+		expect(alerts({ leftCents: -1 })).toEqual(["Over its amount"]);
+		expect(alerts({ leftCents: 0 })).toEqual([]);
+		expect(alerts({ leftCents: null, amountCents: null })).toEqual([]);
+		expect(alerts({ start: d("2026-11-01"), end: d("2026-12-02") })).toEqual(["Past its last day"]);
+		// The last day itself is not past.
+		expect(alerts({ start: d("2026-11-01"), end: d("2026-12-03") })).toEqual([]);
+		expect(alerts({ start: d("2026-11-01"), end: d("2026-12-02"), leftCents: -5 })).toEqual([
+			"Over its amount",
+			"Past its last day",
+		]);
+		// A closed envelope has been dealt with.
+		expect(alerts({ closedOn: d("2026-12-01"), leftCents: -1 })).toEqual([]);
+		expect(alerts({ closedOn: d("2026-12-01"), start: d("2026-11-01"), end: d("2026-11-20") })).toEqual([]);
+		// A weekly envelope can be over, but has no last day to be past.
+		const weekly = { builtIn: true, cadence: "weekly" as const, start: null, end: d("2026-12-02") };
+		expect(alerts({ ...weekly, leftCents: -1 })).toEqual(["Over its amount"]);
+		expect(alerts(weekly)).toEqual([]);
+	});
+
+	it("note is the status unless it is only 'Open.'", () => {
+		const note = (over: Partial<EnvelopeRecord>) => envelopeRow(record(over), TODAY).note;
+		expect(note({ start: d("2026-12-01"), end: d("2026-12-31") })).toBe("");
+		expect(note({ builtIn: true, cadence: "weekly", start: null, end: null })).toBe("");
+		expect(note({ start: d("2026-12-04") })).toBe("Starts on Dec 4, 2026.");
+		expect(note({ leftCents: -1_250 })).toBe("Used up. It closes by itself. It is over its amount.");
+		expect(note({ builtIn: true, leftCents: -1 })).toBe("Open every week. It is over its amount.");
+		expect(note({ start: d("2026-11-01"), end: d("2026-12-02") })).toBe(
+			"Past its last day. Close it to free what is left.",
+		);
+		expect(note({ closedOn: d("2026-12-01") })).toBe(
+			"Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived.",
+		);
+		// An open fund over its amount is said in words, as a budget is.
+		expect(envelopeRow(fundRecord({ leftCents: -1, start: d("2026-12-01") }), TODAY).note).toBe(
+			"Open. It is over its amount.",
+		);
+	});
+
+	it("the page counts the open envelopes that need a look, in words", () => {
+		const page = (...list: EnvelopeRecord[]) =>
+			envelopesPage({ today: TODAY, taken: [], envelopes: list }).problemText;
+		expect(page(record())).toBe("");
+		expect(page(record({ leftCents: -1 }))).toBe("1 needs a look.");
+		expect(page(record({ id: "a", leftCents: -1 }), record({ id: "b", end: d("2026-12-02") }))).toBe(
+			"2 need a look.",
+		);
+		// Only one count per envelope, however many alerts it has.
+		expect(page(record({ id: "a", leftCents: -1, end: d("2026-12-02") }))).toBe("1 needs a look.");
+		// A closed envelope and the weekly ones are not in the list's count.
+		expect(page(record({ closedOn: d("2026-12-01"), leftCents: -1 }))).toBe("");
+		expect(
+			page(record({ id: "w", builtIn: true, cadence: "weekly", start: null, end: null, leftCents: -1 })),
+		).toBe("");
 	});
 });
 

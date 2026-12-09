@@ -115,7 +115,7 @@ test("the gallery names every state of the pages it holds (Recently added, Move 
 	expect(count("g-aliases")).toBe(57);
 	expect(count("g-cards")).toBe(39);
 	expect(count("g-recurring")).toBe(52);
-	expect(count("g-envelopes-page")).toBe(35);
+	expect(count("g-envelopes-page")).toBe(39);
 	expect(count("g-movements")).toBe(35);
 	expect(count("g-values")).toBe(54);
 	expect(count("g-dash")).toBe(17);
@@ -426,6 +426,13 @@ test("the Envelopes states show the hidden private row, the form's mistakes and 
 		"Nothing changed",
 		"The list may be out of date",
 		"No custom or fund envelopes yet",
+		"Over its amount",
+		"Past its last day",
+		"need a look.",
+		"More for this envelope",
+		"Back to the list",
+		"There is a problem",
+		"Editing now",
 	]) {
 		expect(text, words).toContain(words);
 	}

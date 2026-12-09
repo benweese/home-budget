@@ -25,7 +25,21 @@ export const ENVELOPES_WORDS = {
 	staleBody: "It couldn't be read again just now. Try again to see what is saved.",
 	tryAgain: "Try again",
 
-	// One row
+	// One row, and the table from 56rem
+	listCaption: "Open envelopes",
+	closedCaption: "Closed envelopes",
+	weeklyCaption: "Weekly envelopes",
+	nameTerm: "Envelope",
+	leftTerm: "Left",
+	spentTerm: "Spent",
+	amountTerm: "Amount",
+	statusTerm: "Status and details",
+	actionsHeader: "Actions",
+	/** The fold in a compact row that holds its dates, tag and who made it; the rest of its name is for a screen reader. */
+	details: "Details",
+	detailsFor: (name: string): string => ` for ${name}`,
+	editingNow: "Editing now",
+	backToList: "Back to the list",
 	edit: "Edit",
 	close: "Close",
 	reopen: "Reopen",
@@ -42,6 +56,10 @@ export const ENVELOPES_WORDS = {
 	seeChargesFor: (name: string): string => ` for ${name}`,
 	closeLabel: (name: string): string => `Close ${name}`,
 	reopenLabel: (name: string): string => `Reopen ${name}`,
+
+	// What the open envelope's form holds besides its fields: the buttons that change the envelope itself
+	moreHeading: "More for this envelope",
+	moreHint: "Close or reopen it, or record a fund's money. These leave this form, so save any change first.",
 
 	// The form
 	formAddHeading: "New envelope",
@@ -118,7 +136,7 @@ export const ENVELOPES_WORDS = {
 	closedBody: "What was left goes back to your cash flow.",
 	reopened: (name: string): string => `Reopened ${name}.`,
 	reopenedBody: "What it has left is held back again.",
-	openWeekly: "The weekly envelopes can't be closed or renamed.",
+	openWeekly: "The weekly envelopes can't be closed or renamed. Their amounts are set by the admin.",
 	forTheMaker: "Another person's private envelope",
 } as const;
 

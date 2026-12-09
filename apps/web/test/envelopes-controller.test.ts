@@ -110,7 +110,7 @@ describe("the form", () => {
 		ctrl.openAdd();
 		expect(ctrl.editing.value).toEqual({ kind: "new" });
 		expect(ctrl.form.value).toMatchObject({ name: "", tag: "", amountText: "", private: false });
-		expect(ctrl.focusTarget.value).toEqual({ id: "field:name", seq: seq + 1 });
+		expect(ctrl.focusTarget.value).toEqual({ id: "form", seq: seq + 1 });
 		ctrl.cancel();
 		expect(ctrl.editing.value).toBeUndefined();
 		expect(ctrl.form.value).toBeUndefined();
@@ -183,7 +183,8 @@ describe("the form", () => {
 		ctrl.openAdd();
 		await ctrl.save();
 		expect(sent).toBe(0);
-		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		// Four mistakes at once: focus goes to the summary, whose links reach the fields.
+		expect(ctrl.focusTarget.value.id).toBe("summary");
 		expect(ctrl.saving.value).toBe(false);
 	});
 
@@ -540,5 +541,113 @@ describe("the Member", () => {
 		const fester = rowOf(ctrl, "fester");
 		await ctrl.close(fester.id);
 		expect(titles(ctrl, "closed")).toContain("Uncle Fester's gift");
+	});
+});
+
+describe("the open editor and where focus goes (compact rows)", () => {
+	it("Add and Edit send focus to the editor's heading; the row open is `editedRow`", async () => {
+		const { ctrl } = await ready();
+		expect(ctrl.editedRow()).toBeUndefined();
+		ctrl.openAdd();
+		expect(ctrl.focusTarget.value.id).toBe("form");
+		expect(ctrl.editedRow()).toBeUndefined();
+		const reunion = rowOf(ctrl, "reunion");
+		ctrl.openEdit(reunion.id);
+		expect(ctrl.focusTarget.value.id).toBe("form");
+		expect(ctrl.editedRow()).toMatchObject({ id: reunion.id, title: "Family reunion", canClose: true });
+	});
+
+	it("`editedRow` finds a closed row and a fund's money form's row, and nothing for a row that has gone", async () => {
+		const { ctrl } = await ready();
+		const science = rowOf(ctrl, "science");
+		ctrl.openEdit(science.id);
+		expect(ctrl.editedRow()).toMatchObject({ id: science.id, canReopen: true });
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.editedRow()).toMatchObject({ id: fester.id, canDeposit: true });
+		const empty = await ready();
+		expect(empty.ctrl.editedRow()).toBeUndefined();
+	});
+
+	it("one mistake focuses its field; two or more focus the summary, whose links reach each field", async () => {
+		const { ctrl } = await ready();
+		ctrl.openEdit(rowOf(ctrl, "reunion").id);
+		ctrl.setField("name", "");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value)).toEqual(["name"]);
+		expect(ctrl.focusTarget.value.id).toBe("field:name");
+		ctrl.setField("amountText", "");
+		await ctrl.save();
+		expect(Object.keys(ctrl.errors.value).sort()).toEqual(["amount", "name"]);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		const seq = ctrl.focusTarget.value.seq;
+		ctrl.goToField("amount");
+		expect(ctrl.focusTarget.value).toEqual({ id: "field:amount", seq: seq + 1 });
+	});
+
+	it("a refusal from the server with one mistake focuses its field", async () => {
+		const { ctrl } = await ready({}, (s) => ({
+			...s,
+			saveEnvelope: (b) => s.saveEnvelope({ ...b, tag: "reunion" }),
+		}));
+		fillNew(ctrl);
+		await ctrl.save();
+		expect(ctrl.focusTarget.value.id).toBe("field:tag");
+	});
+});
+
+describe("a fund's money form", () => {
+	it("opens on the fund with focus on its heading, closes the edit form, and Cancel goes back to the row's Edit", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openEdit(fester.id);
+		ctrl.openMoney(fester.id, "deposit");
+		expect(ctrl.moneyForm.value).toMatchObject({ id: fester.id, kind: "deposit" });
+		expect(ctrl.editing.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe("money-form");
+		ctrl.cancelMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.focusTarget.value.id).toBe(`edit:${fester.id}`);
+	});
+
+	it("a budget has no money form, and opening the edit form closes the money form", async () => {
+		const { ctrl } = await ready();
+		ctrl.openMoney(rowOf(ctrl, "reunion").id, "deposit");
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "return");
+		ctrl.openEdit(fester.id);
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.editing.value).toEqual({ kind: "edit", id: fester.id });
+	});
+
+	it("an empty form has mistakes on its fields: the summary from two, the field from one", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		ctrl.setMoneyField("amountText", "");
+		ctrl.setMoneyField("day", "");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value).sort()).toEqual(["amount", "day"]);
+		expect(ctrl.focusTarget.value.id).toBe("summary");
+		ctrl.setMoneyField("day", "2026-12-02");
+		await ctrl.saveMoney();
+		expect(Object.keys(ctrl.moneyErrors.value)).toEqual(["amount"]);
+		expect(ctrl.focusTarget.value.id).toBe("money:amount");
+		const seq = ctrl.focusTarget.value.seq;
+		ctrl.goToMoneyField("day");
+		expect(ctrl.focusTarget.value).toEqual({ id: "money:day", seq: seq + 1 });
+	});
+
+	it("a good one records, closes the form and says so in the status box", async () => {
+		const { ctrl } = await ready();
+		const fester = rowOf(ctrl, "fester");
+		ctrl.openMoney(fester.id, "deposit");
+		ctrl.setMoneyField("amountText", "50");
+		await ctrl.saveMoney();
+		expect(ctrl.moneyForm.value).toBeUndefined();
+		expect(ctrl.notice.value).toMatchObject({ kind: "saved", title: W.deposited("Uncle Fester's gift") });
+		expect(ctrl.focusTarget.value.id).toBe("status");
 	});
 });

@@ -30,23 +30,40 @@ Both people can do all of it. There is no approval step: the audit history recor
 
 ## What is on it
 
-1. **The list.** A count ("3 open envelopes, 1 closed.") and the envelopes in two groups, **Open** and **Closed**. A row shows
-   the name, a chip for each of Fund, Private and Closed, where it stands today ("Open.", "Used up. It closes by itself.",
-   "Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026; after that it is archived."), and its dates, total, spent, left, tag and who made it. Buttons name the envelope ("Edit Family
-   reunion"), so a list of buttons can be told apart.
-2. **The form.** **Add an envelope** and each row's **Edit** open it. Fields: **Name**, **Tag**, **Kind** (Budget or Fund),
-   **First day**, **Last day**, **Total** and "Make this envelope private". Each mistake is written on its own field and focus
-   goes to the first one. The server checks again on its own rows (a tag clash with an envelope the person can't see is worded
-   without naming it). **The tag can't change once the envelope is made**, because notes already use it. A total under what is
-   already spent is allowed, with a "Heads up".
-3. **Close.** **Close** asks first ("Yes, close it" or "No, keep it open", focus on the safe answer). The status then says what was
-   left goes back to your cash flow.
-4. **Reopen.** A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing left says to
-   raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
-5. **A fund's money.** A fund row shows Started with (the total typed on the form), Spent, Given back, Left and Owed to checking. Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red with a minus, and a Left below zero reads "−$12.50 left" with "It is over its amount." in the status line (never "−$12.50 over"). **Money back from savings**
-   and **Give money back** open a small form (amount, day, note) under the row; a check back can't be more than the fund holds.
-6. **The weekly envelopes.** In their own card, with no buttons: they are never closed, renamed or archived here, and their
-   amounts are set by the admin.
+1. **The list.** A count ("3 open envelopes, 1 closed.", with "1 needs a look." when an open one is over its amount or past its
+   last day) and the envelopes in two groups, **Open** and **Closed**. Each envelope is **one compact row** on a phone: its name
+   with an **Edit** button beside it, then what is **left**, what was **spent** and the **total** (a fund says what it **started
+   with**), then a chip for each of Fund, Private, Closed, Weekly, **Over its amount** and **Past its last day**, where it stands
+   when that is more than "Open." ("Used up. It closes by itself.", "Closed on Dec 1, 2026. It can be reopened through Dec 7, 2026;
+   after that it is archived."), a fund's "Move $X from savings to checking." line, **See the charges** (a 44px link, for
+   everyone), and a **Details** fold with its dates, tag, who made it and, for a fund, what was given back and what checking is
+   owed. From 56rem the same rows are a **table** (Envelope, Left, Spent, Amount, Status and details, then the buttons), with the
+   form under it (56rem to 70rem) or beside it (from 70rem); only one of the two looks is ever in the page. Buttons name the
+   envelope ("Edit Family reunion"), so a list of buttons can be told apart.
+2. **The form.** **Add an envelope** and each row's **Edit** open it. On a phone it takes the whole screen in place of the lists
+   (they are only hidden, so nothing is lost) and starts with **Back to the list**; from 56rem it sits in a panel and the table
+   stays. Its heading takes focus; Cancel or Back puts focus on the row's Edit (or on Add). Fields: **Name**, **Tag**, **Kind**
+   (Budget or Fund), **First day**, **Last day**, **Total** and "Make this envelope private". Each mistake is written on its own
+   field; from two mistakes a "There is a problem" summary with a link to each field takes focus, with one the field does. The
+   server checks again on its own rows (a tag clash with an envelope the person can't see is worded without naming it). **The tag
+   can't change once the envelope is made**, because notes already use it. A total under what is already spent is allowed, with a
+   "Heads up".
+3. **More for this envelope** (under the form of an envelope that exists; nothing for a new one). **Close** asks first ("Yes, close
+   it" or "No, keep it open", focus on the safe answer). The status then says what was left goes back to your cash flow and the
+   form shuts.
+4. **Reopen** (same place). A closed envelope in the week it was closed in, with something left, has **Reopen**. One with nothing
+   left says to raise the total first (a fund needs nothing left). After the week it is archived and gone from the list.
+5. **A fund's money.** A fund row shows Started with (the total typed on the form), Spent, Given back, Left and Owed to checking.
+   Every dollar figure follows the one money rule (MR-160): what an envelope has is green, what was spent or given back is red
+   with a minus, and a Left below zero reads "−$12.50 left" with an **Over its amount** chip and "It is over its amount." in words
+   (never "−$12.50 over"). **Money back from savings** and **Give money back** are in the fund's More section; each opens a small
+   form (amount, day, note) in the editor's place, and Cancel returns to the row's Edit. A check back can't be more than the fund
+   holds.
+6. **The weekly envelopes.** In their own card, as rows or a table with **See the charges** and no Edit: they are never closed,
+   renamed or archived here, and their amounts are set by the admin (the card says so once, not on every row).
+
+Both people see all of this and use the same buttons: what a person may change is core's call for each row (the maker's own
+private envelope, a shared envelope, a closed one), and a row they may not change says why in words instead of Edit.
 
 ## Private envelopes
 
@@ -60,7 +77,7 @@ check (`privacyFor`), never in the page. The tag of a hidden envelope stays take
 A status box sits above the list before it has any words, so what a press says is announced: "Added Spring picnic.", "Closed
 Family reunion. What was left goes back to your cash flow.", or "Nothing changed" with the reason when the server couldn't be
 reached. After a save or a change focus moves to the status box; a refused form puts focus on the first field to fix; a failed
-close puts it back on that row's Close button. A retry of the same press writes once, because it reuses the press's request id.
+close puts it back on that Close button (it sits in the open form's More section). A retry of the same press writes once, because it reuses the press's request id.
 If the list can't be read again after a write, the rows stay with "The list may be out of date" and Try again. An envelope someone
 changed first says so ("It changed first"), and the list is read again.
 

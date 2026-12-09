@@ -112,6 +112,15 @@ const OVER = facts({
 	spentCents: 10_000,
 	leftCents: 0,
 });
+/** Spent past its total: a negative "left", over its amount in words. */
+const OVERSPENT = facts({
+	id: "overspent",
+	name: "Block party",
+	tag: "blockparty",
+	amountCents: 20_000,
+	spentCents: 22_500,
+	leftCents: -2_500,
+});
 const OLD = facts({
 	id: "old",
 	name: "Spring picnic",
@@ -170,13 +179,14 @@ function snapshotOf(list: readonly EnvelopeFacts[], viewer = "alex"): EnvelopesS
 const MAIN = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD]);
 const THEIRS = snapshotOf([...WEEKLY, REUNION, GIFT, SECRET, OLD], "sam");
 const EMPTY = snapshotOf(WEEKLY);
-const MIXED = snapshotOf([...WEEKLY, REUNION, OVER, LATER, PAST, OLD, SPENT_OLD]);
+const MIXED = snapshotOf([...WEEKLY, REUNION, OVERSPENT, OVER, LATER, PAST, OLD, SPENT_OLD]);
 const FUNDS = snapshotOf([...WEEKLY, GIFT, POTLUCK, SHORT_FUND]);
 
 const UI: EnvelopesUi = {
 	editing: undefined,
 	form: undefined,
 	current: undefined,
+	editedRow: undefined,
 	errors: {},
 	warnings: [],
 	saving: false,
@@ -187,6 +197,8 @@ const UI: EnvelopesUi = {
 	changing: undefined,
 	notice: undefined,
 	stale: false,
+	onGoToField: () => {},
+	onGoToMoneyField: () => {},
 	onAdd: () => {},
 	onEdit: () => {},
 	onField: () => {},
@@ -204,14 +216,23 @@ const UI: EnvelopesUi = {
 };
 const FOCUS = { id: "status", seq: 0 } as const;
 
-/** The page in one state: `snapshot` is the list, `ui` what is typed and said. */
-function view(snapshot: EnvelopesSnapshot, ui: Partial<EnvelopesUi> = {}): ComponentChildren {
+/** The page in one state: `snapshot` is the list, `ui` what is typed and said, `layout` the compact list (a phone) or the table with the form beside it (from 56rem). */
+function view(
+	snapshot: EnvelopesSnapshot,
+	ui: Partial<EnvelopesUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
+	const words = envelopesPage(snapshot);
+	// The row an open form (or money form) is on, as the page words it.
+	const open = ui.editing?.kind === "edit" ? ui.editing.id : ui.money?.id;
+	const editedRow = [...words.open, ...words.closed, ...words.weekly].find((r) => r.id === open);
 	return (
 		<EnvelopesView
 			state="ready"
 			message=""
-			view={envelopesPage(snapshot)}
-			ui={{ ...UI, ...ui }}
+			view={words}
+			layout={layout}
+			ui={{ ...UI, ...(editedRow === undefined ? {} : { editedRow }), ...ui }}
 			focus={FOCUS}
 			onRetry={() => {}}
 		/>
@@ -219,12 +240,20 @@ function view(snapshot: EnvelopesSnapshot, ui: Partial<EnvelopesUi> = {}): Compo
 }
 
 /** The form open on `values` for a new envelope. */
-function adding(values: Partial<EnvelopeFormInput>, ui: Partial<EnvelopesUi> = {}): ComponentChildren {
-	return view(MAIN, {
-		editing: { kind: "new" },
-		form: { ...blankEnvelopeForm(TODAY), ...values },
-		...ui,
-	});
+function adding(
+	values: Partial<EnvelopeFormInput>,
+	ui: Partial<EnvelopesUi> = {},
+	layout: "list" | "table" = "list",
+): ComponentChildren {
+	return view(
+		MAIN,
+		{
+			editing: { kind: "new" },
+			form: { ...blankEnvelopeForm(TODAY), ...values },
+			...ui,
+		},
+		layout,
+	);
 }
 
 /** The form open on the envelope `id`, as `snapshot` has it. */
@@ -233,18 +262,23 @@ function editing(
 	id: string,
 	values: Partial<EnvelopeFormInput> = {},
 	ui: Partial<EnvelopesUi> = {},
+	layout: "list" | "table" = "list",
 ): ComponentChildren {
 	const current = snapshot.envelopes.find((e) => e.id === id);
 	if (current === undefined) throw new RangeError(`no envelope ${id}`);
 	const form = { ...formFromRecord(current), ...values };
 	const checked = envelopeFormCheck({ today: snapshot.today, taken: snapshot.taken, current }, form);
-	return view(snapshot, {
-		editing: { kind: "edit", id },
-		form,
-		current,
-		warnings: checked.ok ? checked.warnings : [],
-		...ui,
-	});
+	return view(
+		snapshot,
+		{
+			editing: { kind: "edit", id },
+			form,
+			current,
+			warnings: checked.ok ? checked.warnings : [],
+			...ui,
+		},
+		layout,
+	);
 }
 
 /** A fund's money form open on `id`. */
@@ -254,50 +288,31 @@ function money(id: string, kind: "deposit" | "return", values: Partial<MoneyForm
 
 const GOOD = { name: "Pumpkin patch", tag: "pumpkin", end: "2026-12-20", amountText: "75" } as const;
 
+/**
+ * A state drawn in the wide layout (a table, the form beside it) is wider than a phone's screen, and the gallery shows it at any
+ * width: it sits in a labelled region that scrolls sideways on its own, so the page itself never does. (The real page only draws the
+ * wide layout from 56rem, so it never needs this.)
+ */
+const scrolled = (caption: string, shown: ComponentChildren): ComponentChildren => (
+	<div class="gallery-scroll" role="region" tabIndex={0} aria-label={`${caption}, scrolls sideways`}>
+		{shown}
+	</div>
+);
+
 /** Every state, in the order the gallery shows them: a caption and the page in that state. */
-export const envelopeEditorStates = (): readonly (readonly [string, ComponentChildren])[] => [
-	["The list", view(MAIN)],
+export const envelopeEditorStates = (): readonly (readonly [string, ComponentChildren])[] =>
+	envelopeEditorStatesRaw().map((state): readonly [string, ComponentChildren] => [
+		state[0],
+		/\btable\b|56rem/.test(state[0]) ? scrolled(state[0], state[1]) : state[1],
+	]);
+
+const envelopeEditorStatesRaw = (): readonly (readonly [string, ComponentChildren])[] => [
+	["The list as compact rows", view(MAIN)],
+	["The list as a table (from 56rem)", view(MAIN, {}, "table")],
 	["The list, the other person's view of a private envelope", view(THEIRS)],
 	["Every kind of status", view(MIXED)],
 	["No custom or fund envelopes yet", view(EMPTY)],
 	["Funds: the tally, and what to settle", view(FUNDS)],
-	["A fund's add money form, nothing typed yet", view(FUNDS, { money: money("gift", "deposit") })],
-	[
-		"A fund's add money form, filled in",
-		view(FUNDS, { money: money("gift", "deposit", { amountText: "50", note: "From Grandma" }) }),
-	],
-	[
-		"A fund's add money form, every field wrong",
-		view(FUNDS, {
-			money: money("gift", "deposit", { amountText: "", day: "" }),
-			moneyErrors: { amount: "Enter an amount more than $0.", day: "Pick the day." },
-		}),
-	],
-	[
-		"A fund's check back form, more than the fund holds",
-		view(FUNDS, {
-			money: money("potluck", "return", { amountText: "500" }),
-			moneyErrors: { amount: "A fund holding $90.00 can't give back more than that." },
-		}),
-	],
-	[
-		"A fund's check back form, a save on its way",
-		view(FUNDS, {
-			money: money("potluck", "return", { amountText: "90" }),
-			moneySaving: true,
-			notice: { kind: "working", title: W.workingMoney, lines: [] },
-		}),
-	],
-	[
-		"After adding money",
-		view(FUNDS, {
-			notice: { kind: "saved", title: W.deposited("Birthday gift fund"), lines: [W.depositedBody] },
-		}),
-	],
-	[
-		"After a check back",
-		view(FUNDS, { notice: { kind: "saved", title: W.givenBack("Potluck fund"), lines: [W.givenBackBody] } }),
-	],
 	["The add form, nothing typed yet", adding({})],
 	["The add form, filled in", adding(GOOD)],
 	[
@@ -330,10 +345,51 @@ export const envelopeEditorStates = (): readonly (readonly [string, ComponentChi
 		"The add form, a save on its way",
 		adding(GOOD, { saving: true, notice: { kind: "working", title: W.workingSave, lines: [] } }),
 	],
+	["The add form beside the table (from 56rem)", adding(GOOD, {}, "table")],
 	["The edit form", editing(MAIN, "reunion")],
 	["The edit form, a total under what is spent", editing(MAIN, "reunion", { amountText: "100" })],
 	["The edit form, a closed envelope", editing(MAIN, "old")],
 	["The edit form, someone else's shared envelope (the private box is theirs)", editing(THEIRS, "gift")],
+	["The edit form, a fund", editing(FUNDS, "potluck")],
+	["The edit form beside the table (from 56rem)", editing(MAIN, "reunion", {}, {}, "table")],
+	["Close asking first", editing(MAIN, "reunion", {}, { confirmingClose: "reunion" })],
+	["A fund's add money form, nothing typed yet", view(FUNDS, { money: money("gift", "deposit") })],
+	[
+		"A fund's add money form, every field wrong",
+		view(FUNDS, {
+			money: money("gift", "deposit", { amountText: "", day: "" }),
+			moneyErrors: { amount: "Enter an amount more than $0.", day: "Pick the day." },
+		}),
+	],
+	[
+		"A fund's check back form, more than the fund holds",
+		view(FUNDS, {
+			money: money("potluck", "return", { amountText: "500" }),
+			moneyErrors: { amount: "A fund holding $90.00 can't give back more than that." },
+		}),
+	],
+	[
+		"A fund's check back form, a save on its way",
+		view(FUNDS, {
+			money: money("potluck", "return", { amountText: "90" }),
+			moneySaving: true,
+			notice: { kind: "working", title: W.workingMoney, lines: [] },
+		}),
+	],
+	[
+		"A fund's add money form beside the table (from 56rem)",
+		view(FUNDS, { money: money("gift", "deposit", { amountText: "50", note: "From Grandma" }) }, "table"),
+	],
+	[
+		"After adding money",
+		view(FUNDS, {
+			notice: { kind: "saved", title: W.deposited("Birthday gift fund"), lines: [W.depositedBody] },
+		}),
+	],
+	[
+		"After a check back",
+		view(FUNDS, { notice: { kind: "saved", title: W.givenBack("Potluck fund"), lines: [W.givenBackBody] } }),
+	],
 	["After adding", view(MAIN, { notice: { kind: "saved", title: W.added("Pumpkin patch"), lines: [] } })],
 	[
 		"After saving, with a heads-up",
@@ -354,7 +410,6 @@ export const envelopeEditorStates = (): readonly (readonly [string, ComponentChi
 			notice: { kind: "refused", title: W.refusedTitle, lines: [W.refusedBody] },
 		}),
 	],
-	["Close asking first", view(MAIN, { confirmingClose: "reunion" })],
 	[
 		"After closing",
 		view(MAIN, { notice: { kind: "closed", title: W.closed("Family reunion"), lines: [W.closedBody] } }),

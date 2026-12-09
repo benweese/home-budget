@@ -239,7 +239,15 @@ export interface EnvelopeRowView {
 	readonly chips: readonly string[];
 	/** Where it stands today, in a sentence. */
 	readonly status: string;
+	/** `status` when it says more than "Open." (a start day, used up, over, past its last day, closed); empty for a plain open envelope. A compact row shows this. */
+	readonly note: string;
+	/** Caution words for a row that wants a look: "Over its amount", "Past its last day". Never for a closed envelope. */
+	readonly alerts: readonly string[];
 	readonly facts: readonly EnvelopeFact[];
+	/** The three figures a compact row leads with: Left, Spent, and the total (or what a fund started with). */
+	readonly key: readonly EnvelopeFact[];
+	/** The rest of `facts` (dates, a fund's given back and owed, tag, who made it), in their order. */
+	readonly details: readonly EnvelopeFact[];
 	readonly canEdit: boolean;
 	readonly canClose: boolean;
 	readonly canReopen: boolean;
@@ -261,6 +269,8 @@ export interface EnvelopesPage {
 	readonly weekly: readonly EnvelopeRowView[];
 	/** "2 open, 1 closed." / "No custom or fund envelopes yet." */
 	readonly countText: string;
+	/** "1 needs a look." / "2 need a look." for the open envelopes with an alert; empty when none has. */
+	readonly problemText: string;
 	/** True when there is no custom or fund envelope at all (the empty state). */
 	readonly empty: boolean;
 }
@@ -308,24 +318,42 @@ const totalFact = (term: string, e: EnvelopeRecord): EnvelopeFact =>
 /** Said in words beside a negative "left" figure, so nothing rests on the sign or the colour alone. */
 const OVER_WORDS = " It is over its amount.";
 
-function statusOf(e: EnvelopeRecord, today: IsoDate): string {
+/** Where an envelope stands, in a sentence; `plain` when that is only "Open." (a compact row leaves a plain one unsaid). */
+function statusOf(e: EnvelopeRecord, today: IsoDate): { readonly text: string; readonly plain: boolean } {
 	if (e.closedOn !== null) {
 		const base = `Closed on ${envelopeDay(e.closedOn)}.`;
-		return e.builtIn || e.hidden
-			? base
-			: `${base} It can be reopened through ${envelopeDay(reopenableThrough(e.closedOn))}; after that it is archived.`;
+		const text =
+			e.builtIn || e.hidden
+				? base
+				: `${base} It can be reopened through ${envelopeDay(reopenableThrough(e.closedOn))}; after that it is archived.`;
+		return { text, plain: false };
 	}
-	const over = e.leftCents !== null && e.leftCents < 0 ? OVER_WORDS : "";
-	if (e.builtIn) return `Open every week.${over}`;
-	if (isUsedUp(e)) return `Used up. It closes by itself.${over}`;
+	const over = isOver(e) ? OVER_WORDS : "";
+	if (e.builtIn) return { text: `Open every week.${over}`, plain: over === "" };
+	if (isUsedUp(e)) return { text: `Used up. It closes by itself.${over}`, plain: false };
 	if (e.start !== null && compareDates(e.start, today) > 0)
-		return `Starts on ${envelopeDay(e.start)}.${over}`;
+		return { text: `Starts on ${envelopeDay(e.start)}.${over}`, plain: false };
 	if (e.end !== null && compareDates(e.end, today) < 0) {
-		return e.kind === "fund"
-			? `Past its last day. Close it when it is settled.${over}`
-			: `Past its last day. Close it to free what is left.${over}`;
+		const text =
+			e.kind === "fund"
+				? `Past its last day. Close it when it is settled.${over}`
+				: `Past its last day. Close it to free what is left.${over}`;
+		return { text, plain: false };
 	}
-	return `Open.${over}`;
+	return { text: `Open.${over}`, plain: over === "" };
+}
+
+/** Spent past its amount: a figure below zero. */
+const isOver = (e: EnvelopeRecord): boolean => e.leftCents !== null && e.leftCents < 0;
+
+/** A custom envelope whose last day has gone by (the caller leaves out a closed one). */
+const isPastEnd = (e: EnvelopeRecord, today: IsoDate): boolean =>
+	!e.builtIn && e.end !== null && compareDates(e.end, today) < 0;
+
+/** What a row wants a look at, in words (nothing for a closed envelope: it has been dealt with). */
+function alertsOf(e: EnvelopeRecord, today: IsoDate): readonly string[] {
+	if (e.closedOn !== null) return [];
+	return [...(isOver(e) ? ["Over its amount"] : []), ...(isPastEnd(e, today) ? ["Past its last day"] : [])];
 }
 
 /** One envelope as a row. */
@@ -336,31 +364,38 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 	if (e.private) chips.push("Private");
 	if (e.closedOn !== null) chips.push("Closed");
 	const facts: EnvelopeFact[] = [];
+	// The figures a compact row leads with, in the order it shows them: Left, Spent, then the total.
+	let key: readonly EnvelopeFact[];
 	if (e.hidden) {
-		facts.push(totalFact("Total", e), outFact("Spent", e.spentCents), leftFact(e));
+		const [total, spent, left] = [
+			totalFact("Total", e),
+			outFact("Spent", e.spentCents),
+			leftFact(e),
+		] as const;
+		facts.push(total, spent, left);
+		key = [left, spent, total];
 	} else {
 		if (e.start !== null && e.end !== null) {
 			facts.push({ term: "Dates", text: `${envelopeDay(e.start)} to ${envelopeDay(e.end)}` });
 		}
 		if (e.fund !== null) {
 			// A fund: what it started with in savings, what came out of it, what is left, and what savings owes checking.
-			facts.push(
-				hasFact("Started with", e.fund.startCents),
-				outFact("Spent", e.fund.spentCents),
-				outFact("Given back", e.fund.returnedCents),
-				leftFact(e),
-				owedFact(e.fund),
-			);
+			const started = hasFact("Started with", e.fund.startCents);
+			const spent = outFact("Spent", e.fund.spentCents);
+			const left = leftFact(e);
+			facts.push(started, spent, outFact("Given back", e.fund.returnedCents), left, owedFact(e.fund));
+			key = [left, spent, started];
 		} else {
-			facts.push(
-				totalFact(e.builtIn ? "This week's amount" : "Total", e),
-				outFact("Spent", e.spentCents),
-				leftFact(e),
-			);
+			const total = totalFact(e.builtIn ? "This week's amount" : "Total", e);
+			const spent = outFact("Spent", e.spentCents);
+			const left = leftFact(e);
+			facts.push(total, spent, left);
+			key = [left, spent, total];
 		}
 		if (e.tag !== null) facts.push({ term: "Tag", text: `#${e.tag}` });
 		facts.push({ term: "Made by", text: e.madeBy });
 	}
+	const status = statusOf(e, today);
 	const editable = !e.hidden && !isEnvelopeLocked(e);
 	const reopen = reopenCheck(e, today);
 	const fund = editable && e.fund !== null;
@@ -389,8 +424,12 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		title: e.name ?? `${e.madeBy} made a private envelope`,
 		hidden: e.hidden,
 		chips,
-		status: statusOf(e, today),
+		status: status.text,
+		note: status.plain ? "" : status.text,
+		alerts: alertsOf(e, today),
 		facts,
+		key,
+		details: facts.filter((fact) => !key.includes(fact)),
 		canEdit: editable,
 		canClose: editable && e.closedOn === null,
 		canReopen: editable && reopen.ok,
@@ -418,6 +457,7 @@ export function envelopesPage(snapshot: EnvelopesSnapshot): EnvelopesPage {
 	const rows = (list: readonly EnvelopeRecord[]): EnvelopeRowView[] =>
 		list.map((e) => envelopeRow(e, snapshot.today));
 	const weekly = snapshot.envelopes.filter((e) => e.builtIn);
+	const looks = open.filter((e) => alertsOf(e, snapshot.today).length > 0).length;
 	return {
 		open: rows(open),
 		closed: rows(closed),
@@ -426,6 +466,7 @@ export function envelopesPage(snapshot: EnvelopesSnapshot): EnvelopesPage {
 			custom.length === 0
 				? "No custom or fund envelopes yet."
 				: `${plural(open.length, "open envelope", "open envelopes")}, ${String(closed.length)} closed.`,
+		problemText: looks === 0 ? "" : `${String(looks)} ${looks === 1 ? "needs" : "need"} a look.`,
 		empty: custom.length === 0,
 	};
 }
