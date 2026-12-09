@@ -7,6 +7,9 @@
  * a failed post (Discord down, a rate limit, numbers not readable yet) is tried again at each later tick that morning. From
  * {@link BRIEF_LAST_HOUR}:00 on it is given up for the day. It is on whenever the webhook secret is set.
  *
+ * If that line can't be written (the database hiccups right after the post) it is written once more; if that fails too, the day
+ * stays open and the next tick posts the brief a second time.
+ *
  * Never throws, never logs, never changes what the tick did. The caller passes the webhook address in (only `scheduled.ts`
  * reads the secret).
  */
@@ -40,13 +43,25 @@ export type BriefOutcome =
 	| "done"
 	/** The numbers couldn't be read: nothing was sent, a later tick tries again. */
 	| "no-brief"
-	/** Discord took it. */
+	/** Discord took it (the day's line is written, or, rarely, couldn't be: see the file's comment). */
 	| "sent"
 	/** Discord, the network or the clock said no: nothing was remembered, a later tick tries again. */
 	| "failed";
 
 /** Whether `hour` (local, 0 to 23) is inside the window the brief may go in. */
 export const inBriefWindow = (hour: number): boolean => hour >= BRIEF_FIRST_HOUR && hour < BRIEF_LAST_HOUR;
+
+/** Writes the day's line, trying once more when the first write fails. Never throws. */
+async function remember(db: Db, id: string, after: string, at: string): Promise<void> {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			await record(db, id, "alert", after, at);
+			return;
+		} catch {
+			// Try again once; after that the next tick posts the brief again.
+		}
+	}
+}
 
 /** Posts today's brief if it is time and it hasn't gone yet. See the file's comment. */
 export async function postDailyBrief(
@@ -74,14 +89,11 @@ export async function postDailyBrief(
 		const sent = await sendText(webhookUrl, text, send);
 		// The address was checked above, so "off" and "bad-url" are not possible here: what is left is a post Discord refused.
 		if (sent !== "sent") return "failed";
-		// Remembered only now: a failed post above leaves the day open for the next tick.
-		await record(
-			db,
-			id,
-			"alert",
-			JSON.stringify({ job: "daily-brief", date: here.date, chars: text.length }),
-			now.toISOString(),
-		);
+		// Remembered only now: a failed post above leaves the day open for the next tick. The post has gone, so from here the
+		// answer is "sent" whatever happens to the line: it is written again once if the first write fails, and if that fails
+		// too the next tick posts the brief a second time (a known limit, better than a day with none).
+		const after = JSON.stringify({ job: "daily-brief", date: here.date, chars: text.length });
+		await remember(db, id, after, now.toISOString());
 		return "sent";
 	} catch {
 		return "failed";

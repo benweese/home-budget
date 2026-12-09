@@ -177,9 +177,13 @@ dispatcher's table (no hour in Settings, no `JobKind`): it is a slot of its own,
   `pull-overdue@<slot>` is: written only after Discord took the post. No line = it goes again at the next tick (so a Discord
   outage, or a bank that hasn't reported checking, retries each hour until noon). No migration (the audit log takes any record id) and
   no Setting: it is on whenever `DISCORD_WEBHOOK_URL` is set, and without it the tick does not even read for it.
-- **Runs last:** after the jobs and the tick's own notice, and only when no job failed (a failure is thrown at once; the brief is
-  never what delays it, and the next tick makes it). It never throws and never changes what the tick did. Two ticks at the very same moment
-  could both post it (the line is written after, by design, like the overdue alert): a known limit.
+- **Runs last:** after the jobs and the tick's own notice, **even when a job failed** (a bad backup shouldn't cost the household its
+  morning message). A failure is still thrown, every time, right after the brief: the brief never throws, so it can't swallow
+  it, and it only waits for one Discord post (5 seconds at most). It never changes what the tick did.
+- **Known limits:** two ticks at the very same moment could both post it (the line is written after, by design, like the overdue
+  alert). If the line can't be written after the post, the write is tried once more; if that fails too (the database is down right
+  after Discord answered), the next tick that morning posts the brief a second time. And when the brief can't be made (the bank
+  hasn't reported yet, a database that won't answer) nothing says so: it is tried again each hour until noon, then that day has none.
 - It does not touch `lastRuns`: `daily-brief@…` is not a job's `<job>@<slot>` line. The health check's "first job line" can be any line in the table, as before.
 
 ## Trying it locally

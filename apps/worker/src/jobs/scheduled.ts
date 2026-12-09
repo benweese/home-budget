@@ -12,8 +12,8 @@
  * thrown, never throws itself and never changes what the tick did.
  *
  * The same secret also carries the morning brief (`jobs/brief.ts`): once per household day, at the first tick from 07:00, with real
- * amounts, after the tick's own notice. A tick that has a failed job throws at once and leaves the brief to the next tick (it is
- * tried each hour until noon), so the brief never delays a failure.
+ * amounts, after the tick's own notice. It goes even when a job failed (the household still gets its morning message), and a
+ * failed job is thrown right after it, every time: the brief never throws, so it can't swallow the failure.
  */
 
 import { createDb, type Db } from "../db/index.ts";
@@ -55,12 +55,17 @@ export async function scheduled(controller: Tick, env: Bindings): Promise<void> 
 		const sent = await sendNotice(env.DISCORD_WEBHOOK_URL, notice);
 		if (sent === "sent" && overdue !== undefined) await rememberAlert(db, overdue, now);
 	}
+	// The failure is worked out first and thrown last: the brief (which never throws) goes in between, so a bad backup
+	// doesn't cost the household their morning message, and the brief can never swallow the failure.
 	const failed = tick.ran.filter((ran) => ran.action === "failed");
-	if (failed.length > 0)
-		throw new Error(
-			`Scheduled job failed: ${failed.map((ran) => `${ran.job.job} (${ran.message})`).join(", ")}. See the scheduled_job lines in the audit log.`,
-		);
+	const failure =
+		failed.length > 0
+			? new Error(
+					`Scheduled job failed: ${failed.map((ran) => `${ran.job.job} (${ran.message})`).join(", ")}. See the scheduled_job lines in the audit log.`,
+				)
+			: undefined;
 	await postDailyBrief(env, db, env.DISCORD_WEBHOOK_URL, now);
+	if (failure !== undefined) throw failure;
 }
 
 /** The overdue alert still to post, or none. Never throws: a check that can't run must not hide what the tick did. */

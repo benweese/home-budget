@@ -103,20 +103,22 @@ for it and the server is private.
 **What it says** (a section with nothing to say is left out; with nothing at all but the balance, that line alone):
 
 - The checking balance today and when the bank last updated.
-- The app's own "Numbers may be out of date" line, when the Partner page would show it.
+- The app's own stale line, when the dashboard would show it to a Member: "Numbers may be out of date — ask <the Admin's name>."
 - "Heads up", when the forecast dips under the cushion: the app's own sentence, and the lowest day.
-- The bills and paychecks due **today and in the next three days**, with their names and amounts (a recurring item, or an
-  entry still marked Planned; a charge that already happened isn't "due").
+- The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
+  entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
+  passed off as today's: it reads "overdue: <name> (was due <date>)", with its own date, at the top of the list.
 - The envelopes that are over their amount.
 - The funds that owe checking.
 
-Example (the made-up Addams household, on a morning with something to say):
+Example (illustrative: the made-up Addams household, put together to show every section at once; the real message only has the sections that have something to say):
 
 ```text
 Good morning. Today is Thu, Dec 3.
 Checking today: $4,395.00. Updated today, 9:00 AM.
 Heads up: Never below zero through Tue, Mar 2. It dips under the $500.00 cushion on 2 days. Lowest is $483.38 on Mon, Dec 7.
-Coming up through Sun, Dec 6:
+Coming up (and overdue) through Sun, Dec 6:
+• overdue: Water bill −$50.00 (was due Tue, Dec 1)
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
 • Fri, Dec 4: Mortgage set-aside −$725.00
 • Sat, Dec 5: Thing's manicure −$35.00
@@ -130,8 +132,10 @@ Funds that owe checking:
 **When.** At the first hourly tick at or after **07:00 household time**, once per day (the household's own clock, so a
 clock change moves it with the day). It is remembered by a line in the audit log (`daily-brief@<date>`), written only after
 Discord took the message. If Discord says no, or the bank hasn't reported checking yet, nothing is remembered and the next hourly tick that morning tries again. **From
-noon it is given up for the day**, and tomorrow starts fresh. A tick that has a failed job reports the failure first and leaves
-the brief to the next tick. The message is kept under 1800 characters (a long list ends "…and N more"), mentions nobody and
+noon it is given up for the day**, and tomorrow starts fresh. A tick that has a failed job still posts its notice and then the brief, and **then** reports the
+failure as before (the failure is never swallowed). If Discord took the message but the audit line can't be written, the line is tried once more; if that fails
+too, the next tick that morning posts the brief again (rare, and a second copy is harmless). Nothing tells you when the brief can't be made (the bank hasn't reported yet, or the database won't answer): it is tried
+every hour until noon, then that day has none. The message is kept under 1800 characters (a long list ends "…and N more"), mentions nobody and
 never has the webhook address in it.
 
 **See it without sending it.** `npm run discord:brief:preview -w @home-budget/worker` prints what the brief would say for the

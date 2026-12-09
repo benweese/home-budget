@@ -36,12 +36,14 @@ export const BRIEF_DAYS_AHEAD = 3;
 /** The brief's longest text: what a webhook post keeps (`sendText` cuts here). */
 export const BRIEF_MAX_CHARS = MAX_NOTICE_CHARS;
 
-/** One thing due soon: a bill, a paycheck or another planned amount, on the day the bank sees it. */
+/** One thing due soon (or overdue): a bill, a paycheck or another planned amount, on the day the bank sees it. */
 export interface DueLine {
 	readonly date: IsoDate;
 	readonly name: string;
 	readonly amountCents: number;
 	readonly paycheck: boolean;
+	/** Set when a planned item's own day has passed (the forecast counts it today): the day it was due. */
+	readonly wasDue?: IsoDate;
 }
 
 /** A forecast line that is "due": a recurring item not yet an entry, or a planned entry. Charges, pending lines and reserves are not. */
@@ -50,7 +52,14 @@ function dueOf(line: ForecastLine, date: IsoDate): DueLine | undefined {
 		return { date, name: line.name, amountCents: line.amountCents, paycheck: line.paycheck !== undefined };
 	}
 	if (line.kind === "entry" && line.status === "planned") {
-		return { date, name: line.note, amountCents: line.amountCents, paycheck: line.paycheck !== undefined };
+		return {
+			date,
+			name: line.note,
+			amountCents: line.amountCents,
+			paycheck: line.paycheck !== undefined,
+			// Past due: the forecast puts it on today; say the day it was really due.
+			...(line.pastDue ? { wasDue: line.entryDate } : {}),
+		};
 	}
 	return undefined;
 }
@@ -71,11 +80,23 @@ function owesChecking(row: EnvelopeRowView): boolean {
 }
 
 const dueLine = (due: DueLine): string =>
-	`• ${formatDay(due.date)}: ${echo(due.name)} ${money(due.amountCents)}${due.paycheck ? " (paycheck)" : ""}`;
+	due.wasDue === undefined
+		? `• ${formatDay(due.date)}: ${echo(due.name)} ${money(due.amountCents)}${due.paycheck ? " (paycheck)" : ""}`
+		: `• overdue: ${echo(due.name)} ${money(due.amountCents)}${due.paycheck ? " (paycheck)" : ""} (was due ${formatDay(due.wasDue)})`;
 
 interface Section {
 	readonly title: string;
 	readonly rows: readonly string[];
+}
+
+/** `text` cut to at most `units` UTF-16 units, never in the middle of a character made of two halves (an emoji). */
+function cutTo(text: string, units: number): string {
+	let kept = "";
+	for (const character of text) {
+		if (kept.length + character.length > units) break;
+		kept += character;
+	}
+	return kept;
 }
 
 /**
@@ -104,7 +125,7 @@ export function layout(head: readonly string[], sections: readonly Section[], ma
 		let at = -1;
 		for (let i = 0; i < shown.length; i++)
 			if ((shown.at(i) ?? 0) > 0 && (at < 0 || (shown.at(i) ?? 0) >= (shown.at(at) ?? 0))) at = i;
-		if (at < 0) return `${out.slice(0, max - 1)}…`;
+		if (at < 0) return `${cutTo(out, max - 1)}…`;
 		shown = shown.map((n, i) => (i === at ? n - 1 : n));
 	}
 }
@@ -151,7 +172,10 @@ export function briefText(
 	return layout(
 		head,
 		[
-			{ title: `Coming up through ${formatDay(addDays(home.today, BRIEF_DAYS_AHEAD))}:`, rows: due },
+			{
+				title: `Coming up (and overdue) through ${formatDay(addDays(home.today, BRIEF_DAYS_AHEAD))}:`,
+				rows: due,
+			},
 			{ title: "Envelopes over their amount:", rows: over.map(envelopeLine) },
 			{ title: "Funds that owe checking:", rows: owing.map(fundLine) },
 		],

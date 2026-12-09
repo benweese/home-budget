@@ -226,21 +226,100 @@ describe("when Discord says no", () => {
 });
 
 describe("next to the tick's own notice", () => {
-	test("a tick that fails a job throws at once and leaves the brief to the next tick", async () => {
+	const failing = () => ({ ...WITH_HOOK(), BACKUP_KEY: undefined });
+
+	test("a tick that fails a job still posts its notice and the brief, then throws (a failure is never swallowed)", async () => {
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		const spy = posts();
-		const noKey = { ...WITH_HOOK(), BACKUP_KEY: undefined };
-		await expect(tick("2026-12-21T12:00:00Z", noKey)).rejects.toThrow("Scheduled job failed: backup");
-		expect(briefs(spy)).toHaveLength(0);
-		expect(messages(spy).map((m) => m.content.slice(0, 2))).toEqual(["🚨"]);
-		expect(await lines()).not.toContain("daily-brief@2026-12-21");
-		// The next tick (the backup is tried again and works) posts its notice first, then the brief.
-		await tick("2026-12-21T13:00:00Z");
+		await expect(tick("2026-12-21T12:00:00Z", failing())).rejects.toThrow("Scheduled job failed: backup");
 		const sent = messages(spy);
-		const notice = sent.findIndex((m) => m.content.startsWith("ℹ️ ") && m.content.includes("Backup"));
-		const brief = sent.findIndex((m) => m.content.startsWith("Good morning."));
-		expect(notice).toBeGreaterThan(0);
-		expect(brief).toBeGreaterThan(notice);
+		expect(sent.map((m) => m.content.slice(0, 2))).toEqual(["🚨", "Go"]);
+		expect(briefs(spy)).toHaveLength(1);
 		expect(await lines()).toContain("daily-brief@2026-12-21");
+		// The next tick (the backup is tried again and works) posts its notice, and the brief is not posted twice.
+		await tick("2026-12-21T13:00:00Z");
+		expect(briefs(spy)).toHaveLength(1);
+		const notice = messages(spy).findIndex(
+			(m) => m.content.startsWith("ℹ️ ") && m.content.includes("Backup"),
+		);
+		expect(notice).toBeGreaterThan(0);
+	});
+
+	test("a failed job before 07:00 throws and posts no brief; with Discord down it still throws", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const spy = posts();
+		await expect(tick("2026-12-22T09:00:00Z", failing())).rejects.toThrow("Scheduled job failed: backup");
+		expect(briefs(spy)).toHaveLength(0);
+		spy.mockImplementation(() => Promise.reject(new TypeError("offline")));
+		await expect(tick("2026-12-23T12:00:00Z", failing())).rejects.toThrow("Scheduled job failed: backup");
+		expect(await lines()).not.toContain("daily-brief@2026-12-23");
+	});
+
+	test("a brief that can't be made (numbers unreadable) doesn't turn a failed job's throw into anything else", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const spy = posts();
+		await sql(`UPDATE accounts SET balance_cents = NULL WHERE role = 'checking'`);
+		await expect(tick("2026-12-24T12:00:00Z", failing())).rejects.toThrow("Scheduled job failed: backup");
+		expect(briefs(spy)).toHaveLength(0);
+		await sql(`UPDATE accounts SET balance_cents = 439500 WHERE role = 'checking'`);
+	});
+
+	test("a good tick posts its notice first, then the brief", async () => {
+		const spy = posts();
+		await tick("2026-12-28T12:00:00Z");
+		const sent = messages(spy);
+		const brief = sent.findIndex((m) => m.content.startsWith("Good morning."));
+		expect(brief).toBeGreaterThan(0);
+		expect(brief).toBe(sent.length - 1);
+		expect(await lines()).toContain("daily-brief@2026-12-28");
+	});
+});
+
+describe("when the line can't be written after the post", () => {
+	/** A database whose first `failures` inserts into the audit log throw. */
+	const flaky = (failures: number): { db: ReturnType<typeof createDb>; inserts: () => number } => {
+		let tries = 0;
+		const proxy = new Proxy(env.DB, {
+			get(target, prop): unknown {
+				if (prop === "prepare") {
+					return (query: string): unknown => {
+						if (/insert into "audit_log"/i.test(query)) {
+							tries += 1;
+							if (tries <= failures) throw new Error("boom");
+						}
+						return target.prepare(query);
+					};
+				}
+				const value: unknown = Reflect.get(target, prop);
+				return typeof value === "function" ? value.bind(target) : value;
+			},
+		});
+		return { db: createDb(proxy), inserts: () => tries };
+	};
+	const at = new Date("2026-12-29T12:00:00Z");
+
+	test("one failed write is tried once more, so the day is remembered and the brief isn't posted twice", async () => {
+		const send = vi.fn<Fetch>(NO_CONTENT);
+		const { db, inserts } = flaky(1);
+		expect(await postDailyBrief(localBindings(), db, HOOK, at, send)).toBe("sent");
+		expect(inserts()).toBe(2);
+		expect(await lines()).toContain("daily-brief@2026-12-29");
+		expect(
+			await postDailyBrief(localBindings(), createDb(env.DB), HOOK, new Date("2026-12-29T13:00:00Z"), send),
+		).toBe("done");
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	test("two failed writes leave the day open (the brief goes again next tick: a known limit), and still say it was sent", async () => {
+		const send = vi.fn<Fetch>(NO_CONTENT);
+		const { db, inserts } = flaky(2);
+		const day = new Date("2026-12-30T12:00:00Z");
+		expect(await postDailyBrief(localBindings(), db, HOOK, day, send)).toBe("sent");
+		expect(inserts()).toBe(2);
+		expect(await lines()).not.toContain("daily-brief@2026-12-30");
+		expect(
+			await postDailyBrief(localBindings(), createDb(env.DB), HOOK, new Date("2026-12-30T13:00:00Z"), send),
+		).toBe("sent");
+		expect(send).toHaveBeenCalledTimes(2);
 	});
 });

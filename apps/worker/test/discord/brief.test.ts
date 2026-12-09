@@ -41,7 +41,7 @@ const planned = (
 const SEEDED = [
 	"Good morning. Today is Thu, Dec 3.",
 	"Checking today: $4,395.00. Updated today, 9:00 AM.",
-	"Coming up through Sun, Dec 6:",
+	"Coming up (and overdue) through Sun, Dec 6:",
 	"• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)",
 	"• Fri, Dec 4: Mortgage set-aside −$725.00",
 	"• Sat, Dec 5: Thing's manicure −$35.00",
@@ -102,6 +102,32 @@ describe("the brief's words", () => {
 		expect(text).toContain("• Sat, Dec 5: Plumber −$120.00");
 		for (const gone of ["Card swipe", "Waiting charge", "Paid already", "Next week job"])
 			expect(text).not.toContain(gone);
+	});
+
+	test("a planned item whose day has passed is called overdue, with its own date, not passed off as today's", async () => {
+		const snap = await snapshot();
+		const late = planned("late", "2026-12-01", "Water bill", -5000);
+		const lateIncome = planned("late2", "2026-11-30", "Side job", 7000);
+		const text = briefText(
+			{ ...snap, ledger: { ...snap.ledger, entries: [...snap.ledger.entries, late, lateIncome] } },
+			undefined,
+			NOW,
+		);
+		expect(text).toContain("• overdue: Water bill −$50.00 (was due Tue, Dec 1)");
+		expect(text).toContain("• overdue: Side job $70.00 (was due Mon, Nov 30)");
+		expect(text).not.toContain("Thu, Dec 3: Water bill");
+		// A planned item due today is not overdue; one that is already posted or charged never shows.
+		const today = planned("today", "2026-12-03", "Gas bill", -3000);
+		const posted = planned("gone", "2026-12-01", "Paid bill", -1000, "posted");
+		const charged = planned("gone2", "2026-12-01", "Swiped bill", -1000, "charged");
+		const text2 = briefText(
+			{ ...snap, ledger: { ...snap.ledger, entries: [...snap.ledger.entries, today, posted, charged] } },
+			undefined,
+			NOW,
+		);
+		expect(text2).toContain("• Thu, Dec 3: Gas bill −$30.00");
+		expect(text2).not.toContain("overdue:");
+		for (const gone of ["Paid bill", "Swiped bill"]) expect(text2).not.toContain(gone);
 	});
 
 	test("a name that is Discord formatting shows as written, never as a ping or a link", async () => {
@@ -248,6 +274,14 @@ describe("trimming", () => {
 		expect(text).toContain(row("a", 3));
 		expect(text).not.toContain(row("b", 3));
 		expect(text).toMatch(/\n…and 1 more$/);
+	});
+
+	test("the last-resort cut never splits a character made of two halves (an emoji)", () => {
+		const cut = layout(["😀".repeat(30)], [], 10);
+		expect(cut).toBe(`${"😀".repeat(4)}…`);
+		expect(cut.length).toBeLessThanOrEqual(10);
+		expect(layout(["a" + "😀".repeat(30)], [], 10)).toBe(`a${"😀".repeat(4)}…`);
+		expect(layout(["😀".repeat(30)], [], 1)).toBe("…");
 	});
 
 	test("a section with no rows is left out; the head always stays; a head alone too long is cut", () => {
