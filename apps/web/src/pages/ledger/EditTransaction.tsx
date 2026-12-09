@@ -213,7 +213,6 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 		);
 	}
 
-	const income = form.direction === "in";
 	const open = form.mode === "open";
 	return (
 		<section ref={section} class="card ledger-edit" aria-labelledby={labelledBy}>
@@ -283,8 +282,8 @@ export function EditTransaction({ form, ui, actions, titleId }: EditTransactionP
 						<div class="ledger-add-grid">
 							<SelectField
 								label="Which envelope?"
-								value={income ? "" : ui.envelopeId}
-								options={income ? [{ value: "", label: "No envelope" }] : form.envelope.options}
+								value={ui.envelopeId}
+								options={form.envelope.options}
 								onChange={actions.setEnvelope}
 								{...(form.envelope.hint === undefined ? {} : { hint: form.envelope.hint })}
 								error={ui.errors.envelope}

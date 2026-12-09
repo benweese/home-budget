@@ -5,13 +5,14 @@
  * drift; this file adds the direction, the Private tick, the locked-day refusal and the words for the form.
  *
  * Nothing here writes. The plan says what to write: Charged for today or earlier, Planned for the future; the owner is the
- * person adding it; income has no envelope. Editing, removing and changing a status are in the next layer.
+ * person adding it; income takes only a fund (MR-135). Editing, removing and changing a status are in the next layer.
  */
 
 import { isIsoDate, type IsoDate } from "./dates.ts";
 import { parseAmountText, signedMoney } from "./format.ts";
 import {
 	addDraft,
+	incomeEnvelopeOptions,
 	type AddField,
 	type AddPlan,
 	type AddProblem,
@@ -30,7 +31,7 @@ export interface LedgerDirectionOption {
 	readonly label: string;
 	readonly amountHint: string;
 	readonly noteHint: string;
-	/** Income has no envelope: the field is disabled and reads "No envelope". */
+	/** Whether the envelope field can be used: money out takes any envelope, money in only a fund (MR-135). */
 	readonly envelopeEnabled: boolean;
 }
 
@@ -48,6 +49,8 @@ export interface LedgerAddForm {
 	/** Charge first (the default), then Income. */
 	readonly directions: readonly LedgerDirectionOption[];
 	readonly envelopeOptions: readonly EnvelopeOption[];
+	/** What money in may pick: "No envelope" and the funds (income is never spending; a fund takes it as a payback). */
+	readonly incomeEnvelopeOptions: readonly EnvelopeOption[];
 	readonly private: { readonly label: string; readonly hint: string };
 	/** The entry is owned by the person adding it. */
 	readonly ownerId: string;
@@ -96,7 +99,10 @@ export type LedgerAddResult =
 
 const FIELD_ORDER: readonly AddField[] = ["amount", "note", "day", "envelope"];
 
-/** What income's Which envelope? field reads. */
+/** What income's Which envelope? field says: only a fund takes it. */
+export const INCOME_ENVELOPE_HINT =
+	"Only a fund takes money in. It pays back what the fund's charges took from checking, and never adds to the fund.";
+/** What income's Which envelope? field reads when there is no fund to pick. */
 export const INCOME_NO_ENVELOPE = "Income has no envelope.";
 
 const HINTS = {
@@ -135,10 +141,11 @@ export function ledgerAddForm(snapshot: LedgerSnapshot, now: Date, defaultDate?:
 				label: "Income (money in)",
 				amountHint: HINTS.in.amount,
 				noteHint: HINTS.in.note,
-				envelopeEnabled: false,
+				envelopeEnabled: incomeEnvelopeOptions(home.envelopeOptions).length > 1,
 			},
 		],
 		envelopeOptions: home.envelopeOptions,
+		incomeEnvelopeOptions: incomeEnvelopeOptions(home.envelopeOptions),
 		private: {
 			label: "Private",
 			hint: "Hides what it was from the other person. They still see the amount, the day and the envelope. Only you can undo it. Good for gifts.",
@@ -200,14 +207,13 @@ export function checkLedgerFields(
 		cents = request.amount.cents;
 	}
 	const envelopeId = request.envelopeId ?? "";
-	if (income && envelopeId !== "") problems.push({ field: "envelope", message: INCOME_NO_ENVELOPE });
 	const draft = addDraft(
 		snapshot,
 		{
 			amountCents: cents,
 			note: request.note,
 			date: request.date,
-			...(income || envelopeId === "" ? {} : { envelopeId }),
+			...(envelopeId === "" ? {} : { envelopeId }),
 			...(request.unchangedCents === undefined ? {} : { capExemptCents: request.unchangedCents }),
 			...(request.unchangedDay === undefined ? {} : { dayExempt: request.unchangedDay }),
 			...(request.envelopeOnDay === true ? { envelopeOnDay: true } : {}),

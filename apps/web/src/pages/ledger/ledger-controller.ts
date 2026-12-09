@@ -230,6 +230,10 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		return state.kind === "ready" ? state : undefined;
 	};
 
+	/** The envelopes money in may pick: the funds (and "No envelope", "" ). */
+	const incomeEnvelopeIds = (): readonly string[] =>
+		readyData()?.form.incomeEnvelopeOptions.map((o) => o.value) ?? [""];
+
 	const make = (snapshot: LedgerSnapshot, focus: IsoDate | undefined) => {
 		const view = ledgerView(snapshot, source.now(), focus);
 		const id = editId.value;
@@ -410,14 +414,13 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 	const add = async (): Promise<void> => {
 		const current = readyData();
 		if (current === undefined || adding.value) return;
-		const money = direction.value === "out";
 		const request: LedgerAddRequest = {
 			direction: direction.value,
 			amountText: amount.value,
 			note: note.value,
 			date: day.value,
 			private: isPrivate.value,
-			...(money && envelopeId.value !== "" ? { envelopeId: envelopeId.value } : {}),
+			...(envelopeId.value !== "" ? { envelopeId: envelopeId.value } : {}),
 		};
 		const checked = ledgerAddCheck(current.snapshot, request, source.now());
 		if (!checked.ok) {
@@ -628,16 +631,14 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 			date: eDay.value,
 			status: eStatus.value,
 			private: ePrivate.value,
-			...(form.direction === "out" && eEnvelope.value !== "" ? { envelopeId: eEnvelope.value } : {}),
+			...(eEnvelope.value !== "" ? { envelopeId: eEnvelope.value } : {}),
 		};
 		const lockedRequest = {
 			entryId: id,
 			private: ePrivate.value,
 			...(form.note.editable ? { note: eNote.value } : {}),
 			// "No envelope" is sent too when the line has one (the admin takes an envelope off, MR-141); a line with none and nothing picked sends nothing.
-			...(form.envelope.editable &&
-			form.direction === "out" &&
-			(eEnvelope.value !== "" || form.values.envelopeId !== "")
+			...(form.envelope.editable && (eEnvelope.value !== "" || form.values.envelopeId !== "")
 				? { envelopeId: eEnvelope.value }
 				: {}),
 		};
@@ -1143,8 +1144,8 @@ export function createLedgerController(source: DataSource, makeRequestId: () => 
 		undoing,
 		setDirection: (value: LedgerDirection) => {
 			direction.value = value;
-			// Income has no envelope: choosing it clears the envelope and its mistake.
-			if (value === "in") envelopeId.value = "";
+			// Money in takes only a fund: choosing it clears any other envelope, and its mistake.
+			if (value === "in" && !incomeEnvelopeIds().includes(envelopeId.value)) envelopeId.value = "";
 			clearError("envelope");
 			requestId = makeRequestId();
 		},

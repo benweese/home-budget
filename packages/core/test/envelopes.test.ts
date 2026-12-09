@@ -773,13 +773,14 @@ describe("closing, pulls, problems and privacy", () => {
 });
 
 describe("a fund's tally (MR-135)", () => {
+	// A $1,000.00 fund that sits in savings: its start is the form's Total.
 	const fund: Envelope = {
 		...party,
 		id: "gift",
 		name: "Gift fund",
 		tag: "gift",
 		kind: "fund",
-		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 25_000 },
+		cadence: { kind: "custom", start: d("2026-12-01"), end: d("2027-01-31"), cents: 100_000 },
 	};
 	const money = (
 		date: string,
@@ -803,65 +804,69 @@ describe("a fund's tally (MR-135)", () => {
 			[fund],
 		);
 
-	it("is money in, less spent, less given back", () => {
+	it("starts with its amount, with nothing spent, given back or paid back", () => {
+		expect(tally([])).toMatchObject({
+			budget: 100_000,
+			spent: 0,
+			left: 100_000,
+			over: false,
+			moved: 0,
+			fund: { start: 100_000, spent: 0, returned: 0, paidBack: 0 },
+		});
+	});
+
+	it("a $300.00 charge leaves $700.00 in the fund and $300.00 owed to checking", () => {
+		const s = tally([money("2026-12-05", -30_000, 30_000)]);
+		expect(s).toMatchObject({
+			budget: 100_000,
+			spent: 30_000,
+			left: 70_000,
+			fund: { start: 100_000, spent: 30_000, returned: 0, paidBack: 0 },
+		});
+	});
+
+	it("income tagged to the fund pays down what is owed and never raises the fund", () => {
+		const s = tally([money("2026-12-05", -30_000, 30_000), money("2026-12-08", 15_000, 15_000)]);
+		expect(s).toMatchObject({
+			budget: 100_000,
+			spent: 30_000,
+			left: 70_000,
+			over: false,
+			fund: { start: 100_000, spent: 30_000, returned: 0, paidBack: 15_000 },
+		});
+	});
+
+	it("a marked return comes off the fund as well", () => {
 		const s = tally([
-			money("2026-12-02", 25_000, 25_000),
-			money("2026-12-05", -4_000, 4_000),
-			money("2026-12-06", -1_500, 1_500),
+			money("2026-12-02", -4_000, 4_000),
 			money("2026-12-09", -5_000, 5_000, { fundReturn: true }),
 		]);
 		expect(s).toMatchObject({
-			budget: 25_000,
-			spent: 10_500,
-			left: 14_500,
-			over: false,
-			moved: 0,
-			fund: { putIn: 25_000, spent: 5_500, returned: 5_000 },
+			spent: 9_000,
+			left: 91_000,
+			fund: { start: 100_000, spent: 4_000, returned: 5_000, paidBack: 0 },
 		});
 	});
 
-	it("counts money dated today, and a single cent put in", () => {
-		expect(tally([money("2026-12-10", 1, 1)])).toMatchObject({
-			budget: 1,
-			left: 1,
-			fund: { putIn: 1, spent: 0, returned: 0 },
+	it("counts money dated today, and a single cent", () => {
+		expect(tally([money("2026-12-10", -1, 1)])).toMatchObject({
+			left: 99_999,
+			fund: { spent: 1, paidBack: 0 },
 		});
-		expect(tally([money("2026-12-10", 25_000, 25_000), money("2026-12-10", -100, 100)])).toMatchObject({
-			left: 24_900,
-			fund: { putIn: 25_000, spent: 100, returned: 0 },
+		expect(tally([money("2026-12-10", 1, 1)])).toMatchObject({
+			left: 100_000,
+			fund: { spent: 0, paidBack: 1 },
 		});
 		// Tomorrow's is not counted yet.
-		expect(tally([money("2026-12-11", 25_000, 25_000)])).toMatchObject({ budget: 0, left: 0 });
-	});
-
-	it("an empty fund holds nothing and is not over", () => {
-		expect(tally([])).toMatchObject({
-			budget: 0,
-			spent: 0,
-			left: 0,
-			over: false,
-			fund: { putIn: 0, spent: 0, returned: 0 },
+		expect(tally([money("2026-12-11", -7_000, 7_000), money("2026-12-11", 7_000, 7_000)])).toMatchObject({
+			left: 100_000,
+			fund: { spent: 0, paidBack: 0 },
 		});
 	});
 
-	it("is over when more went out than came in", () => {
-		expect(tally([money("2026-12-02", 1_000, 1_000), money("2026-12-03", -1_001, 1_001)])).toMatchObject({
-			left: -1,
-			over: true,
-		});
-	});
-
-	it("a refund of something the fund paid for is money in", () => {
-		expect(
-			tally([
-				money("2026-12-02", 5_000, 5_000),
-				money("2026-12-03", -2_000, 2_000),
-				money("2026-12-04", 2_000, 2_000),
-			]),
-		).toMatchObject({
-			left: 5_000,
-			fund: { putIn: 7_000, spent: 2_000, returned: 0 },
-		});
+	it("is over when more went out than the fund started with", () => {
+		expect(tally([money("2026-12-03", -100_001, 100_001)])).toMatchObject({ left: -1, over: true });
+		expect(tally([money("2026-12-03", -100_000, 100_000)])).toMatchObject({ left: 0, over: false });
 	});
 
 	it("counts only its own part of an entry, and only from its first day up to today", () => {
@@ -874,18 +879,20 @@ describe("a fund's tally (MR-135)", () => {
 			],
 		};
 		const s = tally([
-			money("2026-12-02", 10_000, 10_000),
 			split,
-			money("2026-11-30", 9_000, 9_000),
-			money("2026-12-11", 7_000, 7_000),
+			money("2026-11-30", -9_000, 9_000),
+			money("2026-12-11", -7_000, 7_000),
 			{ date: d("2026-12-05"), amountCents: 0, parts: [{ envelopeId: "gift", cents: 500 }] },
 		]);
-		expect(s).toMatchObject({ budget: 10_000, spent: 1_000, left: 9_000 });
+		expect(s).toMatchObject({ spent: 1_000, left: 99_000 });
 	});
 
-	it("an entry with no part for the fund, like a reimbursement from savings, leaves it alone", () => {
+	it("an entry with no part for the fund, like a transfer from savings, leaves it alone", () => {
 		const pull: EnvelopeEntry = { date: d("2026-12-06"), amountCents: 6_000, parts: [] };
-		expect(tally([money("2026-12-02", 10_000, 10_000), pull])).toMatchObject({ left: 10_000 });
+		expect(tally([money("2026-12-02", -4_000, 4_000), pull])).toMatchObject({
+			left: 96_000,
+			fund: { paidBack: 0 },
+		});
 	});
 
 	it("late spending after its last day still counts", () => {
@@ -897,29 +904,37 @@ describe("a fund's tally (MR-135)", () => {
 			[],
 			[fund],
 		);
-		expect(late).toMatchObject({ spent: 700, left: -700 });
+		expect(late).toMatchObject({ spent: 700, left: 99_300 });
 	});
 
-	it("holds back what it still holds in the forecast, 0 when over or closed", () => {
-		const s = tally([money("2026-12-02", 10_000, 10_000), money("2026-12-03", -4_000, 4_000)]);
+	it("holds nothing back in the forecast: its money is in savings, not in checking", () => {
+		const s = tally([money("2026-12-03", -4_000, 4_000)]);
 		if (s === undefined) throw new Error("no summary");
-		expect(envelopeReserve(fund, s, today)).toBe(6_000);
-		expect(envelopeReserve({ ...fund, closedOn: d("2026-12-09") }, s, today)).toBe(0);
-		const over = tally([money("2026-12-03", -4_000, 4_000)]);
+		expect(s.left).toBe(96_000);
+		expect(envelopeReserve(fund, s, today)).toBe(0);
+		expect(envelopeReserve(fund, s, d("2026-11-20"))).toBe(0);
+		const over = tally([money("2026-12-03", -400_000, 400_000)]);
 		if (over === undefined) throw new Error("no summary");
 		expect(envelopeReserve(fund, over, today)).toBe(0);
+		// A budget envelope of the same shape still holds what is left.
+		const budget: Envelope = { ...fund, kind: "budget" };
+		const b = envelopeSummary(budget, d("2026-12-01"), today, [], [], [budget]);
+		if (b === undefined) throw new Error("no summary");
+		expect(envelopeReserve(budget, b, today)).toBe(100_000);
 	});
 
 	it("never closes by itself, even at 0", () => {
-		const s = tally([]);
+		const s = tally([money("2026-12-03", -100_000, 100_000)]);
 		if (s === undefined) throw new Error("no summary");
+		expect(s.left).toBe(0);
 		expect(shouldAutoClose(fund, s)).toBe(false);
 		expect(shouldAutoClose({ ...fund, kind: "budget" }, { ...s, left: 0 })).toBe(true);
 	});
 
 	it("the indexed read gives the same numbers", () => {
 		const entries = [
-			money("2026-12-02", 25_000, 25_000),
+			money("2026-12-02", -25_000, 25_000),
+			money("2026-12-04", 5_000, 5_000),
 			money("2026-12-09", -5_000, 5_000, { fundReturn: true }),
 		];
 		expect(envelopeSummaryIn(fund, d("2026-12-01"), today, entriesByDate(entries), [], [fund])).toEqual(
@@ -1012,13 +1027,13 @@ describe("entryEffect (the one rule the totals and the charge list both read)", 
 		});
 	});
 
-	it("a fund reads money in as put in, money out as spent, a marked return as given back", () => {
+	it("a fund reads money in as paid back, money out as spent, a marked return as given back", () => {
 		const fund = weekly("snacks", 0, {
 			kind: "fund",
 			cadence: { kind: "custom", start: d("2026-11-01"), end: d("2026-12-31"), cents: 10_000 },
 		});
 		const range = { start: d("2026-11-01"), end: d("2026-12-31") };
-		expect(entryEffect(fund, range, today, e("2026-11-05", 700))).toEqual({ kind: "putIn", cents: 700 });
+		expect(entryEffect(fund, range, today, e("2026-11-05", 700))).toEqual({ kind: "paidBack", cents: 700 });
 		expect(entryEffect(fund, range, today, e("2026-11-05", -300))).toEqual({ kind: "spent", cents: 300 });
 		expect(entryEffect(fund, range, today, e("2026-11-05", -300, { fundReturn: true }))).toEqual({
 			kind: "returned",

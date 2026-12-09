@@ -15,8 +15,11 @@ import { demoToday, entries, envelopes, moves, recurring, settings } from "./add
 
 const d = parseIsoDate;
 
-/** The bank's posted checking balance at the end of the demo's today (made up). */
-export const openingBalanceCents = 612_400;
+/**
+ * The bank's posted checking balance at the end of the demo's today (made up). Uncle Fester's gift fund sits in savings, so none
+ * of it is in this balance and the forecast holds none of it back (MR-135).
+ */
+export const openingBalanceCents = 587_400;
 
 const slug = (name: string): string =>
 	name

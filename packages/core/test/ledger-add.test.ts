@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
 	dashboardAddCharge,
+	INCOME_ENVELOPE_HINT,
+	INCOME_FUND_ONLY,
 	INCOME_NO_ENVELOPE,
+	incomeEnvelopeOptions,
 	ledgerAddCheck,
 	ledgerAddForm,
 	NOTE_REQUIRED,
 	type LedgerAddRequest,
 	type LedgerAddResult,
 } from "../src/index.ts";
-import { d, entry, ledgerOf, lockedEntry, now, weekly } from "./ledger-fixture.ts";
+import { base, d, entry, ledgerOf, lockedEntry, now, weekly } from "./ledger-fixture.ts";
 
 const groceries = weekly("groceries", "Groceries", 20_000);
 const snapshot = ledgerOf({ envelopes: [groceries] });
@@ -164,9 +167,11 @@ describe("adding income", () => {
 		);
 	});
 
-	it("says only once that income takes no envelope, even a made-up one", () => {
+	it("says only once that an envelope isn't there, even a made-up one", () => {
 		const r = failed(ledgerAddCheck(snapshot, income({ envelopeId: "nope" }), now));
-		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
+		expect(r.problems).toEqual([
+			{ field: "envelope", message: "Pick one of the envelopes, or No envelope." },
+		]);
 	});
 
 	it("is Planned for the future", () => {
@@ -175,9 +180,10 @@ describe("adding income", () => {
 		);
 	});
 
-	it("refuses an envelope, on the envelope field", () => {
+	it("refuses a budget envelope, on the envelope field: only a fund takes money in", () => {
 		const r = failed(ledgerAddCheck(snapshot, income({ envelopeId: "groceries" }), now));
-		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
+		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_FUND_ONLY }]);
+		expect(INCOME_FUND_ONLY).toBe("Only a fund takes money in. Pick a fund, or No envelope.");
 		expect(INCOME_NO_ENVELOPE).toBe("Income has no envelope.");
 		expect(r.firstField).toBe("envelope");
 	});
@@ -374,5 +380,111 @@ describe("a day that is posted and locked", () => {
 		const hand = entry("2026-11-27", -100, { status: "posted" });
 		const open = ledgerOf({ entries: [row.entry, hand], facts: [row.facts] });
 		expect(planned(ledgerAddCheck(open, charge({ date: "2026-11-27" }), now)).entry.date).toBe("2026-11-27");
+	});
+});
+
+describe("adding income to a fund (MR-135)", () => {
+	// A $1,000.00 fund that sits in savings: money in tagged to it is checking being paid back, never money added to the fund.
+	const fund = weekly("gift", "Gift fund", 0, {
+		kind: "fund",
+		builtIn: false,
+		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2027-01-31"), cents: 100_000 },
+	});
+	const withFund = {
+		...ledgerOf({ envelopes: [groceries, fund] }),
+		tagVocabulary: {
+			...base.tagVocabulary,
+			envelopes: [...base.tagVocabulary.envelopes, { tag: "gift", envelopeId: "gift" }],
+		},
+	};
+	const back = (extra: Partial<LedgerAddRequest> = {}) =>
+		charge({ direction: "in", amountText: "150.00", note: "From savings", ...extra });
+
+	it("offers money in No envelope and the funds only, and turns the field on", () => {
+		const form = ledgerAddForm(withFund, now);
+		expect(form.incomeEnvelopeOptions).toEqual([
+			{ value: "", label: "No envelope" },
+			{ value: "gift", label: "Gift fund", fund: true },
+		]);
+		expect(form.directions.at(1)?.envelopeEnabled).toBe(true);
+		// A charge still takes every envelope; only the fund is marked as one.
+		expect(form.envelopeOptions.map((o) => o.value)).toEqual(["", "groceries", "gift"]);
+		expect(incomeEnvelopeOptions(form.envelopeOptions)).toEqual(form.incomeEnvelopeOptions);
+		expect(INCOME_ENVELOPE_HINT).toContain("never adds to the fund");
+	});
+
+	it("turns the field off when the household has no fund", () => {
+		const form = ledgerAddForm(snapshot, now);
+		expect(form.incomeEnvelopeOptions).toEqual([{ value: "", label: "No envelope" }]);
+		expect(form.directions.at(1)?.envelopeEnabled).toBe(false);
+	});
+
+	it("writes money in with one part for the fund, for the whole amount", () => {
+		const plan = planned(ledgerAddCheck(withFund, back({ envelopeId: "gift" }), now));
+		expect(plan.entry).toMatchObject({
+			amountCents: 15_000,
+			direction: "in",
+			envelopeId: "gift",
+			parts: [{ envelopeId: "gift", cents: 15_000 }],
+		});
+		expect(plan.summary).toBe('Add $150.00 of income for "From savings" on Thu, Dec 3 against Gift fund.');
+	});
+
+	it("reads the fund's #tag in the note of money in", () => {
+		const plan = planned(ledgerAddCheck(withFund, back({ note: "From savings #gift" }), now));
+		expect(plan.entry.parts).toEqual([{ envelopeId: "gift", cents: 15_000 }]);
+		expect(plan.entry.envelopeId).toBeUndefined();
+		// The same tag and the same pick agree; a tag for another envelope next to a fund pick does not.
+		expect(
+			planned(ledgerAddCheck(withFund, back({ note: "From savings #gift", envelopeId: "gift" }), now)).entry
+				.parts,
+		).toEqual([{ envelopeId: "gift", cents: 15_000 }]);
+	});
+
+	it("still ignores a budget envelope's #tag in money in, even next to a fund", () => {
+		expect(planned(ledgerAddCheck(withFund, back({ note: "Refund #groceries" }), now)).entry.parts).toEqual(
+			[],
+		);
+		expect(
+			planned(ledgerAddCheck(withFund, back({ note: "Refund #groceries #gift" }), now)).entry.parts,
+		).toEqual([]);
+	});
+
+	it("refuses a budget envelope picked for money in, fund or no fund in the household", () => {
+		const r = failed(ledgerAddCheck(withFund, back({ envelopeId: "groceries" }), now));
+		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_FUND_ONLY }]);
+	});
+
+	it("refuses a note's #tag that names another fund than the one picked", () => {
+		const two = weekly("trip", "Trip fund", 0, {
+			kind: "fund",
+			builtIn: false,
+			cadence: { kind: "custom", start: d("2026-11-01"), end: d("2027-01-31"), cents: 50_000 },
+		});
+		const s = {
+			...withFund,
+			ledger: { ...withFund.ledger, envelopes: [...withFund.ledger.envelopes, two] },
+			tagVocabulary: {
+				...withFund.tagVocabulary,
+				envelopes: [...withFund.tagVocabulary.envelopes, { tag: "trip", envelopeId: "trip" }],
+			},
+		};
+		const r = failed(ledgerAddCheck(s, back({ note: "From savings #trip", envelopeId: "gift" }), now));
+		expect(r.problems).toEqual([
+			{ field: "note", message: "The note's #tag and the envelope you picked don't match. Use just one." },
+		]);
+	});
+
+	it("only a custom fund takes money in: a weekly envelope marked as a fund does not", () => {
+		const odd = weekly("odd", "Odd one", 10_000, { kind: "fund", builtIn: false });
+		const s = ledgerOf({ envelopes: [groceries, odd] });
+		expect(ledgerAddForm(s, now).incomeEnvelopeOptions).toEqual([{ value: "", label: "No envelope" }]);
+		const r = failed(ledgerAddCheck(s, back({ envelopeId: "odd" }), now));
+		expect(r.problems).toEqual([{ field: "envelope", message: INCOME_FUND_ONLY }]);
+	});
+
+	it("a fund that doesn't cover the day can't take money in on it", () => {
+		const r = failed(ledgerAddCheck(withFund, back({ envelopeId: "gift", date: "2026-10-31" }), now));
+		expect(r.problems.map((p) => p.field)).toContain("day");
 	});
 });

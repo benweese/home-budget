@@ -99,14 +99,14 @@ describe("the API's forecast equals core's buildForecast over the seed", () => {
 		const res = await client("morticia").api.forecast.$get({ query: { days: "3" } });
 		const [today, payday] = ok(res, await res.json()).days;
 		// The bank's 4,821.50, less the Raven's Roost (pending) and the train set (charged), both past due and counted
-		// today, less the custom envelopes' reserves (train set 271.00, the gift fund 250.00). The weekly envelopes hold
-		// this week's money on its Friday, Dec 4, not today.
-		expect(today?.endingCents).toBe(482_150 - 2_650 - 12_900 - 27_100 - 25_000);
-		expect(today?.endingCents).toBe(414_500);
+		// today, less the custom envelope's reserve (train set 271.00). The gift fund holds nothing back: its money is in
+		// savings. The weekly envelopes hold this week's money on its Friday, Dec 4, not today.
+		expect(today?.endingCents).toBe(482_150 - 2_650 - 12_900 - 27_100);
+		expect(today?.endingCents).toBe(439_500);
 		// Dec 4: the dividends in (an entry), the set-aside out (an entry too: the schedule adds nothing twice), and the
 		// weekly envelopes' money held on the Friday (Groceries 127.60, Shopping 58.00, Eating out 48.50).
-		expect(payday?.endingCents).toBe(414_500 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
-		expect(payday?.endingCents).toBe(628_590);
+		expect(payday?.endingCents).toBe(439_500 + 310_000 - 72_500 - 12_760 - 5_800 - 4_850);
+		expect(payday?.endingCents).toBe(653_590);
 	});
 
 	test("a Member and an Admin get the same numbers (only a private envelope's tag in a note differs)", async () => {

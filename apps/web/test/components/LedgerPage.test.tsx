@@ -1,3 +1,4 @@
+import { INCOME_ENVELOPE_HINT } from "@home-budget/core";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
@@ -282,14 +283,17 @@ test("a locked day is refused in words, on the day field", async () => {
 	expect(document.activeElement).toBe(page.getByLabelText("Which day?").element());
 });
 
-test("income turns the envelope off with its reason beside it, and back on for a charge", async () => {
+test("income lists only funds, with its reason beside the field, and a charge lists the usual envelopes again", async () => {
 	await open();
 	await userEvent.click(page.getByRole("button", { name: "Add a transaction" }));
 	const envelope = page.getByLabelText("Which envelope?");
 	await expect.element(envelope).toBeEnabled();
 	await userEvent.click(page.getByRole("radio", { name: "Income (money in)" }));
-	await expect.element(envelope).toBeDisabled();
-	await expect.element(envelope).toHaveAccessibleDescription("Income has no envelope.");
+	await expect.element(envelope).toBeEnabled();
+	await expect.element(envelope).toHaveAccessibleDescription(INCOME_ENVELOPE_HINT);
+	const names = [...envelope.element().querySelectorAll("option")].map((o) => o.textContent.trim());
+	expect(names).toContain("Uncle Fester's gift");
+	expect(names).not.toContain("Groceries");
 	await userEvent.click(page.getByRole("radio", { name: "Charge (money out)" }));
 	await expect.element(envelope).toBeEnabled();
 });

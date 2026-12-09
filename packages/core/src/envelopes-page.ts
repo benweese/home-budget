@@ -27,15 +27,15 @@ export const EDITOR_KINDS = ["budget", "fund"] as const;
 export type EditorKind = (typeof EDITOR_KINDS)[number];
 
 /**
- * A fund's money as cents (MR-135): what was put in, spent and given back, and the total the givers were expected to give (the
- * form's Total). A fund's `amountCents` is what was put in, and its `spentCents` everything that went out, so Left = Total less
- * Spent holds for it as for any envelope.
+ * A fund's money as cents (MR-135): the amount it started with in savings (the form's Total), what was spent and given back (paid
+ * from checking), and what has come back into checking against it. A fund's `amountCents` is its start, and its `spentCents`
+ * everything that went out, so Left = Start less Spent holds for it as for any envelope.
  */
 export interface FundFacts {
-	readonly putInCents: number;
+	readonly startCents: number;
 	readonly spentCents: number;
 	readonly returnedCents: number;
-	readonly expectedCents: number;
+	readonly paidBackCents: number;
 }
 
 /** What one envelope is, before anyone's privacy is applied: the stored fields plus the numbers the envelope rules gave. */
@@ -217,6 +217,16 @@ const factOf = (term: string, parts: readonly MoneyPart[]): EnvelopeFact => ({
 /** What an envelope has, as money in (a total, an amount put in); never a sign. */
 const hasFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents }]);
 
+/**
+ * What savings owes checking (a fund): money checking paid out for the fund and has not had back, so the figure wears the minus
+ * ("Owed to checking −$150.00"). More paid back than paid out reads "Checking is ahead" in words, with the amount in green.
+ */
+function owedFact(fund: FundFacts): EnvelopeFact {
+	const owed = fund.spentCents + fund.returnedCents - fund.paidBackCents;
+	if (owed < 0) return factOf("Checking is ahead by", [{ cents: -owed }]);
+	return factOf("Owed to checking", [{ cents: -owed }]);
+}
+
 /** What was spent or given back: money out, so the figure wears the minus. */
 const outFact = (term: string, cents: number): EnvelopeFact => factOf(term, [{ cents: -cents }]);
 
@@ -236,7 +246,7 @@ export interface EnvelopeRowView {
 	/** A fund the viewer may put money into or take a check back from (MR-135). */
 	readonly canDeposit: boolean;
 	readonly canReturn: boolean;
-	/** A fund's settlement line ("Check back $12.00."), once the fund is over; empty otherwise. */
+	/** A fund's settlement line ("Move $12.00 from savings to checking."), once the fund is over; empty otherwise. */
 	readonly settlement: string;
 	/** Why there are no buttons (or why Reopen can't be used), as visible words; empty when nothing needs saying. */
 	readonly reason: string;
@@ -311,7 +321,9 @@ function statusOf(e: EnvelopeRecord, today: IsoDate): string {
 	if (e.start !== null && compareDates(e.start, today) > 0)
 		return `Starts on ${envelopeDay(e.start)}.${over}`;
 	if (e.end !== null && compareDates(e.end, today) < 0) {
-		return `Past its last day. Close it to free what is left.${over}`;
+		return e.kind === "fund"
+			? `Past its last day. Close it when it is settled.${over}`
+			: `Past its last day. Close it to free what is left.${over}`;
 	}
 	return `Open.${over}`;
 }
@@ -331,13 +343,13 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 			facts.push({ term: "Dates", text: `${envelopeDay(e.start)} to ${envelopeDay(e.end)}` });
 		}
 		if (e.fund !== null) {
-			// A fund: the tally in three parts. The total the givers were expected to give is only what was hoped for.
+			// A fund: what it started with in savings, what came out of it, what is left, and what savings owes checking.
 			facts.push(
-				hasFact("Expected", e.fund.expectedCents),
-				hasFact("Put in", e.fund.putInCents),
+				hasFact("Started with", e.fund.startCents),
 				outFact("Spent", e.fund.spentCents),
 				outFact("Given back", e.fund.returnedCents),
 				leftFact(e),
+				owedFact(e.fund),
 			);
 		} else {
 			facts.push(
@@ -357,7 +369,12 @@ export function envelopeRow(e: EnvelopeRecord, today: IsoDate): EnvelopeRowView 
 		e.fund === null
 			? ""
 			: fundSettlement(
-					{ putIn: e.fund.putInCents, spent: e.fund.spentCents, returned: e.fund.returnedCents },
+					{
+						start: e.fund.startCents,
+						spent: e.fund.spentCents,
+						returned: e.fund.returnedCents,
+						paidBack: e.fund.paidBackCents,
+					},
 					over || e.closedOn !== null,
 				).text;
 	const reason = e.hidden
@@ -494,8 +511,8 @@ export const blankEnvelopeForm = (today: IsoDate): EnvelopeFormInput => ({
 
 /** The form's values for an envelope the viewer may change. */
 export function formFromRecord(e: EnvelopeRecord): EnvelopeFormInput {
-	// A fund's Total is what the givers were expected to give, not what has come in so far.
-	const total = e.fund?.expectedCents ?? e.amountCents;
+	// A fund's Total is the amount it started with in savings.
+	const total = e.fund?.startCents ?? e.amountCents;
 	return {
 		id: e.id,
 		name: e.name ?? "",

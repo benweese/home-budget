@@ -69,9 +69,9 @@ const GIFT = facts({
 	amountCents: 25_000,
 	spentCents: 0,
 	leftCents: 25_000,
-	fund: { putInCents: 25_000, spentCents: 0, returnedCents: 0, expectedCents: 30_000 },
+	fund: { startCents: 25_000, spentCents: 0, returnedCents: 0, paidBackCents: 0 },
 });
-/** A fund that took in more than was spent: money to check back. */
+/** A fund that has been paid back part of what was spent: some is still owed to checking. */
 const POTLUCK = facts({
 	id: "potluck",
 	name: "Potluck fund",
@@ -81,9 +81,9 @@ const POTLUCK = facts({
 	amountCents: 40_000,
 	spentCents: 31_000,
 	leftCents: 9_000,
-	fund: { putInCents: 40_000, spentCents: 31_000, returnedCents: 0, expectedCents: 40_000 },
+	fund: { startCents: 40_000, spentCents: 31_000, returnedCents: 0, paidBackCents: 10_000 },
 });
-/** A fund that spent more than came in: money to ask for. */
+/** A fund spent past its starting amount: it is over, so savings owes checking. */
 const SHORT_FUND = facts({
 	id: "shortfund",
 	name: "Team shirts",
@@ -93,7 +93,7 @@ const SHORT_FUND = facts({
 	amountCents: 20_000,
 	spentCents: 23_500,
 	leftCents: -3_500,
-	fund: { putInCents: 20_000, spentCents: 23_500, returnedCents: 0, expectedCents: 20_000 },
+	fund: { startCents: 20_000, spentCents: 23_500, returnedCents: 0, paidBackCents: 0 },
 });
 const SECRET = facts({
 	id: "secret",

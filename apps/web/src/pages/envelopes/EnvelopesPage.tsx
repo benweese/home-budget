@@ -43,7 +43,7 @@ export interface EnvelopesUi {
 	/** Words from a good form that don't block saving (a total under what is spent). */
 	readonly warnings: readonly string[];
 	readonly saving: boolean;
-	/** A fund's "Add money" / "Give money back" form, its mistakes, and whether it is being saved. */
+	/** A fund's "Money back from savings" / "Give money back" form, its mistakes, and whether it is being saved. */
 	readonly money: MoneyForm | undefined;
 	readonly moneyErrors: MoneyErrors;
 	readonly moneySaving: boolean;
@@ -235,7 +235,7 @@ function Row({ row, ui, level }: { row: EnvelopeRowView; ui: EnvelopesUi; level:
 	);
 }
 
-/** A fund's "Add money" / "Give money back" form, open under its row. */
+/** A fund's "Money back from savings" / "Give money back" form, open under its row. */
 function MoneyFormView({ ui, form, title }: { ui: EnvelopesUi; form: MoneyForm; title: string }) {
 	const headingId = useId();
 	const labelledBy = useLabelledBy(headingId);

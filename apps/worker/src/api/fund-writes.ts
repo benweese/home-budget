@@ -1,5 +1,5 @@
 /**
- * The write behind a fund's "Add money" and "Give money back" (MR-135): one typed entry tagged to the fund, a deposit as money in, a
+ * The write behind a fund's "Money back from savings" and "Give money back" (MR-135): one typed entry tagged to the fund, a deposit as money in, a
  * check back as money out marked as a return. Core decides what the entry is (`fundMoneyCheck`, `fundEntryNote`, `fundEntryAmount`,
  * `newTypedEntry`); this file persists exactly that in one `db.batch`: the entry, its one part for the fund, and one audit line that
  * also keeps the answer, so a repeat of the same request id gets the first answer back and writes nothing. Like Add it, the entry's

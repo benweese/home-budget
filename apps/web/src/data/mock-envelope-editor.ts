@@ -118,8 +118,8 @@ export function createMockEnvelopeEditor(options: {
 	};
 
 	/**
-	 * The numbers an envelope shows after a save: a budget's total and what is left of it; a fund's tally from what was put in,
-	 * spent and given back (its Total is only what is expected). The Worker reads them back from the entries.
+	 * The numbers an envelope shows after a save: a budget's total and what is left of it; a fund's tally from what it started
+	 * with (its Total), less what was spent and given back, and what has been paid back. The Worker reads them back from the entries.
 	 */
 	const numbersOf = (
 		kind: EnvelopeFacts["kind"],
@@ -131,15 +131,15 @@ export function createMockEnvelopeEditor(options: {
 			return { amountCents: cents, spentCents: spent, leftCents: cents - spent, fund: undefined };
 		}
 		const fund = {
-			putInCents: before?.fund?.putInCents ?? 0,
+			startCents: cents,
 			spentCents: before?.fund?.spentCents ?? spent,
 			returnedCents: before?.fund?.returnedCents ?? 0,
-			expectedCents: cents,
+			paidBackCents: before?.fund?.paidBackCents ?? 0,
 		};
 		return {
-			amountCents: fund.putInCents,
+			amountCents: fund.startCents,
 			spentCents: fund.spentCents + fund.returnedCents,
-			leftCents: fund.putInCents - fund.spentCents - fund.returnedCents,
+			leftCents: fund.startCents - fund.spentCents - fund.returnedCents,
 			fund,
 		};
 	};
@@ -292,7 +292,7 @@ export function createMockEnvelopeEditor(options: {
 				const { fund } = raw;
 				const deposit = body.kind === "deposit";
 				const next = deposit
-					? { ...fund, putInCents: fund.putInCents + body.cents }
+					? { ...fund, paidBackCents: fund.paidBackCents + body.cents }
 					: { ...fund, returnedCents: fund.returnedCents + body.cents };
 				// The version counts the envelope's own history; an entry added to it doesn't move it (as in the Worker).
 				facts = facts.map((f) =>
@@ -300,9 +300,9 @@ export function createMockEnvelopeEditor(options: {
 						? {
 								...f,
 								fund: next,
-								amountCents: next.putInCents,
+								amountCents: next.startCents,
 								spentCents: next.spentCents + next.returnedCents,
-								leftCents: next.putInCents - next.spentCents - next.returnedCents,
+								leftCents: next.startCents - next.spentCents - next.returnedCents,
 							}
 						: f,
 				);

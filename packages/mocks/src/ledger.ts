@@ -37,8 +37,11 @@ const d = parseIsoDate;
 /** The demo's today: Thu Dec 3, the same day as the other pages. */
 export const ledgerToday: IsoDate = d("2026-12-03");
 
-/** The bank's posted checking balance at the end of today (made up). */
-export const ledgerOpeningCents = 181_800;
+/**
+ * The bank's posted checking balance at the end of today (made up). The gift fund's money is in savings, so none of it is in this
+ * balance and the forecast holds none of it back (MR-135).
+ */
+export const ledgerOpeningCents = 156_800;
 
 /** Bills on top of the household's paychecks and standing items, each on a day of the month (shift none). */
 const monthly = (id: string, name: string, cents: number, day: number): ForecastRecurring => ({
@@ -257,16 +260,16 @@ const ahead: Row[] = [
 	{ date: "2027-01-08", cents: 129_000, note: "Morticia's commission", owner: "morticia", by: "morticia" },
 	{ date: "2027-01-28", cents: -22_000, note: "Crypt Dental", owner: HOUSEHOLD, by: "gomez" },
 	{ date: "2027-02-14", cents: -9_000, note: "Dinner out", owner: HOUSEHOLD, by: "morticia" },
-	// Uncle Fester's $250.00, typed in on the first day of the history and tagged to his fund (MR-135). The balances are worked
-	// back from today's, so a deposit on the first day moves no day's balance. It is the last row so no other row's id moves.
+	// A $250.00 transfer from savings on the first day of the history, with no envelope: internal (MR-135). Uncle Fester's gift fund
+	// starts with its own $250.00 in savings, so the fund is never in the Ledger. The balances are worked back from today's, so a
+	// row on the first day moves no day's balance. It is the last row so no other row's id moves.
 	{
 		date: "2026-11-05",
 		cents: 25_000,
-		note: "Fund deposit #fester",
+		note: "Transfer from savings",
 		status: "posted",
 		owner: HOUSEHOLD,
 		by: "gomez",
-		envelope: "fester",
 	},
 ];
 

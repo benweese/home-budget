@@ -35,9 +35,9 @@ describe("the Addams forecast", () => {
 
 	it("today: the bank balance less what hasn't posted and what the envelopes still hold back", () => {
 		// Pending Raven's Roost and the charged train set (dated Dec 2) count today, past due; so do the custom
-		// envelopes' reserves: the train set 400 - 129 = 271 and the gift fund 250 (it started Dec 1). The weekly
+		// envelope's reserve: the train set 400 - 129 = 271. The gift fund holds nothing back: its money is in savings. The weekly
 		// envelopes hold this week's money on its Friday (Dec 4), not today.
-		expect(day("2026-12-03").endingCents).toBe(openingBalanceCents - 2_650 - 12_900 - 27_100 - 25_000);
+		expect(day("2026-12-03").endingCents).toBe(openingBalanceCents - 2_650 - 12_900 - 27_100);
 		expect(day("2026-12-03").endingCents).toBe(544_750);
 		const lines = day("2026-12-03").lines;
 		expect(lines.filter((l) => l.kind === "entry" && l.pastDue)).toHaveLength(2);
@@ -45,7 +45,7 @@ describe("the Addams forecast", () => {
 		expect(reserve(lines, "shopping")).toBeUndefined();
 		expect(reserve(lines, "eatingout")).toBeUndefined();
 		expect(reserve(lines, "trains")).toBe(-27_100);
-		expect(reserve(lines, "fester")).toBe(-25_000);
+		expect(reserve(lines, "fester")).toBeUndefined();
 		// Halloween is closed: nothing held back.
 		expect(reserve(lines, "halloween")).toBeUndefined();
 	});

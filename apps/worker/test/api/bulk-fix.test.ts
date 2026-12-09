@@ -215,7 +215,7 @@ describe("Find and fix: search (MR-180)", () => {
 		expect(row?.fix.ok && row.fix.envelopeIds).toContain("");
 		expect(row?.fix.ok && row.fix.envelopeIds).toContain("groceries");
 		const income = (await found({ q: "refund" })).rows.at(0);
-		expect(income?.fix).toEqual({ ok: false, reason: "Money in has no envelope." });
+		expect(income?.fix).toEqual({ ok: false, reason: "Money in can only go to a fund, on the Ledger." });
 	});
 });
 
@@ -390,7 +390,12 @@ describe("Find and fix: the press (MR-180)", () => {
 			summary: "Nothing was fixed: 1 already in Shopping, 1 can't be fixed this way and was skipped.",
 		});
 		expect(answer.ok && answer.skipped).toEqual([
-			{ id: "old-d", name: "Refund #xmas", why: "refused", message: "Money in has no envelope." },
+			{
+				id: "old-d",
+				name: "Refund #xmas",
+				why: "refused",
+				message: "Money in can only go to a fund, on the Ledger.",
+			},
 		]);
 		expect(await envelopeOf("old-d")).toEqual([]);
 	});

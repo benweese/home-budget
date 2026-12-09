@@ -118,7 +118,7 @@ const details = new Map<string, EntryDetail>([
 		},
 	],
 	[
-		"2026-10-30|Fund deposit #fester",
+		"2026-10-30|Transfer from savings",
 		{
 			id: "entry-007",
 			source: "typed",

@@ -144,6 +144,16 @@ const forecastOf = (ctx: Context): Forecast => buildForecast({ ...ctx.snapshot.l
 const nameOf = (ctx: Context, envelope: Envelope): string =>
 	envelopeNameFor(envelope, ctx.viewer.id) ?? "Private";
 
+/** A fund: the one kind of envelope money in may be tagged to (MR-135). */
+const isFund = (envelope: Envelope): boolean =>
+	envelope.kind === "fund" && envelope.cadence.kind === "custom";
+
+const optionOf = (ctx: Context, envelope: Envelope): EnvelopeOption => ({
+	value: envelope.id,
+	label: nameOf(ctx, envelope),
+	...(isFund(envelope) ? { fund: true as const } : {}),
+});
+
 const isForeignPrivate = (ctx: Context, envelope: Envelope): boolean =>
 	envelope.private && envelope.createdBy !== ctx.viewer.id;
 
@@ -179,8 +189,8 @@ export function envelopeOptionsOn(
 	const usable = ctx.snapshot.ledger.envelopes.filter((e) => findOnDay(ctx, e.id, day) !== undefined);
 	return [
 		{ value: "", label: "No envelope" },
-		...usable.filter((e) => e.cadence.kind === "weekly").map((e) => ({ value: e.id, label: nameOf(ctx, e) })),
-		...usable.filter((e) => e.cadence.kind === "custom").map((e) => ({ value: e.id, label: nameOf(ctx, e) })),
+		...usable.filter((e) => e.cadence.kind === "weekly").map((e) => optionOf(ctx, e)),
+		...usable.filter((e) => e.cadence.kind === "custom").map((e) => optionOf(ctx, e)),
 	];
 }
 
@@ -300,7 +310,16 @@ export interface EnvelopeOption {
 	/** The envelope's id; "" is no envelope. */
 	readonly value: string;
 	readonly label: string;
+	/** Set on a fund: the only envelopes money in can be tagged to (MR-135). */
+	readonly fund?: true;
 }
+
+/**
+ * The options money in may pick: "No envelope" and the funds. Income is never spending, so no budget envelope takes it; a fund
+ * takes it as checking being paid back from savings (MR-135).
+ */
+export const incomeEnvelopeOptions = (options: readonly EnvelopeOption[]): readonly EnvelopeOption[] =>
+	options.filter((o) => o.value === "" || o.fund === true);
 
 /** One envelope the move form offers: a weekly envelope open today that this viewer may use. */
 export interface MoveOption {
@@ -448,7 +467,16 @@ export function partnerHome(snapshot: PartnerSnapshot, now: Date): PartnerHome {
 		},
 		envelopeOptions: [
 			{ value: "", label: "No envelope" },
-			...cards.filter((c) => usable.has(c.id)).map((c) => ({ value: c.id, label: c.name })),
+			...cards
+				.filter((c) => usable.has(c.id))
+				.map((c) => {
+					const envelope = ctx.open.find((e) => e.id === c.id);
+					return {
+						value: c.id,
+						label: c.name,
+						...(envelope !== undefined && isFund(envelope) ? { fund: true as const } : {}),
+					};
+				}),
 		],
 		moveForm: {
 			options: cards
@@ -615,6 +643,9 @@ export interface AddDraftRequest {
 	readonly envelopeOnDay?: boolean;
 }
 
+/** What a money-in line says when it is given an envelope that is not a fund. */
+export const INCOME_FUND_ONLY = "Only a fund takes money in. Pick a fund, or No envelope.";
+
 /** The note an entry must have (the check and the add form say the same words). */
 export const NOTE_REQUIRED = "Add a short note first, so you know what it was.";
 
@@ -692,23 +723,33 @@ interface TagInfo {
 }
 
 /**
- * What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. Income has no
- * envelope, so its envelope tags (and their splits) are ignored and only the owner tag is read.
+ * What the note's tags say next to the envelope she picked: they must agree, and tag problems block Add it. Money in takes no
+ * budget envelope, so a tag for one (and its splits) is ignored and only the owner tag is read; a fund's tag, or a fund picked,
+ * counts: it is checking being paid back from savings (MR-135).
  */
 function readTags(ctx: Context, c: Clean, income = false): TagInfo {
 	const tags = readNoteTags(c.note, c.amountCents, ctx.snapshot.tagVocabulary);
-	const problems = [...(income ? [] : tags.splitProblems), ...tags.ownerProblems].map(
-		(p) => `The note's tags: ${p}.`,
-	);
+	// Income keeps only a typed split that is all funds; anything else it ignores, as it always has.
+	const fundIds = new Set(ctx.snapshot.ledger.envelopes.filter(isFund).map((e) => e.id));
+	const typedFunds =
+		tags.envelopeParts !== undefined &&
+		tags.envelopeParts.length > 0 &&
+		tags.envelopeParts.every((p) => fundIds.has(p.envelopeId))
+			? tags.envelopeParts
+			: undefined;
+	const typed = income ? typedFunds : tags.envelopeParts;
+	const problems = [
+		...(income && typedFunds === undefined ? [] : tags.splitProblems),
+		...tags.ownerProblems,
+	].map((p) => `The note's tags: ${p}.`);
 	const picked: EnvelopePart[] =
 		c.envelope === undefined ? [] : [{ envelopeId: c.envelope.id, cents: c.amountCents }];
-	const typed = income ? undefined : tags.envelopeParts;
 	if (c.envelope !== undefined && typed !== undefined) {
 		const same = typed.length === 1 && typed.at(0)?.envelopeId === c.envelope.id;
 		if (!same) problems.push("The note's #tag and the envelope you picked don't match. Use just one.");
 	}
 	return {
-		parts: income ? [] : c.envelope === undefined ? (typed ?? []) : picked,
+		parts: c.envelope === undefined ? (typed ?? []) : picked,
 		ownerId: tags.owner ?? ctx.viewer.id,
 		problems,
 		warnings: tags.lookAlikes.map((l) => `${l.text} looks like ${l.suggestion}. Did you mean that?`),
@@ -738,7 +779,7 @@ function planOf(
 		...(pull === undefined ? {} : { move: pull.move }),
 		summary:
 			`Add ${formatMoney(c.amountCents)}${income ? " of income" : ""}${c.note === "" ? "" : ` for "${c.note}"`} on ${formatDay(c.date)}` +
-			(envelopeName === undefined ? "" : ` to ${envelopeName}`) +
+			(envelopeName === undefined ? "" : `${income ? " against" : " to"} ${envelopeName}`) +
 			(pull === undefined || envelopeName === undefined
 				? "."
 				: `, and move ${formatMoney(pull.move.cents)} from ${pull.from} to ${envelopeName}.`),
@@ -797,7 +838,11 @@ function evaluateWith(ctx: Context, c: Clean, pullCents = 0): Evaluated {
 		};
 	}
 	// Cash flow first: only the part beyond what the envelope already holds back (and an accepted pull) goes through it.
-	const covers = envelope === undefined ? 0 : envelopeCovers(envelope.check, c.amountCents, pullCents);
+	// A fund covers nothing: its money is in savings, not held back in the forecast, so the whole purchase goes through cash flow.
+	const covers =
+		envelope === undefined || isFund(envelope.env)
+			? 0
+			: envelopeCovers(envelope.check, c.amountCents, pullCents);
 	const forecast = forecastOf(ctx);
 	const cash = checkCashFlow(
 		c.amountCents - covers,
@@ -1114,8 +1159,7 @@ export function partnerAdd(
  * The checks and the write plan for adding one transaction, charge (money out) or income (money in), with each problem
  * on the field it belongs to (the Ledger's add form). These are the checks of {@link partnerAdd} (an amount over zero and
  * under the cap, a note, a day in range, an envelope that covers it, tags that agree) with no spend check and no pull; the
- * charge's plan is the one `partnerAdd` writes. Income has no envelope, so its entry has no parts whatever the note's tags
- * say. The entry's owner is the person adding it unless the note has an owner tag. A missing amount (`undefined`) is the
+ * charge's plan is the one `partnerAdd` writes. Income takes an envelope only when it is a fund (MR-135); its entry has no other parts. The entry's owner is the person adding it unless the note has an owner tag. A missing amount (`undefined`) is the
  * caller's to report: everything else is still checked, and there is no plan.
  */
 export function addDraft(
@@ -1129,6 +1173,9 @@ export function addDraft(
 	const ctx = contextOf(snapshot, now);
 	const c = clean(ctx, request);
 	const problems: AddProblem[] = "problems" in c ? [...c.problems] : [];
+	if (income && !("problems" in c) && c.envelope !== undefined && !isFund(c.envelope)) {
+		problems.push({ field: "envelope", message: INCOME_FUND_ONLY });
+	}
 	// With a bad field the tags can't be read against its envelope; the note's own checks still can.
 	const note = request.note.replace(/\s+/g, " ").trim();
 	const tags = "problems" in c ? undefined : readTags(ctx, c, income);

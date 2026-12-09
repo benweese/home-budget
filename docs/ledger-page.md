@@ -54,8 +54,8 @@ A **locked day** (every transaction Posted and confirmed by the bank) takes noth
 Press **Add a transaction** (or a day's own Add button, which fills that day in). The form opens on the page, no pop-up,
 and focus goes to Amount.
 
-- **Is it money out or money in?** A charge or income. Income has no envelope: that field is switched off, with the reason
-  beside it.
+- **Is it money out or money in?** A charge or income. Income takes no envelope except a fund (MR-135): the field lists only funds, and is switched off, with the
+  reason beside it, when there is none.
 - **Amount, What is it?, Which day?** Each mistake appears on its own field and once in a summary ("Nothing was added.
   Fix the 3 marked fields and try again."); focus goes to the first one. A locked day is refused in words.
 - **Private** hides what it was from the other person. They still see the amount, day and envelope.
@@ -73,7 +73,7 @@ way round; while an add is on its way, pressing a transaction does nothing, so t
 - **Planned, Charged, Pending, or Posted and not yet confirmed:** every field is open. Amount, What is it?, Which day?,
   Which envelope? and Status, each mistake on its own field and once in a summary ("Nothing was saved. Fix the 2 marked
   fields and try again."), with focus on the first. A day that is posted and locked takes nothing moved onto it.
-  A bank-sourced entry's Amount is read-only (the bank sets it). Income has no envelope, with the reason beside it.
+  A bank-sourced entry's Amount is read-only (the bank sets it). Income can only go to a fund, with the reason beside it.
 - **Status by hand.** You can set an unconfirmed entry to any status, both ways, for when the bank is slow. A Posted you
   set yourself shows "Awaiting the bank" and is not locked; the confirmation says "It locks once the bank confirms it."
 - **Locked (Posted and confirmed by the bank):** read-only, with the reason (the banner says who can unlock it: "Only Gomez can unlock it." for a Member, with the admin's name from the household's people). **Private** is always

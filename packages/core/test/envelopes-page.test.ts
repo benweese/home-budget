@@ -628,26 +628,39 @@ describe("a fund on the page (MR-135)", () => {
 			kind: "fund",
 			name: "Gift fund",
 			tag: "gift",
-			amountCents: 25_000,
+			amountCents: 30_000,
 			spentCents: 10_500,
-			leftCents: 14_500,
-			fund: { putInCents: 25_000, spentCents: 5_500, returnedCents: 5_000, expectedCents: 30_000 },
+			leftCents: 19_500,
+			fund: { startCents: 30_000, spentCents: 5_500, returnedCents: 5_000, paidBackCents: 2_000 },
 			...over,
 		});
 
-	it("shows the tally in three parts, the expected total, and can take money in or give a check back", () => {
+	it("shows what it started with, what came out, what is left and what savings owes checking", () => {
 		const row = envelopeRow(fundRecord(), TODAY);
 		expect(row.facts.map((f) => `${f.term}: ${f.text}`)).toEqual([
 			"Dates: Dec 10, 2026 to Dec 20, 2026",
-			"Expected: $300.00",
-			"Put in: $250.00",
+			"Started with: $300.00",
 			"Spent: −$55.00",
 			"Given back: −$50.00",
-			"Left: $145.00 left",
+			"Left: $195.00 left",
+			"Owed to checking: −$85.00",
 			"Tag: #gift",
 			"Made by: Gomez",
 		]);
 		expect(row).toMatchObject({ canDeposit: true, canReturn: true, settlement: "", chips: ["Fund"] });
+	});
+
+	it("reads the owed line in words when checking has been paid back more than it paid out", () => {
+		const owed = (paidBackCents: number) =>
+			envelopeRow(
+				fundRecord({
+					fund: { startCents: 30_000, spentCents: 5_500, returnedCents: 5_000, paidBackCents },
+				}),
+				TODAY,
+			).facts.find((f) => f.term.startsWith("Owed") || f.term.startsWith("Checking"));
+		expect(owed(10_500)).toMatchObject({ term: "Owed to checking", text: "$0.00" });
+		expect(owed(10_000)).toMatchObject({ term: "Owed to checking", text: "−$5.00" });
+		expect(owed(10_600)).toMatchObject({ term: "Checking is ahead by", text: "$1.00" });
 	});
 
 	it("can't give a check back when nothing is left, and can still take money in", () => {
@@ -673,13 +686,15 @@ describe("a fund on the page (MR-135)", () => {
 
 	it("says what is due once the last day has passed, or it is closed", () => {
 		const past = { start: d("2026-11-01"), end: d("2026-12-02") };
-		expect(envelopeRow(fundRecord(past), TODAY).settlement).toBe("Check back $145.00.");
+		expect(envelopeRow(fundRecord(past), TODAY).settlement).toBe("Move $85.00 from savings to checking.");
 		expect(envelopeRow(fundRecord({ closedOn: d("2026-12-01") }), TODAY).settlement).toBe(
-			"Check back $145.00.",
+			"Move $85.00 from savings to checking.",
 		);
-		const overspent = { putInCents: 1_000, spentCents: 1_250, returnedCents: 0, expectedCents: 1_000 };
-		expect(envelopeRow(fundRecord({ ...past, fund: overspent }), TODAY).settlement).toBe(
-			"Ask for $2.50 more.",
+		const evened = { startCents: 1_000, spentCents: 1_250, returnedCents: 0, paidBackCents: 1_250 };
+		expect(envelopeRow(fundRecord({ ...past, fund: evened }), TODAY).settlement).toBe("Nothing to settle.");
+		const ahead = { ...evened, paidBackCents: 1_300 };
+		expect(envelopeRow(fundRecord({ ...past, fund: ahead }), TODAY).settlement).toBe(
+			"Move $0.50 from checking to savings.",
 		);
 		// Its last day is today: not over yet.
 		expect(envelopeRow(fundRecord({ end: TODAY }), TODAY).settlement).toBe("");
@@ -691,11 +706,11 @@ describe("a fund on the page (MR-135)", () => {
 		expect(envelopeRow(fundRecord({ leftCents: 0, start: d("2026-12-01") }), TODAY).status).toBe("Open.");
 	});
 
-	it("a closed fund reopens with nothing left, because more can be put in", () => {
+	it("a closed fund reopens with nothing left, because its total can still be raised", () => {
 		expect(reopenCheck(fundRecord({ closedOn: d("2026-12-01"), leftCents: 0 }), TODAY)).toEqual({ ok: true });
 	});
 
-	it("its form starts from the expected total, not what has come in, and doesn't warn about spending", () => {
+	it("its form starts from the amount it started with, and doesn't warn about spending", () => {
 		const current = fundRecord({ spentCents: 99_000 });
 		const form = formFromRecord(current);
 		expect(form.amountText).toBe("300.00");
@@ -714,7 +729,7 @@ describe("a fund on the page (MR-135)", () => {
 						id: "gift",
 						kind: "fund",
 						private: true,
-						fund: { putInCents: 1_000, spentCents: 100, returnedCents: 0, expectedCents: 2_000 },
+						fund: { startCents: 2_000, spentCents: 100, returnedCents: 0, paidBackCents: 0 },
 					}),
 				],
 				taken: [],
@@ -722,7 +737,7 @@ describe("a fund on the page (MR-135)", () => {
 			{ hides: () => true, id: () => "private-1" },
 		);
 		expect(snap.envelopes.at(0)).toMatchObject({ hidden: true, kind: null, fund: null });
-		expect(JSON.stringify(snap)).not.toMatch(/expected|putIn/i);
+		expect(JSON.stringify(snap)).not.toMatch(/startCents|paidBack/i);
 	});
 });
 

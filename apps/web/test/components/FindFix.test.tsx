@@ -28,7 +28,7 @@ test("results with nothing picked: a heading with the count, one native checkbox
 	expect(root.querySelectorAll(".find-list > li").length).toBe(6);
 	// The one that can't be fixed has no box and says why in words.
 	expect(root.querySelector(".find-row--fixed-no")?.textContent).toContain(
-		"Can't be fixed here: Money in has no envelope.",
+		"Can't be fixed here: Money in can only go to a fund, on the Ledger.",
 	);
 	// The reason is visible text beside the line, so the line needs no description pointing at it.
 	expect(root.querySelector(".find-row--fixed-no [aria-describedby]")).toBeNull();

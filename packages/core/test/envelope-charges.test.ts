@@ -484,9 +484,9 @@ describe("a fund", () => {
 		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2026-12-31"), cents: 30_000 },
 	});
 	const lines = [
-		entry("2026-11-02", 30_000, {
-			note: "Gift from the family",
-			parts: [{ envelopeId: "holiday", cents: 30_000 }],
+		entry("2026-11-02", 5_000, {
+			note: "Back from savings",
+			parts: [{ envelopeId: "holiday", cents: 5_000 }],
 			status: "posted",
 		}),
 		out("2026-11-20", 8_000, "holiday", "Presents", { status: "posted" }),
@@ -496,18 +496,21 @@ describe("a fund", () => {
 	const snapshot = ledgerOf({ entries: lines, envelopes: [fund] });
 	const view = charges(snapshot, "holiday");
 
-	it("shows put in, spent, given back and left, as the fund rules count them", () => {
+	it("shows what it started with, spent, given back, paid back and owed, as the fund rules count them", () => {
 		expect(view.fund).toBe(true);
 		expect(view.figures).toEqual([
-			{ label: "Put in", text: "$300.00", flow: "in" },
+			{ label: "Started with", text: "$300.00" },
 			{ label: "Spent", text: `${MINUS}$80.00`, flow: "out" },
 			{ label: "Given back", text: `${MINUS}$20.00`, flow: "out" },
+			{ label: "Paid back", text: "$50.00", flow: "in" },
+			{ label: "Owed to checking", text: `${MINUS}$50.00`, flow: "out" },
 		]);
+		// Paid back never raises the fund: $300.00 less $80.00 spent and $20.00 given back.
 		expect(view.leftText).toBe("$200.00 left");
 		const summary = envelopeSummary(fund, d("2026-11-01"), today, lines, [], [fund]);
 		expect(view.summary).toEqual(summary);
-		expect(view.lines.map((l) => l.kindWord)).toEqual(["Given back", "Spent", "Put in"]);
-		expect(view.lines.map((l) => l.amountText)).toEqual([`${MINUS}$20.00`, `${MINUS}$80.00`, "$300.00"]);
+		expect(view.lines.map((l) => l.kindWord)).toEqual(["Given back", "Spent", "Paid back"]);
+		expect(view.lines.map((l) => l.amountText)).toEqual([`${MINUS}$20.00`, `${MINUS}$80.00`, "$50.00"]);
 		expect(view.notCounted.map((l) => l.name)).toEqual(["Planned wrapping"]);
 	});
 
@@ -532,17 +535,36 @@ describe("a fund", () => {
 
 	it("says what an empty fund has", () => {
 		const bare = charges(ledgerOf({ envelopes: [fund] }), "holiday");
-		expect(bare.emptyText).toBe("Nothing has been put into or taken out of this fund yet.");
+		expect(bare.emptyText).toBe("Nothing has been paid out of or back into this fund yet.");
 		expect(bare.figures).toEqual([
-			{ label: "Put in", text: "$0.00" },
+			{ label: "Started with", text: "$300.00" },
 			{ label: "Spent", text: "$0.00" },
 			{ label: "Given back", text: "$0.00" },
+			{ label: "Paid back", text: "$0.00" },
+			{ label: "Owed to checking", text: "$0.00" },
 		]);
 	});
 
-	it("is over when more went out than came in", () => {
+	it("says checking is ahead when more was paid back than came out", () => {
+		const ahead = charges(
+			ledgerOf({
+				entries: [
+					out("2026-11-20", 8_000, "holiday", "Presents"),
+					entry("2026-11-21", 9_000, {
+						note: "Back from savings",
+						parts: [{ envelopeId: "holiday", cents: 9_000 }],
+					}),
+				],
+				envelopes: [fund],
+			}),
+			"holiday",
+		);
+		expect(ahead.figures.slice(-1)).toEqual([{ label: "Checking is ahead by", text: "$10.00", flow: "in" }]);
+	});
+
+	it("is over when more went out than the fund started with", () => {
 		const view2 = charges(
-			ledgerOf({ entries: [out("2026-11-20", 8_000, "holiday", "Presents")], envelopes: [fund] }),
+			ledgerOf({ entries: [out("2026-11-20", 38_000, "holiday", "Presents")], envelopes: [fund] }),
 			"holiday",
 		);
 		expect(view2.over).toBe(true);

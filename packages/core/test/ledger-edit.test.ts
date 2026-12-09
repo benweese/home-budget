@@ -4,6 +4,8 @@ import {
 	parseIsoDate,
 	canChangePrivate,
 	canRemoveStatus,
+	INCOME_ENVELOPE_HINT,
+	INCOME_FUND_ONLY,
 	INCOME_NO_ENVELOPE,
 	ledgerAddCheck,
 	ledgerEditCheck,
@@ -666,13 +668,13 @@ describe("saving an edit", () => {
 		expect(plan.confirmation).toBe("Saved. Raven Eats, −$45.00, Planned.");
 	});
 
-	it("keeps income positive and has no envelope", () => {
+	it("keeps income positive, and takes no budget envelope", () => {
 		const plan = saved(ledgerEditCheck(snapshot, edit("income", { amountText: "130" }), now));
 		expect(plan.write).toMatchObject({ amountCents: 13_000, parts: [] });
 		expect(plan.confirmation).toBe("Saved. Refund, $130.00, Planned.");
 		expect(
 			fields(ledgerEditCheck(snapshot, edit("income", { envelopeId: "groceries" }), now)).problems,
-		).toEqual([{ field: "envelope", message: INCOME_NO_ENVELOPE }]);
+		).toEqual([{ field: "envelope", message: INCOME_FUND_ONLY }]);
 	});
 
 	it("never changes which way the money goes", () => {
@@ -2253,5 +2255,129 @@ describe("envelopeOptionsOn", () => {
 		expect(
 			envelopeOptionsOn({ ...withSecret, viewerId: "morticia" }, d("2026-11-30"), now).map((o) => o.label),
 		).toContain("Surprise");
+	});
+});
+
+describe("money in tagged to a fund (MR-135)", () => {
+	// A $1,000.00 fund in savings: money in against it is checking being paid back, never money added to the fund.
+	const gift = custom("gift", "Gift fund", "2026-11-01", "2027-01-31", {
+		kind: "fund",
+		cadence: { kind: "custom", start: d("2026-11-01"), end: d("2027-01-31"), cents: 100_000 },
+	});
+	const fundRows = [
+		row("gift-open", "2026-12-08", 15_000, { status: "planned", note: "From savings" }),
+		row("gift-locked", "2026-11-29", 15_000, { status: "posted", note: "Transfer in" }),
+		row("gift-moved", "2026-11-29", 9_000, { status: "posted", note: "Savings in" }),
+		row("gift-tagged", "2026-11-29", 4_000, {
+			status: "posted",
+			note: "Back",
+			parts: [{ envelopeId: "gift", cents: 4_000 }],
+		}),
+		row("gift-spent", "2026-11-29", -4_000, { status: "posted", note: "Spent" }),
+	];
+	const fundFacts = [
+		typed("gift-open"),
+		bank("gift-locked", { confirmed: true }),
+		bank("gift-moved", { confirmed: true, movement: true }),
+		bank("gift-tagged", { confirmed: true }),
+		bank("gift-spent", { confirmed: true }),
+	];
+	const withFund: LedgerSnapshot = {
+		...mixed,
+		tagVocabulary: {
+			...mixed.tagVocabulary,
+			envelopes: [...mixed.tagVocabulary.envelopes, { tag: "gift", envelopeId: "gift" }],
+		},
+		ledger: {
+			...mixed.ledger,
+			entries: [...mixed.ledger.entries, ...fundRows],
+			envelopes: [...mixed.ledger.envelopes, gift],
+		},
+		entryFacts: [...mixed.entryFacts, ...fundFacts],
+	};
+	const giftOptions = [
+		{ value: "", label: "No envelope" },
+		{ value: "gift", label: "Gift fund", fund: true },
+	];
+
+	it("an open income line offers No envelope and the funds, and may be saved against one", () => {
+		const f = form("gift-open", withFund);
+		expect(f.envelope.editable).toBe(true);
+		expect(f.envelope.options).toEqual(giftOptions);
+		expect(f.envelope.hint).toBe(INCOME_ENVELOPE_HINT);
+		const request: LedgerEditRequest = {
+			entryId: "gift-open",
+			amountText: "150.00",
+			note: "From savings",
+			date: "2026-12-08",
+			status: "planned",
+			private: false,
+			envelopeId: "gift",
+		};
+		expect(saved(ledgerEditCheck(withFund, request, now)).write).toMatchObject({
+			amountCents: 15_000,
+			parts: [{ envelopeId: "gift", cents: 15_000 }],
+		});
+		expect(fields(ledgerEditCheck(withFund, { ...request, envelopeId: "groceries" }, now)).problems).toEqual([
+			{ field: "envelope", message: INCOME_FUND_ONLY },
+		]);
+	});
+
+	it("an income line stays closed to envelopes when the household has no fund", () => {
+		const f = form("income");
+		expect(f.envelope.editable).toBe(false);
+		expect(f.envelope.hint).toBe(INCOME_NO_ENVELOPE);
+	});
+
+	it("the admin may tag a locked income line to a fund, and take it off again", () => {
+		const f = form("gift-locked", withFund);
+		expect(f.mode).toBe("locked");
+		expect(f.envelope.editable).toBe(true);
+		expect(f.envelope.options).toEqual(giftOptions);
+		const plan = saved(fix("gift-locked", { envelopeId: "gift" }, withFund));
+		expect(plan.write).toMatchObject({
+			amountCents: 15_000,
+			status: "posted",
+			confirmed: true,
+			parts: [{ envelopeId: "gift", cents: 15_000 }],
+		});
+		expect(plan.confirmation).toBe("Saved. Transfer in, in Gift fund.");
+		expect(saved(fix("gift-tagged", { envelopeId: "" }, withFund)).write.parts).toEqual([]);
+	});
+
+	it("a transfer from savings (a money movement) can be tagged to a fund when it is money in", () => {
+		expect(form("gift-moved", withFund).envelope.editable).toBe(true);
+		expect(saved(fix("gift-moved", { envelopeId: "gift" }, withFund)).write.parts).toEqual([
+			{ envelopeId: "gift", cents: 9_000 },
+		]);
+	});
+
+	it("a budget envelope can't be put on locked income, and a charge's movement flag still shuts it", () => {
+		expect(fields(fix("gift-locked", { envelopeId: "groceries" }, withFund)).problems).toEqual([
+			{ field: "envelope", message: ENVELOPE_NOT_AVAILABLE },
+		]);
+		expect(form("transfer", withFund).envelope.editable).toBe(false);
+		expect(refused(fix("transfer", { envelopeId: "groceries" }, withFund))).toBe(ENVELOPE_LOCKED);
+	});
+
+	it("a locked charge still offers every envelope, the fund too", () => {
+		const f = form("gift-spent", withFund);
+		const values = f.envelope.options.map((o) => o.value);
+		expect(values).toEqual(expect.arrayContaining(["", "groceries", "shopping", "gift"]));
+		expect(f.envelope.options.find((o) => o.value === "gift")).toMatchObject({ fund: true });
+		expect(f.envelope.options.find((o) => o.value === "groceries")?.fund).toBeUndefined();
+	});
+
+	describe("for a member", () => {
+		useMemberRules();
+
+		it("may tag a locked income line that has no envelope, but not change one that has", () => {
+			expect(form("gift-locked", withFund).envelope.editable).toBe(true);
+			expect(saved(fix("gift-locked", { envelopeId: "gift" }, withFund)).write.parts).toEqual([
+				{ envelopeId: "gift", cents: 15_000 },
+			]);
+			expect(form("gift-tagged", withFund).envelope.editable).toBe(false);
+			expect(refused(fix("gift-tagged", { envelopeId: "" }, withFund))).toBe(ENVELOPE_LOCKED);
+		});
 	});
 });
