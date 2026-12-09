@@ -289,6 +289,7 @@
    so neither can drop under the other; each button's words wrap inside it. */
 .ledger-nav-bottom {
 	margin-block-start: var(--hb-space-3);
+	container: ledger-nav-bottom / inline-size;
 }
 .ledger-bottom-wide {
 	display: none;
@@ -313,6 +314,15 @@
 	text-align: center;
 	justify-content: center;
 	overflow-wrap: break-word;
+}
+/* Too narrow for two buttons side by side (large text or zoom on a small screen): stack them, one full-width button each,
+   rather than break their words. Asked of the bar itself in rem, which follows the page's text size (a media query's rem
+   does not). A container can't restyle itself, so the query changes the pair inside it. */
+@container ledger-nav-bottom (max-width: 16rem) {
+	.ledger-bottom-narrow,
+	.ledger-bottom-wide {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 .ledger-range {
 	margin: 0;
