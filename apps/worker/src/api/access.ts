@@ -78,6 +78,8 @@ export type RouteAccess = PublicRoute | AnyRoute | AdminRoute;
 /** Every route under `/api`, with who may call it. Paths are Hono's (`:id` for a parameter). */
 export const API_ROUTES: readonly RouteAccess[] = [
 	{ method: "GET", path: "/api/health", access: "public" },
+	// Discord signs it instead of logging in (a bypass at Cloudflare Access for this one path): signature and server checks in routes/discord.ts.
+	{ method: "POST", path: "/api/discord/interactions", access: "public" },
 	{ method: "GET", path: "/api/me", access: "any" },
 	{ method: "GET", path: "/api/people", access: "any" },
 	{ method: "GET", path: "/api/entries", access: "any" },

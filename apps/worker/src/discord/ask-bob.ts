@@ -1,0 +1,75 @@
+/**
+ * Asks Bob a question from Discord and turns his answer into one plain message.
+ *
+ * Discord has no logins, so every question is asked as the household itself: a made-up member (`discord-household`).
+ * Bob therefore sees the Member's view only: private envelopes masked, nothing admin-only. The server is private (only
+ * the two of us), which is why one shared viewer is enough.
+ *
+ * This file never throws: a Bob that fails is a short apology, not a crash. The `askBob` module is "Build Bob in the
+ * app"'s; this adapter is the only thing here that knows its shape.
+ */
+
+import type { Bindings } from "../api/env.ts";
+import { askBob } from "../bob/ask.ts";
+
+/** Discord refuses a message over 2000 characters. */
+export const MAX_REPLY_CHARS = 2000;
+
+/** Who Discord questions are asked as. Never an admin, never a real person. */
+export const HOUSEHOLD_ASKER = { id: "discord-household", name: "Household", role: "member" } as const;
+
+const FAILED = "Bob couldn't answer just now. Try again in a bit.";
+
+/** The text cut to fit one Discord message (never splitting a character in two). */
+export function fitToDiscord(text: string): string {
+	if (text.length <= MAX_REPLY_CHARS) return text;
+	const cut = text.slice(0, MAX_REPLY_CHARS - 1);
+	const last = cut.charCodeAt(cut.length - 1);
+	// A lone high surrogate is half a character.
+	const whole = last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+	return `${whole}…`;
+}
+
+/** "in about 20 minutes" for a moment still ahead of `now`; undefined when it can't be read. */
+export function inWords(resetsAt: string, now: Date): string | undefined {
+	const at = Date.parse(resetsAt);
+	if (Number.isNaN(at)) return undefined;
+	const minutes = Math.ceil((at - now.getTime()) / 60_000);
+	if (minutes <= 1) return "in a minute or so";
+	if (minutes < 60) return `in about ${String(minutes)} minutes`;
+	const hours = Math.round(minutes / 60);
+	if (hours < 24) return hours === 1 ? "in about an hour" : `in about ${String(hours)} hours`;
+	const days = Math.round(hours / 24);
+	return days === 1 ? "in about a day" : `in about ${String(days)} days`;
+}
+
+type Answer = Awaited<ReturnType<typeof askBob>>;
+
+function textFor(answer: Answer, now: Date): string {
+	switch (answer.kind) {
+		case "answer":
+		case "refused":
+		case "unavailable":
+			return answer.text;
+		case "resting": {
+			const when = inWords(answer.resetsAt, now);
+			return when === undefined ? answer.text : `${answer.text}\nBob should be back ${when}.`;
+		}
+	}
+}
+
+/** Bob's answer to `question`, as the message to post (at most 2000 characters). */
+export async function askBobForDiscord(
+	env: Bindings,
+	question: string,
+	now: Date,
+	ask: typeof askBob = askBob,
+): Promise<string> {
+	try {
+		const answer = await ask(env, { asker: HOUSEHOLD_ASKER, question, channel: "discord" }, now);
+		const text = textFor(answer, now).trim();
+		return fitToDiscord(text === "" ? FAILED : text);
+	} catch {
+		return FAILED;
+	}
+}
