@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createMockDataSource } from "../../src/data/mock-data-source.ts";
 import { LedgerPage } from "../../src/pages/ledger/LedgerPage.tsx";
-import { mount } from "./render.tsx";
+import { mount, unmountAll } from "./render.tsx";
 
 // The Lynx Ledger's week bar (Last week, the range, Next week, Back to today, and the day picker with its Show button):
 // from 60rem every part sits on ONE bottom edge, the bottom of the date box. These are real layout measurements in
@@ -322,6 +322,43 @@ describe("on a phone 'Lowest day ahead' puts its label on its own line, then the
 		expect(amount.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
 		expect(Math.abs(amount.top - day.top)).toBeLessThan(1);
 	});
+
+	test.each(["300%", "310%"])(
+		"at 320px and %s text the amount and the day wrap inside the card, never past the screen (a good and a negative day)",
+		async (size) => {
+			for (const scenario of [undefined, "red"] as const) {
+				await page.viewport(320, 844);
+				document.documentElement.style.setProperty("font-size", size, "important");
+				const root = await open(scenario);
+				const card = rect(root, ".ledger-checking");
+				const lineBox = rect(root, ".ledger-lowest");
+				const line = root.querySelector(".ledger-lowest");
+				if (line === null) throw new Error("no lowest line");
+				const range = document.createRange();
+				range.selectNodeContents(line);
+				for (const box of [
+					...range.getClientRects(),
+					rect(root, ".ledger-lowest-amount"),
+					rect(root, ".ledger-lowest-day"),
+				]) {
+					expect(box.right, `${size} ${scenario ?? "good"}`).toBeLessThanOrEqual(lineBox.right + 0.5);
+					expect(box.left).toBeGreaterThanOrEqual(lineBox.left - 0.5);
+				}
+				expect(card.right).toBeLessThanOrEqual(document.documentElement.clientWidth + 0.5);
+				expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+					document.documentElement.clientWidth + 1,
+				);
+				// Wrapped, not squeezed: the words are all still there.
+				// Wrapped inside their own box, not squeezed or clipped: each part's words fit its box, and are all still there.
+				for (const part of root.querySelectorAll(".ledger-lowest-part")) {
+					expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth + 1);
+					expect(part.getBoundingClientRect().height).toBeGreaterThan(0);
+				}
+				expect(line.textContent).toContain("Lowest day ahead:");
+				unmountAll();
+			}
+		},
+	);
 
 	test.each([960, 1280])("at %ipx (not a phone) it stays one line, as it was", async (width) => {
 		await page.viewport(width, 900);

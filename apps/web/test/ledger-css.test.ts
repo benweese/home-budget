@@ -102,6 +102,12 @@ describe("the Lynx Ledger phone bar", () => {
 	it("draws 'Lowest day ahead:' as a block on a phone only, and keeps the amount and the day whole everywhere", () => {
 		expect(rules(phone, ".ledger-lowest-label")).toContain("display: block");
 		expect(rules(css, ".ledger-lowest-part")).toContain("white-space: nowrap");
+		// ...but never wider than the line: on a phone the box wraps its own words, so 300% text can't push the page sideways.
+		const box = rules(phone, ".ledger-lowest-part");
+		expect(box).toContain("display: inline-block");
+		expect(box).toContain("max-width: 100%");
+		expect(box).toContain("white-space: normal");
+		expect(box).toContain("overflow-wrap: anywhere");
 	});
 });
 

@@ -351,6 +351,14 @@
 	.ledger-lowest-label {
 		display: block;
 	}
+	/* At 300% text on a 320px phone the day (or a big amount) is wider than the card. Each stays one box that moves to the next line
+	   whole, but a box is never wider than the line, and its own words wrap inside it as a last resort (never past the screen). */
+	.ledger-lowest-part {
+		display: inline-block;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	/* A phone's picker: its label on its own line, then the date box with Show this day level with it (the button sits on
 	   the box's row, not up beside the label). The label, box and button are the form's own flex items; the hint and the
 	   error go on the line under. The box and the button grow to fill the row, and the button drops under the box (full
