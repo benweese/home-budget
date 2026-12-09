@@ -182,7 +182,7 @@ Member gets 403, an Admin gets 501 "not implemented", and nothing is written.
 
 ## Sign-in
 
-Every route but `/api/health` needs a login: a `Cf-Access-Jwt-Assertion` header holding a token of three parts. Either
+Every route needs a login except `/api/health` and `POST /api/discord/interactions` (signature and server guarded; ADR 0026): a `Cf-Access-Jwt-Assertion` header holding a token of three parts. Either
 way the Worker reads the token's `sub` (who it is), finds the person whose sign-in name matches, and uses **that
 person's role from the database** as the role of the request. A token naming nobody is 403, and so is a person who is
 archived or has no role. A role is never read from the token.
@@ -196,7 +196,7 @@ What differs is whether the token is checked:
 
 In the verified mode a token that is unsigned, signed with the wrong key, meant for another team or application, expired,
 or using a swapped algorithm is the same 401. The Worker needs two settings, `TEAM_DOMAIN` and `POLICY_AUD`, which the
-generated demo and production configs carry; if either is missing or odd, every route but `/api/health` is 401 (it fails
+generated demo and production configs carry; if either is missing or odd, every route except `/api/health` and `POST /api/discord/interactions` is 401 (it fails
 closed), and the unsigned stub tokens are refused. Who may sign in at all (the Access policy and MFA) is set in
 Cloudflare, not in this repo. The exact checks are in `apps/worker/CLAUDE.md`.
 

@@ -14,7 +14,7 @@
 import { z } from "zod";
 import type { Bindings } from "../api/env.ts";
 import { findHandler, type CommandInput } from "./commands.ts";
-import { askBobForDiscord, fitToDiscord } from "./ask-bob.ts";
+import { FAILED_TEXT, askBobForDiscord, fitToDiscord } from "./ask-bob.ts";
 import { isSnowflake, postFollowUp } from "./follow-up.ts";
 
 const optionValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -71,6 +71,20 @@ export const NOT_READY = "The bot isn't fully set up yet, so I can't answer that
 export const NOT_A_COMMAND = "I only answer slash commands. Try /help.";
 
 /**
+ * Does the slow work and posts what it says into the "thinking…" message. Whatever goes wrong (Bob's work rejects, or throws
+ * before it returns a promise), the message is replaced with the plain apology instead of being left "thinking…". Never rejects.
+ */
+async function answerLater(work: () => Promise<string>, appId: string, token: string): Promise<void> {
+	let text: string;
+	try {
+		text = await work();
+	} catch {
+		text = FAILED_TEXT;
+	}
+	await postFollowUp(appId, token, text);
+}
+
+/**
  * The reply to a signed, parsed interaction. `defer` keeps a promise alive after the reply is sent (the route passes
  * `executionCtx.waitUntil`).
  */
@@ -84,7 +98,7 @@ export function respondToInteraction(
 	if (interaction.type === PING) return { type: PONG };
 	if (interaction.type !== APPLICATION_COMMAND) return message(NOT_A_COMMAND, true);
 
-	const guild = env.DISCORD_GUILD_ID;
+	const guild = env.DISCORD_GUILD_ID?.trim();
 	if (!isSnowflake(guild) || interaction.guild_id !== guild) return message(WRONG_SERVER, true);
 
 	const name = interaction.data?.name;
@@ -100,14 +114,9 @@ export function respondToInteraction(
 	if (reply.kind === "say") return message(reply.text, reply.ephemeral);
 
 	// A slow answer needs the app id and the interaction's token to be posted afterward; without them, say so now.
-	const appId = env.DISCORD_APP_ID;
+	const appId = env.DISCORD_APP_ID?.trim();
 	const token = interaction.token;
 	if (!isSnowflake(appId) || token === undefined) return message(NOT_READY, true);
-	defer(
-		reply.work().then(
-			(text) => postFollowUp(appId, token, text).then(() => undefined),
-			() => undefined,
-		),
-	);
+	defer(answerLater(reply.work, appId, token));
 	return { type: DEFERRED_MESSAGE, data: { allowed_mentions: NO_MENTIONS } };
 }

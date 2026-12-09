@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { FOLLOW_UP_TIMEOUT_MS, isSnowflake, postFollowUp } from "../../src/discord/follow-up.ts";
+import {
+	FOLLOW_UP_TIMEOUT_MS,
+	RETRY_PAUSE_MS,
+	isSnowflake,
+	postFollowUp,
+} from "../../src/discord/follow-up.ts";
 import type { Fetch } from "../../src/simplefin/client.ts";
 import { APP_ID, INTERACTION_TOKEN, sentBody } from "./helpers.ts";
 
@@ -9,6 +14,8 @@ const Sent = z.object({ content: z.string() });
 afterEach(() => {
 	vi.restoreAllMocks();
 });
+
+type Pause = (ms: number) => Promise<void>;
 
 const ok = () => vi.fn<Fetch>(() => Promise.resolve(new Response("{}", { status: 200 })));
 
@@ -35,7 +42,15 @@ describe("postFollowUp", () => {
 
 	test.each([[400], [404], [429], [500]])("a %i from Discord is false, not an error", async (status) => {
 		const send = vi.fn<Fetch>(() => Promise.resolve(new Response("{}", { status })));
-		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send)).toBe(false);
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, () => Promise.resolve())).toBe(false);
+	});
+
+	test.each([[400], [404]])("a %i is not retried", async (status) => {
+		const send = vi.fn<Fetch>(() => Promise.resolve(new Response("{}", { status })));
+		const pause = vi.fn<Pause>(() => Promise.resolve());
+		await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause);
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(pause).not.toHaveBeenCalled();
 	});
 
 	test("a network failure is false, not an error", async () => {
@@ -72,6 +87,121 @@ describe("postFollowUp", () => {
 		await postFollowUp(APP_ID, INTERACTION_TOKEN, "x".repeat(3000), send);
 		const { content } = Sent.parse(sentBody(send));
 		expect(content).toHaveLength(2000);
+	});
+});
+
+describe("postFollowUp retries once", () => {
+	const answers = (...responses: Response[]) => {
+		const queue = [...responses];
+		return vi.fn<Fetch>(() => Promise.resolve(queue.shift() ?? new Response("{}", { status: 200 })));
+	};
+	const pauser = () => vi.fn<Pause>(() => Promise.resolve());
+
+	test.each([[429], [500], [502], [503], [599]])(
+		"a %i with no Retry-After is tried again after a short pause, and the second answer decides",
+		async (status) => {
+			const send = answers(new Response("{}", { status }), new Response("{}", { status: 200 }));
+			const pause = pauser();
+			expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause)).toBe(true);
+			expect(send).toHaveBeenCalledTimes(2);
+			expect(pause).toHaveBeenCalledTimes(1);
+			expect(pause.mock.calls[0]?.[0]).toBe(RETRY_PAUSE_MS);
+			expect(sentBody(send, 1)).toEqual(sentBody(send, 0));
+		},
+	);
+
+	test("the retry is the only one: two failures in a row is false after exactly two tries", async () => {
+		const send = answers(new Response("{}", { status: 500 }), new Response("{}", { status: 503 }));
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pauser())).toBe(false);
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	test("a retried 429 that still says 429 is false", async () => {
+		const send = answers(new Response("{}", { status: 429 }), new Response("{}", { status: 429 }));
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pauser())).toBe(false);
+		expect(send).toHaveBeenCalledTimes(2);
+	});
+
+	test.each([
+		["0", 0],
+		["0.5", 500],
+		["1", 1000],
+	])("a Retry-After of %s second(s) is waited out before the retry", async (header, ms) => {
+		const send = answers(new Response("{}", { status: 429, headers: { "Retry-After": header } }));
+		const pause = pauser();
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause)).toBe(true);
+		expect(send).toHaveBeenCalledTimes(2);
+		expect(pause).toHaveBeenCalledWith(ms);
+	});
+
+	test.each([["1.0005"], ["1.1"], ["2"], ["30"]])(
+		"a Retry-After of %s seconds (over one) is not retried",
+		async (header) => {
+			const send = answers(new Response("{}", { status: 429, headers: { "Retry-After": header } }));
+			const pause = pauser();
+			expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause)).toBe(false);
+			expect(send).toHaveBeenCalledTimes(1);
+			expect(pause).not.toHaveBeenCalled();
+		},
+	);
+
+	test.each([["soon"], ["-3"], [""], ["1x"], ["0.5s"], ["1.2.3"], ["."], ["Wed, 21 Oct 2026 07:28:00 GMT"]])(
+		"a Retry-After of %j can't be trusted: the usual short pause",
+		async (header) => {
+			const send = answers(new Response("{}", { status: 503, headers: { "Retry-After": header } }));
+			const pause = pauser();
+			expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause)).toBe(true);
+			expect(pause).toHaveBeenCalledWith(RETRY_PAUSE_MS);
+		},
+	);
+
+	test("the usual pause is a quarter of a second", () => {
+		expect(RETRY_PAUSE_MS).toBe(250);
+	});
+
+	test("both tries share the one five second limit", async () => {
+		const timeout = vi.spyOn(AbortSignal, "timeout");
+		const send = answers(new Response("{}", { status: 500 }));
+		await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pauser());
+		expect(timeout).toHaveBeenCalledTimes(1);
+		expect(timeout).toHaveBeenCalledWith(5000);
+		const signals = send.mock.calls.map(([, init]) => init.signal);
+		expect(signals[0]).toBeDefined();
+		expect(signals[1]).toBe(signals[0]);
+	});
+
+	test("no retry once the five seconds are used up", async () => {
+		const used = new AbortController();
+		vi.spyOn(AbortSignal, "timeout").mockReturnValue(used.signal);
+		const send = vi.fn<Fetch>(() => {
+			used.abort();
+			return Promise.resolve(new Response("{}", { status: 500 }));
+		});
+		const pause = pauser();
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pause)).toBe(false);
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(pause).not.toHaveBeenCalled();
+	});
+
+	test("a network failure is not retried", async () => {
+		const send = vi.fn<Fetch>(() => Promise.reject(new Error("down")));
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pauser())).toBe(false);
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	test("a network failure on the retry is false, not an error", async () => {
+		const send = vi
+			.fn<Fetch>()
+			.mockResolvedValueOnce(new Response("{}", { status: 500 }))
+			.mockRejectedValueOnce(new Error("down"));
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send, pauser())).toBe(false);
+	});
+
+	test("the default pause really waits (a short real one)", async () => {
+		const send = answers(new Response("{}", { status: 429, headers: { "Retry-After": "0.05" } }));
+		const started = Date.now();
+		expect(await postFollowUp(APP_ID, INTERACTION_TOKEN, "Hello", send)).toBe(true);
+		expect(Date.now() - started).toBeGreaterThanOrEqual(40);
 	});
 });
 

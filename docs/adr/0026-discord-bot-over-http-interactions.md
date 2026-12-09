@@ -29,7 +29,8 @@ private: only the two adults are in it, so there is no one to keep apart.
   (`npm run discord:register`), and stays on the owner's computer.
 - **A slow answer is a deferred reply plus one follow-up.** The Worker answers type 5 ("thinking") at once and, through
   `waitUntil`, edits that message with the interaction's own token (valid 15 minutes). That needs no bot token. A follow-up has
-  a 5 second limit, never throws, never logs and is not retried.
+  one 5 second limit, never throws and never logs. If Bob's work fails, the message says so instead of staying "thinking…". A 429
+  or 5xx from Discord is tried once more, within that limit, unless `Retry-After` is over one second.
 - **The route is public, and the guards are the app's own.** Discord can't carry a Cloudflare Access login, so Access gets a
   Bypass application for exactly that one path. The guards, in order: the key is set (else 404); the Ed25519 signature over
   timestamp and raw body verifies and the timestamp is within five minutes (else 401, nothing parsed); the guild matches. It is
@@ -38,7 +39,7 @@ private: only the two adults are in it, so there is no one to keep apart.
 ## Rejected
 
 - **Linking a Discord account to a person** (a code typed in the app, a mapping table). It would give per-person private
-  envelopes and the Admin's view in Discord, but the owner said the server is only him and his wife, so the cost (a migration,
+  envelopes and the Admin's view in Discord, but the server holds only the two adults in the household, so the cost (a migration,
   a link flow, an admin surface) buys nothing now. If the server ever has a third person, this is the decision to revisit.
 - **Direct messages.** They would need a bot token in the Worker and a mapping from a person to a Discord user, and they split
   alerts into private and shared. All alerts stay in the server's channels through the webhook.
@@ -55,3 +56,5 @@ private: only the two adults are in it, so there is no one to keep apart.
 - A secret leak is contained: the public key can only verify, the app and server ids are not credentials, and the bot token is
   never in the Worker.
 - Discord (a third party) sees the questions asked and Bob's answers, including amounts.
+- A real signed request can be replayed inside its five-minute window. The bot is read-only and each replay is one more Bob
+  question, which Bob's shared daily cap absorbs, so the worst case is a used-up allowance.

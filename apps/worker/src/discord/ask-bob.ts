@@ -18,7 +18,8 @@ export const MAX_REPLY_CHARS = 2000;
 /** Who Discord questions are asked as. Never an admin, never a real person. */
 export const HOUSEHOLD_ASKER = { id: "discord-household", name: "Household", role: "member" } as const;
 
-const FAILED = "Bob couldn't answer just now. Try again in a bit.";
+/** What is said when Bob can't be reached or answers with nothing. */
+export const FAILED_TEXT = "Bob couldn't answer just now. Try again in a bit.";
 
 /** The text cut to fit one Discord message (never splitting a character in two). */
 export function fitToDiscord(text: string): string {
@@ -68,8 +69,8 @@ export async function askBobForDiscord(
 	try {
 		const answer = await ask(env, { asker: HOUSEHOLD_ASKER, question, channel: "discord" }, now);
 		const text = textFor(answer, now).trim();
-		return fitToDiscord(text === "" ? FAILED : text);
+		return fitToDiscord(text === "" ? FAILED_TEXT : text);
 	} catch {
-		return FAILED;
+		return FAILED_TEXT;
 	}
 }

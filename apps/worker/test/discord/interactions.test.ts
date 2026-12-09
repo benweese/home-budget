@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import type { Bindings } from "../../src/api/env.ts";
+import { FAILED_TEXT } from "../../src/discord/ask-bob.ts";
 import { EMPTY_QUESTION, LONG_QUESTION, handledNames } from "../../src/discord/commands.ts";
 import { COMMAND_DEFINITIONS, COMMAND_ENTRIES } from "../../src/discord/definitions.ts";
 import {
@@ -183,24 +184,71 @@ describe("respondToInteraction", () => {
 		expect(content.endsWith("…")).toBe(true);
 	});
 
-	test("a failed follow-up (rejected, or a 500) is quiet", async () => {
+	test("a failed follow-up (rejected, or a 500 twice) is quiet", async () => {
 		const down = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("network"));
 		await expect(run(command("bob", { question: "hi" })).settle()).resolves.toBeUndefined();
 		expect(down).toHaveBeenCalledTimes(1);
-		const refused = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("no", { status: 500 }));
+		down.mockReset().mockResolvedValue(new Response("no", { status: 500 }));
 		await expect(run(command("bob", { question: "hi" })).settle()).resolves.toBeUndefined();
-		expect(refused).toHaveBeenCalled();
+		expect(down).toHaveBeenCalledTimes(2);
 	});
 
-	test("a Bob that throws is quiet too, and nothing is posted", async () => {
+	test("a 500 from Discord on the follow-up is retried once, and the retry lands", async () => {
+		const spy = vi
+			.spyOn(globalThis, "fetch")
+			.mockReset()
+			.mockResolvedValueOnce(new Response("no", { status: 500 }))
+			.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+		await run(command("bob", { question: "hi" })).settle();
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(sentBody(spy, 1)).toEqual({ content: "An answer.", allowed_mentions: { parse: [] } });
+	});
+
+	test.each([
+		["rejects", () => Promise.reject(new Error("boom"))],
+		[
+			"throws before it returns anything",
+			() => {
+				throw new Error("boom");
+			},
+		],
+	])("a Bob that %s: the 'thinking…' message is replaced with a plain apology", async (_how, fail) => {
 		const spy = patches();
+		const { response, settle } = run(command("bob", { question: "hi" }), {}, vi.fn<Ask>(fail));
+		expect(response.type).toBe(5);
+		await expect(settle()).resolves.toBeUndefined();
+		expect(spy).toHaveBeenCalledTimes(1);
+		expect(spy.mock.calls[0]?.[0]).toBe(
+			`https://discord.com/api/v10/webhooks/${APP_ID}/${INTERACTION_TOKEN}/messages/@original`,
+		);
+		expect(contentOfPatch(spy)).toEqual({ content: FAILED_TEXT, allowed_mentions: { parse: [] } });
+	});
+
+	test("a Bob that fails and a follow-up that fails too is still quiet", async () => {
+		vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network"));
 		const { settle } = run(
 			command("bob", { question: "hi" }),
 			{},
 			vi.fn<Ask>(() => Promise.reject(new Error("boom"))),
 		);
 		await expect(settle()).resolves.toBeUndefined();
-		expect(spy).not.toHaveBeenCalled();
+	});
+
+	test("the secrets are trimmed where they are read (a pasted trailing newline or space)", async () => {
+		const spy = patches();
+		const { response, settle } = run(command("bob", { question: "hi" }), {
+			DISCORD_GUILD_ID: `${GUILD_ID}\n`,
+			DISCORD_APP_ID: ` ${APP_ID}\r\n`,
+		});
+		expect(response.type).toBe(5);
+		await settle();
+		expect(spy.mock.calls[0]?.[0]).toContain(`/webhooks/${APP_ID}/`);
+	});
+
+	test("a guild id that is only spaces or a newline is no guild at all", () => {
+		for (const blank of ["", " ", "\n"]) {
+			expect(run(command("help"), { DISCORD_GUILD_ID: blank }).response.data?.content).toBe(WRONG_SERVER);
+		}
 	});
 
 	test("question limits: empty, blank, 501 characters and not-text are private lines; 500 is fine", async () => {

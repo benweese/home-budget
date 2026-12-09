@@ -111,6 +111,70 @@ describe("the signature is checked first, and says nothing about why it failed",
 	});
 });
 
+describe("the headers are checked before the body is read", () => {
+	const hex128 = "ab".repeat(64);
+	const readsOfBody = () => vi.spyOn(Request.prototype, "arrayBuffer");
+
+	test.each([
+		["no signature header", { signature: null }],
+		["a signature that isn't hex", { signature: "zz".repeat(64) }],
+		["a signature one character short", { signature: hex128.slice(1) }],
+		["a signature one character long", { signature: `${hex128}0` }],
+		["an empty signature", { signature: "" }],
+		["no timestamp header", { timestamp: "" }],
+	])("%s is a 401 and the body is never read", async (_name, over) => {
+		const reads = readsOfBody();
+		const { res } = await send(keys, { type: 1 }, over);
+		expect(res.status).toBe(401);
+		expect(await res.json()).toEqual({ error: { code: "unauthorized", message: "Not allowed." } });
+		expect(reads).not.toHaveBeenCalled();
+	});
+
+	test("the check comes before the size limit: bad headers with a huge body is a 401, not a 413", async () => {
+		const { res } = await send(keys, null, { raw: "x".repeat(64 * 1024 + 1), signature: null });
+		expect(res.status).toBe(401);
+	});
+
+	test("a well-formed signature header is enough to get as far as reading the body", async () => {
+		const reads = readsOfBody();
+		const { res } = await send(keys, { type: 1 }, { signature: hex128 });
+		expect(res.status).toBe(401);
+		expect(reads).toHaveBeenCalledTimes(1);
+	});
+
+	test("capital letters in the signature header are fine", async () => {
+		const timestamp = stampNow();
+		const body = JSON.stringify({ type: 1 });
+		const signature = (await keys.sign(timestamp, body)).toUpperCase();
+		const { res } = await send(keys, null, { raw: body, timestamp, signature });
+		expect(res.status).toBe(200);
+	});
+
+	test("the bot being off still comes first: a 404 even with no headers at all", async () => {
+		const { res } = await send(
+			keys,
+			{ type: 1 },
+			{ signature: null, bindings: { DISCORD_PUBLIC_KEY: undefined } },
+		);
+		expect(res.status).toBe(404);
+	});
+});
+
+describe("the public key secret is trimmed where it is read", () => {
+	test.each([
+		["a trailing newline", "\n"],
+		["spaces around it", " "],
+	])("%s still verifies", async (_name, pad) => {
+		const { res } = await send(
+			keys,
+			{ type: 1 },
+			{ bindings: { DISCORD_PUBLIC_KEY: `${pad}${keys.publicKeyHex}${pad}` } },
+		);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ type: 1 });
+	});
+});
+
 describe("PING", () => {
 	test("is answered with a PONG, and nothing else", async () => {
 		const { res } = await send(keys, { type: 1 });
@@ -139,6 +203,34 @@ describe("signed but unreadable", () => {
 	test("a component or modal interaction gets a private line, nothing else", async () => {
 		const out = await reply((await send(keys, { type: 3, guild_id: GUILD_ID })).res);
 		expect(out).toMatchObject({ type: 4, data: { flags: 64, allowed_mentions: { parse: [] } } });
+	});
+});
+
+describe("odd shapes that are signed", () => {
+	const invalid = { error: { code: "invalid_request", message: "The request couldn't be read." } };
+
+	test.each([[Number.MAX_SAFE_INTEGER], [18], [true], [{}]])(
+		"a guild_id that isn't text (%j) is a 400, never compared",
+		async (guild) => {
+			const { res } = await send(keys, { ...command("help"), guild_id: guild });
+			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual(invalid);
+		},
+	);
+
+	test("a Content-Length far past the real body is refused by size (413) without trusting the body", async () => {
+		const { res } = await send(keys, { type: 1 }, { headers: { "Content-Length": String(64 * 1024 + 1) } });
+		expect(res.status).toBe(413);
+	});
+
+	test("a Content-Length a little larger than the real body is never a server error", async () => {
+		const { res } = await send(keys, { type: 1 }, { headers: { "Content-Length": "5000" } });
+		expect(res.status).toBeLessThan(500);
+	});
+
+	test("a Content-Length smaller than the real body is never a server error", async () => {
+		const { res } = await send(keys, { type: 1 }, { headers: { "Content-Length": "3" } });
+		expect(res.status).toBeLessThan(500);
 	});
 });
 

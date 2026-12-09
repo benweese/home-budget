@@ -40,7 +40,8 @@ before it does anything:
 1. **The bot is switched on at all** (`DISCORD_PUBLIC_KEY` is set). If not, the answer is a plain "not found", the same as for
    an address that doesn't exist.
 2. **Discord's signature.** Every request from Discord is signed with a secret only Discord has; the app checks it with
-   your app's public key, and refuses anything older than five minutes (so a recorded request can't be replayed). A request
+   your app's public key, and refuses anything older than five minutes (so an old recording is useless; a copy replayed inside those five minutes can only
+   ask Bob the same read-only question again, which counts against Bob's daily limit). A request
    without a good signature gets a bare "not allowed" and nothing is read from it.
 3. **The server.** Even a real Discord request is answered only if it came from your server.
 
@@ -63,7 +64,9 @@ server's owner (you), a computer, and access to the Cloudflare dashboard.
      register the commands; the app never has it.
    - Turn **off** "Public Bot", so nobody else can add your bot to their server.
 5. Click **OAuth2** in the left menu, then **URL Generator**.
-   - Under **Scopes** tick `applications.commands` and `bot`.
+   - Under **Scopes** tick `applications.commands` and `bot`. The `bot` scope is needed because the command registration call in
+     step 6 and a server's own commands only work for a bot that is in that server. This is from Discord's documentation and was
+     **not verified against a live Discord**.
    - Under **Bot Permissions** tick **Send Messages** and **View Channels**. Nothing else.
    - Copy the **Generated URL** at the bottom, open it in your browser, choose your **private server**, and **Authorize**.
 6. Get your server's ID. In Discord: **User Settings** (the gear), **Advanced**, turn on **Developer Mode**. Then right-click
@@ -81,7 +84,8 @@ npx wrangler secret put DISCORD_APP_ID -c wrangler.prod.generated.jsonc
 npx wrangler secret put DISCORD_GUILD_ID -c wrangler.prod.generated.jsonc
 ```
 
-Paste the Public Key, the Application ID and the Server ID in that order. Check with
+Paste the Public Key, the Application ID and the Server ID in that order, with no spaces or new lines before or after the
+value (the app trims them, but a stray character in the middle of a value breaks it). Check with
 `npx wrangler secret list -c wrangler.prod.generated.jsonc`: it names all three.
 
 ### 3. Deploy the version that has the bot
@@ -112,6 +116,8 @@ Check it:
 
 - ✅ `curl -i -X POST https://<app host>/api/discord/interactions` answers `401` with a small JSON body (the app's own
   "not allowed", not a Cloudflare login page). If you get a login page or a redirect, the bypass isn't in place yet.
+- ✅ `curl -i -X POST https://<app host>/api/discord/interactions/x` still goes to the Access login (a redirect or a login
+  page, not the app's `401`). If it answers like the first check, the bypass is wider than the one path: fix it before going on.
 - ✅ Any other address, for example `https://<app host>/api/me`, still goes to the login as before.
 
 ### 5. Tell Discord the address
@@ -164,7 +170,7 @@ hold it, so nothing else changes.
   server yet (open the invite link from step 1 again). A `404` means the Application ID or Server ID is wrong. Then restart
   Discord (Ctrl+R or Cmd+R) or type `/` and wait a moment: the list is cached for a short time.
 - **"The application did not respond" (or the message stays on "thinking").** The app didn't answer in time or couldn't post the
-  answer. Try again in a minute. If it keeps happening, check the Worker's logs in Cloudflare for errors, and that
+  answer (if Bob itself fails, the message says so instead). Discord's own errors on the post are retried once. Try again in a minute. If it keeps happening, check the Worker's logs in Cloudflare for errors, and that
   `DISCORD_APP_ID` is the Application ID (the answer is posted to an address built from it).
 - **"This bot only works in the household's server."** The command came from a different server (or a direct message), or
   `DISCORD_GUILD_ID` is wrong or unset. Check it against **Copy Server ID** (step 1).

@@ -11,6 +11,15 @@ const filesWith = (pattern: RegExp): string[] =>
 		.map(([file]) => file)
 		.sort();
 
+/** The source with `/* … *\/` and `// …` comments taken out, so a rule is about code, not about what a comment says. */
+const withoutComments = (text: string): string =>
+	text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+const codeFilesWith = (pattern: RegExp): string[] =>
+	files
+		.filter(([, text]) => pattern.test(withoutComments(text)))
+		.map(([file]) => file)
+		.sort();
+
 describe("where the Discord bot's secrets are touched", () => {
 	test("reads the source", () => {
 		expect(files.length).toBeGreaterThan(20);
@@ -22,6 +31,23 @@ describe("where the Discord bot's secrets are touched", () => {
 		expect(filesWith(/\.DISCORD_GUILD_ID\b/)).toEqual(["discord/interactions.ts"]);
 		expect(filesWith(/DISCORD_(?:PUBLIC_KEY|APP_ID|GUILD_ID)\??:\s*string/)).toEqual(["api/env.ts"]);
 		expect(filesWith(/DISCORD_(?:PUBLIC_KEY|APP_ID|GUILD_ID)\s*[:=]\s*["'`]/)).toEqual([]);
+	});
+
+	test("no other way of reaching a secret: no destructuring, no brackets, no bare name outside the files that own it", () => {
+		// Any mention at all of a secret's name in code (not comments): `env.X`, `const { X } = env`, `env["X"]`, `X`.
+		expect(codeFilesWith(/DISCORD_PUBLIC_KEY/)).toEqual(["api/env.ts", "api/routes/discord.ts"]);
+		expect(codeFilesWith(/DISCORD_APP_ID/)).toEqual(["api/env.ts", "discord/interactions.ts"]);
+		expect(codeFilesWith(/DISCORD_GUILD_ID/)).toEqual(["api/env.ts", "discord/interactions.ts"]);
+		// A name built from pieces, or the whole env handed around by key, would dodge the lines above.
+		expect(codeFilesWith(/["'`]DISCORD_["'`]|["'`]DISCORD_\$\{/)).toEqual([]);
+		expect(codeFilesWith(/(?:Object\.(?:keys|values|entries)|\.\.\.)\s*\(?\s*(?:c\.)?env\b/)).toEqual([]);
+	});
+
+	test("the comment stripper keeps code and drops comments", () => {
+		expect(withoutComments("a // DISCORD_APP_ID\nb")).toBe("a \nb");
+		expect(withoutComments("a /* DISCORD_APP_ID */ b")).toBe("a  b");
+		expect(withoutComments('fetch("https://x/y") // z')).toContain("https://x/y");
+		expect(withoutComments("const { DISCORD_APP_ID } = env;")).toContain("DISCORD_APP_ID");
 	});
 
 	test("the bot never uses a bot token", () => {
