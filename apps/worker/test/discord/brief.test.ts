@@ -11,6 +11,7 @@ import {
 	BRIEF_DAYS_AHEAD,
 	BRIEF_MAX_CHARS,
 	briefText,
+	type DueLine,
 	dueSoon,
 	layout,
 	loadBrief,
@@ -370,7 +371,7 @@ describe("envelopes and funds, from the Envelopes page's own rows", () => {
 	});
 });
 
-describe("what is due soon never shows a private envelope or a private line", () => {
+describe("a private line stays in the due list, redacted: its day, nothing else", () => {
 	const entry = (id: string, date: string, note: string, cents: number, privateBy?: string): string =>
 		`INSERT INTO entries (id, date, amount_cents, status, source, confirmed, note, owner, created_by, private_by, created_at, updated_at)
 		 VALUES ('${id}', '${date}', ${String(cents)}, 'planned', 'typed', 0, '${note}', 'gomez', 'gomez', ${privateBy === undefined ? "NULL" : `'${privateBy}'`}, '2026-12-02T12:00:00Z', '2026-12-02T12:00:00Z')`;
@@ -378,15 +379,26 @@ describe("what is due soon never shows a private envelope or a private line", ()
 		`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) VALUES ('${id}', 0, '${envelope}', ${String(cents)})`;
 	const LEAKS = [
 		"Private",
-		"private",
+		"private transaction",
 		"Hush gift",
 		"Late hush",
 		"Secret errand",
+		"Secret hoard",
 		"#stash",
 		"417.23",
 		"205.55",
 		"91.19",
+		"(paycheck) (was",
 	];
+	const REDACTED = "a private bill (amount hidden)";
+	// Only the due list's rows (the lines that start with a bullet).
+	const rows = (text: string): string[] => text.split("\n").filter((l) => l.startsWith("• "));
+	const redactedRows = (text: string): string[] => rows(text).filter((l) => l.includes(REDACTED));
+	const noLeaks = (text: string): void => {
+		// The words "a private bill" are the redaction itself; nothing else may say Private (the app's own word) or carry a detail.
+		for (const leak of LEAKS) expect(text).not.toContain(leak);
+		expect(text.replaceAll(REDACTED, "")).not.toMatch(/private/i);
+	};
 
 	beforeAll(async () => {
 		await sql(
@@ -399,69 +411,165 @@ describe("what is due soon never shows a private envelope or a private line", ()
 
 	const brief = async (): Promise<string> => (await loadBrief(localBindings(), NOW)) ?? "";
 
-	test("a planned entry in another person's private envelope, due in the window, is left out (the control still shows)", async () => {
+	test("a planned entry in another person's private envelope, due in the window, reads as a private bill on its own day (the control shows normally)", async () => {
 		await sql(entry("hush-soon", "2026-12-05", "Hush gift #stash", -41723));
 		await sql(part("hush-soon", "stash", 41723));
 		const text = await brief();
-		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
-		for (const leak of LEAKS) expect(text).not.toContain(leak);
+		const list = rows(text);
+		expect(list).toContain("• Fri, Dec 4: Plumber −$120.00");
+		expect(redactedRows(text)).toEqual([`• Sat, Dec 5: ${REDACTED}`]);
+		// In the forecast's own order: on Saturday's lines, before Sunday's.
+		const at = list.indexOf(`• Sat, Dec 5: ${REDACTED}`);
+		expect(list.at(at - 1)).toMatch(/^• (Fri, Dec 4|Sat, Dec 5):/);
+		expect(list.at(at + 1)).toBe("• Sun, Dec 6: Pugsley's allowance −$10.00");
+		noLeaks(text);
 	});
 
-	test("one past due is left out too, and is not called overdue", async () => {
+	test("one past due reads as an overdue private bill with the day it was due, at the top of the list", async () => {
 		await sql(entry("hush-late", "2026-12-01", "Late hush #stash", -20555));
 		await sql(part("hush-late", "stash", 20555));
 		const text = await brief();
-		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
-		expect(text).not.toContain("• overdue:");
-		for (const leak of LEAKS) expect(text).not.toContain(leak);
+		expect(rows(text).at(0)).toBe(`• overdue: ${REDACTED} (was due Tue, Dec 1)`);
+		expect(rows(text)).toContain("• Fri, Dec 4: Plumber −$120.00");
+		noLeaks(text);
 	});
 
-	test("an entry someone privately ticked is left out, whatever envelope it is in", async () => {
+	test("an entry someone privately ticked is redacted too, in the window and past due, whatever envelope it is in", async () => {
 		await sql(entry("ticked", "2026-12-05", "Secret errand", -9119, "gomez"));
 		await sql(entry("ticked-late", "2026-12-01", "Secret errand", -9119, "gomez"));
 		const text = await brief();
-		expect(text).toContain("• Fri, Dec 4: Plumber −$120.00");
-		for (const leak of LEAKS) expect(text).not.toContain(leak);
+		expect(redactedRows(text).filter((l) => l.includes("Sat, Dec 5"))).toHaveLength(2);
+		expect(redactedRows(text).filter((l) => l.startsWith("• overdue:"))).toHaveLength(2);
+		expect(rows(text)).toContain("• Fri, Dec 4: Plumber −$120.00");
+		noLeaks(text);
 	});
 
-	test("a private line split across a private and an ordinary envelope is left out whole", async () => {
+	test("a private line split across a private and an ordinary envelope is one redacted line, whole", async () => {
+		const before = redactedRows(await brief()).length;
 		await sql(entry("split", "2026-12-05", "Hush gift #stash", -41723));
 		await sql(part("split", "stash", 20000));
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'split', 1, id, 21723 FROM envelopes WHERE tag = 'groceries'`,
 		);
 		const text = await brief();
-		for (const leak of LEAKS) expect(text).not.toContain(leak);
+		expect(redactedRows(text)).toHaveLength(before + 1);
+		noLeaks(text);
 	});
 
-	test("an ordinary envelope's planned entry is still listed, so only private lines go", async () => {
+	test("an ordinary envelope's planned entry is still listed with its name and amount, so only private lines are redacted", async () => {
 		await sql(entry("groc", "2026-12-05", "Weekly shop #groceries", -8800));
 		await sql(
 			`INSERT INTO entry_parts (entry_id, position, envelope_id, cents) SELECT 'groc', 0, id, 8800 FROM envelopes WHERE tag = 'groceries'`,
 		);
-		expect(await brief()).toContain("• Sat, Dec 5: Weekly shop \\#groceries −$88.00");
+		const text = await brief();
+		expect(rows(text)).toContain("• Sat, Dec 5: Weekly shop \\#groceries −$88.00");
+		expect(rows(text)).toContain("• Sat, Dec 5: Thing's manicure −$35.00");
+		expect(rows(text)).toContain("• Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)");
 	});
 
-	test("the snapshot's own masks decide it: a private envelope id, and either private marker on a note, drop the line", async () => {
-		const snap = await snapshot();
-		const today = dashboardHome(snap, NOW).today;
-		const hidden = snap.ledger.envelopes.find((e) => e.private);
-		expect(hidden?.id).toMatch(/^private-\d+$/);
-		const withEntry = (e: ForecastEntry): readonly string[] =>
-			dueSoon({ ...snap, ledger: { ...snap.ledger, recurring: [], entries: [e] } }, today).map((d) => d.name);
+	describe("the snapshot's own masks decide it (pure)", () => {
+		const withEntry = async (e: ForecastEntry, recurring = false): Promise<readonly DueLine[]> => {
+			const snap = await snapshot();
+			const today = dashboardHome(snap, NOW).today;
+			const own = recurring ? snap.ledger.recurring : [];
+			return dueSoon({ ...snap, ledger: { ...snap.ledger, recurring: own, entries: [e] } }, today);
+		};
 		const base = planned("x", "2026-12-04", "Anything", -700);
-		expect(withEntry(base)).toEqual(["Anything"]);
-		expect(withEntry({ ...base, parts: [{ envelopeId: hidden?.id ?? "", cents: 700 }] })).toEqual([]);
-		expect(withEntry({ ...base, note: "Private transaction" })).toEqual([]);
-		expect(withEntry({ ...base, note: "Gift #private:7" })).toEqual([]);
-		expect(withEntry({ ...base, note: "Gift #PRIVATE" })).toEqual([]);
-		expect(withEntry({ ...base, note: "#private" })).toEqual([]);
-		expect(withEntry({ ...base, note: "Gift #privateer" })).toEqual(["Gift #privateer"]);
+
+		test("an ordinary entry is named; a private envelope id, and either private marker on a note, redact it", async () => {
+			const snap = await snapshot();
+			const hidden = snap.ledger.envelopes.find((e) => e.private);
+			expect(hidden?.id).toMatch(/^private-\d+$/);
+			const open = await withEntry(base);
+			expect(open).toEqual([{ date: "2026-12-04", name: "Anything", amountCents: -700, paycheck: false }]);
+			const gone: readonly DueLine[] = [{ date: "2026-12-04", redacted: true }];
+			expect(await withEntry({ ...base, parts: [{ envelopeId: hidden?.id ?? "", cents: 700 }] })).toEqual(
+				gone,
+			);
+			expect(await withEntry({ ...base, note: "Private transaction" })).toEqual(gone);
+			expect(await withEntry({ ...base, note: "Gift #private:7" })).toEqual(gone);
+			expect(await withEntry({ ...base, note: "Gift #PRIVATE" })).toEqual(gone);
+			expect(await withEntry({ ...base, note: "#private" })).toEqual(gone);
+			const near = await withEntry({ ...base, note: "Gift #privateer" });
+			expect(near.map((d) => (d.redacted === true ? undefined : d.name))).toEqual(["Gift #privateer"]);
+		});
+
+		test("a redacted line carries no name, amount, tag or paycheck mark at all, not even as a key, and keeps its past-due day", async () => {
+			const snap = await snapshot();
+			const hidden = snap.ledger.envelopes.find((e) => e.private);
+			const secret: ForecastEntry = {
+				...planned("y", "2026-12-04", "Gift #stash:3", -88101),
+				parts: [{ envelopeId: hidden?.id ?? "", cents: 88101 }],
+			};
+			const [line, ...rest] = await withEntry(secret);
+			expect(rest).toEqual([]);
+			expect(Object.keys(line ?? {}).sort()).toEqual(["date", "redacted"]);
+			expect(JSON.stringify(line)).not.toMatch(/Gift|stash|881|paycheck|name|amount/);
+			const [late] = await withEntry({ ...secret, date: parseIsoDate("2026-12-01") });
+			expect(late).toEqual({ date: "2026-12-03", wasDue: "2026-12-01", redacted: true });
+			expect(Object.keys(late ?? {}).sort()).toEqual(["date", "redacted", "wasDue"]);
+		});
+
+		test("a private line that stands for a paycheck is still just a private bill: no paycheck marker", async () => {
+			const snap = await snapshot();
+			const pay = snap.ledger.recurring.find((r) => r.paycheck !== undefined);
+			const link = { itemId: pay?.id ?? "", scheduled: parseIsoDate("2026-12-04") };
+			const open = await withEntry(
+				{ ...planned("z", "2026-12-04", "Dividends", 310000), recurring: link },
+				true,
+			);
+			// The control: the same link on an ordinary note does show the marker.
+			expect(open.some((d) => d.redacted !== true && d.paycheck && d.name === "Dividends")).toBe(true);
+			const text = briefText(
+				{
+					...snap,
+					ledger: {
+						...snap.ledger,
+						entries: [{ ...planned("z", "2026-12-04", "Private transaction", 310000), recurring: link }],
+					},
+				},
+				undefined,
+				NOW,
+			);
+			expect(rows(text)).toContain(`• Fri, Dec 4: ${REDACTED}`);
+			expect(redactedRows(text).join("")).not.toContain("paycheck");
+		});
+
+		test("a charged, pending or posted private line is not due at all, so it is not redacted into the list either", async () => {
+			for (const status of ["charged", "pending", "posted"] as const)
+				expect(await withEntry(planned("s", "2026-12-04", "Private transaction", -700, status))).toEqual([]);
+		});
 	});
 
 	test("the recurring items carry no envelope, so none can point at a private one", async () => {
 		const snap = await snapshot();
 		for (const item of snap.ledger.recurring) expect(Object.keys(item)).not.toContain("envelopeId");
+	});
+
+	test("a hundred private bills still fit one message: redacted rows are trimmed with the count, nothing leaks, the head stays", async () => {
+		const snap = await snapshot();
+		const entries = Array.from({ length: 100 }, (_, i) =>
+			planned(`hid-${String(i)}`, "2026-12-05", "Private transaction", -(i + 1) * 100),
+		);
+		const text = briefText(
+			{ ...snap, ledger: { ...snap.ledger, entries: [...snap.ledger.entries, ...entries] } },
+			undefined,
+			NOW,
+		);
+		expect(text.length).toBeLessThanOrEqual(BRIEF_MAX_CHARS);
+		expect(text).toMatch(/\n…and \d+ more\n/);
+		expect(text.startsWith("Good morning. Today is Thu, Dec 3.\nChecking today:")).toBe(true);
+		expect(redactedRows(text).length).toBeGreaterThan(10);
+		noLeaks(text);
+		// The whole list, uncut, has one redacted row per private line (the earlier tests' ones too).
+		const earlier = redactedRows(briefText(snap, undefined, NOW, 100000)).length;
+		const whole = briefText(
+			{ ...snap, ledger: { ...snap.ledger, entries: [...snap.ledger.entries, ...entries] } },
+			undefined,
+			NOW,
+			100000,
+		);
+		expect(redactedRows(whole)).toHaveLength(earlier + 100);
 	});
 });
 

@@ -95,7 +95,7 @@ the first look at the day doesn't need a question. It uses the same webhook as t
 `DISCORD_WEBHOOK_URL` is set** and off without it. There is no setting for it, and no direct message: it goes to the channel,
 where only you and your partner are.
 
-It is the same Member's view as the commands: a private envelope is left out, and nothing
+It is the same Member's view as the commands: a private envelope is left out of the envelope and fund lines (a private bill in the due list is redacted, below), and nothing
 admin-only is in it. Unlike the older job notices (counts and words only), **this message has real amounts**, because you asked
 for it and the server is private.
 
@@ -107,7 +107,10 @@ for it and the server is private.
 - The bills, paychecks and set-asides due **today and in the next three days**, with their names and amounts (a recurring item, or an
   entry still marked Planned; a charge that already happened isn't "due"). A planned item whose day has already passed is not
   passed off as today's: it reads `overdue: NAME (was due DATE)`, with its own date, at the top of the list.
-  A planned entry in a private envelope, or one someone ticked Private, is left out of this list altogether (no name, no amount, no "Private" line); recurring items name no envelope, so none can be private.
+  A planned entry in a private envelope, or one someone ticked Private, **stays in this list but redacted**: it reads
+  `a private bill (amount hidden)` on its own day (or `overdue: a private bill (amount hidden) (was due DATE)`), with no name, tag,
+  amount or paycheck mark, so you can see something is due without seeing what. The day it is due (or was due) is not hidden.
+  Recurring items name no envelope, so none can be private.
 - The envelopes that are over their amount.
 - The funds that owe checking.
 
@@ -122,6 +125,7 @@ Coming up (and overdue) through Sun, Dec 6:
 • Fri, Dec 4: Gomez's dividends $3,100.00 (paycheck)
 • Fri, Dec 4: Mortgage set-aside −$725.00
 • Sat, Dec 5: Thing's manicure −$35.00
+• Sat, Dec 5: a private bill (amount hidden)
 • Sun, Dec 6: Pugsley's allowance −$10.00
 Envelopes over their amount:
 • Groceries: −$72.40 left (over its amount, of $245.00)
